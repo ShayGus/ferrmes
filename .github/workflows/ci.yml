@@ -35,10 +35,8 @@ jobs:
         with:
           persist-credentials: false
       # Reads rust-toolchain.toml, and installs rustup on a runner that has none, such as a connected
-      # computer. The cache is off because ferrmes has no dependencies to keep yet.
+      # computer. It also keeps the downloaded and built dependencies for the next run.
       - uses: actions-rust-lang/setup-rust-toolchain@v2
-        with:
-          cache: false
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check all targets
