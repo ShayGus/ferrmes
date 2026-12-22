@@ -1,53 +1,25 @@
-//! Rust port of Hermes Agent. Only the version command works today.
+//! Rust port of Hermes Agent. Today it has the first part of the gateway.
+//!
+//! The gateway is the background program that the `hermes` command talks to. This part finds or
+//! makes the profile home, lets the command connect, opens a chat, sends each message to the model
+//! and returns the answer. README.md lists what is not ported.
 
-use std::ffi::OsStr;
+mod cli;
+mod gateway;
 
-/// A command that the `ferrmes` program can run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Command {
-    /// Print the name and the version of the program.
-    Version,
-}
+use std::error::Error;
 
-/// The arguments do not name a command that the port has.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct UnknownCommand;
+pub use cli::Cli;
+pub use gateway::GatewayError;
 
-impl Command {
-    /// Reads the arguments that follow the program name.
-    ///
-    /// ```
-    /// use ferrmes::Command;
-    ///
-    /// assert_eq!(Command::parse(["--version"]), Ok(Command::Version));
-    /// ```
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UnknownCommand`] for all arguments except exactly one `--version`.
-    pub fn parse<I>(args: I) -> Result<Self, UnknownCommand>
-    where
-        I: IntoIterator<Item: AsRef<OsStr>>,
-    {
-        let mut args = args.into_iter();
-        match (args.next(), args.next()) {
-            (Some(arg), None) if arg.as_ref() == "--version" => Ok(Self::Version),
-            _ => Err(UnknownCommand),
-        }
+/// The text of an error and of all errors that caused it.
+#[must_use]
+pub fn with_causes(error: &dyn Error) -> String {
+    let mut text = error.to_string();
+    let mut cause = error.source();
+    while let Some(error) = cause {
+        text = format!("{text}: {error}");
+        cause = error.source();
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn no_arguments_are_rejected() {
-        assert_eq!(Command::parse([""; 0]), Err(UnknownCommand));
-    }
-
-    #[test]
-    fn an_argument_after_the_version_is_rejected() {
-        assert_eq!(Command::parse(["--version", "chat"]), Err(UnknownCommand));
-    }
+    text
 }

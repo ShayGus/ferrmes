@@ -1,16 +1,15 @@
-use std::{env, process::ExitCode};
+use std::process::ExitCode;
 
-use ferrmes::{Command, UnknownCommand};
+use clap::Parser;
+use ferrmes::{Cli, with_causes};
 
-fn main() -> ExitCode {
-    match Command::parse(env::args_os().skip(1)) {
-        Ok(Command::Version) => {
-            println!("ferrmes {}", env!("CARGO_PKG_VERSION"));
-            ExitCode::SUCCESS
-        }
-        Err(UnknownCommand) => {
-            eprintln!("ferrmes is not ready: only --version works");
-            ExitCode::from(2)
+#[tokio::main]
+async fn main() -> ExitCode {
+    match Cli::parse().run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("ferrmes: {}", with_causes(&error));
+            ExitCode::FAILURE
         }
     }
 }

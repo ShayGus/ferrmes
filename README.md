@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: the port has not started. ferrmes cannot replace Hermes yet.** This repository holds the Rust project setup and the test kit that will judge the port. ferrmes is not an official Nous Research project.
+**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model. It has no tools, no memory and no database. This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 
@@ -16,23 +16,76 @@ The goal is a program that does what the Hermes command line program does, with 
 | [`test-kit/`](test-kit/README.md) | Runs the original Hermes tests and recorded sessions against another gateway or store |
 | [`AGENTS.md`](AGENTS.md) | Rules for work on the code, for people and AI agents |
 
+## The gateway today
+
+The gateway is the background program behind the `hermes` command. `ferrmes gateway run` takes its place for one Hermes home. When no gateway runs, `hermes` starts the Python one, so start ferrmes first.
+
+These things work with the `hermes` command of Hermes v1.0.8:
+
+- `hermes -z "question"`, `hermes chat -q "question"` and a typed `hermes chat`, with the answer as it comes and Ctrl-C to stop it.
+- More than one chat at the same time, and messages that wait for the running one.
+- `hermes gateway status` and `hermes gateway stop`, if ferrmes was started under the name `hermes-gateway`. Hermes knows a gateway by the name of its program.
+- The same exit codes as Hermes for an answer, an error and a stop.
+
+These things are not ported:
+
+- Tools, skills, plugins, MCP, memory, the system prompt, `SOUL.md`, images, chat apps and timed jobs. The model gets only the text of the chat.
+- The database. Chats live in the memory of the gateway. They end when it stops, and `hermes sessions list` and `hermes --resume` do not find them.
+- Model providers other than `provider: custom` with a `base_url` that speaks the "chat completions" format.
+- Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
+- Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
+- Windows. ferrmes is tested only on Linux, not on macOS.
+
+The short check of the test kit passes 0 of 101 gateway tests and 0 of 4 recorded sessions. Almost all of them need tools, the system prompt or the database.
+
 ## Contract of the program today
 
-`ferrmes --version` prints the name and the version. All other arguments print an error on stderr, nothing on stdout, and give exit code 2.
+`ferrmes --version` prints the name and the version. `ferrmes [--profile default] gateway run [--quiet | --verbose]` runs the gateway until Ctrl-C or SIGTERM. The options `--idle-exit` and `--sessions-only` are those that the `hermes` command adds when it starts a gateway. The test kit starts ferrmes in this way.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The gateway ran and stopped as asked |
+| 1 | It could not start. The reason is on stderr |
+| 2 | The arguments are wrong, or the command is not ported |
+
+The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. It uses these settings from `config.yaml`, and takes keys from `.env` and the environment:
+
+| Setting | Use |
+| --- | --- |
+| `model.default`, `model.base_url`, `model.api_key`, `model.key_env` | The model, its server and the key |
+| `model.context_length` | The size that the command shows |
+| `agent.api_max_retries` | How many times one message is sent when the server has a problem. Default: 3 |
+| `gateway.unmanaged_idle_exit_seconds` | When a gateway that the command started stops by itself. Default: 600 |
+
+A gateway that already runs keeps the home. A second one, in Rust or in Python, does not start.
+
+## Try it
+
+Use a new home, not your real one. You need Hermes v1.0.8 and a model server.
+
+```sh
+cargo build --release --locked
+ln -s ferrmes target/release/hermes-gateway
+export HERMES_HOME=$(mktemp -d)
+printf 'model:\n  provider: custom\n  base_url: http://127.0.0.1:8080/v1\n  default: my-model\n' > "$HERMES_HOME/config.yaml"
+target/release/hermes-gateway --profile default gateway run &
+hermes -z "What is the capital of France?"
+hermes gateway stop
+```
 
 ## Development commands
 
-`rust-toolchain.toml` pins the Rust version. Install it with `rustup toolchain install`.
+`rust-toolchain.toml` pins the Rust version. Install it with `rustup toolchain install`. The build also needs a C compiler, because the TLS library has C code in it.
 
 | Goal | Command |
 | --- | --- |
 | Check the library | `cargo check --locked --lib` |
-| Run one unit test | `cargo test --locked --lib no_arguments` |
-| Run one program test | `cargo test --locked --test cli version` |
+| Run one unit test | `cargo test --locked --lib a_ticket_works_one_time` |
+| Run one program test | `cargo test --locked --test gateway half_a_surrogate_pair` |
 | Build with full debug symbols | `cargo build --profile debug --locked` |
 
 Before a pull request, run the three commands at the end of [AGENTS.md](AGENTS.md). The CI job `check` runs them too.
 
 ## License
 
-The recorded sessions in the test kit contain texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit and some messages in `src/gateway/turn.rs` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).

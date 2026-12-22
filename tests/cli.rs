@@ -14,10 +14,10 @@ fn version_is_printed() {
 #[test]
 fn a_hermes_command_that_is_not_ported_is_rejected() {
     let output = Command::new(env!("CARGO_BIN_EXE_ferrmes"))
-        .args(["gateway", "run"])
+        .args(["chat", "-q", "Hello?"])
         .output()
         .expect("the compiled binary should run");
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(output.stdout, b"");
-    assert!(String::from_utf8_lossy(&output.stderr).contains("not ready"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unrecognized subcommand 'chat'"));
 }
