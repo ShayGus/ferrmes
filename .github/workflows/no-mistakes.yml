@@ -24,4 +24,5 @@ jobs:
     runs-on: ${{ needs.relay-no-mistakes.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
-      - uses: kunchenguid/no-mistakes/.github/actions/require-no-mistakes@5732d1ed88a1572fa6115d6ede5d69bfec097946 # v1.106.1
+      # The tool has no major version tag, so `main` is the only reference that brings updates.
+      - uses: kunchenguid/no-mistakes/.github/actions/require-no-mistakes@main
