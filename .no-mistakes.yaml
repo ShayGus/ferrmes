@@ -1,0 +1,33 @@
+# no-mistakes reads this file from main only, so a change here works after the merge.
+# These are the checks under Verification in AGENTS.md. The CI job `check` runs them too.
+commands:
+  lint: >-
+    export CARGO_BUILD_WARNINGS=deny &&
+    cargo fmt --all -- --check &&
+    cargo clippy --workspace --all-targets --locked
+  test: CARGO_BUILD_WARNINGS=deny cargo test --workspace --locked
+
+# Parity with Hermes, beyond the tests: the gate compares ported code with the original source.
+review:
+  path_instructions:
+    - path: "**"
+      instructions: |
+        Skip this when the change touches no behavior that is ported from Hermes, and no test of one.
+        ferrmes must behave like Hermes Agent v1.0.8. Passing tests do not prove that, so compare the code.
+        The Python source belongs in test-kit/hermes. If it is missing, run this in test-kit:
+        git clone --depth 1 --branch v1.0.8 https://github.com/NousResearch/hermes-agent hermes
+        If you cannot read the source, report that as an error. Never judge from memory.
+        1. For each ported behavior in the change, open the matching Python source. Compare every branch,
+        check, limit, error and file permission. Report each difference as its own finding, with the file
+        and line on both sides.
+        2. Find the Hermes tests of that source in test-kit/hermes/tests. Report each test that does not run
+        on the Rust code. It counts when the Hermes test itself runs on it, or a Rust test has the same cases.
+        A difference is allowed only when the intent names it and says why.
+test:
+  instructions: |
+    When the change touches ported behavior, compare ferrmes with the original Hermes v1.0.8.
+    test-kit/README.md shows how to get, install and run Hermes.
+    Drive the same scenarios with both programs. Compare the output, the exit code, the files and their
+    permissions. Report each difference that the intent does not name.
+    Use a new temporary HERMES_HOME and a fake model server for both. Never use the Hermes home, the keys
+    or the running gateway of this computer. Of the test kit, run quick.sh for the changed part only.

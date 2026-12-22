@@ -31,7 +31,7 @@ The goal is a program that does what the Hermes command line program does, with 
 | Run one program test | `cargo test --locked --test cli version` |
 | Build with full debug symbols | `cargo build --profile debug --locked` |
 
-Before a pull request, run the three commands at the end of [AGENTS.md](AGENTS.md). The CI job `check` runs them too.
+Follow the [verification requirements](AGENTS.md#verification) and [pull request workflow](AGENTS.md#pull-requests).
 
 ## License
 
