@@ -4,7 +4,6 @@ on:
   pull_request:
     # `edited`: the gate writes its report into the text of the pull request.
     types: [opened, edited, synchronize, reopened]
-    branches: [main]
 
 permissions:
   contents: read
