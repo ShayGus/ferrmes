@@ -13,11 +13,15 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # RelayRunner picks the runner. This relay names no label and no size, so the Router page of
-  # RelayRunner's dashboard decides both. RelayRunner never gives a public repository's jobs to a
-  # connected computer, because a stranger's pull request could then run code on it.
+  # RelayRunner picks a connected computer or a GitHub machine, in the order that its dashboard sets.
+  # Blacksmith is left out: it has no access to this repository, and each run lost a minute on it.
+  # RelayRunner never gives a public repository's jobs to a connected computer, because a stranger's
+  # pull request could then run code on it.
   relay-check:
     uses: relayrunner/actions/.github/workflows/relay.yml@v1
+    with:
+      machine: auto
+      github: auto
 
   # The protection rules of main require this job by its name. GitHub counts a skipped job as
   # passed, so the job must also run when the relay fails.
