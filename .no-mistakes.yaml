@@ -20,8 +20,8 @@ review:
         1. For each ported behavior in the change, open the matching Python source. Compare every branch,
         check, limit, error and file permission. Report each difference as its own finding, with the file
         and line on both sides.
-        2. Find the Hermes tests of that source in test-kit/hermes/tests. Report each test that has no
-        Rust test with the same cases.
+        2. Find the Hermes tests of that source in test-kit/hermes/tests. Report each test that does not run
+        on the Rust code. It counts when the Hermes test itself runs on it, or a Rust test has the same cases.
         A difference is allowed only when the intent names it and says why.
 test:
   instructions: |
