@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Give each gateway and storage test of Hermes one mark, from its run on Hermes and its run on Rust.
+
+usage: parity.py RUST_RESULTS.jsonl [--write]
+       parity.py --tests plain|chat    prints the tests that pass on Hermes with this set of Python packages
+
+`results/hermes.json.gz` has each run of each test on the original Hermes. The marks are in `results/parity.tsv.gz`.
+`--write` replaces them. Without it, a test that passed before and does not pass now is an error. The marks:
+
+passes       each run passes on Hermes, and passes on Rust with every call answered by Rust
+fails        the test reached Rust code, and Rust did something else than Hermes
+not ported   the test asks for a part of Hermes that Rust does not have. It proves nothing yet
+no rust part the test judges a thing that no Rust program has: a Python import, the test suite itself, a shell script
+needs oracle the layer cannot send to Rust what the test judges, so it needs an oracle test
+not judged   the test does not pass on Hermes here, for example because it is only for Windows
+
+`lists/marked_by_hand.tsv` gives the marks "no rust part" and "needs oracle", with the reason. They count only for a
+test that reached no Rust code, so this list cannot hide a test that fails.
+"""
+import collections
+import gzip
+import json
+import sys
+from pathlib import Path
+
+KIT = Path(__file__).parent
+MARKS = KIT / "results" / "parity.tsv.gz"
+ORDER = ["fails", "not ported", None, "passes"]  # a test gets the first mark that one of its runs has
+
+
+def mark(run):
+    if run.get("rust_missing"):
+        return "not ported", run["rust_missing"][0]
+    if not (run.get("rust_calls") or run["gateways_started"] or run["gateways_shared"]):
+        return None, f"{run['result']} without a call to Rust: {run['why']}"
+    return ("passes", "") if run["result"] == "passed" else ("fails", run["why"])
+
+
+def marks(hermes, rust, by_hand):
+    tests = collections.defaultdict(list)
+    for name in hermes:
+        tests[name.partition("[")[0]].append(name)
+    for test, names in sorted(tests.items()):
+        good = [name for name in names if hermes[name]["result"] == "passed"]
+        if not good:
+            yield test, "not judged", hermes[names[0]]["why"]
+            continue
+        found = [mark(rust[name]) if name in rust else (None, "no result") for name in good]
+        worst = min(found, key=lambda f: ORDER.index(f[0]))
+        yield test, *(by_hand.get(test, worst) if worst[0] in (None, "not ported") else worst)
+
+
+def main():
+    with gzip.open(KIT / "results" / "hermes.json.gz", "rt") as file:
+        hermes = json.load(file)
+    if sys.argv[1] == "--tests":
+        print(*sorted({name.partition("[")[0] for name, run in hermes.items()
+                      if run["result"] == "passed" and run["packages"] == sys.argv[2]}), sep="\n")
+        return
+    with open(sys.argv[1]) as file:
+        rust = {row["id"]: row for row in map(json.loads, file)}
+    with open(KIT / "lists" / "marked_by_hand.tsv") as file:
+        by_hand = {test: rest for test, *rest in (line.rstrip("\n").split("\t") for line in file)}
+    rows = [(test, found, " ".join(why.replace(f"{KIT}/", "").split())[:200])  # without the place of this kit
+            for test, found, why in marks(hermes, rust, by_hand)]
+    unknown = [(test, why) for test, found, why in rows if not found]
+    for test, why in unknown:
+        print("no mark:", test, why)
+    count = collections.Counter(found for _, found, _ in rows if found)
+    print(f"{len(rows)} gateway and storage tests of Hermes")
+    for name in ("passes", "fails", "not ported", "no rust part", "needs oracle", "not judged"):
+        print(f"{count[name]:6} {name}")
+    if unknown:
+        sys.exit(1)
+    with gzip.open(MARKS, "rt") as file:
+        before = dict(line.split("\t")[:2] for line in file)
+    worse = [test for test, found, _ in rows if before.get(test) == "passes" != found]
+    for test in worse:
+        print("passed before:", test)
+    if "--write" in sys.argv:
+        with gzip.GzipFile(MARKS, "w", mtime=0) as file:
+            file.write("".join("\t".join(row) + "\n" for row in rows).encode())
+    elif worse:
+        sys.exit(1)
+
+
+main()

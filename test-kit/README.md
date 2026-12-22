@@ -54,6 +54,65 @@ One file: `python3 run_files.py hermes venv-rust/bin/python out.json tests/gatew
 - The test's own SQL checks stay in Python and read the same `state.db`. So the Rust store must use the same tables.
 - A Rust `String` cannot hold half of a surrogate pair (a broken Unicode character), but Hermes makes different hashes for such texts. Two storage tests check this. Keep such text as raw data, not as `String`.
 
+## Parity of the gateway and the storage
+
+The goal is that the same Hermes tests pass on Hermes and on Rust. The test files stay as they are.
+A layer in the test environment turns the Python code of the gateway and the storage off, and sends each call to Rust:
+
+- `switch/hkit_layer.py` stops each Python function of the gateway and the storage at its start. The Python code never answers in the place of Rust.
+- `src/gateway/bridge.rs` is a test, not a part of the program. It lists the Hermes functions that Rust has, and calls the Rust code for them. For each other function the answer is "not ported", and the test fails.
+- `switch/hkit_bridge.py` sends the calls: one line of JSON over a Unix socket for each call.
+- `switch/hkit_definitions.py` is for the tests that call no function and only read definitions, such as a list of states. The layer asks Rust for each definition that such a test reads.
+- If a test calls no function of the gateway or the storage, it runs a second time with all code of Hermes turned off.
+- A test that starts a Python program takes the layer with it into that program. The 583 runs in `results/gateway.json` start the Rust gateway itself, so they need no layer.
+
+Python still runs in five places: the import of a module, the methods that Python makes for a dataclass, the automatic fixtures and hooks in each `conftest.py` of Hermes, the guards in `tests/_fixtures/`, and `hermes_bootstrap.py`, which prepares each Python process.
+
+### Run it
+
+The CI of Hermes uses two sets of Python packages, one of them with the packages of the chat apps. Make both, with the versions in the `uv.lock` of Hermes. It needs Linux and a normal user, not root:
+
+```
+cd hermes
+extras=$(printf -- '--extra %s ' all anthropic bedrock mistral fal modal daytona vercel parallel-web keychain)
+UV_PROJECT_ENVIRONMENT=../venv-plain uv sync --locked --python 3.14 --group dev --group test $extras
+UV_PROJECT_ENVIRONMENT=../venv-chat uv sync --locked --python 3.14 --group dev --group test $extras --extra messaging --extra matrix
+uv pip install --python ../venv-chat/bin/python numpy==2.5.5
+cd ..
+./parity.sh venv-plain venv-chat hermes            # runs all tests, and compares the marks with results/parity.tsv.gz
+./parity.sh venv-plain venv-chat hermes --write    # the same, and saves the new marks
+```
+
+It takes 25 minutes on 4 cores. The end code is 0 if each test has a mark, and if no test that passed before stopped passing.
+
+### The marks
+
+Each test gets one mark in `results/parity.tsv.gz`, with the reason:
+
+| Mark | Meaning | Tests |
+|---|---|---|
+| passes | It passes on Hermes and on Rust. Rust answered each call, or was the gateway of the test | 7 |
+| fails | It reached Rust code, and Rust did something else than Hermes | 218 |
+| not ported | It asks for a part of Hermes that Rust does not have. It proves nothing yet | 23,744 |
+| no rust part | It judges a thing that no Rust program has: a Python import, the test suite itself, a shell script | 36 |
+| needs oracle | The layer cannot send to Rust what this test judges. It needs an oracle test: the same input on Hermes and on Rust, and the same result | 3 |
+| not judged | It does not pass on Hermes on this computer, for example because it is only for Windows | 193 |
+
+- `lists/marked_by_hand.tsv` gives the marks "no rust part" and "needs oracle", with the reason for each test. It counts only for a test that reached no Rust code, so it cannot hide a test that fails.
+- The 24,201 tests are all tests in the five folders of the gateway and the storage (21,461), and 2,740 tests in other folders. Those count when their source names gateway or storage code and no other part of Hermes, and when the run reaches this code.
+- `results/hermes.json.gz` has the result of each test on the original Hermes, so Hermes itself runs one time only.
+- `results/mixed.tsv.gz` lists 4,915 tests in other folders that use gateway or storage code together with another part of Hermes. They are not in the numbers here. They come with the port of that other part.
+
+### Add a Rust function
+
+Add its Hermes name to `PORTED` in `src/gateway/bridge.rs`. The bridge only changes the format of the values. It must not add behavior.
+
+These things do not work yet. The first function that needs one of them must add it:
+
+- 15,992 of the tests in the five folders replace Python parts inside Hermes (`rewrite` in `results/tests.json.gz`). Rust does not see such a replacement. A test like this can fail on Rust although Rust is correct, or can judge less than it does on Hermes. So look at each new pass, and write an oracle test where the replacement matters.
+- A text with both halves of a surrogate pair as two separate characters reaches Rust as one whole character, because JSON writes both the same way.
+- Rust cannot call back into Python, so a function that takes a Python function as an argument cannot be connected.
+
 ## All 72,747 original test functions
 
 `classify.py` sorted them from the source code. `results/tests.json.gz` has the answer for each test.
@@ -69,8 +128,7 @@ One file: `python3 run_files.py hermes venv-rust/bin/python out.json tests/gatew
 | Not in the port (desktop, web, packages) | 0 | 786 | 1,183 | 1,432 | 552 | 3,953 |
 
 - **Storage switch** and **starts a program**: can run as they are. Not each program is a gateway, so the real number of gateway tests is the one in the first table.
-- **Calls plain Python functions**: can judge Rust code through a small bridge (a Python module that calls Rust). The kit has no bridge yet.
-- **Changes Python parts inside** (72 %): cannot run against Rust. Read them as a list of rules, and write new Rust tests from them.
+- **Calls plain Python functions** and **changes Python parts inside**: can judge Rust code through the layer above. The layer covers the gateway and the storage. The other parts of Hermes are not connected yet.
 - One test function can run many times with different data, so the counts here and in the first table are not the same unit.
 
 ## Known gaps

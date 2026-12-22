@@ -10,8 +10,10 @@ if [ ! -d "$new" ]; then
     { grep -IlF "$old" "$new"/bin/* || true; } | while read -r f; do [ -L "$f" ] || sed -i "s|$old|$new|g" "$f"; done
 fi
 sp=$(echo "$new"/lib/python3*/site-packages)
+rm -f "$new/hkit.json" "$sp"/hkit_*  # a link can lead to the environment that this one was copied from
 cp "$here"/switch/*.py "$sp/"
 echo "import hkit_switch" > "$sp/hkit_switch.pth"
 [ -n "$gw" ] && gw="\"$gw\"" || gw=null
-printf '{"checkout": "%s", "log": "%s/gateway-starts.jsonl", "gateway": %s, "store": %s}\n' "$src" "$new" "$gw" "$store" > "$new/hkit.json"
+printf '{"checkout": "%s", "kit": "%s", "log": "%s/gateway-starts.jsonl", "results": "%s/results.jsonl", "gateway": %s, "store": %s, "bridge": %s}\n' \
+    "$src" "$here" "$new" "$new" "$gw" "$store" "${HKIT_BRIDGE_COMMAND:-null}" > "$new/hkit.json"
 cat "$new/hkit.json"

@@ -69,7 +69,22 @@ def ancestors(pid):
     return out
 
 
+def join_layer():
+    """If a test with the layer started this program, Python code under test is off here too (see hkit_layer.py)."""
+    folder = os.path.join(sys.prefix, "layer")
+    if os.path.exists(folder):
+        # A test can clear the variables, or stop the parent of this program at once. So look in both places.
+        for name in [os.environ.get("HKIT_TEST_PROCESS", ""), *map(str, ancestors(os.getppid()))]:
+            log = os.path.join(folder, name)
+            if os.path.isfile(log):
+                import hkit_layer
+                hkit_layer.install()
+                hkit_layer.turn_on(log)
+                return
+
+
 def main():
+    join_layer()
     args = gateway_args(getattr(sys, "orig_argv", []))
     conf = os.path.join(sys.prefix, "hkit.json")
     if args is None or not os.path.exists(conf) or os.environ.pop("HKIT_PASS", "") == str(os.getpid()):
