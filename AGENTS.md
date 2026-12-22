@@ -45,3 +45,10 @@ cargo test --workspace --locked
 ```
 
 Report the behavior changed, checks actually run and any gaps. Update the documented contract when behavior changes.
+
+## Pull requests
+
+- Every pull request goes through [no-mistakes](https://github.com/kunchenguid/no-mistakes). Commit on a branch and run `no-mistakes axi run --intent "<what was asked for, and the decisions so far>"`. The gate reviews, tests and lints the branch, updates the docs, pushes it and opens the pull request. Do not open one yourself. Run `no-mistakes init` once per clone.
+- The gate needs a signed-in coding agent and a signed-in `gh`. Where they are missing, as in a cloud session, push the branch to GitHub, open no pull request, and hand the branch over to someone on a computer that has the gate. They check the branch out there and run the same command.
+- After a run, change the branch only through the gate. Take over the commits that the gate added (`no-mistakes axi sync`, or `git pull` in another clone), commit on top of them, and run it again. After a direct push the GitHub check `PR must be raised via no-mistakes` fails.
+- Do not skip a step or approve a failed one unless the owner of the project says so. A finding marked `ask-user` is a question for the owner. The merge is the owner's too.

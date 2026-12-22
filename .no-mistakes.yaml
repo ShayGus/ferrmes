@@ -1,0 +1,8 @@
+# no-mistakes reads this file from main only, so a change here works after the merge.
+# These are the checks under Verification in AGENTS.md. The CI job `check` runs them too.
+commands:
+  lint: >-
+    export CARGO_BUILD_WARNINGS=deny &&
+    cargo fmt --all -- --check &&
+    cargo clippy --workspace --all-targets --locked
+  test: CARGO_BUILD_WARNINGS=deny cargo test --workspace --locked

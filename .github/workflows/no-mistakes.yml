@@ -1,0 +1,28 @@
+name: Require no-mistakes
+
+on:
+  pull_request:
+    # `edited`: the gate writes its report into the text of the pull request.
+    types: [opened, edited, synchronize, reopened]
+    branches: [main]
+
+permissions:
+  contents: read
+  # The action reads the live text of the pull request. Without this it fails.
+  pull-requests: read
+
+jobs:
+  relay-no-mistakes:
+    uses: relayrunner/actions/.github/workflows/relay.yml@v1
+
+  # Fails when the pull request has no report of the gate for its newest commit. As in ci.yml, the
+  # job also runs when the relay fails.
+  no-mistakes:
+    # The action asks for exactly this name.
+    name: PR must be raised via no-mistakes
+    needs: relay-no-mistakes
+    if: ${{ !cancelled() }}
+    runs-on: ${{ needs.relay-no-mistakes.outputs.runner || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    steps:
+      - uses: kunchenguid/no-mistakes/.github/actions/require-no-mistakes@5732d1ed88a1572fa6115d6ede5d69bfec097946 # v1.106.1
