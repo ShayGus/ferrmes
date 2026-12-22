@@ -1,0 +1,584 @@
+[
+ {
+  "file": "tests/gateway/status_report/test_reporter_lock.py",
+  "name": "tests.gateway.status_report.test_reporter_lock::test_a_confirmation_no_caller_waits_for_any_more_is_read_when_it_fails",
+  "result": "failure",
+  "why": "AssertionError: assert ['RuntimeErro...elded future'] == []\n  \n  Left contains one more item: 'RuntimeError exception in shielded future'\n  Use -v to get more diff"
+ },
+ {
+  "file": "tests/gateway/test_managed_worker_client_env.py",
+  "name": "tests.gateway.test_managed_worker_client_env::test_managed_workers_run_each_sessions_tools_under_its_client_toolchain",
+  "result": "failure",
+  "why": "AssertionError: {'alpha': '/opt/nvm|alpha', 'beta': '/opt/nvm|beta', 'desktop': '/opt/nvm|daemon'}\nassert False\n +  where False = <built-in method endswith of str object at 0x7f445ca1fd70>('/nvm/alpha|alpha')\n +    where <built-in method endswith of str object at 0x7f445ca1fd70> = '/opt/nvm|alpha'.endswith\n +      where '/opt/nvm|alpha' = <built-in method strip of str object at 0x7f445ca1fd70>()\n "
+ },
+ {
+  "file": "tests/gateway/test_status.py",
+  "name": "tests.gateway.test_status.TestPermissionErrorOnLockFile::test_inaccessible_lock_is_not_deleted_or_treated_as_absence",
+  "result": "failure",
+  "why": "AssertionError: assert False is True\n +  where False = <function is_gateway_runtime_lock_active at 0x7f04023da6c0>(PosixPath('<tmp>/b19/p/test_inaccessible_lock_is_not_0/gateway.lock'))\n +    where <function is_gateway_runtime_lock_active at 0x7f04023da6c0> = status.is_gateway_runtime_lock_active"
+ },
+ {
+  "file": "tests/gateway/test_webapp_listener.py",
+  "name": "tests.gateway.test_webapp_listener::test_a_dual_stack_listener_takes_ipv4_too",
+  "result": "failure",
+  "why": "OSError: [Errno 97] Address family not supported by protocol"
+ },
+ {
+  "file": "tests/e2e/core/mcp_plugins/test_plugin_activation.py",
+  "name": "tests.e2e.core.mcp_plugins.test_plugin_activation::test_plugin_sandbox_selects_real_pm_tools_offline",
+  "result": "failure",
+  "why": "AssertionError: Traceback (most recent call last):\n    File \"<string>\", line 1, in <module>\n      from pm._uv import _toolchain; assert _toolchain(realize=False) is not None\n                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  AssertionError\n  \nassert 1 == 0\n +  where 1 = CompletedProcess(args=['<folder>"
+ },
+ {
+  "file": "tests/e2e/core/mcp_plugins/test_plugin_activation.py",
+  "name": "tests.e2e.core.mcp_plugins.test_plugin_activation::test_plugin_enabled_mid_chat_is_usable_in_that_chat_with_an_unchanged_tools_array",
+  "result": "failure",
+  "why": "AssertionError: plugins.manage failed: {'code': 5026, 'message': 'venv: uv sync exited 2: iles.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl\\n  cause: error sending request for url (https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-an"
+ },
+ {
+  "file": "tests/e2e/core/mcp_plugins/test_plugin_activation.py",
+  "name": "tests.e2e.core.mcp_plugins.test_plugin_activation::test_resource_only_plugin_activated_live_is_reported_connected",
+  "result": "failure",
+  "why": "AssertionError: plugins.manage failed: {'code': 5026, 'message': 'venv: uv sync exited 2: thonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl\\n  cause: error sending request for url (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.w"
+ },
+ {
+  "file": "tests/hermes_cli/gateway_migrate_backends_apply/test_turn_after_preflight.py",
+  "name": "tests.hermes_cli.gateway_migrate_backends_apply.test_turn_after_preflight::test_unreadable_turn_activity_after_preflight_also_stops_the_move",
+  "result": "error",
+  "why": "failed on teardown with \"subprocess.TimeoutExpired: Command '['<folder>/src/venv-py/bin/python', '-c', \"import sys, pathlib; from tests.waiting import wait_until; from tui_gateway import turn_marker\\nhome, go = sys.argv[1], pathlib.Path(sys.argv[2])\\nwait_until(go.exists, timeout=60)\\nturn_marker.record_turn_start(home, 'session-1', '"
+ },
+ {
+  "file": "tests/hermes_cli/test_desktop_source_build.py",
+  "name": "tests.hermes_cli.test_desktop_source_build::test_desktop_build_only_prepares_once_and_keeps_fresh_launch_fast",
+  "result": "failure",
+  "why": "SystemExit: 1"
+ },
+ {
+  "file": "tests/hermes_cli/test_desktop_source_build.py",
+  "name": "tests.hermes_cli.test_desktop_source_build::test_failed_pack_exits_without_launching_or_replacing_the_app",
+  "result": "failure",
+  "why": "AssertionError: assert [] == ['deps', 'icons', 'desktop']\n  \n  Right contains 3 more items, first extra item: 'deps'\n  Use -v to get more diff"
+ },
+ {
+  "file": "tests/hermes_cli/test_gateway_migrate_backends_apply.py",
+  "name": "tests.hermes_cli.test_gateway_migrate_backends_apply::test_running_turns_returns_none_when_marker_activity_is_unknown[unreadable]",
+  "result": "failure",
+  "why": "AssertionError: assert 0 is None\n +  where 0 = running_turns(9148, None)\n +    where running_turns = <hermes_cli.gateway_migrate_backends_host.SystemHost object at 0x7f8812afa470>.running_turns\n +      where <hermes_cli.gateway_migrate_backends_host.SystemHost object at 0x7f8812afa470> = SystemHost(PosixPath('<tmp>/b145/p/test_running_turns_returns_non0/hermes-home'))"
+ },
+ {
+  "file": "tests/hermes_cli/test_gateway_migrate_backends_apply.py",
+  "name": "tests.hermes_cli.test_gateway_migrate_backends_apply::test_unknown_turn_activity_blocks_and_reports_unknown_in_text_and_null_in_json",
+  "result": "failure",
+  "why": "assert 0 == 3\n +  where 0 = <function cmd_apply at 0x7f88125cbed0>(<tests.hermes_cli.test_gateway_migrate_backends_apply.FakeHost object at 0x7f88100fa7b0>, namespace(backends=True, apply=True, restore=False, status=False, dry_run=True, yes=True, json=False, force_interrupt=False, detach=False, multiplex=False))\n +    where <function cmd_apply at 0x7f88125cbed0> = engine.cmd_apply\n +    and   name"
+ },
+ {
+  "file": "tests/hermes_cli/test_gateway_migrate_backends_windows_starters.py",
+  "name": "tests.hermes_cli.test_gateway_migrate_backends_windows_starters::test_a_startup_starter_that_cannot_be_read_refuses_the_automatic_move[manual-no-access]",
+  "result": "failure",
+  "why": "AssertionError: assert ('startup-folder' == 'manual'\n  \n  - manual\n  + startup-folder)"
+ },
+ {
+  "file": "tests/hermes_cli/test_gateway_migrate_backends_windows_starters.py",
+  "name": "tests.hermes_cli.test_gateway_migrate_backends_windows_starters::test_a_startup_starter_that_cannot_be_read_refuses_the_automatic_move[task-no-access]",
+  "result": "failure",
+  "why": "AssertionError: assert ('scheduled-task' == 'scheduled-task'\n  \n    scheduled-task and '<tmp>/b154/p/test_a_startup_starter_that_ca9/Startup/dash.vbs' is None)"
+ },
+ {
+  "file": "tests/hermes_cli/test_gateway_migrate_backends_windows_starters.py",
+  "name": "tests.hermes_cli.test_gateway_migrate_backends_windows_starters::test_a_startup_folder_that_cannot_be_listed_refuses_the_automatic_move",
+  "result": "failure",
+  "why": "AssertionError: assert ('manual' == 'windows'\n  \n  - windows\n  + manual)"
+ },
+ {
+  "file": "tests/hermes_cli/test_gateway_previous_release_owner.py",
+  "name": "tests.hermes_cli.test_gateway_previous_release_owner::test_user_service_verbs_with_the_previous_owner_held[install]",
+  "result": "failure",
+  "why": "AssertionError: Service already installed at: <tmp>/user.service\n  Use --force to reinstall\n  \u2717 User systemd not reachable:\n    loginctl enable-linger was denied: System has not been booted with systemd as init system (PID 1). Can't operate.\n    Failed to connect to bus: Host is down\n      systemctl --user cannot reach the user D-Bus session in this shell.\n    \n      To fix:\n      sudo loginctl en"
+ },
+ {
+  "file": "tests/hermes_cli/test_gateway_previous_release_owner.py",
+  "name": "tests.hermes_cli.test_gateway_previous_release_owner::test_user_service_verbs_with_the_previous_owner_held[start]",
+  "result": "failure",
+  "why": "AssertionError: \u2717 User systemd not reachable:\n    loginctl enable-linger was denied: System has not been booted with systemd as init system (PID 1). Can't operate.\n    Failed to connect to bus: Host is down\n      systemctl --user cannot reach the user D-Bus session in this shell.\n    \n      To fix:\n      sudo loginctl enable-linger root\n    \n      Alternative: run the gateway in the foreground (st"
+ },
+ {
+  "file": "tests/hermes_cli/test_gateway_previous_release_owner.py",
+  "name": "tests.hermes_cli.test_gateway_previous_release_owner::test_user_service_verbs_with_the_previous_owner_held[restart]",
+  "result": "failure",
+  "why": "AssertionError: \u2717 User systemd not reachable:\n    loginctl enable-linger was denied: System has not been booted with systemd as init system (PID 1). Can't operate.\n    Failed to connect to bus: Host is down\n      systemctl --user cannot reach the user D-Bus session in this shell.\n    \n      To fix:\n      sudo loginctl enable-linger root\n    \n      Alternative: run the gateway in the foreground (st"
+ },
+ {
+  "file": "tests/hermes_cli/test_gateway_runtime_ensure.py",
+  "name": "tests.hermes_cli.test_gateway_runtime_ensure::test_reserved_profile_without_pid_or_control_is_never_absent",
+  "result": "failure",
+  "why": "AssertionError: assert 'starting' == 'inaccessible'\n  \n  - inaccessible\n  + starting"
+ },
+ {
+  "file": "tests/hermes_cli/test_gateway_system_service_home.py",
+  "name": "tests.hermes_cli.test_gateway_system_service_home::test_status_judges_the_units_account_by_effective_identity[unknown-account-foreign-home]",
+  "result": "failure",
+  "why": "assert [1] == []\n  \n  Left contains one more item: 1\n  Use -v to get more diff"
+ },
+ {
+  "file": "tests/hermes_cli/test_gateway_system_service_home.py",
+  "name": "tests.hermes_cli.test_gateway_system_service_home::test_reinstall_of_a_unit_naming_no_account_keeps_judging_by_the_callers_home",
+  "result": "failure",
+  "why": "AssertionError: assert (['.hermes', ...ersion: 60\\n') == (['.hermes', ...er: benign\\n')\n  \n  At index 0 diff: ['.hermes', '.hermes/SOUL.md', '.hermes/audio_cache', '.hermes/backups', '.hermes/backups/config', '.hermes/config.yaml', '.hermes/config.yaml.lock', '.hermes/cron', '.hermes/hooks', '.hermes/image_cache', '.hermes/logs', '.hermes/logs/curator', '.hermes/memories', '.hermes/pairing', '.her"
+ },
+ {
+  "file": "tests/hermes_cli/test_gateway_system_service_home.py",
+  "name": "tests.hermes_cli.test_gateway_system_service_home::test_restart_all_on_a_unit_naming_no_account_judges_by_the_callers_home",
+  "result": "failure",
+  "why": "assert [18765] == []\n  \n  Left contains one more item: 18765\n  Use -v to get more diff"
+ },
+ {
+  "file": "tests/hermes_cli/test_gateway_migrate_multiplex.py",
+  "name": "tests.hermes_cli.test_gateway_migrate_multiplex::test_a_secondary_unit_whose_user_cannot_be_read_is_refused_before_any_removal[no-user]",
+  "result": "failure",
+  "why": "AssertionError: assert (None is None and 'default: Refusing to install the gateway system service as root; pass --run-as-user root to override (e.g. in LXC containers)' is None)\n +  where None = target_run_as_user()\n +    where target_run_as_user = MigrationPlan(default_home=PosixPath('<tmp>/b156/p/test_a_secondary_unit_whose_us1/hermes'), profiles=[Pr...ng multiplexer as soon as they"
+ },
+ {
+  "file": "tests/hermes_cli/test_gitlock.py",
+  "name": "tests.hermes_cli.test_gitlock::test_gits_own_gc_does_not_lazy_fetch_the_trees_of_commits_a_bloom_graph_has_not_seen",
+  "result": "failure",
+  "why": "subprocess.CalledProcessError: Command '['git', '-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'maintenance.auto=false', 'log', '-p']' returned non-zero exit status 128."
+ },
+ {
+  "file": "tests/hermes_cli/test_gitlock.py",
+  "name": "tests.hermes_cli.test_gitlock::test_maintenance_keys_leave_gits_own_fold_running",
+  "result": "failure",
+  "why": "subprocess.CalledProcessError: Command '['git', '-c', 'user.email=t@t', '-c', 'user.name=t', 'rev-parse', 'HEAD:d0/f.txt']' returned non-zero exit status 128."
+ },
+ {
+  "file": "tests/hermes_cli/test_gitlock.py",
+  "name": "tests.hermes_cli.test_gitlock::test_a_checkout_the_first_cut_configured_folds_again",
+  "result": "error",
+  "why": "failed on setup with \"subprocess.CalledProcessError: Command '['git', '-c', 'user.email=t@t', '-c', 'user.name=t', 'rev-parse', 'HEAD:d0/f.txt']' returned non-zero exit status 128.\""
+ },
+ {
+  "file": "tests/hermes_cli/test_gitlock.py",
+  "name": "tests.hermes_cli.test_gitlock::test_a_killed_gits_index_lock_goes_at_once_and_a_live_ones_stays",
+  "result": "failure",
+  "why": "AssertionError: git status never took index.lock\nassert (None is None and 15355.405060399 < 15355.386490973)\n +  where None = poll()\n +    where poll = <Popen: returncode: None args: ['git', 'status', '--porcelain']>.poll\n +  and   15355.405060399 = <built-in function monotonic>()\n +    where <built-in function monotonic> = time.monotonic"
+ },
+ {
+  "file": "tests/hermes_cli/test_gitlock.py",
+  "name": "tests.hermes_cli.test_gitlock::test_a_killed_updates_lock_stays_while_any_git_works_in_the_checkout[a reader git in the checkout]",
+  "result": "failure",
+  "why": "AssertionError: once the checkout's git is gone the killed update's lock goes: {'lock_exists': True, 'killed_update_owns': True, 'held_open': 'pid 7195 (git cat-file --batch)'}\nassert False is True"
+ },
+ {
+  "file": "tests/hermes_cli/test_isolated_serve_ledger_marker.py",
+  "name": "tests.hermes_cli.test_isolated_serve_ledger_marker::test_isolated_serve_ledger_row_is_marked_and_ordinary_serve_is_not",
+  "result": "failure",
+  "why": "psutil.NoSuchProcess: process no longer exists (pid=15534)"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_canonical_source_never_persists_http_credentials",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_cloned_origin_never_persists_http_credentials",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_git_errors_never_echo_source_credentials",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_exact_ref_installs_old_commit_and_normalizes_uppercase",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_invalid_ref_is_rejected_before_any_install_state[]",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_invalid_ref_is_rejected_before_any_install_state[main]",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_invalid_ref_is_rejected_before_any_install_state[abc]",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_invalid_ref_is_rejected_before_any_install_state[gggggggggggggggggggggggggggggggggggggggg]",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_invalid_ref_is_rejected_before_any_install_state[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_invalid_ref_is_rejected_before_any_install_state[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_subdir_pin_records_source_identity_and_installs_requested_tree",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_clone_timeout_applies_to_every_network_step_of_a_pinned_install",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_subdir_install_downloads_only_that_subdirectory[False]",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_subdir_install_downloads_only_that_subdirectory[True]",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_clone_timeout_uses_active_profile_and_bounds_invalid_values",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_force_reinstall_does_not_drift_pin_without_explicit_new_ref",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_force_reinstall_of_the_same_source_keeps_the_users_files[pinned-new-ref]",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_force_reinstall_of_the_same_source_keeps_the_users_files[unpinned-reinstall]",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_force_reinstall_of_the_same_source_keeps_the_users_files[other-source]",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_unpinned_install_and_force_reinstall_keep_tracking_head",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_metadata_is_profile_local_and_read_from_disk_each_time",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_pinned_plugin_update_refuses_to_drift",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_dashboard_update_also_refuses_to_drift_pin",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_failed_force_reinstall_keeps_existing_plugin_and_metadata",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_checkout_mismatch_is_rejected",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_metadata_write_failure_rolls_back_new_install",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_metadata_write_failure_rolls_back_removal",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_reinstall_after_manual_directory_removal_retains_pin",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_annotated_tag_pin_installs_at_its_commit",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_checkout_that_lands_on_another_commit_is_still_rejected",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_install_refuses_a_non_https_update_url[http://feed.example/f.yml]",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_install_refuses_a_non_https_update_url[file:///etc/feed.yml]",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_install_refuses_a_non_https_update_url[ftp://feed.example/f.yml]",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_plugin_install_ref.py",
+  "name": "tests.hermes_cli.test_plugin_install_ref::test_install_saves_an_https_update_url_tag",
+  "result": "error",
+  "why": "failed on setup with \"pm.package.InstallError: venv: uv sync exited 1: .pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl`\n  \u251c\u2500\u25b6 error sending request for url\n  \u2502   (https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl)\n  \u251c\u2500\u25b6 cli"
+ },
+ {
+  "file": "tests/hermes_cli/test_relaunch.py",
+  "name": "tests.hermes_cli.test_relaunch.TestRelaunch::test_calls_execvp",
+  "result": "failure",
+  "why": "AssertionError: assert [('/usr/bin/h...esume', ...])] == [('/usr/bin/h...ume', 'abc'])]\n  \n  At index 0 diff: ('/usr/bin/hermes', ['/usr/bin/hermes', '-p', 'no:cacheprovider', '-p', 'hkit_pytest', '--resume', 'abc']) != ('/usr/bin/hermes', ['/usr/bin/hermes', '--resume', 'abc'])\n  Use -v to get more diff"
+ },
+ {
+  "file": "tests/hermes_cli/test_source_build.py",
+  "name": "tests.hermes_cli.test_source_build::test_installed_pnpm_does_not_authorize_missing_workspace_dependencies",
+  "result": "failure",
+  "why": "subprocess.CalledProcessError: Command '['/opt/node22/bin/node', '<tmp>/b299/p/test_installed_pnpm_does_not_a0/source with spaces/scripts/build/node-deps.mjs', '--source', '<tmp>/b299/p/test_installed_pnpm_does_not_a0/source with spaces', '--reuse', '--workspace', 'ui-tui', '--workspace', 'web']' returned non-zero exit status 1."
+ },
+ {
+  "file": "tests/hermes_cli/test_source_build.py",
+  "name": "tests.hermes_cli.test_source_build::test_preparation_reuses_only_the_exact_completed_workspace_union",
+  "result": "failure",
+  "why": "subprocess.CalledProcessError: Command '['/opt/node22/bin/node', '<tmp>/b299/p/test_preparation_reuses_only_t0/source with spaces/scripts/build/node-deps.mjs', '--source', '<tmp>/b299/p/test_preparation_reuses_only_t0/source with spaces', '--reuse', '--workspace', 'ui-tui', '--workspace', 'web']' returned non-zero exit status 1."
+ },
+ {
+  "file": "tests/hermes_cli/test_source_build.py",
+  "name": "tests.hermes_cli.test_source_build::test_update_builds_selected_products_after_one_union_preparation[False]",
+  "result": "failure",
+  "why": "hermes_cli.source_build.ProductBuildError: Node dependencies: /opt/node22/bin/node <tmp>/b299/p/test_update_builds_selected_pr0/source with spaces/scripts/build/node-deps.mjs --source <tmp>/b299/p/test_update_builds_selected_pr0/source with spaces --reuse --workspace ui-tui --workspace web exited 1"
+ },
+ {
+  "file": "tests/hermes_cli/test_source_build.py",
+  "name": "tests.hermes_cli.test_source_build::test_update_builds_selected_products_after_one_union_preparation[True]",
+  "result": "failure",
+  "why": "hermes_cli.source_build.ProductBuildError: Node dependencies: /opt/node22/bin/node <tmp>/b299/p/test_update_builds_selected_pr1/source with spaces/scripts/build/node-deps.mjs --source <tmp>/b299/p/test_update_builds_selected_pr1/source with spaces --reuse --workspace ui-tui --workspace web exited 1"
+ },
+ {
+  "file": "tests/hermes_cli/test_source_build.py",
+  "name": "tests.hermes_cli.test_source_build::test_update_recompiles_only_products_whose_inputs_changed",
+  "result": "failure",
+  "why": "hermes_cli.source_build.ProductBuildError: Node dependencies: /opt/node22/bin/node <tmp>/b299/p/test_update_recompiles_only_pr0/source with spaces/scripts/build/node-deps.mjs --source <tmp>/b299/p/test_update_recompiles_only_pr0/source with spaces --reuse --workspace ui-tui --workspace web exited 1"
+ },
+ {
+  "file": "tests/hermes_cli/test_source_build.py",
+  "name": "tests.hermes_cli.test_source_build::test_update_failure_raises_without_retries_or_replacing_live_app[tui]",
+  "result": "failure",
+  "why": "AssertionError: assert [] == ['deps', 'tui...b', 'desktop']\n  \n  Right contains 4 more items, first extra item: 'deps'\n  Use -v to get more diff"
+ },
+ {
+  "file": "tests/hermes_cli/test_source_build.py",
+  "name": "tests.hermes_cli.test_source_build::test_update_failure_raises_without_retries_or_replacing_live_app[web]",
+  "result": "failure",
+  "why": "AssertionError: assert [] == ['deps', 'tui...b', 'desktop']\n  \n  Right contains 4 more items, first extra item: 'deps'\n  Use -v to get more diff"
+ },
+ {
+  "file": "tests/hermes_cli/test_source_build.py",
+  "name": "tests.hermes_cli.test_source_build::test_update_failure_raises_without_retries_or_replacing_live_app[desktop]",
+  "result": "failure",
+  "why": "AssertionError: assert [] == ['deps', 'tui...b', 'desktop']\n  \n  Right contains 4 more items, first extra item: 'deps'\n  Use -v to get more diff"
+ },
+ {
+  "file": "tests/hermes_cli/test_source_build.py",
+  "name": "tests.hermes_cli.test_source_build::test_unbuilt_desktop_is_named_on_one_whole_line[desktop-after-long-feature-failure]",
+  "result": "failure",
+  "why": "AssertionError: assert ['Desktop app...ncies failed'] == ['Desktop app...build failed']\n  \n  At index 0 diff: 'Desktop app build owed: Node dependencies failed' != 'Desktop app build owed: desktop app build failed'\n  Use -v to get more diff"
+ },
+ {
+  "file": "tests/hermes_cli/test_source_build.py",
+  "name": "tests.hermes_cli.test_source_build::test_desktop_dependency_failure_still_builds_the_tui_and_web_ui",
+  "result": "failure",
+  "why": "AssertionError: assert ['Node dependencies'] == ['desktop dependencies']\n  \n  At index 0 diff: 'Node dependencies' != 'desktop dependencies'\n  Use -v to get more diff"
+ },
+ {
+  "file": "tests/hermes_cli/test_source_build.py",
+  "name": "tests.hermes_cli.test_source_build::test_module_cli_builds_the_requested_products[False]",
+  "result": "failure",
+  "why": "ProductBuildError: Node dependencies: /opt/node22/bin/node <tmp>/b299/p/test_module_cli_builds_the_req0/source with spaces/scripts/build/node-deps.mjs --source <tmp>/b299/p/test_module_cli_builds_the_req0/source with spaces --reuse --workspace ui-tui --workspace web exited 1"
+ },
+ {
+  "file": "tests/hermes_cli/test_source_build.py",
+  "name": "tests.hermes_cli.test_source_build::test_module_cli_builds_the_requested_products[True]",
+  "result": "failure",
+  "why": "ProductBuildError: Node dependencies: /opt/node22/bin/node <tmp>/b299/p/test_module_cli_builds_the_req1/source with spaces/scripts/build/node-deps.mjs --source <tmp>/b299/p/test_module_cli_builds_the_req1/source with spaces --reuse --workspace ui-tui --workspace web exited 1"
+ },
+ {
+  "file": "tests/hermes_cli/test_update_interrupted_pull.py",
+  "name": "tests.hermes_cli.test_update_interrupted_pull::test_a_reader_git_in_the_tree_is_not_an_index_lock_holder_and_a_holder_is_named",
+  "result": "failure",
+  "why": "AssertionError: a reader git kept a dead index.lock\nassert False is True\n +  where False = <function restore_interrupted_pull at 0x7f25ea7a0930>(PosixPath('<tmp>/b329/p/test_a_reader_git_in_the_tree_0/install'))\n +    where <function restore_interrupted_pull at 0x7f25ea7a0930> = er.restore_interrupted_pull"
+ },
+ {
+  "file": "tests/hermes_cli/test_update_recovery_closure.py",
+  "name": "tests.hermes_cli.test_update_recovery_closure::test_a_launch_repairs_a_move_killed_while_writing_the_repairs_own_code[hermes_bootstrap.py-False-True]",
+  "result": "failure",
+  "why": "AssertionError: \nassert (1 == 0)\n +  where 1 = CompletedProcess(args=['<tmp>/b338/p/test_a_launch_repairs_a_move_k0/bin/hermes'], returncode=1, stdout=\"...(OpenAI) in your environment.\\n  Run 'hermes setup' in an interactive terminal to use the full wizard.\\n\\n\", stderr='').returncode"
+ },
+ {
+  "file": "tests/hermes_cli/test_update_recovery_closure.py",
+  "name": "tests.hermes_cli.test_update_recovery_closure::test_the_published_repair_leaves_the_tree_to_a_live_writer_holding_the_checkout[True]",
+  "result": "failure",
+  "why": "AssertionError: \nassert (1 != 0 and 'Not repairing the checkout now' in '')\n +  where 1 = CompletedProcess(args=['<tmp>/b338/p/test_the_published_repair_leav0/bin/hermes'], returncode=1, stdout=\"...(OpenAI) in your environment.\\n  Run 'hermes setup' in an interactive terminal to use the full wizard.\\n\\n\", stderr='').returncode\n +  and   '' = CompletedProcess(args=['<tmp>/"
+ },
+ {
+  "file": "tests/hermes_cli/test_update_recovery_closure.py",
+  "name": "tests.hermes_cli.test_update_recovery_closure::test_the_published_repair_leaves_the_tree_to_a_live_writer_holding_the_checkout[False]",
+  "result": "failure",
+  "why": "AssertionError: \nassert (1 != 0 and 'Not repairing the checkout now' in '')\n +  where 1 = CompletedProcess(args=['<tmp>/b338/p/test_the_published_repair_leav1/bin/hermes'], returncode=1, stdout=\"...(OpenAI) in your environment.\\n  Run 'hermes setup' in an interactive terminal to use the full wizard.\\n\\n\", stderr='').returncode\n +  and   '' = CompletedProcess(args=['<tmp>/"
+ },
+ {
+  "file": "tests/hermes_cli/test_update_recovery_closure.py",
+  "name": "tests.hermes_cli.test_update_recovery_closure::test_a_damaged_published_closure_is_rebuilt_from_git_objects_not_trusted[truncated]",
+  "result": "failure",
+  "why": "AssertionError: \nassert (1 == 0)\n +  where 1 = CompletedProcess(args=['<tmp>/b338/p/test_a_damaged_published_closu0/bin/hermes'], returncode=1, stdout=\"...(OpenAI) in your environment.\\n  Run 'hermes setup' in an interactive terminal to use the full wizard.\\n\\n\", stderr='').returncode"
+ },
+ {
+  "file": "tests/hermes_cli/test_update_recovery_closure.py",
+  "name": "tests.hermes_cli.test_update_recovery_closure::test_a_damaged_published_closure_is_rebuilt_from_git_objects_not_trusted[foreign]",
+  "result": "failure",
+  "why": "AssertionError: \nassert (1 == 0)\n +  where 1 = CompletedProcess(args=['<tmp>/b338/p/test_a_damaged_published_closu1/bin/hermes'], returncode=1, stdout=\"...(OpenAI) in your environment.\\n  Run 'hermes setup' in an interactive terminal to use the full wizard.\\n\\n\", stderr='').returncode"
+ },
+ {
+  "file": "tests/hermes_cli/test_update_recovery_closure.py",
+  "name": "tests.hermes_cli.test_update_recovery_closure::test_git_object_bytes_that_do_not_hash_to_pres_blob_never_run[False]",
+  "result": "failure",
+  "why": "AssertionError: \nassert (1 == 0) is not False\n +  where 1 = CompletedProcess(args=['<tmp>/b338/p/test_git_object_bytes_that_do_0/bin/hermes'], returncode=1, stdout=\"...(OpenAI) in your environment.\\n  Run 'hermes setup' in an interactive terminal to use the full wizard.\\n\\n\", stderr='').returncode"
+ },
+ {
+  "file": "tests/hermes_cli/test_update_recovery_closure.py",
+  "name": "tests.hermes_cli.test_update_recovery_closure::test_a_stdlib_named_file_in_the_tree_never_runs_before_the_repair[False]",
+  "result": "failure",
+  "why": "AssertionError: \nassert (1 == 0)\n +  where 1 = CompletedProcess(args=['<tmp>/b338/p/test_a_stdlib_named_file_in_th0/bin/hermes'], returncode=1, stdout=\"...(OpenAI) in your environment.\\n  Run 'hermes setup' in an interactive terminal to use the full wizard.\\n\\n\", stderr='').returncode"
+ },
+ {
+  "file": "tests/hermes_cli/test_update_recovery_closure.py",
+  "name": "tests.hermes_cli.test_update_recovery_closure::test_a_stdlib_named_file_in_the_tree_never_runs_before_the_repair[True]",
+  "result": "failure",
+  "why": "AssertionError: \nassert not True\n +  where True = exists()\n +    where exists = PosixPath('<tmp>/b338/p/test_a_stdlib_named_file_in_th1/SHADOW_RAN').exists"
+ },
+ {
+  "file": "tests/hermes_cli/test_vault_key_cli.py",
+  "name": "::tests.hermes_cli.test_vault_key_cli",
+  "result": "error",
+  "why": "collection failure"
+ },
+ {
+  "file": "tests/terminal_backends/test_ssh_environment.py",
+  "name": "tests.terminal_backends.test_ssh_environment.TestBuildSSHCommand::test_base_flags",
+  "result": "failure",
+  "why": "RuntimeError: SSH is not installed or not in PATH. Install OpenSSH client: apt install openssh-client"
+ },
+ {
+  "file": "tests/terminal_backends/test_ssh_environment.py",
+  "name": "tests.terminal_backends.test_ssh_environment.TestBuildSSHCommand::test_controlmaster_gated_off_on_windows",
+  "result": "failure",
+  "why": "RuntimeError: SSH is not installed or not in PATH. Install OpenSSH client: apt install openssh-client"
+ },
+ {
+  "file": "tests/terminal_backends/test_ssh_environment.py",
+  "name": "tests.terminal_backends.test_ssh_environment.TestBuildSSHCommand::test_user_host_suffix",
+  "result": "failure",
+  "why": "RuntimeError: SSH is not installed or not in PATH. Install OpenSSH client: apt install openssh-client"
+ },
+ {
+  "file": "tests/terminal_backends/test_ssh_environment.py",
+  "name": "tests.terminal_backends.test_ssh_environment.TestBuildSSHCommand::test_run_bash_forwards_passthrough_by_sendenv_never_in_remote_argv",
+  "result": "failure",
+  "why": "RuntimeError: SSH is not installed or not in PATH. Install OpenSSH client: apt install openssh-client"
+ },
+ {
+  "file": "tests/terminal_backends/test_ssh_environment.py",
+  "name": "tests.terminal_backends.test_ssh_environment.TestBuildSSHCommand::test_run_bash_without_passthrough_inherits_env_unchanged",
+  "result": "failure",
+  "why": "RuntimeError: SSH is not installed or not in PATH. Install OpenSSH client: apt install openssh-client"
+ },
+ {
+  "file": "tests/terminal_backends/test_ssh_environment.py",
+  "name": "tests.terminal_backends.test_ssh_environment.TestBuildSSHCommand::test_run_bash_skips_passthrough_when_disabled_under_multiplex",
+  "result": "failure",
+  "why": "RuntimeError: SSH is not installed or not in PATH. Install OpenSSH client: apt install openssh-client"
+ },
+ {
+  "file": "tests/terminal_backends/test_ssh_environment.py",
+  "name": "tests.terminal_backends.test_ssh_environment.TestControlSocketPath::test_fits_under_macos_socket_limit_with_ipv6_host[macos-tmpdir]",
+  "result": "failure",
+  "why": "RuntimeError: SSH is not installed or not in PATH. Install OpenSSH client: apt install openssh-client"
+ },
+ {
+  "file": "tests/terminal_backends/test_ssh_environment.py",
+  "name": "tests.terminal_backends.test_ssh_environment.TestControlSocketPath::test_fits_under_macos_socket_limit_with_ipv6_host[profile-scratch]",
+  "result": "failure",
+  "why": "RuntimeError: SSH is not installed or not in PATH. Install OpenSSH client: apt install openssh-client"
+ },
+ {
+  "file": "tests/terminal_backends/test_ssh_environment.py",
+  "name": "tests.terminal_backends.test_ssh_environment.TestControlSocketPath::test_path_is_deterministic_across_instances",
+  "result": "failure",
+  "why": "RuntimeError: SSH is not installed or not in PATH. Install OpenSSH client: apt install openssh-client"
+ },
+ {
+  "file": "tests/terminal_backends/test_ssh_environment.py",
+  "name": "tests.terminal_backends.test_ssh_environment.TestControlSocketPath::test_path_differs_for_different_targets",
+  "result": "failure",
+  "why": "RuntimeError: SSH is not installed or not in PATH. Install OpenSSH client: apt install openssh-client"
+ },
+ {
+  "file": "tests/tools/test_session_tool_env.py",
+  "name": "tests.tools.test_session_tool_env::test_a_sessions_terminal_runs_with_its_clients_path",
+  "result": "failure",
+  "why": "AssertionError: assert ('/opt/nvm' == '/tmp/hkit.uq...l_runs_0/beta'\n  \n  - <tmp>/b518/p/test_a_sessions_terminal_runs_0/beta\n  + /opt/nvm)"
+ }
+]

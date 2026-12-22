@@ -1,0 +1,9 @@
+target/
+.env
+.env.*
+!.env.example
+
+# The test kit setup makes these. See test-kit/README.md.
+/test-kit/hermes/
+/test-kit/venv*/
+__pycache__/

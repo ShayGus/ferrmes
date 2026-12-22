@@ -1,0 +1,36 @@
+[package]
+name = "ferrmes"
+version = "0.1.0"
+edition = "2024"
+description = "Rust port of Hermes Agent. Early work, it does not run yet."
+repository = "https://github.com/ShayGus/ferrmes"
+publish = false
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.debug]
+debug = true
+
+[profile.debug.package."*"]
+debug = true
+
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+unused = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+let_underscore_must_use = "deny"

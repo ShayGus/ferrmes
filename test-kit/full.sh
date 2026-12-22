@@ -1,0 +1,3 @@
+#!/bin/sh
+# usage: full.sh ENVIRONMENT HERMES_CHECKOUT [gateway|storage|sessions]...
+HKIT_SIZE=full exec "$(dirname "$(readlink -f "$0")")/quick.sh" "$@"

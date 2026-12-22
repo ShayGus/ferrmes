@@ -1,0 +1,47 @@
+# Working in this Rust repository
+
+## The Hermes port
+
+- ferrmes is a port of Hermes Agent v1.0.8. The behavior of Python Hermes is the contract: command output, exit codes, wire formats, `state.db` tables and files.
+- Judge a ported part with `test-kit/`. Read `test-kit/README.md` first. Use `quick.sh` while you work and `full.sh` only for milestones. Never change a list, a result or a recorded session just to make the port pass.
+- Hermes stores text that can contain half of a surrogate pair. A Rust `String` cannot hold it, so keep such text as raw data.
+- When you copy text or code from Hermes, keep its MIT notice.
+- Use the pinned stable toolchain, edition 2024 and current syntax. Change the pin in `rust-toolchain.toml` only in a tested pull request. CI installs the same pin.
+
+## Project boundaries
+
+- Check the relevant contract in README.md, the callers and the closest tests before changing behavior. Preserve existing interfaces, wire formats and exit codes unless the task changes them.
+- Keep argument parsing, configuration, logging and I/O at the edges. Pass validated values into domain functions. Those functions should be testable without a network, a running service or a real clock.
+- Keep related logic in a module. Split out a crate when it can be reused or compiled independently and the dependency direction is clear. Share versions and lints at the workspace root.
+- Verify APIs against the locked version and enabled features. Explain new dependencies, enable only the features you need and keep lockfile changes scoped. Check `cargo tree -d` for duplicate versions after changing dependencies.
+- Keep secrets and raw customer data out of logs, examples and test fixtures. Use synthetic inputs and isolate tests from production services.
+
+## Rust decisions
+
+- Use separate types for IDs or units that could be swapped. Use enums for exclusive states and validated constructors for constrained values. Keep fields private when direct construction could violate a rule.
+- Borrow for temporary reads. Move when the callee takes ownership. Clone when a second owner is actually needed. Before adding a clone or lock to fix a borrow error, check the lifetime and scope of the borrow.
+- Prefer concrete application parameters like `&str` and `&[T]`. Introduce traits for actual polymorphism. If a generic wrapper instantiates a large body many times, move the shared work into a concrete helper.
+- Return `Result` for recoverable failures. Preserve the error source and use a typed error when callers must distinguish outcomes. Handle fallible results explicitly. Never silently turn failed I/O or invalid input into a default value.
+- Keep items private by default. Expose one public path per type. Document non-obvious invariants, failure cases and examples that callers can run.
+- In async code, keep blocking work off executor threads. Release synchronous lock guards before `.await`. Define who cancels a spawned task and who observes its errors.
+
+## Fast feedback
+
+- For library edits, use `cargo check --locked --lib` or go straight to `cargo test --locked --lib <filter>` when a test covers the change. For the CLI use `cargo test --locked --test cli <filter>`. Verify that the intended tests ran. In a workspace, add `-p <package>`.
+- Keep the same target directory, feature set and compiler flags between edits. Reserve clean builds for diagnosis. Avoid compiling release artifacts during ordinary iteration.
+- Declare every file and environment input to a build script with the appropriate `cargo::rerun-if-*` directives. Use `cargo build --timings --locked` to diagnose slow builds. Run `cargo build --profile debug --locked` for variable inspection.
+
+## Verification
+
+- For a bug, reproduce it with a failing regression test first when feasible. For new behavior, cover the normal path and a relevant boundary or failure. Derive expected results from the contract, independently of the implementation.
+- Keep tests deterministic. Use the public interface for integration tests. Never weaken assertions, skip tests or relax lint settings just to make a change pass.
+- For a genuine lint exception, prefer a narrowly scoped `#[expect(specific_lint, reason = "...")]` that explains the invariant.
+- Before handing off Rust changes, run the following from the project root with `CARGO_BUILD_WARNINGS=deny` (Cargo 1.97+). Exercise affected optional features separately.
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked
+cargo test --workspace --locked
+```
+
+Report the behavior changed, checks actually run and any gaps. Update the documented contract when behavior changes.

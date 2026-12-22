@@ -1,0 +1,187 @@
+"""Storage wire: how the contract tests talk to a store in another program. One JSON object per line.
+
+request   {"handle": 3, "repo": "sessions", "verb": "create", "args": [...], "kwargs": {...}}
+answer    {"ok": <value>}   or   {"error": {"$": "NotFound", "args": [...], "attrs": {...}}}
+
+Other requests: begin {"home"} -> backend number (a new empty home, for each test), end, open {"store", "scope"} -> handle number,
+same_store {"handle", "other"}, begin_epoch {"store", "scope", "instance_id"}, close_store_under {"home"}, reopen,
+capabilities, close. All of these have the "backend" number. After `open`, a call names its "handle". A call on an open thing names its "ref" (see "$ref" below).
+
+A request can also have: "now" (the test's own clock in seconds: use it as the time), "tz" (time zone,
+if not UTC), and "limits" (a limit that the test made smaller). A record that the test wants filled in comes back in "out": {"hold_result": {...}}.
+"log": [["WARNING", "hermes_state", "text"]] in an answer goes to the log of the test (a few tests read it).
+A function of the test comes as {"$fn": 5}. To call it, the store sends {"call": 5, "args": [...]} on the same
+connection and reads one line {"ok": ...} or {"error": ...}. It does this before it sends the answer.
+
+Values are plain JSON. What JSON cannot hold has a "$" tag:
+  {"$": "NewSession", "f": {...}}   a record (Python dataclass or named tuple) with its fields
+  {"$enum": "RowVisibility", "v": "active"}   {"$tuple": [...]}   {"$set": [...]}   {"$bytes": "<base64>"}   {"$path": "/x"}
+  {"$time": "2026-01-01T00:00:00+00:00"}   {"$float": "nan"}   {"$map": [[key, value], ...]}
+  {"$codes": [55357, 56832]}   text with half characters (surrogates). A Rust String cannot hold them.   {"$ref": 7, "kind": "iterator"}
+"""
+import base64
+import collections.abc
+import dataclasses
+import datetime
+import enum
+import importlib
+import inspect
+import math
+import pkgutil
+import sys
+from pathlib import Path, PurePath
+
+
+class Codec:
+    def __init__(self, make_ref=None, get_ref=None):
+        self.make_ref, self.get_ref, self.get_fn, self.functions = make_ref, get_ref, None, None
+        self.by_name, self.names = {}, {}
+
+    def twin(self):
+        """The same codec for one call: its functions are its own."""
+        c = Codec(self.make_ref, self.get_ref)
+        self.name(int)
+        c.by_name, c.names = self.by_name, self.names
+        return c
+
+    def _load(self):
+        import persistence
+        mods = [persistence]
+        for m in pkgutil.walk_packages(persistence.__path__, "persistence."):
+            if ".sqlite" not in m.name:
+                mods.append(importlib.import_module(m.name))
+        mods += [sys.modules[n] for n in ("builtins",)]
+        for mod in mods:
+            for v in vars(mod).values():
+                if inspect.isclass(v):
+                    self._name(v)
+
+    def _name(self, cls):
+        if cls in self.names:
+            return self.names[cls]
+        n = cls.__name__
+        if self.by_name.get(n, cls) is not cls:
+            n = f"{cls.__module__}.{cls.__qualname__}"
+        self.by_name[n], self.names[cls] = cls, n
+        return n
+
+    def name(self, cls):
+        if not self.by_name:
+            self._load()
+        if cls in self.names:
+            return self.names[cls]
+        return f"{cls.__module__}:{cls.__qualname__}"
+
+    def cls(self, name):
+        if not self.by_name:
+            self._load()
+        if name in self.by_name:
+            return self.by_name[name]
+        mod, _, qual = name.partition(":")
+        obj = importlib.import_module(mod)
+        for part in qual.split("."):
+            obj = getattr(obj, part)
+        return obj
+
+    def enc(self, v):
+        if v is None or v is True or v is False:
+            return v
+        t = type(v)
+        if isinstance(v, enum.Enum):
+            return {"$enum": self.name(t), "v": self.enc(v.value)}
+        if isinstance(v, str):
+            if any("\ud800" <= ch <= "\udfff" for ch in v):
+                return {"$codes": [ord(ch) for ch in v]}
+            return str(v) if t is not str else v
+        if isinstance(v, int):
+            return int(v)
+        if isinstance(v, float):
+            return float(v) if math.isfinite(v) else {"$float": repr(float(v))}
+        if isinstance(v, (bytes, bytearray, memoryview)):
+            return {"$bytes": base64.b64encode(bytes(v)).decode()}
+        if isinstance(v, PurePath):
+            return {"$path": str(v)}
+        if isinstance(v, datetime.datetime):
+            return {"$time": v.isoformat()}
+        if dataclasses.is_dataclass(v) and not isinstance(v, type):
+            return {"$": self.name(t), "f": {f.name: self.enc(getattr(v, f.name)) for f in dataclasses.fields(v)}}
+        if isinstance(v, tuple):
+            if hasattr(v, "_fields"):
+                return {"$": self.name(t), "f": {n: self.enc(getattr(v, n)) for n in v._fields}}
+            return {"$tuple": [self.enc(x) for x in v]}
+        if isinstance(v, list):
+            return [self.enc(x) for x in v]
+        if isinstance(v, (set, frozenset)):
+            return {"$set": [self.enc(x) for x in v], "frozen": isinstance(v, frozenset)}
+        if isinstance(v, collections.abc.Mapping):
+            if all(type(k) is str for k in v) and not any(k.startswith("$") for k in v):
+                return {k: self.enc(x) for k, x in v.items()}
+            return {"$map": [[self.enc(k), self.enc(x)] for k, x in v.items()]}
+        if isinstance(v, BaseException):
+            return self.enc_error(v)
+        if isinstance(v, type):
+            return {"$class": self.name(v)}
+        if callable(v) and self.functions is not None:
+            self.functions.append(v)
+            return {"$fn": len(self.functions) - 1}
+        if self.make_ref:
+            return self.make_ref(v)
+        raise TypeError(f"the storage wire cannot carry {t.__module__}.{t.__qualname__}")
+
+    def dec(self, v):
+        if isinstance(v, list):
+            return [self.dec(x) for x in v]
+        if not isinstance(v, dict):
+            return v
+        if "$" in v:
+            if "args" in v:
+                return self.dec_error(v)
+            cls, f = self.cls(v["$"]), {k: self.dec(x) for k, x in v["f"].items()}
+            if hasattr(cls, "_fields"):
+                return cls(**f)
+            o = object.__new__(cls)  # the sender's own validated record; no second validation
+            for k, x in f.items():
+                object.__setattr__(o, k, x)
+            return o
+        if "$codes" in v:
+            return "".join(map(chr, v["$codes"]))
+        if "$enum" in v:
+            return self.cls(v["$enum"])(self.dec(v["v"]))
+        if "$tuple" in v:
+            return tuple(self.dec(x) for x in v["$tuple"])
+        if "$set" in v:
+            return (frozenset if v.get("frozen") else set)(self.dec(x) for x in v["$set"])
+        if "$bytes" in v:
+            return base64.b64decode(v["$bytes"])
+        if "$path" in v:
+            return Path(v["$path"])
+        if "$time" in v:
+            return datetime.datetime.fromisoformat(v["$time"])
+        if "$float" in v:
+            return float(v["$float"])
+        if "$map" in v:
+            return {self.dec(k): self.dec(x) for k, x in v["$map"]}
+        if "$class" in v:
+            return self.cls(v["$class"])
+        if "$fn" in v:
+            return self.get_fn(v["$fn"])
+        if "$ref" in v:
+            return self.get_ref(v)
+        return {k: self.dec(x) for k, x in v.items()}
+
+    def enc_error(self, e):
+        out = {"$": self.name(type(e)), "args": [self.enc(a) for a in e.args],
+               "attrs": {k: self.enc(x) for k, x in vars(e).items() if not k.startswith("__")}}
+        if e.__cause__ is not None:
+            out["cause"] = {"$": self.name(type(e.__cause__)), "args": [str(a) for a in e.__cause__.args], "attrs": {}}
+        return out
+
+    def dec_error(self, v):
+        cls = self.cls(v["$"])
+        e = cls.__new__(cls)
+        e.args = tuple(self.dec(a) for a in v["args"])
+        for k, x in v.get("attrs", {}).items():
+            setattr(e, k, self.dec(x))
+        if v.get("cause"):
+            e.__cause__ = self.dec_error(v["cause"])
+        return e

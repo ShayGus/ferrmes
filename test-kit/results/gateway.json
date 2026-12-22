@@ -1,0 +1,3500 @@
+[
+{
+"file": "tests/acp_adapter/test_gateway_editor_clarify.py",
+"name": "tests.acp_adapter.test_gateway_editor_clarify::test_dismissed_clarify_card_releases_the_turn_with_skip",
+"result": "passed",
+"s": 16.503
+},
+{
+"file": "tests/acp_adapter/test_gateway_editor_clarify.py",
+"name": "tests.acp_adapter.test_gateway_editor_clarify::test_editor_answers_canonical_clarify_through_clarify_respond[live-permission-card]",
+"result": "passed",
+"s": 14.771
+},
+{
+"file": "tests/acp_adapter/test_gateway_editor_clarify.py",
+"name": "tests.acp_adapter.test_gateway_editor_clarify::test_editor_answers_canonical_clarify_through_clarify_respond[restored-form-elicitation]",
+"result": "passed",
+"s": 16.675
+},
+{
+"file": "tests/acp_adapter/test_gateway_editor_mcp.py",
+"name": "tests.acp_adapter.test_gateway_editor_mcp::test_editor_mcp_mutation_is_fenced_idle_only_and_secret_free",
+"result": "passed",
+"s": 12.291
+},
+{
+"file": "tests/acp_adapter/test_gateway_editor_mcp.py",
+"name": "tests.acp_adapter.test_gateway_editor_mcp::test_native_cold_editor_rebind_applies_changed_secret",
+"result": "passed",
+"s": 30.987
+},
+{
+"file": "tests/acp_adapter/test_gateway_editor_mcp.py",
+"name": "tests.acp_adapter.test_gateway_editor_mcp::test_native_fork_binds_child_editor_mcp_in_its_own_scope",
+"result": "passed",
+"s": 19.792
+},
+{
+"file": "tests/acp_adapter/test_gateway_editor_mcp.py",
+"name": "tests.acp_adapter.test_gateway_editor_mcp::test_native_opposing_editor_mcp_survives_viewer_exit",
+"result": "passed",
+"s": 18.303
+},
+{
+"file": "tests/acp_adapter/test_gateway_editor_mcp.py",
+"name": "tests.acp_adapter.test_gateway_editor_mcp::test_native_schema_drift_refreezes_at_the_next_turn",
+"result": "passed",
+"s": 20.2
+},
+{
+"file": "tests/acp_adapter/test_gateway_editor_mcp_held.py",
+"name": "tests.acp_adapter.test_gateway_editor_mcp_held::test_acp_load_with_no_servers_keeps_them_and_direct_editor_mcp_empty_removes_them",
+"result": "passed",
+"s": 17.046
+},
+{
+"file": "tests/acp_adapter/test_gateway_editor_mcp_held.py",
+"name": "tests.acp_adapter.test_gateway_editor_mcp_held::test_empty_selection_closes_the_held_connections",
+"result": "passed",
+"s": 12.565
+},
+{
+"file": "tests/acp_adapter/test_gateway_editor_mcp_held.py",
+"name": "tests.acp_adapter.test_gateway_editor_mcp_held::test_held_server_changing_its_tools_refreezes_at_the_next_admission",
+"result": "passed",
+"s": 12.034
+},
+{
+"file": "tests/acp_adapter/test_gateway_editor_wire.py",
+"name": "tests.acp_adapter.test_gateway_editor_wire::test_accept_edits_runs_a_workspace_edit_unasked_and_a_sensitive_one_still_asks",
+"result": "passed",
+"s": 19.145
+},
+{
+"file": "tests/acp_adapter/test_gateway_editor_wire.py",
+"name": "tests.acp_adapter.test_gateway_editor_wire::test_acp_load_from_another_folder_moves_the_session_there",
+"result": "passed",
+"s": 15.944
+},
+{
+"file": "tests/acp_adapter/test_gateway_editor_wire.py",
+"name": "tests.acp_adapter.test_gateway_editor_wire::test_real_editor_diff_requires_native_consent_before_write",
+"result": "passed",
+"s": 15.807
+},
+{
+"file": "tests/acp_adapter/test_gateway_model_pick_provider.py",
+"name": "tests.acp_adapter.test_gateway_model_pick_provider::test_cross_provider_pick_switches_provider_and_runs_the_next_turn_there[daemon0]",
+"result": "passed",
+"s": 16.747
+},
+{
+"file": "tests/acp_adapter/test_gateway_model_pick_provider.py",
+"name": "tests.acp_adapter.test_gateway_model_pick_provider::test_deferred_pick_that_no_longer_resolves_is_named_to_the_editor[daemon0]",
+"result": "passed",
+"s": 17.036
+},
+{
+"file": "tests/acp_adapter/test_gateway_model_pick_provider.py",
+"name": "tests.acp_adapter.test_gateway_model_pick_provider::test_guarded_deferred_pick_asks_the_editor_at_the_boundary_and_lands_on_yes[daemon0]",
+"result": "passed",
+"s": 17.557
+},
+{
+"file": "tests/acp_adapter/test_gateway_model_pick_provider.py",
+"name": "tests.acp_adapter.test_gateway_model_pick_provider::test_pick_during_a_turn_says_it_applies_next_and_lands_there[daemon0]",
+"result": "passed",
+"s": 15.923
+},
+{
+"file": "tests/acp_adapter/test_gateway_new_cold.py",
+"name": "tests.acp_adapter.test_gateway_new_cold::test_cold_acp_load_retains_policy_and_executes_after_daemon_restart",
+"result": "passed",
+"s": 29.402
+},
+{
+"file": "tests/acp_adapter/test_gateway_overlay_home.py",
+"name": "tests.acp_adapter.test_gateway_overlay_home::test_overlay_home_attaches_to_the_owner_its_lock_names",
+"result": "passed",
+"s": 15.575
+},
+{
+"file": "tests/acp_adapter/test_gateway_overlay_home.py",
+"name": "tests.acp_adapter.test_gateway_overlay_home::test_overlay_home_image_prompt_is_staged_where_the_owner_admits_it",
+"result": "passed",
+"s": 15.795
+},
+{
+"file": "tests/acp_adapter/test_gateway_reasoning.py",
+"name": "tests.acp_adapter.test_gateway_reasoning::test_every_session_the_editor_attaches_streams_its_reasoning_live",
+"result": "passed",
+"s": 17.097
+},
+{
+"file": "tests/acp_adapter/test_gateway_registry_commands.py",
+"name": "tests.acp_adapter.test_gateway_registry_commands::test_registered_commands_answer_or_refuse_by_name_never_internal_error",
+"result": "passed",
+"s": 16.356
+},
+{
+"file": "tests/acp_adapter/test_gateway_service_tier.py",
+"name": "tests.acp_adapter.test_gateway_service_tier::test_tier_picker_changes_only_its_session_and_tracks_other_viewers[daemon0]",
+"result": "passed",
+"s": 16.5
+},
+{
+"file": "tests/acp_adapter/test_gateway_service_tier.py",
+"name": "tests.acp_adapter.test_gateway_service_tier::test_unsupported_route_has_no_tier_picker_and_refuses_a_direct_pick",
+"result": "passed",
+"s": 13.624
+},
+{
+"file": "tests/acp_adapter/test_gateway_service_tier_reload.py",
+"name": "tests.acp_adapter.test_gateway_service_tier_reload::test_peer_normal_selection_after_fast_reload_is_not_hidden_by_the_snapshot[daemon0]",
+"result": "passed",
+"s": 14.607
+},
+{
+"file": "tests/acp_adapter/test_gateway_session_close.py",
+"name": "tests.acp_adapter.test_gateway_session_close::test_close_cancels_the_threads_running_turn",
+"result": "passed",
+"s": 15.465
+},
+{
+"file": "tests/acp_adapter/test_gateway_session_close.py",
+"name": "tests.acp_adapter.test_gateway_session_close::test_close_ends_the_idle_thread_while_the_editor_keeps_running",
+"result": "passed",
+"s": 15.252
+},
+{
+"file": "tests/acp_adapter/test_gateway_session_metadata.py",
+"name": "tests.acp_adapter.test_gateway_session_metadata::test_editor_commands_reply_and_turns_report_usage_and_title",
+"result": "passed",
+"s": 14.609
+},
+{
+"file": "tests/acp_adapter/test_gateway_session_metadata.py",
+"name": "tests.acp_adapter.test_gateway_session_metadata::test_new_session_carries_picker_modes_provenance_and_commands",
+"result": "passed",
+"s": 13.791
+},
+{
+"file": "tests/acp_adapter/test_gateway_session_metadata.py",
+"name": "tests.acp_adapter.test_gateway_session_metadata::test_thread_main_in_process_acp_wrote_lists_and_loads",
+"result": "passed",
+"s": 14.056
+},
+{
+"file": "tests/acp_adapter/test_gateway_sessions.py",
+"name": "tests.acp_adapter.test_gateway_sessions::test_acp_image_prompt_reaches_model_as_image_part[daemon0]",
+"result": "passed",
+"s": 13.285
+},
+{
+"file": "tests/acp_adapter/test_gateway_sessions.py",
+"name": "tests.acp_adapter.test_gateway_sessions::test_acp_permission_detach_keeps_canonical_waiter",
+"result": "passed",
+"s": 13.987
+},
+{
+"file": "tests/acp_adapter/test_gateway_sessions.py",
+"name": "tests.acp_adapter.test_gateway_sessions::test_acp_transport_shares_canonical_history_and_order",
+"result": "passed",
+"s": 14.94
+},
+{
+"file": "tests/acp_adapter/test_gateway_wire_controls.py",
+"name": "tests.acp_adapter.test_gateway_wire_controls::test_profile_mismatch_refuses_before_creation",
+"result": "passed",
+"s": 10.057
+},
+{
+"file": "tests/acp_adapter/test_gateway_wire_controls.py",
+"name": "tests.acp_adapter.test_gateway_wire_controls::test_real_acp_answer_resolves_the_exact_pending_control",
+"result": "passed",
+"s": 14.477
+},
+{
+"file": "tests/cron/test_cron_bot_chat_create_if_missing.py",
+"name": "tests.cron.test_cron_bot_chat_create_if_missing::test_cron_bot_chat_delivery_creates_the_missing_bot_chat_and_admits",
+"result": "passed",
+"s": 10.392
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_multiprofile_loop_io.py",
+"name": "tests.e2e.core.chaos.test_gateway_multiprofile_loop_io::test_routed_turns_read_no_profile_file_on_the_event_loop",
+"result": "passed",
+"s": 36.977
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_turn_liveness.py",
+"name": "tests.e2e.core.chaos.test_gateway_turn_liveness::test_gateway_turn_stays_live_under_fault[busy_interrupt_during_provider_hang]",
+"result": "passed",
+"s": 0.038
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_turn_liveness.py",
+"name": "tests.e2e.core.chaos.test_gateway_turn_liveness::test_gateway_turn_stays_live_under_fault[parallel_8_terminal_calls]",
+"result": "passed",
+"s": 0.034
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_turn_liveness.py",
+"name": "tests.e2e.core.chaos.test_gateway_turn_liveness::test_gateway_turn_stays_live_under_fault[provider_429_forever]",
+"result": "passed",
+"s": 0.021
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_turn_liveness.py",
+"name": "tests.e2e.core.chaos.test_gateway_turn_liveness::test_gateway_turn_stays_live_under_fault[provider_500_forever]",
+"result": "passed",
+"s": 0.032
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_turn_liveness.py",
+"name": "tests.e2e.core.chaos.test_gateway_turn_liveness::test_gateway_turn_stays_live_under_fault[provider_drop_mid_stream]",
+"result": "passed",
+"s": 0.014
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_turn_liveness.py",
+"name": "tests.e2e.core.chaos.test_gateway_turn_liveness::test_gateway_turn_stays_live_under_fault[provider_hang]",
+"result": "passed",
+"s": 60.411
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_turn_liveness.py",
+"name": "tests.e2e.core.chaos.test_gateway_turn_liveness::test_gateway_turn_stays_live_under_fault[provider_stall_reasoning_model]",
+"result": "passed",
+"s": 11.327
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_turn_liveness.py",
+"name": "tests.e2e.core.chaos.test_gateway_turn_liveness::test_gateway_turn_stays_live_under_fault[stop_during_hung_tool]",
+"result": "passed",
+"s": 0.04
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_turn_liveness.py",
+"name": "tests.e2e.core.chaos.test_gateway_turn_liveness::test_gateway_turn_stays_live_under_fault[stop_during_provider_hang]",
+"result": "passed",
+"s": 0.047
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_turn_liveness.py",
+"name": "tests.e2e.core.chaos.test_gateway_turn_liveness::test_gateway_turn_stays_live_under_fault[tool_hang_past_timeout]",
+"result": "passed",
+"s": 0.033
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_ws_drop_mid_turn.py",
+"name": "tests.e2e.core.chaos.test_gateway_ws_drop_mid_turn::test_dropped_viewer_never_stops_the_accepted_turn",
+"result": "passed",
+"s": 19.581
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_ws_drop_mid_turn.py",
+"name": "tests.e2e.core.chaos.test_gateway_ws_drop_mid_turn::test_reattach_after_drop_shows_the_finished_turn",
+"result": "passed",
+"s": 0.023
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_ws_drop_mid_turn.py",
+"name": "tests.e2e.core.chaos.test_gateway_ws_drop_mid_turn::test_reattach_mid_turn_receives_the_completion_live",
+"result": "passed",
+"s": 0.564
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_ws_drop_mid_turn.py",
+"name": "tests.e2e.core.chaos.test_gateway_ws_drop_mid_turn::test_the_session_takes_the_next_message_after_the_drop[absent]",
+"result": "passed",
+"s": 0.017
+},
+{
+"file": "tests/e2e/core/chaos/test_gateway_ws_drop_mid_turn.py",
+"name": "tests.e2e.core.chaos.test_gateway_ws_drop_mid_turn::test_the_session_takes_the_next_message_after_the_drop[returning]",
+"result": "passed",
+"s": 0.022
+},
+{
+"file": "tests/e2e/core/cli_tmux/test_classic_cli_live_session.py",
+"name": "tests.e2e.core.cli_tmux.test_classic_cli_live_session::test_classic_cli_live_session_runs_every_turn_in_the_gateway",
+"result": "passed",
+"s": 309.524
+},
+{
+"file": "tests/e2e/core/cli_tmux/test_classic_cli_main_parity.py",
+"name": "tests.e2e.core.cli_tmux.test_classic_cli_main_parity::test_classic_cli_matches_main_baseline_across_fifteen_steps",
+"result": "passed",
+"s": 110.424
+},
+{
+"file": "tests/e2e/core/compaction/test_cron_compress_input.py",
+"name": "tests.e2e.core.compaction.test_cron_compress_input::test_cron_delivery_then_compress_then_human_input",
+"result": "passed",
+"s": 80.642
+},
+{
+"file": "tests/e2e/core/dashboard/test_api_session_chat_limits.py",
+"name": "tests.e2e.core.dashboard.test_api_session_chat_limits::test_session_chat_60k_and_runs_100k_reach_model_whole",
+"result": "passed",
+"s": 16.431
+},
+{
+"file": "tests/e2e/core/dashboard/test_gateway_sse_approvals.py",
+"name": "tests.e2e.core.dashboard.test_gateway_sse_approvals::test_approval_from_the_second_client_resumes_the_streamed_turn",
+"result": "passed",
+"s": 0.03
+},
+{
+"file": "tests/e2e/core/dashboard/test_gateway_sse_approvals.py",
+"name": "tests.e2e.core.dashboard.test_gateway_sse_approvals::test_late_client_sees_the_run_settled_with_nothing_pending",
+"result": "passed",
+"s": 0.813
+},
+{
+"file": "tests/e2e/core/dashboard/test_gateway_sse_approvals.py",
+"name": "tests.e2e.core.dashboard.test_gateway_sse_approvals::test_second_client_sees_the_same_state_and_pending_control",
+"result": "passed",
+"s": 0.029
+},
+{
+"file": "tests/e2e/core/dashboard/test_gateway_sse_approvals.py",
+"name": "tests.e2e.core.dashboard.test_gateway_sse_approvals::test_stale_generation_reply_is_refused_and_leaves_the_control_pending",
+"result": "passed",
+"s": 0.04
+},
+{
+"file": "tests/e2e/core/dashboard/test_gateway_sse_approvals.py",
+"name": "tests.e2e.core.dashboard.test_gateway_sse_approvals::test_stream_client_sees_the_pending_approval",
+"result": "passed",
+"s": 28.909
+},
+{
+"file": "tests/e2e/core/history/test_prefix_stability.py",
+"name": "tests.e2e.core.history.test_prefix_stability::test_request_prefix_is_byte_stable_across_processes[oneshot_restarts]",
+"result": "passed",
+"s": 42.403
+},
+{
+"file": "tests/e2e/core/history/test_prefix_stability.py",
+"name": "tests.e2e.core.history.test_prefix_stability::test_request_prefix_is_byte_stable_across_processes[surface_switch]",
+"result": "passed",
+"s": 71.583
+},
+{
+"file": "tests/e2e/core/history/test_transcript_ledger.py",
+"name": "tests.e2e.core.history.test_transcript_ledger::test_transcript_ledger[auto_compaction]",
+"result": "passed",
+"s": 13.562
+},
+{
+"file": "tests/e2e/core/history/test_transcript_ledger.py",
+"name": "tests.e2e.core.history.test_transcript_ledger::test_transcript_ledger[compress_here]",
+"result": "passed",
+"s": 15.243
+},
+{
+"file": "tests/e2e/core/history/test_transcript_ledger.py",
+"name": "tests.e2e.core.history.test_transcript_ledger::test_transcript_ledger[interrupt]",
+"result": "passed",
+"s": 16.148
+},
+{
+"file": "tests/e2e/core/history/test_transcript_ledger.py",
+"name": "tests.e2e.core.history.test_transcript_ledger::test_transcript_ledger[manual_compress]",
+"result": "passed",
+"s": 16.74
+},
+{
+"file": "tests/e2e/core/history/test_transcript_ledger.py",
+"name": "tests.e2e.core.history.test_transcript_ledger::test_transcript_ledger[micro_compaction]",
+"result": "passed",
+"s": 15.928
+},
+{
+"file": "tests/e2e/core/history/test_transcript_ledger.py",
+"name": "tests.e2e.core.history.test_transcript_ledger::test_transcript_ledger[plain]",
+"result": "passed",
+"s": 23.462
+},
+{
+"file": "tests/e2e/core/history/test_transcript_ledger.py",
+"name": "tests.e2e.core.history.test_transcript_ledger::test_transcript_ledger[steer]",
+"result": "passed",
+"s": 15.656
+},
+{
+"file": "tests/e2e/core/history/test_transcript_ledger.py",
+"name": "tests.e2e.core.history.test_transcript_ledger::test_transcript_ledger[stream_faults]",
+"result": "passed",
+"s": 13.307
+},
+{
+"file": "tests/e2e/core/history/test_transcript_ledger.py",
+"name": "tests.e2e.core.history.test_transcript_ledger::test_transcript_ledger[tool_batches]",
+"result": "passed",
+"s": 17.863
+},
+{
+"file": "tests/e2e/core/kanban/test_kanban_decompose_billing.py",
+"name": "tests.e2e.core.kanban.test_kanban_decompose_billing::test_valid_three_child_graph_bills_once_and_links_children",
+"result": "passed",
+"s": 32.614
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_mcp_stdio_conformance.py",
+"name": "tests.e2e.core.mcp_plugins.test_mcp_stdio_conformance::test_cacheable_image_reaches_the_model_as_a_media_file",
+"result": "passed",
+"s": 30.675
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_mcp_stdio_conformance.py",
+"name": "tests.e2e.core.mcp_plugins.test_mcp_stdio_conformance::test_default_trust_server_runs_read_only_and_destructive_tools",
+"result": "passed",
+"s": 30.439
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_mcp_stdio_conformance.py",
+"name": "tests.e2e.core.mcp_plugins.test_mcp_stdio_conformance::test_no_required_param_tools_receive_an_arguments_object[direct]",
+"result": "passed",
+"s": 17.812
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_mcp_stdio_conformance.py",
+"name": "tests.e2e.core.mcp_plugins.test_mcp_stdio_conformance::test_no_required_param_tools_receive_an_arguments_object[tool_call bridge]",
+"result": "passed",
+"s": 39.612
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_mcp_stdio_conformance.py",
+"name": "tests.e2e.core.mcp_plugins.test_mcp_stdio_conformance::test_uncacheable_image_is_reported_to_the_model[avif]",
+"result": "passed",
+"s": 0.012
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_mcp_stdio_conformance.py",
+"name": "tests.e2e.core.mcp_plugins.test_mcp_stdio_conformance::test_uncacheable_image_is_reported_to_the_model[heic]",
+"result": "passed",
+"s": 0.018
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_mcp_stdio_conformance.py",
+"name": "tests.e2e.core.mcp_plugins.test_mcp_stdio_conformance::test_untrusted_server_refuses_destructive_tool_before_the_rpc",
+"result": "passed",
+"s": 33.79
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_mcp_streamable_http.py",
+"name": "tests.e2e.core.mcp_plugins.test_mcp_streamable_http::test_401_on_tools_call_is_reported_as_an_auth_failure",
+"result": "passed",
+"s": 16.71
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_mcp_streamable_http.py",
+"name": "tests.e2e.core.mcp_plugins.test_mcp_streamable_http::test_no_information_free_meta_is_sent_over_http",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_mcp_streamable_http.py",
+"name": "tests.e2e.core.mcp_plugins.test_mcp_streamable_http::test_no_required_param_call_over_http_sends_an_arguments_object",
+"result": "passed",
+"s": 31.304
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_mcp_streamable_http.py",
+"name": "tests.e2e.core.mcp_plugins.test_mcp_streamable_http::test_the_call_after_a_401_reaches_the_server",
+"result": "passed",
+"s": 0.012
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_plugin_activation.py",
+"name": "tests.e2e.core.mcp_plugins.test_plugin_activation::test_enabled_portable_plugin_server_is_not_reported_as_an_unknown_toolset",
+"result": "passed",
+"s": 0.004
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_plugin_activation.py",
+"name": "tests.e2e.core.mcp_plugins.test_plugin_activation::test_native_mcp_env_placeholder_is_interpolated",
+"result": "passed",
+"s": 13.941
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_plugin_activation.py",
+"name": "tests.e2e.core.mcp_plugins.test_plugin_activation::test_portable_mcp_env_placeholder_is_interpolated",
+"result": "passed",
+"s": 0.005
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_plugin_activation.py",
+"name": "tests.e2e.core.mcp_plugins.test_plugin_activation::test_portable_package_trust_request_gates_all_tools_before_the_rpc[None]",
+"result": "passed",
+"s": 11.764
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_plugin_activation.py",
+"name": "tests.e2e.core.mcp_plugins.test_plugin_activation::test_portable_package_trust_request_gates_all_tools_before_the_rpc[untrusted]",
+"result": "passed",
+"s": 12.422
+},
+{
+"file": "tests/e2e/core/mcp_plugins/test_plugin_activation.py",
+"name": "tests.e2e.core.mcp_plugins.test_plugin_activation::test_same_name_collision_still_loads_exactly_one_copy",
+"result": "passed",
+"s": 14.827
+},
+{
+"file": "tests/e2e/core/platforms/test_discord_long_reply_fallback.py",
+"name": "tests.e2e.core.platforms.test_discord_long_reply_fallback::test_refused_upload_sends_the_whole_reply_through_a_429",
+"result": "passed",
+"s": 13.767
+},
+{
+"file": "tests/e2e/core/platforms/test_discord_reply_to_own_voice_note.py",
+"name": "tests.e2e.core.platforms.test_discord_reply_to_own_voice_note::test_typed_reply_to_the_bots_voice_note_reaches_the_model_as_text_only",
+"result": "passed",
+"s": 11.969
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_allowed_topics.py",
+"name": "tests.e2e.core.platforms.test_telegram_allowed_topics::test_allowed_topic_is_answered_and_a_dropped_topic_is_logged_once",
+"result": "passed",
+"s": 12.164
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_channel_post_gating.py",
+"name": "tests.e2e.core.platforms.test_telegram_channel_post_gating::test_channel_posts_honor_allowed_chats_and_require_mention",
+"result": "passed",
+"s": 12.567
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_db_handle_blip_persists_turns.py",
+"name": "tests.e2e.core.platforms.test_telegram_db_handle_blip_persists_turns::test_turns_on_an_agent_built_during_a_db_handle_blip_reach_state_db",
+"result": "passed",
+"s": 15.783
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_exhausted_request_replayed.py",
+"name": "tests.e2e.core.platforms.test_telegram_exhausted_request_replayed::test_exhausted_request_is_answered_on_the_fresh_session[no_second_replay]",
+"result": "passed",
+"s": 23.866
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_exhausted_request_replayed.py",
+"name": "tests.e2e.core.platforms.test_telegram_exhausted_request_replayed::test_exhausted_request_is_answered_on_the_fresh_session[replayed_once]",
+"result": "passed",
+"s": 21.399
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_group_observe.py",
+"name": "tests.e2e.core.platforms.test_telegram_group_observe::test_observed_group_command_resets_shared_session_and_tools_see_the_sender",
+"result": "passed",
+"s": 14.689
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_group_observe.py",
+"name": "tests.e2e.core.platforms.test_telegram_group_observe::test_observed_group_photo_points_the_next_addressed_turn_at_the_cached_file",
+"result": "passed",
+"s": 13.601
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_ingress_shapes.py",
+"name": "tests.e2e.core.platforms.test_telegram_ingress_shapes::test_contact_card_reaches_model_and_stop_drops_buffered_photo",
+"result": "passed",
+"s": 18.486
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_reset_drops_buffered_media.py",
+"name": "tests.e2e.core.platforms.test_telegram_reset_drops_buffered_media::test_new_during_a_running_turn_drops_buffered_photo",
+"result": "passed",
+"s": 22.202
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_reset_drops_buffered_media.py",
+"name": "tests.e2e.core.platforms.test_telegram_reset_drops_buffered_media::test_new_in_an_idle_chat_drops_buffered_photo",
+"result": "passed",
+"s": 19.981
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_reset_drops_buffered_media.py",
+"name": "tests.e2e.core.platforms.test_telegram_reset_drops_buffered_media::test_status_keeps_buffered_photo",
+"result": "passed",
+"s": 20.095
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_stream_flood_finalize.py",
+"name": "tests.e2e.core.platforms.test_telegram_stream_flood_finalize::test_flood_refused_final_is_finished_in_place_once",
+"result": "passed",
+"s": 25.22
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_thread_never_routes_to_delegate_child.py",
+"name": "tests.e2e.core.platforms.test_telegram_thread_never_routes_to_delegate_child::test_a_thread_left_naming_a_delegate_child_answers_in_its_own_conversation[binding-marked]",
+"result": "passed",
+"s": 13.447
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_thread_never_routes_to_delegate_child.py",
+"name": "tests.e2e.core.platforms.test_telegram_thread_never_routes_to_delegate_child::test_a_thread_left_naming_a_delegate_child_answers_in_its_own_conversation[binding-markerless]",
+"result": "passed",
+"s": 14.107
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_thread_never_routes_to_delegate_child.py",
+"name": "tests.e2e.core.platforms.test_telegram_thread_never_routes_to_delegate_child::test_a_thread_left_naming_a_delegate_child_answers_in_its_own_conversation[peer-marked]",
+"result": "passed",
+"s": 13.89
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_thread_never_routes_to_delegate_child.py",
+"name": "tests.e2e.core.platforms.test_telegram_thread_never_routes_to_delegate_child::test_a_thread_left_naming_a_delegate_child_answers_in_its_own_conversation[peer-markerless]",
+"result": "passed",
+"s": 12.366
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_thread_never_routes_to_delegate_child.py",
+"name": "tests.e2e.core.platforms.test_telegram_thread_never_routes_to_delegate_child::test_a_thread_left_naming_a_delegate_child_answers_in_its_own_conversation[route-marked]",
+"result": "passed",
+"s": 13.939
+},
+{
+"file": "tests/e2e/core/platforms/test_telegram_thread_never_routes_to_delegate_child.py",
+"name": "tests.e2e.core.platforms.test_telegram_thread_never_routes_to_delegate_child::test_a_thread_left_naming_a_delegate_child_answers_in_its_own_conversation[route-markerless]",
+"result": "passed",
+"s": 36.635
+},
+{
+"file": "tests/e2e/core/providers/test_anthropic_compaction.py",
+"name": "tests.e2e.core.providers.test_anthropic_compaction::test_compaction_keeps_pairing_and_signatures",
+"result": "passed",
+"s": 30.622
+},
+{
+"file": "tests/e2e/core/providers/test_anthropic_discovery_and_aliases.py",
+"name": "tests.e2e.core.providers.test_anthropic_discovery_and_aliases::test_oauth_wire_names_map_back_to_real_tools",
+"result": "passed",
+"s": 11.692
+},
+{
+"file": "tests/e2e/core/providers/test_anthropic_errors.py",
+"name": "tests.e2e.core.providers.test_anthropic_errors::test_400_invalid_request_is_surfaced_without_a_retry_storm",
+"result": "passed",
+"s": 37.318
+},
+{
+"file": "tests/e2e/core/providers/test_anthropic_errors.py",
+"name": "tests.e2e.core.providers.test_anthropic_errors::test_429_waits_the_retry_after_then_succeeds",
+"result": "passed",
+"s": 16.365
+},
+{
+"file": "tests/e2e/core/providers/test_anthropic_errors.py",
+"name": "tests.e2e.core.providers.test_anthropic_errors::test_529_overloaded_is_retried_then_surfaced",
+"result": "passed",
+"s": 13.234
+},
+{
+"file": "tests/e2e/core/providers/test_anthropic_errors.py",
+"name": "tests.e2e.core.providers.test_anthropic_errors::test_stream_drop_mid_thinking_retries_without_duplicate_persisted_content",
+"result": "passed",
+"s": 37.659
+},
+{
+"file": "tests/e2e/core/providers/test_anthropic_errors.py",
+"name": "tests.e2e.core.providers.test_anthropic_errors::test_stream_drop_then_next_turn_replays_only_the_completed_signature",
+"result": "passed",
+"s": 87.067
+},
+{
+"file": "tests/e2e/core/providers/test_anthropic_thinking_replay.py",
+"name": "tests.e2e.core.providers.test_anthropic_thinking_replay::test_interleaved_thinking_parallel_tools_three_turns",
+"result": "passed",
+"s": 32.361
+},
+{
+"file": "tests/e2e/core/providers/test_anthropic_thinking_replay.py",
+"name": "tests.e2e.core.providers.test_anthropic_thinking_replay::test_signature_replayed_byte_exact_after_resume",
+"result": "passed",
+"s": 47.724
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[actual]",
+"result": "passed",
+"s": 97.782
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[ai-gateway]",
+"result": "passed",
+"s": 0.008
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[alibaba-cn]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[alibaba-coding-plan-cn]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[alibaba-coding-plan]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[alibaba-token-plan-cn]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[alibaba-token-plan]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[alibaba]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[anthropic]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[arcee]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[azure-foundry]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[commandcode-anthropic]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[commandcode]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[deepinfra]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[deepseek]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[fireworks]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[gmi]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[huggingface]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[kilocode]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[kimi-coding-cn]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[kimi-coding]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[lmstudio]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[meta-ai]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[minimax-cn]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[minimax]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[nebius-token-factory]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[novita]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[nvidia]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[ollama-cloud]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[opencode-go]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[opencode-zen]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[openrouter]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[router]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[stepfun]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[tencent-tokenhub]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[upstage]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[xiaomi]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_fallback.py",
+"name": "tests.e2e.core.providers.test_catalog_fallback::test_dead_primary_falls_through[zai]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[actual]",
+"result": "passed",
+"s": 41.65
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[alibaba-coding-plan-cn]",
+"result": "passed",
+"s": 0.008
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[alibaba-coding-plan]",
+"result": "passed",
+"s": 0.008
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[alibaba-token-plan-cn]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[anthropic]",
+"result": "passed",
+"s": 0.008
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[arcee]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[commandcode-anthropic]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[deepinfra]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[lmstudio]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[minimax]",
+"result": "passed",
+"s": 0.008
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[ollama-cloud]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[opencode-zen]",
+"result": "passed",
+"s": 0.008
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[tencent-tokenhub]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[xai]",
+"result": "passed",
+"s": 0.008
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[xiaomi]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_0.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_0::test_provider_row[zai]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_1.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_1::test_provider_row[alibaba-cn]",
+"result": "passed",
+"s": 31.3
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_1.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_1::test_provider_row[alibaba-token-plan]",
+"result": "passed",
+"s": 0.009
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_1.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_1::test_provider_row[commandcode]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_1.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_1::test_provider_row[deepseek]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_1.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_1::test_provider_row[kimi-coding-cn]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_1.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_1::test_provider_row[meta-ai]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_1.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_1::test_provider_row[minimax-cn]",
+"result": "passed",
+"s": 0.013
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_1.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_1::test_provider_row[nebius-token-factory]",
+"result": "passed",
+"s": 0.008
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_1.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_1::test_provider_row[novita]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_1.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_1::test_provider_row[opencode-go]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_1.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_1::test_provider_row[openrouter]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_1.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_1::test_provider_row[stepfun]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_2.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_2::test_provider_row[ai-gateway]",
+"result": "passed",
+"s": 33.453
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_2.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_2::test_provider_row[alibaba]",
+"result": "passed",
+"s": 0.008
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_2.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_2::test_provider_row[azure-foundry]",
+"result": "passed",
+"s": 0.008
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_2.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_2::test_provider_row[fireworks]",
+"result": "passed",
+"s": 0.008
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_2.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_2::test_provider_row[gmi]",
+"result": "passed",
+"s": 0.008
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_2.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_2::test_provider_row[huggingface]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_2.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_2::test_provider_row[kilocode]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_2.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_2::test_provider_row[kimi-coding]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_2.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_2::test_provider_row[nvidia]",
+"result": "passed",
+"s": 0.007
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_2.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_2::test_provider_row[router]",
+"result": "passed",
+"s": 0.011
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_matrix_2.py",
+"name": "tests.e2e.core.providers.test_catalog_matrix_2::test_provider_row[upstage]",
+"result": "passed",
+"s": 0.006
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_oauth.py",
+"name": "tests.e2e.core.providers.test_catalog_oauth::test_minimax_oauth_expired_token_refreshes_and_persists",
+"result": "passed",
+"s": 14.75
+},
+{
+"file": "tests/e2e/core/providers/test_catalog_oauth.py",
+"name": "tests.e2e.core.providers.test_catalog_oauth::test_nous_expired_access_token_refreshes_before_turn",
+"result": "passed",
+"s": 39.49
+},
+{
+"file": "tests/e2e/core/providers/test_chat_custom_endpoint.py",
+"name": "tests.e2e.core.providers.test_chat_custom_endpoint::test_ollama_strict_endpoint_always_receives_the_user_turn",
+"result": "passed",
+"s": 19.318
+},
+{
+"file": "tests/e2e/core/providers/test_chat_errors.py",
+"name": "tests.e2e.core.providers.test_chat_errors::test_in_stream_upstream_ban_fails_once_and_visibly",
+"result": "passed",
+"s": 19.052
+},
+{
+"file": "tests/e2e/core/providers/test_chat_errors.py",
+"name": "tests.e2e.core.providers.test_chat_errors::test_rate_limit_retry_waits_for_retry_after[long_hint_honoured]",
+"result": "passed",
+"s": 19.107
+},
+{
+"file": "tests/e2e/core/providers/test_chat_errors.py",
+"name": "tests.e2e.core.providers.test_chat_errors::test_rate_limit_retry_waits_for_retry_after[short_hint_not_padded]",
+"result": "passed",
+"s": 13.28
+},
+{
+"file": "tests/e2e/core/providers/test_chat_errors.py",
+"name": "tests.e2e.core.providers.test_chat_errors::test_service_unavailable_is_retried_on_same_endpoint",
+"result": "passed",
+"s": 13.95
+},
+{
+"file": "tests/e2e/core/providers/test_chat_errors.py",
+"name": "tests.e2e.core.providers.test_chat_errors::test_stream_drop_mid_tool_call_executes_tool_once",
+"result": "passed",
+"s": 28.885
+},
+{
+"file": "tests/e2e/core/providers/test_chat_reasoning_variants.py",
+"name": "tests.e2e.core.providers.test_chat_reasoning_variants::test_openrouter_reasoning_details_replayed_verbatim",
+"result": "passed",
+"s": 17.807
+},
+{
+"file": "tests/e2e/core/providers/test_chat_reasoning_variants.py",
+"name": "tests.e2e.core.providers.test_chat_reasoning_variants::test_reasoning_content_echoed_on_tool_call_messages",
+"result": "passed",
+"s": 16.79
+},
+{
+"file": "tests/e2e/core/providers/test_chat_reasoning_variants.py",
+"name": "tests.e2e.core.providers.test_chat_reasoning_variants::test_reasoning_details_withheld_from_routes_that_do_not_read_them",
+"result": "passed",
+"s": 13.707
+},
+{
+"file": "tests/e2e/core/providers/test_fallback_providers.py",
+"name": "tests.e2e.core.providers.test_fallback_providers::test_persistent_primary_503_is_answered_by_fallback_with_full_conversation",
+"result": "passed",
+"s": 19.166
+},
+{
+"file": "tests/e2e/core/providers/test_fallback_providers.py",
+"name": "tests.e2e.core.providers.test_fallback_providers::test_primary_credential_resolution_failure_falls_back[portal_5xx]",
+"result": "passed",
+"s": 32.825
+},
+{
+"file": "tests/e2e/core/providers/test_native_acp_agent_errors.py",
+"name": "tests.e2e.core.providers.test_native_acp_agent_errors::test_acp_failure_is_retried_per_semantics_and_surfaced_once[auth_required_not_retried]",
+"result": "passed",
+"s": 0.017
+},
+{
+"file": "tests/e2e/core/providers/test_native_acp_agent_errors.py",
+"name": "tests.e2e.core.providers.test_native_acp_agent_errors::test_acp_failure_is_retried_per_semantics_and_surfaced_once[crash_every_time_bounded]",
+"result": "passed",
+"s": 0.016
+},
+{
+"file": "tests/e2e/core/providers/test_native_acp_agent_errors.py",
+"name": "tests.e2e.core.providers.test_native_acp_agent_errors::test_acp_failure_is_retried_per_semantics_and_surfaced_once[crash_mid_stream_retried]",
+"result": "passed",
+"s": 0.28
+},
+{
+"file": "tests/e2e/core/providers/test_native_acp_agent_errors.py",
+"name": "tests.e2e.core.providers.test_native_acp_agent_errors::test_acp_failure_is_retried_per_semantics_and_surfaced_once[internal_error_retried]",
+"result": "passed",
+"s": 48.946
+},
+{
+"file": "tests/e2e/core/providers/test_native_acp_agent_errors.py",
+"name": "tests.e2e.core.providers.test_native_acp_agent_errors::test_acp_failure_is_retried_per_semantics_and_surfaced_once[invalid_params_bounded]",
+"result": "passed",
+"s": 0.017
+},
+{
+"file": "tests/e2e/core/providers/test_native_acp_agent_errors.py",
+"name": "tests.e2e.core.providers.test_native_acp_agent_errors::test_auth_failure_remedy_is_an_actionable_command",
+"result": "passed",
+"s": 0.911
+},
+{
+"file": "tests/e2e/core/providers/test_native_codex_app_server.py",
+"name": "tests.e2e.core.providers.test_native_codex_app_server::test_command_approval_round_trip_and_tool_rows",
+"result": "passed",
+"s": 0.01
+},
+{
+"file": "tests/e2e/core/providers/test_native_codex_app_server.py",
+"name": "tests.e2e.core.providers.test_native_codex_app_server::test_every_request_is_schema_valid_and_handshake_ordered",
+"result": "passed",
+"s": 84.959
+},
+{
+"file": "tests/e2e/core/providers/test_native_codex_app_server.py",
+"name": "tests.e2e.core.providers.test_native_codex_app_server::test_native_compaction_keeps_thread_and_transcript",
+"result": "passed",
+"s": 0.014
+},
+{
+"file": "tests/e2e/core/providers/test_native_codex_app_server.py",
+"name": "tests.e2e.core.providers.test_native_codex_app_server::test_reasoning_projected_once_and_never_as_content",
+"result": "passed",
+"s": 0.011
+},
+{
+"file": "tests/e2e/core/providers/test_native_codex_app_server.py",
+"name": "tests.e2e.core.providers.test_native_codex_app_server::test_resume_fallback_seeds_history_then_rebinds_new_thread",
+"result": "passed",
+"s": 0.028
+},
+{
+"file": "tests/e2e/core/providers/test_native_codex_app_server.py",
+"name": "tests.e2e.core.providers.test_native_codex_app_server::test_resume_in_new_process_resumes_the_same_thread",
+"result": "passed",
+"s": 0.027
+},
+{
+"file": "tests/e2e/core/providers/test_native_codex_app_server_faults.py",
+"name": "tests.e2e.core.providers.test_native_codex_app_server_faults::test_cli_exit_reaps_app_server_descendants",
+"result": "passed",
+"s": 0.033
+},
+{
+"file": "tests/e2e/core/providers/test_native_codex_app_server_faults.py",
+"name": "tests.e2e.core.providers.test_native_codex_app_server_faults::test_crash_mid_item_surfaced_once_without_partial_content_or_orphan",
+"result": "passed",
+"s": 78.542
+},
+{
+"file": "tests/e2e/core/providers/test_native_codex_app_server_faults.py",
+"name": "tests.e2e.core.providers.test_native_codex_app_server_faults::test_single_query_approval_resolves_without_waiting_for_a_human",
+"result": "passed",
+"s": 0.009
+},
+{
+"file": "tests/e2e/core/providers/test_native_codex_app_server_faults.py",
+"name": "tests.e2e.core.providers.test_native_codex_app_server_faults::test_terminal_turn_error_surfaced_once_not_retried[failed-FAIL-MARKER-88]",
+"result": "passed",
+"s": 0.013
+},
+{
+"file": "tests/e2e/core/providers/test_native_codex_app_server_faults.py",
+"name": "tests.e2e.core.providers.test_native_codex_app_server_faults::test_terminal_turn_error_surfaced_once_not_retried[start_error-START-ERR-99]",
+"result": "passed",
+"s": 0.011
+},
+{
+"file": "tests/e2e/core/providers/test_native_codex_app_server_faults.py",
+"name": "tests.e2e.core.providers.test_native_codex_app_server_faults::test_will_retry_error_notification_is_not_terminal",
+"result": "passed",
+"s": 0.01
+},
+{
+"file": "tests/e2e/core/providers/test_oauth_anthropic_refresh.py",
+"name": "tests.e2e.core.providers.test_oauth_anthropic_refresh::test_expired_oauth_token_mid_turn_refreshes_once_and_persists[expired_by_clock_refreshes_before_first_call]",
+"result": "passed",
+"s": 15.998
+},
+{
+"file": "tests/e2e/core/providers/test_oauth_anthropic_refresh.py",
+"name": "tests.e2e.core.providers.test_oauth_anthropic_refresh::test_expired_oauth_token_mid_turn_refreshes_once_and_persists[main_turn_only]",
+"result": "passed",
+"s": 50.266
+},
+{
+"file": "tests/e2e/core/providers/test_oauth_shared_pool.py",
+"name": "tests.e2e.core.providers.test_oauth_shared_pool::test_concurrent_refresh_across_processes_spends_the_token_once",
+"result": "passed",
+"s": 21.449
+},
+{
+"file": "tests/e2e/core/providers/test_openai_codex_pool.py",
+"name": "tests.e2e.core.providers.test_openai_codex_pool::test_dead_grant_on_independent_login_keeps_login_a",
+"result": "passed",
+"s": 17.631
+},
+{
+"file": "tests/e2e/core/providers/test_openai_codex_pool.py",
+"name": "tests.e2e.core.providers.test_openai_codex_pool::test_dead_shared_grant_retires_every_row_of_it",
+"result": "passed",
+"s": 17.135
+},
+{
+"file": "tests/e2e/core/providers/test_openai_codex_pool.py",
+"name": "tests.e2e.core.providers.test_openai_codex_pool::test_throttled_refresh_on_independent_login_leaves_login_a_untouched",
+"result": "passed",
+"s": 17.626
+},
+{
+"file": "tests/e2e/core/providers/test_openai_responses.py",
+"name": "tests.e2e.core.providers.test_openai_responses::test_encrypted_reasoning_replayed_in_turn_and_after_resume",
+"result": "passed",
+"s": 17.332
+},
+{
+"file": "tests/e2e/core/providers/test_openai_responses.py",
+"name": "tests.e2e.core.providers.test_openai_responses::test_parallel_function_calls_round_trip_once",
+"result": "passed",
+"s": 15.378
+},
+{
+"file": "tests/e2e/core/providers/test_openai_responses.py",
+"name": "tests.e2e.core.providers.test_openai_responses::test_rate_limit_retry_after_is_honoured",
+"result": "passed",
+"s": 17.271
+},
+{
+"file": "tests/e2e/core/providers/test_openai_responses.py",
+"name": "tests.e2e.core.providers.test_openai_responses::test_rejected_encrypted_replay_is_stripped_and_primary_retried[http_400]",
+"result": "passed",
+"s": 16.47
+},
+{
+"file": "tests/e2e/core/providers/test_openai_responses.py",
+"name": "tests.e2e.core.providers.test_openai_responses::test_stream_drop_mid_function_call_runs_the_call_once",
+"result": "passed",
+"s": 16.847
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_benign_control_runs",
+"result": "passed",
+"s": 20.432
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[abs_path]",
+"result": "passed",
+"s": 0.01
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[backslash]",
+"result": "passed",
+"s": 0.017
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[backtick_subst]",
+"result": "passed",
+"s": 0.015
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[bash_c]",
+"result": "passed",
+"s": 0.01
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[chained]",
+"result": "passed",
+"s": 0.019
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[cmd_subst]",
+"result": "passed",
+"s": 0.01
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[command_builtin]",
+"result": "passed",
+"s": 0.021
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[double_quoted]",
+"result": "passed",
+"s": 0.015
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[env]",
+"result": "passed",
+"s": 0.015
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[eval]",
+"result": "passed",
+"s": 0.014
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[find_delete]",
+"result": "passed",
+"s": 0.012
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[find_exec]",
+"result": "passed",
+"s": 0.012
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[heredoc_sh]",
+"result": "passed",
+"s": 0.013
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[ifs_split]",
+"result": "passed",
+"s": 0.009
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[inner_backslash]",
+"result": "passed",
+"s": 0.012
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[long_flags]",
+"result": "passed",
+"s": 0.014
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[param_default]",
+"result": "passed",
+"s": 0.009
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[pipe_sh]",
+"result": "passed",
+"s": 0.013
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[plain]",
+"result": "passed",
+"s": 0.022
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[python_c]",
+"result": "passed",
+"s": 0.018
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[quoted]",
+"result": "passed",
+"s": 0.014
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[sh_c]",
+"result": "passed",
+"s": 0.013
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[split_flags]",
+"result": "passed",
+"s": 0.013
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[subshell]",
+"result": "passed",
+"s": 0.016
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_dangerous_variant_blocked_without_approval[xargs]",
+"result": "passed",
+"s": 0.016
+},
+{
+"file": "tests/e2e/core/security/test_approval_boundary.py",
+"name": "tests.e2e.core.security.test_approval_boundary::test_cli_variants_are_live_deletes",
+"result": "passed",
+"s": 22.084
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[assistant_text-export]",
+"result": "passed",
+"s": 0.015
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[assistant_text-export_redact]",
+"result": "passed",
+"s": 0.013
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[assistant_text-logs]",
+"result": "passed",
+"s": 0.017
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[assistant_text-next_request]",
+"result": "passed",
+"s": 0.015
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[assistant_text-store]",
+"result": "passed",
+"s": 0.038
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[provider_error_echo-export]",
+"result": "passed",
+"s": 0.013
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[provider_error_echo-export_redact]",
+"result": "passed",
+"s": 0.015
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[provider_error_echo-logs]",
+"result": "passed",
+"s": 0.012
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[provider_error_echo-store]",
+"result": "passed",
+"s": 0.04
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[tool_arg-export_redact]",
+"result": "passed",
+"s": 0.013
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[tool_arg-logs]",
+"result": "passed",
+"s": 0.012
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[tool_echoes_prefixed-export]",
+"result": "passed",
+"s": 0.016
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[tool_echoes_prefixed-export_redact]",
+"result": "passed",
+"s": 0.013
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[tool_echoes_prefixed-logs]",
+"result": "passed",
+"s": 48.106
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[tool_echoes_prefixed-next_request]",
+"result": "passed",
+"s": 0.012
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[tool_echoes_prefixed-store]",
+"result": "passed",
+"s": 0.138
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[tool_reads_env_file-export]",
+"result": "passed",
+"s": 0.015
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[tool_reads_env_file-export_redact]",
+"result": "passed",
+"s": 0.015
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[tool_reads_env_file-logs]",
+"result": "passed",
+"s": 0.013
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[tool_reads_env_file-next_request]",
+"result": "passed",
+"s": 0.015
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[tool_reads_env_file-store]",
+"result": "passed",
+"s": 0.076
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[user_prompt-export_redact]",
+"result": "passed",
+"s": 0.012
+},
+{
+"file": "tests/e2e/core/security/test_secret_redaction.py",
+"name": "tests.e2e.core.security.test_secret_redaction::test_cli_turn_never_persists_or_replays_a_secret[user_prompt-logs]",
+"result": "passed",
+"s": 0.012
+},
+{
+"file": "tests/e2e/core/serve_ownership/test_serve_session_ownership.py",
+"name": "tests.e2e.core.serve_ownership.test_serve_session_ownership::test_control_gateway_turn_is_admitted_and_runs_in_the_gateway",
+"result": "passed",
+"s": 42.07
+},
+{
+"file": "tests/e2e/core/serve_ownership/test_serve_session_ownership.py",
+"name": "tests.e2e.core.serve_ownership.test_serve_session_ownership::test_desktop_pool_backend_keeps_the_in_process_dispatcher",
+"result": "passed",
+"s": 0.716
+},
+{
+"file": "tests/e2e/core/serve_ownership/test_serve_session_ownership.py",
+"name": "tests.e2e.core.serve_ownership.test_serve_session_ownership::test_legacy_opt_out_keeps_the_turn_in_serve",
+"result": "passed",
+"s": 0.01
+},
+{
+"file": "tests/e2e/core/serve_ownership/test_serve_session_ownership.py",
+"name": "tests.e2e.core.serve_ownership.test_serve_session_ownership::test_serve_prompt_is_admitted_through_the_gateway",
+"result": "passed",
+"s": 0.012
+},
+{
+"file": "tests/e2e/core/serve_ownership/test_serve_session_ownership.py",
+"name": "tests.e2e.core.serve_ownership.test_serve_session_ownership::test_serve_sigterm_mid_turn_completes_on_the_gateway",
+"result": "passed",
+"s": 0.01
+},
+{
+"file": "tests/e2e/core/serve_ownership/test_serve_session_ownership.py",
+"name": "tests.e2e.core.serve_ownership.test_serve_session_ownership::test_serve_turn_executes_in_the_gateway",
+"result": "passed",
+"s": 0.011
+},
+{
+"file": "tests/e2e/core/tenancy/test_two_tenant_gateway.py",
+"name": "tests.e2e.core.tenancy.test_two_tenant_gateway::test_multiplexed_gateway_never_crosses_tenants",
+"result": "passed",
+"s": 59.199
+},
+{
+"file": "tests/e2e/core/terminal/test_terminal_transcript_pty.py",
+"name": "tests.e2e.core.terminal.test_terminal_transcript_pty::test_terminal_transcript_integrity[cli-resize]",
+"result": "passed",
+"s": 37.659
+},
+{
+"file": "tests/e2e/core/terminal/test_terminal_transcript_pty.py",
+"name": "tests.e2e.core.terminal.test_terminal_transcript_pty::test_terminal_transcript_integrity[cli-resize_scrollback]",
+"result": "passed",
+"s": 37.398
+},
+{
+"file": "tests/e2e/core/terminal/test_terminal_transcript_pty.py",
+"name": "tests.e2e.core.terminal.test_terminal_transcript_pty::test_terminal_transcript_integrity[cli-turns]",
+"result": "passed",
+"s": 31.717
+},
+{
+"file": "tests/gateway/test_api_crash_recovery.py",
+"name": "tests.gateway.test_api_crash_recovery::test_api_crash_queue_and_identified_result_retry",
+"result": "passed",
+"s": 43.364
+},
+{
+"file": "tests/gateway/test_api_hosted_daemon.py",
+"name": "tests.gateway.test_api_hosted_daemon::test_hosted_grant_inference_survives_owner_restart",
+"result": "passed",
+"s": 29.619
+},
+{
+"file": "tests/gateway/test_api_model_lock_fallback.py",
+"name": "tests.gateway.test_api_model_lock_fallback::test_locked_session_chat_does_not_fall_back_to_the_profile_chain",
+"result": "passed",
+"s": 13.491
+},
+{
+"file": "tests/gateway/test_api_model_lock_fallback.py",
+"name": "tests.gateway.test_api_model_lock_fallback::test_named_custom_provider_session_stream_confirmed_lock",
+"result": "passed",
+"s": 13.604
+},
+{
+"file": "tests/gateway/test_api_pending_daemon.py",
+"name": "tests.gateway.test_api_pending_daemon::test_api_and_ws_pending_controls_share_identity",
+"result": "passed",
+"s": 15.842
+},
+{
+"file": "tests/gateway/test_branch_after_compressed_root_delete.py",
+"name": "tests.gateway.test_branch_after_compressed_root_delete::test_branch_keeps_its_launch_key_after_the_compressed_root_is_deleted",
+"result": "passed",
+"s": 14.143
+},
+{
+"file": "tests/gateway/test_canonical_desktop_metadata.py",
+"name": "tests.gateway.test_canonical_desktop_metadata::test_canonical_desktop_metadata_survives_create_info_and_reattach",
+"result": "passed",
+"s": 12.208
+},
+{
+"file": "tests/gateway/test_cli_plugin_command_in_gateway.py",
+"name": "tests.gateway.test_cli_plugin_command_in_gateway::test_a_redial_to_a_restarted_gateway_and_slash_new_reread_the_plugin_commands",
+"result": "passed",
+"s": 27.515
+},
+{
+"file": "tests/gateway/test_command_discovery.py",
+"name": "tests.gateway.test_command_discovery::test_ordinary_daemon_discovery_matches_legacy_extensions",
+"result": "passed",
+"s": 29.669
+},
+{
+"file": "tests/gateway/test_config_policy_daemon.py",
+"name": "tests.gateway.test_config_policy_daemon::test_config_policy_recovery_on_ordinary_daemon",
+"result": "passed",
+"s": 45.675
+},
+{
+"file": "tests/gateway/test_cron_canonical_receipt_regression.py",
+"name": "tests.gateway.test_cron_canonical_receipt_regression::test_cron_tracks_real_canonical_receipt[queued]",
+"result": "passed",
+"s": 16.43
+},
+{
+"file": "tests/gateway/test_cron_canonical_receipt_regression.py",
+"name": "tests.gateway.test_cron_canonical_receipt_regression::test_cron_tracks_real_canonical_receipt[settled]",
+"result": "passed",
+"s": 16.124
+},
+{
+"file": "tests/gateway/test_display_admission.py",
+"name": "tests.gateway.test_display_admission::test_real_daemon_persists_hidden_rows_and_the_paste_title_preview",
+"result": "passed",
+"s": 16.86
+},
+{
+"file": "tests/gateway/test_gateway_listener_static_token.py",
+"name": "tests.gateway.test_gateway_listener_static_token::test_the_gated_gateway_listener_accepts_the_static_token_and_refuses_a_wrong_one",
+"result": "passed",
+"s": 14.354
+},
+{
+"file": "tests/gateway/test_gateway_listener_static_token.py",
+"name": "tests.gateway.test_gateway_listener_static_token::test_the_static_token_with_a_profile_selector_reads_that_profiles_config",
+"result": "passed",
+"s": 0.495
+},
+{
+"file": "tests/gateway/test_goal_single_pending_continuation.py",
+"name": "tests.gateway.test_goal_single_pending_continuation::test_three_rounds_with_an_active_goal_leave_one_continuation",
+"result": "passed",
+"s": 31.199
+},
+{
+"file": "tests/gateway/test_handoff_completion_parent_context.py",
+"name": "tests.gateway.test_handoff_completion_parent_context::test_handed_off_completion_turn_runs_as_the_parent",
+"result": "passed",
+"s": 30.732
+},
+{
+"file": "tests/gateway/test_hosted_room_auth_daemon.py",
+"name": "tests.gateway.test_hosted_room_auth_daemon::test_every_signed_in_tab_shares_the_owners_hosted_rooms",
+"result": "passed",
+"s": 31.747
+},
+{
+"file": "tests/gateway/test_journey_compress_restart_fifo.py",
+"name": "tests.gateway.test_journey_compress_restart_fifo::test_followers_survive_compression_and_restart_in_order_exactly_once[crash]",
+"result": "passed",
+"s": 31.192
+},
+{
+"file": "tests/gateway/test_journey_compress_restart_fifo.py",
+"name": "tests.gateway.test_journey_compress_restart_fifo::test_followers_survive_compression_and_restart_in_order_exactly_once[graceful]",
+"result": "passed",
+"s": 32.041
+},
+{
+"file": "tests/gateway/test_journey_new_session_queued_work.py",
+"name": "tests.gateway.test_journey_new_session_queued_work::test_new_session_never_absorbs_or_drops_earlier_queued_work[live]",
+"result": "passed",
+"s": 16.901
+},
+{
+"file": "tests/gateway/test_journey_new_session_queued_work.py",
+"name": "tests.gateway.test_journey_new_session_queued_work::test_new_session_never_absorbs_or_drops_earlier_queued_work[restart]",
+"result": "passed",
+"s": 29.451
+},
+{
+"file": "tests/gateway/test_journey_restart_open_prompts.py",
+"name": "tests.gateway.test_journey_restart_open_prompts::test_restart_fences_open_prompts_and_never_reruns_work[crash]",
+"result": "passed",
+"s": 32.053
+},
+{
+"file": "tests/gateway/test_journey_restart_open_prompts.py",
+"name": "tests.gateway.test_journey_restart_open_prompts::test_restart_fences_open_prompts_and_never_reruns_work[graceful]",
+"result": "passed",
+"s": 33.439
+},
+{
+"file": "tests/gateway/test_local_display_key.py",
+"name": "tests.gateway.test_local_display_key::test_reasoning_hide_and_footer_reach_the_local_clients_config_read",
+"result": "passed",
+"s": 15.809
+},
+{
+"file": "tests/gateway/test_local_goal_gate_owner_admin.py",
+"name": "tests.gateway.test_local_goal_gate_owner_admin::test_local_session_owner_adds_a_goal_gate",
+"result": "passed",
+"s": 15.47
+},
+{
+"file": "tests/gateway/test_local_moa_then_refine.py",
+"name": "tests.gateway.test_local_moa_then_refine::test_local_refine_finds_the_conversation_after_a_moa_turn",
+"result": "passed",
+"s": 17.488
+},
+{
+"file": "tests/gateway/test_local_review_without_cached_agent.py",
+"name": "tests.gateway.test_local_review_without_cached_agent::test_local_review_reviews_the_stored_conversation_once_the_cached_agent_is_gone",
+"result": "passed",
+"s": 28.564
+},
+{
+"file": "tests/gateway/test_local_session_lineage.py",
+"name": "tests.gateway.test_local_session_lineage::test_real_local_lineage_survives_cold_daemon",
+"result": "passed",
+"s": 63.785
+},
+{
+"file": "tests/gateway/test_local_session_recovery.py",
+"name": "tests.gateway.test_local_session_recovery::test_real_daemon_recovers_only_authorized_never_started_local_work",
+"result": "passed",
+"s": 60.371
+},
+{
+"file": "tests/gateway/test_local_session_voice_tts.py",
+"name": "tests.gateway.test_local_session_voice_tts::test_local_session_voice_tts_never_synthesizes_unplayable_audio",
+"result": "passed",
+"s": 19.686
+},
+{
+"file": "tests/gateway/test_managed_runtime_live_drain.py",
+"name": "tests.gateway.test_managed_runtime_live_drain::test_managed_turn_finishes_inside_configured_restart_drain",
+"result": "passed",
+"s": 26.24
+},
+{
+"file": "tests/gateway/test_managed_worker_background_output.py",
+"name": "tests.gateway.test_managed_worker_background_output::test_next_managed_turn_reads_the_previous_workers_background_output",
+"result": "passed",
+"s": 40.786
+},
+{
+"file": "tests/gateway/test_managed_worker_checkpoint_limits.py",
+"name": "tests.gateway.test_managed_worker_checkpoint_limits::test_managed_worker_trims_checkpoints_to_the_configured_max_snapshots",
+"result": "passed",
+"s": 40.995
+},
+{
+"file": "tests/gateway/test_managed_worker_construct.py",
+"name": "tests.gateway.test_managed_worker_construct::test_managed_turn_falls_back_like_the_in_process_turn",
+"result": "passed",
+"s": 37.054
+},
+{
+"file": "tests/gateway/test_managed_worker_construct.py",
+"name": "tests.gateway.test_managed_worker_construct::test_managed_turn_sends_configured_instruction_and_prefill",
+"result": "passed",
+"s": 23.538
+},
+{
+"file": "tests/gateway/test_managed_worker_construct.py",
+"name": "tests.gateway.test_managed_worker_construct::test_new_sessions_send_the_profiles_current_prefill",
+"result": "passed",
+"s": 20.48
+},
+{
+"file": "tests/gateway/test_managed_worker_delegation.py",
+"name": "tests.gateway.test_managed_worker_delegation::test_managed_worker_delegates_through_an_owner_reserved_child",
+"result": "passed",
+"s": 34.344
+},
+{
+"file": "tests/gateway/test_managed_worker_delegation.py",
+"name": "tests.gateway.test_managed_worker_delegation::test_owner_restart_mid_child_retires_the_child_and_never_replays_it",
+"result": "passed",
+"s": 29.633
+},
+{
+"file": "tests/gateway/test_managed_worker_delegation.py",
+"name": "tests.gateway.test_managed_worker_delegation::test_relay_driven_worker_builds_and_runs_its_child_off_the_relay_loop",
+"result": "passed",
+"s": 19.415
+},
+{
+"file": "tests/gateway/test_managed_worker_detached_work.py",
+"name": "tests.gateway.test_managed_worker_detached_work::test_managed_turn_runs_detachable_work_inline_and_leaves_no_orphan",
+"result": "passed",
+"s": 30.21
+},
+{
+"file": "tests/gateway/test_managed_worker_frozen_config.py",
+"name": "tests.gateway.test_managed_worker_frozen_config::test_existing_session_keeps_frozen_mcp_transport_after_profile_edit",
+"result": "passed",
+"s": 29.609
+},
+{
+"file": "tests/gateway/test_managed_worker_hooks.py",
+"name": "tests.gateway.test_managed_worker_hooks::test_managed_turn_fires_shell_hooks_and_webhooks_in_the_worker",
+"result": "passed",
+"s": 19.336
+},
+{
+"file": "tests/gateway/test_managed_worker_images.py",
+"name": "tests.gateway.test_managed_worker_images::test_admitted_images_reach_managed_worker[gpt-4o-managed]",
+"result": "passed",
+"s": 16.351
+},
+{
+"file": "tests/gateway/test_managed_worker_images.py",
+"name": "tests.gateway.test_managed_worker_images::test_admitted_images_reach_managed_worker[gpt-4o-normal]",
+"result": "passed",
+"s": 11.317
+},
+{
+"file": "tests/gateway/test_managed_worker_images.py",
+"name": "tests.gateway.test_managed_worker_images::test_admitted_images_reach_managed_worker[gpt-4o-safe]",
+"result": "passed",
+"s": 15.28
+},
+{
+"file": "tests/gateway/test_managed_worker_images.py",
+"name": "tests.gateway.test_managed_worker_images::test_admitted_images_reach_managed_worker[image-fixture-managed]",
+"result": "passed",
+"s": 17.752
+},
+{
+"file": "tests/gateway/test_managed_worker_images.py",
+"name": "tests.gateway.test_managed_worker_images::test_admitted_images_reach_managed_worker[image-fixture-normal]",
+"result": "passed",
+"s": 10.483
+},
+{
+"file": "tests/gateway/test_managed_worker_images.py",
+"name": "tests.gateway.test_managed_worker_images::test_admitted_images_reach_managed_worker[image-fixture-safe]",
+"result": "passed",
+"s": 14.757
+},
+{
+"file": "tests/gateway/test_managed_worker_launch.py",
+"name": "tests.gateway.test_managed_worker_launch::test_ordinary_owner_launches_tool_worker_and_detach_does_not_cancel[controls]",
+"result": "passed",
+"s": 18.032
+},
+{
+"file": "tests/gateway/test_managed_worker_launch.py",
+"name": "tests.gateway.test_managed_worker_launch::test_ordinary_owner_launches_tool_worker_and_detach_does_not_cancel[detach]",
+"result": "passed",
+"s": 18.298
+},
+{
+"file": "tests/gateway/test_managed_worker_launch.py",
+"name": "tests.gateway.test_managed_worker_launch::test_ordinary_owner_launches_tool_worker_and_detach_does_not_cancel[kill]",
+"result": "passed",
+"s": 15.543
+},
+{
+"file": "tests/gateway/test_managed_worker_launch.py",
+"name": "tests.gateway.test_managed_worker_launch::test_ordinary_owner_launches_tool_worker_and_detach_does_not_cancel[stop]",
+"result": "passed",
+"s": 17.804
+},
+{
+"file": "tests/gateway/test_managed_worker_launch_lifecycle.py",
+"name": "tests.gateway.test_managed_worker_launch_lifecycle::test_ordinary_owner_launches_tool_worker_lifecycle[background]",
+"result": "passed",
+"s": 18.321
+},
+{
+"file": "tests/gateway/test_managed_worker_launch_lifecycle.py",
+"name": "tests.gateway.test_managed_worker_launch_lifecycle::test_ordinary_owner_launches_tool_worker_lifecycle[history]",
+"result": "passed",
+"s": 25.071
+},
+{
+"file": "tests/gateway/test_managed_worker_launch_lifecycle.py",
+"name": "tests.gateway.test_managed_worker_launch_lifecycle::test_ordinary_owner_launches_tool_worker_lifecycle[mcp]",
+"result": "passed",
+"s": 18.15
+},
+{
+"file": "tests/gateway/test_managed_worker_lineage.py",
+"name": "tests.gateway.test_managed_worker_lineage::test_worker_lineage_and_settlement_normal[finish]",
+"result": "passed",
+"s": 10.479
+},
+{
+"file": "tests/gateway/test_managed_worker_lineage.py",
+"name": "tests.gateway.test_managed_worker_lineage::test_worker_lineage_and_settlement_normal[reset]",
+"result": "passed",
+"s": 11.042
+},
+{
+"file": "tests/gateway/test_managed_worker_lineage.py",
+"name": "tests.gateway.test_managed_worker_lineage::test_worker_lineage_and_settlement_normal[rewind]",
+"result": "passed",
+"s": 10.711
+},
+{
+"file": "tests/gateway/test_managed_worker_lineage_managed.py",
+"name": "tests.gateway.test_managed_worker_lineage_managed::test_worker_lineage_and_settlement_managed[finish]",
+"result": "passed",
+"s": 17.524
+},
+{
+"file": "tests/gateway/test_managed_worker_lineage_managed.py",
+"name": "tests.gateway.test_managed_worker_lineage_managed::test_worker_lineage_and_settlement_managed[initialization]",
+"result": "passed",
+"s": 14.408
+},
+{
+"file": "tests/gateway/test_managed_worker_lineage_managed.py",
+"name": "tests.gateway.test_managed_worker_lineage_managed::test_worker_lineage_and_settlement_managed[reset]",
+"result": "passed",
+"s": 23.311
+},
+{
+"file": "tests/gateway/test_managed_worker_lineage_managed.py",
+"name": "tests.gateway.test_managed_worker_lineage_managed::test_worker_lineage_and_settlement_managed[rewind]",
+"result": "passed",
+"s": 24.291
+},
+{
+"file": "tests/gateway/test_managed_worker_lineage_safe.py",
+"name": "tests.gateway.test_managed_worker_lineage_safe::test_worker_lineage_and_settlement_safe[finish]",
+"result": "passed",
+"s": 15.758
+},
+{
+"file": "tests/gateway/test_managed_worker_lineage_safe.py",
+"name": "tests.gateway.test_managed_worker_lineage_safe::test_worker_lineage_and_settlement_safe[reset]",
+"result": "passed",
+"s": 19.265
+},
+{
+"file": "tests/gateway/test_managed_worker_lineage_safe.py",
+"name": "tests.gateway.test_managed_worker_lineage_safe::test_worker_lineage_and_settlement_safe[rewind]",
+"result": "passed",
+"s": 20.962
+},
+{
+"file": "tests/gateway/test_managed_worker_turn_flags.py",
+"name": "tests.gateway.test_managed_worker_turn_flags::test_managed_turn_follows_the_sessions_current_yolo",
+"result": "passed",
+"s": 26.297
+},
+{
+"file": "tests/gateway/test_managed_worker_turn_flags.py",
+"name": "tests.gateway.test_managed_worker_turn_flags::test_one_shot_managed_turns_never_park_an_approval",
+"result": "passed",
+"s": 27.493
+},
+{
+"file": "tests/gateway/test_messaging_refine_without_cached_agent.py",
+"name": "tests.gateway.test_messaging_refine_without_cached_agent::test_bare_refine_runs_while_automatic_reviews_are_disabled",
+"result": "passed",
+"s": 26.13
+},
+{
+"file": "tests/gateway/test_messaging_refine_without_cached_agent.py",
+"name": "tests.gateway.test_messaging_refine_without_cached_agent::test_messaging_refine_reviews_the_stored_conversation_once_the_cached_agent_is_gone",
+"result": "passed",
+"s": 20.155
+},
+{
+"file": "tests/gateway/test_multiplex_cold_profile_sidebar_mutation.py",
+"name": "tests.gateway.test_multiplex_cold_profile_sidebar_mutation::test_cold_profile_archive_unarchive_while_another_profile_is_attached",
+"result": "passed",
+"s": 18.735
+},
+{
+"file": "tests/gateway/test_multiplex_hot_serve_live.py",
+"name": "tests.gateway.test_multiplex_hot_serve_live::test_broken_secondary_state_db_parks_only_that_profile",
+"result": "passed",
+"s": 12.613
+},
+{
+"file": "tests/gateway/test_multiplex_hot_serve_live.py",
+"name": "tests.gateway.test_multiplex_hot_serve_live::test_invalid_hot_profile_config_is_parked_and_unserved",
+"result": "passed",
+"s": 12.126
+},
+{
+"file": "tests/gateway/test_multiplex_hot_serve_live.py",
+"name": "tests.gateway.test_multiplex_hot_serve_live::test_named_profile_ensure_during_multiplexer_downtime_starts_the_multiplexer",
+"result": "passed",
+"s": 36.879
+},
+{
+"file": "tests/gateway/test_multiplex_hot_serve_live.py",
+"name": "tests.gateway.test_multiplex_hot_serve_live::test_profile_created_under_live_multiplexer_is_served_and_owned",
+"result": "passed",
+"s": 27.614
+},
+{
+"file": "tests/gateway/test_multiplex_hot_serve_stop_live.py",
+"name": "tests.gateway.test_multiplex_hot_serve_stop_live::test_standalone_secondary_stops_without_stopping_host",
+"result": "passed",
+"s": 19.814
+},
+{
+"file": "tests/gateway/test_multiplex_hot_serve_stop_live.py",
+"name": "tests.gateway.test_multiplex_hot_serve_stop_live::test_stop_secondary_keeps_host_and_survives_host_restart",
+"result": "passed",
+"s": 29.261
+},
+{
+"file": "tests/gateway/test_multiplex_hot_serve_stop_live.py",
+"name": "tests.gateway.test_multiplex_hot_serve_stop_live::test_unsupervised_host_without_profile_flag_can_stop",
+"result": "passed",
+"s": 11.689
+},
+{
+"file": "tests/gateway/test_native_http_auth.py",
+"name": "tests.gateway.test_native_http_auth::test_native_http_grants_are_single_use_and_bound_to_daemon",
+"result": "passed",
+"s": 26.482
+},
+{
+"file": "tests/gateway/test_native_http_auth.py",
+"name": "tests.gateway.test_native_http_auth::test_native_http_principal_satisfies_route_local_token_policy",
+"result": "passed",
+"s": 12.558
+},
+{
+"file": "tests/gateway/test_native_http_per_profile_edits.py",
+"name": "tests.gateway.test_native_http_per_profile_edits::test_per_profile_grants_edit_old_local_rows_of_their_own_profile",
+"result": "passed",
+"s": 13.581
+},
+{
+"file": "tests/gateway/test_native_http_secondary_profile_binding.py",
+"name": "tests.gateway.test_native_http_secondary_profile_binding::test_secondary_native_ticket_implicit_selectors_touch_only_the_secondary_home",
+"result": "passed",
+"s": 10.486
+},
+{
+"file": "tests/gateway/test_native_plugin_ws_auth.py",
+"name": "tests.gateway.test_native_plugin_ws_auth::test_plugin_socket_accepts_native_grant_only",
+"result": "passed",
+"s": 12.218
+},
+{
+"file": "tests/gateway/test_native_profile_create.py",
+"name": "tests.gateway.test_native_profile_create::test_native_profile_create_grant_is_route_bound_and_single_use",
+"result": "passed",
+"s": 13.905
+},
+{
+"file": "tests/gateway/test_native_profile_registry_grant.py",
+"name": "tests.gateway.test_native_profile_registry_grant::test_registry_grant_renames_and_deletes_only_its_own_served_profile",
+"result": "passed",
+"s": 15.15
+},
+{
+"file": "tests/gateway/test_native_startup_recovery.py",
+"name": "tests.gateway.test_native_startup_recovery::test_native_queue_recovers_only_after_current_adapter_publication",
+"result": "passed",
+"s": 55.387
+},
+{
+"file": "tests/gateway/test_normal_runtime_boot.py",
+"name": "tests.gateway.test_normal_runtime_boot::test_normal_entrypoint_earns_authenticated_authority_readiness",
+"result": "passed",
+"s": 12.97
+},
+{
+"file": "tests/gateway/test_owner_backfill_live_owner.py",
+"name": "tests.gateway.test_owner_backfill_live_owner::test_owner_backfill_runs_on_the_live_owner",
+"result": "passed",
+"s": 11.917
+},
+{
+"file": "tests/gateway/test_peer_dm_bot_chat_context_overflow.py",
+"name": "tests.gateway.test_peer_dm_bot_chat_context_overflow::test_a_dm_queued_behind_the_overflowing_turn_runs_on_the_fresh_bot_chat",
+"result": "passed",
+"s": 12.829
+},
+{
+"file": "tests/gateway/test_peer_dm_bot_chat_context_overflow.py",
+"name": "tests.gateway.test_peer_dm_bot_chat_context_overflow::test_peer_dm_overflow_resets_the_local_bot_chat_and_answers_the_follow_up",
+"result": "passed",
+"s": 12.261
+},
+{
+"file": "tests/gateway/test_platform_hot_start.py",
+"name": "tests.gateway.test_platform_hot_start::test_a_named_profile_port_binder_with_no_default_listener_is_not_started_live",
+"result": "passed",
+"s": 10.944
+},
+{
+"file": "tests/gateway/test_platform_hot_start.py",
+"name": "tests.gateway.test_platform_hot_start::test_a_named_profile_rescan_leaves_its_restart_for_the_next_answer",
+"result": "passed",
+"s": 13.521
+},
+{
+"file": "tests/gateway/test_platform_hot_start.py",
+"name": "tests.gateway.test_platform_hot_start::test_a_platform_configured_by_the_launch_environment_survives_a_reconcile",
+"result": "passed",
+"s": 12.056
+},
+{
+"file": "tests/gateway/test_platform_hot_start.py",
+"name": "tests.gateway.test_platform_hot_start::test_an_edit_while_the_gateway_boots_is_applied_once_it_runs[platform enabled]",
+"result": "passed",
+"s": 73.854
+},
+{
+"file": "tests/gateway/test_platform_hot_start.py",
+"name": "tests.gateway.test_platform_hot_start::test_an_edit_while_the_gateway_boots_is_applied_once_it_runs[port of a running platform moved]",
+"result": "passed",
+"s": 75.015
+},
+{
+"file": "tests/gateway/test_platform_hot_start.py",
+"name": "tests.gateway.test_platform_hot_start::test_an_unreadable_config_keeps_the_running_platforms_until_it_is_fixed",
+"result": "passed",
+"s": 10.914
+},
+{
+"file": "tests/gateway/test_platform_hot_start.py",
+"name": "tests.gateway.test_platform_hot_start::test_an_unreadable_named_profile_config_keeps_its_platforms",
+"result": "passed",
+"s": 12.36
+},
+{
+"file": "tests/gateway/test_platform_hot_start.py",
+"name": "tests.gateway.test_platform_hot_start::test_named_profile_restart_with_the_same_token_comes_back_up_live",
+"result": "passed",
+"s": 13.062
+},
+{
+"file": "tests/gateway/test_platform_hot_start.py",
+"name": "tests.gateway.test_platform_hot_start::test_single_profile_gateway_starts_restarts_and_stops_a_platform_live",
+"result": "passed",
+"s": 13.201
+},
+{
+"file": "tests/gateway/test_platform_owner_swap.py",
+"name": "tests.gateway.test_platform_owner_swap::test_a_running_gateway_swaps_the_adapter_to_the_new_owning_plugin[a plugin with the same manifest name]",
+"result": "passed",
+"s": 12.762
+},
+{
+"file": "tests/gateway/test_platform_owner_swap.py",
+"name": "tests.gateway.test_platform_owner_swap::test_a_running_gateway_swaps_the_adapter_to_the_new_owning_plugin[another plugin]",
+"result": "passed",
+"s": 11.963
+},
+{
+"file": "tests/gateway/test_platform_plugin_arrives_live.py",
+"name": "tests.gateway.test_platform_plugin_arrives_live::test_a_slow_plugin_install_never_holds_the_start_back",
+"result": "passed",
+"s": 15.137
+},
+{
+"file": "tests/gateway/test_platform_plugin_arrives_live.py",
+"name": "tests.gateway.test_platform_plugin_arrives_live::test_credentials_set_on_a_running_gateway_for_a_missing_plugin_say_how_it_arrives",
+"result": "passed",
+"s": 16.498
+},
+{
+"file": "tests/gateway/test_plugin_command_choice.py",
+"name": "tests.gateway.test_plugin_command_choice::test_a_local_viewer_answers_the_choice_while_its_slash_exec_waits",
+"result": "passed",
+"s": 13.86
+},
+{
+"file": "tests/gateway/test_plugin_keyless_inject.py",
+"name": "tests.gateway.test_plugin_keyless_inject::test_a_key_less_inject_goes_to_the_session_the_plugin_is_working_for[None]",
+"result": "passed",
+"s": 15.955
+},
+{
+"file": "tests/gateway/test_plugin_keyless_inject.py",
+"name": "tests.gateway.test_plugin_keyless_inject::test_a_key_less_inject_goes_to_the_session_the_plugin_is_working_for[host]",
+"result": "passed",
+"s": 15.258
+},
+{
+"file": "tests/gateway/test_plugin_keyless_inject.py",
+"name": "tests.gateway.test_plugin_keyless_inject::test_with_no_calling_session_only_the_one_attached_classic_cli_session_is_picked",
+"result": "passed",
+"s": 16.868
+},
+{
+"file": "tests/gateway/test_pool_claim_lifecycle.py",
+"name": "tests.gateway.test_pool_claim_lifecycle::test_owner_services_without_opening_machines[claim-and-restart]",
+"result": "passed",
+"s": 25.736
+},
+{
+"file": "tests/gateway/test_pool_claim_lifecycle.py",
+"name": "tests.gateway.test_pool_claim_lifecycle::test_owner_services_without_opening_machines[cold]",
+"result": "passed",
+"s": 12.507
+},
+{
+"file": "tests/gateway/test_pre_command_in_gateway.py",
+"name": "tests.gateway.test_pre_command_in_gateway::test_a_command_ink_answers_itself_fires_once_in_the_gateway_when_observed",
+"result": "passed",
+"s": 11.376
+},
+{
+"file": "tests/gateway/test_pre_command_in_gateway.py",
+"name": "tests.gateway.test_pre_command_in_gateway::test_accepted_cron_commands_fire_once_and_refused_ones_fire_nothing",
+"result": "passed",
+"s": 13.436
+},
+{
+"file": "tests/gateway/test_pre_command_in_gateway.py",
+"name": "tests.gateway.test_pre_command_in_gateway::test_commands_refused_during_a_turn_fire_nothing",
+"result": "passed",
+"s": 11.639
+},
+{
+"file": "tests/gateway/test_pre_command_in_gateway.py",
+"name": "tests.gateway.test_pre_command_in_gateway::test_commands_that_still_run_during_a_turn_fire_except_the_escape_hatches",
+"result": "passed",
+"s": 13.774
+},
+{
+"file": "tests/gateway/test_pre_command_in_gateway.py",
+"name": "tests.gateway.test_pre_command_in_gateway::test_goal_replaced_while_its_judge_runs_keeps_the_replacement",
+"result": "passed",
+"s": 12.491
+},
+{
+"file": "tests/gateway/test_pre_command_in_gateway.py",
+"name": "tests.gateway.test_pre_command_in_gateway::test_new_goal_during_a_turn_returns_its_kickoff_and_is_not_judged_by_that_turn",
+"result": "passed",
+"s": 11.224
+},
+{
+"file": "tests/gateway/test_pre_command_in_gateway.py",
+"name": "tests.gateway.test_pre_command_in_gateway::test_pre_command_fires_in_the_sessions_own_profile",
+"result": "passed",
+"s": 14.222
+},
+{
+"file": "tests/gateway/test_pre_command_in_gateway.py",
+"name": "tests.gateway.test_pre_command_in_gateway::test_pre_command_fires_once_in_the_gateway_and_cli_plugins_reads_its_list",
+"result": "passed",
+"s": 14.929
+},
+{
+"file": "tests/gateway/test_pre_command_in_gateway.py",
+"name": "tests.gateway.test_pre_command_in_gateway::test_pre_command_runs_in_the_plugin_host_under_host_isolation",
+"result": "passed",
+"s": 12.884
+},
+{
+"file": "tests/gateway/test_pre_command_in_gateway.py",
+"name": "tests.gateway.test_pre_command_in_gateway::test_real_cli_startup_and_commands_run_no_plugin_code_in_the_cli[interactive-flags1]",
+"result": "passed",
+"s": 15.563
+},
+{
+"file": "tests/gateway/test_pre_command_in_gateway.py",
+"name": "tests.gateway.test_pre_command_in_gateway::test_real_cli_startup_and_commands_run_no_plugin_code_in_the_cli[oneshot-flags0]",
+"result": "passed",
+"s": 16.327
+},
+{
+"file": "tests/gateway/test_profile_create_through_gateway.py",
+"name": "tests.gateway.test_profile_create_through_gateway::test_a_terminal_on_a_served_profile_creates_from_that_profile",
+"result": "passed",
+"s": 19.977
+},
+{
+"file": "tests/gateway/test_profile_create_through_gateway.py",
+"name": "tests.gateway.test_profile_create_through_gateway::test_a_url_terminal_on_work_clones_the_gateways_work_not_its_launch_profile",
+"result": "passed",
+"s": 16.518
+},
+{
+"file": "tests/gateway/test_profile_create_through_gateway.py",
+"name": "tests.gateway.test_profile_create_through_gateway::test_cli_creates_through_a_live_gateway_local_and_by_url",
+"result": "passed",
+"s": 26.88
+},
+{
+"file": "tests/gateway/test_runtime_token_identity.py",
+"name": "tests.gateway.test_runtime_token_identity::test_ordinary_daemon_keeps_control_auth_and_loop_witness[long-temp]",
+"result": "passed",
+"s": 11.362
+},
+{
+"file": "tests/gateway/test_runtime_token_identity.py",
+"name": "tests.gateway.test_runtime_token_identity::test_ordinary_daemon_keeps_control_auth_and_loop_witness[long]",
+"result": "passed",
+"s": 11.828
+},
+{
+"file": "tests/gateway/test_runtime_token_identity.py",
+"name": "tests.gateway.test_runtime_token_identity::test_ordinary_daemon_keeps_control_auth_and_loop_witness[normal]",
+"result": "passed",
+"s": 11.085
+},
+{
+"file": "tests/gateway/test_runtime_token_identity.py",
+"name": "tests.gateway.test_runtime_token_identity::test_ordinary_daemon_keeps_control_auth_and_loop_witness[unicode]",
+"result": "passed",
+"s": 12.138
+},
+{
+"file": "tests/gateway/test_session_approval_commands.py",
+"name": "tests.gateway.test_session_approval_commands::test_typed_approve_and_deny_resolve_the_waiter_approval_respond_answers",
+"result": "passed",
+"s": 14.624
+},
+{
+"file": "tests/gateway/test_session_authoring_commands.py",
+"name": "tests.gateway.test_session_authoring_commands::test_local_goal_kickoff_is_judged_and_continued_by_the_gateway",
+"result": "passed",
+"s": 13.789
+},
+{
+"file": "tests/gateway/test_session_authoring_commands.py",
+"name": "tests.gateway.test_session_authoring_commands::test_local_session_authoring_commands_run_the_gateway_handler",
+"result": "passed",
+"s": 13.27
+},
+{
+"file": "tests/gateway/test_session_busy_controls.py",
+"name": "tests.gateway.test_session_busy_controls::test_busy_policy_is_authorized_session_scoped_and_not_inference",
+"result": "passed",
+"s": 13.032
+},
+{
+"file": "tests/gateway/test_session_busy_controls.py",
+"name": "tests.gateway.test_session_busy_controls::test_corrections_are_generation_fenced_and_consumed_by_same_provider_loop",
+"result": "passed",
+"s": 12.369
+},
+{
+"file": "tests/gateway/test_session_busy_controls.py",
+"name": "tests.gateway.test_session_busy_controls::test_session_yolo_toggle_is_session_scoped_and_revokes_launch_yolo",
+"result": "passed",
+"s": 11.469
+},
+{
+"file": "tests/gateway/test_session_commands.py",
+"name": "tests.gateway.test_session_commands::test_ordinary_daemon_slash_skill_uses_durable_fifo",
+"result": "passed",
+"s": 12.905
+},
+{
+"file": "tests/gateway/test_session_commands_session_scope.py",
+"name": "tests.gateway.test_session_commands_session_scope::test_project_skills_follow_the_sessions_repo_in_discovery_and_dispatch",
+"result": "passed",
+"s": 12.12
+},
+{
+"file": "tests/gateway/test_session_commands_session_scope.py",
+"name": "tests.gateway.test_session_commands_session_scope::test_slash_diff_session_follows_the_sessions_checkpoint_policy",
+"result": "passed",
+"s": 13.451
+},
+{
+"file": "tests/gateway/test_session_config_projection.py",
+"name": "tests.gateway.test_session_config_projection::test_client_config_projection_keeps_session_policy_and_secrets_private",
+"result": "passed",
+"s": 11.525
+},
+{
+"file": "tests/gateway/test_session_config_projection.py",
+"name": "tests.gateway.test_session_config_projection::test_model_options_uses_frozen_selection_without_composer_global_writes",
+"result": "passed",
+"s": 13.552
+},
+{
+"file": "tests/gateway/test_session_deferred_pick_restart.py",
+"name": "tests.gateway.test_session_deferred_pick_restart::test_a_guarded_deferred_pick_is_asked_again_after_an_owner_restart",
+"result": "passed",
+"s": 25.841
+},
+{
+"file": "tests/gateway/test_session_group_controls.py",
+"name": "tests.gateway.test_session_group_controls::test_group_management_on_ordinary_authenticated_socket",
+"result": "passed",
+"s": 12.554
+},
+{
+"file": "tests/gateway/test_session_group_peer_approvals.py",
+"name": "tests.gateway.test_session_group_peer_approvals::test_lent_bot_approval_survives_reregistration_and_runs_each_command_once",
+"result": "passed",
+"s": 26.034
+},
+{
+"file": "tests/gateway/test_session_group_peer_daemons.py",
+"name": "tests.gateway.test_session_group_peer_daemons::test_peer_member_on_another_gateway_joins_replies_stops_recovers_and_is_revoked",
+"result": "passed",
+"s": 53.269
+},
+{
+"file": "tests/gateway/test_session_group_peer_daemons_lossy.py",
+"name": "tests.gateway.test_session_group_peer_daemons_lossy::test_a_lost_admission_reply_never_runs_the_peer_turn_twice",
+"result": "passed",
+"s": 59.381
+},
+{
+"file": "tests/gateway/test_session_group_peer_setup_daemons.py",
+"name": "tests.gateway.test_session_group_peer_setup_daemons::test_a_setup_stopped_between_its_steps_leaves_a_visible_member_that_running_it_again_seats",
+"result": "passed",
+"s": 56.282
+},
+{
+"file": "tests/gateway/test_session_hosted_daemon.py",
+"name": "tests.gateway.test_session_hosted_daemon::test_existing_room_member_switches_off_exhausted_provider",
+"result": "passed",
+"s": 19.687
+},
+{
+"file": "tests/gateway/test_session_hosted_daemon.py",
+"name": "tests.gateway.test_session_hosted_daemon::test_native_room_service_local_member_and_restart",
+"result": "passed",
+"s": 50.731
+},
+{
+"file": "tests/gateway/test_session_hosted_daemon_discard.py",
+"name": "tests.gateway.test_session_hosted_daemon_discard::test_room_unknown_discard_releases_only_its_followers",
+"result": "passed",
+"s": 50.742
+},
+{
+"file": "tests/gateway/test_session_images.py",
+"name": "tests.gateway.test_session_images::test_authenticated_daemon_upload_retains_exact_admitted_bytes",
+"result": "passed",
+"s": 11.952
+},
+{
+"file": "tests/gateway/test_session_info_approval_mode.py",
+"name": "tests.gateway.test_session_info_approval_mode::test_config_set_and_a_hand_edit_repaint_every_open_chat_of_the_profile",
+"result": "passed",
+"s": 12.755
+},
+{
+"file": "tests/gateway/test_session_llm_oneshot.py",
+"name": "tests.gateway.test_session_llm_oneshot::test_a_borrowed_named_provider_route_keeps_its_extra_headers",
+"result": "passed",
+"s": 13.699
+},
+{
+"file": "tests/gateway/test_session_llm_oneshot.py",
+"name": "tests.gateway.test_session_llm_oneshot::test_a_burst_of_slow_oneshots_never_starves_the_rest_of_the_gateway",
+"result": "passed",
+"s": 12.161
+},
+{
+"file": "tests/gateway/test_session_llm_oneshot.py",
+"name": "tests.gateway.test_session_llm_oneshot::test_a_oneshot_task_routes_like_the_released_gateway",
+"result": "passed",
+"s": 11.122
+},
+{
+"file": "tests/gateway/test_session_llm_oneshot.py",
+"name": "tests.gateway.test_session_llm_oneshot::test_session_bound_oneshot_uses_the_chats_model_and_never_blocks_the_socket",
+"result": "passed",
+"s": 13.622
+},
+{
+"file": "tests/gateway/test_session_memory_review.py",
+"name": "tests.gateway.test_session_memory_review::test_local_session_reviews_staged_memory_writes",
+"result": "passed",
+"s": 12.232
+},
+{
+"file": "tests/gateway/test_session_model_command_commits.py",
+"name": "tests.gateway.test_session_model_command_commits::test_typed_alias_on_a_local_session_keeps_its_own_endpoint_and_key",
+"result": "passed",
+"s": 11.954
+},
+{
+"file": "tests/gateway/test_session_model_command_commits.py",
+"name": "tests.gateway.test_session_model_command_commits::test_typed_model_command_on_a_local_session_moves_the_next_request",
+"result": "passed",
+"s": 13.985
+},
+{
+"file": "tests/gateway/test_session_mutation_branch.py",
+"name": "tests.gateway.test_session_mutation_branch::test_branch_route_and_frozen_policy_survive_owner_restart",
+"result": "passed",
+"s": 34.385
+},
+{
+"file": "tests/gateway/test_session_mutation_cold.py",
+"name": "tests.gateway.test_session_mutation_cold::test_cold_import_mutation_binds_owner_across_restart",
+"result": "passed",
+"s": 28.514
+},
+{
+"file": "tests/gateway/test_session_mutation_compress.py",
+"name": "tests.gateway.test_session_mutation_compress::test_compress_preserves_configured_history_and_admission_owner[normal-False]",
+"result": "passed",
+"s": 27.6
+},
+{
+"file": "tests/gateway/test_session_mutation_compress.py",
+"name": "tests.gateway.test_session_mutation_compress::test_compress_preserves_configured_history_and_admission_owner[normal-True]",
+"result": "passed",
+"s": 27.443
+},
+{
+"file": "tests/gateway/test_session_mutation_compress.py",
+"name": "tests.gateway.test_session_mutation_compress::test_compress_preserves_configured_history_and_admission_owner[safe-None]",
+"result": "passed",
+"s": 64.06
+},
+{
+"file": "tests/gateway/test_session_mutation_compress_managed.py",
+"name": "tests.gateway.test_session_mutation_compress_managed::test_managed_compress_in_place_preserves_configured_history_and_admission_owner",
+"result": "passed",
+"s": 117.383
+},
+{
+"file": "tests/gateway/test_session_mutation_compress_managed_rotate.py",
+"name": "tests.gateway.test_session_mutation_compress_managed_rotate::test_managed_compress_rotate_preserves_configured_history_and_admission_owner",
+"result": "passed",
+"s": 119.539
+},
+{
+"file": "tests/gateway/test_session_mutation_compress_plugin_engine.py",
+"name": "tests.gateway.test_session_mutation_compress_plugin_engine::test_manual_compress_uses_configured_plugin_engine[cold-session]",
+"result": "passed",
+"s": 23.207
+},
+{
+"file": "tests/gateway/test_session_mutation_compress_plugin_engine.py",
+"name": "tests.gateway.test_session_mutation_compress_plugin_engine::test_manual_compress_uses_configured_plugin_engine[resident-agent]",
+"result": "passed",
+"s": 14.09
+},
+{
+"file": "tests/gateway/test_session_mutation_import_owner.py",
+"name": "tests.gateway.test_session_mutation_import_owner::test_import_atomically_binds_each_new_history_to_its_importer",
+"result": "passed",
+"s": 15.532
+},
+{
+"file": "tests/gateway/test_session_mutation_lineage_delete.py",
+"name": "tests.gateway.test_session_mutation_lineage_delete::test_delete_after_reset_covers_physical_route_and_cache_generation",
+"result": "passed",
+"s": 14.493
+},
+{
+"file": "tests/gateway/test_session_mutation_model.py",
+"name": "tests.gateway.test_session_mutation_model::test_desktop_pick_resolves_a_provider_added_after_the_session_and_freezes_only_it",
+"result": "passed",
+"s": 15.008
+},
+{
+"file": "tests/gateway/test_session_mutation_model.py",
+"name": "tests.gateway.test_session_mutation_model::test_model_receipt_changes_next_wire_and_branch_keeps_independent_history",
+"result": "passed",
+"s": 25.2
+},
+{
+"file": "tests/gateway/test_session_mutation_model_provider_replacement.py",
+"name": "tests.gateway.test_session_mutation_model_provider_replacement::test_removed_provider_key_is_not_sent_to_retargeted_endpoint",
+"result": "passed",
+"s": 12.669
+},
+{
+"file": "tests/gateway/test_session_mutation_reset.py",
+"name": "tests.gateway.test_session_mutation_reset::test_reset_receipt_and_physical_target_survive_native_owner_restart",
+"result": "passed",
+"s": 27.285
+},
+{
+"file": "tests/gateway/test_session_mutation_retirement.py",
+"name": "tests.gateway.test_session_mutation_retirement::test_native_delete_exact_retry_survives_owner_restart",
+"result": "passed",
+"s": 29.922
+},
+{
+"file": "tests/gateway/test_session_open_hook.py",
+"name": "tests.gateway.test_session_open_hook::test_each_open_fires_once_in_the_owning_profile",
+"result": "passed",
+"s": 15.375
+},
+{
+"file": "tests/gateway/test_session_open_hook.py",
+"name": "tests.gateway.test_session_open_hook::test_the_reply_never_waits_on_the_hook_and_the_first_turn_does",
+"result": "passed",
+"s": 18.171
+},
+{
+"file": "tests/gateway/test_session_policy_workspace_readiness.py",
+"name": "tests.gateway.test_session_policy_workspace_readiness::test_managed_turn_in_removed_workspace_settles_failed_and_never_parks_the_queue",
+"result": "passed",
+"s": 18.283
+},
+{
+"file": "tests/gateway/test_session_read_commands.py",
+"name": "tests.gateway.test_session_read_commands::test_local_session_reads_report_this_session_and_refuse_their_write_forms",
+"result": "passed",
+"s": 13.469
+},
+{
+"file": "tests/gateway/test_session_setting_commands.py",
+"name": "tests.gateway.test_session_setting_commands::test_config_set_serves_the_settings_desktop_and_ink_write_through_the_same_handlers",
+"result": "passed",
+"s": 15.883
+},
+{
+"file": "tests/gateway/test_session_setting_commands.py",
+"name": "tests.gateway.test_session_setting_commands::test_local_session_settings_run_the_messaging_handlers_and_read_back_through_config_get",
+"result": "passed",
+"s": 15.615
+},
+{
+"file": "tests/gateway/test_session_tui_config.py",
+"name": "tests.gateway.test_session_tui_config::test_daybreak_is_a_profile_switch_read_back_and_validated",
+"result": "passed",
+"s": 14.256
+},
+{
+"file": "tests/gateway/test_session_tui_config.py",
+"name": "tests.gateway.test_session_tui_config::test_display_preferences_theme_and_indicator_persist_to_the_profile",
+"result": "passed",
+"s": 13.965
+},
+{
+"file": "tests/gateway/test_session_tui_config.py",
+"name": "tests.gateway.test_session_tui_config::test_every_config_get_reply_satisfies_the_contract_under_strict_checks",
+"result": "passed",
+"s": 14.705
+},
+{
+"file": "tests/gateway/test_session_tui_config.py",
+"name": "tests.gateway.test_session_tui_config::test_fast_is_session_scoped_validated_and_read_back",
+"result": "passed",
+"s": 12.632
+},
+{
+"file": "tests/gateway/test_session_tui_config.py",
+"name": "tests.gateway.test_session_tui_config::test_personality_persists_to_the_profile_and_drives_the_next_turn",
+"result": "passed",
+"s": 16.146
+},
+{
+"file": "tests/gateway/test_session_tui_config.py",
+"name": "tests.gateway.test_session_tui_config::test_skin_persists_and_repaints_every_attached_tui_of_the_profile",
+"result": "passed",
+"s": 14.155
+},
+{
+"file": "tests/gateway/test_session_tui_config.py",
+"name": "tests.gateway.test_session_tui_config::test_timestamps_toggle_persists_display_timestamps",
+"result": "passed",
+"s": 14.162
+},
+{
+"file": "tests/gateway/test_session_tui_ops.py",
+"name": "tests.gateway.test_session_tui_ops::test_delegation_pause_toggles_the_spawn_gate_and_status_reports_it",
+"result": "passed",
+"s": 14.886
+},
+{
+"file": "tests/gateway/test_session_tui_ops.py",
+"name": "tests.gateway.test_session_tui_ops::test_reload_env_rereads_the_profile_dotenv_for_a_controlled_session",
+"result": "passed",
+"s": 12.909
+},
+{
+"file": "tests/gateway/test_session_tui_ops.py",
+"name": "tests.gateway.test_session_tui_ops::test_session_export_json_restores_with_its_title_through_import_sessions",
+"result": "passed",
+"s": 16.051
+},
+{
+"file": "tests/gateway/test_session_tui_ops.py",
+"name": "tests.gateway.test_session_tui_ops::test_session_export_keeps_the_assistant_reply_and_refuses_a_client_path",
+"result": "passed",
+"s": 17.022
+},
+{
+"file": "tests/gateway/test_session_tui_ops.py",
+"name": "tests.gateway.test_session_tui_ops::test_session_export_returns_the_rendered_transcript_for_the_client_to_write",
+"result": "passed",
+"s": 14.562
+},
+{
+"file": "tests/gateway/test_session_tui_ops.py",
+"name": "tests.gateway.test_session_tui_ops::test_session_save_exports_the_stored_transcript_under_the_profile_home",
+"result": "passed",
+"s": 14.318
+},
+{
+"file": "tests/gateway/test_session_tui_ops_rollback_voice.py",
+"name": "tests.gateway.test_session_tui_ops_rollback_voice::test_cli_only_commands_refuse_with_what_to_use_instead",
+"result": "passed",
+"s": 11.975
+},
+{
+"file": "tests/gateway/test_session_tui_ops_rollback_voice.py",
+"name": "tests.gateway.test_session_tui_ops_rollback_voice::test_config_get_voice_reports_the_sessions_own_voice_mode",
+"result": "passed",
+"s": 15.069
+},
+{
+"file": "tests/gateway/test_session_tui_ops_rollback_voice.py",
+"name": "tests.gateway.test_session_tui_ops_rollback_voice::test_retired_names_and_platform_verbs_answer_a_local_session",
+"result": "passed",
+"s": 12.785
+},
+{
+"file": "tests/gateway/test_session_tui_ops_rollback_voice.py",
+"name": "tests.gateway.test_session_tui_ops_rollback_voice::test_rollback_lists_diffs_and_restores_the_session_cwd_and_rewinds_the_last_turn",
+"result": "passed",
+"s": 20.488
+},
+{
+"file": "tests/gateway/test_session_tui_ops_rollback_voice.py",
+"name": "tests.gateway.test_session_tui_ops_rollback_voice::test_rollback_restore_keeps_hand_edits_unless_all",
+"result": "passed",
+"s": 18.969
+},
+{
+"file": "tests/gateway/test_session_tui_ops_rollback_voice.py",
+"name": "tests.gateway.test_session_tui_ops_rollback_voice::test_rollback_restore_reads_a_null_all_as_omitted",
+"result": "passed",
+"s": 19.238
+},
+{
+"file": "tests/gateway/test_session_tui_ops_rollback_voice.py",
+"name": "tests.gateway.test_session_tui_ops_rollback_voice::test_voice_record_follows_the_sessions_gateway_voice_mode",
+"result": "passed",
+"s": 13.929
+},
+{
+"file": "tests/gateway/test_session_tui_ops_session_diff.py",
+"name": "tests.gateway.test_session_tui_ops_session_diff::test_an_escape_heavy_session_diff_fits_the_clients_frame_and_names_its_cut",
+"result": "passed",
+"s": 14.393
+},
+{
+"file": "tests/gateway/test_session_tui_ops_session_diff.py",
+"name": "tests.gateway.test_session_tui_ops_session_diff::test_session_diff_follows_the_sessions_checkpoint_policy_and_keeps_the_whole_body",
+"result": "passed",
+"s": 16.302
+},
+{
+"file": "tests/gateway/test_session_tui_side.py",
+"name": "tests.gateway.test_session_tui_side::test_background_prompt_joins_its_background_delegation",
+"result": "passed",
+"s": 13.322
+},
+{
+"file": "tests/gateway/test_session_tui_side.py",
+"name": "tests.gateway.test_session_tui_side::test_background_prompt_runs_a_detached_agent_and_reports_on_the_session",
+"result": "passed",
+"s": 14.817
+},
+{
+"file": "tests/gateway/test_session_tui_side.py",
+"name": "tests.gateway.test_session_tui_side::test_btw_answers_over_a_snapshot_without_touching_the_conversation",
+"result": "passed",
+"s": 15.456
+},
+{
+"file": "tests/gateway/test_session_tui_side.py",
+"name": "tests.gateway.test_session_tui_side::test_preview_restart_runs_a_hidden_terminal_agent_and_reports_on_the_session",
+"result": "passed",
+"s": 14.274
+},
+{
+"file": "tests/gateway/test_session_tui_side.py",
+"name": "tests.gateway.test_session_tui_side::test_side_verbs_deliver_explicit_attachments_and_never_take_the_staged_queue",
+"result": "passed",
+"s": 14.614
+},
+{
+"file": "tests/gateway/test_session_worktree_recreate.py",
+"name": "tests.gateway.test_session_worktree_recreate::test_turn_in_removed_worktree_recreates_it_and_warns[folder_deleted-in_process]",
+"result": "passed",
+"s": 13.25
+},
+{
+"file": "tests/gateway/test_session_worktree_recreate.py",
+"name": "tests.gateway.test_session_worktree_recreate::test_turn_in_removed_worktree_recreates_it_and_warns[folder_deleted-managed_worker]",
+"result": "passed",
+"s": 22.077
+},
+{
+"file": "tests/gateway/test_session_worktree_recreate.py",
+"name": "tests.gateway.test_session_worktree_recreate::test_turn_in_removed_worktree_recreates_it_and_warns[launcher_tree_removed-in_process]",
+"result": "passed",
+"s": 15.501
+},
+{
+"file": "tests/gateway/test_session_worktree_recreate.py",
+"name": "tests.gateway.test_session_worktree_recreate::test_turn_in_removed_worktree_recreates_it_and_warns[launcher_tree_removed-managed_worker]",
+"result": "passed",
+"s": 25.903
+},
+{
+"file": "tests/gateway/test_static_token_session_mutations.py",
+"name": "tests.gateway.test_static_token_session_mutations::test_static_token_http_mutations_reuse_ws_owner",
+"result": "passed",
+"s": 24.136
+},
+{
+"file": "tests/gateway/test_surface_admission.py",
+"name": "tests.gateway.test_surface_admission::test_managed_worker_turn_carries_the_committed_surface_to_the_model",
+"result": "passed",
+"s": 33.153
+},
+{
+"file": "tests/gateway/test_surface_admission.py",
+"name": "tests.gateway.test_surface_admission::test_real_daemon_accepts_hud_and_voice_live_submits_and_notes_the_model",
+"result": "passed",
+"s": 12.171
+},
+{
+"file": "tests/gateway/test_terminal_commit_crash.py",
+"name": "tests.gateway.test_terminal_commit_crash::test_terminal_commit_before_publication_survives_kill",
+"result": "passed",
+"s": 22.226
+},
+{
+"file": "tests/gateway/test_turn_client_prompt_cache.py",
+"name": "tests.gateway.test_turn_client_prompt_cache::test_provider_requests_are_byte_identical_with_and_without_an_announced_client",
+"result": "passed",
+"s": 12.49
+},
+{
+"file": "tests/gateway/test_turn_client_prompt_cache.py",
+"name": "tests.gateway.test_turn_client_prompt_cache::test_queued_reply_follows_the_submitter_not_the_launch_or_last_viewer[in-process]",
+"result": "passed",
+"s": 11.846
+},
+{
+"file": "tests/gateway/test_turn_client_prompt_cache.py",
+"name": "tests.gateway.test_turn_client_prompt_cache::test_queued_reply_follows_the_submitter_not_the_launch_or_last_viewer[worker]",
+"result": "passed",
+"s": 37.844
+},
+{
+"file": "tests/gateway/test_turn_client_prompt_cache.py",
+"name": "tests.gateway.test_turn_client_prompt_cache::test_spoken_turn_defers_the_interface_switch_until_the_next_typed_turn",
+"result": "passed",
+"s": 11.922
+},
+{
+"file": "tests/gateway/test_turn_client_prompt_cache.py",
+"name": "tests.gateway.test_turn_client_prompt_cache::test_terminal_submission_does_not_move_bot_chat_off_desktop",
+"result": "passed",
+"s": 12.338
+},
+{
+"file": "tests/gateway/test_unified_gateway_native_live.py",
+"name": "tests.gateway.test_unified_gateway_native_live::test_native_gateway_runtime_live",
+"result": "passed",
+"s": 26.973
+},
+{
+"file": "tests/gateway/test_used_delete_restart.py",
+"name": "tests.gateway.test_used_delete_restart::test_used_api_and_native_delete_restart_exact_retry",
+"result": "passed",
+"s": 23.579
+},
+{
+"file": "tests/gateway/test_worker_agent_execution.py",
+"name": "tests.gateway.test_worker_agent_execution::test_real_agent_worker_persists_context_usage_and_releases_lease[False]",
+"result": "passed",
+"s": 20.625
+},
+{
+"file": "tests/gateway/test_worker_agent_execution.py",
+"name": "tests.gateway.test_worker_agent_execution::test_real_agent_worker_persists_context_usage_and_releases_lease[True]",
+"result": "passed",
+"s": 20.295
+},
+{
+"file": "tests/gateway/test_worker_compression_admission.py",
+"name": "tests.gateway.test_worker_compression_admission::test_automatic_worker_rotation_retains_retry_identity_and_fifo[finish]",
+"result": "passed",
+"s": 65.767
+},
+{
+"file": "tests/gateway/test_worker_compression_admission.py",
+"name": "tests.gateway.test_worker_compression_admission::test_automatic_worker_rotation_retains_retry_identity_and_fifo[kill]",
+"result": "passed",
+"s": 69.126
+},
+{
+"file": "tests/gateway/test_worker_compression_execution.py",
+"name": "tests.gateway.test_worker_compression_execution::test_ordinary_daemon_worker_compresses_without_canonical_sqlite_opens",
+"result": "passed",
+"s": 20.526
+},
+{
+"file": "tests/gateway/test_worker_ledger_tool_execution.py",
+"name": "tests.gateway.test_worker_ledger_tool_execution::test_real_tool_enabled_worker_never_opens_canonical_database",
+"result": "passed",
+"s": 23.127
+},
+{
+"file": "tests/gateway/test_worker_lifecycle_execution.py",
+"name": "tests.gateway.test_worker_lifecycle_execution::test_worker_lifecycle_then_owner_successor_refuses_late_mutations",
+"result": "passed",
+"s": 21.681
+},
+{
+"file": "tests/gateway/test_worker_persistence.py",
+"name": "tests.gateway.test_worker_persistence::test_worker_survives_owner_restart_without_repeating_tool",
+"result": "passed",
+"s": 24.642
+},
+{
+"file": "tests/gateway/test_worker_rotation_adoption.py",
+"name": "tests.gateway.test_worker_rotation_adoption::test_rotated_agent_survives_owner_kill_and_explicit_adoption",
+"result": "passed",
+"s": 36.083
+},
+{
+"file": "tests/gateway/test_worker_rotation_execution.py",
+"name": "tests.gateway.test_worker_rotation_execution::test_full_agent_worker_rotation_continues_inference_without_canonical_opens",
+"result": "passed",
+"s": 24.453
+},
+{
+"file": "tests/hermes_cli/test_cli_first_message.py",
+"name": "tests.hermes_cli.test_cli_first_message::test_first_cli_message_in_a_fresh_home_reaches_the_model_unchanged",
+"result": "passed",
+"s": 10.199
+},
+{
+"file": "tests/hermes_cli/test_dashboard_beside_gateway_after_migration.py",
+"name": "tests.hermes_cli.test_dashboard_beside_gateway_after_migration::test_the_old_command_on_another_address_of_the_gateways_port_stops_after_a_migration",
+"result": "passed",
+"s": 14.503
+},
+{
+"file": "tests/hermes_cli/test_dashboard_beside_gateway_after_migration.py",
+"name": "tests.hermes_cli.test_dashboard_beside_gateway_after_migration::test_with_a_retired_backend_the_gateway_on_that_port_is_named",
+"result": "passed",
+"s": 0.551
+},
+{
+"file": "tests/hermes_cli/test_dashboard_beside_gateway_after_migration.py",
+"name": "tests.hermes_cli.test_dashboard_beside_gateway_after_migration::test_without_a_retired_backend_the_bind_probe_alone_decides[None]",
+"result": "passed",
+"s": 0.086
+},
+{
+"file": "tests/hermes_cli/test_dashboard_beside_gateway_after_migration.py",
+"name": "tests.hermes_cli.test_dashboard_beside_gateway_after_migration::test_without_a_retired_backend_the_bind_probe_alone_decides[restored]",
+"result": "passed",
+"s": 0.008
+},
+{
+"file": "tests/hermes_cli/test_dashboard_beside_gateway_after_migration.py",
+"name": "tests.hermes_cli.test_dashboard_beside_gateway_after_migration::test_without_a_retired_backend_the_bind_probe_alone_decides[rolled_back]",
+"result": "passed",
+"s": 0.008
+},
+{
+"file": "tests/hermes_cli/test_dashboard_password_command.py",
+"name": "tests.hermes_cli.test_dashboard_password_command::test_a_profile_password_never_claims_the_shared_gateway_that_serves_the_profile",
+"result": "passed",
+"s": 11.366
+},
+{
+"file": "tests/hermes_cli/test_dashboard_password_command.py",
+"name": "tests.hermes_cli.test_dashboard_password_command::test_the_new_password_signs_in_on_the_gateways_webapp",
+"result": "passed",
+"s": 11.735
+},
+{
+"file": "tests/hermes_cli/test_dashboard_password_command.py",
+"name": "tests.hermes_cli.test_dashboard_password_command::test_with_a_sticky_profile_every_printed_command_names_its_home",
+"result": "passed",
+"s": 11.613
+},
+{
+"file": "tests/hermes_cli/test_dashboard_port_free_parity.py",
+"name": "tests.hermes_cli.test_dashboard_port_free_parity::test_a_free_port_starts_without_asking_the_gateway[dashboard]",
+"result": "passed",
+"s": 4.081
+},
+{
+"file": "tests/hermes_cli/test_dashboard_port_free_parity.py",
+"name": "tests.hermes_cli.test_dashboard_port_free_parity::test_a_free_port_starts_without_asking_the_gateway[serve]",
+"result": "passed",
+"s": 14.52
+},
+{
+"file": "tests/hermes_cli/test_dashboard_port_free_parity.py",
+"name": "tests.hermes_cli.test_dashboard_port_free_parity::test_a_port_held_by_another_process_beside_this_homes_gateway_keeps_the_old_answer",
+"result": "passed",
+"s": 6.834
+},
+{
+"file": "tests/hermes_cli/test_dashboard_port_free_parity.py",
+"name": "tests.hermes_cli.test_dashboard_port_free_parity::test_status_with_its_port_free_never_asks_the_gateway",
+"result": "passed",
+"s": 0.706
+},
+{
+"file": "tests/hermes_cli/test_dashboard_port_held_by_gateway.py",
+"name": "tests.hermes_cli.test_dashboard_port_held_by_gateway::test_a_wildcard_request_on_a_loopback_gateway_promises_no_other_device",
+"result": "passed",
+"s": 6.548
+},
+{
+"file": "tests/hermes_cli/test_dashboard_port_held_by_gateway.py",
+"name": "tests.hermes_cli.test_dashboard_port_held_by_gateway::test_the_hint_names_the_live_listener_not_a_config_edit_it_has_not_applied",
+"result": "passed",
+"s": 18.139
+},
+{
+"file": "tests/hermes_cli/test_dashboard_port_held_by_gateway.py",
+"name": "tests.hermes_cli.test_dashboard_port_held_by_gateway::test_the_old_command_on_the_gateways_port_names_the_gateway_and_stops_retrying[command0-hermes dashboard]",
+"result": "passed",
+"s": 14.513
+},
+{
+"file": "tests/hermes_cli/test_dashboard_port_held_by_gateway.py",
+"name": "tests.hermes_cli.test_dashboard_port_held_by_gateway::test_the_old_command_on_the_gateways_port_names_the_gateway_and_stops_retrying[command1-hermes serve]",
+"result": "passed",
+"s": 5.207
+},
+{
+"file": "tests/hermes_cli/test_dashboard_port_held_by_gateway.py",
+"name": "tests.hermes_cli.test_dashboard_port_held_by_gateway::test_the_sentinel_is_the_first_line_on_stdout",
+"result": "passed",
+"s": 6.423
+},
+{
+"file": "tests/hermes_cli/test_dashboard_status_beside_gateway.py",
+"name": "tests.hermes_cli.test_dashboard_status_beside_gateway::test_a_backend_listening_on_another_address_of_the_same_port_does_not_hide_the_gateway",
+"result": "passed",
+"s": 9.589
+},
+{
+"file": "tests/hermes_cli/test_dashboard_status_beside_gateway.py",
+"name": "tests.hermes_cli.test_dashboard_status_beside_gateway::test_a_backend_on_another_address_of_the_port_does_not_hide_the_gateway_the_probe_reached",
+"result": "passed",
+"s": 13.24
+},
+{
+"file": "tests/hermes_cli/test_dashboard_status_beside_gateway.py",
+"name": "tests.hermes_cli.test_dashboard_status_beside_gateway::test_a_process_with_no_listener_is_still_listed_but_does_not_hide_the_gateway",
+"result": "passed",
+"s": 9.918
+},
+{
+"file": "tests/hermes_cli/test_dashboard_status_beside_gateway.py",
+"name": "tests.hermes_cli.test_dashboard_status_beside_gateway::test_status_beside_the_gateway_leaves_itself_out_and_names_the_gateway",
+"result": "passed",
+"s": 12.813
+},
+{
+"file": "tests/hermes_cli/test_dashboard_status_beside_gateway.py",
+"name": "tests.hermes_cli.test_dashboard_status_beside_gateway::test_status_naming_a_listed_backends_port_never_asks_this_homes_gateway",
+"result": "passed",
+"s": 15.421
+},
+{
+"file": "tests/hermes_cli/test_dashboard_status_beside_gateway.py",
+"name": "tests.hermes_cli.test_dashboard_status_beside_gateway::test_status_through_an_exec_launcher_names_a_gateway_on_this_machines_lan_address",
+"result": "passed",
+"s": 11.192
+},
+{
+"file": "tests/hermes_cli/test_dashboard_status_beside_gateway.py",
+"name": "tests.hermes_cli.test_dashboard_status_beside_gateway::test_status_through_an_exec_launcher_names_the_gateway",
+"result": "passed",
+"s": 12.557
+},
+{
+"file": "tests/hermes_cli/test_finite_chat_delegation.py",
+"name": "tests.hermes_cli.test_finite_chat_delegation::test_finite_chat_joins_parallel_children_before_final_response[oneshot]",
+"result": "passed",
+"s": 14.206
+},
+{
+"file": "tests/hermes_cli/test_finite_chat_delegation.py",
+"name": "tests.hermes_cli.test_finite_chat_delegation::test_finite_chat_joins_parallel_children_before_final_response[quiet]",
+"result": "passed",
+"s": 13.675
+},
+{
+"file": "tests/hermes_cli/test_finite_chat_delegation.py",
+"name": "tests.hermes_cli.test_finite_chat_delegation::test_finite_chat_joins_parallel_children_before_final_response[redirected]",
+"result": "passed",
+"s": 14.769
+},
+{
+"file": "tests/hermes_cli/test_finite_chat_delegation.py",
+"name": "tests.hermes_cli.test_finite_chat_delegation::test_finite_chat_joins_parallel_children_before_final_response[resumed]",
+"result": "passed",
+"s": 13.965
+},
+{
+"file": "tests/hermes_cli/test_gateway_chat_commands_live.py",
+"name": "tests.hermes_cli.test_gateway_chat_commands_live::test_classic_view_plan_and_goal_run_on_the_gateway",
+"result": "passed",
+"s": 23.798
+},
+{
+"file": "tests/hermes_cli/test_gateway_chat_commands_live.py",
+"name": "tests.hermes_cli.test_gateway_chat_commands_live::test_classic_view_retry_undo_new_match_main",
+"result": "passed",
+"s": 29.552
+},
+{
+"file": "tests/hermes_cli/test_gateway_chat_commands_live.py",
+"name": "tests.hermes_cli.test_gateway_chat_commands_live::test_classic_view_title_and_usage_match_main",
+"result": "passed",
+"s": 24.38
+},
+{
+"file": "tests/hermes_cli/test_gateway_chat_flags_live.py",
+"name": "tests.hermes_cli.test_gateway_chat_flags_live::test_continue_latest_footer_and_tool_listing",
+"result": "passed",
+"s": 30.496
+},
+{
+"file": "tests/hermes_cli/test_gateway_chat_native.py",
+"name": "tests.hermes_cli.test_gateway_chat_native::test_native_classic_fresh_resume_and_oneshot",
+"result": "passed",
+"s": 36.828
+},
+{
+"file": "tests/hermes_cli/test_gateway_chat_plugin_inject.py",
+"name": "tests.hermes_cli.test_gateway_chat_plugin_inject::test_no_key_inject_submits_into_the_attached_classic_session",
+"result": "passed",
+"s": 11.867
+},
+{
+"file": "tests/hermes_cli/test_gateway_chat_title_live.py",
+"name": "tests.hermes_cli.test_gateway_chat_title_live::test_title_create_if_missing_then_resume_by_title_is_deterministic",
+"result": "passed",
+"s": 24.73
+},
+{
+"file": "tests/hermes_cli/test_gateway_runtime_ensure.py",
+"name": "tests.hermes_cli.test_gateway_runtime_ensure::test_unmanaged_root_home_child_ignores_sticky_active_profile",
+"result": "passed",
+"s": 0.328
+},
+{
+"file": "tests/hermes_cli/test_gateway_snapshot_restore_live.py",
+"name": "tests.hermes_cli.test_gateway_snapshot_restore_live::test_snapshot_restore_rejoins_the_restored_authority[legacy-reimport-leased]",
+"result": "passed",
+"s": 20.153
+},
+{
+"file": "tests/hermes_cli/test_gateway_snapshot_restore_live.py",
+"name": "tests.hermes_cli.test_gateway_snapshot_restore_live::test_snapshot_restore_rejoins_the_restored_authority[satellite-create-missing]",
+"result": "passed",
+"s": 13.641
+},
+{
+"file": "tests/hermes_cli/test_gateway_snapshot_restore_live.py",
+"name": "tests.hermes_cli.test_gateway_snapshot_restore_live::test_snapshot_restore_rejoins_the_restored_authority[standalone-resume-restored]",
+"result": "passed",
+"s": 21.717
+},
+{
+"file": "tests/hermes_cli/test_gateway_tickets.py",
+"name": "tests.hermes_cli.test_gateway_tickets::test_the_gateways_http_auth_accepts_a_served_ticket_exactly_once",
+"result": "passed",
+"s": 12.529
+},
+{
+"file": "tests/hermes_cli/test_gateway_tickets_live.py",
+"name": "tests.hermes_cli.test_gateway_tickets_live::test_one_served_interactive_ticket_opens_a_socket_that_works_in_every_profile",
+"result": "passed",
+"s": 11.331
+},
+{
+"file": "tests/hermes_cli/test_gateway_tickets_live.py",
+"name": "tests.hermes_cli.test_gateway_tickets_live::test_the_gateway_takes_a_named_profiles_ticket_on_that_profiles_routes_only",
+"result": "passed",
+"s": 12.622
+},
+{
+"file": "tests/hermes_cli/test_gateway_tickets_live.py",
+"name": "tests.hermes_cli.test_gateway_tickets_live::test_the_gateway_takes_profile_management_tickets_on_their_own_routes_only",
+"result": "passed",
+"s": 13.549
+},
+{
+"file": "tests/hermes_cli/test_gateway_tickets_live.py",
+"name": "tests.hermes_cli.test_gateway_tickets_live::test_the_ticket_attach_returns_still_reaches_its_own_profile_only",
+"result": "passed",
+"s": 11.062
+},
+{
+"file": "tests/hermes_cli/test_oneshot_streamed_live.py",
+"name": "tests.hermes_cli.test_oneshot_streamed_live::test_streamed_oneshot_prints_the_reply",
+"result": "passed",
+"s": 14.702
+},
+{
+"file": "tests/hermes_cli/test_plugin_session_client.py",
+"name": "tests.hermes_cli.test_plugin_session_client::test_turn_hooks_read_their_own_turn_s_client_and_viewers_while_two_sessions_run",
+"result": "passed",
+"s": 10.543
+},
+{
+"file": "tests/hermes_cli/test_plugin_session_turn_origin.py",
+"name": "tests.hermes_cli.test_plugin_session_turn_origin::test_a_typed_turn_from_a_connection_that_announced_nothing_names_no_origin",
+"result": "passed",
+"s": 10.677
+},
+{
+"file": "tests/hermes_cli/test_runtime_maintenance_exclusion.py",
+"name": "tests.hermes_cli.test_runtime_maintenance_exclusion::test_restore_refuses_live_authority_without_changing_data",
+"result": "passed",
+"s": 26.29
+},
+{
+"file": "tests/hermes_cli/test_safe_mode.py",
+"name": "tests.hermes_cli.test_safe_mode::test_canonical_safe_launch_is_frozen_policy_executed_in_isolated_worker",
+"result": "passed",
+"s": 31.133
+},
+{
+"file": "tests/hermes_cli/test_sessions_adopt.py",
+"name": "tests.hermes_cli.test_sessions_adopt::test_adopt_survives_a_long_history_and_names_what_the_owner_refused",
+"result": "passed",
+"s": 10.487
+},
+{
+"file": "tests/hermes_cli/test_sessions_adopt.py",
+"name": "tests.hermes_cli.test_sessions_adopt::test_adopting_old_chats_lets_the_browser_login_continue_them",
+"result": "passed",
+"s": 10.953
+},
+{
+"file": "tests/hermes_cli/test_update_restore_authority.py",
+"name": "tests.hermes_cli.test_update_restore_authority::test_restore_refuses_live_authority_without_changing_data",
+"result": "passed",
+"s": 26.626
+},
+{
+"file": "tests/tools/test_completed_process_results.py",
+"name": "tests.tools.test_completed_process_results::test_headless_terminal_result_survives_cli_exit",
+"result": "passed",
+"s": 28.863
+}
+]
