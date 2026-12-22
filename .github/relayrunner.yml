@@ -1,0 +1,5 @@
+# If a job loses its runner, RelayRunner starts it again on another one, at most twice.
+# A failed check is not run again.
+retry:
+  runner: other
+  max: 2
