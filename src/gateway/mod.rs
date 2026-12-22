@@ -58,6 +58,8 @@ pub struct GatewayError(#[from] Problem);
 enum Problem {
     #[error(transparent)]
     Home(#[from] HomeError),
+    #[error("cannot finish checking the Hermes home")]
+    HomeTask(#[source] tokio::task::JoinError),
     #[error(transparent)]
     Config(#[from] ConfigError),
     #[error(transparent)]
@@ -139,7 +141,9 @@ pub(crate) async fn run(sources: HomeSources, idle_exit: bool) -> Result<(), Gat
 async fn serve(sources: HomeSources, idle_exit: bool) -> Result<(), Problem> {
     let mut terminate = signal(SignalKind::terminate()).map_err(Problem::Signals)?;
     let mut interrupt = signal(SignalKind::interrupt()).map_err(Problem::Signals)?;
-    let home = ProfileHome::open(sources)?;
+    let home = tokio::task::spawn_blocking(move || ProfileHome::open(sources))
+        .await
+        .map_err(Problem::HomeTask)??;
     let config = Config::read(home.path()).await?;
     let window = config.idle_exit().filter(|_| idle_exit);
     let llm = Arc::new(LlmClient::new()?);

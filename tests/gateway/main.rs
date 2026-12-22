@@ -12,6 +12,140 @@ use rustix::process::Signal;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite;
 
+#[test]
+fn home_permissions_preserve_read_and_search_but_refuse_world_write() {
+    for mode in [0o700, 0o755, 0o701, 0o750] {
+        check_home_permissions(mode, "", "", "", true);
+    }
+    for mode in [0o702, 0o777] {
+        check_home_permissions(mode, "", "", "", false);
+    }
+}
+
+#[test]
+fn home_permissions_allow_group_write_only_for_the_owners_private_group() {
+    let root = tempfile::tempdir().unwrap();
+    let metadata = std::fs::metadata(root.path()).unwrap();
+    let uid = std::os::unix::fs::MetadataExt::uid(&metadata);
+    let gid = std::os::unix::fs::MetadataExt::gid(&metadata);
+    let owner = format!("operator:x:{uid}:{gid}::/unused:/bin/sh");
+    let private = format!("operator:x:{gid}:");
+    let other_uid = uid.checked_add(1).unwrap();
+    let other_gid = gid.checked_add(1).unwrap();
+    let other_primary = format!("{owner}\nother:x:{other_uid}:{gid}::/unused:/bin/sh");
+    let unrelated = format!("{owner}\nother:x:{other_uid}:{other_gid}::/unused:/bin/sh");
+
+    check_home_permissions(0o770, &owner, &private, &owner, true);
+    check_home_permissions(
+        0o770,
+        &owner,
+        &format!("{private}operator"),
+        &unrelated,
+        true,
+    );
+    check_home_permissions(0o770, &owner, &format!("{private}other"), &owner, false);
+    check_home_permissions(0o770, &owner, &private, &other_primary, false);
+    check_home_permissions(0o770, &owner, &format!("shared:x:{gid}:"), &owner, false);
+    check_home_permissions(
+        0o770,
+        &format!("operator:x:{uid}:{other_gid}::/unused:/bin/sh"),
+        &private,
+        &owner,
+        false,
+    );
+    check_home_permissions(0o770, &owner, &private, "", false);
+    check_home_permissions(0o770, &owner, &private, "invalid account record", false);
+    check_home_permissions(0o770, &owner, "invalid group record", &owner, false);
+    check_home_permissions(0o770, "", "", "", false);
+    check_home_permissions(0o772, &owner, &private, &owner, false);
+}
+
+fn check_home_permissions(mode: u32, owner: &str, group: &str, accounts: &str, allowed: bool) {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    let bin = root.path().join("bin");
+    std::fs::create_dir(&home).unwrap();
+    std::fs::create_dir(&bin).unwrap();
+    if !owner.is_empty() {
+        let metadata = std::fs::metadata(&home).unwrap();
+        let uid = std::os::unix::fs::MetadataExt::uid(&metadata);
+        let gid = std::os::unix::fs::MetadataExt::gid(&metadata);
+        let script = format!(
+            "#!/bin/sh\ncase \"$*\" in\n'passwd {uid}') printf '%s\\n' '{owner}';;\n'group {gid}') printf '%s\\n' '{group}';;\npasswd) printf '%s\\n' '{accounts}';;\n*) exit 1;;\nesac\n"
+        );
+        let executable = bin.join("getent");
+        std::fs::write(&executable, script).unwrap();
+        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    std::fs::write(
+        home.join("config.yaml"),
+        "gateway: {unmanaged_idle_exit_seconds: 0.01}\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&home, std::fs::Permissions::from_mode(mode)).unwrap();
+    let output = command(&home)
+        .arg("--idle-exit")
+        .env("PATH", &bin)
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(i32::from(!allowed)),
+        "mode {mode:o}, group {group:?}, accounts {accounts:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    if allowed {
+        let state: Value =
+            serde_json::from_slice(&std::fs::read(home.join("gateway_state.json")).unwrap())
+                .unwrap();
+        assert_eq!(state["gateway_state"], "stopped");
+        assert_eq!(
+            std::fs::metadata(&home).unwrap().permissions().mode() & 0o777,
+            mode
+        );
+    } else {
+        assert!(String::from_utf8_lossy(&output.stderr).contains("other users cannot change"));
+        for file in ["gateway.lock", "gateway.sock", "gateway_state.json"] {
+            assert!(!home.join(file).exists(), "{file}");
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn home_permissions_refuse_a_group_write_mask_with_an_access_acl() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(
+        root.path().join("config.yaml"),
+        "gateway: {unmanaged_idle_exit_seconds: 0.01}\n",
+    )
+    .unwrap();
+    let uid = rustix::process::getuid().as_raw();
+    let mut acl = 2_u32.to_le_bytes().to_vec();
+    for (tag, permissions, id) in [
+        (0x01_u16, 0o7_u16, u32::MAX),
+        (0x02, 0o7, uid.checked_add(1).unwrap()),
+        (0x04, 0o0, u32::MAX),
+        (0x10, 0o7, u32::MAX),
+        (0x20, 0o0, u32::MAX),
+    ] {
+        acl.extend(tag.to_le_bytes());
+        acl.extend(permissions.to_le_bytes());
+        acl.extend(id.to_le_bytes());
+    }
+    rustix::fs::setxattr(
+        root.path(),
+        "system.posix_acl_access",
+        &acl,
+        rustix::fs::XattrFlags::empty(),
+    )
+    .unwrap();
+    let output = command(root.path()).arg("--idle-exit").output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("other users cannot change"));
+    assert!(!root.path().join("gateway.lock").exists());
+}
+
 #[tokio::test]
 async fn a_question_goes_to_the_model_and_the_answer_comes_back_in_parts() {
     let model = Model::start([Reply::Text(&["Grün 😀", " is", " a color."])]).await;

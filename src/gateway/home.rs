@@ -5,6 +5,7 @@ use std::{
     io,
     os::unix::fs::{DirBuilderExt, MetadataExt},
     path::{Path, PathBuf},
+    process::Command,
 };
 
 use super::ids::ProfileId;
@@ -12,6 +13,7 @@ use super::ids::ProfileId;
 const DEFAULT_PROFILE: &str = "default";
 const ONLY_OWNER: u32 = 0o700;
 const WRITABLE_BY_OTHERS: u32 = 0o002;
+const WRITABLE_BY_GROUP: u32 = 0o020;
 
 /// Where the command line and the environment say that the profile is.
 pub(crate) struct HomeSources {
@@ -64,6 +66,12 @@ impl ProfileHome {
         let folder = fs::metadata(&path).map_err(unusable)?;
         if folder.uid() != rustix::process::getuid().as_raw()
             || folder.mode() & WRITABLE_BY_OTHERS != 0
+            || (folder.mode() & WRITABLE_BY_GROUP != 0
+                && (may_have_access_acl(&path)
+                    || !matches!(
+                        owner_has_private_group(folder.uid(), folder.gid()),
+                        Ok(true)
+                    )))
         {
             return Err(HomeError::NotPrivate(path));
         }
@@ -88,6 +96,80 @@ impl ProfileHome {
     pub(super) fn name(&self) -> &str {
         &self.name
     }
+}
+
+#[cfg(target_os = "linux")]
+fn may_have_access_acl(path: &Path) -> bool {
+    !matches!(
+        rustix::fs::getxattr(path, "system.posix_acl_access", &mut [0_u8; 0]),
+        Err(rustix::io::Errno::NODATA | rustix::io::Errno::NOTSUP)
+    )
+}
+
+#[cfg(not(target_os = "linux"))]
+fn may_have_access_acl(_: &Path) -> bool {
+    false
+}
+
+fn owner_has_private_group(uid: u32, gid: u32) -> io::Result<bool> {
+    Ok(private_group_from_records(
+        uid,
+        gid,
+        &getent("passwd", Some(uid))?,
+        &getent("group", Some(gid))?,
+        &getent("passwd", None)?,
+    ))
+}
+
+fn getent(database: &str, id: Option<u32>) -> io::Result<String> {
+    let mut command = Command::new("getent");
+    command.arg(database);
+    if let Some(id) = id {
+        command.arg(id.to_string());
+    }
+    let output = command.output()?;
+    if !output.status.success() {
+        return Err(io::Error::other("cannot query the system account database"));
+    }
+    String::from_utf8(output.stdout)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+fn passwd_record(record: &str) -> Option<(&str, u32, u32)> {
+    let fields: Vec<_> = record.split(':').collect();
+    let [name, _, uid, gid, _, _, _] = fields.as_slice() else {
+        return None;
+    };
+    if name.is_empty() {
+        return None;
+    }
+    Some((name, uid.parse().ok()?, gid.parse().ok()?))
+}
+
+fn private_group_from_records(
+    uid: u32,
+    gid: u32,
+    owner: &str,
+    group: &str,
+    accounts: &str,
+) -> bool {
+    let Some((name, owner_uid, primary_gid)) = passwd_record(owner.trim_end_matches('\n')) else {
+        return false;
+    };
+    let fields: Vec<_> = group.trim_end_matches('\n').split(':').collect();
+    let [group_name, _, group_gid, members] = fields.as_slice() else {
+        return false;
+    };
+    owner_uid == uid
+        && primary_gid == gid
+        && group_gid.parse::<u32>() == Ok(gid)
+        && *group_name == name
+        && (members.is_empty() || members.split(',').all(|member| member == name))
+        && !accounts.is_empty()
+        && accounts.lines().all(|record| {
+            matches!(passwd_record(record), Some((_, member_uid, member_gid))
+                if member_gid != gid || member_uid == uid)
+        })
 }
 
 /// Returns the path of the home and the name of its profile.

@@ -59,6 +59,8 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. It use
 
 A gateway that already runs keeps the home. A second one, in Rust or in Python, does not start.
 
+The home must belong to the gateway user and must not be writable by others. Read and search permissions for others are allowed. Group write is allowed only for the owner's private group: the owner's primary group, with the same name and no other explicit or primary members, and no POSIX access ACL. On Linux, this exception requires `getent` to query the system account databases; missing, failed or invalid queries reject group write. The ACL check uses the existing `rustix` filesystem feature, with no new crate dependency.
+
 ## Try it
 
 Use a new home, not your real one. You need Hermes v1.0.8 and a model server.
