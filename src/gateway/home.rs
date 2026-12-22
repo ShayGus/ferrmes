@@ -167,8 +167,8 @@ fn private_group_from_records(
         && (members.is_empty() || members.split(',').all(|member| member == name))
         && !accounts.is_empty()
         && accounts.lines().all(|record| {
-            matches!(passwd_record(record), Some((_, member_uid, member_gid))
-                if member_gid != gid || member_uid == uid)
+            matches!(passwd_record(record), Some((_, member_uid, primary_group))
+                if primary_group != gid || member_uid == uid)
         })
 }
 

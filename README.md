@@ -31,7 +31,7 @@ These things are not ported:
 
 - Tools, skills, plugins, MCP, memory, the system prompt, `SOUL.md`, images, chat apps and timed jobs. The model gets only the text of the chat.
 - The database. Chats live in the memory of the gateway. They end when it stops, and `hermes sessions list` and `hermes --resume` do not find them.
-- Model providers other than `provider: custom` with a `base_url` that speaks the "chat completions" format.
+- Model providers other than custom endpoints that speak the "chat completions" format. A `model.base_url` is required; `model.provider` can be `custom`, `auto` or omitted.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
 - Windows. ferrmes is tested only on Linux, not on macOS.

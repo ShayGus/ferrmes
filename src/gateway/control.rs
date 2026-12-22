@@ -1,4 +1,4 @@
-//! The control socket: a Unix socket in the home. It takes one line of JSON and sends one back.
+//! The control socket: a Unix socket found through the home. It takes one JSON line and sends one back.
 //!
 //! The `hermes` command finds the gateway here, and gets a ticket for the WebSocket here.
 

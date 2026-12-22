@@ -535,7 +535,12 @@ async fn the_control_socket_answers_and_is_private() {
         "gateway.pid",
         "gateway_state.json",
     ] {
-        let mode = std::fs::metadata(gateway.home().join(file))
+        let path = if file == "gateway.sock" {
+            gateway.socket_path()
+        } else {
+            gateway.home().join(file)
+        };
+        let mode = std::fs::metadata(path)
             .unwrap()
             .permissions()
             .mode();
