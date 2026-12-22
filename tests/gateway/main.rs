@@ -31,9 +31,9 @@ fn home_permissions_allow_group_write_only_for_the_owners_private_group() {
     let owner = format!("operator:x:{uid}:{gid}::/unused:/bin/sh");
     let private = format!("operator:x:{gid}:");
     let other_uid = uid.checked_add(1).unwrap();
-    let other_gid = gid.checked_add(1).unwrap();
+    let unrelated_group = gid.checked_add(1).unwrap();
     let other_primary = format!("{owner}\nother:x:{other_uid}:{gid}::/unused:/bin/sh");
-    let unrelated = format!("{owner}\nother:x:{other_uid}:{other_gid}::/unused:/bin/sh");
+    let unrelated = format!("{owner}\nother:x:{other_uid}:{unrelated_group}::/unused:/bin/sh");
 
     check_home_permissions(0o770, &owner, &private, &owner, true);
     check_home_permissions(
@@ -48,7 +48,7 @@ fn home_permissions_allow_group_write_only_for_the_owners_private_group() {
     check_home_permissions(0o770, &owner, &format!("shared:x:{gid}:"), &owner, false);
     check_home_permissions(
         0o770,
-        &format!("operator:x:{uid}:{other_gid}::/unused:/bin/sh"),
+        &format!("operator:x:{uid}:{unrelated_group}::/unused:/bin/sh"),
         &private,
         &owner,
         false,
@@ -540,10 +540,7 @@ async fn the_control_socket_answers_and_is_private() {
         } else {
             gateway.home().join(file)
         };
-        let mode = std::fs::metadata(path)
-            .unwrap()
-            .permissions()
-            .mode();
+        let mode = std::fs::metadata(path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600, "{file}");
     }
 }
