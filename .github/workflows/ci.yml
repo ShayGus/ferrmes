@@ -13,25 +13,21 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # RelayRunner picks a connected computer or a GitHub machine, in the order that its dashboard sets.
-  # Blacksmith is left out: it has no access to this repository, and each run lost a minute on it.
-  # RelayRunner never gives a public repository's jobs to a connected computer, because a stranger's
-  # pull request could then run code on it.
+  # RelayRunner picks the runner, in the order that its dashboard sets. It never gives a public
+  # repository's jobs to a connected computer.
   relay-check:
     uses: relayrunner/actions/.github/workflows/relay.yml@v1
-    with:
-      machine: auto
-      github: auto
 
   # The protection rules of main require this job by its name. GitHub counts a skipped job as
-  # passed, so the job must also run when the relay fails.
+  # passed, so the job must also run when the relay fails. It then uses the Ubuntu version that
+  # RelayRunner uses, because the cached build files are made for that version.
   check:
     needs: relay-check
     if: ${{ !cancelled() }}
     runs-on: ${{ needs.relay-check.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # Reads rust-toolchain.toml, and installs rustup on a runner that has none, such as a connected
