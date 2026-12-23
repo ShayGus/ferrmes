@@ -213,6 +213,9 @@ struct ErrorParts {
     attrs: Map<String, Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cause: Option<Value>,
+    /// The error object of Python. An error that Rust makes has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    object: Option<Value>,
 }
 
 impl HermesError {
@@ -222,11 +225,13 @@ impl HermesError {
             args: vec![text.into()],
             attrs: Map::new(),
             cause: None,
+            object: None,
         }))
     }
 
     /// Gives the error object a field.
     pub(super) fn with(mut self, name: &str, value: impl Into<Value>) -> Self {
+        self.0.object = None;
         self.0.attrs.insert(name.to_owned(), value.into());
         self
     }
@@ -243,6 +248,7 @@ impl HermesError {
 
     /// The error that this one comes from, as with `raise ... from error`.
     pub(super) fn because(mut self, error: &Self) -> Self {
+        self.0.object = None;
         self.0.cause = serde_json::to_value(error).ok();
         self
     }
@@ -333,6 +339,17 @@ impl Call {
     /// A parameter. `None` means that it has another type.
     pub(super) fn get<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
         serde_json::from_str(self.args.get(name)?.get()).ok()
+    }
+
+    /// The arguments that have other names than these, as with `**values`.
+    pub(super) fn others(&self, names: &[&str]) -> Map<String, Value> {
+        let others = self.args.iter();
+        others
+            .filter(|(name, _)| !name.starts_with('$') && !names.contains(&name.as_str()))
+            .filter_map(|(name, value)| {
+                Some((name.clone(), serde_json::from_str(value.get()).ok()?))
+            })
+            .collect()
     }
 
     /// Something that the function reads besides its parameters. `None` means that it has another type, or that

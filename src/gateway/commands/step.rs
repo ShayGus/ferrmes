@@ -1,5 +1,6 @@
 //! The steps of a function that calls Python: their errors, and how a request is refused.
 
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::gateway::rules::{HermesError, live::Live, values::Tuple};
@@ -23,6 +24,12 @@ pub(super) async fn is_a(any: &Live<'_>, error: &HermesError, classes: &[&str]) 
     let items: Vec<_> = classes.iter().map(|class| any.other(class)).collect();
     any.function("builtins:isinstance", (error, Tuple { items }))
         .await
+}
+
+/// What a function gives for each of the things, in one step: `[function(thing) for thing in things]`.
+pub(super) async fn each<'a>(function: &Live<'a>, things: impl Serialize) -> Step<Live<'a>> {
+    let all = function.made_by("builtins:map", (function, things)).await?;
+    function.other("builtins:list").part_of("", [all]).await
 }
 
 const REFUSAL: &str = "persistence.core.errors:AuthorityRefusal";

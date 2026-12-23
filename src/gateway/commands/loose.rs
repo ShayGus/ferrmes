@@ -23,6 +23,11 @@ pub(super) fn to_text(value: &Value) -> String {
     values::to_text(value).unwrap_or_else(|| value.to_string())
 }
 
+/// Whether it is a text of Python, also one that Rust cannot hold.
+pub(super) fn is_text(value: &Value) -> bool {
+    value.is_string() || value.get("$codes").is_some()
+}
+
 /// A text without the space around it. Another kind of value is an empty text.
 pub(super) fn clean(value: &Value) -> String {
     value
