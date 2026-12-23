@@ -9,6 +9,10 @@ const SHORTEST_TEXT: usize = 400;
 /// People and models do not write so much text two times by chance.
 const WINDOW: usize = 60;
 const FEWEST_REPEATS: usize = 5;
+/// Where `str.splitlines` of Python starts a new line.
+const LINE_BREAKS: [char; 10] = [
+    '\n', '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
+];
 /// The places in the text from which the search for a long repeated part starts.
 const PLACES: usize = 32;
 const MATCHES_FOR_EACH_PLACE: usize = 8;
@@ -24,7 +28,7 @@ pub(super) fn fills(text: &str) -> bool {
 
 fn one_line_fills(text: &str, length: usize) -> bool {
     let mut counts = HashMap::<&str, usize>::new();
-    for line in text.lines().map(str::trim) {
+    for line in text.split(LINE_BREAKS).map(str::trim) {
         *counts.entry(line).or_default() += 1;
     }
     counts
@@ -108,6 +112,25 @@ mod tests {
             paragraph.repeat(20),
             " unique ending".repeat(20)
         )));
+    }
+
+    /// The text between the repeated lines is different, so only the lines show the repeats.
+    #[test]
+    fn a_line_ends_where_it_ends_in_python() {
+        // Python's str.splitlines ends a line at each of these characters.
+        for line_break in [
+            '\n', '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}',
+            '\u{2029}',
+        ] {
+            let text = ["a", "b", "c", "d", "e"]
+                .map(|letter| {
+                    let (other, line) = (letter.repeat(30), "-".repeat(55));
+                    format!("{line}{line_break}{other}{line_break}")
+                })
+                .concat();
+            assert!(fills(&text), "{line_break:?}");
+            assert!(!fills(&text.replace(line_break, " ")), "{line_break:?}");
+        }
     }
 
     #[test]

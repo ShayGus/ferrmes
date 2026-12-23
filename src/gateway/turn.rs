@@ -363,15 +363,12 @@ impl Turn {
             },
             Stop::Incomplete(why) => {
                 let (response, error) = why.explain(&text);
-                let (added, after_question) = match why {
-                    Incomplete::RepeatsItself => (all_and(NOT_PROCESSED), end.after_question),
-                    _ if text.is_empty() => (Vec::new(), String::new()),
-                    _ => (end.added, String::new()),
-                };
                 TurnEnd {
                     response,
-                    added,
-                    after_question,
+                    added: match why {
+                        Incomplete::RepeatsItself => all_and(NOT_PROCESSED),
+                        Incomplete::TooManyParts | Incomplete::ContextIsFull { .. } => end.added,
+                    },
                     failure_reason: Some(CUT),
                     can_retry: true,
                     is_partial: true,
@@ -411,7 +408,6 @@ impl Turn {
                     can_retry: problem.can_retry(),
                     is_partial: !text.is_empty(),
                     error: Some(problem.to_string()),
-                    after_question: String::new(),
                     ..end
                 }
             }
@@ -1000,7 +996,7 @@ mod tests {
         }
     }
 
-    /// Hermes `test_ceiling_replaces_scaffolding_with_settled_turn` in `test_continuation_ceiling_wedge.py`.
+    /// A model server can refuse two messages of the person in a row. As in Hermes, the text stays in the question.
     #[test]
     fn a_cut_without_text_asks_in_the_question() {
         let mut turn = turn();
@@ -1014,8 +1010,8 @@ mod tests {
         let next = answer(&mut turn, "", Ending::CutAtLimit);
         let end = end(turn, next);
         assert_eq!(end.response, NO_TEXT_BEFORE_LIMIT);
-        assert_eq!(texts(&end.added), [""; 0]);
-        assert_eq!(end.after_question, "");
+        assert_eq!(texts(&end.added), [NOT_PROCESSED]);
+        assert_eq!(end.after_question.matches(GO_ON_AFTER_LIMIT).count(), 3);
     }
 
     #[test]
@@ -1065,8 +1061,20 @@ mod tests {
         };
         let (mut turn, next) = cut(4_000);
         next_part(&mut turn, &next);
-        let (mut turn, next) = cut(32_768 - SPACE_TO_GO_ON);
+        let (mut turn, next) = cut(32_256);
         next_part(&mut turn, &next);
+
+        let (turn, next) = cut(32_257);
+        assert!(matches!(
+            next,
+            ControlFlow::Break(Stop::Incomplete(Incomplete::ContextIsFull {
+                prompt: 32_257,
+                context: 32_768,
+            }))
+        ));
+        let stopped = end(turn, next);
+        assert_eq!((stopped.is_partial, stopped.can_retry), (true, true));
+        assert_eq!(texts(&stopped.added), ["part 0"]);
 
         let (turn, next) = cut(32_638);
         let end = end(turn, next);

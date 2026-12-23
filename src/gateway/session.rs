@@ -411,7 +411,9 @@ impl Session {
     }
 
     pub(super) fn stats(&self) -> Answer {
-        Ok(to_raw_value(&self.usage(&self.state()))?)
+        Ok(to_raw_value(
+            &self.state().usage.stats(self.about.route.as_ref().ok()),
+        )?)
     }
 
     /// Takes the oldest waiting message. Returns the way to stop its turn.
@@ -712,7 +714,7 @@ impl Session {
     }
 
     fn usage(&self, state: &State) -> SessionUsage<'_> {
-        state.usage.stats(self.about.route.as_ref().ok())
+        state.usage.snapshot(self.about.route.as_ref().ok())
     }
 
     fn result<'a>(&'a self, end: &'a TurnEnd, usage: TokenUsage) -> TurnResult<'a> {
