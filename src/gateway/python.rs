@@ -328,17 +328,19 @@ pub(super) fn repr(value: &Value) -> String {
             Some(size) if number.is_f64() => float_text(size),
             _ => number.to_string(),
         },
-        Value::String(text) => repr_of_text(text),
+        Value::String(text) => quoted(text),
         Value::Array(items) => format!("[{}]", list(items.iter().map(repr).collect())),
         Value::Object(map) => match map.iter().next() {
             Some((tag, Value::Array(items))) if tag == "$tuple" => match items.as_slice() {
                 [one] => format!("({},)", repr(one)),
                 items => format!("({})", list(items.iter().map(repr).collect())),
             },
+            // Not a number, or without end. JSON has no such numbers.
+            Some((tag, Value::String(number))) if tag == "$float" => number.clone(),
             _ => {
                 let pairs = map
                     .iter()
-                    .map(|(name, value)| format!("{}: {}", repr_of_text(name), repr(value)));
+                    .map(|(name, value)| format!("{}: {}", quoted(name), repr(value)));
                 format!("{{{}}}", list(pairs.collect()))
             }
         },
@@ -351,9 +353,9 @@ pub(super) fn known_repr(value: &Value) -> Option<String> {
         match value {
             Value::Array(items) => items.iter().all(is_known),
             Value::Object(map) => {
-                map.keys()
-                    .all(|name| !name.starts_with('$') || name == "$tuple")
-                    && map.values().all(is_known)
+                map.keys().all(|name| {
+                    !name.starts_with('$') || matches!(name.as_str(), "$tuple" | "$float")
+                }) && map.values().all(is_known)
             }
             _ => true,
         }
@@ -361,7 +363,8 @@ pub(super) fn known_repr(value: &Value) -> Option<String> {
     is_known(value).then(|| repr(value))
 }
 
-fn repr_of_text(text: &str) -> String {
+/// `repr(text)`.
+pub(super) fn quoted(text: &str) -> String {
     let quote = if text.contains('\'') && !text.contains('"') {
         '"'
     } else {
@@ -416,6 +419,48 @@ pub(super) fn number(value: &Value) -> Option<f64> {
             number.filter(|_| is_split_well && is_between_digits)
         }
         _ => None,
+    }
+}
+
+/// `int(value)`. `None` is a value that Python refuses too, or a number that is too large for Rust.
+pub(super) fn whole_number(value: &Value) -> Option<i64> {
+    match value {
+        Value::Bool(value) => Some(i64::from(*value)),
+        Value::Number(number) => number.as_i64().or_else(|| {
+            let number = number.as_f64()?.trunc();
+            // The text of a whole number has no point, so Rust can read it back without a loss.
+            format!("{number:.0}").parse().ok()
+        }),
+        Value::String(text) => {
+            let text = strip(text);
+            let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+            let is_split_well = digits
+                .split('_')
+                .all(|part| !part.is_empty() && part.chars().all(|digit| digit.is_ascii_digit()));
+            let number = text.replace('_', "").parse().ok();
+            number.filter(|_| is_split_well)
+        }
+        _ => None,
+    }
+}
+
+/// The name of the class of a value, as `type(value).__name__`.
+pub(super) fn class_name(value: &Value) -> &str {
+    match value {
+        Value::Null => "NoneType",
+        Value::Bool(_) => "bool",
+        Value::Number(number) if number.is_f64() => "float",
+        Value::Number(_) => "int",
+        Value::String(_) => "str",
+        Value::Array(_) => "list",
+        Value::Object(content) => match content.keys().next().map(String::as_str) {
+            Some("$float") => "float",
+            Some("$tuple") => "tuple",
+            Some("$set") => "set",
+            Some("$time") => "datetime",
+            Some("$path") => "PosixPath",
+            _ => "dict",
+        },
     }
 }
 
@@ -475,11 +520,12 @@ mod tests {
     fn values_are_written_as_in_python() {
         let value = json!({
             "it's": [null, true, 2, 2.0, 1e16], "both \" and '": "a\n\\\u{1b}",
-            "é😀x\u{301}": "\u{a0}\u{200b}\u{e000}\u{e0001}", "t": [{"$tuple": ["", 1]}, {"$tuple": [1]}],
+            "é😀x\u{301}": "\u{a0}\u{200b}\u{e000}\u{e0001}",
+            "t": [{"$tuple": ["", 1]}, {"$tuple": [1]}, {"$float": "nan"}],
         });
         assert_eq!(
             repr(&value),
-            r#"{"it's": [None, True, 2, 2.0, 1e+16], 'both " and \'': 'a\n\\\x1b', 'é😀x́': '\xa0\u200b\ue000\U000e0001', 't': [('', 1), (1,)]}"#
+            r#"{"it's": [None, True, 2, 2.0, 1e+16], 'both " and \'': 'a\n\\\x1b', 'é😀x́': '\xa0\u200b\ue000\U000e0001', 't': [('', 1), (1,), nan]}"#
         );
         assert_eq!(known_repr(&json!([{"$ref": 7}])), None);
         assert_eq!(str_of(&json!("it's")), "it's");
@@ -529,6 +575,20 @@ mod tests {
         ] {
             assert_eq!(is_true(&value), truth, "{value}");
         }
+    }
+
+    #[test]
+    fn a_whole_number_can_be_a_text() {
+        for (text, number) in [(" 12 ", 12), ("-1_000", -1000), ("+5", 5), ("007", 7)] {
+            assert_eq!(whole_number(&json!(text)), Some(number), "{text}");
+        }
+        for text in ["", "-", "1.5", "1__0", "_1", "0x10", "+-5", "1e3", "one"] {
+            assert_eq!(whole_number(&json!(text)), None, "{text}");
+        }
+        assert_eq!(whole_number(&json!(-2.9)), Some(-2));
+        assert_eq!(whole_number(&json!(1e300)), None);
+        assert_eq!(whole_number(&json!(true)), Some(1));
+        assert_eq!(whole_number(&json!(null)), None);
     }
 
     #[test]

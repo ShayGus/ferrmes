@@ -53,9 +53,14 @@ def main():
         for name, size, count in pieces[options.files]:
             print(f"{size:6} lines {count:4} functions  {name}")
         return
-    code = "\n".join(path.read_text() for path in (KIT.parent / "src" / "gateway").rglob("*.rs"))
-    names = set(re.findall(r"(?:Rule::plain|Rule::flow|method!|command!|function!)\(\s*\"([\w.]+:[\w.]+)\"", code))
-    names |= set(re.findall(r"`([\w.]+:[\w.]+)` of Hermes", code))
+    names = set()
+    for path in (KIT.parent / "src" / "gateway").rglob("*.rs"):
+        code = path.read_text()
+        names |= set(re.findall(r"(?:Rule::plain|Rule::flow|method!|command!|function!)\(\s*\"([\w.]+:[\w.]+)\"", code))
+        names |= set(re.findall(r"`([\w.]+:[\w.]+)` of Hermes", code))
+        # A macro of the file can write the name of the module, and then the list has only the names of the functions.
+        if module := re.search(r"concat!\(\"([\w.]+):\", \$name\)", code):
+            names |= {f"{module[1]}:{name}" for name in re.findall(r"^    \w+!\(\s*\"([\w.]+)\"", code, re.MULTILINE)}
     whole = set((KIT / "lists" / "whole_modules.txt").read_text().split())
     rust = collections.Counter(name.partition(":")[0].replace(".", "/") for name in names)
     table = "| Piece | Hermes files | Lines | Functions | In Rust |\n| --- | ---: | ---: | ---: | ---: |\n"

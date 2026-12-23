@@ -16,3 +16,8 @@ tests/gateway/test_pairing.py  TestUnreadablePairingFile::test_permission_error_
 tests/gateway/test_pairing.py  test_approval_cache_reuses_parse_and_observes_replacement
 tests/gateway/test_pairing.py  test_approval_cache_isolated_and_unreadable_files_fail_closed
 tests/agent/test_private_credential_writers.py  test_every_credential_writer_creates_its_temp_file_at_0600
+tests/gateway/test_loopback_peer_uid.py  test_owner_comes_only_from_a_record_a_process_owns[live-root]
+tests/gateway/test_loopback_peer_uid.py  test_owner_comes_only_from_a_record_a_process_owns[live-user]
+tests/gateway/test_loopback_peer_uid.py  test_owner_comes_only_from_a_record_a_process_owns[time-wait]
+tests/gateway/test_loopback_peer_uid.py  test_owner_comes_only_from_a_record_a_process_owns[orphan-fin-wait2]
+tests/gateway/test_loopback_peer_uid.py  test_owner_comes_only_from_a_record_a_process_owns[ownerless-then-live]
