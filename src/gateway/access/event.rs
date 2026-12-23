@@ -304,6 +304,11 @@ fn command_text(written: &str) -> &str {
     words[files..].trim_start_matches(is_space)
 }
 
+/// Whether the text of a message is a command.
+pub(super) fn is_command(text: &str) -> bool {
+    command(command_text(text)).is_some()
+}
+
 /// The name of the command in the text. A path of a file is no command.
 fn command(text: &str) -> Option<String> {
     let first = words(text).next()?.strip_prefix('/')?.to_lowercase();

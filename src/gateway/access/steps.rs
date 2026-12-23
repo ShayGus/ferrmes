@@ -24,11 +24,12 @@ pub(super) async fn reply(object: &Live<'_>, method: &str, args: impl Serialize)
     Ok(json!(object.make(method, args).await?))
 }
 
-/// The value of a member of an enumeration, such as `photo` of `MessageType.PHOTO`.
+/// The value of a member of an enumeration, such as `photo` of `MessageType.PHOTO`. A text is its own value, because a
+/// `StrEnum` of Python is equal to its text.
 pub(super) async fn member(object: &Live<'_>, field: &str) -> Done<String> {
-    let member: Option<Value> = object.known_field(field).await?;
-    let value = member.as_ref().and_then(|member| member.get("v"));
-    Ok(value.and_then(Value::as_str).unwrap_or_default().to_owned())
+    let member: Value = object.known_field(field).await?.unwrap_or_default();
+    let value = member.get("v").unwrap_or(&member);
+    Ok(value.as_str().unwrap_or_default().to_owned())
 }
 
 impl<'a> Gateway<'a> {

@@ -275,6 +275,7 @@ fn replace(call: &Call) -> Option<Answer> {
 }
 
 /// A name without space around it. An empty one is no name.
+/// It is `gateway.session_identity:_name` of Hermes.
 fn name(value: &Value) -> Option<String> {
     let name = strip(value.as_str()?);
     (!name.is_empty()).then(|| name.to_owned())

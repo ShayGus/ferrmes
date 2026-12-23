@@ -304,9 +304,9 @@ impl<'a> Live<'a> {
         self.call("__len__", ()).await
     }
 
-    /// A thing in a list or in a tuple, as an object.
+    /// A thing in a list or in a tuple, as an object. It can be a task, and nobody waits for its end here.
     pub(in crate::gateway) async fn item(&self, index: usize) -> Result<Option<Self>, HermesError> {
-        self.make("__getitem__", [index]).await
+        self.later("__getitem__", [index]).await
     }
 
     /// The value of a thing in a list or in a tuple.

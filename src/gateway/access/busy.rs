@@ -458,7 +458,7 @@ impl Gateway<'_> {
         };
         // A person must look at a turn with an unknown end. What waits behind it stays there.
         for row in rows().await? {
-            if row.field::<Value>("status").await? == "unknown" {
+            if member(&row, "status").await? == "unknown" {
                 return self.interrupt_owner(&owner, &actor, &conversation).await;
             }
         }
@@ -492,7 +492,7 @@ impl Gateway<'_> {
 
     /// A message that waits, or a reminder of a goal of this chat.
     async fn is_of_this_chat(&self, row: &Live<'_>, key: &Value) -> Done<bool> {
-        if row.field::<Value>("status").await? != "queued" {
+        if member(row, "status").await? != "queued" {
             return Ok(false);
         }
         let sender: String = row.field("principal_id").await?;
@@ -517,7 +517,7 @@ impl Gateway<'_> {
         conversation: &Live<'_>,
     ) -> Done<()> {
         let handle = owner.part_of("_handle", [conversation]).await?;
-        if handle.field::<Value>("execution_state").await? != "running" {
+        if member(&handle, "execution_state").await? != "running" {
             return Ok(());
         }
         let turn: Value = handle.field("execution_generation").await?;

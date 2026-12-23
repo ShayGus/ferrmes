@@ -97,6 +97,8 @@ async fn failed(say: &Live<'_>, error: Value) -> Done<Value> {
 
 /// What the program wrote, or its errors when it wrote nothing else. `None` means that it took too long. When the
 /// work ends early, the programs end too.
+/// It is `gateway.run_inbound_hooks:_spawn_exec_shell` of Hermes and
+/// `gateway.run_inbound_hooks:_communicate_off_loop` of Hermes.
 async fn run(
     line: &str,
     folder: &str,
@@ -153,6 +155,7 @@ fn reason(error: &std::io::Error, folder: &str) -> String {
 }
 
 /// A shell with all programs that it started. They end when Hermes forgets it.
+/// It is `gateway.run_inbound_hooks:_stop_exec_tree` of Hermes.
 struct Tree(Option<Pid>);
 
 impl Drop for Tree {

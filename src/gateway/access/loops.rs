@@ -193,10 +193,12 @@ impl Settings {
             return Some(normal);
         }
         let word = |name, default| Some(yes_or_no(&to_text(&block[name])?, default));
+        // It is `gateway.bot_loop_guard:_as_positive` of Hermes.
         let positive = |name: &str| {
             let value = &block[name];
             number(value).filter(|number| !value.is_boolean() && *number > 0.0)
         };
+        // It is `gateway.bot_loop_guard:_as_positive_int` of Hermes.
         let count = |name, default: usize| match positive(name) {
             // Python cannot make a whole number of it, and says so with an error.
             Some(number) if number.is_infinite() => None,
@@ -360,6 +362,7 @@ struct Guard {
 }
 
 /// The messages of bots since a person wrote.
+/// It is `gateway.bot_loop_guard:_Chain.__init__` of Hermes.
 #[derive(Default)]
 struct Chain {
     hold: Option<Hold>,
@@ -470,6 +473,7 @@ impl Guard {
     }
 
     /// Forgets the quiet chats, but not more often than the time of the window.
+    /// It is `gateway.bot_loop_guard:BotLoopGuard._sweep` of Hermes.
     fn sweep(&mut self, now: f64, settings: &Settings) {
         if now - self.last_sweep < settings.window_seconds {
             return;

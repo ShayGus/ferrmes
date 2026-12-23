@@ -22,6 +22,7 @@ import types
 from hkit_source import ROOT, source_path
 
 NOTHING = object()
+CHANGES = {dis.opmap["STORE_GLOBAL"], dis.opmap["DELETE_GLOBAL"]}
 SETUP = (ROOT + "tests/_fixtures/", ROOT + "tests/home_io_guard.py")
 known = {}  # the content of each module and class before a test could change it
 originals = {}  # for each function that Rust has, its own code
@@ -40,8 +41,9 @@ def remember(owner):
         if isinstance(value, type) and value.__module__ == owner.__name__:
             remember(value)
         elif isinstance(value, types.FunctionType) and value.__module__ == owner.__name__:
-            state.update((owner, step.argval) for code in codes(code_of(value)) for step in dis.get_instructions(code)
-                         if step.opname in ("STORE_GLOBAL", "DELETE_GLOBAL"))
+            state.update((owner, step.argval) for code in codes(code_of(value))
+                         if not CHANGES.isdisjoint(code.co_code[::2])  # `dis` is slow, and few functions have one
+                         for step in dis.get_instructions(code) if step.opcode in CHANGES)
 
 
 def is_hermes(owner):

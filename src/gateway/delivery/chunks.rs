@@ -235,7 +235,7 @@ async fn start<'a>(call: &Call, count: &str, text: &'a str, most: i64) -> Result
 
 /// How a chat app counts the size of a text.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) enum Measure {
+pub(in crate::gateway) enum Measure {
     /// `len`: code points.
     #[default]
     Letters,
@@ -246,7 +246,7 @@ pub(super) enum Measure {
 impl Measure {
     /// The function that Hermes gives as this argument. `None` is a function that only Python has. The rule needs
     /// `builtins:len` and `gateway.platforms.base:utf16_len`.
-    pub(super) fn of(call: &Call, name: &str) -> Option<Self> {
+    pub(in crate::gateway) fn of(call: &Call, name: &str) -> Option<Self> {
         Self::from(call, call.get::<Option<Object>>(name)?.as_ref())
     }
 
@@ -267,7 +267,7 @@ impl Measure {
         }
     }
 
-    pub(super) fn size(self, text: &str) -> i64 {
+    pub(in crate::gateway) fn size(self, text: &str) -> i64 {
         count(match self {
             Self::Letters => len(text),
             Self::Utf16 => text.chars().map(char::len_utf16).sum(),
@@ -275,7 +275,7 @@ impl Measure {
     }
 
     /// The longest start of the text that is not larger than `most`.
-    pub(super) fn start(self, text: &str, most: i64) -> &str {
+    pub(in crate::gateway) fn start(self, text: &str, most: i64) -> &str {
         let mut size = 0;
         let end = text.char_indices().find(|(_, letter)| {
             size += match self {

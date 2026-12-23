@@ -15,14 +15,19 @@ mod activation;
 mod adapters;
 mod admit;
 mod allowed;
+mod app_list;
+mod app_text;
+mod app_work;
 mod approvals;
 mod ask;
 mod attachments;
 mod bots;
 mod busy;
+mod chat_list;
 mod command_rights;
 mod credentials;
 mod dictionary;
+mod display;
 mod entry;
 mod environment;
 mod event;
@@ -30,22 +35,28 @@ mod identity;
 mod ingress;
 mod keys;
 mod layout;
+mod loaders;
 mod loops;
 mod model_route;
 mod mute;
 mod names;
+mod native_media;
 mod nostr;
 mod owner;
 mod pairing;
 mod parked;
 mod people;
+mod plugin_app;
 mod plugins;
 mod policy;
 mod prompt;
 mod prompt_answers;
 mod quick_programs;
+mod references;
 mod replies;
+mod reply_files;
 mod rights;
+mod route_recovery;
 mod routes;
 mod settings;
 mod settings_files;
@@ -54,7 +65,10 @@ mod source;
 mod steps;
 mod strangers;
 mod surface;
+mod thread_titles;
 mod threads;
+mod topics;
+mod turn_marks;
 mod turn_start;
 mod turn_text;
 mod typed_commands;
@@ -68,40 +82,54 @@ pub(super) const RULES: &[&[Rule]] = &[
     adapters::RULES,
     admit::RULES,
     allowed::RULES,
+    app_list::RULES,
+    app_text::RULES,
+    app_work::RULES,
     approvals::RULES,
     attachments::RULES,
     bots::RULES,
     busy::RULES,
+    chat_list::RULES,
     command_rights::RULES,
     credentials::RULES,
+    display::RULES,
     entry::RULES,
     environment::RULES,
     event::RULES,
     identity::RULES,
     ingress::RULES,
     keys::RULES,
+    loaders::RULES,
     loops::RULES,
     model_route::RULES,
     mute::RULES,
     names::RULES,
+    native_media::RULES,
     nostr::RULES,
     owner::RULES,
     pairing::RULES,
     parked::RULES,
+    plugin_app::RULES,
     plugins::RULES,
     policy::RULES,
     prompt::RULES,
     prompt_answers::RULES,
     quick_programs::RULES,
+    references::RULES,
     replies::RULES,
+    reply_files::RULES,
     rights::RULES,
+    route_recovery::RULES,
     routes::RULES,
     settings::RULES,
     settings_files::RULES,
     shared::RULES,
     strangers::RULES,
     surface::RULES,
+    thread_titles::RULES,
     threads::RULES,
+    topics::RULES,
+    turn_marks::RULES,
     turn_start::RULES,
     turn_text::RULES,
     typed_commands::RULES,

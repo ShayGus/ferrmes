@@ -144,9 +144,14 @@ pub(super) const RULES: &[Rule] = &[
 ];
 
 /// The value of `getattr(object, name, other)`.
-async fn attribute(object: &Live<'_>, name: &str, other: impl Into<Value>) -> Done<Value> {
-    let args = (object, name, other.into());
-    object.function("builtins:getattr", args).await
+pub(super) async fn attribute(
+    near: &Live<'_>,
+    object: Option<&Live<'_>>,
+    name: &str,
+    other: bool,
+) -> Done<Value> {
+    let args = (object, name, other);
+    near.function("builtins:getattr", args).await
 }
 
 /// The things of a list in the message. A test can have a message without the list.
@@ -185,10 +190,11 @@ pub(super) async fn without_discord_note(event: &Live<'_>, given: &Value) -> Don
 
 /// In a chat of several people the model must know who writes.
 async fn with_sender(gateway: &Gateway<'_>, message: String) -> Done<String> {
-    let settings = gateway.this.part("config").await?;
+    let settings = gateway.this.child("config").await?;
+    let setting = |name, other| attribute(&gateway.this, settings.as_ref(), name, other);
     let named = json!({
-        "group_sessions_per_user": attribute(&settings, "group_sessions_per_user", true).await?,
-        "thread_sessions_per_user": attribute(&settings, "thread_sessions_per_user", false).await?,
+        "group_sessions_per_user": setting("group_sessions_per_user", true).await?,
+        "thread_sessions_per_user": setting("thread_sessions_per_user", false).await?,
     });
     let label = gateway.name("gateway.run_inbound:label_shared_sender");
     let source = Live::argument(gateway.call, "source");

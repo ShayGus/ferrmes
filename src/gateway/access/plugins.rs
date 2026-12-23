@@ -355,7 +355,9 @@ impl<'a> Gateway<'a> {
 
     /// The commands of the owner in the settings.
     async fn own_commands(&self) -> Done<Option<Live<'a>>> {
-        let config = self.this.part("config").await?;
+        let Some(config) = self.this.child("config").await? else {
+            return Ok(None);
+        };
         let commands = if config.is_one_of(&["builtins:dict"]).await? {
             config.make("get", ["quick_commands"]).await?
         } else {
