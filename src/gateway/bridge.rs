@@ -29,7 +29,7 @@ use super::{
 };
 
 /// The homes that the objects of the class `ProfileOwnership` hold.
-type Homes = HashMap<Object, Ownership>;
+type Homes = HashMap<Object, (PathBuf, Ownership)>;
 
 /// The object that Hermes uses for the gateway itself.
 const THE_GATEWAY: Object = Object::Of { id: 0 };
@@ -76,13 +76,25 @@ const OWN: &[Rule] = &[
             if homes().contains_key(&owner) {
                 return None;
             }
+            let path = fs::canonicalize(&home.path).ok()?;
             Some(match claim(home) {
                 Ok(ownership) => {
-                    homes().insert(owner, ownership);
+                    homes().insert(owner, (path, ownership));
                     Value::Null.into()
                 }
                 Err(error) => Answer::raises(error),
             })
+        },
+    ),
+    Rule::plain(
+        "gateway.runtime_ownership:ProfileOwnership.owns",
+        &[],
+        |call| {
+            let HermesPath { path } = call.get("home")?;
+            let homes = homes();
+            let (home, _) = homes.get(&call.get("self")?)?;
+            // Python has the other homes.
+            (fs::canonicalize(path).ok()? == *home).then(|| true.into())
         },
     ),
     Rule::plain(
@@ -94,13 +106,13 @@ const OWN: &[Rule] = &[
         },
     ),
     Rule::plain("gateway.status:acquire_gateway_runtime_lock", &[], |call| {
-        let path = call.get("$HERMES_HOME")?;
+        let path: PathBuf = call.get("$HERMES_HOME")?;
         if homes().contains_key(&THE_GATEWAY) {
             return None;
         }
-        let ownership = claim(HermesPath { path }).ok();
+        let ownership = claim(HermesPath { path: path.clone() }).ok();
         let answer = ownership.is_some();
-        homes().extend(ownership.map(|ownership| (THE_GATEWAY, ownership)));
+        homes().extend(ownership.map(|ownership| (THE_GATEWAY, (path, ownership))));
         Some(answer.into())
     }),
     Rule::plain(

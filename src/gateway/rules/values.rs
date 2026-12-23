@@ -20,6 +20,11 @@ pub(in crate::gateway) enum Object {
         #[serde(rename = "$arg")]
         name: String,
     },
+    /// A name of a module, such as `agent.i18n:t`.
+    Name {
+        #[serde(rename = "$class")]
+        name: String,
+    },
     /// Something that the function needs, such as `:_BRIDGE_SESSION_DIRS`.
     Need {
         #[serde(rename = "$need")]
@@ -31,6 +36,11 @@ impl Object {
     pub(in crate::gateway) fn argument(name: &str) -> Self {
         let name = name.to_owned();
         Self::Argument { name }
+    }
+
+    pub(in crate::gateway) fn name(name: &str) -> Self {
+        let name = name.to_owned();
+        Self::Name { name }
     }
 
     pub(in crate::gateway) fn need(name: &str) -> Self {
@@ -68,7 +78,6 @@ pub(in crate::gateway) struct Set<T> {
 /// A member of an enumeration.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
 pub(in crate::gateway) struct Member<T> {
     /// The module and the class, such as `gateway.config:Platform`.
     #[serde(rename = "$enum")]
