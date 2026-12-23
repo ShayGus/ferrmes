@@ -17,7 +17,7 @@ use super::{
     command::text,
     history::{is_history, read_only},
     loose::to_text,
-    step::{Step, except, refusal, wrong},
+    step::{Explain, Step, except, refusal, wrong},
 };
 use crate::gateway::{
     python::strip,
@@ -380,7 +380,7 @@ async fn files(
     };
     if !is_known || !verdict::takes_files(name) {
         let why = format!("/{name} does not take attachments");
-        return Err(wrong("attachments").with("detail", why));
+        return Err(wrong("attachments").explain(why));
     }
     if files.as_array().is_some_and(Vec::is_empty) {
         return Ok(Vec::new());
@@ -535,7 +535,7 @@ impl<'a> Typed<'a> {
         }
         let is_only_for_apps = known.definition.field::<Value>("gateway_only").await?;
         let hint = hint(&known.name, &self.arg, is_true(&is_only_for_apps));
-        Err(refusal("unsupported_command").with("detail", hint))
+        Err(refusal("unsupported_command").explain(hint))
     }
 
     /// Whether the agent has nothing to do in this chat.

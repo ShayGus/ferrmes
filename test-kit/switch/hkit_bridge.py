@@ -16,6 +16,7 @@ from _thread import start_new_thread  # Hermes tests count the threads, and this
 from io import open
 from json import dumps, load, loads
 from os import getpid
+from subprocess import Popen
 
 import ferrmes_rules
 from _pytest.outcomes import Failed
@@ -64,8 +65,7 @@ class Bridge:
             listener.listen(1)
             listener.settimeout(30)
             env = {"HKIT_BRIDGE": path, "HKIT_ACCOUNTS": self.accounts.name, "PATH": f"{CONF['kit']}/switch/bin:/usr/bin:/bin"}
-            subprocess.Popen(CONF["bridge"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             start_new_session=True)
+            Popen(CONF["bridge"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, start_new_session=True)
             connection, _ = listener.accept()
         connection.settimeout(None)
         answers = connection.makefile("r", encoding="utf-8")

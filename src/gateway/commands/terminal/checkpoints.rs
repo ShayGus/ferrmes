@@ -104,7 +104,10 @@ async fn rollback(request: &Request<'_>, kind: &str) -> Step<Value> {
     };
     let live = request.live(known, right).await?;
     let authority = client.part("authority").await?;
-    let args = (authority.part("runner").await?, live.child("source").await?);
+    let args = (
+        authority.child("runner").await?,
+        live.child("source").await?,
+    );
     let policy = client.made_by("gateway.session_policy:policy_for_source", args);
     let Some(policy) = policy.await? else {
         return Err(refusal("permission_denied"));
@@ -371,7 +374,7 @@ async fn take_back_turn(client: &Live<'_>, chat: &Live<'_>, taken: Value) -> Ste
         "operation": "rewind", "payload": {"target_message_id": rows[*last]["row_id"]},
     });
     let change = "gateway.session_mutations:mutate_session";
-    let args = (&authority, client.part("actor").await?, chat, request);
+    let args = (&authority, client.child("actor").await?, chat, request);
     let is_newer = ["persistence.core.errors:MUTATION_GUARD_REFUSALS"];
     let result: Value = match client.function(change, args).await {
         Err(error) if is_a(client, &error, &is_newer).await? => {

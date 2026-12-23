@@ -84,10 +84,8 @@ async fn on_own_thread(function: &Live<'_>) -> Step<Value> {
         tracing::warn!("pre_command delivery skipped: {}", error.text());
         return Ok(Value::Null);
     }
-    match make {
-        Some(done) => done.field("").await,
-        None => Ok(Value::Null),
-    }
+    let wait = "asyncio:wait_for";
+    function.function(wait, (make, Value::Null)).await
 }
 
 async fn run(function: &Live<'_>) -> Step<Value> {
@@ -140,7 +138,7 @@ impl<'a> Observed<'a> {
         }
         let is_local = "gateway.session_local:authorize_local_source";
         let is_local = authority.other(is_local);
-        let args = (authority.part("runner").await?, live.part("source").await?);
+        let args = (authority.part("runner").await?, live.child("source").await?);
         if is_local.call::<Value>("", args).await? != true {
             return Ok(None);
         }

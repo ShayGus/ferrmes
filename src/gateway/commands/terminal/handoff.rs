@@ -6,7 +6,7 @@ use super::{
     super::{
         discard::storage,
         loose::{plain, text},
-        step::{Step, reason},
+        step::{Explain, Step, reason},
     },
     Params, authorize, bound, chat_id, check_names, in_thread,
 };
@@ -94,12 +94,12 @@ const REASON: usize = 500;
 fn refused(reason: &str, why: String, field: Option<&str>) -> HermesError {
     HermesError::new("gateway.session_handoff:HandoffRefusal", reason)
         .with("reason", reason)
-        .with("field", field)
-        .with("detail", why.clone())
+        .at(field)
+        .explain(why.clone())
         .with("wire_message", why)
 }
 
-/// Another turn still belongs to the chat, so nobody can move it.
+/// Another turn still belongs to the chat, so nobody can move it. It is `gateway.session_handoff:_unsettled` of Hermes.
 fn unsettled(error: &HermesError) -> Option<HermesError> {
     if !error.is("persistence.core.errors:HandoffUnsettled") {
         return None;
@@ -131,6 +131,8 @@ async fn check_settled(store: &Live<'_>, id: Value) -> Step<()> {
 }
 
 /// The chat of the app to which the chat goes. Without one it would wait without end.
+///
+/// It is `gateway.session_handoff:_destination` of Hermes.
 async fn home<'a>(any: &Live<'a>, app: &str) -> Step<Live<'a>> {
     let find = any.other("gateway.handoff_target:resolve_handoff_home");
     let error = match find.part_of("", [app]).await {
@@ -186,7 +188,7 @@ struct Request<'a> {
 }
 
 impl<'a> Request<'a> {
-    /// The id of the chat, when the client may do this with it.
+    /// The id of the chat, when the client may do this with it. It is `gateway.session_handoff:_session` of Hermes.
     async fn check(&self, names: &[&str], capability: &str) -> Step<Value> {
         check_names(&self.params, names)?;
         let id = chat_id(&self.chat).await?;

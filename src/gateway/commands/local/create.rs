@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::super::{
     discard::storage,
     loose::to_text,
-    step::{Step, is_a, reason, refusal, wrong},
+    step::{Explain, Step, is_a, reason, refusal, wrong},
 };
 use crate::gateway::rules::{
     HermesError, Rule,
@@ -170,7 +170,7 @@ impl<'a> New<'a> {
                 let id = id.filter(|id| !id.is_empty() && id.chars().count() <= 256);
                 let Some(id) = id else {
                     let why = "must be a non-empty string of at most 256 characters";
-                    return Err(wrong("request_id").with("detail", why));
+                    return Err(wrong("request_id").explain(why));
                 };
                 id.to_owned()
             }
@@ -328,7 +328,7 @@ impl<'a> New<'a> {
         let is_same = of_rules("same_create_retry").call("", &args).await?;
         if !is_true(&is_same) {
             let why: Value = of_rules("refused_retry_detail").call("", args).await?;
-            return Err(wrong("request_id").with("detail", why));
+            return Err(wrong("request_id").explain(why));
         }
         let first_request: String = first.field("request_json").await?;
         let has_short_name = parse(&first_request)?.get("model_requested").is_some();
@@ -365,9 +365,7 @@ impl<'a> New<'a> {
             let home = store.child("scope.profile_dir").await?;
             if !is_true(&any.function(check, (home, project)).await?) {
                 let why = format!("unknown or archived project: {}", to_text(project));
-                return Err(refusal("invalid_project")
-                    .with("field", "project_id")
-                    .with("detail", why));
+                return Err(refusal("invalid_project").at("project_id").explain(why));
             }
         }
         let skills: Value = of_policy(any, "launch_skills")
@@ -375,7 +373,7 @@ impl<'a> New<'a> {
             .await?;
         if is_true(&skills) && self.skills.is_null() {
             let why = "the caller must render -s skills before minting the session";
-            return Err(wrong("skills").with("detail", why));
+            return Err(wrong("skills").explain(why));
         }
         let policy = replace(&made.policy, json!({"skills_prompt": self.skills})).await?;
         let warning = "gateway.session_local:project_plugins_warning";
@@ -555,7 +553,7 @@ async fn first_request(authority: &Live<'_>, request: &Value) -> Step<First> {
 async fn without_profile<'a>(params: &Live<'a>, model: Value) -> Step<Option<Live<'a>>> {
     if !is_true(&model) {
         let why = "a bypass launch has no profile to inherit a model from";
-        return Err(wrong("model").with("detail", why));
+        return Err(wrong("model").explain(why));
     }
     let usual = params.other("hermes_cli.config_defaults:DEFAULT_CONFIG");
     let copy = params.other("copy:deepcopy").part_of("", [usual]).await?;
@@ -611,7 +609,7 @@ async fn settings(home: &Live<'_>, is_own: bool) -> Step<Value> {
         };
         Ok(json!(config))
     };
-    with_env(home, Some(home), load).await
+    with_env(home, (!is_own).then_some(home), load).await
 }
 
 /// The note that the gateway does not load the plugins of a project folder, for a person who switched them on.

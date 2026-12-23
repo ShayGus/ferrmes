@@ -112,7 +112,10 @@ async fn complete(client: &Live<'_>, chat: &Live<'_>, params: &Params) -> Step<V
     };
     authorize(client, chat, params, "session:read").await?;
     let policy = client.other("gateway.session_policy:policy_for_source");
-    let args = (authority.part("runner").await?, live.child("source").await?);
+    let args = (
+        authority.child("runner").await?,
+        live.child("source").await?,
+    );
     let Some(policy) = policy.make("", args).await? else {
         return Ok(none);
     };

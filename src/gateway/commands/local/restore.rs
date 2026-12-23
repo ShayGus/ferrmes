@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 use super::super::{
     discard::storage,
     loose::{is_local, plain, text, to_text},
-    step::{Step, each, is_a, new, read, reason, refusal},
+    step::{Explain, Step, each, is_a, new, read, reason, refusal},
 };
 use super::adoption;
 use crate::gateway::{
@@ -536,8 +536,8 @@ pub(super) async fn prepare<'a>(
     let refused = match reason(&error) {
         Some(reason) => {
             let refused = refusal_as(REFUSED, reason);
-            let refused = refused.with("field", error.field("field").clone());
-            refused.with("detail", error.field("detail").clone())
+            let refused = refused.at(error.field("field").clone());
+            refused.explain(error.field("detail").clone())
         }
         None => refusal_as(REFUSED, "storage_unavailable"),
     };

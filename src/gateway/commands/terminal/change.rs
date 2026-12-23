@@ -6,7 +6,7 @@ use super::{
     super::{
         loose::{Items, text, to_text},
         picker::has,
-        step::{Step, except, is_a, new, refusal, wrong},
+        step::{Explain, Step, except, is_a, new, refusal, wrong},
     },
     Params, bound, home, in_profile, in_thread, settings,
 };
@@ -186,8 +186,8 @@ fn changed(result: Value, written: Vec<String>) -> Step<Change> {
 /// The administrator of the computer set this one, and no program may write it.
 fn managed(key: &str) -> HermesError {
     refusal("permission_denied")
-        .with("field", key)
-        .with("detail", "managed by your administrator")
+        .at(key)
+        .explain("managed by your administrator")
 }
 
 /// `str(value).strip().lower()`, and an empty text for `None`.
@@ -305,8 +305,8 @@ async fn write(client: &Live<'_>, edit: &Live<'_>) -> Step<Value> {
             let replaced = client.function::<Value>(replace, (path, &cfg)).await;
             if let Err(error) = except(replaced)? {
                 let refused = if is_a(client, &error, &[IGNORED]).await? {
-                    let refused = refusal("permission_denied").with("field", "config");
-                    refused.with("detail", error.text())
+                    let refused = refusal("permission_denied").at("config");
+                    refused.explain(error.text())
                 } else {
                     refusal("storage_unavailable")
                 };
@@ -812,7 +812,7 @@ async fn of_command(client: &Live<'_>, chat: &Live<'_>, params: &Params) -> Step
         .function::<Value>(CHECK, (client, chat, params))
         .await?;
     let authority = client.part("authority").await?;
-    let args = (client.part("actor").await?, chat, "session:control");
+    let args = (client.child("actor").await?, chat, "session:control");
     authority.call::<Value>("authorize", args).await?;
     let wanted = word(params.get("value").unwrap_or(&Value::Null));
     let for_all = scope == "global";
@@ -820,8 +820,8 @@ async fn of_command(client: &Live<'_>, chat: &Live<'_>, params: &Params) -> Step
     if for_all && is_true(&client.function(is_ignored, ()).await?) {
         let why = new(IGNORED, (), json!({}));
         let why: Value = client.function("builtins:str", [why]).await?;
-        let refused = refusal("permission_denied").with("field", "config");
-        return Err(refused.with("detail", why));
+        let refused = refusal("permission_denied").at("config");
+        return Err(refused.explain(why));
     }
     if params["key"] == "yolo" {
         let new = yes_or_no(&wanted);
@@ -894,13 +894,13 @@ async fn think(
         let args = (wanted, provider, model, url, mode);
         let refused: Value = client.function(refused, args).await?;
         if !refused.is_null() {
-            return Err(wrong("value").with("detail", refused));
+            return Err(wrong("value").explain(refused));
         }
     }
     let commit = "gateway.session_setting_commands:commit_reasoning_command";
     let args = (
         client.part("authority").await?,
-        client.part("actor").await?,
+        client.child("actor").await?,
         chat,
         wanted,
         for_all,

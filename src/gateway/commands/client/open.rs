@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::super::{
     discard::storage,
     loose::{is_local, to_text},
-    step::{Step, each, except, lock, read, reason, refusal, wrong},
+    step::{Explain, Step, each, except, lock, read, reason, refusal, wrong},
 };
 use crate::gateway::rules::{
     Rule,
@@ -161,7 +161,7 @@ impl<'a> New<'a> {
         let store = storage(&authority).await?;
         let hidden = params.shift_remove("hidden").unwrap_or(false.into());
         let Value::Bool(is_hidden) = hidden else {
-            return Err(wrong("hidden").with("detail", "must be a boolean"));
+            return Err(wrong("hidden").explain("must be a boolean"));
         };
         let (known, held) = self.of_title(&authority, &actor).await?;
         let chat = if let Some(chat) = known {
@@ -926,7 +926,10 @@ async fn without_merged<'a>(history: &Live<'a>) -> Step<Live<'a>> {
 }
 
 /// Starts the work as a task of its own.
-pub(super) async fn start<'a>(any: &Live<'a>, work: Option<Live<'a>>) -> Step<Live<'a>> {
+pub(in crate::gateway::commands) async fn start<'a>(
+    any: &Live<'a>,
+    work: Option<Live<'a>>,
+) -> Step<Live<'a>> {
     let events = any
         .other("asyncio:get_running_loop")
         .part_of("", ())

@@ -8,7 +8,7 @@ use super::super::{
     history::is_history,
     loose::{is_text, text},
     picker::{has, is_native},
-    step::{Step, is_a, new, read, reason, refusal},
+    step::{Explain, Step, is_a, new, read, reason, refusal},
 };
 use super::{
     create::{of_policy, parse, replace, with_changes},
@@ -741,8 +741,8 @@ async fn provider_of(saved: &Value, config: &Live<'_>) -> Step<Value> {
         text(&name)
     );
     Err(refusal("launch_credentials_unavailable")
-        .with("field", "provider")
-        .with("detail", why))
+        .at("provider")
+        .explain(why))
 }
 
 // ---- The adoption ----
@@ -755,8 +755,8 @@ async fn is_held(entry: &Live<'_>) -> Step<HermesError> {
     let class = "gateway.session_local_migration:WriterHeldRefusal";
     let refusal = HermesError::new(class, "runtime_coordination_required")
         .with("reason", "runtime_coordination_required")
-        .with("field", "session_writer")
-        .with("detail", why);
+        .at("session_writer")
+        .explain(why);
     Ok(refusal.with("holder", facts))
 }
 
@@ -764,8 +764,8 @@ async fn is_held(entry: &Live<'_>) -> Step<HermesError> {
 fn no_registry() -> HermesError {
     let why = "the active-session registry is unreadable, so no writer can be ruled out";
     refusal("runtime_coordination_required")
-        .with("field", "session_registry")
-        .with("detail", why)
+        .at("session_registry")
+        .explain(why)
 }
 
 struct Adoption<'a> {
@@ -927,9 +927,7 @@ impl<'a> Adoption<'a> {
         }
         if name.is_empty() {
             let why = "the profile names no model and the saved session has none";
-            return Err(refusal("invalid_params")
-                .with("field", "model")
-                .with("detail", why));
+            return Err(refusal("invalid_params").at("model").explain(why));
         }
         if model == name {
             return Ok(policy);
@@ -994,8 +992,8 @@ impl<'a> Adoption<'a> {
                 {
                     let why = "a turn is running in another session writer";
                     return Err(refusal("runtime_coordination_required")
-                        .with("field", "session_writer")
-                        .with("detail", why)
+                        .at("session_writer")
+                        .explain(why)
                         .because(&error));
                 }
                 Err(error)

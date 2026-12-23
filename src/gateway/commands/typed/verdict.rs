@@ -2,7 +2,7 @@
 
 use super::super::{
     quoting,
-    step::{Step, wrong},
+    step::{Explain, Step, wrong},
 };
 use crate::gateway::python::{strip, words};
 
@@ -123,7 +123,7 @@ pub(super) fn is_automation(name: &str) -> bool {
 }
 
 fn split(arg: &str) -> Step<Vec<String>> {
-    quoting::split(arg).map_err(|problem| wrong("arg").with("detail", problem.to_string()))
+    quoting::split(arg).map_err(|problem| wrong("arg").explain(problem.to_string()))
 }
 
 /// The first word, also when a later one has an open quotation mark.

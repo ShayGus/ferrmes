@@ -6,7 +6,7 @@ use super::{
     command::text,
     discard::storage,
     loose::to_text,
-    step::{Step, is_a, read, refusal, wrong},
+    step::{Explain, Step, is_a, read, refusal, wrong},
     typed::PROFILE,
 };
 use crate::gateway::{
@@ -295,17 +295,17 @@ async fn change_goal(on: &Pressed<'_>, change: Change, args: &Params) -> Step<Va
     let (manager, _) = on.manager("_get_goal_manager_for_event", "/goal").await?;
     let Some(goal) = manager else {
         let why = text(any, "gateway.goal.unavailable", json!({})).await?;
-        return Err(refusal("command_unavailable").with("detail", why));
+        return Err(refusal("command_unavailable").explain(why));
     };
     if !is_true(&goal.call("has_goal", ()).await?) {
         let why = text(any, "gateway.subgoal.no_goal", json!({})).await?;
-        return Err(refusal("goal_not_active").with("detail", why));
+        return Err(refusal("goal_not_active").explain(why));
     }
     let output = match changed(&goal, change, args).await {
         Ok(Some(output)) => output,
         Ok(None) => return Ok(json!({"type": "exec"})),
         Err(error) if is_a(any, &error, &["builtins:IndexError"]).await? => {
-            return Err(wrong("index").with("detail", error.text()).because(&error));
+            return Err(wrong("index").explain(error.text()).because(&error));
         }
         Err(error)
             if is_a(
@@ -316,9 +316,7 @@ async fn change_goal(on: &Pressed<'_>, change: Change, args: &Params) -> Step<Va
             .await? =>
         {
             let why = error.text();
-            return Err(refusal("invalid_params")
-                .with("detail", why)
-                .because(&error));
+            return Err(refusal("invalid_params").explain(why).because(&error));
         }
         Err(error) => return Err(error),
     };

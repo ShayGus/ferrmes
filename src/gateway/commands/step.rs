@@ -3,7 +3,11 @@
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use crate::gateway::rules::{HermesError, live::Live, values::Tuple};
+use super::loose::to_text;
+use crate::gateway::{
+    python::{first_letters, is_printable, words},
+    rules::{HermesError, live::Live, values::Tuple},
+};
 
 /// The result of a step that Python can break.
 pub(super) type Step<T> = Result<T, HermesError>;
@@ -84,7 +88,37 @@ pub(super) fn refusal(reason: &str) -> HermesError {
 
 /// The refusal of a request with a wrong value in this field.
 pub(super) fn wrong(field: &str) -> HermesError {
-    refusal("invalid_params").with("field", field)
+    refusal("invalid_params").at(field)
+}
+
+/// More about a refusal. As in Hermes, each part is one short line.
+pub(super) trait Explain {
+    /// The field of the request.
+    fn at(self, field: impl Into<Value>) -> Self;
+    /// Why, in words.
+    fn explain(self, why: impl Into<Value>) -> Self;
+}
+
+impl Explain for HermesError {
+    fn at(self, field: impl Into<Value>) -> Self {
+        self.with("field", one_line(&field.into(), 80))
+    }
+
+    fn explain(self, why: impl Into<Value>) -> Self {
+        self.with("detail", one_line(&why.into(), 160))
+    }
+}
+
+fn one_line(value: &Value, most: usize) -> Value {
+    if value.is_null() {
+        return Value::Null;
+    }
+    let value = to_text(value);
+    let all: Vec<_> = words(&value).collect();
+    let mut line = all.join(" ");
+    line.retain(is_printable);
+    let line = first_letters(&line, most);
+    Some(line).filter(|line| !line.is_empty()).into()
 }
 
 /// Why a request was refused. `None` is another error.

@@ -6,7 +6,7 @@ use super::{
     super::{
         discard::storage,
         picker::has,
-        step::{Step, is_a, lock, new, reason, refusal},
+        step::{Explain, Step, is_a, lock, new, reason, refusal},
     },
     Params, bound, in_thread,
 };
@@ -132,7 +132,7 @@ async fn set(client: &Live<'_>, params: Value) -> Step<Value> {
     {
         Err(error) if is_a(client, &error, &["pydantic:ValidationError"]).await? => {
             return Err(refusal("invalid_params")
-                .with("detail", error.text())
+                .explain(error.text())
                 .because(&error));
         }
         wish => wish?,

@@ -54,7 +54,7 @@ def files_of(names):
 
 
 def run(names, strict):
-    with tempfile.TemporaryDirectory(prefix="hkr.") as folder:
+    with tempfile.TemporaryDirectory(prefix="hkr.", ignore_cleanup_errors=True) as folder:
         for part in ("home", "t"):
             os.mkdir(os.path.join(folder, part), 0o700)
         env = {"PATH": f"{VENV}/bin:/usr/local/bin:/usr/bin:/bin", "HOME": f"{folder}/home", "TMPDIR": f"{folder}/t",

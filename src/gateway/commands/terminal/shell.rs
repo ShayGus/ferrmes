@@ -10,7 +10,7 @@ use super::{
     super::{
         local::parse,
         loose::text,
-        step::{Step, refusal},
+        step::{Explain, Step, refusal},
     },
     Params, authorize, bound, chat_id, check_names, in_thread,
 };
@@ -56,7 +56,10 @@ async fn execute(client: &Live<'_>, chat: &Live<'_>, params: &Params) -> Step<Va
         .call::<Value>("_require_admission_open", ())
         .await?;
     let live = authority.part_of("sessions.__getitem__", [id]).await?;
-    let (runner, source) = (authority.part("runner").await?, live.child("source").await?);
+    let (runner, source) = (
+        authority.child("runner").await?,
+        live.child("source").await?,
+    );
     // Nobody sits at a keyboard in another kind of chat, and then this would open the computer to the outside.
     let is_local = "gateway.session_local:authorize_local_source";
     let is_local: Value = client.function(is_local, (&runner, &source)).await?;
@@ -73,8 +76,8 @@ async fn execute(client: &Live<'_>, chat: &Live<'_>, params: &Params) -> Step<Va
     if !["", "local"].contains(&backend.as_str()) {
         // The chat works on another computer, and this one must not take its place.
         return Err(refusal("unsupported_terminal_backend")
-            .with("field", "terminal.backend")
-            .with("detail", backend));
+            .at("terminal.backend")
+            .explain(backend));
     }
     // Nobody can ask a person here, so a command that needs a yes does not run.
     for check in ["detect_hardline_command", "detect_dangerous_command"] {

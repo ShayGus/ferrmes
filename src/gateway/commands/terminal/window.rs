@@ -384,7 +384,10 @@ pub(super) async fn resident_replay(
         return Ok(Value::Null);
     }
     let policy = "gateway.session_policy:policy_for_source";
-    let args = (authority.part("runner").await?, live.child("source").await?);
+    let args = (
+        authority.child("runner").await?,
+        live.child("source").await?,
+    );
     let policy = authority.made_by(policy, args).await?;
     replay_of(authority, policy.as_ref(), &json!(agent), None).await
 }
@@ -436,7 +439,10 @@ pub(super) async fn idle(
 ) -> Step<(i64, Value)> {
     let find = async {
         let policy = "gateway.session_policy:policy_for_source";
-        let args = (authority.part("runner").await?, live.child("source").await?);
+        let args = (
+            authority.child("runner").await?,
+            live.child("source").await?,
+        );
         let Some(policy) = authority.made_by(policy, args).await? else {
             return Ok((0, Value::Null));
         };

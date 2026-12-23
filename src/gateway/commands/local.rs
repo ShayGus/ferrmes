@@ -7,9 +7,14 @@ mod create;
 mod info;
 mod messages;
 mod old;
+mod open;
+mod prune;
 mod restore;
+mod route;
 mod settings;
 mod startup;
+mod suggestion;
+mod title;
 
 pub(super) use create::parse;
 
@@ -22,8 +27,13 @@ pub(super) const OF_INFO: &[Rule] = info::RULES;
 pub(super) const OF_ADOPTION: &[Rule] = adoption::RULES;
 pub(super) const OF_MESSAGES: &[Rule] = messages::RULES;
 pub(super) const OF_OLD: &[Rule] = old::RULES;
+pub(super) const OF_OPEN: &[Rule] = open::RULES;
+pub(super) const OF_PRUNE: &[Rule] = prune::RULES;
 pub(super) const OF_RESTORE: &[Rule] = restore::RULES;
+pub(super) const OF_ROUTE: &[Rule] = route::RULES;
 pub(super) const OF_STARTUP: &[Rule] = startup::RULES;
+pub(super) const OF_SUGGESTION: &[Rule] = suggestion::RULES;
+pub(super) const OF_TITLE: &[Rule] = title::RULES;
 pub(super) const RULES: &[Rule] = settings::RULES;
 
 /// What the work gives, or nothing after an error that says nothing to a person. A cancel goes on.

@@ -169,7 +169,10 @@ pub(super) async fn check_reader<'a>(
     authority.call::<Value>("authorize", args).await?;
     let live = authority.part_of("sessions.__getitem__", [id]).await?;
     let policy = client.other("gateway.session_policy:policy_for_source");
-    let args = (authority.part("runner").await?, live.child("source").await?);
+    let args = (
+        authority.child("runner").await?,
+        live.child("source").await?,
+    );
     policy.make("", args).await
 }
 
@@ -394,7 +397,7 @@ impl Read<'_> {
                 let id: Value = self.chat.field("session_id").await?;
                 let live = authority.part_of("sessions.__getitem__", [id]).await?;
                 let args = (
-                    authority.part("runner").await?,
+                    authority.child("runner").await?,
                     live.field::<Value>("route").await?,
                 );
                 policy.call("current_reasoning_config", args).await?

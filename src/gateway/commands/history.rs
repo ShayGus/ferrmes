@@ -7,7 +7,7 @@ use serde_json::Value;
 use super::{
     discard::storage,
     picker::HISTORY,
-    step::{Step, is_a, refusal},
+    step::{Explain, Step, is_a, refusal},
 };
 use crate::gateway::rules::{
     HermesError, Rule,
@@ -63,9 +63,7 @@ pub(super) const RULES: &[Rule] = &[
 /// The refusal of all that is more than reading.
 pub(super) fn read_only() -> HermesError {
     let why = "this stored conversation can be read but not continued; start a new chat";
-    refusal("session_read_only")
-        .with("field", "session_id")
-        .with("detail", why)
+    refusal("session_read_only").at("session_id").explain(why)
 }
 
 /// Whether the chat is only open for reading.
@@ -191,8 +189,8 @@ async fn check_alone(authority: &Live<'_>, id: Value) -> Step<()> {
         if !others.into_iter().all(|other| own.contains(other)) {
             let why = "this stored conversation has child sessions a delete would take with it";
             return Err(refusal("session_has_children")
-                .with("field", "session_id")
-                .with("detail", why));
+                .at("session_id")
+                .explain(why));
         }
     }
     Ok(())

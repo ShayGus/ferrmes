@@ -9,6 +9,7 @@ use super::{
     },
     Params, authorize, chat_id, check_names, in_profile, in_thread,
     keep::store,
+    meter::percent,
     window::{idle, resident_replay, settings_of},
 };
 use crate::gateway::rules::{
@@ -140,7 +141,10 @@ async fn in_folder<T>(
     work: impl Future<Output = Step<T>>,
 ) -> Step<T> {
     let folder = authority.other("gateway.session_commands:_session_workspace");
-    let args = (authority.part("runner").await?, live.child("source").await?);
+    let args = (
+        authority.child("runner").await?,
+        live.child("source").await?,
+    );
     let owner = authority.other("gateway.session_authorities:owner_scope");
     owner
         .within("", [authority], folder.within("", args, work))
@@ -160,7 +164,7 @@ async fn stored_id(authority: &Live<'_>, chat: &Live<'_>) -> Step<Value> {
 }
 
 /// The id of the newest part of the chat. After a summary it is another one.
-async fn newest(authority: &Live<'_>, chat: &Live<'_>) -> Step<Value> {
+pub(super) async fn newest(authority: &Live<'_>, chat: &Live<'_>) -> Step<Value> {
     let id = stored_id(authority, chat).await?;
     store(authority).await?.call("lineage.tip", [id]).await
 }
@@ -393,7 +397,7 @@ impl<'a> Show<'a> {
         let most = number("context_length").await?;
         let mut lines = Vec::new();
         if used != 0 && most != 0 {
-            let part = percent(used, most);
+            let part = exact_percent(used, most);
             lines.push(format!(
                 "Context usage: {} / {} tokens ({part:.1}%)",
                 grouped(used),
@@ -414,7 +418,7 @@ impl<'a> Show<'a> {
     clippy::cast_precision_loss,
     reason = "Python divides the numbers in the same way"
 )]
-fn percent(used: i64, most: i64) -> f64 {
+fn exact_percent(used: i64, most: i64) -> f64 {
     used as f64 / most as f64 * 100.0
 }
 
@@ -607,11 +611,7 @@ fn gauge(found: &Params, size: i64) -> Params {
         return Params::new();
     }
     let used = used.min(size);
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the number is from 0 to 100"
-    )]
-    let part = percent(used, size).round_ties_even().clamp(0.0, 100.0) as i64;
+    let part = percent(used, size);
     let gauge = json!({
         "context_max": size, "context_percent": part, "context_used": used,
         "context_estimated": source != Some("provider_usage"), "context_source": source.unwrap_or("local_estimate"),
@@ -620,7 +620,7 @@ fn gauge(found: &Params, size: i64) -> Params {
 }
 
 /// The provider, the address and the model that the row of a chat has.
-async fn saved_route(row: Option<&Live<'_>>) -> Step<Tuple<[Value; 3]>> {
+pub(super) async fn saved_route(row: Option<&Live<'_>>) -> Step<Tuple<[Value; 3]>> {
     let items = match row {
         Some(row) => {
             let mut settings = settings_of(Some(row)).await?;

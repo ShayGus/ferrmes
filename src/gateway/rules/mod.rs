@@ -341,7 +341,8 @@ impl Call {
         serde_json::from_str(self.args.get(name)?.get()).ok()
     }
 
-    /// The arguments that have other names than these, as with `**values`.
+    /// For a function that `Live::callback` made: what Python gave it besides these names, as with `**values`. In a
+    /// function of Hermes, `get("values")` has all of them.
     pub(super) fn others(&self, names: &[&str]) -> Map<String, Value> {
         let others = self.args.iter();
         others

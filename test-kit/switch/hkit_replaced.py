@@ -75,7 +75,7 @@ def parts_of(function):
         if function in seen:
             continue
         seen.add(function)
-        module = sys.modules[function.__module__]
+        module = module_of(function)
         names = {name for code in codes(code_of(function)) for name in code.co_names}
         owners = [module]
         if "." in function.__qualname__:
@@ -105,6 +105,13 @@ def parts_of(function):
                             or each in originals_or_none(each):
                         open_functions.append(each)
     return found, missing
+
+
+def module_of(function):
+    """Its module, also when a test took it out of `sys.modules` again (`patch.dict` around an import does that)."""
+    if module := sys.modules.get(function.__module__):
+        return module
+    return next(owner for owner in known if vars(owner) is function.__globals__)
 
 
 def originals_or_none(value):

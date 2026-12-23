@@ -108,7 +108,10 @@ async fn commands(
         authority.call::<Value>("authorize", args).await?;
         let live = authority.part_of("sessions.__getitem__", [id]).await?;
         let folder = authority.other("gateway.session_commands:_session_workspace");
-        let args = (authority.part("runner").await?, live.child("source").await?);
+        let args = (
+            authority.child("runner").await?,
+            live.child("source").await?,
+        );
         scope = folder.make("", args).await?;
     }
     let known = json!({

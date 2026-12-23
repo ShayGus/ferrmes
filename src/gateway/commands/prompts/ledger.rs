@@ -10,7 +10,7 @@ use tokio::sync::Mutex;
 
 use super::super::{
     loose::Items,
-    step::{Step, new, refusal},
+    step::{Explain, Step, new, refusal},
 };
 use crate::gateway::{
     python::{NoValue, json_dumps_compact, parse, sorted},
@@ -202,7 +202,7 @@ impl Asked {
         };
         let of = |name: &str| record.get(name).unwrap_or(&Value::Null);
         if is_other("kind", &self.kind) {
-            return Err(refusal("invalid_params").with("field", "kind"));
+            return Err(refusal("invalid_params").at("kind"));
         }
         if is_other("execution_generation", &self.turn) {
             return Err(stale("execution_generation"));
@@ -225,7 +225,7 @@ impl Asked {
 }
 
 fn stale(field: &str) -> HermesError {
-    refusal("stale_generation").with("field", field)
+    refusal("stale_generation").at(field)
 }
 
 /// The refusal for a question that does not take answers any more.
@@ -234,7 +234,7 @@ fn check_verdict(verdict: &str, id: &Value) -> Step<()> {
         INVALID => Err(refused_by_restart(id)),
         EXPIRED => {
             let why = "the prompt expired before this answer";
-            Err(stale("deadline_at").with("detail", why))
+            Err(stale("deadline_at").explain(why))
         }
         _ => Ok(()),
     }
@@ -248,7 +248,7 @@ fn refused_by_restart(id: &Value) -> HermesError {
         .with("reason", value)
         .with("kind", json!(Member { class, value }));
     let error = error.with("entity", "prompt").with("entity_id", id.clone());
-    error.with("field", Value::Null).with("detail", Value::Null)
+    error.at(Value::Null).explain(Value::Null)
 }
 
 pub(super) struct Given {
@@ -312,8 +312,8 @@ impl<'a> List<'a> {
                 return Ok(result);
             }
         }
-        let error = refusal("storage_unavailable").with("field", "prompt_ledger");
-        Err(error.with("detail", "the prompt record kept changing"))
+        let error = refusal("storage_unavailable").at("prompt_ledger");
+        Err(error.explain("the prompt record kept changing"))
     }
 
     /// Changes one question. `None` as the state of the question means that it is not in the list.
@@ -439,7 +439,7 @@ impl<'a> List<'a> {
             }
             if !given.lost.contains(&record["execution_generation"]) {
                 let error = stale("execution_generation");
-                return Err(error.with("detail", "the turn that asked was resolved"));
+                return Err(error.explain("the turn that asked was resolved"));
             }
             let taken = [
                 ("state", ANSWERED.into()),
