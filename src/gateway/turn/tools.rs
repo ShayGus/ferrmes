@@ -43,6 +43,17 @@ pub(super) async fn attributes<const N: usize>(
     })
 }
 
+/// `setattr(object, name, value)` for each row, with one look at Python.
+pub(super) async fn set_all(of: &Live<'_>, rows: &[(&str, Value)]) -> Done<()> {
+    let (fields, values): (Vec<_>, Vec<_>) = rows.iter().cloned().unzip();
+    let object = made("itertools:repeat", &[of]);
+    let write = (Object::name("builtins:setattr"), object, fields, values);
+    let all = made("builtins:map", &write);
+    of.function::<Vec<Value>>("builtins:list", [all])
+        .await
+        .map(drop)
+}
+
 /// Calls a method, or with an empty name the object itself, for what it does and not for its value.
 pub(super) async fn tell(of: &Live<'_>, method: &str, args: impl Serialize) -> Done<()> {
     of.call::<()>(method, args).await

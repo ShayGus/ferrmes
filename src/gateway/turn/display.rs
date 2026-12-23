@@ -297,8 +297,8 @@ type Context<'a> = (Live<'a>, Live<'a>, Option<Live<'a>>);
 async fn context(call: &Call) -> Done<Context<'_>> {
     let [run, disp, source] = ["self", "disp", "source"].map(|name| Live::argument(call, name));
     let guild: Value = run.call("_voice_ack_guild_for", [&source]).await?;
-    let settings = disp.part("user_config").await?;
-    let app = disp.part("platform_key").await?;
+    let settings = disp.child("user_config").await?;
+    let app = disp.child("platform_key").await?;
     let args = (settings, app, "cleanup_progress");
     let mut cleans = disp.says("resolve_display_setting", args).await?;
     let mut cleaner = None;

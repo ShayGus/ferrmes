@@ -372,9 +372,9 @@ impl<'a> Message<'a> {
         self.take_end(&result).await?;
         tell(run, "_hmwa_stop_typing_for_turn", (event, source)).await?;
 
-        let kind = prepared.part("persist_user_display_kind");
+        let kind = prepared.child("persist_user_display_kind");
         let kind = kind.await?;
-        let expected = event.part("reply_expected").await?;
+        let expected = event.child("reply_expected").await?;
         if !run
             .says("_is_session_run_current", (quick_key, generation))
             .await?
@@ -444,8 +444,8 @@ impl<'a> Message<'a> {
     async fn finish(&self, setup: &Setup<'a>, end: End<'a>) -> Done<Option<Live<'a>>> {
         let (run, event) = (&self.run, &self.event);
         let (source, key, prepared) = (&setup.source, &setup.key, &setup.prepared);
-        let kind = prepared.part("persist_user_display_kind").await?;
-        let expected = event.part("reply_expected").await?;
+        let kind = prepared.child("persist_user_display_kind").await?;
+        let expected = event.child("reply_expected").await?;
         let history = prepared.part("history").await?;
         let End {
             result,
@@ -517,7 +517,7 @@ impl<'a> Message<'a> {
             .call("", [&expected])
             .await?;
         let muted: Dictionary = find("diagnostic_metadata").call("", [event]).await?;
-        let prepared = |name: &'static str| setup.prepared.part(name);
+        let prepared = |name: &'static str| setup.prepared.child(name);
         let mut metadata = Dictionary::default();
         let owner: Value = setup.prepared.field("persistence_owner").await?;
         metadata.put("gateway_input_owner", owner);
@@ -541,7 +541,7 @@ impl<'a> Message<'a> {
             "persist_user_display_kind": prepared("persist_user_display_kind").await?,
             "reply_expected": expected,
             "persist_user_display_metadata": metadata,
-            "message_type": event.part("message_type").await?,
+            "message_type": event.child("message_type").await?,
             "scheduled_heartbeat": is_true(&heartbeat),
         });
         run.part_of_named("_run_agent", (), named).await

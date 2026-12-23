@@ -35,7 +35,7 @@ mod effort;
 mod fresh;
 mod goals;
 mod login;
-mod loose;
+pub(super) mod loose;
 mod model;
 mod mutate;
 mod offer;

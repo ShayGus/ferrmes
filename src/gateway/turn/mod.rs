@@ -32,6 +32,9 @@ mod open;
 mod proxy;
 mod route;
 mod run;
+mod runner;
+mod save;
+mod shorten;
 mod tools;
 
 use super::rules::Rule;
@@ -47,6 +50,28 @@ pub(super) const RULES: &[&[Rule]] = &[
     proxy::RULES,
     route::RULES,
     run::RULES,
+    runner::failure::RULES,
+    runner::history::RULES,
+    runner::questions::RULES,
+    runner::stream::RULES,
+    runner::sync::RULES,
+    runner::wire::RULES,
+    runner::work::RULES,
+    save::errors::RULES,
+    save::hand_over::RULES,
+    save::reset::RULES,
+    save::rows::RULES,
+    save::shape::RULES,
+    save::thoughts::RULES,
+    shorten::adopt::RULES,
+    shorten::attempt::RULES,
+    shorten::codex::RULES,
+    shorten::late::RULES,
+    shorten::overflow::RULES,
+    shorten::plan::RULES,
+    shorten::settings::RULES,
+    shorten::streak::RULES,
+    shorten::wait::RULES,
 ];
 
 /// These arguments stay in Python. The work reads only the parts that it needs.
