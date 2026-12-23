@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use serde::{Serialize, Serializer, de::IgnoredAny};
+use serde::{Deserialize, Serialize, Serializer, de::IgnoredAny};
 use serde_json::{
     Value, json,
     value::{RawValue, to_raw_value},
@@ -12,7 +12,7 @@ use tokio::time::Instant;
 use super::database::without_tuples;
 use crate::gateway::{
     profiles::http::{Halt, Made, ask, finish, or_python, tell},
-    python::{json_dumps, write_json_line},
+    python::{json_dumps, strip, write_json_line},
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
@@ -153,6 +153,20 @@ impl Named {
         }
         Ok(values)
     }
+
+    /// The text that the agent says between two tools. There is none if the client has it already.
+    pub(super) fn comment(&self) -> Option<String> {
+        #[derive(Default, Deserialize)]
+        #[serde(default)]
+        struct Flags {
+            already_streamed: bool,
+        }
+        type All = Tuple<(Tuple<(Value,)>, Flags)>;
+        let all: All = serde_json::from_str(self.0.get()).ok()?;
+        let (Tuple { items: (text,) }, flags) = all.items;
+        let text = text.as_str().filter(|text| !strip(text).is_empty())?;
+        (!flags.already_streamed).then(|| text.to_owned())
+    }
 }
 
 /// The value as JSON has it.
@@ -161,6 +175,15 @@ fn plain(json: &RawValue) -> Result<Value, HermesError> {
         .ok()
         .and_then(without_tuples);
     value.ok_or_else(|| HermesError::new("builtins:TypeError", "a value is no JSON"))
+}
+
+/// A function for the agent. It puts its arguments into the queue.
+pub(super) fn callback(queue: &Live<'_>, name: &str) -> Value {
+    json!(Made::by(
+        "ferrmes_rules:Callback",
+        json!([queue, name]),
+        json!({})
+    ))
 }
 
 /// The queue in which the agent puts the parts of its answer.
@@ -312,6 +335,21 @@ mod tests {
             "\"\u{fffd}\u{fffd}\\\\\""
         );
         assert_eq!(without_halves(r#""\\ud83d é""#), r#""\\ud83d é""#);
+    }
+
+    #[test]
+    fn a_text_between_two_tools_goes_out_one_time() {
+        let comment = |text: &str, named: &str| {
+            let json = format!(r#"{{"$tuple": [{{"$tuple": [{text}]}}, {named}]}}"#);
+            Named(RawValue::from_string(json).unwrap()).comment()
+        };
+        assert_eq!(comment(r#""I look""#, "{}").as_deref(), Some("I look"));
+        let fresh = r#"{"already_streamed": false}"#;
+        assert_eq!(comment(r#""I look""#, fresh).as_deref(), Some("I look"));
+        let sent = r#"{"already_streamed": true}"#;
+        assert_eq!(comment(r#""I look""#, sent), None);
+        assert_eq!(comment(r#"" \n""#, "{}"), None);
+        assert_eq!(comment("null", "{}"), None);
     }
 
     #[test]

@@ -374,6 +374,12 @@ fn thoughts(message: &Value) -> Option<&str> {
     (!strip(thoughts).is_empty()).then_some(thoughts)
 }
 
+/// All thoughts of the model in this turn.
+pub(super) fn all_thoughts(result: &Value, start: usize) -> String {
+    let thoughts = messages(result).iter().skip(start).filter_map(thoughts);
+    thoughts.collect::<Vec<_>>().join("\n\n")
+}
+
 /// The items of a turn: thoughts, calls of tools with their answers, and the text at the end.
 pub(super) async fn items(
     call: &Call,

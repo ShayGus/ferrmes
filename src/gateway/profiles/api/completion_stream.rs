@@ -26,7 +26,8 @@ const WITH_TOOLS: &str = "_tool_progress_events";
 /// What the agent calls when a tool starts, and when it ends.
 pub(super) const TOOL_STARTS: &str = "tool_starts";
 pub(super) const TOOL_ENDS: &str = "tool_ends";
-const MUTE: &str = "_notification_presentation_suppressed";
+/// A message that Hermes only needs for itself is hidden.
+pub(super) const MUTE: &str = "_notification_presentation_suppressed";
 
 pub(in crate::gateway::profiles) const RULES: &[Rule] = &[Rule::flow(
     "gateway.platforms.api_server_openai_routes:OpenAICompatRoutesMixin._write_sse_chat_completion",
@@ -156,7 +157,11 @@ pub(super) async fn end_of(
         Err(error) => return Ok(Err(error)),
     };
     let wrong = || HermesError::new("builtins:TypeError", "the agent gave no result");
-    let end = end.ok_or_else(wrong)?;
+    Ok(Ok(values_of(call, &end.ok_or_else(wrong)?).await?))
+}
+
+/// The result of the agent and the tokens, as JSON has them.
+pub(super) async fn values_of(call: &Call, end: &Live<'_>) -> Result<(Value, Value), HermesError> {
     let mut parts = [Value::Null, Value::Null];
     for (place, part) in parts.iter_mut().enumerate() {
         let raw: Box<RawValue> = end.value(place).await?;
@@ -167,7 +172,7 @@ pub(super) async fn end_of(
         };
     }
     let [result, usage] = parts;
-    Ok(Ok((result, usage)))
+    Ok((result, usage))
 }
 
 /// A result with objects of Python in it. Each of them becomes a text.

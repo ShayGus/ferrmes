@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use crate::gateway::{
-    profiles::http::{Made, Reply, finish, tell},
+    profiles::http::{Made, Reply, ask, finish, tell},
     rules::{Answer, Call, HermesError, Rule, values::Object},
 };
 
@@ -50,8 +50,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         &[],
         |call| {
             let message: String = call.get("message")?;
-            let body = json!({"error": {"message": message, "type": PLAIN}});
-            Some(Reply::new(400, body).into())
+            Some(invalid(&message).into())
         },
     ),
     Rule::flow(
@@ -92,6 +91,18 @@ async fn envelope(call: &Call) -> Result<Value, HermesError> {
     Ok(json!({"error": {
         "message": message, "type": get("err_type"), "param": get("param"), "code": get("code"),
     }}))
+}
+
+/// A refusal of a request that nobody can understand.
+pub(super) fn invalid(message: &str) -> Reply {
+    Reply::new(400, json!({"error": {"message": message, "type": PLAIN}}))
+}
+
+/// The refusal of the storage. The client can try again later if the storage only does not answer now.
+pub(super) async fn store_refused(call: &Call, error: &HermesError) -> Result<Value, HermesError> {
+    let answer = "gateway.platforms.api_server_authority_runs:store_error_response";
+    let envelope = Object::name("gateway.platforms.api_server:_openai_error");
+    ask(call, answer, json!([envelope, error])).await
 }
 
 /// A refusal. Python makes it, because it also hides the secrets in the message.

@@ -32,8 +32,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         &[],
         |call| {
             let Plain(body) = call.get("body")?;
-            let data = body.get("metadata").filter(|data| data.is_object());
-            Some(Plain(data.cloned().unwrap_or_else(|| json!({}))).into())
+            Some(Plain(metadata(&body)).into())
         },
     ),
     Rule::plain(
@@ -73,6 +72,12 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         },
     ),
 ];
+
+/// What the client wants to keep with the turn.
+pub(super) fn metadata(body: &Value) -> Value {
+    let data = body.get("metadata").filter(|data| data.is_object());
+    data.cloned().unwrap_or_else(|| json!({}))
+}
 
 /// A yes or no from a client. Some send `"false"` as a text.
 pub(super) fn as_bool(value: &Value, default: bool) -> bool {

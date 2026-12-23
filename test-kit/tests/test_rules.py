@@ -43,6 +43,13 @@ class Counter:
         finally:
             self.stopped = True
 
+    async def tidy(self):
+        try:
+            await asyncio.sleep(60)
+        finally:
+            await asyncio.sleep(0.01)
+            self.tidied = True
+
     async def fail(self):
         raise asyncio.CancelledError
 
@@ -141,6 +148,18 @@ class RulesTest(unittest.TestCase):
 
         self.assertEqual(self.cancel(rust), "seen 3")
         self.assertTrue(self.counter.stopped)
+
+    def test_a_cancel_waits_for_the_end_of_a_function_of_python(self):
+        def rust(message):
+            if "name" in message:
+                yield self.call("tidy")
+            elif "cancel" in message:
+                yield {"stop": 1}
+                yield {"cancelled": True}
+
+        with self.assertRaises(asyncio.CancelledError):
+            self.cancel(rust)
+        self.assertTrue(self.counter.tidied)
 
     def test_a_cancel_goes_on_to_the_caller(self):
         def rust(message):

@@ -19,7 +19,7 @@ use super::{
     turn::turn_start,
 };
 use crate::gateway::{
-    profiles::http::{Halt, Made, ask, finish, is_a, or_python, text_of},
+    profiles::http::{Halt, ask, finish, is_a, or_python, part_of, text_of},
     python::{is_true, json_dumps, str_of},
     rules::{
         Answer, Call, HermesError, Rule,
@@ -31,7 +31,8 @@ use crate::gateway::{
 
 /// A client draws the whole answer again for each piece, so small pieces go out together.
 const BATCH: Duration = Duration::from_millis(50);
-const MOST_IN_TOOL: &str = "_history_tool_output_max_chars";
+/// The most signs of the answer of a tool in a saved chat.
+pub(super) const MOST_IN_TOOL: &str = "_history_tool_output_max_chars";
 /// What the agent calls with a text between two tools.
 pub(super) const COMMENT: &str = "comment";
 const CANCELLED: &str = "asyncio.exceptions:CancelledError";
@@ -442,6 +443,12 @@ impl<'a> Stream<'a> {
                     let (batch, _) = self.batch.get_or_insert_with(new);
                     batch.push(&text).map_err(|error| no_json(&error))?;
                 }
+                Some(Part::Named(name, value)) if name == COMMENT => {
+                    if let Some(comment) = value.comment() {
+                        self.send_batch().await?;
+                        self.send_comment(&comment).await?;
+                    }
+                }
                 Some(Part::Named(name, value)) => {
                     self.send_batch().await?;
                     self.dispatch(&name, &value).await?;
@@ -455,15 +462,12 @@ impl<'a> Stream<'a> {
         match name {
             TOOL_STARTS => {
                 let [id, name, wishes] = given.arguments()?;
+                let wishes = Some(wishes).filter(is_true).unwrap_or_else(|| json!({}));
                 self.start_tool(id.as_str(), name, wishes).await
             }
             TOOL_ENDS => {
                 let [id, _, _, result] = given.arguments()?;
                 self.end_tool(&text(&id), &result).await
-            }
-            COMMENT => {
-                let [comment] = given.arguments()?;
-                self.send_comment(&text(&comment)).await
             }
             "__tool_started__" => {
                 let tool = given.value()?;
@@ -853,12 +857,6 @@ impl<'a> Stream<'a> {
         self.send("response.failed", json!({"response": envelope}))
             .await
     }
-}
-
-/// A method of an object, as a value.
-fn part_of(object: &Live<'_>, path: &'static str) -> Value {
-    let find = Made::by("operator:attrgetter", [path], json!({}));
-    json!(Made::by("operator:call", json!([find, object]), json!({})))
 }
 
 fn no_json(error: &serde_json::Error) -> HermesError {
