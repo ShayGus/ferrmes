@@ -3,12 +3,14 @@
 
 mod database;
 
+pub(super) mod chat;
 pub(super) mod choice;
 pub(super) mod content;
 pub(super) mod door;
 pub(super) mod identity;
 pub(super) mod jobs;
 pub(super) mod media;
+pub(super) mod messages;
 pub(super) mod options;
 pub(super) mod prefix;
 pub(super) mod reply;

@@ -130,7 +130,11 @@ fn reasoning(options: &Value) -> Option<Value> {
 
 /// What the request wants instead of the settings. Many programs send the name of some model of `OpenAI`, so a model
 /// without a provider counts only with `is_model_enough`. `default` is the name for the model of the settings.
-fn wishes(body: &Value, default: Option<&str>, is_model_enough: bool) -> Map<String, Value> {
+pub(super) fn wishes(
+    body: &Value,
+    default: Option<&str>,
+    is_model_enough: bool,
+) -> Map<String, Value> {
     let mut wishes = Map::new();
     let provider = text(body.get("provider"));
     if let Some(provider) = provider {

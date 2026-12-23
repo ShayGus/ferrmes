@@ -53,12 +53,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         &[],
         |call| {
             let session: Value = call.get("session_id")?;
-            let key: Option<String> = call.get("gateway_session_key")?;
-            let mut headers = json!({"X-Hermes-Session-Id": session});
-            if let Some(key) = key.filter(|key| !key.is_empty()) {
-                headers["X-Hermes-Session-Key"] = key.into();
-            }
-            Some(headers.into())
+            Some(headers(&session, &call.get("gateway_session_key")?).into())
         },
     ),
     Rule::flow(
@@ -299,6 +294,15 @@ fn public(session: &Map<String, Value>) -> Option<Map<String, Value>> {
     Some(shown)
 }
 
+/// The names of a chat for the client: the id of its newest part, and the name that the client gave it.
+pub(super) fn headers(session: &Value, key: &Value) -> Value {
+    let mut headers = json!({"X-Hermes-Session-Id": session});
+    if is_true(key) {
+        headers["X-Hermes-Session-Key"] = key.clone();
+    }
+    headers
+}
+
 /// The program that made a chat, if it is a known one.
 fn source(value: &Value) -> &'static str {
     let value = Some(value).filter(|value| is_true(value));
@@ -331,7 +335,7 @@ async fn read_body(call: &Call) -> Result<Live<'_>, Value> {
 }
 
 /// The body of the request.
-async fn body(call: &Call) -> Result<Value, Halt> {
+pub(super) async fn body(call: &Call) -> Result<Value, Halt> {
     let request = json!([Object::argument("request")]);
     let body = tell::<Tuple<(Value, Value)>>(call, "self", "_read_json_body", request).await;
     match body {
@@ -399,7 +403,7 @@ async fn find(call: &Call) -> Result<Result<Value, Value>, HermesError> {
 }
 
 /// The id in the address, and its chat.
-async fn existing(call: &Call) -> Result<(String, Value), Halt> {
+pub(super) async fn existing(call: &Call) -> Result<(String, Value), Halt> {
     let place: Map<String, Value> = or_python(call.need(PLACE))?;
     let id = or_python(place.get("session_id").and_then(Value::as_str))?;
     let Tuple {
@@ -421,7 +425,7 @@ async fn show(call: &Call, session: &Value, status: u16) -> Result<Reply, Halt> 
 }
 
 /// A list where a method of each item gave the item.
-fn each(method: &str, items: &Value) -> Value {
+pub(super) fn each(method: &str, items: &Value) -> Value {
     let read = Made::by("operator:methodcaller", [method], json!({}));
     json!(Made::by("builtins:map", json!([read, items]), json!({})))
 }
@@ -679,7 +683,7 @@ async fn chosen(call: &Call, body: &Value) -> Result<Value, Halt> {
 }
 
 /// Ends the request if the client must have a model that it cannot get.
-async fn refuse_lock(call: &Call, request: &Value) -> Result<(), Halt> {
+pub(super) async fn refuse_lock(call: &Call, request: &Value) -> Result<(), Halt> {
     let refusal: Value = tell(call, "self", "_runtime_lock_error", json!([request])).await?;
     if refusal.is_null() {
         Ok(())

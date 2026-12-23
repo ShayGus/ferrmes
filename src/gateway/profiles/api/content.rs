@@ -9,10 +9,10 @@ use super::{
     reply::{WrongContent, refused},
 };
 use crate::gateway::{
-    profiles::http::{ask, finish},
+    profiles::http::ask,
     python::{is_true, json_dumps, repr, str_of, strip, write_json_line},
     rules::{
-        Answer, HermesError, Rule,
+        Answer, Call, HermesError, Rule,
         values::{Bytes, Object, Plain, Tuple, members},
     },
 };
@@ -66,22 +66,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         |call| {
             Box::pin(async move {
                 let Plain(body) = call.get("body")?;
-                match body.get("author") {
-                    None | Some(Value::Null) => Some(Value::Null.into()),
-                    Some(author @ Value::Object(_)) => {
-                        let author = json!([Plain(author.clone())]);
-                        let read = "agent.turn_author:parse_turn_author";
-                        let author: Result<Value, HermesError> = ask(&call, read, author).await;
-                        finish(author.map_err(Into::into))
-                    }
-                    Some(_) => {
-                        let text = "author must be an object";
-                        Some(Answer::raises(HermesError::new(
-                            "builtins:ValueError",
-                            text,
-                        )))
-                    }
-                }
+                Some(Answer::result(author(&call, &body).await))
             })
         },
     ),
@@ -317,8 +302,23 @@ pub(super) fn is_visible(content: &Value) -> bool {
     }
 }
 
+/// Who writes, if another bot sends the message.
+pub(super) async fn author(call: &Call, body: &Value) -> Result<Value, HermesError> {
+    match body.get("author") {
+        None | Some(Value::Null) => Ok(Value::Null),
+        Some(author @ Value::Object(_)) => {
+            let read = "agent.turn_author:parse_turn_author";
+            ask(call, read, json!([Plain(author.clone())])).await
+        }
+        Some(_) => {
+            let text = "author must be an object";
+            Err(HermesError::new("builtins:ValueError", text))
+        }
+    }
+}
+
 /// The message of a request to a chat. The error is the answer to the client.
-fn message(body: &Value, param: &str) -> Result<Value, Value> {
+pub(super) fn message(body: &Value, param: &str) -> Result<Value, Value> {
     let get = |name| body.get(name).filter(|value| is_true(value));
     let content = get("message")
         .or_else(|| body.get("input"))

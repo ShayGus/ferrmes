@@ -134,6 +134,11 @@ impl Answer {
         self
     }
 
+    /// What the function returns or raises, for a caller in Rust.
+    pub(super) fn into_result(self) -> Result<Value, HermesError> {
+        self.result
+    }
+
     /// Returns a value from `values.rs`. `Object::argument` is the same object that the function got.
     pub(super) fn of(value: &impl Serialize) -> Option<Self> {
         serde_json::to_value(value).ok().map(Self::from)
