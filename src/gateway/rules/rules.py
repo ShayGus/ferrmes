@@ -401,8 +401,10 @@ def http_objects():
 
 
 def waits(message, value):
-    """Whether Rust wants the result of an `async` function, and not the function that works."""
-    return inspect.isawaitable(value) and message.get("as") != "later"
+    """Whether Rust wants the result of an `async` function, and not the function that works. A task in a field stays a
+    task."""
+    is_field = not {"args", "leave"} & message.keys() and message.get("as") != "scope"
+    return not is_field and message.get("as") != "later" and inspect.isawaitable(value)
 
 
 def follow(content, path):
