@@ -6,7 +6,6 @@ replaced a function or a constant that the original code uses. Then the original
 import asyncio
 import datetime
 import dis
-import functools
 import inspect
 import logging
 import os
@@ -26,6 +25,7 @@ NOTHING = object()
 SETUP = (ROOT + "tests/_fixtures/", ROOT + "tests/home_io_guard.py")
 known = {}  # the content of each module and class before a test could change it
 originals = {}  # for each function that Rust has, its own code
+prepared = {}  # for each function: the result of `parts_of`
 state = set()  # each (module, name) that Hermes itself changes
 
 
@@ -60,8 +60,14 @@ def codes(code):
             yield from codes(constant)
 
 
-@functools.cache
 def parts(function):
+    """The result of `parts_of`, which is new when a module came."""
+    if function not in prepared or not prepared[function][1].isdisjoint(sys.modules):
+        prepared[function] = parts_of(function)
+    return prepared[function][0]
+
+
+def parts_of(function):
     """Everything that the function uses, with its first value, and the modules that it can still import."""
     found, seen, missing, open_functions = {}, set(), set(), [function]
     while open_functions:
@@ -88,6 +94,8 @@ def parts(function):
                 if (owner, name) in state:
                     continue
                 value = found[owner, name] = known[owner][name]
+                if isinstance(value, type) and value not in owners:
+                    owners.append(value)
                 value = inspect.unwrap(value) if callable(value) else value
                 functions = vars(value).values() if isinstance(value, type) else [value]
                 for each in functions:
@@ -105,12 +113,8 @@ def originals_or_none(value):
 
 def is_replaced(function, needs):
     """`needs` are the things that Python looks up for each call, so Rust gets the new ones."""
-    found, missing = parts(function)
-    if not missing.isdisjoint(sys.modules):
-        parts.cache_clear()
-        found, _ = parts(function)
     return any((now := vars(owner).get(name, NOTHING)) is not value and not is_from_the_setup(now)
-               and f"{owner.__name__}:{name}" not in needs for (owner, name), value in found.items())
+               and f"{owner.__name__}:{name}" not in needs for (owner, name), value in parts(function).items())
 
 
 def is_from_the_setup(value):

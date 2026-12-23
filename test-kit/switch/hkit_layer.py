@@ -63,6 +63,9 @@ def turn_on(log):
     if mode != new:
         mode = new
         MONITOR.restart_events()
+    for name, (function, *_) in BRIDGE.rules.python.items():
+        if BRIDGE.rules.table[name]["alone"]:
+            hkit_replaced.parts(function)  # now, because the test can change them
     BRIDGE.log = log
     for function, _, rust in ported:
         function.__code__ = rust

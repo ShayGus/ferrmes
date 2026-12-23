@@ -14,13 +14,14 @@ pub(super) mod values;
 use std::{
     collections::HashMap,
     io,
+    panic::AssertUnwindSafe,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
 };
 
-use futures_util::future::BoxFuture;
+use futures_util::{FutureExt, future::BoxFuture};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json, value::RawValue};
 use tokio::{sync::oneshot, task::AbortHandle};
@@ -318,6 +319,8 @@ pub(super) struct Call {
     id: u64,
     args: HashMap<String, Box<RawValue>>,
     needs: Needs,
+    /// The names in [`Rule::needs`].
+    known: &'static [&'static str],
     rules: Arc<Rules>,
     cancelled: CancellationToken,
 }
@@ -331,13 +334,21 @@ impl Call {
     /// Something that the function reads besides its parameters. `None` means that it has another type, or that
     /// Python does not have it.
     pub(super) fn need<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
+        self.check(name);
         serde_json::from_str(self.needs.get(name)?.get()).ok()
+    }
+
+    /// A need that the rule does not list looks like one that Python does not have, so a test must find it.
+    fn check(&self, name: &str) {
+        let is_known = self.known.contains(&name);
+        debug_assert!(is_known, "the rule does not list {name}");
     }
 
     /// The same for something that Python does not always have. Then it is `None`, as in `getattr(object, name, None)`.
     /// An error means that it has another type.
     #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn maybe<T: DeserializeOwned>(&self, name: &str) -> serde_json::Result<Option<T>> {
+        self.check(name);
         let value = self.needs.get(name);
         value
             .map(|value| serde_json::from_str(value.get()))
@@ -560,6 +571,7 @@ impl Rules {
             let cancelled = CancellationToken::new();
             let call = Call {
                 id,
+                known: self.table.get(name.as_str()).map_or(&[], |rule| rule.needs),
                 args: message.args,
                 needs: message.needs,
                 rules: Arc::clone(self),
@@ -597,8 +609,11 @@ impl Rules {
         let (answer, log) = match self.table.get(name).map(|rule| &rule.work) {
             Some(Work::Plain(work)) => log::collect_async(log::blocking(move || work(&call))).await,
             Some(Work::Flow(work)) => {
-                let (answer, log) = log::collect_async(work(call)).await;
-                (Ok(answer), log)
+                let work = AssertUnwindSafe(work(call)).catch_unwind();
+                let (answer, log) = log::collect_async(work).await;
+                let broken =
+                    |_| HermesError::new("builtins:RuntimeError", "a function of Rust broke");
+                (answer.map_err(broken), log)
             }
             None => (Ok(None), log::Lines::new()),
         };
@@ -644,6 +659,9 @@ mod tests {
                 let new = needs["number"].get();
                 Some(Answer::result(Ok(format!("{} {new}", seen.ok()?))).changes("self.number", 7))
             })
+        }),
+        Rule::flow("m:broken", &["number"], |call| {
+            Box::pin(async move { Some(Answer::from(call.need::<bool>("other")?)) })
         }),
         Rule::flow("m:wait", &[], |call| {
             Box::pin(async move {
@@ -706,6 +724,15 @@ mod tests {
         python.send(json!({"id": 1, "result": call["call"], "ok": "seen", "needs": {"number": 5}}));
         let answer = json!({"id": 1, "ok": "seen 5", "set": {"self.number": 7}});
         assert_eq!(python.next().await, answer);
+    }
+
+    /// Without an answer, the thread of Python would wait forever.
+    #[tokio::test]
+    async fn python_gets_an_answer_from_a_function_that_breaks() {
+        let mut python = Python::new();
+        python.send(json!({"id": 1, "name": "m:broken", "args": {}, "needs": {}}));
+        let answer = python.next().await;
+        assert_eq!(answer["error"]["$"], "builtins:RuntimeError");
     }
 
     #[tokio::test]

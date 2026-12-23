@@ -7,13 +7,14 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::{iso, ledger, process, seconds, seconds_of};
+use super::{ledger, process};
 use crate::gateway::{
     files::read_object,
     rules::{
         Call, Rule,
         values::{HermesPath, is_true},
     },
+    time::{Moment, iso, seconds, seconds_of},
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -219,11 +220,9 @@ pub(super) fn pressure(free: &Value, all: &Value) -> &'static str {
         .map_or("ok", |(name, ..)| name)
 }
 
-/// The time of a text as `datetime.fromisoformat` reads it. Without a zone it is UTC.
+/// The time of a text in a file of Hermes.
 pub(super) fn time(text: &Value) -> Option<DateTime<Utc>> {
-    let text = text.as_str()?;
-    let known: Result<DateTime<Utc>, _> = text.parse();
-    known.ok().or_else(|| format!("{text}Z").parse().ok())
+    Moment::from_iso(text.as_str()?).map(Moment::utc)
 }
 
 /// The part `memory` of `/api/status`.

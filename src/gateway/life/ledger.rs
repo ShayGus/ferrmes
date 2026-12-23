@@ -15,12 +15,13 @@ use serde_json::{Map, Value, json};
 use super::{
     lock,
     memory::{KILLS, Kills, pressure},
-    now, process, seconds,
+    process,
 };
 use crate::gateway::{
     files::{make_folder, read_object, replace_file},
     python::{json_dumps, str_of},
     rules::{Answer, Call, Rule, values::HermesPath},
+    time::{now, seconds},
 };
 
 /// The home of the gateway, for a function that gets none.

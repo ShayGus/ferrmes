@@ -46,7 +46,6 @@ mod last_edit;
 mod ledger;
 mod live;
 mod objects;
-mod pattern;
 mod python_text;
 mod secrets;
 mod status;
@@ -54,7 +53,10 @@ mod values;
 
 use serde::Serialize;
 
-use super::rules::{Answer, HermesError, Rule};
+use super::{
+    pattern,
+    rules::{Answer, HermesError, Rule},
+};
 
 #[cfg(test)]
 pub(super) use secrets::prepare;

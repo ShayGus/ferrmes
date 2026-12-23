@@ -14,11 +14,13 @@ mod commands;
 mod delivery;
 mod files;
 mod life;
+mod pattern;
 mod profiles;
 mod program;
 mod python;
 mod rules;
 mod text;
+mod time;
 
 use std::{ffi::OsString, process::ExitStatus};
 
