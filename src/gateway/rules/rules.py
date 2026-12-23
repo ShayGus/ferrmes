@@ -13,12 +13,15 @@ to Python   {"id": 1, "ok": value, "set": {...}}   the answer. `set` has new val
             {"id": 1, "error": {"$": "builtins:OSError", "args": ["text"]}, "set": {...}}   the function raises it
             {"id": 1, "python": true}     Rust does not have the function for these arguments, so Python runs it
             {"id": 1, "call": 7, "on": {"$ref": 5}, "do": "send", "args": [...], "named": {...}}
-                                          Rust calls a method of an argument, or the argument itself
+                                          Rust calls a method of an object, or the object itself. Without `args` it
+                                          reads a field. With `"keep": true` the answer is `{"$ref": number}`, so that
+                                          Rust can change the object, or call its methods.
 to Rust     {"id": 1, "result": 7, "ok": value}   or   {"id": 1, "result": 7, "error": {...}}
 
 The values have the format of `wire.py`, but a text with half of a surrogate pair stays plain JSON. An object that is
-no plain value is `{"$ref": number}`. Rust can write `{"$arg": "event.source"}` for a field of an argument. `needs` has the other
-things that the function reads, see `Rule` in `mod.rs`.
+no plain value is `{"$ref": number}`. Rust can write `{"$arg": "event.source"}` for a field of an argument, and
+`{"$class": "agent.i18n:t"}` for a name of a module. `needs` has the other things that the function reads, see `Rule`
+in `mod.rs`.
 """
 import asyncio
 import functools
@@ -46,6 +49,10 @@ class Values(Codec):
     def _keep(self, value):
         self.objects[id(value)] = value
         return {"$ref": id(value)}
+
+    def answer(self, message, value):
+        """What Rust gets for one of its calls."""
+        return self._keep(value) if message.get("keep") and value is not None else self.enc(value)
 
     def _load(self):
         self._name(object)  # the name of a class has its module here, so there is nothing to look up
@@ -102,7 +109,7 @@ class Rules:
         try:
             while "call" in (message := box.get()):
                 try:
-                    answer = {"ok": values.enc(self._do(values, message))}
+                    answer = {"ok": values.answer(message, self._do(values, message))}
                 except Exception as error:
                     answer = {"error": values.enc_error(error)}
                 self.send({"id": number, "result": message["call"], **answer})
@@ -118,7 +125,7 @@ class Rules:
         async def do(message):
             try:
                 value = self._do(values, message)
-                answer = {"ok": values.enc(await value if inspect.isawaitable(value) else value)}
+                answer = {"ok": values.answer(message, await value if inspect.isawaitable(value) else value)}
             except Exception as error:
                 answer = {"error": values.enc_error(error)}
             self.send({"id": number, "result": message["call"], **answer})
@@ -161,9 +168,10 @@ class Rules:
 
     @staticmethod
     def _do(values, message):
-        on = values.dec(message["on"])
-        function = functools.reduce(getattr, filter(None, message["do"].split(".")), on)
-        return function(*map(values.dec, message["args"]), **{key: values.dec(v) for key, v in message["named"].items()})
+        value = functools.reduce(getattr, filter(None, message["do"].split(".")), values.dec(message["on"]))
+        if "args" not in message:
+            return value
+        return value(*map(values.dec, message["args"]), **{key: values.dec(v) for key, v in message["named"].items()})
 
     def _end(self, name, args, values, message):
         if "python" in message:

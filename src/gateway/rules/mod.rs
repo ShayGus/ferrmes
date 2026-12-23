@@ -8,6 +8,7 @@
 //! that other Rust code can call it too. When only Rust calls a function, the running gateway does not need its entry
 //! any more. Then it goes to the list in `bridge.rs`, which only the tests use.
 
+pub(super) mod live;
 pub(super) mod values;
 
 use std::{
@@ -148,6 +149,11 @@ impl HermesError {
             cause: None,
         }))
     }
+
+    /// Whether the error has exactly this class, such as `builtins:ValueError`.
+    pub(super) fn is(&self, class: &str) -> bool {
+        self.0.class == class
+    }
 }
 
 /// One call of a function.
@@ -179,19 +185,27 @@ impl Call {
         args: Value,
         named: Value,
     ) -> Result<T, HermesError> {
+        self.ask(json!({"on": on, "do": method, "args": args, "named": named}))
+            .await
+    }
+
+    /// Sends a request to Python, and waits for its answer.
+    async fn ask<T: DeserializeOwned>(&self, mut request: Value) -> Result<T, HermesError> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
         let (reply, answer) = oneshot::channel();
         lock(&self.rules.waiting).insert(number, reply);
-        (self.rules.send)(&json!({
-            "id": self.id, "call": number, "on": on, "do": method, "args": args, "named": named,
-        }));
+        request["id"] = self.id.into();
+        request["call"] = number.into();
+        (self.rules.send)(&request);
         let problem = |text: String| HermesError::new("builtins:RuntimeError", text);
         let answer = answer
             .await
             .map_err(|_| problem("the program of the agent ended".to_owned()))??;
-        serde_json::from_str(answer.get())
-            .map_err(|error| problem(format!("{method} gave another kind of value: {error}")))
+        serde_json::from_str(answer.get()).map_err(|error| {
+            let what = &request["do"];
+            problem(format!("{what} gave another kind of value: {error}"))
+        })
     }
 }
 
