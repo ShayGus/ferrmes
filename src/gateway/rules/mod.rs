@@ -26,8 +26,8 @@ use tokio::{sync::oneshot, task::AbortHandle};
 use super::{access, apps, automation, busy, commands, delivery, profiles};
 use values::Object;
 
-/// The functions of each part of the gateway.
-pub(super) const PIECES: &[&[Rule]] = &[
+/// The functions of each part of the gateway. A part has one list for each of its files.
+pub(super) const PIECES: &[&[&[Rule]]] = &[
     access::RULES,
     apps::RULES,
     automation::RULES,
@@ -224,12 +224,14 @@ struct Message {
 impl Rules {
     /// `send` takes the messages for Python.
     pub(super) fn new(
-        pieces: &[&'static [Rule]],
+        pieces: &[&[&'static [Rule]]],
         send: impl Fn(&Value) + Send + Sync + 'static,
     ) -> Arc<Self> {
         Arc::new(Self {
             table: pieces
                 .iter()
+                .copied()
+                .flatten()
                 .copied()
                 .flatten()
                 .map(|rule| (rule.name, rule))

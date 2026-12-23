@@ -38,9 +38,9 @@ The gateway of Hermes stays whole, and Rust takes over one function after the ot
 
 1. Take a whole module, or a whole class with its state. Begin with the modules that call no others.
 2. Write normal Rust code with Rust types in the folder of the piece. It knows nothing of Python, so that other Rust code can call it later.
-3. Add an entry to the `RULES` of the folder. It only changes the format of the values, see `src/gateway/rules/values.rs`:
+3. Add an entry to the `RULES` of the file, and the list of a new file to the `RULES` of the folder. An entry only changes the format of the values, see `src/gateway/rules/values.rs`:
    - `Rule::plain` is for a function that needs nothing from Python while it works. `src/gateway/access/mute.rs` is the example.
-   - `Rule::flow` is for a function that waits, or that calls Python, for example the adapter of a chat app. `src/gateway/busy/mod.rs` is the example.
+   - `Rule::flow` is for a function that waits, or that calls Python, for example the adapter of a chat app. `src/gateway/busy/reply.rs` is the example.
    - The second argument names what the function reads besides its parameters: a field of `self`, a name of a module, or the value of a call such as `time:time()`. Many tests of Hermes replace these.
    - `None` means that Rust cannot do it for these arguments. Then Python does it, and the check below counts that.
 4. Run the tests of Hermes that name the module, with Rust and Python mixed as in the running gateway: `python3 test-kit/rules.py gateway.chat_mute`. Each test must end as on Hermes. The list at the end must show the new functions, with no call that Python had to answer.

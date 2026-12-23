@@ -4,4 +4,4 @@ mod mute;
 
 use super::rules::Rule;
 
-pub(super) const RULES: &[Rule] = mute::RULES;
+pub(super) const RULES: &[&[Rule]] = &[mute::RULES];

@@ -201,7 +201,7 @@ fn answer_the_calls_of_a_hermes_test() {
     };
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let _inside = runtime.enter();
-    let rules = Rules::new(&[PIECES, &[OWN]].concat(), send);
+    let rules = Rules::new(&[PIECES, &[&[OWN]]].concat(), send);
     (rules.send)(&json!({"table": rules.table()}));
     for line in BufReader::new(calls).lines() {
         rules.receive(&serde_json::from_str::<Box<RawValue>>(&line.unwrap()).unwrap());
