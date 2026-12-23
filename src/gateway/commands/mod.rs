@@ -63,7 +63,7 @@ mod rollback;
 mod save;
 mod settings;
 mod status;
-mod step;
+pub(super) mod step;
 mod stop;
 mod stored;
 mod support;

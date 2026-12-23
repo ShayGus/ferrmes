@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use super::{adapters::text, dictionary::is_dictionary};
+use super::{adapters::text, ask::is_a, dictionary::is_dictionary};
 use crate::gateway::{
     python::known_repr,
     rules::{
@@ -105,7 +105,9 @@ async fn is_due(adapter: &Live<'_>, key: Value, pause: f64) -> Result<bool, Herm
             return Ok(true);
         };
         match adapter.set(TOLD, &new).await {
-            Err(error) if error.is("builtins:AttributeError") => return Ok(true),
+            Err(error) if is_a(adapter, &error, &["builtins:AttributeError"]).await? => {
+                return Ok(true);
+            }
             done => done?,
         }
         new

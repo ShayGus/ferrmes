@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     adapters::text,
-    ask::{Done, ask, make, set_name, set_variable, things, variable},
+    ask::{Done, ask, is_a, make, set_name, set_variable, things, variable},
     dictionary::Dictionary,
 };
 use crate::gateway::{
@@ -479,7 +479,7 @@ async fn is_from_owner(name: &Live<'_>) -> Done<bool> {
     )
     .await
     {
-        Err(error) if error.is("builtins:ImportError") => return Ok(false),
+        Err(error) if is_a(name, &error, &["builtins:ImportError"]).await? => return Ok(false),
         answer => answer?,
     };
     if is_true(&in_file) {
@@ -660,11 +660,7 @@ async fn from_variables(call: &Call) -> Done<Value> {
 
 /// Whether `except ValueError` catches the error. Other classes can come from this one, such as a wrong JSON text.
 pub(super) async fn is_value_error(near: &Live<'_>, error: &HermesError) -> Done<bool> {
-    if error.is("builtins:ValueError") {
-        return Ok(true);
-    }
-    let args = json!([error, Object::name("builtins:ValueError")]);
-    ask(near, "builtins:isinstance", args).await
+    is_a(near, error, &["builtins:ValueError"]).await
 }
 
 #[cfg(test)]

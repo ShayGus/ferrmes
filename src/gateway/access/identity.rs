@@ -8,7 +8,10 @@
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use super::source::{App, Certain, Identity, Source, source_needs};
+use super::{
+    ask::is_a,
+    source::{App, Certain, Identity, Source, source_needs},
+};
 use crate::gateway::{
     python::{NoValue, OnlyPython, json_dumps, parse, strip},
     rules::{
@@ -219,7 +222,9 @@ async fn clear(call: &Call) -> Result<Value, HermesError> {
     ] {
         let gone = source.call::<Value>("__delattr__", json!([field]));
         match gone.await {
-            Err(error) if !error.is("builtins:AttributeError") => return Err(error),
+            Err(error) if !is_a(&source, &error, &["builtins:AttributeError"]).await? => {
+                return Err(error);
+            }
             _ => {}
         }
     }
@@ -270,6 +275,7 @@ fn replace(call: &Call) -> Option<Answer> {
 }
 
 /// A name without space around it. An empty one is no name.
+/// It is `gateway.session_identity:_name` of Hermes.
 fn name(value: &Value) -> Option<String> {
     let name = strip(value.as_str()?);
     (!name.is_empty()).then(|| name.to_owned())

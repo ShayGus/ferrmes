@@ -50,6 +50,7 @@ const MAX_WRONG_CODES: f64 = 5.0;
 const DECLINE_SECONDS: f64 = 24.0 * 3600.0;
 
 const LIMITS: &str = "_rate_limits.json";
+/// It is `gateway.pairing:PairingStore._decline_stamp_path` of Hermes.
 const DECLINED: &str = "_declined.json";
 
 const FOLDER: &str = "_dir";
@@ -465,6 +466,7 @@ fn make_new_folder(path: &Path) -> io::Result<()> {
 
 /// An older Hermes had the files in `pairing/`. If both folders exist, the people of the other one count too. The
 /// folder in use wins.
+/// It is `gateway.pairing:_migrate_split_pairing_dirs` of Hermes.
 fn merge_folders(home: &Path, active: &Path) -> Done<()> {
     let old = home.join("pairing");
     let other = if resolve(active) == resolve(&old) {
@@ -512,6 +514,7 @@ fn load(path: &Path) -> Done<Map<String, Value>> {
 }
 
 /// `None` is a text that is not a JSON object.
+/// It is `gateway.pairing:_read_pending_strict` of Hermes.
 fn read(path: &Path) -> Done<Option<Map<String, Value>>> {
     let Ok(text) = String::from_utf8(fs::read(path)?) else {
         return Err(Problem::OnlyPython);
@@ -575,6 +578,8 @@ impl Files {
     }
 
     /// This chat app, or all that have such a file. The other files begin with `_`.
+    /// It is `gateway.pairing:PairingStore._platforms` of Hermes and
+    /// `gateway.pairing:PairingStore._all_platforms` of Hermes.
     fn platforms(&self, only: Option<String>, ending: &str) -> Done<Vec<String>> {
         if let Some(only) = only.filter(|platform| !platform.is_empty()) {
             return Ok(vec![only]);
@@ -682,10 +687,12 @@ impl Store {
         self.files.waiting(&self.platform).map(|_| ())
     }
 
+    /// It is `gateway.pairing:PairingStore._load_approved` of Hermes.
     fn accepted(&self) -> Done<Map<String, Value>> {
         load(&self.files.approved(&self.platform))
     }
 
+    /// It is `gateway.pairing:_matching_ids` of Hermes.
     fn is_accepted(&self, id: &str) -> Done<bool> {
         let person = self.people.ids(id);
         let accepted = self.accepted()?;
@@ -798,6 +805,7 @@ impl Store {
         let waiting = self.files.waiting(&self.platform)?;
         let number = strip(number).to_lowercase();
         let known = waiting.iter().find(|(other, entry)| {
+            // It is `gateway.pairing:_is_hashed_entry` of Hermes.
             let has_code = entry.get("salt").is_some() && entry.get("hash").is_some();
             has_code && is_same(&other.to_lowercase(), &number)
         });
@@ -807,6 +815,7 @@ impl Store {
         }
     }
 
+    /// It is `gateway.pairing:PairingStore._finish_approval` of Hermes.
     fn finish(&self, mut waiting: Map<String, Value>, number: &str) -> Done<Found> {
         // Everything that can go wrong with a file must go wrong before the code is gone.
         let accepted = self.accepted()?;
@@ -824,6 +833,7 @@ impl Store {
         Ok(Found::Person(Person { id, name, clean_id }))
     }
 
+    /// It is `gateway.pairing:PairingStore._limits` of Hermes.
     fn limits(&self) -> Done<Limits> {
         let file = self.files.folder.join(LIMITS);
         let entries = load(&file)?;
@@ -861,6 +871,7 @@ impl Store {
         Ok(self.files.now < end)
     }
 
+    /// It is `gateway.pairing:PairingStore._record_failed_attempt` of Hermes.
     fn note_wrong_code(&self) -> Done<Found> {
         let mut limits = self.limits()?;
         let key = format!("_failures:{}", self.platform);
@@ -883,6 +894,7 @@ impl Store {
     }
 
     /// Only wrong codes in a row lead to a lockout.
+    /// It is `gateway.pairing:PairingStore._reset_failed_attempts` of Hermes.
     fn forget_wrong_codes(&self) -> Done<()> {
         let mut limits = self.limits()?;
         let key = format!("_failures:{}", self.platform);
@@ -928,6 +940,7 @@ impl Limits {
         number(value).ok_or_else(|| Problem::wrong_type(format!("{key} is not a number: {value}")))
     }
 
+    /// It is `gateway.pairing:PairingStore._save_limits` of Hermes.
     fn save(&self) -> Done<()> {
         save(&self.file, &self.entries)
     }
@@ -939,10 +952,12 @@ fn number(value: &Value) -> Option<f64> {
 }
 
 /// When the person got the code. An entry of an old Hermes has no time.
+/// It is `gateway.pairing:_entry_created_at` of Hermes.
 fn made_at(entry: &Value) -> Option<f64> {
     entry.get("created_at").and_then(number)
 }
 
+/// It is `gateway.pairing:PairingStore._hash_code` of Hermes.
 fn check_sum(code: &str, salt: &[u8]) -> String {
     let sum = Sha256::new().chain_update(salt).chain_update(code);
     base16ct::lower::encode_string(&sum.finalize())

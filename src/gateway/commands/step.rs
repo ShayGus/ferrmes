@@ -10,10 +10,10 @@ use crate::gateway::{
 };
 
 /// The result of a step that Python can break.
-pub(super) type Step<T> = Result<T, HermesError>;
+pub(in crate::gateway) type Step<T> = Result<T, HermesError>;
 
 /// Takes the errors that `except Exception` takes. A cancel goes on.
-pub(super) fn except<T>(result: Step<T>) -> Step<Step<T>> {
+pub(in crate::gateway) fn except<T>(result: Step<T>) -> Step<Step<T>> {
     match result {
         Err(error) if error.is_cancel() => Err(error),
         result => Ok(result),
@@ -21,7 +21,11 @@ pub(super) fn except<T>(result: Step<T>) -> Step<Step<T>> {
 }
 
 /// Whether `except classes:` catches the error, such as `builtins:ValueError`.
-pub(super) async fn is_a(any: &Live<'_>, error: &HermesError, classes: &[&str]) -> Step<bool> {
+pub(in crate::gateway) async fn is_a(
+    any: &Live<'_>,
+    error: &HermesError,
+    classes: &[&str],
+) -> Step<bool> {
     if classes.iter().any(|class| error.is(class)) {
         return Ok(true);
     }
@@ -31,7 +35,10 @@ pub(super) async fn is_a(any: &Live<'_>, error: &HermesError, classes: &[&str]) 
 }
 
 /// What a function gives for each of the things, in one step: `[function(thing) for thing in things]`.
-pub(super) async fn each<'a>(function: &Live<'a>, things: impl Serialize) -> Step<Live<'a>> {
+pub(in crate::gateway) async fn each<'a>(
+    function: &Live<'a>,
+    things: impl Serialize,
+) -> Step<Live<'a>> {
     let all = function.made_by("builtins:map", (function, things)).await?;
     function.other("builtins:list").part_of("", [all]).await
 }
@@ -78,7 +85,7 @@ pub(super) async fn lock<'a>(owner: &Live<'a>, name: &str) -> Step<Live<'a>> {
 const REFUSAL: &str = "persistence.core.errors:AuthorityRefusal";
 
 /// The refusal of a request. A client reads `reason`.
-pub(super) fn refusal(reason: &str) -> HermesError {
+pub(in crate::gateway) fn refusal(reason: &str) -> HermesError {
     let none = Value::Null;
     HermesError::new(REFUSAL, reason)
         .with("reason", reason)
@@ -87,7 +94,7 @@ pub(super) fn refusal(reason: &str) -> HermesError {
 }
 
 /// The refusal of a request with a wrong value in this field.
-pub(super) fn wrong(field: &str) -> HermesError {
+pub(in crate::gateway) fn wrong(field: &str) -> HermesError {
     refusal("invalid_params").at(field)
 }
 
@@ -122,7 +129,7 @@ fn one_line(value: &Value, most: usize) -> Value {
 }
 
 /// Why a request was refused. `None` is another error.
-pub(super) fn reason(error: &HermesError) -> Option<&str> {
+pub(in crate::gateway) fn reason(error: &HermesError) -> Option<&str> {
     // Each kind of refusal has these fields, and no other error has them.
     let is_refusal = !error.field("reason").is_null() && error.has("detail");
     error.field("reason").as_str().filter(|_| is_refusal)

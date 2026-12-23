@@ -310,7 +310,7 @@ async fn closed_here(
 }
 
 /// It is `persistence.STORE_FAILURES` of Hermes.
-fn is_store_failure(error: &HermesError) -> bool {
+pub(in crate::gateway) fn is_store_failure(error: &HermesError) -> bool {
     [
         "TransientStoreError",
         "PermanentStoreError",
