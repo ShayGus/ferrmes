@@ -194,6 +194,12 @@ impl HermesError {
         self.0.args.get(index)
     }
 
+    /// Gives the error object a field.
+    pub(super) fn with(mut self, field: &str, value: impl Into<Value>) -> Self {
+        self.0.attrs.insert(field.to_owned(), value.into());
+        self
+    }
+
     /// `raise ... from cause`.
     pub(super) fn because(mut self, cause: &Self) -> Self {
         self.0.cause = serde_json::to_value(cause).ok();

@@ -23,7 +23,6 @@ const IS_SUBGOAL: &str = "hermes_cli.goal_command:is_subgoal_form";
 const RUNTIME_FLAG: &str = "hermes_cli.codex_runtime_switch:runtime_flag_args";
 const SAME_PERSON: &str = "gateway.slash_access:_whatsapp_principal_matcher";
 
-const ADMINS: &str = "admin_user_ids";
 const COMMANDS: &str = "user_allowed_commands";
 
 /// Everybody may use these, so that a person can find out what else there is.
@@ -47,33 +46,34 @@ pub(super) const RULES: &[Rule] = &[
     }),
     Rule::flow(
         "gateway.slash_access:SlashAccessPolicy.is_admin",
-        &["enabled", ADMINS],
+        &[],
         |call| {
             Box::pin(async move {
                 let AnyText(person) = call.get("user_id")?;
-                Some(Answer::result(is_admin(&call, &person).await?))
+                let rights = Rights::from(call.get::<Record<Policy>>("self")?.fields);
+                Some(Answer::result(rights.has_admin(&call, &person).await))
             })
         },
     ),
     Rule::plain(
         "gateway.slash_access:SlashAccessPolicy.user_runnable_commands",
         &[COMMANDS],
-        |call| Answer::of(&frozen(with_deny(ids(call, COMMANDS)?))),
+        |call| {
+            let Set { items, .. } = call.need(COMMANDS)?;
+            Answer::of(&frozen(with_deny(BTreeSet::from_iter(items))))
+        },
     ),
     Rule::flow(
         "gateway.slash_access:SlashAccessPolicy.can_run",
-        &["enabled", ADMINS, COMMANDS],
+        &[],
         |call| {
             Box::pin(async move {
                 let AnyText(person) = call.get("user_id")?;
-                let command: Option<String> = call.get("canonical_cmd")?;
+                let command = call.get::<Option<String>>("canonical_cmd")?;
                 let command = command.unwrap_or_default();
-                let commands = with_deny(ids(&call, COMMANDS)?);
-                let is_open = ALWAYS.contains(&command.as_str()) || commands.contains(&command);
-                let can_run = is_admin(&call, &person)
-                    .await?
-                    .map(|is_admin| is_admin || (!command.is_empty() && is_open));
-                Some(Answer::result(can_run))
+                let rights = Rights::from(call.get::<Record<Policy>>("self")?.fields);
+                let answer = rights.can_run(&call, &person, &command).await;
+                Some(Answer::result(answer))
             })
         },
     ),
@@ -141,7 +141,11 @@ fn answer(rights: Result<Rights, HermesError>) -> Option<Answer> {
 
 /// The names that give the right to a command, and one of them is enough. A part of a command can have its own name.
 /// Then the right to the whole command does not give the right to the part.
-async fn keys(call: &Call, command: String, args: &str) -> Result<Vec<String>, HermesError> {
+pub(super) async fn keys(
+    call: &Call,
+    command: String,
+    args: &str,
+) -> Result<Vec<String>, HermesError> {
     let ask = async |function: &str| {
         let function = Object::name(function);
         let answer = call.python::<Value>(&function, "", json!([args]), json!({}));
@@ -165,11 +169,6 @@ async fn keys(call: &Call, command: String, args: &str) -> Result<Vec<String>, H
     Ok(vec![key.to_owned()])
 }
 
-fn ids(call: &Call, name: &str) -> Option<BTreeSet<String>> {
-    let Set { items, .. } = call.need(name)?;
-    Some(BTreeSet::from_iter(items))
-}
-
 fn frozen(items: BTreeSet<String>) -> Set<String> {
     let items = Vec::from_iter(items);
     Set {
@@ -186,32 +185,12 @@ fn with_deny(mut commands: BTreeSet<String>) -> BTreeSet<String> {
     commands
 }
 
-/// Without admins, everybody counts as one.
-async fn is_admin(call: &Call, person: &str) -> Option<Result<bool, HermesError>> {
-    if !is_true(&call.need("enabled")?) {
-        return Some(Ok(true));
-    }
-    let admins = ids(call, ADMINS)?;
-    if person.is_empty() || admins.contains(person) {
-        return Some(Ok(!person.is_empty()));
-    }
-    let policy = Object::argument("self");
-    // A person in WhatsApp can have another id than the one in the list.
-    let same: Result<Option<Value>, _> = call.field(&policy, "same_principal").await;
-    if !matches!(same, Ok(Some(ref same)) if !same.is_null()) {
-        return Some(same.map(|_| false));
-    }
-    let args = json!([person, frozen(admins)]);
-    let is_same = call.python::<Value>(&policy, "same_principal", args, json!({}));
-    Some(is_same.await.map(|is_same| is_true(&is_same)))
-}
-
 /// The rights for one kind of chat.
 #[derive(Clone, Debug, Default, PartialEq)]
-struct Rights {
+pub(super) struct Rights {
     /// There are admins, so the lists count.
     is_on: bool,
-    admins: BTreeSet<String>,
+    pub(super) admins: BTreeSet<String>,
     commands: BTreeSet<String>,
     /// A function that knows the other ids of a person.
     same_person: Option<Object>,
@@ -219,14 +198,64 @@ struct Rights {
 
 /// The same for Python.
 #[derive(Deserialize, Serialize)]
-struct Policy {
+pub(super) struct Policy {
     enabled: bool,
     admin_user_ids: Set<String>,
     user_allowed_commands: Set<String>,
     same_principal: Option<Object>,
 }
 
+impl From<Policy> for Rights {
+    fn from(policy: Policy) -> Self {
+        Self {
+            is_on: policy.enabled,
+            admins: policy.admin_user_ids.items.into_iter().collect(),
+            commands: policy.user_allowed_commands.items.into_iter().collect(),
+            same_person: policy.same_principal,
+        }
+    }
+}
+
 impl Rights {
+    /// Admins, but no rule for the commands.
+    pub(super) fn of_admins(admins: BTreeSet<String>) -> Self {
+        Self {
+            admins,
+            ..Self::default()
+        }
+    }
+
+    /// Whether the person is an admin. Without admins, everybody counts as one.
+    async fn has_admin(&self, call: &Call, person: &str) -> Result<bool, HermesError> {
+        if !self.is_on {
+            return Ok(true);
+        }
+        if person.is_empty() || self.admins.contains(person) {
+            return Ok(!person.is_empty());
+        }
+        // A person in WhatsApp can have another id than the one in the list.
+        let Some(same_person) = &self.same_person else {
+            return Ok(false);
+        };
+        let args = json!([person, frozen(self.admins.clone())]);
+        let answer = call.python::<Value>(same_person, "", args, json!({}));
+        Ok(is_true(&answer.await?))
+    }
+
+    pub(super) async fn can_run(
+        &self,
+        call: &Call,
+        person: &str,
+        command: &str,
+    ) -> Result<bool, HermesError> {
+        if self.has_admin(call, person).await? {
+            return Ok(true);
+        }
+        let is_open =
+            || ALWAYS.contains(&command) || with_deny(self.commands.clone()).contains(command);
+        Ok(!command.is_empty() && is_open())
+    }
+
     fn of_scope(extra: &Map<String, Value>, is_private: bool) -> Option<Self> {
         let list = |name| extra.get(name).unwrap_or(&Value::Null);
         let of_group = list("group_user_allowed_commands");
@@ -251,7 +280,7 @@ impl Rights {
     }
 
     /// A chat without a kind can be private or a group. Then a person has only the rights that both kinds give.
-    fn of_chat(extra: &Map<String, Value>, kind: &Value) -> Option<Self> {
+    pub(super) fn of_chat(extra: &Map<String, Value>, kind: &Value) -> Option<Self> {
         let kind = match kind {
             Value::Null => String::new(),
             kind => strip(&to_text(kind)?).to_lowercase(),
@@ -285,7 +314,7 @@ impl Rights {
 }
 
 /// The settings of a chat app. Something that is no dictionary counts as empty.
-fn settings(extra: Value) -> Option<Map<String, Value>> {
+pub(super) fn settings(extra: Value) -> Option<Map<String, Value>> {
     match extra {
         // Only Python can look into a dictionary with numbers as keys.
         Value::Object(extra) if extra.contains_key("$map") => None,
@@ -295,7 +324,7 @@ fn settings(extra: Value) -> Option<Map<String, Value>> {
 }
 
 /// The ids in a list of the settings. It can be a list, a text with commas or one number.
-fn people(list: &Value) -> Option<BTreeSet<String>> {
+pub(super) fn people(list: &Value) -> Option<BTreeSet<String>> {
     coerce(list, str::to_owned)
 }
 
