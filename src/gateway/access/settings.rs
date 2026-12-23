@@ -16,7 +16,7 @@ use super::{
     source::App,
 };
 use crate::gateway::{
-    python::{number, pattern, repr, strip, whole_number, yes_or_no},
+    python::{known_repr, number, pattern, quoted, strip, whole_number, yes_or_no},
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
@@ -381,7 +381,7 @@ fn has_all_profiles(call: &Call) -> Option<bool> {
     tracing::warn!(
         "Ignoring unrecognized GATEWAY_MULTIPLEX_PROFILES={} (expected one of ['1', 'on', 'true', 'yes'] or ['0', \
          'false', 'no', 'off']); falling back to config.yaml.",
-        crate::gateway::python::quoted(&word)
+        quoted(&word)
     );
     None
 }
@@ -397,7 +397,7 @@ fn when_all_down(call: &Call) -> Option<String> {
         tracing::warn!(
             "Ignoring unrecognized GATEWAY_ON_ALL_ADAPTERS_DOWN={} (expected one of ['exit', 'stay_alive']); falling \
              back to config.yaml.",
-            crate::gateway::python::quoted(&word)
+            quoted(&word)
         );
     }
     choice
@@ -445,7 +445,7 @@ fn positive_number(value: &Value, key: &str) -> Option<Value> {
         value => whole_number(value),
     };
     if number.is_none() {
-        let value = repr(value)?;
+        let value = known_repr(value)?;
         tracing::warn!(
             "Ignoring invalid {key}={value} (expected a positive integer; 0/null disables)"
         );
@@ -501,7 +501,7 @@ fn reply_mode(value: Option<&Value>) -> Option<String> {
             if let Some(mode) = choice(Some(value), &REPLY_MODES) {
                 return Some(mode);
             }
-            let value = repr(value)?;
+            let value = known_repr(value)?;
             tracing::warn!(
                 "Ignoring invalid reply_to_mode {value} (expected one of: off, first, all); using 'first'"
             );

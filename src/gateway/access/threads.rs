@@ -13,7 +13,7 @@ use super::{
     source::{App, Source, source_needs},
 };
 use crate::gateway::{
-    python::{quoted, strip},
+    python::{repr, strip},
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
@@ -203,7 +203,7 @@ async fn shares(
             warned.call::<Value>("add", json!([mode])).await?;
             tracing::warn!(
                 "platforms.telegram.extra.dm_threads={} is not one of per_thread, shared; keeping per_thread",
-                quoted(&mode)
+                repr(&mode.into())
             );
         }
         return Ok(false);

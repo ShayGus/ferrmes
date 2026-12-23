@@ -1,9 +1,10 @@
 //! Text as Python handles it.
 //!
 //! JSON is written as `json.dumps` does it. Hermes makes names and check sums from this text, so another program must
-//! write each byte in the same way. Python also has its own idea of white space.
+//! write each byte in the same way. Python also has its own idea of white space, and its own
+//! way to show a value.
 
-use std::{io, sync::LazyLock};
+use std::{fmt::Write as _, io, sync::LazyLock};
 
 use regex::Regex;
 use serde::{Serialize, de::IgnoredAny};
@@ -14,19 +15,34 @@ use serde_json::{
 
 /// Writes `json.dumps(value, indent=2, ensure_ascii=False)`, the form of most files of Hermes.
 pub(super) fn write_pretty_json(to: impl io::Write, value: &impl Serialize) -> io::Result<()> {
-    Ok(value.serialize(&mut Serializer::with_formatter(
-        to,
-        Pretty(PrettyFormatter::new()),
-    ))?)
+    let layout = Pretty {
+        lines: PrettyFormatter::new(),
+        is_ascii: false,
+    };
+    Ok(value.serialize(&mut Serializer::with_formatter(to, layout))?)
 }
 
-struct Pretty(PrettyFormatter<'static>);
+/// The text of `json.dumps(value, indent=2)`.
+pub(super) fn json_dumps_pretty(value: &impl Serialize) -> serde_json::Result<String> {
+    dumps(
+        value,
+        Pretty {
+            lines: PrettyFormatter::new(),
+            is_ascii: true,
+        },
+    )
+}
+
+struct Pretty {
+    lines: PrettyFormatter<'static>,
+    is_ascii: bool,
+}
 
 /// Gives the parts of a list or of an object to the formatter of `serde_json`.
 macro_rules! as_in_serde_json {
     ($($name:ident($($is_first:ident)?)),*) => {$(
         fn $name<W: ?Sized + io::Write>(&mut self, to: &mut W $(, $is_first: bool)?) -> io::Result<()> {
-            self.0.$name(to $(, $is_first)?)
+            self.lines.$name(to $(, $is_first)?)
         }
     )*};
 }
@@ -45,26 +61,86 @@ impl Formatter for Pretty {
     );
 
     fn write_f64<W: ?Sized + io::Write>(&mut self, to: &mut W, number: f64) -> io::Result<()> {
-        Python.write_f64(to, number)
+        to.write_all(float_text(number).as_bytes())
+    }
+
+    fn write_string_fragment<W: ?Sized + io::Write>(
+        &mut self,
+        to: &mut W,
+        text: &str,
+    ) -> io::Result<()> {
+        write_text(to, text, self.is_ascii)
     }
 }
 
 /// The text of `json.dumps(value)`.
 pub(super) fn json_dumps(value: &impl Serialize) -> serde_json::Result<String> {
+    dumps(value, ONE_LINE)
+}
+
+/// The text of `json.dumps(value, separators=(",", ":"))`.
+pub(super) fn json_dumps_compact(value: &impl Serialize) -> serde_json::Result<String> {
+    let layout = OneLine {
+        comma: b",",
+        colon: b":",
+        is_ascii: true,
+    };
+    dumps(value, layout)
+}
+
+/// Writes `json.dumps(value, ensure_ascii=False)`.
+pub(super) fn write_json_line(to: impl io::Write, value: &impl Serialize) -> io::Result<()> {
+    let layout = OneLine {
+        is_ascii: false,
+        ..ONE_LINE
+    };
+    Ok(value.serialize(&mut Serializer::with_formatter(to, layout))?)
+}
+
+fn dumps(value: &impl Serialize, layout: impl Formatter) -> serde_json::Result<String> {
     let mut text = Vec::new();
-    value.serialize(&mut Serializer::with_formatter(&mut text, Python))?;
+    value.serialize(&mut Serializer::with_formatter(&mut text, layout))?;
     String::from_utf8(text).map_err(serde::ser::Error::custom)
 }
 
-struct Python;
+/// Whether no number of the value was rounded. A large whole number becomes a `f64` in `serde_json`.
+pub(super) fn is_exact(value: &Value) -> bool {
+    const FIRST_ROUNDED: f64 = 9_223_372_036_854_775_808.0;
+    match value {
+        Value::Array(items) => items.iter().all(is_exact),
+        Value::Object(map) => map.values().all(is_exact),
+        Value::Number(number) if number.is_f64() => number
+            .as_f64()
+            .is_some_and(|size| size.abs() < FIRST_ROUNDED),
+        _ => true,
+    }
+}
 
-impl Formatter for Python {
+/// The value with the names in each object in the order of `sort_keys=True`.
+pub(super) fn sorted(mut value: Value) -> Value {
+    value.sort_all_objects();
+    value
+}
+
+struct OneLine {
+    comma: &'static [u8],
+    colon: &'static [u8],
+    is_ascii: bool,
+}
+
+const ONE_LINE: OneLine = OneLine {
+    comma: b", ",
+    colon: b": ",
+    is_ascii: true,
+};
+
+impl Formatter for OneLine {
     fn begin_array_value<W: ?Sized + io::Write>(
         &mut self,
         to: &mut W,
         is_first: bool,
     ) -> io::Result<()> {
-        to.write_all(if is_first { b"" } else { b", " })
+        to.write_all(if is_first { b"" } else { self.comma })
     }
 
     fn begin_object_key<W: ?Sized + io::Write>(
@@ -72,11 +148,11 @@ impl Formatter for Python {
         to: &mut W,
         is_first: bool,
     ) -> io::Result<()> {
-        to.write_all(if is_first { b"" } else { b", " })
+        to.write_all(if is_first { b"" } else { self.comma })
     }
 
     fn begin_object_value<W: ?Sized + io::Write>(&mut self, to: &mut W) -> io::Result<()> {
-        to.write_all(b": ")
+        to.write_all(self.colon)
     }
 
     fn write_f64<W: ?Sized + io::Write>(&mut self, to: &mut W, number: f64) -> io::Result<()> {
@@ -88,17 +164,25 @@ impl Formatter for Python {
         to: &mut W,
         text: &str,
     ) -> io::Result<()> {
-        for letter in text.chars() {
-            if matches!(letter, ' '..='~') {
-                write!(to, "{letter}")?;
-            } else {
-                for half in letter.encode_utf16(&mut [0; 2]) {
-                    write!(to, "\\u{half:04x}")?;
-                }
+        write_text(to, text, self.is_ascii)
+    }
+}
+
+/// Writes a text. With `is_ascii`, each sign that is not plain ASCII becomes an escape.
+fn write_text(to: &mut (impl io::Write + ?Sized), text: &str, is_ascii: bool) -> io::Result<()> {
+    if !is_ascii {
+        return to.write_all(text.as_bytes());
+    }
+    for letter in text.chars() {
+        if matches!(letter, ' '..='~') {
+            write!(to, "{letter}")?;
+        } else {
+            for half in letter.encode_utf16(&mut [0; 2]) {
+                write!(to, "\\u{half:04x}")?;
             }
         }
-        Ok(())
     }
+    Ok(())
 }
 
 /// The number as Python writes it: `1e-05` and `1e+16`, where Rust writes `1e-5` and `1e16`.
@@ -119,6 +203,49 @@ pub(super) fn float_text(number: f64) -> String {
     }
 }
 
+/// Whether `value` is true in an `if`.
+pub(super) fn is_true(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(value) => *value,
+        Value::Number(number) => number.as_f64() != Some(0.0),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(map) => !map.is_empty(),
+    }
+}
+
+/// The result of `a == b`. There, `1`, `1.0` and `True` are the same.
+pub(super) fn equal(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Array(a), Value::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| equal(a, b))
+        }
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len()
+                && a.iter()
+                    .all(|(name, a)| b.get(name).is_some_and(|b| equal(a, b)))
+        }
+        (Value::Number(_) | Value::Bool(_), Value::Number(_) | Value::Bool(_)) => {
+            let whole = |value: &Value| value.as_i64().or_else(|| value.as_bool().map(i64::from));
+            match (whole(a), whole(b)) {
+                (Some(a), Some(b)) => a == b,
+                (a_whole, b_whole) => {
+                    #[expect(
+                        clippy::cast_precision_loss,
+                        reason = "a whole number that is not exact is not compared with a whole one"
+                    )]
+                    let size = |value: &Value, whole: Option<i64>| {
+                        whole.map(|whole| whole as f64).or_else(|| value.as_f64())
+                    };
+                    size(a, a_whole) == size(b, b_whole)
+                }
+            }
+        }
+        (a, b) => a == b,
+    }
+}
+
 /// A value that Rust cannot hold or write, so Python must do the work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct OnlyPython;
@@ -128,7 +255,8 @@ pub(super) struct OnlyPython;
 pub(super) enum NoValue {
     /// It is not JSON for Python either.
     Broken,
-    /// Python can read it, but Rust cannot hold it, for example half of a surrogate pair or `NaN`.
+    /// Python can read it, but Rust cannot hold it, for example half of a surrogate pair, `NaN` or a very large
+    /// number.
     OnlyPython,
 }
 
@@ -136,14 +264,18 @@ pub(super) enum NoValue {
 /// good data because it looks broken.
 pub(super) fn parse(text: &str) -> Result<Value, NoValue> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    serde_json::from_str(text).map_err(|_| {
-        let is_json = serde_json::from_str::<IgnoredAny>(text).is_ok();
-        if is_json || text.contains("NaN") || text.contains("Infinity") {
-            NoValue::OnlyPython
-        } else {
-            NoValue::Broken
-        }
-    })
+    let error = match serde_json::from_str(text) {
+        Ok(value) if is_exact(&value) => return Ok(value),
+        Ok(_) => return Err(NoValue::OnlyPython),
+        Err(error) => error.to_string(),
+    };
+    let is_json = serde_json::from_str::<IgnoredAny>(text).is_ok();
+    let is_too_deep = error.contains("recursion limit");
+    if is_json || is_too_deep || text.contains("NaN") || text.contains("Infinity") {
+        Err(NoValue::OnlyPython)
+    } else {
+        Err(NoValue::Broken)
+    }
 }
 
 /// White space for `str.strip` and `str.split`. Unlike Rust, Python counts the four separators of ASCII too.
@@ -157,7 +289,6 @@ pub(super) fn strip(text: &str) -> &str {
 }
 
 /// `str.split()`.
-#[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
 pub(super) fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(is_space).filter(|word| !word.is_empty())
 }
@@ -168,64 +299,106 @@ pub(super) fn first_letters(text: &str, count: usize) -> &str {
     end.map_or(text, |(end, _)| &text[..end])
 }
 
-/// `repr(text)`, which `%r` in a log line writes.
+/// The number of `int(text)`. `None` if it is no number, or if it needs more than 64 bits.
+pub(super) fn integer(text: &str) -> Option<i64> {
+    let text = strip(text);
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    let is_number = digits
+        .split('_')
+        .all(|part| !part.is_empty() && part.bytes().all(|digit| digit.is_ascii_digit()));
+    is_number.then(|| text.replace('_', "").parse().ok())?
+}
+
+/// The text of `str(value)`.
+pub(super) fn str_of(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        other => repr(other),
+    }
+}
+
+/// The text of `repr(value)`, as `%r` and `{value!r}` write it.
+pub(super) fn repr(value: &Value) -> String {
+    let list = |items: Vec<String>| items.join(", ");
+    match value {
+        Value::Null => "None".to_owned(),
+        Value::Bool(true) => "True".to_owned(),
+        Value::Bool(false) => "False".to_owned(),
+        Value::Number(number) => match number.as_f64() {
+            Some(size) if number.is_f64() => float_text(size),
+            _ => number.to_string(),
+        },
+        Value::String(text) => quoted(text),
+        Value::Array(items) => format!("[{}]", list(items.iter().map(repr).collect())),
+        Value::Object(map) => match map.iter().next() {
+            Some((tag, Value::Array(items))) if tag == "$tuple" => match items.as_slice() {
+                [one] => format!("({},)", repr(one)),
+                items => format!("({})", list(items.iter().map(repr).collect())),
+            },
+            // Not a number, or without end. JSON has no such numbers.
+            Some((tag, Value::String(number))) if tag == "$float" => number.clone(),
+            _ => {
+                let pairs = map
+                    .iter()
+                    .map(|(name, value)| format!("{}: {}", quoted(name), repr(value)));
+                format!("{{{}}}", list(pairs.collect()))
+            }
+        },
+    }
+}
+
+/// [`repr`] for a value that can have a Python object in it. Then Rust does not know the text.
+pub(super) fn known_repr(value: &Value) -> Option<String> {
+    fn is_known(value: &Value) -> bool {
+        match value {
+            Value::Array(items) => items.iter().all(is_known),
+            Value::Object(map) => {
+                map.keys().all(|name| {
+                    !name.starts_with('$') || matches!(name.as_str(), "$tuple" | "$float")
+                }) && map.values().all(is_known)
+            }
+            _ => true,
+        }
+    }
+    is_known(value).then(|| repr(value))
+}
+
+/// `repr(text)`.
 pub(super) fn quoted(text: &str) -> String {
-    static HIDDEN: LazyLock<Regex> = LazyLock::new(|| pattern(r"[\p{C}\p{Z}]"));
     let quote = if text.contains('\'') && !text.contains('"') {
         '"'
     } else {
         '\''
     };
-    let shown = |letter: char| match letter {
-        '\n' => "\\n".to_owned(),
-        '\r' => "\\r".to_owned(),
-        '\t' => "\\t".to_owned(),
-        '\\' => "\\\\".to_owned(),
-        _ if letter == quote => format!("\\{letter}"),
-        ' '..='~' => letter.into(),
-        _ if !HIDDEN.is_match(letter.encode_utf8(&mut [0; 4])) => letter.into(),
-        _ => match u32::from(letter) {
-            number @ ..=0xff => format!("\\x{number:02x}"),
-            number @ ..=0xffff => format!("\\u{number:04x}"),
-            number => format!("\\U{number:08x}"),
-        },
-    };
-    let text: String = text.chars().map(shown).collect();
-    format!("{quote}{text}{quote}")
+    let mut written = String::from(quote);
+    for letter in text.chars() {
+        match letter {
+            '\n' => written.push_str("\\n"),
+            '\r' => written.push_str("\\r"),
+            '\t' => written.push_str("\\t"),
+            '\\' => written.push_str("\\\\"),
+            _ if letter == quote => written.extend(['\\', letter]),
+            _ if is_printable(letter) => written.push(letter),
+            _ => {
+                let number = u32::from(letter);
+                // To write into a `String` cannot fail.
+                match number {
+                    ..=0xFF => write!(written, "\\x{number:02x}"),
+                    0x100..=0xFFFF => write!(written, "\\u{number:04x}"),
+                    _ => write!(written, "\\U{number:08x}"),
+                }
+                .ok();
+            }
+        }
+    }
+    written.push(quote);
+    written
 }
 
-/// `repr(value)`. `None` is a value that JSON does not have, except a tuple.
-pub(super) fn repr(value: &Value) -> Option<String> {
-    let all = |items: &[Value]| {
-        let items: Option<Vec<_>> = items.iter().map(repr).collect();
-        items.map(|items| items.join(", "))
-    };
-    Some(match value {
-        Value::Null => "None".to_owned(),
-        Value::Bool(true) => "True".to_owned(),
-        Value::Bool(false) => "False".to_owned(),
-        Value::Number(number) => match number.as_f64() {
-            Some(number_with_point) if number.is_f64() => float_text(number_with_point),
-            _ => number.to_string(),
-        },
-        Value::String(text) => quoted(text),
-        Value::Array(items) => format!("[{}]", all(items)?),
-        Value::Object(content) => match content.iter().next() {
-            Some((tag, Value::Array(items))) if tag == "$tuple" => match items.as_slice() {
-                [one] => format!("({},)", repr(one)?),
-                items => format!("({})", all(items)?),
-            },
-            Some((tag, Value::String(number))) if tag == "$float" => number.clone(),
-            Some((tag, _)) if tag.starts_with('$') => return None,
-            _ => {
-                let row = |(key, value): (&String, &Value)| {
-                    Some(format!("{}: {}", quoted(key), repr(value)?))
-                };
-                let rows: Option<Vec<_>> = content.iter().map(row).collect();
-                format!("{{{}}}", rows?.join(", "))
-            }
-        },
-    })
+/// `letter.isprintable()`.
+fn is_printable(letter: char) -> bool {
+    static OTHERS: LazyLock<Regex> = LazyLock::new(|| pattern(r"[\p{C}\p{Z}&&[^ ]]"));
+    letter.is_ascii_graphic() || !OTHERS.is_match(letter.encode_utf8(&mut [0; 4]))
 }
 
 /// `float(value)`. `None` is a value that Python refuses too.
@@ -328,18 +501,80 @@ mod tests {
         );
     }
 
+    /// The texts come from `json.dumps(…, indent=2)` and `json.dumps(…, sort_keys=True, separators=(",", ":"))`.
+    #[test]
+    fn json_with_other_layouts_is_written_as_in_python() {
+        let value = json!({"b": [1.5e-5, "é\u{7f}"], "a": {}, "B": []});
+        assert_eq!(
+            json_dumps_pretty(&value).unwrap(),
+            "{\n  \"b\": [\n    1.5e-05,\n    \"\\u00e9\\u007f\"\n  ],\n  \"a\": {},\n  \"B\": []\n}"
+        );
+        assert_eq!(
+            json_dumps_compact(&sorted(value)).unwrap(),
+            r#"{"B":[],"a":{},"b":[1.5e-05,"\u00e9\u007f"]}"#
+        );
+    }
+
     /// The texts come from `repr` with the same values.
     #[test]
-    fn a_log_line_shows_a_value_as_in_python() {
-        let value = json!([
-            "a'b", "a'\"b", "\t\u{1}\u{7f}\u{a0}\u{200b}\u{e000}é😀\\", null, true, 1, 2.0, {"k": ["v"]},
-            {"$tuple": ["", "discord"]}, {"$tuple": [1]},
-        ]);
+    fn values_are_written_as_in_python() {
+        let value = json!({
+            "it's": [null, true, 2, 2.0, 1e16], "both \" and '": "a\n\\\u{1b}",
+            "é😀x\u{301}": "\u{a0}\u{200b}\u{e000}\u{e0001}",
+            "t": [{"$tuple": ["", 1]}, {"$tuple": [1]}, {"$float": "nan"}],
+        });
         assert_eq!(
-            repr(&value).unwrap(),
-            r#"["a'b", 'a\'"b', '\t\x01\x7f\xa0\u200b\ue000é😀\\', None, True, 1, 2.0, {'k': ['v']}, ('', 'discord'), (1,)]"#
+            repr(&value),
+            r#"{"it's": [None, True, 2, 2.0, 1e+16], 'both " and \'': 'a\n\\\x1b', 'é😀x́': '\xa0\u200b\ue000\U000e0001', 't': [('', 1), (1,), nan]}"#
         );
-        assert_eq!(repr(&json!({"$ref": 7})), None);
+        assert_eq!(known_repr(&json!([{"$ref": 7}])), None);
+        assert_eq!(str_of(&json!("it's")), "it's");
+    }
+
+    /// The results come from the same calls in Python.
+    #[test]
+    fn text_is_read_as_in_python() {
+        assert_eq!(strip("\u{1c} a b\u{a0}\n"), "a b");
+        assert_eq!(words(" a\u{1f}b  c ").collect::<Vec<_>>(), ["a", "b", "c"]);
+        for (text, number) in [(" 12\n", 12), ("+1_000", 1000), ("-5", -5), ("007", 7)] {
+            assert_eq!(integer(text), Some(number), "{text}");
+        }
+        for text in [
+            "",
+            "+",
+            "1__0",
+            "_1",
+            "1.0",
+            "0x1",
+            "1 2",
+            "99999999999999999999",
+        ] {
+            assert_eq!(integer(text), None, "{text}");
+        }
+    }
+
+    /// The results come from `==` and `bool` with the same values.
+    #[test]
+    fn values_are_compared_as_in_python() {
+        for (a, b, is_equal) in [
+            (json!(1), json!(1.0), true),
+            (json!([true]), json!([1]), true),
+            (json!({"a": 0, "b": 1}), json!({"b": 1.0, "a": false}), true),
+            (json!("1"), json!(1), false),
+            (json!(null), json!(false), false),
+            (json!([1]), json!([1, 2]), false),
+        ] {
+            assert_eq!(equal(&a, &b), is_equal, "{a} {b}");
+        }
+        for (value, truth) in [
+            (json!(0.0), false),
+            (json!(""), false),
+            (json!("0"), true),
+            (json!([[]]), true),
+            (json!({}), false),
+        ] {
+            assert_eq!(is_true(&value), truth, "{value}");
+        }
     }
 
     #[test]

@@ -1,12 +1,10 @@
 //! The last check of a sender, with the limit for bots that answer each other. It is a part of
 //! `gateway/authz_mixin.py` of Hermes. `loops.rs` counts the messages, and `rights.rs` has the lists.
 
+use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
 
-use super::{
-    adapters::{Gateway, object},
-    ask::things,
-};
+use super::adapters::{Gateway, object};
 use crate::gateway::rules::{
     Answer, HermesError, Rule,
     live::Live,
@@ -285,68 +283,72 @@ impl<'a> Gateway<'a> {
                 known.push(home);
             }
         }
-        let scopes = self.name("contextlib:ExitStack").part_of("", ()).await?;
-        let tasks = scopes.hold("", self.resume_loaded(known, &scopes)).await?;
-        if let Some(tasks) = tasks {
-            let tasks: Vec<_> = things(&tasks, json!(tasks)).await?;
-            let named = json!({"return_exceptions": true});
-            self.name("asyncio:gather")
-                .make_named("", tasks, named)
-                .await?;
+        let tasks = self.name("builtins:list").part_of("", ()).await?;
+        self.resume_in(&known, Vec::new(), &tasks).await?;
+        let mut all = Vec::new();
+        for index in 0..tasks.length().await? {
+            all.push(tasks.item(index).await?);
         }
+        let named = json!({"return_exceptions": true});
+        self.name("asyncio:gather")
+            .make_named("", all, named)
+            .await?;
         Ok(())
     }
 
-    /// Loads the profiles and starts the conversations of all others than the failed ones. Returns the new tasks.
-    async fn resume_loaded(
-        &self,
-        homes: Vec<Value>,
-        scopes: &Live<'_>,
-    ) -> Result<Option<Live<'_>>, HermesError> {
-        let mut failed = Vec::new();
-        for home in homes {
-            if self.load(&home, scopes).await.is_ok() {
-                continue;
+    /// Python has the settings and the secrets of all these homes while it starts the conversations. `failed` are the
+    /// homes that Hermes cannot read.
+    fn resume_in<'b>(
+        &'b self,
+        homes: &'b [Value],
+        mut failed: Vec<Value>,
+        tasks: &'b Live<'_>,
+    ) -> BoxFuture<'b, Result<(), HermesError>> {
+        Box::pin(async move {
+            let Some((home, others)) = homes.split_first() else {
+                return self.start_ready(&failed, tasks).await;
+            };
+            if let Ok(content) = self.load(home).await {
+                let keep = self.name("agent.prepared_scopes:remember_prepared");
+                let start = self.resume_in(others, failed, tasks);
+                return keep.within("", content, start).await;
             }
             let forget = self.name("gateway.profile_scope_prefetch:_clear_last_prepared");
-            forget.make("", [&home]).await?;
-            let name = self.name("builtins:str");
-            let name: String = name.call("", [&home]).await?;
+            forget.make("", [home]).await?;
+            let name: String = self.name("builtins:str").call("", [home]).await?;
             tracing::warn!(
                 "Deferred startup auto-resume skipped for {name}: scope preparation failed"
             );
-            failed.push(home);
-        }
-        let candidates = Live::argument(self.call, "candidates");
-        let mut ready = Vec::new();
-        for index in 0..candidates.length().await? {
-            let entry = candidates.item(index).await?;
-            if failed.is_empty() || !self.belongs_to(&json!(entry), &failed).await? {
-                ready.push(json!(entry));
-            }
-        }
-        if ready.is_empty() {
-            return Ok(None);
-        }
-        let tasks = self.name("builtins:list").make("", ()).await?;
-        let named = json!({"candidates": ready, "started": tasks});
-        let start = "_schedule_resume_pending_sessions";
-        self.this.make_named(start, (), named).await?;
-        Ok(tasks)
+            failed.push(home.clone());
+            self.resume_in(others, failed, tasks).await
+        })
     }
-}
 
-impl Gateway<'_> {
-    /// Python has the settings and the secrets of the profile as long as the scopes are open.
-    async fn load(&self, home: &Value, scopes: &Live<'_>) -> Result<(), HermesError> {
+    /// The arguments of `remember_prepared`: the home, its content, and the state that the content belongs to.
+    async fn load(&self, home: &Value) -> Result<Value, HermesError> {
         let read = self.name("gateway.profile_scope_prefetch:prepare_profile_scope");
         let parts = read.part_of("", [home]).await?;
         let content = Tuple {
             items: (parts.item(0).await?, parts.item(1).await?),
         };
-        let keep = self.name("agent.prepared_scopes:remember_prepared");
-        let keep = keep.make("", (home, content, parts.item(2).await?)).await?;
-        scopes.make("enter_context", [keep]).await.map(drop)
+        Ok(json!([home, content, parts.item(2).await?]))
+    }
+
+    async fn start_ready(&self, failed: &[Value], tasks: &Live<'_>) -> Result<(), HermesError> {
+        let candidates = Live::argument(self.call, "candidates");
+        let mut ready = Vec::new();
+        for index in 0..candidates.length().await? {
+            let entry = candidates.item(index).await?;
+            if failed.is_empty() || !self.belongs_to(&json!(entry), failed).await? {
+                ready.push(entry);
+            }
+        }
+        if !ready.is_empty() {
+            let named = json!({"candidates": ready, "started": tasks});
+            let start = "_schedule_resume_pending_sessions";
+            self.this.make_named(start, (), named).await?;
+        }
+        Ok(())
     }
 
     /// Whether the rights of a saved conversation come from one of these homes.

@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 
 use super::source::{App, Source, source_needs};
 use crate::gateway::{
-    python::{OnlyPython, pattern, repr},
+    python::{OnlyPython, known_repr, pattern},
     rules::{
         Answer, Call, HermesError, Rule,
         values::{Dict, Object, Record, is_true, to_text},
@@ -517,7 +517,7 @@ async fn read(
         match App::named(call, name).await {
             Ok(known) => app = Some(known),
             Err(error) if error.is("builtins:ValueError") => {
-                let name = repr(name)?;
+                let name = known_repr(name)?;
                 tracing::debug!("Unknown platform value {name}: {}", error.text());
             }
             Err(error) => return Some(Err(error)),

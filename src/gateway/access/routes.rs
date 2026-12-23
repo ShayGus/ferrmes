@@ -13,7 +13,7 @@ use super::{
     whatsapp::{self, Names},
 };
 use crate::gateway::{
-    python::{repr, strip},
+    python::{known_repr, strip},
     rules::{
         Answer, Call, HermesError, Rule,
         values::{Object, Record, Tuple, is_true, to_text},
@@ -216,7 +216,11 @@ async fn parse(call: &Call, raw: Value) -> Option<Answer> {
             .all(|name| matches!(entry.get(name), None | Some(Value::Null | Value::String(_))))
             && ["guild_id", "chat_id", "thread_id", "user_id", "name"]
                 .iter()
-                .all(|name| entry.get(name).is_none_or(|value| repr(value).is_some()))
+                .all(|name| {
+                    entry
+                        .get(name)
+                        .is_none_or(|value| known_repr(value).is_some())
+                })
     };
     if !entries.iter().all(is_known) {
         return None;
@@ -244,7 +248,7 @@ async fn route(call: &Call, entry: &Value) -> Result<Option<Route>, HermesError>
     let name = field("name").unwrap_or_else(|| "".into());
     let shown = match &name {
         Value::String(name) => name.clone(),
-        name => repr(name).unwrap_or_default(),
+        name => known_repr(name).unwrap_or_default(),
     };
     let platform = field("platform").filter(is_true);
     let profile = field("profile").filter(is_true);
@@ -257,9 +261,9 @@ async fn route(call: &Call, entry: &Value) -> Result<Option<Route>, HermesError>
         // `%r` shows the name in its last form.
         let profile = match &profile {
             Value::String(name) if !strip(name).is_empty() => {
-                repr(&strip(name).to_lowercase().into())
+                known_repr(&strip(name).to_lowercase().into())
             }
-            other => repr(other),
+            other => known_repr(other),
         };
         let profile = profile.unwrap_or_default();
         tracing::warn!("Skipping profile route {shown}: invalid profile name {profile}");
@@ -328,7 +332,7 @@ fn id(value: Option<Value>) -> Option<String> {
         value if value.get("$tuple").is_some() => "tuple",
         _ => "dict",
     };
-    let text = repr(&value).unwrap_or_default();
+    let text = known_repr(&value).unwrap_or_default();
     tracing::warn!(
         "Profile route discriminator {text} (type {kind}) can never match an inbound id — quote it in config.yaml \
          (e.g. chat_id: \"{text}\")."

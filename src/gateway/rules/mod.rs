@@ -5,8 +5,7 @@
 //! [`PIECES`] a new body that asks Rust, in the running gateway and in the original tests of Hermes.
 //!
 //! An entry of the list only changes the format of the values. The work is in a normal Rust function next to it, so
-//! that other Rust code can call it too. When only Rust calls a function, the running gateway does not need its entry
-//! any more. Then it goes to the list in `bridge.rs`, which only the tests use.
+//! that other Rust code can call it too.
 
 pub(super) mod live;
 pub(super) mod log;
@@ -15,19 +14,23 @@ pub(super) mod values;
 use std::{
     collections::HashMap,
     io,
+    panic::AssertUnwindSafe,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
 };
 
-use futures_util::future::BoxFuture;
+use futures_util::{FutureExt, future::BoxFuture};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json, value::RawValue};
 use tokio::{sync::oneshot, task::AbortHandle};
 use tokio_util::sync::CancellationToken;
 
-use super::{access, apps, automation, busy, commands, delivery, profiles};
+use super::{
+    access, apps, automation, busy, commands, delivery, life, profiles,
+    python::{repr, str_of},
+};
 use values::Object;
 
 /// The functions of each part of the gateway. A part has one list for each of its files.
@@ -38,6 +41,7 @@ pub(super) const PIECES: &[&[&[Rule]]] = &[
     busy::RULES,
     commands::RULES,
     delivery::RULES,
+    life::RULES,
     profiles::RULES,
 ];
 
@@ -61,6 +65,8 @@ pub(super) struct Rule {
     has_end: bool,
     /// Whether nothing else runs in Python between two calls of the function, see [`Rule::in_step`].
     in_step: bool,
+    /// Whether the function does the work of all functions that the original calls, see [`Rule::alone`].
+    is_alone: bool,
 }
 
 /// `None` means that Rust cannot do it for these arguments. Then Python does it.
@@ -82,6 +88,7 @@ impl Rule {
             work: Work::Plain(work),
             has_end: false,
             in_step: false,
+            is_alone: false,
         }
     }
 
@@ -97,6 +104,7 @@ impl Rule {
             work: Work::Flow(work),
             has_end: false,
             in_step: false,
+            is_alone: false,
         }
     }
 
@@ -115,6 +123,13 @@ impl Rule {
     /// A cancel is an error of the call that waits, see [`HermesError::is_cancel`].
     pub(super) const fn in_step(mut self) -> Self {
         self.in_step = true;
+        self
+    }
+
+    /// The function does not call the Python functions that the original calls, because Rust has its own ones. When a
+    /// test of Hermes puts another function in the place of one of them, the test kit runs the original code.
+    pub(super) const fn alone(mut self) -> Self {
+        self.is_alone = true;
         self
     }
 }
@@ -144,6 +159,11 @@ impl Answer {
     pub(super) fn changes(mut self, what: &str, value: impl Into<Value>) -> Self {
         self.changes.insert(what.to_owned(), value.into());
         self
+    }
+
+    /// What the function returns or raises, for a caller in Rust.
+    pub(super) fn into_result(self) -> Result<Value, HermesError> {
+        self.result
     }
 
     /// Returns a value from `values.rs`. `Object::argument` is the same object that the function got.
@@ -201,6 +221,12 @@ impl HermesError {
         }))
     }
 
+    /// Gives the error object a field.
+    pub(super) fn with(mut self, name: &str, value: impl Into<Value>) -> Self {
+        self.0.attrs.insert(name.to_owned(), value.into());
+        self
+    }
+
     /// Whether it is this class, such as `builtins:TypeError`. A class that comes from it is another one.
     pub(super) fn is(&self, class: &str) -> bool {
         self.0.class == class
@@ -211,17 +237,15 @@ impl HermesError {
         BASE_EXCEPTIONS.contains(&self.class_name())
     }
 
-    /// A field of the error object gets a value.
-    pub(super) fn with(mut self, field: &str, value: impl Into<Value>) -> Self {
-        self.0.attrs.insert(field.to_owned(), value.into());
+    /// The error that this one comes from, as with `raise ... from error`.
+    pub(super) fn because(mut self, error: &Self) -> Self {
+        self.0.cause = serde_json::to_value(error).ok();
         self
     }
 
-    /// The error that this one comes from, as with `raise ... from error`.
-    pub(super) fn because(mut self, error: &Self) -> Self {
-        let args = [error.text()];
-        self.0.cause = Some(json!({"$": error.0.class, "args": args, "attrs": {}}));
-        self
+    /// The module and the class, such as `builtins:TypeError`.
+    pub(super) fn class(&self) -> &str {
+        &self.0.class
     }
 
     /// The name of the class without its module.
@@ -237,14 +261,14 @@ impl HermesError {
         self.0.attrs.get(name).unwrap_or(&Value::Null)
     }
 
-    /// One of the values that the error was made with.
-    pub(super) fn arg(&self, index: usize) -> Option<&Value> {
-        self.0.args.get(index)
-    }
-
     /// Whether the error object has this field.
     pub(super) fn has(&self, field: &str) -> bool {
         self.0.attrs.contains_key(field)
+    }
+
+    /// One of the values that the error was made with.
+    pub(super) fn arg(&self, index: usize) -> Option<&Value> {
+        self.0.args.get(index)
     }
 
     /// `str(error)` of Python.
@@ -252,9 +276,11 @@ impl HermesError {
     pub(super) fn text(&self) -> String {
         match self.0.args.as_slice() {
             [] => String::new(),
-            [Value::String(text)] => text.clone(),
-            [other] => other.to_string(),
-            args => format!("{args:?}"),
+            [value] => str_of(value),
+            args => {
+                let args: Vec<_> = args.iter().map(repr).collect();
+                format!("({})", args.join(", "))
+            }
         }
     }
 
@@ -293,6 +319,8 @@ pub(super) struct Call {
     id: u64,
     args: HashMap<String, Box<RawValue>>,
     needs: Needs,
+    /// The names in [`Rule::needs`].
+    known: &'static [&'static str],
     rules: Arc<Rules>,
     cancelled: CancellationToken,
 }
@@ -306,13 +334,21 @@ impl Call {
     /// Something that the function reads besides its parameters. `None` means that it has another type, or that
     /// Python does not have it.
     pub(super) fn need<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
+        self.check(name);
         serde_json::from_str(self.needs.get(name)?.get()).ok()
+    }
+
+    /// A need that the rule does not list looks like one that Python does not have, so a test must find it.
+    fn check(&self, name: &str) {
+        let is_known = self.known.contains(&name);
+        debug_assert!(is_known, "the rule does not list {name}");
     }
 
     /// The same for something that Python does not always have. Then it is `None`, as in `getattr(object, name, None)`.
     /// An error means that it has another type.
     #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn maybe<T: DeserializeOwned>(&self, name: &str) -> serde_json::Result<Option<T>> {
+        self.check(name);
         let value = self.needs.get(name);
         value
             .map(|value| serde_json::from_str(value.get()))
@@ -411,6 +447,10 @@ impl Call {
     pub(super) async fn cancelled(&self) {
         self.cancelled.cancelled().await;
     }
+
+    pub(super) fn is_cancelled(&self) -> bool {
+        self.cancelled.is_cancelled()
+    }
 }
 
 fn next_number() -> u64 {
@@ -493,7 +533,8 @@ impl Rules {
         self.table
             .iter()
             .map(|(name, rule)| {
-                let rule = json!({"needs": rule.needs, "in_step": rule.in_step});
+                let rule =
+                    json!({"needs": rule.needs, "in_step": rule.in_step, "alone": rule.is_alone});
                 ((*name).to_owned(), rule)
             })
             .collect::<Map<_, _>>()
@@ -530,6 +571,7 @@ impl Rules {
             let cancelled = CancellationToken::new();
             let call = Call {
                 id,
+                known: self.table.get(name.as_str()).map_or(&[], |rule| rule.needs),
                 args: message.args,
                 needs: message.needs,
                 rules: Arc::clone(self),
@@ -545,13 +587,6 @@ impl Rules {
             });
             let work = work.abort_handle();
             running.insert(id, Running { work, cancelled });
-        }
-    }
-
-    /// The Python program ended, so nobody waits for an answer.
-    pub(super) fn end(&self) {
-        for (_, running) in lock(&self.running).drain() {
-            running.work.abort();
         }
     }
 
@@ -574,8 +609,11 @@ impl Rules {
         let (answer, log) = match self.table.get(name).map(|rule| &rule.work) {
             Some(Work::Plain(work)) => log::collect_async(log::blocking(move || work(&call))).await,
             Some(Work::Flow(work)) => {
-                let (answer, log) = log::collect_async(work(call)).await;
-                (Ok(answer), log)
+                let work = AssertUnwindSafe(work(call)).catch_unwind();
+                let (answer, log) = log::collect_async(work).await;
+                let broken =
+                    |_| HermesError::new("builtins:RuntimeError", "a function of Rust broke");
+                (answer.map_err(broken), log)
             }
             None => (Ok(None), log::Lines::new()),
         };
@@ -621,6 +659,9 @@ mod tests {
                 let new = needs["number"].get();
                 Some(Answer::result(Ok(format!("{} {new}", seen.ok()?))).changes("self.number", 7))
             })
+        }),
+        Rule::flow("m:broken", &["number"], |call| {
+            Box::pin(async move { Some(Answer::from(call.need::<bool>("other")?)) })
         }),
         Rule::flow("m:wait", &[], |call| {
             Box::pin(async move {
@@ -683,6 +724,15 @@ mod tests {
         python.send(json!({"id": 1, "result": call["call"], "ok": "seen", "needs": {"number": 5}}));
         let answer = json!({"id": 1, "ok": "seen 5", "set": {"self.number": 7}});
         assert_eq!(python.next().await, answer);
+    }
+
+    /// Without an answer, the thread of Python would wait forever.
+    #[tokio::test]
+    async fn python_gets_an_answer_from_a_function_that_breaks() {
+        let mut python = Python::new();
+        python.send(json!({"id": 1, "name": "m:broken", "args": {}, "needs": {}}));
+        let answer = python.next().await;
+        assert_eq!(answer["error"]["$"], "builtins:RuntimeError");
     }
 
     #[tokio::test]

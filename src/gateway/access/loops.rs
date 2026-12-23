@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 
 use super::ask::{Done, except, must};
 use crate::gateway::{
-    python::{number, repr, strip, words, yes_or_no},
+    python::{known_repr, number, strip, words, yes_or_no},
     rules::{
         Answer, Call, Rule,
         live::Live,
@@ -511,7 +511,7 @@ fn settle(call: &Call) -> Option<Answer> {
     {
         return done;
     }
-    let name = repr(&call.get("conversation")?)?;
+    let name = known_repr(&call.get("conversation")?)?;
     let Some(end) = result.get("failure_resets_at").and_then(Value::as_f64) else {
         guards().get(call)?.hold(chat, now, None);
         tracing::info!(

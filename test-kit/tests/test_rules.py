@@ -1,5 +1,6 @@
 """The Python side of the functions that Rust has, with a small Rust side in this file. It needs no Hermes."""
 import asyncio
+import fractions
 import importlib.util
 import sys
 import types
@@ -43,8 +44,18 @@ class Counter:
         finally:
             self.stopped = True
 
+    async def tidy(self):
+        try:
+            await asyncio.sleep(60)
+        finally:
+            await asyncio.sleep(0.01)
+            self.tidied = True
+
     async def fail(self):
         raise asyncio.CancelledError
+
+    async def leave(self):
+        raise SystemExit(75)
 
     def scope(self):
         return Scope(self)
@@ -68,7 +79,7 @@ class RulesTest(unittest.TestCase):
         exec(HERMES, vars(self.hermes))
         self.sent = []
         needs = {"count": ["number"], "last": [], "dotted": [".event.internal", ".event.missing"], "steps": []}
-        table = {f"hermes_part:Counter.{name}": {"needs": needs[name], "in_step": name == "steps"} for name in needs}
+        table = {f"hermes_part:Counter.{name}": {"needs": needs[name], "in_step": name == "steps", "alone": False} for name in needs}
         rules.RULES = self.rules = rules.Rules(table, self.take)
         self.rules.install("hermes_part", vars(self.hermes))
         self.counter = self.hermes.Counter()
@@ -125,6 +136,11 @@ class RulesTest(unittest.TestCase):
         self.rust = rust
         self.assertEqual(self.counter.count(), 5)
 
+    def test_an_answer_can_be_the_result_of_a_call(self):
+        half = {"$new": "fractions:Fraction", "args": [1, {"$new": "builtins:int", "args": ["2"], "named": {}}], "named": {}}
+        self.rust = lambda message: [{"ok": half, "set": {}}]
+        self.assertEqual(self.counter.count(), fractions.Fraction(1, 2))
+
     def cancel(self, rust):
         async def run():
             task = asyncio.create_task(self.counter.last())
@@ -147,6 +163,18 @@ class RulesTest(unittest.TestCase):
 
         self.assertEqual(self.cancel(rust), "seen 3")
         self.assertTrue(self.counter.stopped)
+
+    def test_a_cancel_waits_for_the_end_of_a_function_of_python(self):
+        def rust(message):
+            if "name" in message:
+                yield self.call("tidy")
+            elif "cancel" in message:
+                yield {"stop": 1}
+                yield {"cancelled": True}
+
+        with self.assertRaises(asyncio.CancelledError):
+            self.cancel(rust)
+        self.assertTrue(self.counter.tidied)
 
     def test_a_cancel_goes_on_to_the_caller(self):
         def rust(message):
@@ -204,6 +232,15 @@ class RulesTest(unittest.TestCase):
             with self.subTest(name), self.assertRaises(ValueError):
                 asyncio.run(getattr(self.counter, name)())
             self.assertEqual(self.counter.number, "bad")
+
+    def test_an_exit_of_the_program_goes_to_the_caller_and_not_to_the_event_loop(self):
+        async def run():
+            with self.assertRaises(SystemExit):
+                await self.counter.last()
+            return "still there"
+
+        self.rust = lambda message: [self.call("leave") if "name" in message else {"error": message["error"], "set": {}}]
+        self.assertEqual(asyncio.run(run()), "still there")
 
 
 if __name__ == "__main__":

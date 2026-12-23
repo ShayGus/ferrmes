@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::{adapters::text, ask::is_a, dictionary::is_dictionary};
 use crate::gateway::{
-    python::repr,
+    python::known_repr,
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
@@ -196,7 +196,7 @@ impl<'a> Event<'a> {
             .as_deref()
             .filter(|app| !app.is_empty())
             .unwrap_or("?");
-        let profile = if let Some(profile) = repr(&self.profile) {
+        let profile = if let Some(profile) = known_repr(&self.profile) {
             profile
         } else {
             let write = self.adapter.other("builtins:repr");

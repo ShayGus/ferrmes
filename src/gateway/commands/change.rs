@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::{
     command::{Place, text, whole_number},
+    retry::count,
     step::{Step, except, is_a},
 };
 use crate::gateway::rules::{Call, HermesError, Rule, live::Live};
@@ -63,12 +64,8 @@ async fn undo(place: &Place<'_>) -> Step<String> {
     };
     chat.entry.set("last_prompt_tokens", 0).await?;
     let turns = undone.turns.as_i64().filter(|turns| *turns != 0);
-    place
-        .ask::<Value>(
-            "_record_model_friction",
-            ("undo", &place.source, &chat.id, turns.unwrap_or(1)),
-        )
-        .await?;
+    let sign = ("undo".into(), chat.id, turns.unwrap_or(1).into());
+    count(&place.gateway, &place.source, sign).await?;
     // The agent in memory still knows the old messages.
     let forgotten = async {
         let key = place.chat_key().await?;
