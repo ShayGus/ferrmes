@@ -93,6 +93,10 @@ impl Model {
         self.script.requests.lock().unwrap().clone()
     }
 
+    pub fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
     /// The messages of the last request as pairs of role and text.
     pub fn last_chat(&self) -> Vec<(String, String)> {
         let requests = self.requests();

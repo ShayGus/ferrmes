@@ -455,10 +455,11 @@ async fn a_server_that_does_not_count_tokens_gets_the_request_without_the_option
     );
 }
 
+/// The case of `test_a_killed_oneshot_client_stops_its_running_turn` in Hermes.
 #[tokio::test]
 async fn the_turn_of_one_question_stops_when_its_last_client_goes_away() {
     let stuck = || Reply::Stuck("Wait");
-    let model = Model::start([stuck(), stuck(), stuck()]).await;
+    let model = Model::start([stuck(), stuck(), stuck(), Reply::Text(&["Done."])]).await;
     let gateway = Gateway::start(&model).await;
     let mut client = gateway.connect().await;
     let mut turns = Vec::new();
@@ -472,6 +473,10 @@ async fn the_turn_of_one_question_stops_when_its_last_client_goes_away() {
     let [typed, single, seen] = turns.as_slice() else {
         unreachable!("there are three turns")
     };
+    let finished = client.new_chat_of("finished", "oneshot").await;
+    let finished_receipt = client.ask(&finished, "Hello?").await;
+    assert_eq!(finished_receipt["outcome"], "completed");
+    let finished_messages = client.resume(&finished).await["messages"].take();
     let mut viewer = gateway.connect().await;
     viewer.resume(&seen.0).await;
     let mut other = gateway.connect().await;
@@ -480,6 +485,15 @@ async fn the_turn_of_one_question_stops_when_its_last_client_goes_away() {
     let stopped = other.receipt_at_the_end(&single.0, &single.1).await;
     assert_eq!(stopped["outcome"], "interrupted");
     assert_eq!(stopped["result"]["final_response"], "Wait");
+    assert_eq!(
+        other
+            .receipt(&finished, &finished_receipt["admission_id"])
+            .await,
+        finished_receipt
+    );
+    let shown = other.resume(&finished).await;
+    assert_eq!(shown["running"], false);
+    assert_eq!(shown["messages"], finished_messages);
     // A person can come back to a chat, and the other question still has a client.
     for turn in [typed, seen] {
         assert_eq!(other.receipt(&turn.0, &turn.1).await["status"], "started");
@@ -693,6 +707,68 @@ async fn a_request_for_a_chat_that_is_sent_again_must_be_the_same() {
             answer["error"]["data"]["detail"],
             format!("a resumed request_id must carry the same frozen request; changed: {changed}")
         );
+    }
+}
+
+/// The case of `test_exact_create_retry_after_an_env_rotation_returns_the_original_session` in Hermes.
+#[tokio::test]
+async fn an_exact_chat_retry_keeps_its_route_after_env_rotation() {
+    for selected_model in [None, Some("large")] {
+        let original = Model::start([
+            Reply::Text(&["Original."]),
+            Reply::Text(&["Still original."]),
+        ])
+        .await;
+        let rotated = Model::start([Reply::Text(&["Rotated."])]).await;
+        let gateway = Gateway::start(&original).await;
+        std::fs::write(
+            gateway.home().join("config.yaml"),
+            "model:\n  provider: custom\n  default: small\n  base_url: ${FROZEN_BASE_URL}\n  api_key: secret-1\n",
+        )
+        .unwrap();
+        let environment = gateway.home().join(".env");
+        std::fs::write(
+            &environment,
+            format!("FROZEN_BASE_URL={}\n", original.base_url()),
+        )
+        .unwrap();
+        let mut client = gateway.connect().await;
+        let mut request = json!({"request_id": "original", "source": "cli"});
+        if let Some(model) = selected_model {
+            request["model"] = model.into();
+        }
+        let first = client.call("session.create", request.clone()).await;
+        let chat = first["result"]["session_id"].as_str().unwrap();
+        assert_eq!(
+            client.ask(chat, "First?").await["result"]["final_response"],
+            "Original."
+        );
+        std::fs::write(
+            &environment,
+            format!("FROZEN_BASE_URL={}\n", rotated.base_url()),
+        )
+        .unwrap();
+        let mut retrying = gateway.connect().await;
+        let retried = retrying.call("session.create", request.clone()).await;
+        assert_eq!(retried["result"]["session_id"], chat);
+        assert_eq!(
+            client.ask(chat, "Again?").await["result"]["final_response"],
+            "Still original."
+        );
+        request["request_id"] = "rotated".into();
+        let created = client.call("session.create", request).await;
+        let new_chat = created["result"]["session_id"].as_str().unwrap();
+        assert_ne!(new_chat, chat);
+        assert_eq!(
+            client.ask(new_chat, "New?").await["result"]["final_response"],
+            "Rotated."
+        );
+        let requests = original.requests();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(rotated.requests().len(), 1);
+        for request in &requests {
+            assert_eq!(request["model"], selected_model.unwrap_or("small"));
+        }
     }
 }
 

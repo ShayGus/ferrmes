@@ -2,7 +2,7 @@
 
 use std::{sync::Arc, time::Duration};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, Utc};
 use futures_util::StreamExt;
 use reqwest::{Client, StatusCode, Url, header};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -322,12 +322,16 @@ async fn refusal(route: &Route, response: reqwest::Response) -> LlmError {
     }
 }
 
-/// Reads the pause that a server asks for: a number of seconds, or a date.
+/// Reads the pause that a server asks for: a number of seconds, or a date. HTTP has two older forms of a date.
 fn retry_after(value: &str) -> Option<Duration> {
     let value = value.trim();
     let seconds = value.parse().or_else(|_| {
+        let old_form = |form| NaiveDateTime::parse_from_str(value, form).map(|then| then.and_utc());
         DateTime::parse_from_rfc2822(value)
-            .map(|then| (then.to_utc() - Utc::now()).as_seconds_f64())
+            .map(|then| then.to_utc())
+            .or_else(|_| old_form("%A, %d-%b-%y %T GMT"))
+            .or_else(|_| old_form("%a %b %e %T %Y"))
+            .map(|then| (then - Utc::now()).as_seconds_f64())
     });
     // A pause of zero, and a date in the past, say nothing.
     let seconds = seconds
@@ -416,7 +420,7 @@ fn readable_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeDelta;
+    use chrono::{Datelike, TimeDelta};
 
     /// The cases are from `tests/agent/test_retry_utils.py` in Hermes.
     #[test]
@@ -450,6 +454,59 @@ mod tests {
         );
         assert_eq!(pause(r#"{"retry_after": null}"#), None);
         assert_eq!(pause(r#""retry_after""#), None);
+    }
+
+    /// The date cases of `tests/agent/test_retry_utils.py` in Hermes.
+    #[tokio::test]
+    async fn retry_dates_in_headers_and_bodies_use_all_http_date_forms() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(
+            folder.path().join("config.yaml"),
+            "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:1/v1', api_key: test-key}",
+        )
+        .unwrap();
+        let route = crate::gateway::config::Config::read(folder.path())
+            .await
+            .unwrap()
+            .route(None)
+            .unwrap();
+        let then = (Utc::now() + TimeDelta::days(370)).with_day(1).unwrap();
+        let dates = [
+            then.format("%a, %d %b %Y %H:%M:%S GMT").to_string(),
+            then.format("%A, %d-%b-%y %H:%M:%S GMT").to_string(),
+            then.format("%a %b %e %H:%M:%S %Y").to_string(),
+            then.format("%a %b %-d %H:%M:%S %Y").to_string(),
+            then.with_timezone(&chrono::FixedOffset::east_opt(7200).unwrap())
+                .to_rfc2822(),
+        ];
+        for date in &dates {
+            let response = axum::http::Response::builder()
+                .status(429)
+                .header(header::RETRY_AFTER, date)
+                .body(String::new())
+                .unwrap();
+            let error = refusal(&route, response.into()).await;
+            assert_eq!(
+                error.retry_after(),
+                Some(Duration::from_secs(600)),
+                "{date}"
+            );
+        }
+        for body in [
+            serde_json::json!({"error": {"retry_after": dates[2]}}),
+            serde_json::json!({"retry_after": dates[3]}),
+        ] {
+            let response = axum::http::Response::builder()
+                .status(429)
+                .body(body.to_string())
+                .unwrap();
+            let error = refusal(&route, response.into()).await;
+            assert_eq!(
+                error.retry_after(),
+                Some(Duration::from_secs(600)),
+                "{body}"
+            );
+        }
     }
 
     #[test]

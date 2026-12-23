@@ -181,12 +181,18 @@ fn fits(path: &Path) -> bool {
 
 /// The folders for the socket of a home that cannot hold it, the best one first.
 fn short_folders() -> Vec<PathBuf> {
-    let of_user = env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .filter(|folder| folder.is_absolute() && is_private_folder(folder).unwrap_or(false));
+    short_folders_with(
+        env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
+        env::temp_dir(),
+    )
+}
+
+fn short_folders_with(of_user: Option<PathBuf>, temporary: PathBuf) -> Vec<PathBuf> {
+    let of_user =
+        of_user.filter(|folder| folder.is_absolute() && is_private_folder(folder).unwrap_or(false));
     of_user
         .into_iter()
-        .chain([env::temp_dir(), "/tmp".into()])
+        .chain([temporary, "/tmp".into()])
         .collect()
 }
 
@@ -214,12 +220,27 @@ fn is_mine(found: &fs::Metadata) -> bool {
 
 /// Opens a socket that only this user can use, in the place of an old one.
 async fn listen(path: &Path) -> io::Result<UnixListener> {
-    match fs::symlink_metadata(path) {
+    listen_with(
+        path,
+        |path| fs::symlink_metadata(path),
+        |path| fs::set_permissions(path, Permissions::from_mode(ONLY_OWNER)),
+        |path| fs::remove_file(path),
+    )
+    .await
+}
+
+async fn listen_with(
+    path: &Path,
+    metadata: impl Fn(&Path) -> io::Result<fs::Metadata>,
+    chmod: impl Fn(&Path) -> io::Result<()>,
+    remove: impl Fn(&Path) -> io::Result<()>,
+) -> io::Result<UnixListener> {
+    match metadata(path) {
         Ok(old) if old.is_symlink() || !is_mine(&old) => {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         // A gateway that was killed left it.
-        Ok(old) => fs::remove_file(path).map_err(|error| match Errno::from_io_error(&error) {
+        Ok(old) => remove(path).map_err(|error| match Errno::from_io_error(&error) {
             Some(Errno::INVAL) if old.file_type().is_socket() => Errno::OPNOTSUPP.into(),
             _ => error,
         })?,
@@ -229,19 +250,19 @@ async fn listen(path: &Path) -> io::Result<UnixListener> {
     let listener = match UnixListener::bind(path) {
         // Some shared folders do not show an old socket.
         Err(error) if error.kind() == io::ErrorKind::AddrInUse && nobody_listens(path).await => {
-            fs::remove_file(path)?;
+            remove(path)?;
             UnixListener::bind(path)?
         }
         listener => listener?,
     };
     // `converse` checks the user too, so nobody can use the moment before this line. Some file
     // systems refuse this or ignore it. `check_private` finds both.
-    if let Err(error) = fs::set_permissions(path, Permissions::from_mode(ONLY_OWNER)) {
+    if let Err(error) = chmod(path) {
         tracing::debug!(%error, "cannot set the permissions of the control socket");
     }
     if let Err(problem) = check_private(path) {
         drop(listener);
-        if let Err(error) = fs::remove_file(path) {
+        if let Err(error) = remove(path) {
             tracing::warn!(%error, path = %path.display(), "cannot remove a file");
         }
         return Err(problem);
@@ -455,7 +476,7 @@ fn ticket(gateway: &Gateway, mut request: Request) -> Result<Value, String> {
 mod tests {
     use super::*;
     use crate::gateway::home::HomeSources;
-    use std::os::unix::fs::symlink;
+    use std::{cell::Cell, os::unix::fs::symlink};
 
     fn home_in(folder: &Path) -> ProfileHome {
         ProfileHome::open(HomeSources {
@@ -555,6 +576,160 @@ mod tests {
         let file = folder.path().join("file");
         fs::write(&file, "").unwrap();
         assert!(check_private(&file).is_err());
+    }
+
+    /// The case of `test_unprivate_socket_falls_back_and_recovers_on_restart` in Hermes.
+    #[tokio::test]
+    async fn unprivate_sockets_close_and_fall_back_even_when_the_inode_stays() {
+        for refuses_chmod in [false, true] {
+            for retained_inode in [false, true] {
+                let folder = tempfile::tempdir().unwrap();
+                let home = home_in(folder.path());
+                let direct = home.path().join("gateway.sock");
+                let pointer = home.path().join("gateway.sock.path");
+                let chmod_attempts = Cell::new(0);
+                let mut retained_identity = None;
+                let listen = async |path: &Path| {
+                    listen_with(
+                        path,
+                        |path| fs::symlink_metadata(path),
+                        |path| {
+                            if path == direct {
+                                chmod_attempts.set(chmod_attempts.get() + 1);
+                                fs::set_permissions(path, Permissions::from_mode(0o755))?;
+                                if refuses_chmod {
+                                    return Err(Errno::INVAL.into());
+                                }
+                                Ok(())
+                            } else {
+                                fs::set_permissions(path, Permissions::from_mode(ONLY_OWNER))
+                            }
+                        },
+                        |path| {
+                            if path == direct && retained_inode && chmod_attempts.get() > 0 {
+                                Err(Errno::INVAL.into())
+                            } else {
+                                fs::remove_file(path)
+                            }
+                        },
+                    )
+                    .await
+                };
+                for _ in 0..2 {
+                    let socket =
+                        ControlSocket::open_with(&home, &[folder.path().to_owned()], &listen)
+                            .await
+                            .unwrap();
+                    let path = PathBuf::from(fs::read_to_string(&pointer).unwrap());
+                    assert_ne!(path, direct);
+                    assert_eq!(mode(&path), ONLY_OWNER);
+                    assert_eq!(mode(path.parent().unwrap()), ONLY_OWNER_FOLDER);
+                    assert_eq!(mode(&pointer), ONLY_OWNER);
+                    let mut client = UnixStream::connect(&path).await.unwrap();
+                    let (mut accepted, _) = socket.listener.accept().await.unwrap();
+                    client.write_all(b"private").await.unwrap();
+                    let mut message = [0; 7];
+                    accepted.read_exact(&mut message).await.unwrap();
+                    assert_eq!(&message, b"private");
+                    tokio::time::timeout(TIMEOUT, async {
+                        while !nobody_listens(&direct).await {
+                            tokio::task::yield_now().await;
+                        }
+                    })
+                    .await
+                    .unwrap();
+                    if retained_inode {
+                        let found = fs::symlink_metadata(&direct).unwrap();
+                        let identity = (found.dev(), found.ino());
+                        assert_eq!(*retained_identity.get_or_insert(identity), identity);
+                    }
+                    drop(socket);
+                    assert!(!path.exists() && !pointer.exists());
+                    assert_eq!(direct.exists(), retained_inode);
+                }
+                assert_eq!(chmod_attempts.get(), if retained_inode { 1 } else { 2 });
+            }
+        }
+    }
+
+    /// The case of `test_unstatable_socket_in_home_is_replaced_only_when_stale` in Hermes.
+    #[tokio::test]
+    async fn a_hidden_socket_is_replaced_only_when_nobody_listens() {
+        for live in [false, true] {
+            let folder = tempfile::tempdir().unwrap();
+            let home = home_in(folder.path());
+            let direct = home.path().join("gateway.sock");
+            let old = UnixListener::bind(&direct).unwrap();
+            let inode = fs::symlink_metadata(&direct).unwrap().ino();
+            let old = if live {
+                Some(old)
+            } else {
+                drop(old);
+                None
+            };
+            let hidden = Cell::new(true);
+            let listen = async |path: &Path| {
+                listen_with(
+                    path,
+                    |path| {
+                        if path == direct && hidden.get() {
+                            Err(io::ErrorKind::NotFound.into())
+                        } else {
+                            fs::symlink_metadata(path)
+                        }
+                    },
+                    |path| fs::set_permissions(path, Permissions::from_mode(ONLY_OWNER)),
+                    |path| {
+                        fs::remove_file(path)?;
+                        hidden.set(false);
+                        Ok(())
+                    },
+                )
+                .await
+            };
+            let opened = ControlSocket::open_with(&home, &[folder.path().to_owned()], listen).await;
+            if live {
+                let error = opened.err().unwrap();
+                assert_eq!(error.path, direct);
+                assert_eq!(error.source.kind(), io::ErrorKind::AddrInUse);
+                assert_eq!(fs::symlink_metadata(&direct).unwrap().ino(), inode);
+                UnixStream::connect(&direct).await.unwrap();
+            } else {
+                let socket = opened.unwrap();
+                assert_eq!(mode(&direct), ONLY_OWNER);
+                UnixStream::connect(&direct).await.unwrap();
+                drop(socket);
+                assert!(!direct.exists());
+            }
+            assert_eq!(hidden.get(), live);
+            assert!(!home.path().join("gateway.sock.path").exists());
+            drop(old);
+        }
+    }
+
+    /// The case of `test_long_home_prefers_the_private_runtime_dir` in Hermes.
+    #[tokio::test]
+    async fn only_a_private_runtime_directory_is_preferred_for_a_long_home() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = home_in(&folder.path().join("long".repeat(40)));
+        let runtime = folder.path().join("runtime");
+        let temporary = folder.path().join("temp");
+        fs::create_dir(&runtime).unwrap();
+        fs::create_dir(&temporary).unwrap();
+        for (permissions, expected) in [(0o700, &runtime), (0o755, &temporary)] {
+            fs::set_permissions(&runtime, Permissions::from_mode(permissions)).unwrap();
+            let short = short_folders_with(Some(runtime.clone()), temporary.clone());
+            let socket = ControlSocket::open_with(&home, &short, listen)
+                .await
+                .unwrap();
+            let pointer = home.path().join("gateway.sock.path");
+            let path = PathBuf::from(fs::read_to_string(&pointer).unwrap());
+            assert_eq!(path.parent().unwrap().parent().unwrap(), expected);
+            assert_eq!(mode(&path), ONLY_OWNER);
+            UnixStream::connect(&path).await.unwrap();
+            drop(socket);
+            assert!(!path.exists() && !pointer.exists());
+        }
     }
 
     /// The case of `test_stale_socket_file_is_replaced_on_bind` in Hermes, and the checks before it.
