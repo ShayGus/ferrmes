@@ -55,10 +55,12 @@ mod settings;
 mod status;
 mod step;
 mod stop;
+mod stored;
 mod support;
 mod switch;
 mod tasks;
 mod topic;
+mod transcript;
 mod usage;
 mod voice;
 mod write;
@@ -95,10 +97,14 @@ pub(super) const RULES: &[&[Rule]] = &[
     settings::RULES,
     status::RULES,
     stop::RULES,
+    stored::OF_HELPERS,
+    stored::OF_PAGES,
+    stored::RULES,
     support::RULES,
     switch::RULES,
     tasks::RULES,
     topic::RULES,
+    transcript::RULES,
     usage::RULES,
     voice::RULES,
     write::RULES,

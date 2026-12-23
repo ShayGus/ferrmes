@@ -188,6 +188,9 @@ struct ErrorParts {
     attrs: Map<String, Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cause: Option<Value>,
+    /// The error object of Python. An error that Rust makes has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    object: Option<Value>,
 }
 
 impl HermesError {
@@ -197,6 +200,7 @@ impl HermesError {
             args: vec![text.into()],
             attrs: Map::new(),
             cause: None,
+            object: None,
         }))
     }
 
@@ -212,14 +216,15 @@ impl HermesError {
 
     /// A field of the error object gets a value.
     pub(super) fn with(mut self, field: &str, value: impl Into<Value>) -> Self {
+        self.0.object = None;
         self.0.attrs.insert(field.to_owned(), value.into());
         self
     }
 
     /// The error that this one comes from, as with `raise ... from error`.
     pub(super) fn because(mut self, error: &Self) -> Self {
-        let args = [error.text()];
-        self.0.cause = Some(json!({"$": error.0.class, "args": args, "attrs": {}}));
+        self.0.object = None;
+        self.0.cause = Some(json!(error));
         self
     }
 

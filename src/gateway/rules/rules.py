@@ -62,6 +62,13 @@ class Values(Codec):
         self.objects[id(value)] = value
         return {"$ref": id(value)}
 
+    def enc_error(self, error):
+        """Rust can raise the same error again, not only an equal one."""
+        return {**super().enc_error(error), "object": self._keep(error)}
+
+    def dec_error(self, value):
+        return self.dec(value["object"]) if value.get("object") else super().dec_error(value)
+
     def result(self, message, value):
         """What Rust gets for one of its calls."""
         if message.get("as") == "scope":
@@ -281,12 +288,15 @@ class Rules:
         return leave(type(error) if error else None, error, None)
 
     def _end(self, name, args, values, message):
-        if "python" in message:
-            return self.not_in_rust(name, args)
-        self._change(name, values, message)
-        if "error" in message:
-            raise values.dec_error(message["error"])
-        return values.dec(message["ok"])
+        try:
+            if "python" in message:
+                return self.not_in_rust(name, args)
+            self._change(name, values, message)
+            if "error" in message:
+                raise values.dec_error(message["error"])
+            return values.dec(message["ok"])
+        finally:
+            values.objects.clear()  # an error leads to the frame of this call, and that one leads to `values`
 
     def _change(self, name, values, message):
         for what, value in message.get("set", {}).items():

@@ -146,7 +146,6 @@ async fn waiting_messages(gateway: &Live<'_>, id: &Value) -> Step<usize> {
     Ok(messages.iter().filter(waits).count())
 }
 
-/// The part of the gateway that has the chats of the profile.
 /// The database of this owner of the chats.
 pub(super) async fn storage<'a>(authority: &Live<'a>) -> Step<Live<'a>> {
     let find = "gateway.session_persistence:authority_persistence";

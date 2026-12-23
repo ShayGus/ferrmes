@@ -58,7 +58,7 @@ pub(in crate::gateway) struct HermesPath {
 }
 
 /// A `tuple`. `T` is a Rust tuple or a `Vec`.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(deny_unknown_fields)]
 pub(in crate::gateway) struct Tuple<T> {
     #[serde(rename = "$tuple")]

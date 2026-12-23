@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use super::{
     command::Place,
-    loose::text as text_of,
+    loose::{is_text, text as text_of},
     origin::Source,
     status::{UNREADABLE, unreadable},
     step::{Step, except, is_a},
@@ -446,11 +446,6 @@ async fn copy(store: &Live<'_>, new: &str, messages: &[Value]) -> Step<()> {
         .call_named::<Value>("aio.messages.append_batch", (new, copies), named)
         .await?;
     Ok(())
-}
-
-/// Whether it is a text of Python, also one that Rust cannot hold.
-fn is_text(value: &Value) -> bool {
-    value.is_string() || value.get("$codes").is_some()
 }
 
 /// The same members as a `tuple`.

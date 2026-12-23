@@ -1,3 +1,7 @@
+gateway/session_stored_reads.py
+gateway/session_transcript.py
+gateway/session_transcript_rows.py
+gateway/session_transcript_subagent.py
 gateway/slash_commands.py
 gateway/slash_commands_branch_thread.py
 gateway/slash_commands_goals.py
