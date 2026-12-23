@@ -119,7 +119,8 @@ mod tests {
     fn a_line_ends_where_it_ends_in_python() {
         // Python's str.splitlines ends a line at each of these characters.
         for line_break in [
-            '\n', '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
+            '\n', '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}',
+            '\u{2029}',
         ] {
             let text = ["a", "b", "c", "d", "e"]
                 .map(|letter| {
