@@ -13,6 +13,7 @@ use std::{
 };
 
 use serde_json::{Value, json, value::RawValue};
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use super::{
     health,
@@ -21,7 +22,7 @@ use super::{
     ownership::{Ownership, OwnershipError, ProcessRecord},
     rights::{Rights, others_can_change},
     rules::{
-        Answer, Call, HermesError, PIECES, Rule, Rules,
+        Answer, Call, HermesError, PIECES, Rule, Rules, log,
         values::{HermesPath, Object},
     },
     text::WireText,
@@ -199,6 +200,7 @@ fn answer_the_calls_of_a_hermes_test() {
         // The test can end before the answer.
         writeln!(answers, "{message}").ok();
     };
+    tracing_subscriber::registry().with(log::layer()).init();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let _inside = runtime.enter();
     let rules = Rules::new(&[PIECES, &[&[OWN]]].concat(), send);

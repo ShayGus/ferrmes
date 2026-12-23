@@ -9,6 +9,9 @@ use std::{
 
 use clap::{ArgAction, Args, Parser, Subcommand};
 use tracing::level_filters::LevelFilter;
+use tracing_subscriber::{
+    Layer, filter::dynamic_filter_fn, layer::SubscriberExt, util::SubscriberInitExt,
+};
 
 use crate::gateway::{self, GatewayError, HomeSources};
 
@@ -90,10 +93,15 @@ impl Cli {
             (false, 0) => LevelFilter::INFO,
             (false, _) => LevelFilter::DEBUG,
         };
-        tracing_subscriber::fmt()
-            .with_max_level(level)
+        let own_lines = tracing_subscriber::fmt::layer()
             .with_writer(std::io::stderr)
             .with_ansi(false)
+            .with_filter(dynamic_filter_fn(move |line, _| {
+                *line.level() <= level && !gateway::is_in_a_call()
+            }));
+        tracing_subscriber::registry()
+            .with(own_lines)
+            .with(gateway::lines_for_hermes())
             .init();
         gateway::run(HomeSources::from_env(self.profile), options.idle_exit).await
     }

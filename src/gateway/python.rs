@@ -1,8 +1,11 @@
-//! JSON as `json.dumps` of Python writes it. Hermes makes names and check sums from this text, so another
-//! program must write each byte in the same way.
+//! Text as Python handles it.
+//!
+//! JSON is written as `json.dumps` does it. Hermes makes names and check sums from this text, so another program must
+//! write each byte in the same way. Python also has its own idea of white space.
 
 use std::io;
 
+use regex::Regex;
 use serde::Serialize;
 use serde_json::ser::{Formatter, PrettyFormatter, Serializer};
 
@@ -74,7 +77,7 @@ impl Formatter for Python {
     }
 
     fn write_f64<W: ?Sized + io::Write>(&mut self, to: &mut W, number: f64) -> io::Result<()> {
-        to.write_all(float(number).as_bytes())
+        to.write_all(float_text(number).as_bytes())
     }
 
     fn write_string_fragment<W: ?Sized + io::Write>(
@@ -96,7 +99,7 @@ impl Formatter for Python {
 }
 
 /// The number as Python writes it: `1e-05` and `1e+16`, where Rust writes `1e-5` and `1e16`.
-fn float(number: f64) -> String {
+pub(super) fn float_text(number: f64) -> String {
     let text = format!("{number:e}");
     let Some((digits, exponent)) = text.split_once('e') else {
         return text;
@@ -111,6 +114,31 @@ fn float(number: f64) -> String {
         // Not a number, or without end. JSON has no such numbers.
         Err(_) => text,
     }
+}
+
+/// White space for `str.strip` and `str.split`. Unlike Rust, Python counts the four separators of ASCII too.
+pub(super) fn is_space(letter: char) -> bool {
+    letter.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&letter)
+}
+
+/// `str.strip()`.
+pub(super) fn strip(text: &str) -> &str {
+    text.trim_matches(is_space)
+}
+
+/// `str.split()`.
+#[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
+pub(super) fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(is_space).filter(|word| !word.is_empty())
+}
+
+/// Makes a pattern of this program ready. `\d`, `\s` and `\w` mean all letters of Unicode, as in Python.
+#[expect(
+    clippy::expect_used,
+    reason = "the text is a constant, so a mistake in it breaks each test"
+)]
+pub(super) fn pattern(text: &'static str) -> Regex {
+    Regex::new(text).expect("a pattern of this program is right")
 }
 
 #[cfg(test)]
