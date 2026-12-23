@@ -92,7 +92,7 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
     ),
 ];
 
-const IS_STOPPED: &str = "ferrmes.viewer:is_stopped";
+const IS_STOPPED: &str = "gateway.session_clarify_batch:ask_clarify_batch.<locals>.<lambda>";
 
 static NAME: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"\A[a-z0-9][a-z0-9._-]{0,63}\z").ok());
