@@ -246,6 +246,10 @@ pub(super) fn equal(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// A value that Rust cannot hold or write, so Python must do the work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct OnlyPython;
+
 /// Why [`parse`] has no value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum NoValue {
@@ -289,6 +293,12 @@ pub(super) fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(is_space).filter(|word| !word.is_empty())
 }
 
+/// The first `count` letters, as `text[:count]`.
+pub(super) fn first_letters(text: &str, count: usize) -> &str {
+    let end = text.char_indices().nth(count);
+    end.map_or(text, |(end, _)| &text[..end])
+}
+
 /// The number of `int(text)`. `None` if it is no number, or if it needs more than 64 bits.
 pub(super) fn integer(text: &str) -> Option<i64> {
     let text = strip(text);
@@ -320,13 +330,35 @@ pub(super) fn repr(value: &Value) -> String {
         },
         Value::String(text) => repr_of_text(text),
         Value::Array(items) => format!("[{}]", list(items.iter().map(repr).collect())),
-        Value::Object(map) => {
-            let pairs = map
-                .iter()
-                .map(|(name, value)| format!("{}: {}", repr_of_text(name), repr(value)));
-            format!("{{{}}}", list(pairs.collect()))
+        Value::Object(map) => match map.iter().next() {
+            Some((tag, Value::Array(items))) if tag == "$tuple" => match items.as_slice() {
+                [one] => format!("({},)", repr(one)),
+                items => format!("({})", list(items.iter().map(repr).collect())),
+            },
+            _ => {
+                let pairs = map
+                    .iter()
+                    .map(|(name, value)| format!("{}: {}", repr_of_text(name), repr(value)));
+                format!("{{{}}}", list(pairs.collect()))
+            }
+        },
+    }
+}
+
+/// [`repr`] for a value that can have a Python object in it. Then Rust does not know the text.
+pub(super) fn known_repr(value: &Value) -> Option<String> {
+    fn is_known(value: &Value) -> bool {
+        match value {
+            Value::Array(items) => items.iter().all(is_known),
+            Value::Object(map) => {
+                map.keys()
+                    .all(|name| !name.starts_with('$') || name == "$tuple")
+                    && map.values().all(is_known)
+            }
+            _ => true,
         }
     }
+    is_known(value).then(|| repr(value))
 }
 
 fn repr_of_text(text: &str) -> String {
@@ -364,6 +396,36 @@ fn repr_of_text(text: &str) -> String {
 fn is_printable(letter: char) -> bool {
     static OTHERS: LazyLock<Regex> = LazyLock::new(|| pattern(r"[\p{C}\p{Z}&&[^ ]]"));
     letter.is_ascii_graphic() || !OTHERS.is_match(letter.encode_utf8(&mut [0; 4]))
+}
+
+/// `float(value)`. `None` is a value that Python refuses too.
+pub(super) fn number(value: &Value) -> Option<f64> {
+    match value {
+        Value::Bool(value) => Some(f64::from(u8::from(*value))),
+        Value::Number(number) => number.as_f64(),
+        Value::String(text) => {
+            let text = strip(text);
+            let is_split_well = !text.starts_with('_') && !text.ends_with('_');
+            let is_digit =
+                |letter: Option<char>| letter.is_some_and(|letter| letter.is_ascii_digit());
+            // `1_000` is a number for Python, but `1__0` and `1_.5` are not.
+            let is_between_digits = text.match_indices('_').all(|(at, _)| {
+                is_digit(text[..at].chars().next_back()) && is_digit(text[at + 1..].chars().next())
+            });
+            let number = text.replace('_', "").parse().ok();
+            number.filter(|_| is_split_well && is_between_digits)
+        }
+        _ => None,
+    }
+}
+
+/// `parse_bool` for a text of the settings. Another word gives the `default`.
+pub(super) fn yes_or_no(text: &str, default: bool) -> bool {
+    match strip(text).to_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => true,
+        "0" | "false" | "no" | "off" => false,
+        _ => default,
+    }
 }
 
 /// Makes a pattern of this program ready. `\d`, `\s` and `\w` mean all letters of Unicode, as in Python.
@@ -413,12 +475,13 @@ mod tests {
     fn values_are_written_as_in_python() {
         let value = json!({
             "it's": [null, true, 2, 2.0, 1e16], "both \" and '": "a\n\\\u{1b}",
-            "é😀x\u{301}": "\u{a0}\u{200b}\u{e000}\u{e0001}",
+            "é😀x\u{301}": "\u{a0}\u{200b}\u{e000}\u{e0001}", "t": [{"$tuple": ["", 1]}, {"$tuple": [1]}],
         });
         assert_eq!(
             repr(&value),
-            r#"{"it's": [None, True, 2, 2.0, 1e+16], 'both " and \'': 'a\n\\\x1b', 'é😀x́': '\xa0\u200b\ue000\U000e0001'}"#
+            r#"{"it's": [None, True, 2, 2.0, 1e+16], 'both " and \'': 'a\n\\\x1b', 'é😀x́': '\xa0\u200b\ue000\U000e0001', 't': [('', 1), (1,)]}"#
         );
+        assert_eq!(known_repr(&json!([{"$ref": 7}])), None);
         assert_eq!(str_of(&json!("it's")), "it's");
     }
 
@@ -465,6 +528,16 @@ mod tests {
             (json!({}), false),
         ] {
             assert_eq!(is_true(&value), truth, "{value}");
+        }
+    }
+
+    #[test]
+    fn a_text_is_a_number_when_python_takes_it() {
+        let numbers = [" 4 ", "1_000", "+.5", "1e3"].map(|text| number(&text.into()));
+        assert_eq!(numbers, [4.0, 1000.0, 0.5, 1000.0].map(Some));
+        assert_eq!(number(&true.into()), Some(1.0));
+        for text in ["", "1__0", "_1", "1_.5", "0x1", "four"] {
+            assert_eq!(number(&text.into()), None, "{text}");
         }
     }
 }

@@ -211,8 +211,7 @@ impl HermesError {
 
     /// The error that this one comes from, as with `raise ... from error`.
     pub(super) fn because(mut self, error: &Self) -> Self {
-        let args = [error.text()];
-        self.0.cause = Some(json!({"$": error.0.class, "args": args, "attrs": {}}));
+        self.0.cause = serde_json::to_value(error).ok();
         self
     }
 
@@ -232,6 +231,11 @@ impl HermesError {
     /// Whether the error object has this field.
     pub(super) fn has(&self, field: &str) -> bool {
         self.0.attrs.contains_key(field)
+    }
+
+    /// One of the values that the error was made with.
+    pub(super) fn arg(&self, index: usize) -> Option<&Value> {
+        self.0.args.get(index)
     }
 
     /// `str(error)` of Python.
