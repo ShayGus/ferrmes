@@ -3,17 +3,7 @@
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-/// Whether `if value:` runs.
-pub(super) fn is_true(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(value) => *value,
-        Value::Number(number) => number.as_f64() != Some(0.0),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(items) => !items.is_empty(),
-        Value::Object(fields) => !fields.is_empty(),
-    }
-}
+use crate::gateway::rules::values::{Set, Tuple, is_true};
 
 /// The text of `str(value or "")`.
 pub(super) fn text(value: &Value) -> String {
@@ -39,4 +29,23 @@ pub(super) fn optional_text<'de, D: Deserializer<'de>>(
 /// A field that counts as `true` or as `false`.
 pub(super) fn truth<'de, D: Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
     Value::deserialize(from).map(|value| is_true(&value))
+}
+
+/// The members of a list, a tuple or a set, where it does not matter which one it is.
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(super) enum Items<T> {
+    List(Vec<T>),
+    Tuple(Tuple<Vec<T>>),
+    Set(Set<T>),
+}
+
+impl<T> Items<T> {
+    pub(super) fn into_vec(self) -> Vec<T> {
+        match self {
+            Self::List(items) | Self::Tuple(Tuple { items }) | Self::Set(Set { items, .. }) => {
+                items
+            }
+        }
+    }
 }

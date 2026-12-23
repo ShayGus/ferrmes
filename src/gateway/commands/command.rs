@@ -1,13 +1,10 @@
 //! What each command of a chat app gets: the gateway, the message and the place where it came from.
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use super::origin::Source;
+use super::{origin::Source, step::Step};
 use crate::gateway::rules::{Call, HermesError, live::Live, values::Record};
-
-/// The result of a step that Python can break.
-pub(super) type Step<T> = Result<T, HermesError>;
 
 /// Where a person wrote a command: the gateway, and the source of the message.
 #[derive(Clone)]
@@ -127,17 +124,6 @@ pub(super) async fn args(call: &Call) -> Step<String> {
 pub(super) async fn text(any: &Live<'_>, key: &str, values: Value) -> Step<String> {
     any.other("agent.i18n:t")
         .call_named("", [&key], values)
-        .await
-}
-
-/// Whether `except class:` catches the error.
-pub(super) async fn is_a(any: &Live<'_>, error: &HermesError, class: &str) -> Step<bool> {
-    if error.is(class) {
-        return Ok(true);
-    }
-    let args = json!([error, any.other(class)]);
-    any.other("builtins:isinstance")
-        .call("", args, json!({}))
         .await
 }
 

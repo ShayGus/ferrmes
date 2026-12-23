@@ -5,9 +5,17 @@ mod command;
 mod discard;
 mod loose;
 mod origin;
+mod picker;
 mod quoting;
 mod resume;
+mod step;
 
 use super::rules::Rule;
 
-pub(super) const RULES: &[&[Rule]] = &[change::RULES, discard::RULES, origin::RULES, resume::RULES];
+pub(super) const RULES: &[&[Rule]] = &[
+    change::RULES,
+    discard::RULES,
+    origin::RULES,
+    picker::RULES,
+    resume::RULES,
+];

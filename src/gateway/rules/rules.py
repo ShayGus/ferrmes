@@ -19,7 +19,8 @@ to Python   {"id": 1, "ok": value, "set": {...}}   the answer. `set` has new val
                                           first, and `log`, as in an answer. Without `args` it reads a field.
                                           `"as": "ref"` leaves the result in Python, and Rust gets only its number.
                                           `"as": "scope"` enters the result as `with` does, until the call with
-                                          `"leave": number` comes or the function ends.
+                                          `"leave": number` comes, with the `error` that ends it, or until the
+                                          function ends.
             {"id": 1, "stop": 7}          Rust does not wait for this call any more, so it is cancelled
             {"id": 1, "cancelled": true}  the end of a call that Python cancelled
 to Rust     {"id": 1, "result": 7, "ok": value, "needs": {...}}   or   "error": {...} in place of "ok"
@@ -53,6 +54,7 @@ class Values(Codec):
     def __init__(self, args):
         self.args, self.objects, self.found = args, {}, {}
         self.scopes = {}  # the open ones, by the number of the call that entered them
+        self.entering = None
         super().__init__(self._keep, lambda value: self.objects[value["$ref"]])
 
     def _keep(self, value):
@@ -61,6 +63,9 @@ class Values(Codec):
 
     def result(self, message, value):
         """What Rust gets for one of its calls."""
+        if message.get("as") == "scope":
+            self.scopes[message["call"]] = self.entering
+            return None
         return self._keep(value) if message.get("as") == "ref" and value is not None else self.enc(value)
 
     def _load(self):
@@ -80,7 +85,8 @@ class Values(Codec):
 
 class Rules:
     def __init__(self, table, send):
-        """`table` has the functions of Rust, with what each one needs. `send` takes a message for Rust."""
+        """`table` has the functions of Rust, each with its `needs` and with `in_step`, see `Rule` in `mod.rs`. `send`
+        takes a message for Rust."""
         self.table, self.send = table, send
         self.calls, self.numbers = {}, itertools.count(1)
         self.python = {}  # the functions with their own code
@@ -97,7 +103,7 @@ class Rules:
             function = follow(content, path)
             function = function.fget if isinstance(function, property) else function
             function = inspect.unwrap(getattr(function, "__func__", function))
-            old, new = function.__code__, new_code(function, name)
+            old, new = function.__code__, new_code(function, name, self.table[name]["in_step"])
             copy = types.FunctionType(old, function.__globals__, function.__name__, function.__defaults__, function.__closure__)
             copy.__kwdefaults__ = function.__kwdefaults__
             self.python[name] = copy, inspect.signature(function), function.__globals__
@@ -123,23 +129,41 @@ class Rules:
         try:
             while "call" in (message := box.get()):
                 try:
-                    value = self._leave(values, message) if "leave" in message else self._do(name, values, message)
-                    if message.get("as") == "scope":
-                        values.scopes[message["call"]] = value
-                        value = value.__enter__()
-                    answer = {"ok": values.result(message, value)}
+                    answer = {"ok": values.result(message, self._do(name, values, message))}
                 except Exception as error:
                     answer = {"error": values.enc_error(error)}
                 self._answer(number, name, values, message, answer)
+            for scope in reversed([*values.scopes]):
+                self._leave(values, {**message, "leave": scope})
         finally:
             del self.calls[number]
+        return self._end(name, args, values, message)
+
+    async def ask_in_step(self, name, args):
+        """The call of an `async` function that works in step with the event loop: other code runs only while Rust waits
+        for something of Python that waits too."""
+        box, values = SimpleQueue(), Values(args)
+        number = self._start(name, args, values, box.put)
+        try:
+            while "call" in (message := box.get()):
+                try:
+                    value = self._do(name, values, message)
+                    answer = {"ok": values.result(message, await value if inspect.isawaitable(value) else value)}
+                except BaseException as error:  # Rust ends the function with it, also when it is a cancel
+                    answer = {"error": values.enc_error(error)}
+                self._answer(number, name, values, message, answer)
             for scope in reversed([*values.scopes]):
-                self._leave(values, {"leave": scope})
+                value = self._leave(values, {**message, "leave": scope})
+                if inspect.isawaitable(value):
+                    await value
+        finally:
+            del self.calls[number]
         return self._end(name, args, values, message)
 
     async def ask_async(self, name, args):
         """The call of an `async` function. Rust can have more than one Python function at work at the same time."""
         box, loop, tasks, values = asyncio.Queue(), asyncio.get_running_loop(), {}, Values(args)
+        message = {"error": {"$": "asyncio:CancelledError", "args": []}}
         number = self._start(name, args, values, lambda message: loop.call_soon_threadsafe(box.put_nowait, message))
 
         async def do(message):
@@ -150,21 +174,6 @@ class Rules:
                 answer = {"error": values.enc_error(error)}
             self._answer(number, name, values, message, answer)
 
-        async def do_scope(message):
-            """Not in a task, because a scope can change the context of all later calls."""
-            try:
-                if "leave" in message:
-                    value = self._leave(values, message)
-                    value = await value if inspect.isawaitable(value) else value
-                else:
-                    scope = self._do(name, values, message)
-                    value = await scope.__aenter__() if hasattr(scope, "__aenter__") else scope.__enter__()
-                    values.scopes[message["call"]] = scope
-                answer = {"ok": values.result(message, value)}
-            except Exception as error:
-                answer = {"error": values.enc_error(error)}
-            self._answer(number, name, values, message, answer)
-
         async def last_message():
             while not {"call", "stop"}.isdisjoint(message := await box.get()):
                 if "stop" in message:
@@ -172,7 +181,7 @@ class Rules:
                         task.cancel()
                     continue
                 if "leave" in message or message.get("as") == "scope":
-                    await do_scope(message)
+                    await do(message)  # not in a task, because a scope can change the context of all later calls
                     continue
                 tasks[message["call"]] = task = loop.create_task(do(message))
                 task.add_done_callback(lambda _, call=message["call"]: tasks.pop(call))
@@ -196,7 +205,7 @@ class Rules:
             for task in tasks.values():
                 task.cancel()
             for scope in reversed([*values.scopes]):
-                value = self._leave(values, {"leave": scope})
+                value = self._leave(values, {**message, "leave": scope})
                 if inspect.isawaitable(value):
                     await value
         value = self._end(name, args, values, message)
@@ -213,7 +222,7 @@ class Rules:
 
     def _needs(self, name, values):
         needs = {}
-        for need in self.table[name]:
+        for need in self.table[name]["needs"]:
             try:
                 values.found[need] = self._look_up(name, values.args, need)
                 needs[need] = values.enc(values.found[need])
@@ -237,16 +246,23 @@ class Rules:
 
     def _do(self, name, values, message):
         self._change(name, values, message)
+        if "leave" in message:
+            return self._leave(values, message)
         on = values.dec(message["on"])
         value = functools.reduce(getattr, filter(None, message["do"].split(".")), on)
-        if "args" not in message:
-            return value
-        return value(*map(values.dec, message["args"]), **{key: values.dec(v) for key, v in message["named"].items()})
+        if "args" in message:
+            value = value(*map(values.dec, message["args"]), **{key: values.dec(v) for key, v in message["named"].items()})
+        if message.get("as") == "scope":
+            values.entering = value
+            value = value.__aenter__() if hasattr(value, "__aenter__") else value.__enter__()
+        return value
 
     @staticmethod
     def _leave(values, message):
         scope = values.scopes.pop(message["leave"])
-        return (scope.__aexit__ if hasattr(scope, "__aexit__") else scope.__exit__)(None, None, None)
+        error = values.dec_error(message["error"]) if message.get("error") else None
+        leave = scope.__aexit__ if hasattr(scope, "__aexit__") else scope.__exit__
+        return leave(type(error) if error else None, error, None)
 
     def _end(self, name, args, values, message):
         if "python" in message:
@@ -283,18 +299,19 @@ def follow(content, path):
     return functools.reduce(getattr, rest, content[first])
 
 
-def new_code(function, name):
+def new_code(function, name, in_step):
     """The code of a function with the same parameters that only asks Rust."""
     signature = inspect.signature(function)
     # The defaults stay with the function. The code needs only the names.
     plain = [p.replace(default=p.empty, annotation=p.empty) for p in signature.parameters.values()]
-    wait, ask = ("async ", "await ferrmes_rules.RULES.ask_async") if inspect.iscoroutinefunction(function) \
-        else ("", "ferrmes_rules.RULES.ask")
+    wait, ask = ("", "ask")
+    if inspect.iscoroutinefunction(function):
+        wait, ask = "async ", "ask_in_step" if in_step else "ask_async"
     source = f"""
 {wait}def body{signature.replace(parameters=plain, return_annotation=signature.empty)}:
     ferrmes_args = locals()
     import ferrmes_rules
-    return {ask}({name!r}, ferrmes_args)
+    return {"await " if wait else ""}ferrmes_rules.RULES.{ask}({name!r}, ferrmes_args)
 """
     names = {}
     exec(compile(source, "<ferrmes>", "exec"), names)

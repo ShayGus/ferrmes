@@ -3,15 +3,16 @@
 use serde_json::{Map, Value, json};
 
 use super::{
-    command::{Place, Step, args},
-    loose::is_true,
+    command::{Place, args},
+    loose::text,
     origin::{Row, SHARING, Sharing, Source},
     quoting,
+    step::{Step, except},
 };
 use crate::gateway::rules::{
     Answer, Call, HermesError, Rule,
     live::Live,
-    values::{Record, Tuple},
+    values::{Record, Tuple, is_true},
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -23,7 +24,8 @@ pub(super) const RULES: &[Rule] = &[
                 async move { Some(Answer::result(resume(&call, Place::of_event(&call)?).await)) },
             )
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._resume_listing_reply",
         SHARING,
@@ -37,7 +39,8 @@ pub(super) const RULES: &[Rule] = &[
                 ))
             })
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._resume_listing_rows",
         SHARING,
@@ -54,7 +57,8 @@ pub(super) const RULES: &[Rule] = &[
                 }
             })
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._resolve_resume_target",
         SHARING,
@@ -74,7 +78,8 @@ pub(super) const RULES: &[Rule] = &[
                 }
             })
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._resume_access_denied_reply",
         SHARING,
@@ -87,7 +92,8 @@ pub(super) const RULES: &[Rule] = &[
                 Some(Answer::result(refusal.await))
             })
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._resume_target_allowed",
         SHARING,
@@ -100,7 +106,8 @@ pub(super) const RULES: &[Rule] = &[
                 Some(Answer::result(allowed.await))
             })
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._resume_row_visible",
         SHARING,
@@ -113,7 +120,8 @@ pub(super) const RULES: &[Rule] = &[
                 Some(Answer::result(visible.await))
             })
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._resume_caller_is_admin",
         &[],
@@ -265,10 +273,10 @@ async fn resume(call: &Call, place: Place<'_>) -> Step<String> {
     let key = place.chat_key().await?;
     let sharing = Sharing::of(call);
     if name.is_empty() {
-        return match list(sharing, &place, &key, wanted).await {
+        return match except(list(sharing, &place, &key, wanted).await)? {
             Ok(list) => Ok(list),
             Err(error) => {
-                tracing::debug!(%error, "/resume could not list the chats");
+                tracing::debug!("Failed to list sessions: {}", error.text());
                 place
                     .text("gateway.resume.list_failed", json!({"error": error}))
                     .await
@@ -449,43 +457,38 @@ async fn switch<'a>(
     id: &Value,
     old: &Live<'a>,
 ) -> Step<Result<Live<'a>, String>> {
-    // Between the two changes, the topic of Telegram must not go back to the old chat.
-    let change = place
-        .gateway
-        .enter("_telegram_topic_publication", json!([place.source]))
-        .await?;
-    let new = place
-        .gateway
-        .make_named(
-            "async_session_store.switch_session",
-            (&key, &id),
-            json!({"preserve_prompt_pin": false}),
-        )
-        .await?;
-    let Some(new) = new else {
-        change.leave().await?;
-        let answer = place.text("gateway.resume.switch_failed", json!({}));
-        return Ok(Err(answer.await?));
+    let work = async {
+        let new = place
+            .gateway
+            .make_named(
+                "async_session_store.switch_session",
+                (key, id),
+                json!({"preserve_prompt_pin": false}),
+            )
+            .await?;
+        let Some(new) = new else {
+            let answer = place.text("gateway.resume.switch_failed", json!({}));
+            return Ok(Err(answer.await?));
+        };
+        let followed: Step<Value> = place
+            .gateway
+            .call_named(
+                "_follow_telegram_topic_switch",
+                (&place.source, &new),
+                json!({"reason": "resume-command", "departed": old}),
+            )
+            .await;
+        match followed {
+            Err(error) if error.is("gateway.run_topics:TopicLinkedElsewhere") => {
+                Ok(Err(error.text()))
+            }
+            Err(error) => Err(error),
+            Ok(_) => Ok(Ok(new)),
+        }
     };
-    let followed: Step<Value> = place
-        .gateway
-        .call_named(
-            "_follow_telegram_topic_switch",
-            (&place.source, &new),
-            json!({"reason": "resume-command", "departed": old}),
-        )
-        .await;
-    match followed {
-        Err(error) if error.is("gateway.run_topics:TopicLinkedElsewhere") => {
-            change.leave().await?;
-            Ok(Err(error.text()))
-        }
-        Err(error) => Err(error),
-        Ok(_) => {
-            change.leave().await?;
-            Ok(Ok(new))
-        }
-    }
+    // Between the two changes, the topic of Telegram must not go back to the old chat.
+    let topic = "_telegram_topic_publication";
+    place.gateway.within(topic, [&place.source], work).await
 }
 
 /// The number of messages that wait behind an answer that a restart cut, in the chat that the person left.
@@ -634,10 +637,13 @@ async fn find(
             search: None,
             ..*wanted
         };
-        let found = match rows(sharing, place, key, &all).await {
+        let found = match except(rows(sharing, place, key, &all).await)? {
             Ok(found) => found.rows,
             Err(error) => {
-                tracing::debug!(%error, "/resume could not list the chats for a number");
+                tracing::debug!(
+                    "Failed to list sessions for numeric resume: {}",
+                    error.text()
+                );
                 let answer = place.text("gateway.resume.list_failed", json!({"error": error}));
                 return Ok(Err(answer.await?));
             }
@@ -669,10 +675,14 @@ async fn find(
     }
     // A long chat has more than one part. The person wants to go on with the last one.
     let last: Step<Value> = store.call("aio.lineage.resolve_resume_target", [&id]).await;
-    Ok(Ok(match last {
+    Ok(Ok(match except(last)? {
         Ok(last) => (last, name),
         Err(error) => {
-            tracing::debug!(%error, "/resume could not find the last part of the chat");
+            let error = error.text();
+            tracing::debug!(
+                "Failed to resolve resume continuation for {}: {error}",
+                text(&id)
+            );
             (id, name)
         }
     }))
@@ -732,7 +742,7 @@ async fn is_allowed(
     if can_override && place.is_admin().await? {
         return Ok(true);
     }
-    if let Ok(Some(origin)) = place.origin_of(id).await
+    if let Ok(Some(origin)) = except(place.origin_of(id).await)?
         && let Some(origin) = source(&origin).await?
     {
         return Ok(sharing.is_same_chat(&place.from, &origin));
@@ -741,7 +751,7 @@ async fn is_allowed(
         return Ok(false);
     };
     let chat = store.make("aio.sessions.get", [&id]).await;
-    let row: Row = match chat {
+    let row: Row = match except(chat)? {
         Err(_) => return Ok(false),
         Ok(Some(chat)) => chat.call("as_session_row", ()).await?,
         Ok(None) => Row::default(),
@@ -771,9 +781,7 @@ async fn is_visible(
 }
 
 fn id_of(row: &Map<String, Value>) -> Value {
-    row.get("id")
-        .map_or_else(String::new, super::loose::text)
-        .into()
+    row.get("id").map_or_else(String::new, text).into()
 }
 
 /// Whether the settings name the person as an admin. Without a list of admins, everybody can use each command, but

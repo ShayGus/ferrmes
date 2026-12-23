@@ -4,14 +4,14 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
-    command::{Place, Step, text},
-    loose::is_true,
+    command::{Place, text},
     origin::Source,
+    step::Step,
 };
 use crate::gateway::rules::{
     Answer, HermesError, Rule,
     live::Live,
-    values::{Member, Record},
+    values::{Member, Record, is_true},
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -21,7 +21,8 @@ pub(super) const RULES: &[Rule] = &[
         |call| {
             Box::pin(async move { Some(Answer::result(discard(&Place::of_event(&call)?).await)) })
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:discard_lost_turns",
         &[],
@@ -33,7 +34,8 @@ pub(super) const RULES: &[Rule] = &[
                 ))
             })
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:paused_followers",
         &[],
@@ -44,7 +46,8 @@ pub(super) const RULES: &[Rule] = &[
                 Some(Answer::result(waiting_messages(&gateway, &id).await))
             })
         },
-    ),
+    )
+    .in_step(),
     Rule::plain(
         "gateway.slash_commands_session:discard_command_for",
         &[],

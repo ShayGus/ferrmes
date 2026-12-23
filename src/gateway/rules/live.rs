@@ -33,6 +33,24 @@ impl<'a> Live<'a> {
         Self::name(self.call, name)
     }
 
+    /// Calls a function of a module, such as `agent.i18n:t`.
+    pub(in crate::gateway) async fn function<T: DeserializeOwned>(
+        &self,
+        name: &str,
+        args: impl Serialize,
+    ) -> Result<T, HermesError> {
+        self.other(name).call("", args).await
+    }
+
+    /// Calls a function of a module that makes an object, and leaves the object in Python.
+    pub(in crate::gateway) async fn made_by(
+        &self,
+        name: &str,
+        args: impl Serialize,
+    ) -> Result<Option<Self>, HermesError> {
+        self.other(name).make("", args).await
+    }
+
     /// The value of a field. The path can have dots, and an empty one is the object itself.
     pub(in crate::gateway) async fn field<T: DeserializeOwned>(
         &self,
@@ -54,6 +72,14 @@ impl<'a> Live<'a> {
     pub(in crate::gateway) async fn child(&self, path: &str) -> Result<Option<Self>, HermesError> {
         let request = json!({"on": self.object, "do": path, "as": "ref"});
         known(self.object(path, request).await)
+    }
+
+    /// The object in a field that must be there.
+    pub(in crate::gateway) async fn part(&self, path: &str) -> Result<Self, HermesError> {
+        let part = self.child(path).await?;
+        part.ok_or_else(|| {
+            HermesError::new("builtins:AttributeError", format!("there is no {path}"))
+        })
     }
 
     pub(in crate::gateway) async fn set(
@@ -107,19 +133,31 @@ impl<'a> Live<'a> {
         self.object(method, request).await
     }
 
-    /// Calls a method that gives a scope, and enters it as `with` does in Python. Python leaves it at
-    /// [`Scope::leave`], or when the function ends for another reason, also after a cancel.
-    pub(in crate::gateway) async fn enter(
+    /// Does the work in a scope, as `with self.method(args):` does in Python. An error of the work goes to the scope
+    /// too.
+    pub(in crate::gateway) async fn within<T>(
         &self,
         method: &str,
         args: impl Serialize,
-    ) -> Result<Scope<'a>, HermesError> {
+        work: impl Future<Output = Result<T, HermesError>>,
+    ) -> Result<T, HermesError> {
+        let number = next_number();
         let request = json!({
             "on": self.object, "do": method, "args": list(args)?, "named": {}, "as": "scope",
         });
-        let (call, number) = (self.call, next_number());
-        let (entered, _) = call.ask_as::<IgnoredAny>(number, method, request).await;
-        entered.map(|_| Scope { call, number })
+        let (entered, _) = self
+            .call
+            .ask_as::<IgnoredAny>(number, method, request)
+            .await;
+        entered?;
+        let done = work.await;
+        let request = json!({"leave": number, "error": done.as_ref().err()});
+        let (left, _) = self
+            .call
+            .ask::<IgnoredAny>("the end of a scope", request)
+            .await;
+        left?;
+        done
     }
 
     /// The number of the things in a list.
@@ -167,22 +205,5 @@ fn known<T>(field: Result<Option<T>, HermesError>) -> Result<Option<T>, HermesEr
 impl Serialize for Live<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.object.serialize(serializer)
-    }
-}
-
-/// A `with` of Python that Rust entered.
-pub(in crate::gateway) struct Scope<'a> {
-    call: &'a Call,
-    number: u64,
-}
-
-impl Scope<'_> {
-    pub(in crate::gateway) async fn leave(self) -> Result<(), HermesError> {
-        let request = json!({"leave": self.number});
-        let (left, _) = self
-            .call
-            .ask::<IgnoredAny>("the end of a scope", request)
-            .await;
-        left.map(drop)
     }
 }

@@ -3,7 +3,10 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::command::{Place, Step, args, is_a, text, whole_number};
+use super::{
+    command::{Place, args, text, whole_number},
+    step::{Step, except, is_a},
+};
 use crate::gateway::rules::{Answer, Call, HermesError, Rule, live::Live};
 
 pub(super) const RULES: &[Rule] = &[
@@ -15,7 +18,8 @@ pub(super) const RULES: &[Rule] = &[
                 async move { Some(Answer::result(undo(&call, &Place::of_event(&call)?).await)) },
             )
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._handle_title_command",
         &[],
@@ -24,7 +28,8 @@ pub(super) const RULES: &[Rule] = &[
                 async move { Some(Answer::result(title(&call, &Place::of_event(&call)?).await)) },
             )
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._reset_titled_header",
         &[],
@@ -36,7 +41,8 @@ pub(super) const RULES: &[Rule] = &[
                 ))
             })
         },
-    ),
+    )
+    .in_step(),
 ];
 
 /// The longest part of a message that `/undo` shows, in characters.
@@ -86,7 +92,7 @@ async fn undo(call: &Call, place: &Place<'_>) -> Step<String> {
         place.ask::<Value>("_evict_cached_agent", [&key]).await
     };
     if let Err(error) = forgotten.await {
-        tracing::debug!(%error, "/undo could not drop the agent of the chat");
+        tracing::debug!("undo: cached-agent eviction skipped: {}", error.text());
     }
     let mut preview: String = undone.target_text.chars().take(PREVIEW).collect();
     if preview.len() < undone.target_text.len() {
@@ -137,15 +143,12 @@ async fn title(call: &Call, place: &Place<'_>) -> Step<String> {
         // A new chat is not in the database yet. The place goes there too, so that `/resume` can later see whose
         // chat it is. It is no problem when the chat is there already.
         let chat = place.from.new_chat(id);
-        if let Ok(chat) = store
+        let chat = store
             .other("persistence.conversation.sessions:NewSession")
             .make_named("", (), chat)
-            .await
-        {
-            store
-                .call::<Value>("aio.sessions.create", [&chat])
-                .await
-                .ok();
+            .await;
+        if let Ok(chat) = except(chat)? {
+            except(store.call::<Value>("aio.sessions.create", [&chat]).await)?.ok();
         }
     }
     let wanted = args(call).await?;
@@ -175,10 +178,10 @@ async fn title(call: &Call, place: &Place<'_>) -> Step<String> {
         }
     };
     let saved: Step<bool> = store.call("aio.sessions.set_title", (&id, &title)).await;
-    match saved {
+    match except(saved)? {
         Ok(true) => {}
         Ok(false) => return place.text("gateway.title.not_found", json!({})).await,
-        Err(error) if is_a(&store, &error, "builtins:ValueError").await? => {
+        Err(error) if is_a(&store, &error, &["builtins:ValueError"]).await? => {
             return place
                 .text("gateway.shared.warn_passthrough", json!({"error": error}))
                 .await;
@@ -192,7 +195,7 @@ async fn title(call: &Call, place: &Place<'_>) -> Step<String> {
         .await?;
     let args = json!([rename, place.source, id, title]);
     if let Err(error) = place.off_loop::<Value>(args).await {
-        tracing::debug!(%error, "/title could not rename the topic of Telegram");
+        tracing::debug!(%error, "Failed to rename Telegram topic from /title");
     }
     place
         .text("gateway.title.set_to", json!({"title": title}))
@@ -207,7 +210,7 @@ async fn clean_title(any: &Live<'_>, title: &str) -> Step<Result<Option<String>,
         .await;
     match title {
         Ok(title) => Ok(Ok(title.filter(|title| !title.is_empty()))),
-        Err(error) if is_a(any, &error, "builtins:ValueError").await? => Ok(Err(error)),
+        Err(error) if is_a(any, &error, &["builtins:ValueError"]).await? => Ok(Err(error)),
         Err(error) => Err(error),
     }
 }
@@ -224,7 +227,7 @@ async fn titled_header(call: &Call, header: String, id: Value, title: String) ->
             let saved: Step<Value> = gateway
                 .call("persistence.aio.sessions.set_title", (&id, &title))
                 .await;
-            match saved {
+            match except(saved)? {
                 Ok(_) => {
                     return text(
                         &gateway,
@@ -233,7 +236,7 @@ async fn titled_header(call: &Call, header: String, id: Value, title: String) ->
                     )
                     .await;
                 }
-                Err(error) if is_a(&gateway, &error, "builtins:ValueError").await? => {
+                Err(error) if is_a(&gateway, &error, &["builtins:ValueError"]).await? => {
                     problem("gateway.reset.title_error_untitled", error).await?
                 }
                 Err(_) => String::new(),
