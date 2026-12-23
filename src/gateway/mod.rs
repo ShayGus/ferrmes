@@ -3,6 +3,8 @@
 //! One gateway serves one home. [`run`] takes the home, opens the control socket and the WebSocket,
 //! and serves chats until a signal comes or, if a client started it, until nobody uses it.
 
+#[cfg(test)]
+mod bridge;
 mod config;
 mod control;
 mod home;

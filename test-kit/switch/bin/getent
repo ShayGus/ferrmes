@@ -1,0 +1,4 @@
+#!/bin/sh
+# usage: getent passwd|group [ID]. Rust reads the accounts of the computer with this program. For a Hermes test it
+# answers from the files of `write_accounts` in hkit_bridge.py, so that Rust sees the accounts that the test made up.
+exec cat "$HKIT_ACCOUNTS/$1$2"

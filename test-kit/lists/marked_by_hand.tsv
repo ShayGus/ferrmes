@@ -1,0 +1,39 @@
+tests/contracts/core/test_contract_accounting.py::test_accounting_refuses_an_xdist_worker	no rust part	It judges the test suite itself: how it counts the storage tests
+tests/gateway/relay/test_relay_sheds_crypto.py::test_relay_package_calls_no_signature_verification	no rust part	It reads the text of the Python source: the relay must not check the signatures of chat apps. Look for the same in the Rust source when the relay is ported
+tests/gateway/status_report/test_support.py::test_settle_fails_when_a_task_is_still_running_at_its_timeout	no rust part	It judges the test suite itself: a helper that waits for tasks
+tests/gateway/status_report/test_support.py::test_settle_returns_once_every_task_is_done	no rust part	It judges the test suite itself: a helper that waits for tasks
+tests/gateway/test_adapter_guard_cache_race.py::TestReadGuardCache::test_clean_and_violation_content_round_trip	no rust part	It judges the test suite itself: the saved answers of a check in tests/gateway/conftest.py
+tests/gateway/test_adapter_guard_cache_race.py::TestReadGuardCache::test_empty_file_is_a_miss_not_a_violation	no rust part	It judges the test suite itself: the saved answers of a check in tests/gateway/conftest.py
+tests/gateway/test_adapter_guard_cache_race.py::TestReadGuardCache::test_missing_file_is_a_miss	no rust part	It judges the test suite itself: the saved answers of a check in tests/gateway/conftest.py
+tests/gateway/test_adapter_guard_cache_race.py::TestWriteGuardCacheAtomic::test_no_staging_file_left_behind	no rust part	It judges the test suite itself: the saved answers of a check in tests/gateway/conftest.py
+tests/gateway/test_adapter_guard_cache_race.py::TestWriteGuardCacheAtomic::test_publishes_content_under_final_name	no rust part	It judges the test suite itself: the saved answers of a check in tests/gateway/conftest.py
+tests/gateway/test_adapter_guard_cache_race.py::TestWriteGuardCacheAtomic::test_staging_name_never_matches_eviction_globs	no rust part	It judges the test suite itself: the saved answers of a check in tests/gateway/conftest.py
+tests/gateway/test_allowed_channels_widening.py::TestMatrixAllowedRooms::test_empty_env_empty_set	no rust part	It calls no Hermes code. The test has its own copy of the code
+tests/gateway/test_api_server_runs_import_isolation.py::test_missing_requestkey_keeps_web_module_bound	no rust part	It judges a Python import when an old aiohttp package is there
+tests/gateway/test_config_env_bridge_launch_only.py::test_gateway_import_ignores_launch_only_keys_in_config_yaml	needs oracle	Hermes copies config.yaml to the variables while Python imports the gateway, and the layer lets imports run
+tests/gateway/test_control_socket_vectors.py::test_the_vectors_file_is_well_formed	no rust part	It judges the test suite itself: the file with the cases for the control socket
+tests/gateway/test_discord_imports.py::TestDiscordImportSafety::test_module_imports_even_when_discord_dependency_is_missing	no rust part	It judges a Python import when the discord package is missing
+tests/gateway/test_draft_id_restart_uniqueness.py::TestDraftIdRestartUniqueness::test_two_incarnations_use_different_seeds	needs oracle	Hermes makes the first draft number while Python imports the gateway, and the layer lets imports run
+tests/gateway/test_gateway_utf8_encoding.py::test_all_read_write_text_pass_encoding	no rust part	It reads the text of the Python source: each file call must name the encoding
+tests/gateway/test_google_chat.py::TestGoogleChatStandaloneSend::test_standalone_send_refreshes_token_and_posts_message	needs oracle	It replaces a function of a Python library that Hermes loads in an earlier test, so it stops before it calls Hermes
+tests/gateway/test_media_delivery_project_env_guard.py::test_dotenv_basename_has_no_suffix	no rust part	It calls no Hermes code. It judges the pathlib module of Python
+tests/gateway/test_media_metadata_contract.py::test_send_image_accepts_metadata	no rust part	It judges the names of the arguments of a Python method. In Rust the compiler does that
+tests/gateway/test_run_tool_media_re.py::TestToolMediaReWindowsPaths::test_case_insensitive_extensions	no rust part	It calls no Hermes code. The test has its own copy of the pattern
+tests/gateway/test_run_tool_media_re.py::TestToolMediaReWindowsPaths::test_windows_paths_match	no rust part	It calls no Hermes code. The test has its own copy of the pattern
+tests/gateway/test_session_state_legacy_views.py::test_lease_token_view_helpers_are_gone	no rust part	It judges that two old Python names are gone
+tests/gateway/test_ssl_cert_detection.py::test_gateway_import_does_not_export_a_certifi_bundle	no rust part	It judges if a Python import changes the variables of its own process. Safe Rust cannot change them
+tests/gateway/test_ssl_cert_detection.py::test_gateway_import_preserves_explicit_certificate_override	no rust part	It judges if a Python import changes the variables of its own process. Safe Rust cannot change them
+tests/gateway/test_stream_consumer.py::TestEditMessageFinalizeSignature::test_edit_message_accepts_finalize	no rust part	It judges the names of the arguments of a Python method. In Rust the compiler does that
+tests/gateway/test_tini_shim.py::test_does_not_double_wrap_existing_wrapper	no rust part	It judges the shell script docker/tini-shim.sh
+tests/gateway/test_tini_shim.py::test_strips_g_and_double_dash	no rust part	It judges the shell script docker/tini-shim.sh
+tests/gateway/test_tini_shim.py::test_strips_p_and_e_with_arguments	no rust part	It judges the shell script docker/tini-shim.sh
+tests/gateway/test_transcript_offset.py::TestTranscriptHistoryOffset::test_no_session_meta_same_result	no rust part	It calls no Hermes code. The test has its own copy of the code
+tests/gateway/test_transcript_offset.py::TestTranscriptHistoryOffset::test_session_meta_causes_offset_mismatch	no rust part	It calls no Hermes code. The test has its own copy of the code
+tests/hermes_cli/gateway_migrate_backends_host/test_gateway_verb_timeout.py::test_plan_host_apply_import_cleanly_in_any_order	no rust part	It judges in which order Python can import three modules
+tests/persistence_sqlite/core/test_holder_leak_sweep.py::test_previously_leaked_instance_was_closed_by_the_sweep	no rust part	It judges the test suite itself: the clean-up between two tests
+tests/persistence_sqlite/core/test_holder_leak_sweep.py::test_title_upgrade_thread_was_joined_before_the_sweep_closed_stores	no rust part	It judges the test suite itself: the clean-up between two tests
+tests/persistence_sqlite/core/test_storage_import_boundary.py::test_runtime_storage_modules_import_without_loading_gateway	no rust part	It judges which Python modules import each other
+tests/tui_gateway/test_ink_helper_dependencies.py::test_clipboard_helper_without_a_generation_answers_false	no rust part	It judges a Python script that starts without its Python packages
+tests/tui_gateway/test_ink_helper_dependencies.py::test_store_python_without_a_generation_names_the_remedy	no rust part	It judges a Python script that starts without its Python packages
+tests/tui_gateway/test_slash_worker_sys_path.py::test_slash_worker_imports_from_cwd_with_colliding_utils	no rust part	It judges where Python looks for the modules of an import
+tests/tui_gateway/test_tui_gateway_server_rewind_and_profile_paths.py::test_join_turn_thread_waits_out_the_ident_set_but_not_started_window	no rust part	It judges the test suite itself: a helper that waits for a thread
