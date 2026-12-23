@@ -287,6 +287,15 @@ impl Call {
         self.ask(method, message).await.0
     }
 
+    /// Calls a function of the needs, such as `:_sync_allowlist_add`.
+    pub(super) async fn function<T: DeserializeOwned>(
+        &self,
+        need: &str,
+        args: Value,
+    ) -> Result<T, HermesError> {
+        self.python(&Object::need(need), "", args, json!({})).await
+    }
+
     /// The same as [`Self::python`]. Before the call, Python gets the new values of `set`, as with
     /// [`Answer::changes`]. After it, Rust gets each thing of the needs that changed.
     #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]

@@ -6,8 +6,11 @@
 use std::io;
 
 use regex::Regex;
-use serde::Serialize;
-use serde_json::ser::{Formatter, PrettyFormatter, Serializer};
+use serde::{Serialize, de::IgnoredAny};
+use serde_json::{
+    Value,
+    ser::{Formatter, PrettyFormatter, Serializer},
+};
 
 /// Writes `json.dumps(value, indent=2, ensure_ascii=False)`, the form of most files of Hermes.
 pub(super) fn write_pretty_json(to: impl io::Write, value: &impl Serialize) -> io::Result<()> {
@@ -114,6 +117,29 @@ pub(super) fn float_text(number: f64) -> String {
         // Not a number, or without end. JSON has no such numbers.
         Err(_) => text,
     }
+}
+
+/// Why [`parse`] has no value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum NoValue {
+    /// It is not JSON for Python either.
+    Broken,
+    /// Python can read it, but Rust cannot hold it, for example half of a surrogate pair or `NaN`.
+    OnlyPython,
+}
+
+/// `json.loads` for the text of a file. It tells a broken text from one that only Python can read. So nobody replaces
+/// good data because it looks broken.
+pub(super) fn parse(text: &str) -> Result<Value, NoValue> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    serde_json::from_str(text).map_err(|_| {
+        let is_json = serde_json::from_str::<IgnoredAny>(text).is_ok();
+        if is_json || text.contains("NaN") || text.contains("Infinity") {
+            NoValue::OnlyPython
+        } else {
+            NoValue::Broken
+        }
+    })
 }
 
 /// White space for `str.strip` and `str.split`. Unlike Rust, Python counts the four separators of ASCII too.
