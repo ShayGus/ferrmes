@@ -77,6 +77,26 @@ pub(in crate::gateway) struct Tuple<T> {
     pub(in crate::gateway) items: T,
 }
 
+/// The things in a `list` or in a `tuple`, for a step that takes both.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(from = "ListOrTuple<T>")]
+pub(in crate::gateway) struct Items<T>(pub(in crate::gateway) Vec<T>);
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ListOrTuple<T> {
+    List(Vec<T>),
+    Tuple(Tuple<Vec<T>>),
+}
+
+impl<T> From<ListOrTuple<T>> for Items<T> {
+    fn from(items: ListOrTuple<T>) -> Self {
+        match items {
+            ListOrTuple::List(items) | ListOrTuple::Tuple(Tuple { items }) => Self(items),
+        }
+    }
+}
+
 /// A `set` or a `frozenset`.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -236,6 +256,15 @@ pub(in crate::gateway) fn is_true(value: &Value) -> bool {
         },
         plain => python::is_true(plain),
     }
+}
+
+/// Whether the value is this word. A member of an enumeration of texts counts as its text.
+pub(in crate::gateway) fn is_word(value: &Value, word: &str) -> bool {
+    value
+        .get("v")
+        .filter(|_| value.get("$enum").is_some())
+        .unwrap_or(value)
+        == word
 }
 
 /// The text of `str(value)`. `None` is a value with many parts or an object, which only Python can write.

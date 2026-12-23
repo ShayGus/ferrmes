@@ -415,7 +415,7 @@ fn says_nothing_by_itself(text: &str) -> bool {
 }
 
 /// Only a turn without an error can be silent.
-fn is_silent_turn(result: &Value, response: &Value) -> bool {
+pub(in crate::gateway) fn is_silent_turn(result: &Value, response: &Value) -> bool {
     let Some(result) = dictionary(result) else {
         return false;
     };

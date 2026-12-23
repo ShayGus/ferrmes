@@ -61,15 +61,15 @@ class Values(Codec):
         self.args, self.objects, self.found = args, {}, {}
         self.scopes = {}  # the open ones, by the number of the call that entered them
         self.entering = None
-        super().__init__(self._keep, lambda value: self.objects[value["$ref"]])
+        super().__init__(self.keep, lambda value: self.objects[value["$ref"]])
 
-    def _keep(self, value):
+    def keep(self, value):
         self.objects[id(value)] = value
         return {"$ref": id(value)}
 
     def enc_error(self, error):
         """Rust can raise the same error again, not only an equal one."""
-        return {**super().enc_error(error), "object": self._keep(error)}
+        return {**super().enc_error(error), "object": self.keep(error)}
 
     def dec_error(self, value):
         return self.dec(value["object"]) if value.get("object") else super().dec_error(value)
@@ -78,7 +78,7 @@ class Values(Codec):
         """What Rust gets for one of its calls."""
         if message.get("as") == "scope":
             self.scopes[message["call"]] = self.entering
-        return self._keep(value) if message.get("as") and value is not None else self.enc(value)
+        return self.keep(value) if message.get("as") and value is not None else self.enc(value)
 
     def _load(self):
         self._name(object)  # the name of a class has its module here, so there is nothing to look up
@@ -87,7 +87,7 @@ class Values(Codec):
         if type(value) is str:
             return value
         # `aiohttp` counts a request and a response as a dictionary, but they are objects with methods.
-        return self._keep(value) if isinstance(value, http_objects()) else super().enc(value)
+        return self.keep(value) if isinstance(value, http_objects()) else super().enc(value)
 
     def dec(self, value):
         if type(value) is dict:
@@ -150,7 +150,7 @@ class Shared:
 
 class Rules:
     def __init__(self, table, send, channels=()):
-        """`table` has the functions of Rust, each with its `needs` and with `in_step`, see `Rule` in `mod.rs`. `send`
+        """`table` has the functions of Rust, each with its `needs`, `in_step` and `kept`, see `Rule` in `mod.rs`. `send`
         takes a message for Rust. `channels` are the numbers of the connections for `Channel`."""
         self.table, self.send, self.free = table, send, []
         self.free += [Channel(self.free, number) for number in channels]
@@ -309,7 +309,9 @@ class Rules:
     def _start(self, name, args, values, way):
         number = next(self.numbers)
         values.needs = self._needs(name, values)
-        coded = {key: values.enc(value) for key, value in args.items()}
+        kept = self.table[name]["kept"]
+        coded = {key: values.enc(value) if value is None or key not in kept else values.keep(value)
+                 for key, value in args.items()}
         coded |= {"$HERMES_HOME": environ.get("HERMES_HOME"), "$PID": getpid(), "$HERE": here()}
         way.begin(number)
         way.send({"id": number, "name": name, "args": coded, "needs": values.needs})

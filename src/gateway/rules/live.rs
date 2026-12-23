@@ -104,6 +104,21 @@ impl<'a> Live<'a> {
         self.call("__setattr__", (field, value)).await
     }
 
+    /// `object.path[key] = value`. An empty path is the object itself.
+    pub(in crate::gateway) async fn put(
+        &self,
+        path: &str,
+        key: impl Serialize,
+        value: impl Serialize,
+    ) -> Result<(), HermesError> {
+        let set = if path.is_empty() {
+            "__setitem__"
+        } else {
+            &format!("{path}.__setitem__")
+        };
+        self.call(set, (key, value)).await
+    }
+
     /// Calls a method, or with an empty name the object itself. It waits for an `async` function. `args` is a tuple or
     /// a list.
     pub(in crate::gateway) async fn call<T: DeserializeOwned>(

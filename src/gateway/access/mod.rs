@@ -25,7 +25,7 @@ mod pairing;
 mod parked;
 mod people;
 mod policy;
-mod prompt;
+pub(super) mod prompt;
 mod replies;
 mod rights;
 mod routes;
