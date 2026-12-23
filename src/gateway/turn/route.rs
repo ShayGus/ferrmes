@@ -19,7 +19,7 @@ use crate::gateway::{
         Rule,
         live::Live,
         macros::{flow, plain},
-        values::{Object, Truth, Tuple, is_true},
+        values::{Object, Truth, Tuple, is_true, members},
     },
 };
 
@@ -141,22 +141,18 @@ pub(super) const RULES: &[Rule] = &[
             wish.resolve().await.map(pair)
         }
     ),
-    Rule::plain(
+    turn!(
         "gateway.run_turn_prepare:GatewayTurnPrepareMixin._resolve_turn_agent_config",
-        &["_service_tier"],
-        |call| {
-            let tier: Value = call.get("tier")?;
+        |call, model: Value, runtime_kwargs: Dictionary, tier: Value| async {
+            let run = Live::argument(call, "self");
             // The normal value of Hermes is an object, and then the speed of the gateway counts.
             let tier = if tier.is_object() {
-                call.maybe("_service_tier").ok()?.unwrap_or_default()
+                attributes(&run, ["_service_tier"]).await?[0].clone()
             } else {
                 tier
             };
-            // Only Python knows what a faster answer costs in the request.
-            let is_fast = ["priority", "ultrafast"].iter().any(|fast| tier == *fast);
-            (!is_fast)
-                .then(|| slow_route(&call.get("model")?, &call.get("runtime_kwargs")?, &tier))?
-        },
+            route_of_turn(&run, &model, &runtime_kwargs, &tier).await
+        }
     ),
     turn!(
         "gateway.run_turn_prepare:GatewayTurnPrepareMixin._sync_session_model_from_agent",
@@ -822,12 +818,13 @@ impl<'a> Wish<'a> {
     }
 }
 
-/// What the agent of one turn gets, when the turn has the normal speed.
-fn slow_route(
+/// The model and the way to it for one turn. A chat that pays for speed sends more with each request.
+async fn route_of_turn(
+    run: &Live<'_>,
     model: &Value,
     given: &Dictionary,
     tier: &Value,
-) -> Option<crate::gateway::rules::Answer> {
+) -> Done<Value> {
     let mut runtime = Dictionary::default();
     for name in [
         "api_key",
@@ -845,7 +842,7 @@ fn slow_route(
     }
     let args = match runtime.some("args") {
         None => Vec::new(),
-        Some(args) => crate::gateway::rules::values::members(args)?.clone(),
+        Some(args) => members(args).cloned().unwrap_or_default(),
     };
     runtime.put("args", args.clone());
     runtime.put("capabilities", runtime.part("capabilities"));
@@ -857,13 +854,22 @@ fn slow_route(
         "command",
     ]
     .map(|name| runtime.value(name));
+    let mut extra = json!(given.part("request_overrides"));
+    if ["priority", "ultrafast"].iter().any(|fast| tier == *fast) {
+        let find = run.other("hermes_cli.models:resolve_fast_mode_overrides");
+        let named = json!({"provider": provider, "base_url": host, "tier": tier});
+        let fast = find.call_named::<Value>("", [model], named).await;
+        let fast = except(fast)?.ok().filter(is_true);
+        let fast = fast.unwrap_or_else(|| json!({}));
+        let join = "gateway.run:_deep_merge_request_overrides";
+        extra = run.function(join, (extra, fast)).await?;
+    }
     let args = Tuple { items: args };
     let items = (model, provider, requested, host, mode, command, args);
-    let route = json!({
+    Ok(json!({
         "model": model, "runtime": runtime, "signature": Tuple { items },
-        "service_tier": tier, "request_overrides": given.part("request_overrides"),
-    });
-    Some(route.into())
+        "service_tier": tier, "request_overrides": extra,
+    }))
 }
 
 /// Saves which model answered, because a backup can answer after the start of the turn. The backup is only for this
