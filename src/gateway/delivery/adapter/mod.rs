@@ -3,15 +3,24 @@
 //! The code of each app takes the class `BasePlatformAdapter` of Hermes and changes some of its functions. So a function
 //! here calls the others by their Python names. Then the one of the app answers, if it has its own.
 
+mod answers;
 mod batches;
 mod callbacks;
 mod cards;
+mod extras;
+mod files;
+mod history;
 mod identity;
+mod intake;
+mod network;
 mod pending;
+mod session_command;
 mod sessions;
 mod setup;
 mod state;
+mod turns;
 mod typing;
+mod voice;
 
 use serde_json::{Value, json};
 
@@ -24,15 +33,24 @@ use super::{
 use crate::gateway::rules::{Call, HermesError, Rule, live::Live, values::Object};
 
 pub(super) const RULES: &[&[Rule]] = &[
+    answers::RULES,
     batches::RULES,
     callbacks::RULES,
     cards::RULES,
+    extras::RULES,
+    files::RULES,
+    history::RULES,
     identity::RULES,
+    intake::RULES,
+    network::RULES,
     pending::RULES,
+    session_command::RULES,
     sessions::RULES,
     setup::RULES,
     state::RULES,
+    turns::RULES,
     typing::RULES,
+    voice::RULES,
 ];
 
 /// The name of the app in a line of the log, such as `[Telegram]`.
@@ -74,7 +92,7 @@ async fn are_same(a: Option<&Live<'_>>, b: Option<&Live<'_>>) -> Result<bool> {
 }
 
 /// `type(value).__name__`.
-async fn class_name(any: &Live<'_>, value: &Value) -> Result<String> {
+pub(super) async fn class_name(any: &Live<'_>, value: &Value) -> Result<String> {
     let class = any.other("builtins:type").part_of("", [value]).await?;
     class.field("__name__").await
 }

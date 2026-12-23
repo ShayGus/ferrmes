@@ -176,6 +176,8 @@ class Codec:
                "attrs": {k: self.enc(x) for k, x in vars(e).items() if not k.startswith("__")}}
         if isinstance(e, OSError):  # Python keeps these three in another place
             out["attrs"] |= {k: self.enc(getattr(e, k)) for k in ("errno", "strerror", "filename") if getattr(e, k) is not None}
+        if isinstance(e, ImportError):
+            out["attrs"]["name"] = e.name
         if e.__cause__ is not None:
             out["cause"] = {"$": self.name(type(e.__cause__)), "args": [str(a) for a in e.__cause__.args], "attrs": {}}
         return out

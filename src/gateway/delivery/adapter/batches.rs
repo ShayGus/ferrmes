@@ -131,7 +131,8 @@ pub(super) const RULES: &[Rule] = &[
             let done = send(&this, &key, &tasks, own.as_ref()).await;
             let owner = tasks.later("get", [&key]).await?;
             if are_same(owner.as_ref(), own.as_ref()).await? {
-                tasks.run("pop", (key, ())).await?;
+                // Nothing waits for the task here.
+                drop(tasks.later("pop", (key, ())).await?);
             }
             match done {
                 Err(error) if is_cancelled(&error) => Ok(()),

@@ -9,7 +9,7 @@ use crate::gateway::{
     rules::{
         Rule,
         live::Live,
-        values::{Dict, Member, Tuple, members},
+        values::{Dict, Member, Tuple},
     },
 };
 
@@ -146,18 +146,19 @@ pub(super) const RULES: &[Rule] = &[
     flow!(
         "gateway.platforms.base:BasePlatformAdapter._run_processing_hook",
         &[],
-        |call, hook_name: String, args: Tuple<Vec<Value>>, kwargs: Dict| async {
+        |call, hook_name: String, kwargs: Dict| async {
             let this = Live::argument(call, "self");
             let Some(hook) = this.method(&hook_name).await? else {
                 return Ok(());
             };
-            if let Some(event) = args.items.first() {
+            let args = this.given("args").items().await?;
+            if let Some(event) = args.first() {
                 let may_see = "gateway.platforms.base:sender_may_see_activity";
                 if !this.other(may_see).says("", (&this, event)).await? {
                     return Ok(());
                 }
             }
-            let done = hook.run_named("", args.items, kwargs.0.into()).await;
+            let done = hook.run_named("", args, kwargs.0.into()).await;
             if let Err(error) = caught(done)? {
                 let (tag, error) = (tag(&this).await?, error.text());
                 tracing::warn!("{tag} {hook_name} hook failed: {error}");
@@ -263,11 +264,9 @@ impl<'a> Typing<'a> {
     }
 
     async fn is_paused(&self) -> Result<bool> {
-        let paused: Value = self.this.field(PAUSED).await?;
-        Ok(match members(&paused) {
-            Some(paused) => paused.contains(&self.chat) || paused.contains(&self.topic),
-            None => false,
-        })
+        let paused = self.this.part(PAUSED).await?;
+        Ok(paused.says("__contains__", [&self.chat]).await?
+            || paused.says("__contains__", [&self.topic]).await?)
     }
 
     async fn end_pause(&self) -> Result<()> {

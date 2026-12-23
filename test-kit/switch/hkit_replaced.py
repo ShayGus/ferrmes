@@ -72,10 +72,10 @@ def parts_of(function):
     found, seen, missing, open_functions = {}, set(), set(), [function]
     while open_functions:
         function = open_functions.pop()
-        if function in seen:
+        module = sys.modules.get(function.__module__)
+        if function in seen or module is None:  # some tests take a module away
             continue
         seen.add(function)
-        module = sys.modules[function.__module__]
         names = {name for code in codes(code_of(function)) for name in code.co_names}
         owners = [module]
         if "." in function.__qualname__:

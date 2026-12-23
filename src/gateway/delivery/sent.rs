@@ -9,6 +9,7 @@ use super::{
 };
 use crate::gateway::rules::{
     Call, HermesError,
+    live::Live,
     values::{Object, members},
 };
 
@@ -172,7 +173,7 @@ impl Sent {
                 Some(Object::Name { name }) => name,
                 _ => String::new(),
             };
-            let to_text = Object::need("builtins:str");
+            let to_text = Object::name("builtins:str");
             text = call.python(&to_text, "", json!([on]), json!({})).await?;
         }
         Ok(Self {
@@ -181,5 +182,15 @@ impl Sent {
             class,
             text,
         })
+    }
+
+    /// The same for an answer that goes on to another function of Python as the same object.
+    pub(super) async fn of(call: &Call, object: Option<Live<'_>>) -> Result<Self> {
+        let Some(object) = object else {
+            return Self::read(call, Value::Null).await;
+        };
+        let sent = Self::read(call, object.field("").await?).await?;
+        let object = json!(object);
+        Ok(Self { object, ..sent })
     }
 }

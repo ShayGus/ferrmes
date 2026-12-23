@@ -9,7 +9,7 @@ use crate::gateway::{
     rules::{
         Answer, HermesError, Rule,
         live::Live,
-        values::{Object, Set},
+        values::{Object, Set, Tuple},
     },
 };
 
@@ -30,6 +30,30 @@ macro_rules! keeps {
 }
 
 pub(super) const RULES: &[Rule] = &[
+    flow!("gateway.platforms.base:_or_default", &[], |call| async {
+        let any = Live::argument(call, "exc");
+        match any.given("thunk").make("", ()).await {
+            Err(error)
+                if any
+                    .other("builtins:isinstance")
+                    .says("", (&error, &any))
+                    .await? =>
+            {
+                Ok(Some(any.given("default")))
+            }
+            value => value,
+        }
+    }),
+    plain!("gateway.platforms.base:_any_in", &[], |_call,
+                                                   blob: String,
+                                                   needles: Tuple<
+        Vec<String>,
+    >| {
+        needles
+            .items
+            .iter()
+            .any(|part| blob.contains(part.as_str()))
+    }),
     Rule::plain(
         "gateway.platforms.base:BasePlatformAdapter.__init__",
         &[],

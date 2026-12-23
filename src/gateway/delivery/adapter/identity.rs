@@ -384,7 +384,8 @@ async fn source<'a>(this: &Live<'a>, given: &Map<String, Value>) -> Result<Live<
             Ok(found) if is_true(&found) => profile = found,
             Ok(_) => {}
             Err(error) if error.is("gateway.profile_routing:ProfileRouteRejected") => {
-                (is_rejected, rejected) = (true, error.field("profile").clone());
+                // The profile is the second argument of this error.
+                (is_rejected, rejected) = (true, error.arg(1).cloned().unwrap_or_default());
             }
             Err(_) => {
                 let platform = this.other("builtins:str");

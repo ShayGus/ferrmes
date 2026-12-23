@@ -248,7 +248,9 @@ class Rules:
     def _start(self, name, args, values, put):
         number = next(self.numbers)
         values.needs = self._needs(name, values)
-        coded = {key: values.enc(value) for key, value in args.items()}
+        # A need such as `&data` says that the content of this argument stays here, because it can be big.
+        kept = {need[1:] for need in self.table[name]["needs"] if need[0] == "&"}
+        coded = {key: values._keep(value) if key in kept and value is not None else values.enc(value) for key, value in args.items()}
         coded |= {"$HERMES_HOME": environ.get("HERMES_HOME"), "$PID": getpid(), "$HERE": here()}
         self.calls[number] = put
         self.send({"id": number, "name": name, "args": coded, "needs": values.needs})

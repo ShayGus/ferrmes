@@ -118,9 +118,16 @@ fn skills(entries: &[Value], id: &str) -> Option<Vec<String>> {
 
 /// The name of an app in small letters, from `Platform` or from a text.
 pub(super) async fn platform_name(platform: Live<'_>) -> Result<String> {
-    let AnyText(name) = match platform.known_field("value").await? {
+    let name: Value = match platform.known_field("value").await? {
         Some(name) => name,
         None => platform.field("").await?,
+    };
+    if !is_true(&name) {
+        return Ok(String::new());
+    }
+    let name = match to_text(&name) {
+        Some(name) => name,
+        None => platform.function("builtins:str", [name]).await?,
     };
     Ok(name.to_lowercase())
 }
