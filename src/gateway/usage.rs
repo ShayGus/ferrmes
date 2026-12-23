@@ -88,6 +88,7 @@ fn count(sent: &Value) -> u64 {
     match sent {
         Value::Number(number) => number.as_u64().or_else(|| number.as_f64().map(whole)),
         Value::String(text) => text.trim().parse().ok(),
+        Value::Bool(is_one) => Some(u64::from(*is_one)),
         _ => None,
     }
     .unwrap_or_default()
@@ -323,7 +324,7 @@ mod tests {
         assert_eq!(bar.context.unwrap().context_percent, 100);
     }
 
-    /// The first four are from the `test_normalize_usage_openai_…` tests in `tests/agent/test_usage_pricing.py` of Hermes.
+    /// The first six are from the `test_normalize_usage_…` tests in `tests/agent/test_usage_pricing.py` of Hermes.
     /// The others come from a run of `normalize_usage` with the same input.
     #[test]
     fn the_names_of_all_model_servers_are_read_as_in_hermes() {
@@ -348,6 +349,17 @@ mod tests {
                 json!({"prompt_tokens": 1000, "cache_creation_input_tokens": 400, "cache_write_tokens": 500,
                     "prompt_tokens_details": {"cache_write_tokens": 200, "cache_creation_input_tokens": 300}}),
                 [1000, 0, 0, 200, 0],
+            ),
+            (
+                json!({"prompt_tokens": 2000, "completion_tokens": 100, "prompt_tokens_details": {"cached_tokens": 900},
+                    "cached_tokens": 1200}),
+                [2000, 100, 900, 0, 0],
+            ),
+            (
+                json!({"prompt_tokens": 100, "completion_tokens": -5,
+                    "prompt_tokens_details": {"cached_tokens": -10, "cache_write_tokens": -20},
+                    "completion_tokens_details": {"reasoning_tokens": -3}}),
+                [100, 0, 0, 0, 0],
             ),
             (
                 json!({"input_tokens": 1000, "output_tokens": 20}),
@@ -410,6 +422,10 @@ mod tests {
             (
                 json!({"prompt_tokens": null, "prompt_tokens_details": 5}),
                 [0, 0],
+            ),
+            (
+                json!({"prompt_tokens": true, "input_tokens": 32700, "completion_tokens": false}),
+                [1, 0],
             ),
             (json!({}), [0, 0]),
         ] {
