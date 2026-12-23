@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::gateway::{
     delivery::{Result, caught, objects::shown, values::is_true},
-    rules::{Rule, live::Live},
+    rules::{Rule, live::Live, values::is_word},
 };
 
 const LINKED: &str =
@@ -319,7 +319,7 @@ async fn withdraw(
             .await?;
         for row in rows.items().await? {
             let status: Value = row.field("status").await?;
-            if status == "queued" && is_hand_off(&row.field("payload").await?, texts) {
+            if is_word(&status, "queued") && is_hand_off(&row.field("payload").await?, texts) {
                 cancel.run("", (&owner, row)).await?;
             }
         }

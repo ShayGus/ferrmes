@@ -48,23 +48,9 @@ pub(super) const RULES: &[Rule] = &[
     flow!(
         "gateway.streaming_tts_consumer:StreamingTTSConsumer._enqueue_clauses",
         &[],
-        |call, full_msg: String, log_errors: bool| async {
+        |call, clauses: Vec<Value>, full_msg: String, log_errors: bool| async {
             let this = Live::argument(call, "self");
-            let all = async {
-                for sentence in this.given("clauses").items().await? {
-                    this.run("_queue.put_nowait", [sentence]).await?;
-                }
-                Ok(())
-            };
-            match caught(all.await)? {
-                Err(error) if error.class_name() == "Full" => {
-                    this.set("_dropped", true).await?;
-                    tracing::debug!("{full_msg}");
-                }
-                Err(_) if log_errors => tracing::debug!("streaming TTS on_delta error"),
-                _ => {}
-            }
-            Ok(())
+            queue_up(&this, &clauses, &full_msg, log_errors).await
         }
     ),
     flow!(
@@ -76,13 +62,12 @@ pub(super) const RULES: &[Rule] = &[
             if is_on("_aborted") || is_on("_finished") || !is_on("active") {
                 return Ok(());
             }
-            let sentences = match Live::optional(call, "text") {
-                Some(text) => this.part_of("_chunker.feed", [text]).await?,
-                None => this.part_of("_chunker.flush", ()).await?,
+            let sentences: Vec<Value> = match Live::optional(call, "text") {
+                Some(text) => this.call("_chunker.feed", [text]).await?,
+                None => this.call("_chunker.flush", ()).await?,
             };
-            let args = (sentences, "streaming TTS queue full, dropping clause");
-            let about = json!({ "log_errors": true });
-            this.run_named("_enqueue_clauses", args, about).await
+            let text = "streaming TTS queue full, dropping clause";
+            queue_up(&this, &sentences, text, true).await
         }
     ),
     flow!(
@@ -98,10 +83,9 @@ pub(super) const RULES: &[Rule] = &[
             if is_on("_aborted") || !is_on("active") {
                 return Ok(());
             }
-            let rest = this.part_of("_chunker.flush", ()).await?;
-            let args = (rest, "streaming TTS queue full while flushing tail");
-            let about = json!({ "log_errors": false });
-            this.run_named("_enqueue_clauses", args, about).await?;
+            let rest: Vec<Value> = this.call("_chunker.flush", ()).await?;
+            let text = "streaming TTS queue full while flushing tail";
+            queue_up(&this, &rest, text, false).await?;
             // Without this mark the other side waits forever, so it takes the place of a sentence.
             while !put(&this, this.other(END), true).await? {}
             Ok(())
@@ -230,6 +214,28 @@ pub(super) const RULES: &[Rule] = &[
         }
     ),
 ];
+
+/// Puts sentences into the queue. It never waits: a full queue loses the rest of them.
+async fn queue_up(
+    this: &Live<'_>,
+    sentences: &[Value],
+    when_full: &str,
+    logs_errors: bool,
+) -> Result<()> {
+    for sentence in sentences {
+        match caught(this.run("_queue.put_nowait", [sentence]).await)? {
+            Ok(()) => continue,
+            Err(error) if error.class_name() == "Full" => {
+                this.set("_dropped", true).await?;
+                tracing::debug!("{when_full}");
+            }
+            Err(_) if logs_errors => tracing::debug!("streaming TTS on_delta error"),
+            Err(_) => {}
+        }
+        break;
+    }
+    Ok(())
+}
 
 async fn set_up(this: &Live<'_>) -> Result<()> {
     for name in ["adapter", "chat_id", "loop", "metadata"] {

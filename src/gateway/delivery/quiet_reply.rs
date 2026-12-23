@@ -7,7 +7,7 @@ use super::{Result, caught, values::is_true};
 use crate::gateway::rules::{
     Rule,
     live::Live,
-    values::{Dict, Tuple},
+    values::{Dict, Tuple, is_word},
 };
 
 const RESULT: &str = "final_response";
@@ -323,7 +323,7 @@ async fn reconcile(store: &Live<'_>) -> Result<()> {
         let Some(record) = record.await? else {
             continue;
         };
-        if record.field::<Value>("status").await? != "terminal" {
+        if !is_word(&record.field("status").await?, "terminal") {
             continue;
         }
         let saved = store.make_named("admissions.settled_result", (), about);
@@ -336,7 +336,7 @@ async fn reconcile(store: &Live<'_>) -> Result<()> {
         }
         .unwrap_or_default();
         let is_silenced = saved.get("result").and_then(|saved| saved.get("silenced"));
-        let is_silent = record.field::<Value>("outcome").await? == "completed"
+        let is_silent = is_word(&record.field("outcome").await?, "completed")
             && is_silenced == Some(&Value::Bool(true));
         let result = json!({"session_id": session, "silence_turn_id": turn});
         let settle = store.other("gateway.reply_delivery:settle_local_reply");
