@@ -14,7 +14,7 @@ use crate::gateway::{
         Call, Rule,
         live::Live,
         macros::{answer, flow, plain},
-        values::{Dict, Member, Tuple, is_true, is_word},
+        values::{Dict, Tuple, is_true, is_word},
     },
 };
 
@@ -184,7 +184,7 @@ async fn native_key(live: &Live<'_>, input: Input<'_>) -> Step<Option<Value>> {
 }
 
 /// The results that a chat can also get as a note, without a turn.
-const NOTED: [&str; 4] = [
+pub(super) const NOTED: [&str; 4] = [
     "async_delegation",
     "completion",
     "watch_match",
@@ -292,8 +292,8 @@ impl<'a> Chat<'a> {
         if is_corrected || queued.len() < 2 {
             return Ok(Vec::new());
         }
-        let app: Member<Value> = self.live.field("source.platform").await?;
-        if app.value == "api_server" {
+        let app: Value = self.live.field("source.platform").await?;
+        if app.get("v").is_some_and(|app| app == "api_server") {
             return Ok(Vec::new());
         }
         let mut batch = Vec::new();
@@ -311,14 +311,19 @@ impl<'a> Chat<'a> {
                 Some((_, known)) if *known != key => break,
                 Some(_) => {}
                 None => {
-                    if !keys.is_empty() && !self.takes_both_kinds(&app.value).await? {
+                    if !keys.is_empty() && !self.takes_both_kinds(&app).await? {
                         break;
                     }
                     keys.push((name, key));
                 }
             }
-            if !batch.is_empty() && !self.is_fine(self.check(&row).await).await? {
-                break;
+            if !batch.is_empty() {
+                let check = "gateway.session_queue_batch:_validate";
+                let known = (&self.owner, &self.near, &self.live, &row);
+                let done: Step<()> = self.owner.function(check, known).await;
+                if !self.is_fine(done).await? {
+                    break;
+                }
             }
             if let Some(files) = input
                 .payload
@@ -347,7 +352,7 @@ impl<'a> Chat<'a> {
     /// Whether the text of a person and the result of a program can be one turn. The answer in a chat app belongs to
     /// one message, and a chat that the person closed gets its results as notes.
     async fn takes_both_kinds(&self, app: &Value) -> Step<bool> {
-        if app != "local" {
+        if !is_local(app) {
             return Ok(false);
         }
         if self.live.is_on("subscribers").await? {

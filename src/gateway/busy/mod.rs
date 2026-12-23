@@ -4,17 +4,30 @@ mod ack;
 mod answer;
 mod carry;
 mod chats;
+mod closes;
+mod cold_review;
 mod confirm;
+mod controls;
 mod dispatch;
 mod entry;
+mod envelope;
+mod events;
 mod fifo;
+mod handles;
+mod idle;
+mod ingress;
 mod lease;
+mod owner;
 mod queue;
 mod reply;
 mod resume;
+mod retire;
 mod running;
+mod settings;
 mod slots;
+mod turn_fields;
 mod turns;
+mod viewer;
 
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -26,24 +39,73 @@ pub(super) const RULES: &[&[Rule]] = &[
     answer::RULES,
     carry::RULES,
     chats::RULES,
+    closes::RULES,
+    cold_review::RULES,
     confirm::RULES,
+    controls::RULES,
     dispatch::RULES,
     entry::RULES,
+    envelope::RULES,
+    events::RULES,
     fifo::RULES,
+    handles::RULES,
+    idle::RULES,
+    ingress::arrive::RULES,
+    ingress::burst::RULES,
+    ingress::busy::RULES,
+    ingress::context::RULES,
+    ingress::deliver::RULES,
+    ingress::marker::RULES,
+    ingress::media::admit::RULES,
+    ingress::media::capture::RULES,
+    ingress::media::lease::RULES,
+    ingress::media::release::RULES,
+    ingress::media::retry::RULES,
+    ingress::producer::RULES,
+    ingress::run::RULES,
     lease::RULES,
+    owner::admit::RULES,
+    owner::drain::RULES,
+    owner::end::RULES,
+    owner::gate::RULES,
+    owner::join::RULES,
+    owner::publish::RULES,
+    owner::start::RULES,
+    owner::state::RULES,
+    owner::stop::RULES,
     queue::batch::RULES,
     queue::complete::RULES,
     queue::hold::RULES,
     queue::input::RULES,
+    queue::live_turn::RULES,
+    queue::notes::RULES,
     queue::results::RULES,
     queue::settle::RULES,
     queue::steer::RULES,
     queue::unattended::RULES,
     reply::RULES,
     resume::RULES,
+    retire::RULES,
     running::RULES,
+    settings::RULES,
     slots::RULES,
+    turn_fields::RULES,
     turns::RULES,
+    viewer::automation::RULES,
+    viewer::cards::RULES,
+    viewer::connect::RULES,
+    viewer::hello::RULES,
+    viewer::hello::IN_THREAD,
+    viewer::hooks::RULES,
+    viewer::inbox::RULES,
+    viewer::labels::RULES,
+    viewer::requests::RULES,
+    viewer::side::control::RULES,
+    viewer::side::file::RULES,
+    viewer::side::programs::RULES,
+    viewer::side::read::RULES,
+    viewer::side::roster::RULES,
+    viewer::side::tools::RULES,
 ];
 
 /// The result of a step that Python can break.
@@ -55,6 +117,14 @@ async fn values<T: DeserializeOwned>(of: &Live<'_>, keys: &[&str]) -> Step<T> {
     let get = made("operator:call", &(get, of));
     of.function("builtins:list", [made("builtins:map", &(get, keys))])
         .await
+}
+
+/// Whether Python takes each of these fields for true, with one look at Python.
+async fn truths(of: &Live<'_>, names: &[&str]) -> Step<Vec<bool>> {
+    let get = made("operator:attrgetter", &names);
+    let all = made("operator:call", &(get, of));
+    let all = made("builtins:map", &(of.other("builtins:bool"), all));
+    of.function("builtins:list", [all]).await
 }
 
 /// The arguments of a function that takes none.

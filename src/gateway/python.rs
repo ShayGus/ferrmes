@@ -109,6 +109,13 @@ pub(super) fn write_json_line(to: impl io::Write, value: &impl Serialize) -> io:
     Ok(value.serialize(&mut Serializer::with_formatter(to, layout))?)
 }
 
+/// The number of bytes of `json.dumps(value, ensure_ascii=False)`.
+pub(super) fn json_line_length(value: &impl Serialize) -> Option<usize> {
+    let mut line = Vec::new();
+    write_json_line(&mut line, value).ok()?;
+    Some(line.len())
+}
+
 fn dumps(value: &impl Serialize, layout: impl Formatter) -> serde_json::Result<String> {
     let mut text = Vec::new();
     value.serialize(&mut Serializer::with_formatter(&mut text, layout))?;

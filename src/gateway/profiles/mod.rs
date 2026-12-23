@@ -10,7 +10,7 @@ mod http;
 mod links;
 mod listen;
 mod regex;
-mod secrets;
+pub(in crate::gateway) mod secrets;
 mod served;
 mod webhook;
 
