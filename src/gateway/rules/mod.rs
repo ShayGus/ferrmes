@@ -147,6 +147,11 @@ impl Answer {
         self
     }
 
+    /// What the function returns or raises, for a caller in Rust.
+    pub(super) fn into_result(self) -> Result<Value, HermesError> {
+        self.result
+    }
+
     /// Returns a value from `values.rs`. `Object::argument` is the same object that the function got.
     pub(super) fn of(value: &impl Serialize) -> Option<Self> {
         serde_json::to_value(value).ok().map(Self::from)
@@ -222,6 +227,11 @@ impl HermesError {
     pub(super) fn because(mut self, error: &Self) -> Self {
         self.0.cause = serde_json::to_value(error).ok();
         self
+    }
+
+    /// The module and the class, such as `builtins:TypeError`.
+    pub(super) fn class(&self) -> &str {
+        &self.0.class
     }
 
     /// The name of the class without its module.

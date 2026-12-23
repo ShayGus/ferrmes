@@ -10,9 +10,9 @@ use super::{
     routes::{OLD_PLATFORMS, is_known_platform},
 };
 use crate::gateway::{
-    profiles::http::{Halt, ask, finish, tell},
+    profiles::http::{Halt, ask, finish, refusal, tell},
     python::{is_true, json_dumps_compact, sorted, str_of},
-    rules::{Call, HermesError, Rule, live::Live, values::Plain},
+    rules::{Call, Rule, live::Live, values::Plain},
 };
 
 pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
@@ -43,15 +43,6 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
     ),
 ];
 
-/// The state of Hermes refuses the work. The reason is a short code.
-fn refusal(reason: &str, field: Option<&str>, detail: Option<&str>) -> Halt {
-    let error = HermesError::new("persistence.core.errors:AuthorityRefusal", reason)
-        .with("reason", reason)
-        .with("field", field)
-        .with("detail", detail);
-    error.into()
-}
-
 /// A check sum of the settings of a route. An answer goes out only if they are the same as when the event came.
 async fn digest(call: &Call) -> Result<String, Halt> {
     tell::<Value>(call, "adapter", "_reload_dynamic_routes", json!([])).await?;
@@ -72,12 +63,12 @@ async fn target(call: &Call) -> Result<Map<String, Value>, Halt> {
     let text = |name: &str| match delivery.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(text)) => Ok(Some(text)),
-        Some(_) => Err(wrong()),
+        Some(_) => Err(Halt::from(wrong())),
     };
     let mirror = match delivery.get("mirror") {
         None => false,
         Some(Value::Bool(mirror)) => *mirror,
-        Some(_) => return Err(wrong()),
+        Some(_) => return Err(wrong().into()),
     };
     let names = ["deliver", "deliver_extra", "profile", "mirror", "route"];
     let (profile, route) = (text("profile")?, text("route")?);
@@ -86,7 +77,7 @@ async fn target(call: &Call) -> Result<Map<String, Value>, Halt> {
         delivery.get("deliver_extra").and_then(Value::as_object),
         delivery.keys().all(|name| names.contains(&name.as_str())),
     ) else {
-        return Err(wrong());
+        return Err(wrong().into());
     };
     let fields: &[&str] = match app {
         "log" => &[],
@@ -99,14 +90,14 @@ async fn target(call: &Call) -> Result<Map<String, Value>, Halt> {
             let is_number = number.bytes().all(|digit| digit.is_ascii_digit())
                 && number.bytes().any(|digit| digit != b'0');
             if !is_number || !repository.is_some_and(is_repository) {
-                return Err(wrong());
+                return Err(wrong().into());
             }
             &["repo", "pr_number"]
         }
         app => {
             let is_known = is_known_platform(call, app).await;
             if !is_known.ok_or(Halt::ForPython)? {
-                return Err(wrong());
+                return Err(wrong().into());
             }
             &["chat_id", "message_thread_id", "thread_id"]
         }
@@ -164,7 +155,7 @@ async fn target_with_chat(call: &Call) -> Result<Map<String, Value>, Halt> {
                     format!("run `{command}`: the '{app}' platform moved out of core into a plugin")
                 });
             let detail = detail.map(|detail| detail.chars().take(160).collect::<String>());
-            return Err(refusal("not_found", Some("deliver"), detail.as_deref()));
+            return Err(refusal("not_found", Some("deliver"), detail.as_deref()).into());
         }
         Err(error) => return Err(error.into()),
     };

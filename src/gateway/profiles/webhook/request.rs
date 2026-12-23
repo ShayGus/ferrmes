@@ -17,7 +17,7 @@ use super::{
 use crate::gateway::{
     profiles::{
         headers::Headers,
-        http::{Halt, Made, Reply, ask, finish, or_python, tell},
+        http::{Halt, Made, Reply, ask, finish, or_python, served_profiles, tell},
     },
     python::{NoValue, equal, is_true, parse, repr, str_of, strip},
     rules::{
@@ -229,18 +229,8 @@ async fn request_profile(call: &Call) -> Option<Answer> {
             Answer::of(&rejected)
         };
     }
-    let list = Object::name("hermes_cli.profiles:profiles_to_serve");
-    let served = call.python::<Vec<Tuple<(String, Value)>>>(
-        &list,
-        "",
-        json!([]),
-        json!({"multiplex": true}),
-    );
-    let is_served = served.await.is_ok_and(|served| {
-        served
-            .iter()
-            .any(|Tuple { items: (name, _) }| name == profile)
-    });
+    let served = served_profiles(call).await.unwrap_or_default();
+    let is_served = served.iter().any(|name| name == profile);
     if is_served {
         Some(profile.into())
     } else {

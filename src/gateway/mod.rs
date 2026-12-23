@@ -17,6 +17,7 @@ mod profiles;
 mod program;
 mod python;
 mod rules;
+mod text;
 
 use std::{ffi::OsString, process::ExitStatus};
 
