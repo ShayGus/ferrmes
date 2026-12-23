@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use super::{
     adapters::{Gateway, flag, get, method, object, or_empty, text},
+    dictionary::{field, is_dictionary, rows},
     nostr,
     people::{is_whatsapp, split},
     source::{App, Source, source_needs},
@@ -391,31 +392,6 @@ fn is_in(call: &Call, source: &Source, person: &str, mut list: Ids) -> Option<bo
     Some(!ids.is_disjoint(&list))
 }
 
-/// Whether the value is a dictionary, and not another thing that JSON writes in the same way.
-fn is_dictionary(value: &Value) -> bool {
-    value.as_object().is_some_and(|content| {
-        let tag = content.keys().next().filter(|key| key.starts_with('$'));
-        tag.is_none_or(|tag| tag == "$map")
-    })
-}
-
-/// The rows of a dictionary that have a text as the key.
-fn rows(dictionary: &Value) -> Vec<(&str, &Value)> {
-    let Some(content) = dictionary.as_object() else {
-        return Vec::new();
-    };
-    match content.get("$map").and_then(Value::as_array) {
-        Some(rows) => rows
-            .iter()
-            .filter_map(|row| Some((row.get(0)?.as_str()?, row.get(1)?)))
-            .collect(),
-        None => content
-            .iter()
-            .map(|(key, value)| (key.as_str(), value))
-            .collect(),
-    }
-}
-
 /// The rules of the bot for one group. The name of the group can have other capital letters in the settings.
 fn group<'a>(groups: &'a Value, chat: &str) -> Option<&'a Value> {
     let rows = rows(groups);
@@ -570,8 +546,7 @@ impl<'a> Gateway<'a> {
 
     async fn known_setting(&self, app: &Value, key: &str) -> Result<Value, HermesError> {
         let (_, settings) = self.settings_of(app).await?;
-        let value = rows(&settings).into_iter().find(|(name, _)| *name == key);
-        Ok(value.map_or(Value::Null, |(_, value)| value.clone()))
+        Ok(field(&settings, key).cloned().unwrap_or_default())
     }
 
     /// A setting as the adapter uses it, or else the one of the file.
@@ -622,11 +597,9 @@ impl<'a> Gateway<'a> {
         let Some(group) = group(&groups, chat).filter(|_| is_dictionary(&groups)) else {
             return Ok(false);
         };
-        let rows = rows(group);
-        let list = ["allow_from", "allowFrom"].iter().find_map(|name| {
-            let list = rows.iter().find(|(key, _)| key == name)?.1;
-            is_true(list).then_some(list)
-        });
+        let list = ["allow_from", "allowFrom"]
+            .iter()
+            .find_map(|name| field(group, name).filter(|list| is_true(list)));
         match list {
             Some(Value::String(list)) => Ok(!strip(list).is_empty()),
             Some(list) if list.get("frozen") != Some(&Value::Bool(true)) => {
@@ -1179,18 +1152,5 @@ mod tests {
         let groups = json!({"$map": [["a", {"x": 1}], [5, {}]]});
         assert_eq!(group(&groups, "A"), Some(&json!({"x": 1})));
         assert_eq!(group(&groups, "5"), None);
-    }
-
-    #[test]
-    fn only_a_dictionary_has_rows() {
-        for value in [
-            json!([]),
-            json!(null),
-            json!({"$ref": 5}),
-            json!({"$tuple": []}),
-        ] {
-            assert!(!is_dictionary(&value), "{value}");
-        }
-        assert!(is_dictionary(&json!({})) && is_dictionary(&json!({"$map": []})));
     }
 }

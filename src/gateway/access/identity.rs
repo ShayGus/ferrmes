@@ -527,7 +527,7 @@ fn reason(error: &HermesError) -> String {
 const LOGIN: &str = "auth:v1:";
 
 /// The provider, the issuer and the user in the text of a login. `None` is another text.
-fn login_of(subject: &str) -> Result<Option<(String, String, String)>, OnlyPython> {
+pub(super) fn login_of(subject: &str) -> Result<Option<(String, String, String)>, OnlyPython> {
     let Some(login) = subject.strip_prefix(LOGIN) else {
         return Ok(None);
     };
@@ -540,7 +540,7 @@ fn login_of(subject: &str) -> Result<Option<(String, String, String)>, OnlyPytho
 
 /// The name of a login. A program of this computer keeps its own name, and only the private way in can prove that. A
 /// login of a web page gets the names of the provider and of the issuer too, so it can never look like a local one.
-fn subject(identity: &Map<String, Value>) -> Option<String> {
+pub(super) fn subject(identity: &Map<String, Value>) -> Option<String> {
     let field = |name| identity.get(name).filter(|value| is_true(value));
     let user = field("user_id").map_or(Some("unbound".to_owned()), to_text)?;
     if identity.get("provider").is_some_and(|name| name == "local")
