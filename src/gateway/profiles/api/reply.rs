@@ -2,8 +2,9 @@
 
 use serde_json::{Value, json};
 
+use super::chat::REFUSED;
 use crate::gateway::{
-    profiles::http::{Made, Reply, ask, finish, tell},
+    profiles::http::{Made, Reply, finish, is_a, tell},
     rules::{Answer, Call, HermesError, Rule, values::Object},
 };
 
@@ -98,11 +99,27 @@ pub(super) fn invalid(message: &str) -> Reply {
     Reply::new(400, json!({"error": {"message": message, "type": PLAIN}}))
 }
 
-/// The refusal of the storage. The client can try again later if the storage only does not answer now.
-pub(super) async fn store_refused(call: &Call, error: &HermesError) -> Result<Value, HermesError> {
-    let answer = "gateway.platforms.api_server_authority_runs:store_error_response";
-    let envelope = Object::name("gateway.platforms.api_server:_openai_error");
-    ask(call, answer, json!([envelope, error])).await
+/// The answer to a client after the storage refused the work. The client can try again if the storage only does not
+/// answer now.
+pub(super) async fn store_refused(call: &Call, error: &HermesError) -> Value {
+    let reason = if is_a(call, error, Object::name(REFUSED)).await {
+        error.field("reason").as_str().unwrap_or_default()
+    } else {
+        "storage_unavailable"
+    };
+    if reason == "admission_queued" {
+        // The next owner does the work, so it must not come a second time.
+        let headers = json!({"x-should-retry": "false"});
+        let named = json!({"err_type": "server_error", "code": reason, "headers": headers});
+        return refused(503, &error.text(), named);
+    }
+    let status = match reason {
+        "invalid_params" => 400,
+        "runtime_draining" | "storage_unavailable" | "chain_moved" => 503,
+        _ => 409,
+    };
+    let headers = (status == 503).then(|| json!({"Retry-After": "1"}));
+    refused(status, reason, json!({"code": reason, "headers": headers}))
 }
 
 /// A refusal. Python makes it, because it also hides the secrets in the message.

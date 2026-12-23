@@ -15,7 +15,7 @@ use tracing_subscriber::{
     Layer, filter::dynamic_filter_fn, layer::SubscriberExt, util::SubscriberInitExt,
 };
 
-use crate::gateway::{self, GatewayError};
+use crate::gateway::{self, GatewayError, Swap, SwapError};
 
 /// A Rust port of Hermes Agent. Only the gateway works today.
 #[derive(Debug, Parser)]
@@ -33,6 +33,9 @@ enum Command {
     /// The background program that the `hermes` command and the chat apps talk to.
     #[command(subcommand)]
     Gateway(Gateway),
+    /// Changes the gateway of the installed Hermes to ferrmes, and back.
+    #[command(subcommand)]
+    Swap(Swap),
 }
 
 #[derive(Debug, Subcommand)]
@@ -50,6 +53,15 @@ struct Run {
 }
 
 impl Cli {
+    /// Does the work of `swap`, and returns what to tell the person. The other commands need [`Cli::run`].
+    #[must_use]
+    pub fn swap(&self) -> Option<Result<String, SwapError>> {
+        match self.command {
+            Command::Swap(action) => Some(gateway::swap(action)),
+            Command::Gateway(_) => None,
+        }
+    }
+
     /// Starts this program again under the name that Hermes expects, in the same process.
     ///
     /// Hermes finds out if a process is a gateway by its command line, for example in `hermes status`.
@@ -59,7 +71,6 @@ impl Cli {
     /// Returns the reason why the program keeps its name. It does not return after a new start.
     pub fn take_the_name_of_a_gateway(&self) -> io::Result<()> {
         const NAME: &str = "hermes-gateway";
-        let Command::Gateway(Gateway::Run(_)) = self.command;
         let mut arguments = env::args_os();
         let name = arguments.next().unwrap_or_default();
         if Path::new(&name)
@@ -75,7 +86,7 @@ impl Cli {
             .exec())
     }
 
-    /// Runs the command until it ends.
+    /// Runs the gateway until it ends.
     ///
     /// # Errors
     ///

@@ -33,7 +33,7 @@ use crate::gateway::{
 };
 
 const OWN_KEY: &str = "_api_key";
-const PROFILE: &str = "gateway.platforms.api_server:_api_request_profile.get()";
+pub(super) const PROFILE: &str = "gateway.platforms.api_server:_api_request_profile.get()";
 const NOW: &str = ":time.time()";
 const CANCELLED: &str = "asyncio.exceptions:CancelledError";
 
@@ -174,14 +174,14 @@ async fn check_session(call: &Call, id: &str) -> Result<(), Halt> {
 }
 
 /// The chat before this turn.
-enum History<'a> {
+pub(super) enum History<'a> {
     Given(Vec<Value>),
     /// The saved chat stays in Python, because only the agent needs it.
     Saved(Live<'a>),
 }
 
 impl History<'_> {
-    fn for_python(&self) -> Value {
+    pub(super) fn for_python(&self) -> Value {
         match self {
             Self::Given(messages) => json!(Plain(messages.clone().into())),
             Self::Saved(messages) => json!(messages),
@@ -274,7 +274,7 @@ async fn unnamed_session(call: &Call, id: &str) -> Result<String, Halt> {
     ];
     let items = known.map(Object::name).to_vec();
     if is_a(call, &error, Tuple { items }).await {
-        return Err(store_refused(call, &error).await?.into());
+        return Err(store_refused(call, &error).await.into());
     }
     let kind = error.class_name();
     tracing::error!("Error resolving the chat completions session: {kind}");
@@ -329,7 +329,7 @@ impl Once<'_> {
             Err(error) => error,
         };
         if is_a(call, &error, Object::name(REFUSED)).await {
-            return Err(store_refused(call, &error).await?.into());
+            return Err(store_refused(call, &error).await.into());
         }
         let kind = error.class_name();
         tracing::error!("Error running agent for {}: {kind}", self.label);

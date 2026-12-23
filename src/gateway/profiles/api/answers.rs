@@ -162,7 +162,7 @@ async fn answer(call: &Call) -> Result<Value, Halt> {
         Err(Halt::Done(end)) => match end.into_result() {
             Ok(refusal) => return Err(refusal.into()),
             Err(error) if is_a(call, &error, Object::name(REFUSED)).await => {
-                return Err(store_refused(call, &error).await?.into());
+                return Err(store_refused(call, &error).await.into());
             }
             Err(error) => return Err(error.into()),
         },

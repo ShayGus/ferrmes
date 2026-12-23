@@ -7,14 +7,17 @@
 //! An entry of the list only changes the format of the values. The work is in a normal Rust function next to it, so
 //! that other Rust code can call it too.
 
+pub(super) mod channel;
 pub(super) mod live;
 pub(super) mod log;
+mod often;
 pub(super) mod values;
 
 use std::{
+    any::Any,
     collections::HashMap,
     io,
-    panic::AssertUnwindSafe,
+    panic::{AssertUnwindSafe, catch_unwind},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
@@ -31,6 +34,7 @@ use super::{
     access, apps, automation, busy, commands, delivery, life, profiles,
     python::{repr, str_of},
 };
+use often::OFTEN;
 use values::Object;
 
 /// The functions of each part of the gateway. A part has one list for each of its files.
@@ -497,10 +501,20 @@ struct PythonAnswer {
 
 /// The rules for one Python program.
 pub(super) struct Rules {
-    table: HashMap<&'static str, &'static Rule>,
+    table: Arc<HashMap<&'static str, &'static Rule>>,
     pub(super) send: Box<dyn Fn(&Value) + Send + Sync>,
     waiting: Mutex<HashMap<u64, oneshot::Sender<PythonAnswer>>>,
     running: Mutex<HashMap<u64, Running>>,
+    /// Whether the thread that receives the messages has no other work, see [`channel`].
+    has_a_thread: bool,
+}
+
+/// Which functions Python gives to Rust.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Which {
+    All,
+    /// Without the ones that would make the gateway slower, see [`often`].
+    Useful,
 }
 
 struct Running {
@@ -538,17 +552,31 @@ impl Rules {
                 .copied()
                 .flatten()
                 .map(|rule| (rule.name, rule))
-                .collect(),
+                .collect::<HashMap<_, _>>()
+                .into(),
             send: Box::new(send),
             waiting: Mutex::default(),
             running: Mutex::default(),
+            has_a_thread: false,
         })
     }
 
+    /// The same functions for a connection with a thread of its own.
+    fn with_a_thread(&self, send: impl Fn(&Value) + Send + Sync + 'static) -> Self {
+        Self {
+            table: Arc::clone(&self.table),
+            send: Box::new(send),
+            waiting: Mutex::default(),
+            running: Mutex::default(),
+            has_a_thread: true,
+        }
+    }
+
     /// The functions of Hermes that Python must give to Rust, with what `rules.py` must know about each one.
-    pub(super) fn table(&self) -> Value {
+    pub(super) fn table(&self, which: Which) -> Value {
         self.table
             .iter()
+            .filter(|(name, _)| which == Which::All || !OFTEN.contains(name))
             .map(|(name, rule)| {
                 let rule =
                     json!({"needs": rule.needs, "in_step": rule.in_step, "alone": rule.is_alone});
@@ -559,8 +587,8 @@ impl Rules {
     }
 
     /// Takes a message from Python. The caller must be in a Tokio runtime.
-    pub(super) fn receive(self: &Arc<Self>, message: &RawValue) {
-        match serde_json::from_str(message.get()) {
+    pub(super) fn receive(self: &Arc<Self>, message: &str) {
+        match serde_json::from_str(message) {
             Ok(message) => self.handle(message),
             Err(error) => {
                 tracing::error!(%error, "Python sent a call that is not known");
@@ -594,6 +622,14 @@ impl Rules {
                 rules: Arc::clone(self),
                 cancelled: cancelled.clone(),
             };
+            if self.has_a_thread
+                && let Some(Work::Plain(work)) =
+                    self.table.get(name.as_str()).map(|rule| &rule.work)
+            {
+                let (answer, log) = log::collect(|| caught(|| work(&call)));
+                (self.send)(&answer_message(id, &name, answer, &log));
+                return;
+            }
             let rules = Arc::clone(self);
             // The work cannot end before its handle is in the list, because the end needs the lock too.
             let mut running = lock(&self.running);
@@ -628,27 +664,42 @@ impl Rules {
             Some(Work::Flow(work)) => {
                 let work = AssertUnwindSafe(work(call)).catch_unwind();
                 let (answer, log) = log::collect_async(work).await;
-                let broken =
-                    |_| HermesError::new("builtins:RuntimeError", "a function of Rust broke");
                 (answer.map_err(broken), log)
             }
             None => (Ok(None), log::Lines::new()),
         };
-        let Answer { result, changes } = match answer {
-            Ok(Some(answer)) => answer,
-            Ok(None) => return json!({"id": id, "python": true}),
-            Err(error) => {
-                tracing::error!(name, %error, "a function broke");
-                Answer::raises(error)
-            }
-        };
-        let mut message = match result {
-            Ok(value) => json!({"id": id, "ok": value, "set": changes}),
-            Err(error) => json!({"id": id, "error": error, "set": changes}),
-        };
-        log::add(&mut message, &log);
-        message
+        answer_message(id, name, answer, &log)
     }
+}
+
+fn caught<T>(work: impl FnOnce() -> T) -> Result<T, HermesError> {
+    catch_unwind(AssertUnwindSafe(work)).map_err(broken)
+}
+
+fn broken(_: Box<dyn Any + Send>) -> HermesError {
+    HermesError::new("builtins:RuntimeError", "a function of Rust broke")
+}
+
+fn answer_message(
+    id: u64,
+    name: &str,
+    answer: Result<Option<Answer>, HermesError>,
+    log: &log::Lines,
+) -> Value {
+    let Answer { result, changes } = match answer {
+        Ok(Some(answer)) => answer,
+        Ok(None) => return json!({"id": id, "python": true}),
+        Err(error) => {
+            tracing::error!(name, %error, "a function broke");
+            Answer::raises(error)
+        }
+    };
+    let mut message = match result {
+        Ok(value) => json!({"id": id, "ok": value, "set": changes}),
+        Err(error) => json!({"id": id, "error": error, "set": changes}),
+    };
+    log::add(&mut message, log);
+    message
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -703,6 +754,14 @@ mod tests {
         .with_end(),
     ];
 
+    #[test]
+    fn rust_has_the_functions_that_python_calls_often() {
+        let table = &Rules::new(PIECES, |_| {}).table;
+        for name in OFTEN {
+            assert!(table.contains_key(name), "{name}");
+        }
+    }
+
     struct Python {
         rules: Arc<Rules>,
         messages: UnboundedReceiver<Value>,
@@ -717,9 +776,8 @@ mod tests {
             Self { rules, messages }
         }
 
-        fn send(&self, message: Value) {
-            self.rules
-                .receive(&serde_json::from_value::<Box<RawValue>>(message).unwrap());
+        fn send(&self, message: &Value) {
+            self.rules.receive(&message.to_string());
         }
 
         async fn next(&mut self) -> Value {
@@ -734,11 +792,12 @@ mod tests {
     #[tokio::test]
     async fn python_gets_the_new_fields_before_a_call_and_rust_gets_them_after_it() {
         let mut python = Python::new();
-        python.send(json!({"id": 1, "name": "m:C.count", "needs": {"number": 2}}));
+        python.send(&json!({"id": 1, "name": "m:C.count", "needs": {"number": 2}}));
         let call = python.next().await;
         assert_eq!(call["set"], json!({"self.number": 3}));
         assert_eq!(call["do"], "show");
-        python.send(json!({"id": 1, "result": call["call"], "ok": "seen", "needs": {"number": 5}}));
+        python
+            .send(&json!({"id": 1, "result": call["call"], "ok": "seen", "needs": {"number": 5}}));
         let answer = json!({"id": 1, "ok": "seen 5", "set": {"self.number": 7}});
         assert_eq!(python.next().await, answer);
     }
@@ -747,7 +806,7 @@ mod tests {
     #[tokio::test]
     async fn python_gets_an_answer_from_a_function_that_breaks() {
         let mut python = Python::new();
-        python.send(json!({"id": 1, "name": "m:broken", "args": {}, "needs": {}}));
+        python.send(&json!({"id": 1, "name": "m:broken", "args": {}, "needs": {}}));
         let answer = python.next().await;
         assert_eq!(answer["error"]["$"], "builtins:RuntimeError");
     }
@@ -755,9 +814,9 @@ mod tests {
     #[tokio::test]
     async fn a_cancel_ends_the_work_and_the_call_of_python() {
         let mut python = Python::new();
-        python.send(json!({"id": 1, "name": "m:wait"}));
+        python.send(&json!({"id": 1, "name": "m:wait"}));
         let call = python.next().await;
-        python.send(json!({"id": 1, "cancel": true}));
+        python.send(&json!({"id": 1, "cancel": true}));
         assert_eq!(python.next().await, json!({"id": 1, "stop": call["call"]}));
         assert_eq!(python.next().await, json!({"id": 1, "cancelled": true}));
     }
@@ -765,13 +824,13 @@ mod tests {
     #[tokio::test]
     async fn a_function_with_an_end_does_its_last_work_after_a_cancel() {
         let mut python = Python::new();
-        python.send(json!({"id": 1, "name": "m:C.last"}));
+        python.send(&json!({"id": 1, "name": "m:C.last"}));
         let work = python.next().await;
-        python.send(json!({"id": 1, "cancel": true}));
+        python.send(&json!({"id": 1, "cancel": true}));
         assert_eq!(python.next().await, json!({"id": 1, "stop": work["call"]}));
         let last = python.next().await;
         assert_eq!(last["do"], "last");
-        python.send(json!({"id": 1, "result": last["call"], "ok": "bye"}));
+        python.send(&json!({"id": 1, "result": last["call"], "ok": "bye"}));
         let answer = json!({"id": 1, "ok": "bye", "set": {}});
         assert_eq!(python.next().await, answer);
     }
@@ -779,12 +838,12 @@ mod tests {
     #[tokio::test]
     async fn a_second_cancel_ends_the_last_work_too() {
         let mut python = Python::new();
-        python.send(json!({"id": 1, "name": "m:C.last"}));
+        python.send(&json!({"id": 1, "name": "m:C.last"}));
         python.next().await;
-        python.send(json!({"id": 1, "cancel": true}));
+        python.send(&json!({"id": 1, "cancel": true}));
         python.next().await;
         let last = python.next().await;
-        python.send(json!({"id": 1, "cancel": true}));
+        python.send(&json!({"id": 1, "cancel": true}));
         assert_eq!(python.next().await, json!({"id": 1, "stop": last["call"]}));
     }
 }

@@ -1,10 +1,17 @@
 gateway/dead_targets.py
 gateway/delivery_ledger.py
+gateway/nous_grant_notice.py
 gateway/platforms/base_chunking.py
 gateway/platforms/base_delivery_ledger.py
 gateway/platforms/base_exec_approval.py
 gateway/plugin_command_choice.py
 gateway/response_filters.py
+gateway/run_delivery_queue_watch.py
+gateway/run_notifications_ledger.py
+gateway/run_notifications_ownership.py
+gateway/run_notifications_restart.py
+gateway/run_notifications_update.py
+gateway/run_restored_delivery.py
 gateway/run_status_filter.py
 gateway/run_turn_bubble_cleanup.py
 gateway/run_turn_final_reconcile.py
@@ -61,3 +68,4 @@ gateway/stream_consumer_fences.py
 gateway/stream_consumer_redact.py
 gateway/stream_consumer_think.py
 gateway/stream_consumer_transport.py
+gateway/warning_notifications.py
