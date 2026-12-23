@@ -96,10 +96,10 @@ Run the focused checks from the repository root: `python3 -m unittest discover -
 
 | Mark | Meaning | Saved tests |
 |---|---|---|
-| passes | It passes on Hermes and on Rust. Rust answered each call, or was the gateway of the test | 7 |
-| fails | It reached Rust code, and Rust did something else than Hermes | 218 |
-| not ported | It asks for a part of Hermes that Rust does not have. It proves nothing yet | 23,744 |
-| no rust part | It judges a thing that no Rust program has: a Python import, the test suite itself, a shell script | 36 |
+| passes | It passes on Hermes and on Rust. Rust answered each call, or was the gateway of the test | 8 |
+| fails | It reached Rust code, and Rust did something else than Hermes | 217 |
+| not ported | It asks for a part of Hermes that Rust does not have. It proves nothing yet | 23,745 |
+| no rust part | It judges a thing that no Rust program has: a Python import, the test suite itself, a shell script | 35 |
 | needs oracle | The layer cannot send to Rust what this test judges. It needs an oracle test: the same input on Hermes and on Rust, and the same result | 3 |
 | not judged | It does not pass on Hermes on this computer, for example because it is only for Windows | 193 |
 
