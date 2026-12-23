@@ -169,7 +169,8 @@ pub(super) const RULES: &[Rule] = &[
 
 /// One of the texts of the question, in the language of the person.
 pub(super) async fn own_text(call: &Call, key: &str, values: Value) -> Result<String> {
-    translated(call, &format!("gateway.exec_approval.{key}"), values).await
+    let translate = Live::name(call, "agent.i18n:t");
+    translated(&translate, &format!("gateway.exec_approval.{key}"), values).await
 }
 
 /// A time such as "5 minutes".

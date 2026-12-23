@@ -84,7 +84,8 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
                     let Plain(body) = or_python(call.get("body"))?;
                     let get = |name| or_python(call.get::<Value>(name));
                     let chat = [get("session_id")?, get("gateway_session_key")?];
-                    Choice::of(&call, &body, &chat, &get("model_alias")?).await
+                    let Truth(with_any) = or_python(call.need(WITH_ANY_MODEL))?;
+                    Choice::of(&call, &body, &chat, &get("model_alias")?, with_any).await
                 };
                 let answer = choice.await.map(|(Choice { route, wishes }, refusal)| {
                     let items = (Plain(route), Plain(wishes.into()), refusal);
@@ -306,17 +307,17 @@ pub(super) struct Choice {
 
 impl Choice {
     /// The choice, and the refusal if the request wants two different things. `chat` is the id and the name of the
-    /// chat.
-    async fn of(
+    /// chat. `with_any` takes a model without a provider.
+    pub(super) async fn of(
         call: &Call,
         body: &Value,
         chat: &[Value; 2],
         name: &Value,
+        with_any: bool,
     ) -> Result<(Self, Option<Value>), Halt> {
         let find = json!([Plain(name.clone())]);
         let Plain(route) = tell(call, "self", "_resolve_route", find).await?;
         let own: Value = or_python(call.need(OWN_NAME))?;
-        let Truth(with_any) = or_python(call.need(WITH_ANY_MODEL))?;
         let wishes = wishes(body, own.as_str(), with_any);
         let [session, key] = chat;
         let named = json!({
@@ -340,7 +341,8 @@ impl Choice {
         chat: &[Value; 2],
         name: &Value,
     ) -> Result<Self, Halt> {
-        match Self::of(call, body, chat, name).await? {
+        let Truth(with_any) = or_python(call.need(WITH_ANY_MODEL))?;
+        match Self::of(call, body, chat, name, with_any).await? {
             (_, Some(refusal)) => Err(refusal.into()),
             (choice, None) => Ok(choice),
         }

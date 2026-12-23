@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Counts which functions of the Hermes gateway are in Rust, and writes the table into PORTING.md.
 
+`--write` also writes `src/gateway/rules/hermes.tsv`, which has a check sum for each module of the gateway. ferrmes gives
+a module to Rust only if the installed Hermes has the same one.
+
 usage: pieces.py [--write] [--files PIECE]
 
 `lists/pieces.tsv` gives each Hermes module to one piece: the first pattern that fits counts. The Rust functions are
@@ -12,12 +15,14 @@ import argparse
 import ast
 import collections
 import fnmatch
+import hashlib
 import re
 import sys
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
 HERMES, PORTING = KIT / "hermes", KIT.parent / "PORTING.md"
+SUMS = KIT.parent / "src/gateway/rules/hermes.tsv"
 BEGIN, END = "<!-- test-kit/pieces.py writes this table -->\n", "<!-- end of the table -->\n"
 
 
@@ -41,7 +46,7 @@ def main():
     options = parser.parse_args()
     lines = (KIT / "lists" / "pieces.tsv").read_text().splitlines()
     patterns = [line.split("\t") for line in lines if line and not line.startswith("#")]
-    pieces = {piece: [] for _, piece in patterns}
+    pieces, sums = {piece: [] for _, piece in patterns}, ""
     for folder in ("gateway", "tui_gateway", "plugins/platforms"):
         for path in sorted((HERMES / folder).rglob("*.py")):
             name = path.relative_to(HERMES).as_posix()
@@ -49,6 +54,8 @@ def main():
             if piece is None:
                 sys.exit(f"{name} has no piece in lists/pieces.tsv")
             pieces[piece].append((name, len(path.read_text().splitlines()), functions(path)))
+            module = name.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+            sums += f"{module}\t{hashlib.sha256(path.read_bytes()).hexdigest()[:16]}\n"
     if options.files:
         for name, size, functions_of_it in pieces[options.files]:
             print(f"{size:6} lines {len(functions_of_it):4} functions  {name}")
@@ -78,6 +85,7 @@ def main():
     if options.write:
         before, _, rest = PORTING.read_text().partition(BEGIN)
         PORTING.write_text(before + BEGIN + table + END + rest.partition(END)[2])
+        SUMS.write_text(sums)
 
 
 if __name__ == "__main__":
