@@ -153,7 +153,7 @@ async fn replay(call: &Call, how: &str, saved: &Value, chat: &Value) -> Result<V
     }
     let id = str_of(or_python(saved.get("run_id"))?);
     let read = json!([Object::argument("request"), id]);
-    let Plain(now) = tell(call, "self", "_durable_run_status", read).await?;
+    let now: Value = tell(call, "self", "_durable_run_status", read).await?;
     let state = Some(&now).filter(|state| is_true(state));
     let state = state.or(saved.get("status")).unwrap_or_default();
     let status = state.get("status").cloned();

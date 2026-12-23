@@ -84,7 +84,7 @@ async fn show(call: &Call) -> Result<Value, Halt> {
         "gateway_busy": Made::by("gateway.status:derive_gateway_busy", json!([]), busy),
         "gateway_drainable": Made::by("gateway.status:derive_gateway_drainable", json!([]), flags),
         "exit_reason": get("exit_reason"), "updated_at": status("gateway.status:normalize_updated_at", time),
-        "pid": status("os:getpid", json!([])),
+        "pid": status("gateway.platforms.api_server:os.getpid", json!([])),
     });
     let answer = Made::by("aiohttp.web:json_response", [body], json!({}));
     Ok(json!(answer))

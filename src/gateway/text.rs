@@ -44,6 +44,21 @@ impl WireText {
         Ok(())
     }
 
+    /// The number of each letter and each half, or `None` for a text without a half.
+    pub(super) fn codes(&self) -> Option<Vec<u32>> {
+        let mut codes = Vec::new();
+        let mut rest = &self.with_halves.as_ref()?[..];
+        while let Some(chunk) = rest.utf8_chunks().next() {
+            codes.extend(chunk.valid().chars().map(u32::from));
+            rest = &rest[chunk.valid().len()..];
+            if let Some((half, after)) = rest.split_first_chunk() {
+                codes.push(code_of(*half).into());
+                rest = after;
+            }
+        }
+        Some(codes)
+    }
+
     /// Writes the text as JSON that keeps each half, as an escape such as `\\ud83d`.
     pub(super) fn serialize_exactly<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         let Some(bytes) = &self.with_halves else {
@@ -55,9 +70,8 @@ impl WireText {
             let valid = serde_json::to_string(chunk.valid()).map_err(ser::Error::custom)?;
             json += &valid[1..valid.len() - 1];
             rest = &rest[chunk.valid().len()..];
-            if let Some((&[_, middle, last], after)) = rest.split_first_chunk() {
-                let half = 0xD000 | u16::from(middle & 0x3F) << 6 | u16::from(last & 0x3F);
-                write!(json, "\\u{half:04x}").map_err(ser::Error::custom)?;
+            if let Some((half, after)) = rest.split_first_chunk() {
+                write!(json, "\\u{:04x}", code_of(*half)).map_err(ser::Error::custom)?;
                 rest = after;
             }
         }
@@ -101,6 +115,11 @@ impl<'de> Deserialize<'de> for WireText {
         // `serde_json` gives the bytes of a string with each half as three bytes that are not UTF-8.
         deserializer.deserialize_bytes(Bytes)
     }
+}
+
+/// The number of the half that these bytes stand for.
+fn code_of([_, middle, last]: [u8; 3]) -> u16 {
+    0xD000 | u16::from(middle & 0x3F) << 6 | u16::from(last & 0x3F)
 }
 
 fn replace_surrogates(mut bytes: &[u8]) -> String {

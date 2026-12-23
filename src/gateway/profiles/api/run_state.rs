@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 
 use super::{completions::PROFILE, results::fields, run_admissions::show};
 use crate::gateway::{
-    profiles::http::{Halt, ask, finish, or_python, tell},
+    profiles::http::{Halt, ask, finish, or_python, readable, tell},
     python::{is_true, str_of},
     rules::{
         Answer, Call, HermesError, Rule,
@@ -253,7 +253,7 @@ async fn is_alive(call: &Call, owner: i64, started: i64) -> Result<bool, HermesE
 async fn read(call: &Call, id: &str) -> Result<Option<Value>, Halt> {
     let own = Live::argument(call, "self");
     let shown = show(call, &own, id).await?;
-    let Plain(known) = own.call("_run_statuses.get", json!([id])).await?;
+    let Plain(known) = readable(own.call("_run_statuses.get", json!([id])).await)?;
     if !shown.is_null() {
         // The owner of the chat does not know what the client asked for.
         let mut state = fields(json!({"object": "hermes.run"}));
@@ -287,7 +287,7 @@ async fn read(call: &Call, id: &str) -> Result<Option<Value>, Halt> {
     let scope = scope.await?;
     let named = json!({"retention_until": ask::<f64>(call, until, request).await?});
     let find = "_run_idempotency_store.status_for_run";
-    let Plain(saved) = own.call_named(find, json!([scope, id]), named).await?;
+    let Plain(saved) = readable(own.call_named(find, json!([scope, id]), named).await)?;
     if saved.is_null() {
         return Ok(None);
     }

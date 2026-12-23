@@ -12,7 +12,7 @@ use super::{
     run_work::{turn_end, unless_cancelled},
 };
 use crate::gateway::{
-    profiles::http::{Halt, Made, ask, finish, is_a, later, or_python, part_of, tell},
+    profiles::http::{Halt, Made, ask, finish, is_a, later, or_python, part_of, readable, tell},
     python::{is_true as is_set, str_of, strip},
     rules::{
         Answer, Call, HermesError, Rule,
@@ -181,7 +181,7 @@ async fn stream(call: &Call) -> Result<Value, Halt> {
     if !answer.is_null() {
         return Ok(answer);
     }
-    let Plain(turn) = both.value(0).await?;
+    let Plain(turn) = readable(both.value(0).await)?;
     let Started { id, task, queue } = begin(call, &ctx, &turn).await?;
     let get = |name| turn.get(name).cloned().unwrap_or_default();
     let events = Events::open(call, &get("session_id"), &get("gateway_session_key"), false).await?;

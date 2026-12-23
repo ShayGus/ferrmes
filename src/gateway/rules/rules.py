@@ -43,6 +43,7 @@ import itertools
 import json
 import logging
 import os
+import re
 import socket
 import sys
 import types
@@ -52,6 +53,7 @@ from queue import SimpleQueue
 
 from ferrmes_wire import Codec
 
+HALF = re.compile("[\ud800-\udfff]")  # half of a surrogate pair
 RULES = None  # the `Rules` of this process
 
 
@@ -69,8 +71,10 @@ class Values(Codec):
         return {"$ref": id(value)}
 
     def enc_error(self, error):
-        """Rust can raise the same error again, not only an equal one."""
-        return {**super().enc_error(error), "object": self.keep(error)}
+        """Rust can raise the same error again, not only an equal one. Rust reads all other parts of an error at once,
+        so a text with half of a surrogate pair has U+FFFD there."""
+        parts = json.dumps(super().enc_error(error), ensure_ascii=False)
+        return {**json.loads(HALF.sub("\ufffd", parts)), "object": self.keep(error)}
 
     def dec_error(self, value):
         return self.dec(value["object"]) if value.get("object") else super().dec_error(value)

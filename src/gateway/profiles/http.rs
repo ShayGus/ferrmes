@@ -98,6 +98,17 @@ pub(super) fn or_python<T>(value: Option<T>) -> Result<T, Halt> {
     value.ok_or(Halt::ForPython)
 }
 
+/// The result of a call that changes nothing. Rust cannot hold each text of Python, and then Python does the work.
+pub(super) fn readable<T>(result: Result<T, HermesError>) -> Result<T, Halt> {
+    result.map_err(|error| {
+        if error.is("builtins:RuntimeError") {
+            Halt::ForPython
+        } else {
+            error.into()
+        }
+    })
+}
+
 /// A word from a list of words. Hermes gives some of them as a member of an enumeration, and some as a text.
 #[derive(Deserialize)]
 #[serde(untagged)]

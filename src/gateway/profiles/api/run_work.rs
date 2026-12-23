@@ -581,8 +581,8 @@ async fn text(call: &Call) -> Result<(), Halt> {
 /// A remark of the agent between two steps. It is not a part of the answer.
 async fn remark(call: &Call) -> Result<(), Halt> {
     let text: Value = call.get("text").unwrap_or_default();
-    let is_text = text.as_str().is_some_and(|text| !text.trim().is_empty());
-    if !is_text {
+    let is_empty = text.as_str().is_none_or(|text| text.trim().is_empty());
+    if is_empty && text.get(HALVES).is_none() {
         return Ok(());
     }
     let is_old = is_set(&call.get("already_streamed").unwrap_or_default());
@@ -630,7 +630,7 @@ fn rounded(number: &Value) -> Value {
     }
 }
 
-async fn without_secrets(call: &Call, text: Value) -> Result<String, HermesError> {
+async fn without_secrets(call: &Call, text: Value) -> Result<Value, HermesError> {
     let hide = "redact_sensitive_text";
     let server = Live::argument(call, "_api_server");
     server
@@ -638,23 +638,37 @@ async fn without_secrets(call: &Call, text: Value) -> Result<String, HermesError
         .await
 }
 
+/// What a text with half of a surrogate pair has in place of its letters.
+const HALVES: &str = "$codes";
+
+fn is_known_text(value: &Value) -> bool {
+    value.is_string() || value.get(HALVES).is_some()
+}
+
 /// The start of the result of a tool. The secrets go out first, so that no half of one stays at the end.
-async fn preview(call: &Call) -> Result<String, HermesError> {
+async fn preview(call: &Call) -> Result<Value, HermesError> {
     let result: Value = call.get("result").unwrap_or_default();
     let text = match result {
-        Value::Null => return Ok(String::new()),
-        Value::String(text) => text.into(),
+        Value::Null => return Ok("".into()),
+        text if is_known_text(&text) => text,
         result => {
             let named = json!({"ensure_ascii": false, "default": Object::name("builtins:str")});
             json!(Made::by("json:dumps", [result], named))
         }
     };
-    let text = without_secrets(call, text).await?;
-    if text.chars().count() <= LONGEST_PREVIEW {
-        return Ok(text);
+    let mut text = without_secrets(call, text).await?;
+    if let Some(known) = text.as_str() {
+        if known.chars().count() > LONGEST_PREVIEW {
+            let start: String = known.chars().take(LONGEST_PREVIEW - 3).collect();
+            text = format!("{start}...").into();
+        }
+    } else if let Some(Value::Array(letters)) = text.get_mut(HALVES)
+        && letters.len() > LONGEST_PREVIEW
+    {
+        letters.truncate(LONGEST_PREVIEW - 3);
+        letters.extend(vec![u32::from('.').into(); 3]);
     }
-    let start: String = text.chars().take(LONGEST_PREVIEW - 3).collect();
-    Ok(format!("{start}..."))
+    Ok(text)
 }
 
 /// What the agent and its tools do now. A client does not see all of it.
@@ -683,7 +697,7 @@ async fn progress(call: &Call) -> Result<(), Halt> {
                 "tool": get("tool_name"), "duration": rounded(&time), "error": is_wrong,
             }));
             number(&mut more);
-            more.insert("preview".to_owned(), preview(call).await?.into());
+            more.insert("preview".to_owned(), preview(call).await?);
             more
         }
         "reasoning.available" => {
@@ -694,18 +708,15 @@ async fn progress(call: &Call) -> Result<(), Halt> {
             let mut more = Map::new();
             if !get("preview").is_null() {
                 let text = json!(Made::by("builtins:str", [get("preview")], json!({})));
-                more.insert(
-                    "preview".to_owned(),
-                    without_secrets(call, text).await?.into(),
-                );
+                more.insert("preview".to_owned(), without_secrets(call, text).await?);
             }
             for field in HELPER_FIELDS {
                 let mut value = get(field);
                 if value.is_null() {
                     continue;
                 }
-                if HELPER_TEXTS.contains(&field) && value.is_string() {
-                    value = without_secrets(call, value).await?.into();
+                if HELPER_TEXTS.contains(&field) && is_known_text(&value) {
+                    value = without_secrets(call, value).await?;
                 }
                 more.insert(field.to_owned(), value);
             }

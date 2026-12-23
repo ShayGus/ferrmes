@@ -221,7 +221,7 @@ async fn publish(call: &Call) -> Result<Value, HermesError> {
         _ => json!(""),
     };
     let port: Option<i64> = call.get("port").unwrap_or_default();
-    let id = made("os:getpid", json!([]));
+    let id = made(meeting!("os.getpid"), json!([]));
     let profiles = made(
         "builtins:map",
         json!([Object::name("builtins:str"), Object::argument("profiles")]),
@@ -307,7 +307,7 @@ async fn valid_role(call: &Call) -> Result<String, HermesError> {
 }
 
 async fn is_this_program(call: &Call, record: &Live<'_>) -> Result<bool, HermesError> {
-    let id: i64 = ask(call, "os:getpid", json!([])).await?;
+    let id: i64 = ask(call, meeting!("os.getpid"), json!([])).await?;
     Ok(record.field::<i64>("pid").await? == id)
 }
 

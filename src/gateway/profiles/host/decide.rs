@@ -241,7 +241,7 @@ async fn decide(call: &Call) -> Result<Value, HermesError> {
 
 /// Whether the gateway of the record is this program, or one of another folder of Hermes.
 async fn is_other(call: &Call, owner: &Live<'_>) -> Result<bool, HermesError> {
-    let id: i64 = ask(call, "os:getpid", json!([])).await?;
+    let id: i64 = ask(call, attach!("os.getpid"), json!([])).await?;
     if owner.field::<i64>("pid").await? == id {
         return Ok(true);
     }

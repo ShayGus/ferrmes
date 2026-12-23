@@ -325,6 +325,14 @@ pub(super) fn integer(text: &str) -> Option<i64> {
 pub(super) fn str_of(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
+        // A text with half of a surrogate pair, see `rules/halves.rs`.
+        Value::Object(map) if let Some(Value::Array(codes)) = map.get("$codes") => {
+            let codes = codes.iter().filter_map(Value::as_u64);
+            let letters = codes.map(|code| u32::try_from(code).ok().and_then(char::from_u32));
+            letters
+                .map(|letter| letter.unwrap_or(char::REPLACEMENT_CHARACTER))
+                .collect()
+        }
         other => repr(other),
     }
 }

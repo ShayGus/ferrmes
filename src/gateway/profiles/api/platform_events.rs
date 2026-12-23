@@ -9,7 +9,7 @@ use crate::gateway::{
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
-        values::{Object, PlainRef, Truth, Tuple},
+        values::{Object, Truth, Tuple},
     },
 };
 
@@ -94,18 +94,18 @@ async fn take(call: &Call) -> Result<Value, Halt> {
         let text = "Invalid platform event authorization";
         return Err(refuse(401, text, &code));
     }
-    let event: Value = match request.call("json", ()).await {
+    let event = match request.part_of("json", ()).await {
         Err(error) if !error.is_cancel() => {
             let text = "Invalid JSON in platform event";
             return Err(refuse(400, text, "invalid_json"));
         }
         event => event?,
     };
-    if !event.is_object() {
+    if !event.is_one_of(&["builtins:dict"]).await? {
         let text = "Platform event must be a JSON object";
         return Err(refuse(400, text, "invalid_request"));
     }
-    let answer = match give.make("", [PlainRef(&event)]).await {
+    let answer = match give.make("", [&event]).await {
         Err(error) if is_a(call, &error, Object::name(NOT_NOW)).await => {
             // Nothing took the event, so the app sends it again.
             let refusal = Live::name(call, NOT_NOW);
