@@ -413,19 +413,27 @@ async fn an_answer_that_is_cut_goes_on_with_the_next_request() {
 /// Also checks `test_continuation_requests_carry_no_marks` and `boosted_output_cap`.
 #[tokio::test]
 async fn a_turn_after_the_continuation_ceiling_has_clean_history_and_a_fresh_budget() {
-    for (parts, whole) in [
-        (
-            ["part one ", "part two ", "part three ", "part four."],
-            Some("part one part two part three part four."),
-        ),
+    const PARTS: [&str; 4] = ["part one ", "part two ", "part three ", "part four."];
+    const WHOLE: &str = "part one part two part three part four.";
+    const NORMAL: [Option<u32>; 4] = [None, Some(8192), Some(32768), Some(65536)];
+    const FIRST_RETRY: [Option<u32>; 5] = [None, Some(8192), None, Some(16384), Some(32768)];
+    const SECOND_RETRY: [Option<u32>; 5] = [None, Some(8192), Some(32768), None, Some(32768)];
+    for (parts, whole, retry, caps) in [
+        (PARTS, Some(WHOLE), None, &NORMAL[..]),
         (
             ["", "part two ", "part three ", "part four."],
             Some("part two part three part four."),
+            None,
+            &NORMAL[..],
         ),
-        (["", "", "", ""], None),
+        (["", "", "", ""], None, None, &NORMAL[..]),
+        (PARTS, Some(WHOLE), Some((1, false)), &FIRST_RETRY[..]),
+        (PARTS, Some(WHOLE), Some((1, true)), &FIRST_RETRY[..]),
+        (PARTS, Some(WHOLE), Some((2, false)), &SECOND_RETRY[..]),
+        (PARTS, Some(WHOLE), Some((2, true)), &SECOND_RETRY[..]),
     ] {
         for cut_again in [false, true] {
-            recover_after_continuation_ceiling(parts, whole, cut_again).await;
+            recover_after_continuation_ceiling(parts, whole, cut_again, retry, caps).await;
         }
     }
 }
@@ -434,6 +442,8 @@ async fn recover_after_continuation_ceiling(
     parts: [&'static str; 4],
     whole: Option<&str>,
     cut_again: bool,
+    retry: Option<(usize, bool)>,
+    caps: &[Option<u32>],
 ) {
     let (question, response, calls, next) = if cut_again {
         (
@@ -448,7 +458,20 @@ async fn recover_after_continuation_ceiling(
     } else {
         ("hi", "Hello!", 1, vec![Reply::Text(&["Hello!"])])
     };
-    let model = Model::start(parts.into_iter().map(Reply::Truncated).chain(next)).await;
+    let mut replies = Vec::new();
+    for (index, part) in parts.into_iter().enumerate() {
+        if let Some((before, empty)) = retry
+            && index == before
+        {
+            replies.push(if empty {
+                Reply::Text(&[""])
+            } else {
+                Reply::Refused(StatusCode::TOO_MANY_REQUESTS, "slow down")
+            });
+        }
+        replies.push(Reply::Truncated(part));
+    }
+    let model = Model::start(replies.into_iter().chain(next)).await;
     let gateway = Gateway::start(&model).await;
     let mut client = gateway.connect().await;
     let chat = client.new_chat().await;
@@ -456,7 +479,10 @@ async fn recover_after_continuation_ceiling(
     assert_eq!(receipt["outcome"], "failed");
     assert_eq!(receipt["result"]["partial"], true);
     assert_eq!(receipt["result"]["failure_reason"], "truncated");
-    assert_eq!(receipt["result"]["api_calls"], 4);
+    assert_eq!(
+        receipt["result"]["api_calls"],
+        4 + usize::from(retry.is_some_and(|(_, empty)| empty))
+    );
     if let Some(whole) = whole {
         assert_eq!(receipt["result"]["final_response"], whole);
     } else {
@@ -468,13 +494,13 @@ async fn recover_after_continuation_ceiling(
         );
     }
     let requests = model.requests();
-    assert_eq!(requests.len(), 4);
+    assert_eq!(requests.len(), caps.len());
     assert_eq!(
         requests
             .iter()
             .map(|request| request["max_tokens"].clone())
             .collect::<Vec<_>>(),
-        [Value::Null, json!(8192), json!(32768), json!(65536)]
+        caps.iter().map(|cap| json!(cap)).collect::<Vec<_>>()
     );
     for request in &requests {
         for message in request["messages"].as_array().unwrap() {
@@ -498,11 +524,11 @@ async fn recover_after_continuation_ceiling(
         history[0]["content"] = format!("write me a long report\n\n{question}").into();
     }
     let requests = model.requests();
-    assert_eq!(requests.len(), 4 + calls);
-    assert_eq!(requests[4]["messages"], json!(history));
-    assert_eq!(requests[4]["max_tokens"], Value::Null);
+    assert_eq!(requests.len(), caps.len() + calls);
+    assert_eq!(requests[caps.len()]["messages"], json!(history));
+    assert_eq!(requests[caps.len()]["max_tokens"], Value::Null);
     if cut_again {
-        assert_eq!(requests[5]["max_tokens"], 8192);
+        assert_eq!(requests[caps.len() + 1]["max_tokens"], 8192);
     }
 }
 

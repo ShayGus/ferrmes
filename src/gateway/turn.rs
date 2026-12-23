@@ -44,8 +44,7 @@ const REPEATS_ITSELF: &str = "⚠️ **Response Stopped — Repetition Detected*
     partial response was discarded.\n\n→ Switch to a different model with `/model`\n\
     → Or resend your message (your conversation history is preserved)";
 
-/// The longest answer for each request that asks for a next part. After the last of them, the turn ends.
-const LIMITS: [u32; 3] = [8192, 32768, 65536];
+const MAX_CONTINUATIONS: u32 = 3;
 /// A model with less space than this in its context cannot go on.
 const SPACE_TO_GO_ON: u64 = 512;
 /// A model often repeats some text after a break. A shorter repeat can be a part of the answer.
@@ -66,9 +65,10 @@ pub(super) struct Turn {
     added: Vec<Message>,
     parts: Vec<Part>,
     /// How many times the answer was cut.
-    cuts: usize,
+    cuts: u32,
     /// The limit for the next request, after a cut.
     limit: Option<u32>,
+    last_limit: Option<u32>,
     /// The text of the running request that the clients have.
     shown: String,
     /// White space at the start of an answer. The clients get it with the first word.
@@ -168,6 +168,7 @@ impl Turn {
             parts: Vec::new(),
             cuts: 0,
             limit: None,
+            last_limit: None,
             shown: String::new(),
             unseen: String::new(),
             shown_utf16: 0,
@@ -208,7 +209,8 @@ impl Turn {
             }
             message
         }));
-        (chat, self.limit.take())
+        self.last_limit = self.limit.take();
+        (chat, self.last_limit)
     }
 
     /// Adds a part of the answer. Returns the text for the clients, and the length of the text before it in
@@ -302,11 +304,11 @@ impl Turn {
                 context,
             }));
         }
-        let Some(&limit) = LIMITS.get(self.cuts) else {
+        if self.cuts >= MAX_CONTINUATIONS {
             return ControlFlow::Break(Stop::Incomplete(Incomplete::TooManyParts));
-        };
+        }
         self.cuts += 1;
-        self.limit = Some(limit);
+        self.limit = Some(boosted_output_cap(self.last_limit, self.cuts));
         self.attempts = 0;
         self.calls += 1;
         self.asked_at = None;
@@ -430,6 +432,12 @@ impl Turn {
             }
         }
     }
+}
+
+/// Hermes `boosted_output_cap` in `agent/turn_truncation.py`.
+fn boosted_output_cap(last_limit: Option<u32>, cut: u32) -> u32 {
+    let base = last_limit.unwrap_or(4096);
+    (base * 2_u32.pow(cut)).min((base * 2).max(32768))
 }
 
 impl Incomplete {
@@ -870,37 +878,65 @@ mod tests {
         assert_eq!(end.calls, 3);
     }
 
-    /// The cases of `test_continuation_ceiling_wedge.py` in Hermes.
+    /// Hermes `boosted_output_cap` and `test_continuation_ceiling_wedge.py`.
     #[test]
     fn an_answer_that_is_cut_goes_on_and_the_fourth_cut_ends_the_turn() {
-        let mut turn = turn();
-        for (part, limit) in ["part one ", "part two ", "part three "]
-            .into_iter()
-            .zip([8192, 32768, 65536])
-        {
-            let next = answer(&mut turn, part, Ending::CutAtLimit);
-            let (chat, max_tokens) = next_part(&mut turn, &next);
-            let [.., before, last] = chat.as_slice() else {
-                panic!("{chat:?}");
-            };
-            assert_eq!(&*before.content, part.trim());
-            assert_eq!(*last, Message::new(Role::User, GO_ON_AFTER_LIMIT));
-            assert_eq!(max_tokens, Some(limit));
+        for ending in [Ending::CutAtLimit, Ending::BrokenOff] {
+            for (retry_at, empty, limits) in [
+                (None, false, [8192, 32768, 65536]),
+                (Some(0), false, [8192, 16384, 32768]),
+                (Some(0), true, [8192, 16384, 32768]),
+                (Some(1), false, [8192, 32768, 32768]),
+                (Some(1), true, [8192, 32768, 32768]),
+                (Some(2), false, [8192, 32768, 65536]),
+                (Some(2), true, [8192, 32768, 65536]),
+            ] {
+                let mut turn = turn();
+                for (index, (part, limit)) in ["part one ", "part two ", "part three "]
+                    .into_iter()
+                    .zip(limits)
+                    .enumerate()
+                {
+                    let next = answer(&mut turn, part, ending);
+                    let (chat, max_tokens) = next_part(&mut turn, &next);
+                    let [.., before, last] = chat.as_slice() else {
+                        panic!("{chat:?}")
+                    };
+                    assert_eq!(&*before.content, part.trim());
+                    let more = if ending == Ending::BrokenOff {
+                        GO_ON_AFTER_BREAK
+                    } else {
+                        GO_ON_AFTER_LIMIT
+                    };
+                    assert_eq!(*last, Message::new(Role::User, more));
+                    assert_eq!(max_tokens, Some(limit));
+                    if retry_at == Some(index) {
+                        let next = if empty {
+                            answer(&mut turn, "", Ending::Finished)
+                        } else {
+                            turn.add_answer(
+                                Err(refusal(StatusCode::TOO_MANY_REQUESTS)),
+                                &Route::example(),
+                            )
+                        };
+                        assert!(matches!(next, ControlFlow::Continue(Next::Retry { .. })));
+                        let (retried, max_tokens) = turn.ask(Instant::now());
+                        assert_eq!(max_tokens, None);
+                        assert_eq!(retried, chat);
+                    }
+                }
+                let next = answer(&mut turn, "part four.", ending);
+                let end = end(turn, next);
+                let whole = "part one part two part three part four.";
+                assert_eq!((end.outcome, end.is_partial), (Outcome::Failed, true));
+                assert_eq!(end.failure_reason, Some(CUT));
+                assert_eq!(end.response, whole);
+                assert_eq!(end.closing_text(), whole);
+                assert_eq!(texts(&end.added), [whole]);
+                assert!(end.error.unwrap().contains("after 4 continuation attempts"));
+                assert_eq!(end.calls, 4 + u64::from(empty));
+            }
         }
-        let next = answer(&mut turn, "part four.", Ending::CutAtLimit);
-        let end = end(turn, next);
-        let whole = "part one part two part three part four.";
-        assert_eq!((end.outcome, end.is_partial), (Outcome::Failed, true));
-        assert_eq!(end.failure_reason, Some(CUT));
-        assert_eq!(end.response, whole);
-        assert_eq!(end.closing_text(), whole);
-        assert_eq!(
-            texts(&end.added),
-            [whole],
-            "the next turn starts without the parts"
-        );
-        assert!(end.error.unwrap().contains("after 4 continuation attempts"));
-        assert_eq!(end.calls, 4);
     }
 
     /// Hermes `test_glued_parts_get_a_newline`, `test_existing_whitespace_is_not_doubled`, and
