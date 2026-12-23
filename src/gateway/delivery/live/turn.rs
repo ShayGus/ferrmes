@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use super::{
-    CANCELLED, Live, NEEDS, NO_EDIT, PARTIAL, Result, TURN_CLOCK, caught, method, queue::Tick,
+    CANCELLED, LiveText, NEEDS, NO_EDIT, PARTIAL, Result, TURN_CLOCK, caught, method, queue::Tick,
     text_of,
 };
 use crate::gateway::{
@@ -25,7 +25,7 @@ macro_rules! tick_method {
         Rule::flow($name, NEEDS, |call| {
             Box::pin(async move {
                 let mut tick = call.get::<Record<Tick>>("tick")?.fields;
-                let mut live = Live::of(&call).await?;
+                let mut live = LiveText::of(&call).await?;
                 let result = live.$method(&mut tick).await;
                 let answer = live.answer(result.map(|()| Value::Null));
                 let answer = answer.changes("tick.update_visible", tick.is_shown);
@@ -37,19 +37,12 @@ macro_rules! tick_method {
 
 pub(super) const RULES: &[Rule] = &[
     Rule::flow(
-        "gateway.stream_consumer:GatewayStreamConsumer._run_loop",
+        "gateway.stream_consumer:GatewayStreamConsumer.run",
         NEEDS,
         |call| {
             Box::pin(async move {
-                let mut live = Live::of(&call).await?;
-                let result = live.set_length().await;
-                if matches!(result, Ok(None)) {
-                    return None;
-                }
-                let result = match result {
-                    Ok(_) => live.run().await,
-                    Err(error) => Err(error),
-                };
+                let mut live = LiveText::of(&call).await?;
+                let result = live.run().await.transpose()?;
                 Some(live.answer(result.map(|()| Value::Null)))
             })
         },
@@ -104,7 +97,7 @@ pub(super) const RULES: &[Rule] = &[
     ),
 ];
 
-impl Live<'_> {
+impl LiveText<'_> {
     /// Finds out how long a message can be. `None` means that only Python can count its length.
     /// It is `gateway.stream_consumer:GatewayStreamConsumer._resolve_length_budget` of Hermes.
     pub(super) async fn set_length(&mut self) -> Result<Option<()>> {
@@ -118,7 +111,18 @@ impl Live<'_> {
         Ok(Some(()))
     }
 
-    async fn run(&mut self) -> Result<()> {
+    /// Shows the answer until it is complete. `None` means that Python must do it.
+    async fn run(&mut self) -> Result<Option<()>> {
+        // Here the consumer counts the messages of the answer, and not the adapter.
+        self.count_in_adapter(false).await?;
+        if self.set_length().await?.is_none() {
+            return Ok(None);
+        }
+        self.show_all().await.map(Some)
+    }
+
+    /// It is `gateway.stream_consumer:GatewayStreamConsumer._run_loop` of Hermes.
+    async fn show_all(&mut self) -> Result<()> {
         self.start().await?;
         let result = match self.work().await {
             Err(error) if error.is(CANCELLED) => self.end_after_cancel().await,
@@ -553,10 +557,7 @@ impl Live<'_> {
             self.end_part_as_file(&mut tick).await?;
             self.new_message_state(false).await?;
         }
-        // Python sends it, because it must tell the adapter that this text is complete.
-        let this = Object::argument("self");
-        self.wait_for::<Value>(&this, "_send_commentary", json!([text]), json!({}))
-            .await?;
+        self.send_comment(text).await?;
         self.state.last_edit_time = self.now(TURN_CLOCK).await?;
         if !is_one_stream {
             self.new_message_state(false).await?;

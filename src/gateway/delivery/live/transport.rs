@@ -6,8 +6,8 @@
 use serde_json::{Map, Value, json};
 
 use super::{
-    CANCELLED, Live, NEEDS, NO_EDIT, Result, Sent, TRANSPORT_CLOCK, caught, is_callable, method,
-    state::Ids, text_of,
+    CANCELLED, LiveText, NEEDS, NO_EDIT, Result, Sent, TRANSPORT_CLOCK, caught, is_callable,
+    method, state::Ids, text_of,
 };
 use crate::gateway::{
     delivery::{
@@ -71,7 +71,7 @@ pub(super) const RULES: &[Rule] = &[
     ),
 ];
 
-impl Live<'_> {
+impl LiveText<'_> {
     /// Whether the edit of the adapter takes the thread of the chat.
     async fn edit_takes_metadata(&mut self) -> Result<bool> {
         if let Some(takes) = self.edit_has_metadata {
@@ -926,7 +926,7 @@ impl Live<'_> {
                 .into_iter()
                 .find(|id| is_true(id))
                 .unwrap_or(&Value::Null);
-            self.state.message_id = python_text(id).into();
+            self.state.message_id = text_of(id).into();
             if result.has("delivery_uncertain") {
                 self.state.delivery_uncertain = true;
                 self.state.preview_uncertain = true;
@@ -993,15 +993,6 @@ impl Live<'_> {
             }
         }
         Ok(())
-    }
-}
-
-/// `str(value)` with the word for nothing.
-fn python_text(value: &Value) -> String {
-    if value.is_null() {
-        "None".to_owned()
-    } else {
-        text_of(value)
     }
 }
 

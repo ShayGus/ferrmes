@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Live, Result, state::Ids};
+use super::{LiveText, Result, state::Ids};
 use crate::gateway::{
     delivery::{filters::is_mark, values::is_true},
     rules::values::{Object, Record, Tuple, members},
@@ -82,7 +82,7 @@ impl Tick {
     }
 }
 
-impl Live<'_> {
+impl LiveText<'_> {
     fn mark(&self, item: &Value) -> Option<Mark> {
         item.get("$ref")?;
         let is = |(_, name): &&(Mark, &str)| self.call.need::<Value>(name).as_ref() == Some(item);

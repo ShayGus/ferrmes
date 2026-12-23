@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::gateway::python::float_text;
 
@@ -20,14 +20,15 @@ pub(in crate::gateway) enum Object {
         #[serde(rename = "$arg")]
         name: String,
     },
+    /// A name of a module, such as `agent.i18n:t`.
+    Name {
+        #[serde(rename = "$class")]
+        name: String,
+    },
     /// Something that the function needs, such as `:_BRIDGE_SESSION_DIRS`.
     Need {
         #[serde(rename = "$need")]
         name: String,
-    },
-    Class {
-        #[serde(rename = "$class")]
-        class: String,
     },
 }
 
@@ -35,6 +36,11 @@ impl Object {
     pub(in crate::gateway) fn argument(name: &str) -> Self {
         let name = name.to_owned();
         Self::Argument { name }
+    }
+
+    pub(in crate::gateway) fn name(name: &str) -> Self {
+        let name = name.to_owned();
+        Self::Name { name }
     }
 
     pub(in crate::gateway) fn need(name: &str) -> Self {
@@ -72,7 +78,6 @@ pub(in crate::gateway) struct Set<T> {
 /// A member of an enumeration.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-#[expect(dead_code, reason = "the next functions need it")]
 pub(in crate::gateway) struct Member<T> {
     /// The module and the class, such as `gateway.config:Platform`.
     #[serde(rename = "$enum")]
@@ -123,6 +128,24 @@ pub(in crate::gateway) fn to_text(value: &Value) -> Option<String> {
         Value::String(text) => text.clone(),
         Value::Array(_) | Value::Object(_) => return None,
     })
+}
+
+/// A dictionary with texts as keys. Another dictionary has the form `{"$map": ...}`, and this type refuses it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(in crate::gateway) struct Dict(pub(in crate::gateway) Map<String, Value>);
+
+impl<'de> Deserialize<'de> for Dict {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let content = Map::deserialize(deserializer)?;
+        if content
+            .keys()
+            .next()
+            .is_some_and(|key| key.starts_with('$'))
+        {
+            return Err(D::Error::custom("it is another kind of value"));
+        }
+        Ok(Self(content))
+    }
 }
 
 /// The members of a list, a tuple or a set.

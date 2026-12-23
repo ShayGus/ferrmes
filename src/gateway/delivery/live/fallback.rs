@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 
 use super::{
-    Live, NEEDS, NO_EDIT, PARTIAL, Result, Sent, caught, is_callable, is_real_id, method,
+    LiveText, NEEDS, NO_EDIT, PARTIAL, Result, Sent, caught, is_callable, is_real_id, method,
     state::Ids, text_of,
 };
 use crate::gateway::{
@@ -18,7 +18,8 @@ use crate::gateway::{
     },
     rules::{
         Answer, HermesError, Rule,
-        values::{Object, members},
+        live::Live,
+        values::{Object, Tuple, members},
     },
 };
 
@@ -51,6 +52,10 @@ pub(super) const RULES: &[Rule] = &[
             let result = live.read(result).await?;
             live.is_shown(&result).await?
         }
+    ),
+    method!(
+        "gateway.stream_consumer_fallback:StreamFallbackMixin._send_commentary",
+        |live, text: String| live.send_comment(&text).await?
     ),
     Rule::plain(
         "gateway.stream_consumer_fallback:StreamFallbackMixin._split_text_chunks",
@@ -105,7 +110,7 @@ pub(super) fn split_text(text: &str, most: i64, measure: Measure) -> Vec<String>
     with_whole_blocks(split(text, most, measure, false))
 }
 
-impl Live<'_> {
+impl LiveText<'_> {
     /// Sends one part of a long answer. The result is the number of the message, or the one of `reply_to` when it
     /// failed.
     pub(super) async fn send_part(
@@ -707,6 +712,74 @@ impl Live<'_> {
             self.state.last_sent_text = text;
         }
         Ok(())
+    }
+
+    /// Sends a complete message that is not the answer, such as "I look at the file now". A failure only goes to the
+    /// log.
+    pub(super) async fn send_comment(&mut self, text: &str) -> Result<bool> {
+        let text = self.clean(text).await?;
+        if is_blank(&text) {
+            return Ok(false);
+        }
+        Ok(
+            caught(self.try_comment(text).await)?.unwrap_or_else(|error| {
+                tracing::error!("Commentary send error: {}", error.text());
+                false
+            }),
+        )
+    }
+
+    async fn try_comment(&mut self, text: String) -> Result<bool> {
+        let mut metadata = dictionary(&self.metadata(false, false))
+            .cloned()
+            .unwrap_or_default();
+        metadata.insert("_interim_send".to_owned(), true.into());
+        // Discord notes the new thread of a forum in it, so both ways to send get the same object.
+        let dict = Live::name(self.call, "builtins:dict");
+        let metadata = dict.make("", json!([metadata]), json!({})).await?;
+        let platform = match self.adapter_field("platform.value").await?.filter(is_true) {
+            Some(platform) => platform,
+            None => self
+                .adapter_field("name")
+                .await?
+                .unwrap_or_else(|| "".into()),
+        };
+        let platform = text_of(&platform).to_lowercase();
+        // In the other apps, a reply to the question for each comment is too much.
+        let is_reply = ["buzz", "slack", "mattermost"].contains(&&*platform) || {
+            let trait_of = Object::name("gateway.stream_consumer_fallback:registered_trait");
+            let args = json!([platform, "thread_reply_anchor", false]);
+            is_true(&self.python(&trait_of, "", args, json!({})).await?)
+        };
+        let reply_to = is_reply.then(|| self.state.initial_reply_to_id.clone());
+        let scope = self.count_in_adapter(true).await?;
+        let try_file = Object::name("gateway.stream_consumer_fallback:try_reply_file");
+        let args = json!([Object::argument("self.adapter"), self.state.chat_id, text]);
+        let named = json!({"reply_to": reply_to, "metadata": metadata});
+        let result = self.wait_for(&try_file, "", args, named).await;
+        scope.leave().await?;
+        let Tuple {
+            items: (is_tried, mut result),
+        }: Tuple<(bool, Value)> = result?;
+        if result.is_null() {
+            // After a file that failed, the adapter must not try it again.
+            let scope = self.count_in_adapter(!is_tried).await?;
+            let message = json!({
+                "chat_id": self.state.chat_id,
+                "content": text,
+                "reply_to": reply_to,
+                "metadata": metadata,
+            });
+            let sent = self.chat("send", json!([]), message).await;
+            scope.leave().await?;
+            result = sent?;
+        }
+        let is_sent = self.read(result).await?.success()?;
+        if is_sent {
+            self.new_message().await?;
+            self.state.delivered_commentary.push(text);
+        }
+        Ok(is_sent)
     }
 
     /// The answer is only the mark for "nothing to say". The live message goes away again.

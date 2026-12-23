@@ -155,7 +155,7 @@ These things do not work yet. The first function that needs one of them must add
 ## Known gaps in the three checks
 
 - 310 files that can start a program were not run (`lists/not_run.txt`). Some of them can hold more gateway tests.
-- For the 12 storage tests in `lists/rewrite_for_rust.txt`, see the layer's [Python replacement limitation](#add-a-rust-function).
+- For the tests in `lists/rewrite_for_rust.txt`, see the layer's [Python replacement limitation](#add-a-rust-function).
 - 29 whole-program files for updates and Windows are left out (`lists/left_out.txt`).
 - `tests/e2e/core/chaos/test_gateway_stop_queued_turn.py` depends on exact timing. It passes on Python, but not through the switch. It is not in the lists.
 - 94 more tests start or use a gateway, but also pass without one. They are not counted.

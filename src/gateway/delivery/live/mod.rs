@@ -1,9 +1,9 @@
 //! The live text of an answer: one message in the chat that grows while the agent writes. It is the class
 //! `GatewayStreamConsumer` of `gateway/stream_consumer.py` with its parts `stream_consumer_*.py`.
 //!
-//! The agent puts its text into a queue. [`Live::run`] takes it from there and sends it with the adapter of the chat
-//! app, which is Python code. Other Python code reads the fields of the object while this goes on. So Python gets the
-//! new values of the fields before each call, and [`Live`] gets what Python changed after it.
+//! The agent puts its text into a queue. [`LiveText`] takes it from there and sends it with the adapter of the chat app,
+//! which is Python code. Other Python code reads the fields of the object while this goes on. So Python gets the new
+//! values of the fields before each call, and [`LiveText`] gets what Python changed after it.
 
 mod ceiling;
 mod fallback;
@@ -32,6 +32,7 @@ use super::{
 };
 use crate::gateway::rules::{
     Answer, Call, HermesError, Needs, Rule,
+    live::{Live, Scope},
     values::{Object, Tuple, members, to_text},
 };
 
@@ -59,7 +60,7 @@ macro_rules! method {
         Rule::flow($name, NEEDS, |call| {
             Box::pin(async move {
                 $(let $argument: $type = call.get(stringify!($argument).trim_start_matches("r#"))?;)*
-                let mut live = Live::of(&call).await?;
+                let mut live = LiveText::of(&call).await?;
                 let $live = &mut live;
                 let result: Result<Value> = async { Ok(json!($work)) }.await;
                 Some(live.answer(result))
@@ -236,7 +237,7 @@ impl Sent {
     }
 }
 
-struct Live<'c> {
+struct LiveText<'c> {
     call: &'c Call,
     /// Those of [`OWN_METHODS`] that this object has in a form of its own.
     own_methods: Vec<&'static str>,
@@ -245,7 +246,7 @@ struct Live<'c> {
     known: State,
     measure: Measure,
     secrets: Secrets<'c>,
-    /// A cancel does not stop the work now, see [`Live::wait_for`].
+    /// A cancel does not stop the work now, see [`LiveText::wait_for`].
     is_shielded: bool,
     /// Whether the adapter is a real one and no object of a test.
     is_real: Option<bool>,
@@ -255,7 +256,7 @@ struct Live<'c> {
     file: Option<FileEnd>,
 }
 
-impl<'c> Live<'c> {
+impl<'c> LiveText<'c> {
     /// `None` means that Python must do it: an object with an own form of a method.
     async fn of(call: &'c Call) -> Option<Self> {
         let Tuple::<Vec<Object>> { items: classes } = call.need("__class__.__mro__")?;
@@ -263,16 +264,14 @@ impl<'c> Live<'c> {
         let args = json!([Object::argument("self.__dict__")]);
         let mut names: Vec<String> = call.python(&list, "", args, json!({})).await.ok()?;
         let is_consumer =
-            |class: &Object| matches!(class, Object::Class { class } if class == CONSUMER);
-        match classes.iter().position(is_consumer)? {
-            0 => {}
-            1 => {
-                let class = Object::argument("self.__class__");
-                let copy = call.python(&class, "__dict__.copy", json!([]), json!({}));
-                let fields: Map<String, Value> = copy.await.ok()?;
-                names.extend(fields.into_iter().map(|(name, _)| name));
-            }
-            _ => return None,
+            |class: &Object| matches!(class, Object::Name { name } if name == CONSUMER);
+        let mut class = "self.__class__".to_owned();
+        for _ in 0..classes.iter().position(is_consumer)? {
+            let object = Object::argument(&class);
+            let copy = call.python(&object, "__dict__.copy", json!([]), json!({}));
+            let fields: Map<String, Value> = copy.await.ok()?;
+            names.extend(fields.into_iter().map(|(name, _)| name));
+            class += ".__base__";
         }
         if names
             .iter()
@@ -425,7 +424,7 @@ impl<'c> Live<'c> {
             .call
             .field::<Tuple<Vec<Object>>>(&adapter, "__mro__")
             .await?;
-        let is_base = |class: &Object| matches!(class, Object::Class { class } if class == ADAPTER);
+        let is_base = |class: &Object| matches!(class, Object::Name { name } if name == ADAPTER);
         let is_real = classes.is_some_and(|classes| classes.items.iter().any(is_base));
         self.is_real = Some(is_real);
         Ok(is_real)
@@ -456,7 +455,7 @@ impl<'c> Live<'c> {
                 }
             }
             class = match self.call.field(&on, "__class__").await? {
-                Some(Object::Class { class }) => class,
+                Some(Object::Name { name }) => name,
                 _ => String::new(),
             };
             let to_text = Object::need("builtins:str");
@@ -471,6 +470,13 @@ impl<'c> Live<'c> {
             class,
             text,
         })
+    }
+
+    /// Whether the adapter itself makes a file from a text that is too long. It counts until the scope ends.
+    /// `reply_file_off` of Hermes says the opposite.
+    async fn count_in_adapter(&self, does_count: bool) -> Result<Scope<'c>> {
+        let scope = Live::name(self.call, "gateway.platforms.helpers:reply_file_off");
+        scope.enter("", json!([!does_count]), json!({})).await
     }
 
     async fn send(&mut self, message: Value) -> Result<Sent> {

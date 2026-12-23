@@ -15,9 +15,11 @@ to Python   {"id": 1, "ok": value, "set": {...}}   the answer. `set` has new val
                                           module
             {"id": 1, "python": true}     Rust does not have the function for these arguments, so Python runs it
             {"id": 1, "call": 7, "on": {"$ref": 5}, "do": "send", "args": [...], "named": {...}, "set": {...}}
-                                          Rust calls a method of an argument, or the argument itself. `set` comes
-                                          first, and `log`, as in an answer.
-            {"id": 1, "call": 7, "on": {"$ref": 5}, "do": "config.extra"}   Rust reads a field of an argument
+                                          Rust calls a method of an object, or the object itself. `set` comes
+                                          first, and `log`, as in an answer. Without `args` it reads a field.
+                                          `"as": "ref"` leaves the result in Python, and Rust gets only its number.
+                                          `"as": "scope"` enters the result as `with` does, until the call with
+                                          `"leave": number` comes or the function ends.
             {"id": 1, "stop": 7}          Rust does not wait for this call any more, so it is cancelled
             {"id": 1, "cancelled": true}  the end of a call that Python cancelled
 to Rust     {"id": 1, "result": 7, "ok": value, "needs": {...}}   or   "error": {...} in place of "ok"
@@ -25,8 +27,9 @@ to Rust     {"id": 1, "result": 7, "ok": value, "needs": {...}}   or   "error": 
                                           a `set`.
 
 The values have the format of `wire.py`, but a text with half of a surrogate pair stays plain JSON. An object that is
-no plain value is `{"$ref": number}`. Rust can write `{"$arg": "event.source"}` for a field of an argument. `needs` has the other
-things that the function reads, see `Rule` in `mod.rs`. Rust can write `{"$need": name}` for the object itself.
+no plain value is `{"$ref": number}`. Rust can write `{"$arg": "event.source"}` for a field of an argument, and
+`{"$class": "agent.i18n:t"}` for a name of a module. `needs` has the other things that the function reads, see `Rule`
+in `mod.rs`. Rust can write `{"$need": name}` for the object itself.
 """
 import asyncio
 import functools
@@ -49,11 +52,16 @@ class Values(Codec):
 
     def __init__(self, args):
         self.args, self.objects, self.found = args, {}, {}
+        self.scopes = {}  # the open ones, by the number of the call that entered them
         super().__init__(self._keep, lambda value: self.objects[value["$ref"]])
 
     def _keep(self, value):
         self.objects[id(value)] = value
         return {"$ref": id(value)}
+
+    def result(self, message, value):
+        """What Rust gets for one of its calls."""
+        return self._keep(value) if message.get("as") == "ref" and value is not None else self.enc(value)
 
     def _load(self):
         self._name(object)  # the name of a class has its module here, so there is nothing to look up
@@ -115,12 +123,18 @@ class Rules:
         try:
             while "call" in (message := box.get()):
                 try:
-                    answer = {"ok": values.enc(self._do(name, values, message))}
+                    value = self._leave(values, message) if "leave" in message else self._do(name, values, message)
+                    if message.get("as") == "scope":
+                        values.scopes[message["call"]] = value
+                        value = value.__enter__()
+                    answer = {"ok": values.result(message, value)}
                 except Exception as error:
                     answer = {"error": values.enc_error(error)}
                 self._answer(number, name, values, message, answer)
         finally:
             del self.calls[number]
+            for scope in reversed([*values.scopes]):
+                self._leave(values, {"leave": scope})
         return self._end(name, args, values, message)
 
     async def ask_async(self, name, args):
@@ -131,8 +145,23 @@ class Rules:
         async def do(message):
             try:
                 value = self._do(name, values, message)
-                answer = {"ok": values.enc(await value if inspect.isawaitable(value) else value)}
+                answer = {"ok": values.result(message, await value if inspect.isawaitable(value) else value)}
             except (Exception, asyncio.CancelledError) as error:
+                answer = {"error": values.enc_error(error)}
+            self._answer(number, name, values, message, answer)
+
+        async def do_scope(message):
+            """Not in a task, because a scope can change the context of all later calls."""
+            try:
+                if "leave" in message:
+                    value = self._leave(values, message)
+                    value = await value if inspect.isawaitable(value) else value
+                else:
+                    scope = self._do(name, values, message)
+                    value = await scope.__aenter__() if hasattr(scope, "__aenter__") else scope.__enter__()
+                    values.scopes[message["call"]] = scope
+                answer = {"ok": values.result(message, value)}
+            except Exception as error:
                 answer = {"error": values.enc_error(error)}
             self._answer(number, name, values, message, answer)
 
@@ -141,6 +170,9 @@ class Rules:
                 if "stop" in message:
                     if task := tasks.get(message["stop"]):
                         task.cancel()
+                    continue
+                if "leave" in message or message.get("as") == "scope":
+                    await do_scope(message)
                     continue
                 tasks[message["call"]] = task = loop.create_task(do(message))
                 task.add_done_callback(lambda _, call=message["call"]: tasks.pop(call))
@@ -163,6 +195,10 @@ class Rules:
             del self.calls[number]
             for task in tasks.values():
                 task.cancel()
+            for scope in reversed([*values.scopes]):
+                value = self._leave(values, {"leave": scope})
+                if inspect.isawaitable(value):
+                    await value
         value = self._end(name, args, values, message)
         return await value if inspect.isawaitable(value) else value
 
@@ -202,10 +238,15 @@ class Rules:
     def _do(self, name, values, message):
         self._change(name, values, message)
         on = values.dec(message["on"])
-        function = functools.reduce(getattr, filter(None, message["do"].split(".")), on)
+        value = functools.reduce(getattr, filter(None, message["do"].split(".")), on)
         if "args" not in message:
-            return function
-        return function(*map(values.dec, message["args"]), **{key: values.dec(v) for key, v in message["named"].items()})
+            return value
+        return value(*map(values.dec, message["args"]), **{key: values.dec(v) for key, v in message["named"].items()})
+
+    @staticmethod
+    def _leave(values, message):
+        scope = values.scopes.pop(message["leave"])
+        return (scope.__aexit__ if hasattr(scope, "__aexit__") else scope.__exit__)(None, None, None)
 
     def _end(self, name, args, values, message):
         if "python" in message:

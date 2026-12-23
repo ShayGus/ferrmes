@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Live, NEEDS, Result, method};
+use super::{LiveText, NEEDS, Result, method};
 use crate::gateway::{
     delivery::{pattern::Pattern, python_text::is_blank},
     rules::Rule,
@@ -76,7 +76,7 @@ fn open_start(text: &str) -> &str {
     if is_open { end } else { "" }
 }
 
-impl Live<'_> {
+impl LiveText<'_> {
     /// Whether a tag here begins a thought: only spaces are before it in the line. A text that only talks about the
     /// tag is no thought.
     /// It is `gateway.stream_consumer_think:StreamThinkFilterMixin._at_block_boundary` of Hermes.

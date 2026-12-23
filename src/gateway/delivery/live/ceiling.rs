@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Live, NO_EDIT, Result, Sent, queue::Tick, text_of, transport::cancel};
+use super::{LiveText, NO_EDIT, Result, Sent, queue::Tick, text_of, transport::cancel};
 use crate::gateway::{
     delivery::{
         python_text::{after_letters, len, strip},
@@ -24,7 +24,7 @@ pub(super) struct FileEnd {
     is_shown: bool,
 }
 
-impl Live<'_> {
+impl LiveText<'_> {
     /// The most messages for one answer. `None` means that there is no limit, or that a file is not possible.
     /// It is `gateway.stream_consumer_ceiling:StreamCeilingMixin._reply_cap` of Hermes.
     async fn most_messages(&mut self) -> Result<Option<usize>> {
