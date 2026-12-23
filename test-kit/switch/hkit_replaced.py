@@ -77,7 +77,8 @@ def parts_of(function):
         if function in seen:
             continue
         seen.add(function)
-        module = sys.modules[function.__module__]
+        if (module := sys.modules.get(function.__module__)) is None:
+            continue  # a test took the module away
         names = {name for code in codes(code_of(function)) for name in code.co_names}
         owners = [module]
         if "." in function.__qualname__:
