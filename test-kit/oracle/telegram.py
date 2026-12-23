@@ -73,6 +73,7 @@ class Person:
         """Presses the button with this text."""
         keys = message["reply_markup"]
         keys = json.loads(keys) if type(keys) is str else keys
+        time.sleep(1)  # as a person does. Hermes expects a press only after it knows that the message was sent
         data = next(key["callback_data"] for row in keys["inline_keyboard"] for key in row if label in key["text"])
         self._update(callback_query={"chat_instance": "1", "from": self.user, "data": data, "message": {
             "message_id": message["number"], "date": int(time.time()), "chat": self.chat, "text": message["text"]}})

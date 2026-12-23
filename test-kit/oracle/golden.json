@@ -2047,31 +2047,31 @@
     "do": "sendmessage",
     "number": 7,
     "chat_id": "7",
-    "text": "I delete it\\.",
-    "disable_notification": "true",
-    "parse_mode": "MarkdownV2"
-   },
-   {
-    "do": "sendmessage",
-    "number": 8,
-    "chat_id": "7",
     "text": "It is gone\\.",
     "parse_mode": "MarkdownV2",
     "reply_parameters": "{\"message_id\": 4}"
    },
    {
     "do": "sendmessage",
+    "number": 9,
+    "chat_id": "7",
+    "text": "I look\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
     "number": 10,
     "chat_id": "7",
-    "text": "📊 *Hermes Gateway Status*\n\n*Session ID:* `<chat>`\n*Title:* Side answer\n*Created:* <time>\n*Last Activity:* <time>\n*Model:* `fake` \\(custom\\)\n*Context:* 103 / 200,000 \\(0%\\) \\(pinned\\)\n*Lifetime tokens billed:* 336 \\_\\(not your current context size; use `/context`\\)\\_\n*Agent Running:* No\n\n*Connected Platforms:* telegram",
+    "text": "There is something\\.",
     "parse_mode": "MarkdownV2",
-    "reply_parameters": "{\"message_id\": 9}"
+    "reply_parameters": "{\"message_id\": 8}"
    },
    {
     "do": "sendmessage",
     "number": 12,
     "chat_id": "7",
-    "text": "I remember\\.",
+    "text": "📊 *Hermes Gateway Status*\n\n*Session ID:* `<chat>`\n*Title:* Side answer\n*Created:* <time>\n*Last Activity:* <time>\n*Model:* `fake` \\(custom\\)\n*Context:* 105 / 200,000 \\(0%\\) \\(pinned\\)\n*Lifetime tokens billed:* 565 \\_\\(not your current context size; use `/context`\\)\\_\n*Agent Running:* No\n\n*Connected Platforms:* telegram",
     "parse_mode": "MarkdownV2",
     "reply_parameters": "{\"message_id\": 11}"
    },
@@ -2079,28 +2079,36 @@
     "do": "sendmessage",
     "number": 14,
     "chat_id": "7",
+    "text": "I remember\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 13}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 16,
+    "chat_id": "7",
     "text": "⚠️ *Confirm /new*\n\nThis starts a fresh session and discards the current conversation history\\.\n\nChoose:\n• *Approve Once* — proceed this time only\n• *Always Approve* — proceed and silence this prompt permanently\n• *Cancel* — keep current conversation\n\n\\_Text fallback: reply `/approve`, `/always`, or `/cancel`\\.\\_",
     "parse_mode": "MarkdownV2",
     "reply_markup": "{\"inline_keyboard\": [[{\"callback_data\": \"sc:once:<id>\", \"text\": \"\\u2705 Approve Once\"}, {\"callback_data\": \"sc:always:<id>\", \"text\": \"\\ud83d\\udd12 Always Approve\"}], [{\"callback_data\": \"sc:cancel:<id>\", \"text\": \"\\u274c Cancel\"}]]}"
    },
    {
     "do": "editmessagetext",
-    "number": 14,
+    "number": 16,
     "text": "⚠️ *Confirm /new*\n\nThis starts a fresh session and discards the current conversation history\\.\n\nChoose:\n• *Approve Once* — proceed this time only\n• *Always Approve* — proceed and silence this prompt permanently\n• *Cancel* — keep current conversation\n\n\\_Text fallback: reply `/approve`, `/always`, or `/cancel`\\.\\_\n\n— ✅ Approved once by Ann",
     "chat_id": "7",
-    "message_id": "14",
+    "message_id": "16",
     "parse_mode": "HTML"
    },
    {
     "do": "sendmessage",
-    "number": 16,
+    "number": 18,
     "chat_id": "7",
     "text": "✨ Session reset\\! Starting fresh\\.\n\n◆ Model: `fake`\n◆ Provider: custom\n◆ Context: 200K tokens \\(config\\)\n◆ Endpoint: http://127\\.0\\.0\\.1:<port>/v1\n✦ Tip: <tip>",
     "parse_mode": "MarkdownV2"
    },
    {
     "do": "sendmessage",
-    "number": 18,
+    "number": 20,
     "chat_id": "7",
     "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
     "disable_notification": "true",
@@ -2108,11 +2116,11 @@
    },
    {
     "do": "sendmessage",
-    "number": 19,
+    "number": 21,
     "chat_id": "7",
     "text": "Hi there\\.",
     "parse_mode": "MarkdownV2",
-    "reply_parameters": "{\"message_id\": 17}"
+    "reply_parameters": "{\"message_id\": 19}"
    }
   ],
   "exit code": 0,
@@ -2125,7 +2133,7 @@
    [
     "telegram",
     "7",
-    9
+    13
    ]
   ],
   "questions": [
@@ -2143,6 +2151,17 @@
    [
     "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
     "Delete it",
+    "Look there"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it",
+    "Look there"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it",
+    "Look there",
     "Again"
    ],
    [
@@ -6340,7 +6359,7 @@
    {
     "name": "weather",
     "enabled": true,
-    "last_status": "delivery_queued",
+    "last_status": "ok",
     "last_error": null,
     "last_delivery_error": null,
     "repeat": {

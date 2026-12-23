@@ -16,8 +16,8 @@ from world import CASES, World, text
 ANN = 7
 REPLIES = {
     "Hello": text("Hi there."),
-    "Delete it": [tools(("terminal", {"command": "rm -rf /tmp/hko-nothing && echo it-works-$((40+2))"}), say="I delete it."),
-                  text("It is gone.")],
+    "Delete it": [tools(("terminal", {"command": "rm -rf /tmp/hko-nothing && echo it-works-$((40+2))"})), text("It is gone.")],
+    "Look there": [tools(("terminal", {"command": "echo found-$((40+2))"}), say="I look."), text("There is something.")],
     "Again": text("I remember."),
 }
 
@@ -108,6 +108,8 @@ def a_person_writes_in_telegram(apps):
     ann.says("Delete it")
     ann.presses(bot.wait("callback_data"), "Once")
     bot.wait("It is gone")
+    ann.says("Look there")
+    bot.wait("There is something")
     ann.says("/status")
     bot.wait("Gateway Status")
     code = apps.restart()
@@ -180,7 +182,7 @@ def timed_jobs(apps):
     job = next(job["id"] for job in apps.world.jobs() if job["name"] == "weather")
     ran = hermes("cron", "run", job)
     apps.bot.wait("It is sunny")
-    apps.world.until(lambda: all(job["last_status"] for job in apps.world.jobs()))
+    apps.world.until(lambda: all(job["last_status"] == "ok" for job in apps.world.jobs()))
     keys = ("name", "enabled", "last_status", "last_error", "last_delivery_error", "repeat")
     return {"made": made, "ran": ran, "made early": made_early, "sent": apps.bot.sent,
             "jobs": [{key: job.get(key) for key in keys} for job in apps.world.jobs()],
