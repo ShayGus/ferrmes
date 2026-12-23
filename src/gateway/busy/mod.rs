@@ -22,6 +22,7 @@ mod queue;
 mod reply;
 mod resume;
 mod retire;
+mod routes;
 mod running;
 mod settings;
 mod slots;
@@ -86,6 +87,13 @@ pub(super) const RULES: &[&[Rule]] = &[
     reply::RULES,
     resume::RULES,
     retire::RULES,
+    routes::lifecycle::RULES,
+    routes::load::RULES,
+    routes::prune::RULES,
+    routes::recovery::RULES,
+    routes::save::RULES,
+    routes::state::RULES,
+    routes::stores::RULES,
     running::RULES,
     settings::RULES,
     slots::RULES,
@@ -99,6 +107,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     viewer::hooks::RULES,
     viewer::inbox::RULES,
     viewer::labels::RULES,
+    viewer::presence::RULES,
     viewer::requests::RULES,
     viewer::side::control::RULES,
     viewer::side::file::RULES,
