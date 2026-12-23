@@ -14,6 +14,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     api::content::RULES,
     api::door::RULES,
     api::identity::RULES,
+    api::jobs::RULES,
     api::media::RULES,
     api::options::RULES,
     api::prefix::RULES,

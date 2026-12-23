@@ -185,6 +185,11 @@ impl HermesError {
         self.0.class == class
     }
 
+    /// The module and the class, such as `builtins:TypeError`.
+    pub(super) fn class(&self) -> &str {
+        &self.0.class
+    }
+
     /// The name of the class without its module.
     #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn class_name(&self) -> &str {
