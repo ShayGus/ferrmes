@@ -3,10 +3,10 @@
 use std::{collections::VecDeque, ops::AddAssign, str::FromStr, time::Duration};
 
 use serde::Deserialize;
+use serde_json::Value;
 
 use super::{
     config::Route,
-    llm::null_as_default,
     wire::{ContextBar, SessionUsage, StatusBar},
 };
 
@@ -15,33 +15,19 @@ const RECENT_ANSWERS: usize = 10;
 /// Says that the size of the chat is not a guess.
 const FROM_THE_MODEL_SERVER: &str = "provider_usage";
 
-/// The tokens that one answer used, as the model server sends them.
+/// The tokens that one answer used.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(default)]
+#[serde(from = "Value")]
+#[expect(
+    clippy::struct_field_names,
+    reason = "these are the names that Hermes uses"
+)]
 pub(super) struct TokenUsage {
-    #[serde(deserialize_with = "null_as_default")]
+    /// With the tokens that the model server read from its cache or wrote to it.
     pub(super) prompt_tokens: u64,
-    #[serde(deserialize_with = "null_as_default")]
     pub(super) completion_tokens: u64,
-    #[serde(deserialize_with = "null_as_default")]
-    pub(super) prompt_tokens_details: PromptDetails,
-    #[serde(deserialize_with = "null_as_default")]
-    pub(super) completion_tokens_details: CompletionDetails,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(default)]
-pub(super) struct PromptDetails {
-    #[serde(deserialize_with = "null_as_default")]
-    pub(super) cached_tokens: u64,
-    #[serde(deserialize_with = "null_as_default")]
+    pub(super) cache_read_tokens: u64,
     pub(super) cache_write_tokens: u64,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(default)]
-pub(super) struct CompletionDetails {
-    #[serde(deserialize_with = "null_as_default")]
     pub(super) reasoning_tokens: u64,
 }
 
@@ -51,15 +37,69 @@ impl TokenUsage {
     }
 }
 
+/// Model servers use different names for the same number. The names and their order are those of `normalize_usage` in
+/// Hermes. The first number that is not zero counts.
+impl From<Value> for TokenUsage {
+    fn from(sent: Value) -> Self {
+        let first = |names: &[&str]| {
+            names
+                .iter()
+                .filter_map(|name| sent.pointer(name))
+                .map(count)
+                .find(|&count| count > 0)
+                .unwrap_or_default()
+        };
+        let cache_read_tokens = first(&[
+            "/prompt_tokens_details/cached_tokens",
+            "/cache_read_input_tokens",
+            "/prompt_cache_hit_tokens",
+            "/cached_tokens",
+        ]);
+        let cache_write_tokens = first(&[
+            "/prompt_tokens_details/cache_write_tokens",
+            "/prompt_tokens_details/cache_creation_input_tokens",
+            "/cache_creation_input_tokens",
+            "/cache_write_tokens",
+        ]);
+        Self {
+            // Some servers do not count the tokens of the cache here.
+            prompt_tokens: first(&["/prompt_tokens", "/input_tokens"])
+                .max(cache_read_tokens.saturating_add(cache_write_tokens)),
+            completion_tokens: first(&["/completion_tokens", "/output_tokens"]),
+            cache_read_tokens,
+            cache_write_tokens,
+            reasoning_tokens: first(&[
+                "/output_tokens_details/reasoning_tokens",
+                "/completion_tokens_details/reasoning_tokens",
+                "/output_tokens_details/thinking_tokens",
+            ]),
+        }
+    }
+}
+
+/// Reads a number of tokens as Hermes does. A wrong number is zero, so it does not break the answer.
+fn count(sent: &Value) -> u64 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "`as` cuts the fraction off, and makes zero of a number below zero"
+    )]
+    let whole = |number: f64| number as u64;
+    match sent {
+        Value::Number(number) => number.as_u64().or_else(|| number.as_f64().map(whole)),
+        Value::String(text) => text.trim().parse().ok(),
+        _ => None,
+    }
+    .unwrap_or_default()
+}
+
 impl AddAssign for TokenUsage {
     fn add_assign(&mut self, other: Self) {
         self.prompt_tokens += other.prompt_tokens;
         self.completion_tokens += other.completion_tokens;
-        self.prompt_tokens_details.cached_tokens += other.prompt_tokens_details.cached_tokens;
-        self.prompt_tokens_details.cache_write_tokens +=
-            other.prompt_tokens_details.cache_write_tokens;
-        self.completion_tokens_details.reasoning_tokens +=
-            other.completion_tokens_details.reasoning_tokens;
+        self.cache_read_tokens += other.cache_read_tokens;
+        self.cache_write_tokens += other.cache_write_tokens;
+        self.reasoning_tokens += other.reasoning_tokens;
     }
 }
 
@@ -185,7 +225,7 @@ fn to_f64(count: u64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::*;
 
@@ -277,11 +317,109 @@ mod tests {
         assert_eq!(bar.context.unwrap().context_percent, 100);
     }
 
+    /// The first four are from the `test_normalize_usage_openai_…` tests in `tests/agent/test_usage_pricing.py` of Hermes.
+    /// The others come from a run of `normalize_usage` with the same input.
     #[test]
-    fn a_server_can_send_null_for_a_number() {
-        let sent = json!({"prompt_tokens": null, "prompt_tokens_details": {"cached_tokens": null}});
-        let usage: TokenUsage = serde_json::from_value(sent).unwrap();
-        assert_eq!(usage, TokenUsage::default());
+    fn the_names_of_all_model_servers_are_read_as_in_hermes() {
+        // The prompt, the answer, read from the cache, written to the cache, and the hidden thinking.
+        for (sent, expected) in [
+            (
+                json!({"prompt_tokens": 1000, "completion_tokens": 200, "prompt_tokens_details": {"cached_tokens": 500},
+                    "cache_creation_input_tokens": 300}),
+                [1000, 200, 500, 300, 0],
+            ),
+            (
+                json!({"prompt_tokens": 1000, "completion_tokens": 200,
+                    "prompt_tokens_details": {"cached_tokens": 100, "cache_creation_input_tokens": 300}}),
+                [1000, 200, 100, 300, 0],
+            ),
+            (
+                json!({"prompt_tokens": 1000, "completion_tokens": 200,
+                    "prompt_tokens_details": {"cache_creation_input_tokens": 300}}),
+                [1000, 200, 0, 300, 0],
+            ),
+            (
+                json!({"prompt_tokens": 1000, "cache_creation_input_tokens": 400, "cache_write_tokens": 500,
+                    "prompt_tokens_details": {"cache_write_tokens": 200, "cache_creation_input_tokens": 300}}),
+                [1000, 0, 0, 200, 0],
+            ),
+            (
+                json!({"input_tokens": 1000, "output_tokens": 20}),
+                [1000, 20, 0, 0, 0],
+            ),
+            (
+                json!({"prompt_tokens": 1000, "completion_tokens": 20, "prompt_cache_hit_tokens": 640}),
+                [1000, 20, 640, 0, 0],
+            ),
+            (
+                json!({"prompt_tokens": 1000, "completion_tokens": 20, "cached_tokens": 256}),
+                [1000, 20, 256, 0, 0],
+            ),
+            (
+                json!({"prompt_tokens": 100, "cache_read_input_tokens": 400, "cache_creation_input_tokens": 300}),
+                [700, 0, 400, 300, 0],
+            ),
+            (
+                json!({"prompt_tokens": 0, "completion_tokens": 5, "input_tokens": 1000, "output_tokens": 20}),
+                [1000, 5, 0, 0, 0],
+            ),
+            (
+                json!({"output_tokens_details": {"reasoning_tokens": 9, "thinking_tokens": 8},
+                    "completion_tokens_details": {"reasoning_tokens": 4}}),
+                [0, 0, 0, 0, 9],
+            ),
+            (
+                json!({"output_tokens_details": {"thinking_tokens": 8},
+                    "completion_tokens_details": {"reasoning_tokens": 4}}),
+                [0, 0, 0, 0, 4],
+            ),
+            (
+                json!({"output_tokens_details": {"thinking_tokens": 8}}),
+                [0, 0, 0, 0, 8],
+            ),
+        ] {
+            assert_eq!(numbers(&sent), expected, "{sent}");
+        }
+    }
+
+    #[test]
+    fn a_wrong_number_does_not_break_the_answer() {
+        for (sent, expected) in [
+            (
+                json!({"prompt_tokens": 1000.0, "completion_tokens": 20.9}),
+                [1000, 20],
+            ),
+            (
+                json!({"prompt_tokens": "1000", "completion_tokens": " 20 "}),
+                [1000, 20],
+            ),
+            (
+                json!({"prompt_tokens": -5, "completion_tokens": 20}),
+                [0, 20],
+            ),
+            (
+                json!({"prompt_tokens": [1], "completion_tokens": {"a": 1}}),
+                [0, 0],
+            ),
+            (
+                json!({"prompt_tokens": null, "prompt_tokens_details": 5}),
+                [0, 0],
+            ),
+            (json!({}), [0, 0]),
+        ] {
+            assert_eq!(numbers(&sent)[..2], expected, "{sent}");
+        }
+    }
+
+    fn numbers(sent: &Value) -> [u64; 5] {
+        let usage = TokenUsage::deserialize(sent).unwrap();
+        [
+            usage.prompt_tokens,
+            usage.completion_tokens,
+            usage.cache_read_tokens,
+            usage.cache_write_tokens,
+            usage.reasoning_tokens,
+        ]
     }
 
     #[test]

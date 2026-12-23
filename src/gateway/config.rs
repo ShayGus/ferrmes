@@ -606,10 +606,12 @@ unknown_section: {a: [1, 2]}
                 format!("model: {{default: '', name: n-key, base_url: '{url}'}}"),
                 "n-key",
             ),
-            // A name with its provider.
+            // A name with its provider. The server and the protocol come only from the section, as in
+            // `test_nested_extras_do_not_change_endpoint_precedence` of Hermes.
             (
                 format!(
-                    "model: {{default: {{provider: custom, model: x/y, other: 1}}, base_url: '{url}'}}"
+                    "model: {{default: {{provider: custom, model: x/y, base_url: 'https://nested.example/v1', \
+                    api_mode: anthropic_messages}}, base_url: '{url}'}}"
                 ),
                 "x/y",
             ),

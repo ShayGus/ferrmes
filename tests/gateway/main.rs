@@ -723,6 +723,14 @@ async fn some_servers_end_an_answer_without_a_reason() {
             ]),
             "Sparse.",
         ),
+        (
+            Reply::Chunks(&[
+                r#"{"choices": [{"delta": {"content": "No choices."}, "finish_reason": "stop"}]}"#,
+                r#"{"choices": null, "usage": {"input_tokens": 100, "output_tokens": 10.0}}"#,
+                "[DONE]",
+            ]),
+            "No choices.",
+        ),
     ]
     .into_iter()
     .unzip();

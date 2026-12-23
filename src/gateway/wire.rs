@@ -270,18 +270,17 @@ pub(super) struct Usage {
 
 impl From<TokenUsage> for Usage {
     fn from(usage: TokenUsage) -> Self {
-        let cache = usage.prompt_tokens_details;
         Self {
             input_tokens: usage
                 .prompt_tokens
-                .saturating_sub(cache.cached_tokens)
-                .saturating_sub(cache.cache_write_tokens),
-            cache_read_tokens: cache.cached_tokens,
-            cache_write_tokens: cache.cache_write_tokens,
+                .saturating_sub(usage.cache_read_tokens)
+                .saturating_sub(usage.cache_write_tokens),
+            cache_read_tokens: usage.cache_read_tokens,
+            cache_write_tokens: usage.cache_write_tokens,
             prompt_tokens: usage.prompt_tokens,
             output_tokens: usage.completion_tokens,
             completion_tokens: usage.completion_tokens,
-            reasoning_tokens: usage.completion_tokens_details.reasoning_tokens,
+            reasoning_tokens: usage.reasoning_tokens,
             total_tokens: usage.total(),
         }
     }
