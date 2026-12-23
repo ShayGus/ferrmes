@@ -70,7 +70,7 @@ Python still runs in five places: the import of a module, the methods that Pytho
 
 ### Run it
 
-The CI of Hermes uses two sets of Python packages, one of them with the packages of the chat apps. Make both, with the versions in the `uv.lock` of Hermes. It needs Linux and a normal user, not root:
+The CI of Hermes uses two sets of Python packages, one of them with the packages of the chat apps. Make both, with the versions in the `uv.lock` of Hermes. It needs Linux, a normal user (not root), and `ffmpeg`, `ffprobe` and `strace` on `PATH`:
 
 ```
 cd hermes
@@ -84,6 +84,8 @@ cd ..
 ```
 
 It takes 25 minutes on 4 cores. The end code is 0 if each test has a mark, and if no test that passed before stopped passing.
+Tests still without a mark run once more, with one file per process. Tests that already have a mark do not run again.
+Each changed mark is printed with its old and new value. A test still without a mark remains an error.
 
 ### The marks
 
@@ -98,7 +100,7 @@ Each test gets one mark in `results/parity.tsv.gz`, with the reason:
 | needs oracle | The layer cannot send to Rust what this test judges. It needs an oracle test: the same input on Hermes and on Rust, and the same result | 3 |
 | not judged | It does not pass on Hermes on this computer, for example because it is only for Windows | 193 |
 
-- `lists/marked_by_hand.tsv` gives the marks "no rust part" and "needs oracle", with the reason for each test. It counts only for a test that reached no Rust code, so it cannot hide a test that fails.
+- `lists/marked_by_hand.tsv` gives the marks "no rust part" and "needs oracle", with the reason for each test. A mark by hand counts only if no case of the test asked Rust for a function of the gateway or the storage. Calls marked `rust_other_part` in the all-code rerun ask for another part of Hermes and do not prevent a mark by hand.
 - The 24,201 tests are all tests in the five folders of the gateway and the storage (21,461), and 2,740 tests in other folders. Those count when their source names gateway or storage code and no other part of Hermes, and when the run reaches this code.
 - `results/hermes.json.gz` has the result of each test on the original Hermes, so Hermes itself runs one time only.
 - `results/mixed.tsv.gz` lists 4,915 tests in other folders that use gateway or storage code together with another part of Hermes. They are not in the numbers here. They come with the port of that other part.

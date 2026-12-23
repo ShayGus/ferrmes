@@ -9,9 +9,8 @@ import inspect
 import sys
 from importlib.util import resolve_name
 
-from hkit_bridge import CONF
+from hkit_source import ROOT, source_path
 
-ROOT = CONF["checkout"] + "/"
 TESTS = ROOT + "tests/"
 
 
@@ -25,7 +24,7 @@ def read_by(item):
     seen, found = set(), {}
     for function in functions:
         function = inspect.unwrap(getattr(function, "__func__", function))
-        if function.__code__.co_filename.startswith(TESTS):
+        if source_path(function.__code__.co_filename).startswith(TESTS):
             _follow(function.__module__, function.__qualname__, seen, found)
     return found
 
@@ -58,13 +57,13 @@ def _add(names, seen, found):
         if module not in sys.modules:
             continue
         value = getattr(sys.modules[module], names[end], None)
-        file = getattr(sys.modules[module], "__file__", None) or ""
+        file = source_path(getattr(sys.modules[module], "__file__", None) or "")
         if inspect.ismodule(value) or not file.startswith(ROOT):
             return
         if file.startswith(TESTS):
             _follow(module, names[end], seen, found)
         elif inspect.isclass(value) or inspect.isfunction(value):
-            if (sys.modules[value.__module__].__file__ or "").startswith(ROOT):
+            if source_path(sys.modules[value.__module__].__file__ or "").startswith(ROOT):
                 found[f"{value.__module__}:{value.__qualname__}"] = value
         else:
             found[f"{module}:{names[end]}"] = value

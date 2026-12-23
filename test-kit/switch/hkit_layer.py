@@ -18,9 +18,9 @@ from io import open
 from signal import SIGRTMAX, pthread_kill, signal
 from threading import Timer, main_thread
 
-from hkit_bridge import BRIDGE, CONF, NotPorted
+from hkit_bridge import BRIDGE, NotPorted
+from hkit_source import ROOT, source_path
 
-ROOT = CONF["checkout"] + "/"
 SCOPE = tuple(ROOT + part for part in (
     "gateway/", "tui_gateway/", "plugins/platforms/", "hermes_startup_watchdog.py", "process_identity.py",
     "hermes_cli/gateway", "hermes_cli/subcommands/gateway.py", "hermes_cli/web_server_gateway.py",
@@ -72,7 +72,7 @@ def turn_off():
 
 
 def on_start(code, _):
-    path = code.co_filename
+    path = source_path(code.co_filename)
     if not path.startswith(ROOT) or path.startswith(NEVER):
         return MONITOR.DISABLE
     if code.co_name == "<module>":
@@ -153,8 +153,8 @@ def is_definition(code):
 def is_preparation(frame):
     """Whether the call comes from an import, or from the parts of the Hermes test setup that run for each test."""
     while frame:
-        path = frame.f_code.co_filename
-        if path == IMPORT or path.startswith(GUARDS) \
+        path = source_path(frame.f_code.co_filename)
+        if frame.f_code.co_filename == IMPORT or path.startswith(GUARDS) \
                 or path.endswith("/conftest.py") and frame.f_code.co_name in automatic(path):
             return True
         frame = frame.f_back
@@ -171,4 +171,4 @@ def automatic(path):
 
 
 def module_of(code):
-    return code.co_filename.removeprefix(ROOT).removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+    return source_path(code.co_filename).removeprefix(ROOT).removesuffix(".py").removesuffix("/__init__").replace("/", ".")

@@ -18,14 +18,17 @@ trap 'rm -rf "$out"' EXIT
 run() { # SET VENV CHECKOUT
     new=$kit/venv-parity-$1
     "$kit/make_env.sh" "$2" "$new" "$3" "$kit/../target/release/ferrmes"
-    rm -f "$new/results.jsonl"
-    python3 -I "$kit/parity.py" --tests "$1" > "$out/tests"
-    cut -d: -f1 "$out/tests" | sort -u > "$out/files"
-    # Most tests fail until Rust has more parts, so the end code of the runner says nothing. parity.py decides.
-    (cd "$3" && env -i PATH="$new/bin:/usr/local/bin:/usr/bin:/bin" HOME="$out" USER="$(id -un)" LANG=C.UTF-8 TZ=UTC \
-        PYTHONHASHSEED=0 HKIT_TESTS="$out/tests" PYTEST_ADDOPTS="-p hkit_pytest -p hkit_record -m ''" HERMES_TEST_FORKSERVER=1 \
-        HERMES_TEST_FILE_TIMEOUT=1800 "$new/bin/python" scripts/run_tests_parallel.py --pooled --strict-pooled \
-        --batch-size 10 --file-retries 0 --files-from "$out/files" > "$new/run.log" 2>&1) || true
+    rm -f "$new/results.jsonl" "$new/run.log"
+    touch "$new/results.jsonl"
+    for batch in 10 1; do
+        python3 -I "$kit/parity.py" --tests "$1" "$new/results.jsonl" > "$out/tests"
+        [ -s "$out/tests" ] || break
+        cut -d: -f1 "$out/tests" | sort -u > "$out/files"
+        (cd "$3" && env -i PATH="$new/bin:/usr/local/bin:/usr/bin:/bin" HOME="$out" USER="$(id -un)" LANG=C.UTF-8 TZ=UTC \
+            PYTHONHASHSEED=0 HKIT_TESTS="$out/tests" PYTEST_ADDOPTS="-p hkit_pytest -p hkit_record -m ''" HERMES_TEST_FORKSERVER=1 \
+            HERMES_TEST_FILE_TIMEOUT=1800 "$new/bin/python" scripts/run_tests_parallel.py --pooled --strict-pooled \
+            --batch-size "$batch" --file-retries 0 --files-from "$out/files" >> "$new/run.log" 2>&1) || true
+    done
     cat "$new/results.jsonl" >> "$out/results.jsonl"
 }
 run plain "$1" "$3"

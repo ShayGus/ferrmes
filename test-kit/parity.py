@@ -2,7 +2,7 @@
 """Give each gateway and storage test of Hermes one mark, from its run on Hermes and its run on Rust.
 
 usage: parity.py RUST_RESULTS.jsonl [--write]
-       parity.py --tests plain|chat    prints the tests that pass on Hermes with this set of Python packages
+       parity.py --tests plain|chat [RUST_RESULTS.jsonl]    prints tests still needing a mark with these packages
 
 `results/hermes.json.gz` has each run of each test on the original Hermes. The marks are in `results/parity.tsv.gz`.
 `--write` replaces them. Without it, a test that passed before and does not pass now is an error. The marks:
@@ -14,9 +14,10 @@ no rust part the test judges a thing that no Rust program has: a Python import, 
 needs oracle the layer cannot send to Rust what the test judges, so it needs an oracle test
 not judged   the test does not pass on Hermes here, for example because it is only for Windows
 
-`lists/marked_by_hand.tsv` gives the marks "no rust part" and "needs oracle", with the reason. They count only for a
-test that reached no Rust code, so this list cannot hide a test that fails.
+`lists/marked_by_hand.tsv` gives the marks "no rust part" and "needs oracle", with the reason.
+A mark by hand counts only if no case of the test asked Rust for a function of the gateway or the storage.
 """
+import argparse
 import collections
 import gzip
 import json
@@ -38,29 +39,52 @@ def mark(run):
 
 def marks(hermes, rust, by_hand):
     tests = collections.defaultdict(list)
+    results = collections.defaultdict(dict)
     for name in hermes:
         tests[name.partition("[")[0]].append(name)
+    for name, run in rust.items():
+        results[name.partition("[")[0]][name] = run
     for test, names in sorted(tests.items()):
         good = [name for name in names if hermes[name]["result"] == "passed"]
         if not good:
             yield test, "not judged", hermes[names[0]]["why"]
             continue
-        found = [mark(rust[name]) if name in rust else (None, "no result") for name in good]
+        runs = results[test]
+        extra = [run for name, run in runs.items() if name not in names]
+        missing = [name for name in good if name not in runs]
+        if len(missing) > len(extra):
+            yield test, None, "no result"
+            continue
+        found = [mark(runs[name]) for name in good if name in runs] + [mark(run) for run in extra[:len(missing)]]
         worst = min(found, key=lambda f: ORDER.index(f[0]))
-        yield test, *(by_hand.get(test, worst) if worst[0] in (None, "not ported") else worst)
+        called = any(run.get("gateways_started") or run.get("gateways_shared")
+                     or not run.get("rust_other_part") and (run.get("rust_calls") or run.get("rust_missing"))
+                     for run in runs.values())
+        yield test, *(by_hand.get(test, worst) if not called else worst)
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("rust_results", nargs="?")
+    parser.add_argument("--tests", choices=("plain", "chat"))
+    parser.add_argument("--write", action="store_true")
+    args = parser.parse_args()
     with gzip.open(KIT / "results" / "hermes.json.gz", "rt") as file:
         hermes = json.load(file)
-    if sys.argv[1] == "--tests":
-        print(*sorted({name.partition("[")[0] for name, run in hermes.items()
-                      if run["result"] == "passed" and run["packages"] == sys.argv[2]}), sep="\n")
-        return
-    with open(sys.argv[1]) as file:
-        rust = {row["id"]: row for row in map(json.loads, file)}
+    rust = {}
+    if args.rust_results:
+        with open(args.rust_results) as file:
+            rust = {row["id"]: row for row in map(json.loads, file)}
+    elif not args.tests:
+        parser.error("rust_results is required without --tests")
     with open(KIT / "lists" / "marked_by_hand.tsv") as file:
         by_hand = {test: rest for test, *rest in (line.rstrip("\n").split("\t") for line in file)}
+    if args.tests:
+        pending = {test for test, found, _ in marks(hermes, rust, by_hand) if not found}
+        for test in sorted({name.partition("[")[0] for name, run in hermes.items()
+                            if run["result"] == "passed" and run["packages"] == args.tests} & pending):
+            print(test)
+        return
     rows = [(test, found, " ".join(why.replace(f"{KIT}/", "").split())[:200])  # without the place of this kit
             for test, found, why in marks(hermes, rust, by_hand)]
     unknown = [(test, why) for test, found, why in rows if not found]
@@ -70,18 +94,23 @@ def main():
     print(f"{len(rows)} gateway and storage tests of Hermes")
     for name in ("passes", "fails", "not ported", "no rust part", "needs oracle", "not judged"):
         print(f"{count[name]:6} {name}")
-    if unknown:
-        sys.exit(1)
     with gzip.open(MARKS, "rt") as file:
         before = dict(line.split("\t")[:2] for line in file)
+    after = {test: found for test, found, _ in rows}
+    for test in sorted(before.keys() | after.keys()):
+        if before.get(test) != after.get(test):
+            print("mark changed:", test, f"{before.get(test) or 'no mark'} -> {after.get(test) or 'no mark'}")
     worse = [test for test, found, _ in rows if before.get(test) == "passes" != found]
     for test in worse:
         print("passed before:", test)
-    if "--write" in sys.argv:
+    if unknown:
+        sys.exit(1)
+    if args.write:
         with gzip.GzipFile(MARKS, "w", mtime=0) as file:
             file.write("".join("\t".join(row) + "\n" for row in rows).encode())
     elif worse:
         sys.exit(1)
 
 
-main()
+if __name__ == "__main__":
+    main()
