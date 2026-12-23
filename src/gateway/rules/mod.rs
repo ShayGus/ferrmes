@@ -337,6 +337,10 @@ impl Call {
     pub(super) async fn cancelled(&self) {
         self.cancelled.cancelled().await;
     }
+
+    pub(super) fn is_cancelled(&self) -> bool {
+        self.cancelled.is_cancelled()
+    }
 }
 
 /// A call of a Python function that has no answer yet. Python cancels it when Rust does not wait any more.

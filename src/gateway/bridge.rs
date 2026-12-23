@@ -16,7 +16,7 @@ use serde_json::{Value, json, value::RawValue};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use super::{
-    health,
+    delivery, health,
     home::{HomeError, HomeSources, ProfileHome},
     life::Life,
     ownership::{Ownership, OwnershipError, ProcessRecord},
@@ -203,6 +203,7 @@ fn answer_the_calls_of_a_hermes_test() {
     tracing_subscriber::registry().with(log::layer()).init();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let _inside = runtime.enter();
+    runtime.spawn_blocking(delivery::prepare);
     let rules = Rules::new(&[PIECES, &[&[OWN]]].concat(), send);
     (rules.send)(&json!({"table": rules.table()}));
     for line in BufReader::new(calls).lines() {

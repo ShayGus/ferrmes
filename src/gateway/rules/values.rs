@@ -25,6 +25,10 @@ pub(in crate::gateway) enum Object {
         #[serde(rename = "$need")]
         name: String,
     },
+    Class {
+        #[serde(rename = "$class")]
+        class: String,
+    },
 }
 
 impl Object {

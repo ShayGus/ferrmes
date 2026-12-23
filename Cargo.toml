@@ -12,6 +12,13 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# Without this, a test build needs 0.6 seconds to make the patterns that find secrets, and not 0.1.
+[profile.dev.package.regex-automata]
+opt-level = 3
+
+[profile.dev.package.regex-syntax]
+opt-level = 3
+
 [profile.debug]
 debug = true
 
@@ -41,6 +48,7 @@ base16ct = { version = "1.0.0", features = ["alloc"] }
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "serde"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 dotenvy = "0.15.7"
+fancy-regex = "0.22.0"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 regex = "1.13.2"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
@@ -56,6 +64,7 @@ tokio-rusqlite = "0.11.0"
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
+unicode-normalization = "0.1.26"
 uuid = { version = "1.29.3", features = ["v4", "v5"] }
 
 [dev-dependencies]
