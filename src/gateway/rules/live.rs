@@ -109,6 +109,16 @@ impl<'a> Live<'a> {
     ) -> Result<Scope<'a>, HermesError> {
         let request =
             json!({"on": self.object, "do": method, "args": args, "named": named, "as": "scope"});
+        self.scope(method, request).await
+    }
+
+    /// Enters the object itself, for example a store. See [`Live::enter`].
+    pub(in crate::gateway) async fn hold(&self) -> Result<Scope<'a>, HermesError> {
+        let request = json!({"on": self.object, "do": "", "as": "scope"});
+        self.scope("__enter__", request).await
+    }
+
+    async fn scope(&self, method: &str, request: Value) -> Result<Scope<'a>, HermesError> {
         let (call, number) = (self.call, next_number());
         let (entered, _) = call.ask_as::<IgnoredAny>(number, method, request).await;
         entered.map(|_| Scope { call, number })

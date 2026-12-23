@@ -42,7 +42,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         &[],
         |call| {
             let Plain(claims) = call.get("claims")?;
-            Some(sum(&member(&claims)?).into())
+            Some(room_scope(&claims)?.into())
         },
     ),
     Rule::flow(
@@ -133,7 +133,7 @@ async fn scope(call: &Call) -> Result<String, Halt> {
         let Plain(claims) = read.call("", json!([own, request]), named).await?;
         let keep = "gateway.platforms.api_server_runs:_remember_room_retention";
         ask::<Value>(call, keep, json!([request, PlainRef(&claims)])).await?;
-        return Ok(sum(&or_python(member(&claims))?));
+        return or_python(room_scope(&claims));
     }
     let profile: Option<String> = or_python(call.need(PROFILE))?;
     let profile = profile.filter(|name| !name.is_empty());
@@ -165,6 +165,11 @@ fn right_for(path: &str, method: &str) -> &'static str {
     } else {
         "dispatch"
     }
+}
+
+/// The name of a room member as the owner of its runs.
+pub(super) fn room_scope(claims: &Value) -> Option<String> {
+    Some(sum(&member(claims)?))
 }
 
 /// The name of a room member, which is the same with each of its rights.

@@ -29,6 +29,8 @@ pub(super) const RULES: &[&[Rule]] = &[
     api::response_stream::RULES,
     api::responses::RULES,
     api::results::RULES,
+    api::room_dispatch::RULES,
+    api::room_grants::RULES,
     api::run_admissions::RULES,
     api::run_control::RULES,
     api::run_events::RULES,

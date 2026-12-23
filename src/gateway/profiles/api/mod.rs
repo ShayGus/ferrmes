@@ -24,6 +24,8 @@ pub(super) mod requests;
 pub(super) mod response_stream;
 pub(super) mod responses;
 pub(super) mod results;
+pub(super) mod room_dispatch;
+pub(super) mod room_grants;
 pub(super) mod run_admissions;
 pub(super) mod run_control;
 pub(super) mod run_events;
