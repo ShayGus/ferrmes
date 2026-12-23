@@ -73,6 +73,13 @@ pub(super) enum StoreError {
     Closed,
 }
 
+impl StoreError {
+    /// Whether the same job can work a moment later, for example because another program holds the file.
+    pub(super) fn can_pass(&self) -> bool {
+        matches!(self, Self::Sqlite(_))
+    }
+}
+
 pub(super) struct Store {
     base: Connection,
     epoch: Epoch,

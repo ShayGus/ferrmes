@@ -1,120 +1,77 @@
 //! The messages of the chats.
 
-use rusqlite::{Connection, OptionalExtension, Row, Transaction, named_params};
-use serde_json::{Map, Value, json};
-use uuid::Uuid;
+use rusqlite::{Connection, OptionalExtension, Row, Transaction};
+use serde_json::{Map, Value};
 
 use super::StoreError;
 use crate::gateway::{
-    ids::{AdmissionId, RowId, SessionId, random_hex},
-    llm::{Message, Role},
+    ids::{RowId, SessionId, random_hex},
     python::json_dumps,
 };
 
 /// Marks a content that is JSON and not text, for example a text with a picture.
 const JSON_CONTENT: &str = "\0json:";
 
-/// A message for the file.
-#[derive(Default)]
-pub(in crate::gateway) struct NewRow<'a> {
-    pub(in crate::gateway) content: &'a str,
-    /// What the model gets, if it is not the content.
-    pub(in crate::gateway) text_for_model: Option<&'a str>,
-    pub(in crate::gateway) admission: Option<&'a AdmissionId>,
-    pub(in crate::gateway) finish_reason: Option<&'a str>,
-    pub(in crate::gateway) display_kind: Option<&'a str>,
-    pub(in crate::gateway) display_metadata: Option<&'a Value>,
-    /// Seconds from 1970.
-    pub(in crate::gateway) timestamp: f64,
-}
+/// Marks a message of the gateway that ends a turn without an answer. The model does not see it.
+const FAILED_TURN: &str = "failed_turn";
 
-/// A message that is in the file.
-#[derive(Clone)]
-pub(in crate::gateway) struct SavedRow {
-    pub(in crate::gateway) id: RowId,
-    pub(in crate::gateway) uid: String,
-    pub(in crate::gateway) timestamp: f64,
-}
-
-/// Adds a message to a chat.
-pub(in crate::gateway) fn add(
+/// Ends a turn that has no answer with a text of the gateway. `now` is in seconds from 1970.
+pub(super) fn add_notice(
     change: &Transaction<'_>,
     chat: &SessionId,
-    role: Role,
-    row: &NewRow<'_>,
-) -> Result<SavedRow, StoreError> {
-    let saved = change
+    notice: &str,
+    card: Option<&Value>,
+    now: f64,
+) -> Result<(), StoreError> {
+    change
         .prepare_cached(
-            "INSERT INTO messages (session_id, role, content, api_content, platform_message_id,
-                 finish_reason, display_kind, display_metadata, timestamp, message_uid)
-             VALUES (:chat, :role, :content, :api_content, :admission, :finish_reason, :display_kind,
-                 :display_metadata, :timestamp, :uid)
-             RETURNING id, message_uid, timestamp",
+            "INSERT INTO messages (session_id, role, content, display_kind, display_metadata, timestamp,
+                 message_uid)
+             VALUES (?, 'assistant', ?, ?, ?, ?, ?)",
         )?
-        .query_row(
-            named_params! {
-                ":chat": chat, ":role": role.name(), ":content": stored(row.content)?,
-                ":api_content": row.text_for_model, ":admission": row.admission,
-                ":finish_reason": row.finish_reason, ":display_kind": row.display_kind,
-                ":display_metadata": row.display_metadata.map(json_dumps).transpose()?,
-                ":timestamp": row.timestamp, ":uid": random_hex(),
-            },
-            |row| {
-                Ok(SavedRow {
-                    id: row.get(0)?,
-                    uid: row.get(1)?,
-                    timestamp: row.get(2)?,
-                })
-            },
-        )?;
+        .execute((
+            chat,
+            stored(notice)?,
+            FAILED_TURN,
+            card.map(json_dumps).transpose()?,
+            now,
+            random_hex(),
+        ))?;
     change
         .prepare_cached("UPDATE sessions SET message_count = message_count + 1 WHERE id = ?")?
         .execute([chat])?;
-    Ok(saved)
-}
-
-/// What the file keeps about the sender of a question.
-pub(in crate::gateway) fn origin(
-    chat: &SessionId,
-    admission: &AdmissionId,
-    request: &impl serde::Serialize,
-) -> serde_json::Result<Value> {
-    let place = json!(["local", null, null, chat, null, admission]);
-    let owner = Uuid::new_v5(&Uuid::NAMESPACE_URL, json_dumps(&place)?.as_bytes());
-    Ok(json!({"gateway_input_owner": owner.to_string(), "submission_id": request}))
-}
-
-/// Puts more text after a message.
-pub(in crate::gateway) fn append(
-    change: &Transaction<'_>,
-    row: RowId,
-    more: &str,
-) -> rusqlite::Result<()> {
-    change.execute(
-        "UPDATE messages SET content = content || ?1, api_content = api_content || ?1 WHERE id = ?2",
-        (more, row),
-    )?;
     Ok(())
 }
 
-/// Takes a question that the model refused out of the chat. The person still sees it.
-pub(in crate::gateway) fn set_aside(
+/// Says in the chat why the gateway ended a turn. `mark` is the highest message from before the turn.
+pub(super) fn close_turn(
     change: &Transaction<'_>,
     chat: &SessionId,
-    row: RowId,
-    kind: &str,
-    metadata: &Value,
+    notice: &str,
+    card: Option<&Value>,
+    mark: Option<RowId>,
+    now: f64,
 ) -> Result<(), StoreError> {
-    change.execute(
-        "UPDATE messages SET active = 0, compacted = 1, display_kind = ?1, display_metadata = ?2 WHERE id = ?3",
-        (kind, json_dumps(metadata)?, row),
-    )?;
-    change.execute(
-        "UPDATE sessions SET rewind_count = rewind_count + 1, message_count =
-             (SELECT COUNT(*) FROM messages WHERE session_id = ?1 AND active = 1) WHERE id = ?1",
-        [chat],
-    )?;
-    Ok(())
+    let last = change
+        .query_row(
+            "SELECT id, role = 'assistant' AND display_kind IS ? FROM messages
+             WHERE session_id = ? AND active = 1 AND role NOT IN ('session_meta', 'system')
+             ORDER BY id DESC LIMIT 1",
+            (FAILED_TURN, chat),
+            |row| Ok((row.get::<_, RowId>(0)?, row.get::<_, bool>(1)?)),
+        )
+        .optional()?;
+    // The agent can have ended the turn itself, with a text that knows less.
+    if let Some((id, true)) = last
+        && mark.is_some_and(|mark| id > mark)
+    {
+        change.execute(
+            "UPDATE messages SET content = ?, display_metadata = ? WHERE id = ?",
+            (stored(notice)?, card.map(json_dumps).transpose()?, id),
+        )?;
+        return Ok(());
+    }
+    add_notice(change, chat, notice, card, now)
 }
 
 /// The highest row of all chats. The rows of a turn that starts now are above it.
@@ -151,36 +108,6 @@ pub(super) fn open_end(
         "assistant" => has_calls && after.is_none_or(|after| id > after),
         _ => false,
     }))
-}
-
-/// The chat as the model gets it. Hermes removes the space around each message.
-///
-/// This port has no tools yet, so the steps with tools in a chat of Hermes are left out.
-pub(in crate::gateway) fn for_the_model(
-    base: &Connection,
-    chat: &SessionId,
-) -> Result<Vec<Message>, StoreError> {
-    let mut rows = base.prepare_cached(
-        "SELECT role, COALESCE(api_content, content, '') FROM messages
-         WHERE session_id = ? AND active = 1 AND role IN ('user', 'assistant') ORDER BY id",
-    )?;
-    let messages = rows.query_map([chat], |row| {
-        let role = match row.get_ref(0)?.as_str()? {
-            "user" => Role::User,
-            _ => Role::Assistant,
-        };
-        Ok(Message::new(role, plain(row.get_ref(1)?.as_str()?).trim()))
-    })?;
-    Ok(messages.collect::<Result<_, _>>()?)
-}
-
-/// The number of messages that the model gets.
-pub(in crate::gateway) fn count(base: &Connection, chat: &SessionId) -> rusqlite::Result<u32> {
-    base.query_row(
-        "SELECT COUNT(*) FROM messages WHERE session_id = ? AND active = 1",
-        [chat],
-        |row| row.get(0),
-    )
 }
 
 /// The chat as a person sees it: also the messages that the model does not get any more.
@@ -274,18 +201,5 @@ fn stored(content: &str) -> serde_json::Result<String> {
         Ok(format!("{JSON_CONTENT}{}", json_dumps(&content)?))
     } else {
         Ok(content.to_owned())
-    }
-}
-
-/// The text of a content from the file. Pictures and other parts are left out.
-fn plain(content: &str) -> String {
-    let json = content.strip_prefix(JSON_CONTENT).map(serde_json::from_str);
-    match json {
-        Some(Ok(Value::String(text))) => text,
-        Some(Ok(Value::Array(parts))) => {
-            let texts = parts.iter().filter_map(|part| part["text"].as_str());
-            Vec::from_iter(texts).join("\n")
-        }
-        _ => content.to_owned(),
     }
 }

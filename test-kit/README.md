@@ -66,7 +66,7 @@ python3 oracle/oracle.py record venv/bin/hermes                     # run new ca
 ```
 
 `record` runs each case two times and saves it only if both results are the same. It never changes a saved result. To record a case again, first remove it from the file.
-`check` prints each known difference that it meets as `still open`, with the reason. The list is `OPEN` in `oracle.py`. A difference that is not in the list fails the check. `cargo test` runs the check too (`tests/oracle.rs`).
+ferrmes takes its agent from the Hermes in `venv`, so `check` needs the setup from above. `check` prints each known difference that it meets as `still open`, with the reason. The list is `OPEN` in `oracle.py`. A difference that is not in the list fails the check. `cargo test` runs the check too (`tests/oracle.rs`).
 
 ## Parity of the gateway and the storage
 

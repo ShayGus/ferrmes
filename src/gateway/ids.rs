@@ -71,12 +71,6 @@ pub(super) fn random_hex() -> String {
     Uuid::new_v4().simple().to_string()
 }
 
-/// A random number from 0 to 1, for a pause that is not the same in each program.
-pub(super) fn random_part() -> f64 {
-    let (number, ..) = Uuid::new_v4().as_fields();
-    f64::from(number) / f64::from(u32::MAX)
-}
-
 macro_rules! counters {
     ($($(#[$doc:meta])* $name:ident,)*) => {$(
         $(#[$doc])*

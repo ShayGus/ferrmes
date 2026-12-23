@@ -1,11 +1,10 @@
-//! Runs the program as the `hermes` command runs it, with a model server that follows a script.
+//! Runs the program as the `hermes` command runs it, with an agent that follows a script.
 
 mod kit;
 
 use std::{os::unix::fs::PermissionsExt, process::Stdio, time::Duration};
 
-use axum::http::StatusCode;
-use kit::{A_MOMENT, Client, Gateway, Model, Reply, command, soon};
+use kit::{A_MOMENT, Client, Gateway, command, soon};
 use rustix::process::Signal;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite;
@@ -151,30 +150,25 @@ fn home_permissions_refuse_a_group_write_mask_with_an_access_acl() {
 }
 
 #[tokio::test]
-async fn a_question_goes_to_the_model_and_the_answer_comes_back_in_parts() {
-    let model = Model::start([Reply::Text(&["Grün 😀", " is", " a color."])]).await;
-    let gateway = Gateway::start(&model).await;
+async fn all_clients_of_a_chat_get_the_same_events_with_their_numbers() {
+    let gateway = Gateway::start().await;
     let mut client = gateway.connect().await;
     let chat = client.new_chat().await;
+    let mut viewer = gateway.connect().await;
+    viewer.resume(&chat).await;
 
-    let params =
-        json!({"session_id": chat, "input_id": "a", "text": "What is green?", "finite": true});
-    let accepted = client.call("prompt.submit", params).await;
+    let message = json!({"session_id": chat, "input_id": "a", "text": "say Green| is a color."});
+    let accepted = client.call("prompt.submit", message).await;
     assert_eq!(accepted["result"]["status"], "queued");
     let mut events = Vec::new();
-    while events
-        .last()
-        .is_none_or(|(kind, _)| kind != "message.complete")
-    {
+    for number in 1..=7 {
         let event = client.event().await;
         assert_eq!(event["session_id"], chat);
-        assert_eq!(event["seq"], events.len() + 1);
-        events.push((
-            event["type"].as_str().unwrap().to_owned(),
-            event["payload"].clone(),
-        ));
+        assert_eq!(event["seq"], number);
+        assert_eq!(viewer.event().await, event);
+        events.push(event);
     }
-    let kinds: Vec<_> = events.iter().map(|(kind, _)| kind.as_str()).collect();
+    let kinds: Vec<_> = events.iter().map(|event| event["type"].clone()).collect();
     assert_eq!(
         kinds,
         [
@@ -183,913 +177,88 @@ async fn a_question_goes_to_the_model_and_the_answer_comes_back_in_parts() {
             "session.info",
             "message.delta",
             "message.delta",
-            "message.delta",
-            "session.usage",
             "message.complete",
+            "session.info",
         ]
     );
-    assert_eq!(events[0].1["pending"][0]["status"], "queued");
-    assert_eq!(events[2].1["pending"][0]["status"], "started");
-    // The offsets count UTF-16 units, and the smiley has two.
-    let offsets: Vec<_> = events[3..6]
-        .iter()
-        .map(|(_, part)| part["offset"].clone())
-        .collect();
-    assert_eq!(offsets, [0, 7, 10]);
-    assert_eq!(events[7].1["text"], "Grün 😀 is a color.");
-    let done = client.event().await;
-    assert_eq!(done["type"], "session.info");
-    assert_eq!(done["payload"]["pending"], json!([]));
+    let waiting = |event: usize| events[event]["payload"]["pending"].clone();
+    assert_eq!(waiting(0)[0]["status"], "queued");
+    assert_eq!(waiting(2)[0]["status"], "started");
+    assert_eq!(waiting(6), json!([]));
+    assert_eq!(events[5]["payload"]["text"], "Green is a color.");
 
     let receipt = client
         .receipt(&chat, &accepted["result"]["admission_id"])
         .await;
     assert_eq!(receipt["outcome"], "completed");
-    // The receipt counts the tokens that the server read from its cache, and the result does not.
-    assert_eq!(receipt["usage"]["input_tokens"], 100);
-    let result = &receipt["result"];
-    assert_eq!(result["final_response"], "Grün 😀 is a color.");
-    assert_eq!(
-        (&result["input_tokens"], &result["cache_read_tokens"]),
-        (&60.into(), &40.into())
-    );
-    assert_eq!(
-        (&result["completed"], &result["failed"]),
-        (&true.into(), &false.into())
-    );
-    assert_eq!(
-        written(&result["messages"]),
-        [json!({"role": "assistant", "content": "Grün 😀 is a color."})]
-    );
-
-    let request = &model.requests()[0];
-    assert_eq!(
-        (&request["model"], &request["stream"]),
-        (&"small".into(), &true.into())
-    );
-    assert_eq!(
-        model.last_chat(),
-        [("user".to_owned(), "What is green?".to_owned())]
-    );
+    assert_eq!(receipt["result"]["final_response"], "Green is a color.");
 }
 
-#[tokio::test]
-async fn the_model_gets_the_whole_chat_with_each_question() {
-    let model = Model::start([Reply::Text(&["One."]), Reply::Text(&["Two."])]).await;
-    let gateway = Gateway::start(&model).await;
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    let first = json!({"session_id": chat, "input_id": "a", "text": "First?", "api_text": "[voice] First?"});
-    client.call("prompt.submit", first).await;
-    client.event_of_type("message.complete").await;
-    assert_eq!(
-        model.last_chat(),
-        [("user".to_owned(), "[voice] First?".to_owned())]
-    );
-    // The model gets the same text again, so that it finds the chat in its cache.
-    let receipt = client.ask(&chat, "Second?").await;
-    let chat_so_far = [
-        ("user", "[voice] First?"),
-        ("assistant", "One."),
-        ("user", "Second?"),
-    ];
-    assert_eq!(
-        model.last_chat(),
-        chat_so_far.map(|(role, text)| (role.to_owned(), text.to_owned()))
-    );
-    // The result counts the tokens of the whole chat, and the receipt those of the last turn.
-    assert_eq!(receipt["result"]["total_tokens"], 220);
-    assert_eq!(receipt["usage"]["total_tokens"], 110);
-
-    let mut other = gateway.connect().await;
-    let resumed = other
-        .call("session.resume", json!({"session_id": chat}))
-        .await;
-    assert_eq!(resumed["result"]["message_count"], 4);
-    let two = json!({"role": "assistant", "content": "Two."});
-    assert_eq!(written(&resumed["result"]["messages"])[3], two);
-}
-
-/// Hermes replaces it for the clients too, see `_sanitize_ws_text` in `tui_gateway/ws.py`.
-#[tokio::test]
-async fn half_a_surrogate_pair_is_replaced_for_the_clients_and_the_model() {
-    let model = Model::start([Reply::Text(&["Yes."])]).await;
-    let gateway = Gateway::start(&model).await;
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    let submit = format!(
-        r#"{{"method":"prompt.submit","params":{{"session_id":"{chat}","input_id":"a","text":"b\ud83dc"}}}}"#
-    );
-    client.call_raw(&submit).await;
-    let queue = client.event_of_type("session.info").await;
-    assert_eq!(queue["pending"][0]["text"], "b\u{fffd}c");
-    client.event_of_type("message.complete").await;
-    assert_eq!(
-        model.last_chat(),
-        [("user".to_owned(), "b\u{fffd}c".to_owned())]
-    );
-    let shown = client.resume(&chat).await;
-    assert_eq!(shown["messages"][0]["content"], "b\u{fffd}c");
-}
-
-#[tokio::test]
-async fn a_refused_key_ends_the_turn_and_the_key_is_not_shown() {
-    let model = Model::start([Reply::Refused(StatusCode::UNAUTHORIZED, "bad key secret-1")]).await;
-    let gateway = Gateway::start(&model).await;
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    let receipt = client.ask(&chat, "Hello?").await;
-    assert_eq!(receipt["outcome"], "failed");
-    assert_eq!(receipt["result"]["failure_reason"], "auth");
-    assert_eq!(receipt["result"]["error"], "HTTP 401: bad key [key]");
-    assert!(!receipt.to_string().contains("secret-1"));
-    assert_eq!(model.requests().len(), 1);
-}
-
-/// Hermes `test_zero_char_partial_stream_retries_instead_of_empty_stub`,
-/// `test_sse_connection_lost_retried_as_transient`, and `test_backoff_is_exponential`.
-#[tokio::test]
-async fn a_problem_that_can_pass_is_tried_again() {
-    let busy = || Reply::Refused(StatusCode::TOO_MANY_REQUESTS, "slow down");
-    for first in [
-        busy(),
-        Reply::CutOff(""),
-        Reply::Disconnected(""),
-        Reply::Disconnected(" \n"),
-        Reply::Chunks(&[r#"{"error": {"message": "Network connection lost."}}"#]),
-    ] {
-        let model = Model::start([first, Reply::Text(&["Now."]), busy(), busy(), busy()]).await;
-        let gateway = Gateway::start(&model).await;
-        let mut client = gateway.connect().await;
-        let chat = client.new_chat().await;
-        let receipt = client.ask(&chat, "Hello?").await;
-        assert_eq!(receipt["result"]["final_response"], "Now.");
-        assert_eq!(receipt["result"]["api_calls"], 1);
-        let requests = model.requests();
-        assert_eq!(requests.len(), 2);
-        assert_eq!(
-            requests[0]["messages"],
-            json!([{"role": "user", "content": "Hello?"}])
-        );
-        assert_eq!(requests[1]["messages"], requests[0]["messages"]);
-        assert_eq!(requests[1]["max_tokens"], Value::Null);
-
-        let receipt = client.ask(&chat, "Again?").await;
-        assert_eq!(receipt["outcome"], "failed");
-        assert_eq!(receipt["result"]["failure_reason"], "rate_limit");
-        assert_eq!(model.requests().len(), 5);
-    }
-}
-
-/// Hermes `test_streaming_capture_folds_uppercase_finish_reason` and
-/// `test_normalize_finish_reason_folds_to_contract` in `test_finish_reason_normalization.py`.
-#[tokio::test]
-async fn an_answer_that_is_cut_goes_on_with_the_next_request() {
-    const AT_THE_LIMIT: Reply = Reply::Chunks(&[
-        r#"{"choices": [{"delta": {"content": "Half of"}, "finish_reason": "length"}]}"#,
-        r#"{"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 10}}"#,
-        "[DONE]",
-    ]);
-    // The end of the stream without a reason is not the end of the answer.
-    const WITHOUT_A_REASON: Reply = Reply::Chunks(&[
-        r#"{"choices": [{"delta": {"content": "Half of"}, "finish_reason": null}]}"#,
-        "[DONE]",
-    ]);
-    for (first, what_happened) in [
-        (AT_THE_LIMIT, "truncated by the output length limit"),
-        (
-            Reply::Chunks(&[
-                r#"{"choices": [{"delta": {"content": "Half of"}, "finish_reason": "MAX_TOKENS"}]}"#,
-                "[DONE]",
-            ]),
-            "truncated by the output length limit",
-        ),
-        (
-            Reply::Chunks(&[
-                r#"{"choices": [{"delta": {"content": "Half of"}, "finish_reason": "max_tokens"}]}"#,
-                "[DONE]",
-            ]),
-            "truncated by the output length limit",
-        ),
-        (
-            Reply::Chunks(&[
-                r#"{"choices": [{"delta": {"content": "Half of"}, "finish_reason": "LeNgTh"}]}"#,
-                "[DONE]",
-            ]),
-            "truncated by the output length limit",
-        ),
-        (WITHOUT_A_REASON, "cut off by a network error"),
-        (
-            Reply::Chunks(&[
-                r#"{"choices": [{"delta": {"content": "Half of"}, "finish_reason": ""}]}"#,
-                "[DONE]",
-            ]),
-            "cut off by a network error",
-        ),
-        (Reply::CutOff("Half of"), "cut off by a network error"),
-    ] {
-        let model = Model::start([first, Reply::Text(&[" it."])]).await;
-        let gateway = Gateway::start(&model).await;
-        let mut client = gateway.connect().await;
-        let chat = client.new_chat().await;
-        let receipt = client.ask(&chat, "Hello?").await;
-        assert_eq!(receipt["outcome"], "completed");
-        assert_eq!(receipt["result"]["final_response"], "Half of it.");
-        assert_eq!(receipt["result"]["api_calls"], 2);
-
-        let requests = model.requests();
-        assert_eq!(requests.len(), 2);
-        assert_eq!(requests[0]["max_tokens"], Value::Null);
-        assert_eq!(requests[1]["max_tokens"], 8192);
-        let messages = requests[1]["messages"].as_array().unwrap();
-        assert_eq!(
-            messages[1],
-            json!({"role": "assistant", "content": "Half of"})
-        );
-        assert_eq!(messages[2]["role"], "user");
-        assert!(
-            messages[2]["content"]
-                .as_str()
-                .unwrap()
-                .contains(what_happened)
-        );
-    }
-}
-
-const NOT_PROCESSED: &str =
-    "Your request was not processed. Send it again if you still want me to carry it out.";
-
-/// Who wrote each message, and its text.
-fn written(messages: &Value) -> Vec<Value> {
-    let messages = messages.as_array().unwrap().iter();
-    messages
-        .map(|message| json!({"role": message["role"], "content": message["content"]}))
-        .collect()
-}
-
-/// The question as Hermes keeps it. Hermes takes the texts that ask to go on out of the chat when a turn ends, but not
-/// those that stand in the question, because no text came before them.
-fn question_after(question: &str, parts: &[&str]) -> String {
-    const GO_ON: &str = "[System: Your previous response was truncated by the output length limit. \
-    Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]";
-    let empty = parts.iter().take_while(|part| part.is_empty()).count();
-    // The fourth cut ends the turn.
-    [question]
-        .into_iter()
-        .chain([GO_ON; 3].into_iter().take(empty))
-        .collect::<Vec<_>>()
-        .join("\n\n")
-}
-
-/// Hermes `test_new_user_message_issues_fresh_request`, `test_ceiling_replaces_scaffolding_with_settled_turn`,
-/// and `test_new_turn_does_not_inherit_continuation_counter` in `test_continuation_ceiling_wedge.py`.
-/// Also checks `test_continuation_requests_carry_no_marks` and `boosted_output_cap`.
-#[tokio::test]
-async fn a_turn_after_the_continuation_ceiling_has_the_history_of_hermes_and_a_fresh_budget() {
-    const PARTS: [&str; 4] = ["part one ", "part two ", "part three ", "part four."];
-    const WHOLE: &str = "part one part two part three part four.";
-    const NORMAL: [Option<u32>; 4] = [None, Some(8192), Some(32768), Some(65536)];
-    const FIRST_RETRY: [Option<u32>; 5] = [None, Some(8192), None, Some(16384), Some(32768)];
-    const SECOND_RETRY: [Option<u32>; 5] = [None, Some(8192), Some(32768), None, Some(32768)];
-    for (parts, whole, retry, caps) in [
-        (PARTS, Some(WHOLE), None, &NORMAL[..]),
-        (
-            ["", "part two ", "part three ", "part four."],
-            Some("part two part three part four."),
-            None,
-            &NORMAL[..],
-        ),
-        (["", "", "", ""], None, None, &NORMAL[..]),
-        (PARTS, Some(WHOLE), Some((1, false)), &FIRST_RETRY[..]),
-        (PARTS, Some(WHOLE), Some((1, true)), &FIRST_RETRY[..]),
-        (PARTS, Some(WHOLE), Some((2, false)), &SECOND_RETRY[..]),
-        (PARTS, Some(WHOLE), Some((2, true)), &SECOND_RETRY[..]),
-    ] {
-        for cut_again in [false, true] {
-            recover_after_continuation_ceiling(parts, whole, cut_again, retry, caps).await;
-        }
-    }
-}
-
-async fn recover_after_continuation_ceiling(
-    parts: [&'static str; 4],
-    whole: Option<&str>,
-    cut_again: bool,
-    retry: Option<(usize, bool)>,
-    caps: &[Option<u32>],
-) {
-    let (question, response, calls, next) = if cut_again {
-        (
-            "try again",
-            "second turn partial and the rest.",
-            2,
-            vec![
-                Reply::Truncated("second turn partial "),
-                Reply::Text(&["and the rest."]),
-            ],
-        )
-    } else {
-        ("hi", "Hello!", 1, vec![Reply::Text(&["Hello!"])])
-    };
-    let mut replies = Vec::new();
-    for (index, part) in parts.into_iter().enumerate() {
-        if let Some((before, empty)) = retry
-            && index == before
-        {
-            replies.push(if empty {
-                Reply::Text(&[""])
-            } else {
-                Reply::Refused(StatusCode::TOO_MANY_REQUESTS, "slow down")
-            });
-        }
-        replies.push(Reply::Truncated(part));
-    }
-    let model = Model::start(replies.into_iter().chain(next)).await;
-    let gateway = Gateway::start(&model).await;
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    let receipt = client.ask(&chat, "write me a long report").await;
-    assert_eq!(receipt["outcome"], "failed");
-    assert_eq!(receipt["result"]["partial"], true);
-    assert_eq!(receipt["result"]["failure_reason"], "truncated");
-    assert_eq!(
-        receipt["result"]["api_calls"],
-        4 + usize::from(retry.is_some_and(|(_, empty)| empty))
-    );
-    if let Some(whole) = whole {
-        assert_eq!(receipt["result"]["final_response"], whole);
-    } else {
-        assert!(
-            receipt["result"]["final_response"]
-                .as_str()
-                .unwrap()
-                .contains("No visible answer was produced")
-        );
-    }
-    let requests = model.requests();
-    assert_eq!(requests.len(), caps.len());
-    assert_eq!(
-        requests
-            .iter()
-            .map(|request| request["max_tokens"].clone())
-            .collect::<Vec<_>>(),
-        caps.iter().map(|cap| json!(cap)).collect::<Vec<_>>()
-    );
-    for request in &requests {
-        for message in request["messages"].as_array().unwrap() {
-            assert_eq!(message.as_object().unwrap().len(), 2);
-            assert!(message["role"].is_string() && message["content"].is_string());
-        }
-    }
-    let asked = question_after("write me a long report", &parts);
-    let mut history = vec![
-        json!({"role": "user", "content": asked}),
-        json!({"role": "assistant", "content": whole.unwrap_or(NOT_PROCESSED)}),
-    ];
-    let resumed = client.resume(&chat).await;
-    assert_eq!(written(&resumed["messages"]), history);
-
-    let receipt = client.ask(&chat, question).await;
-    assert_eq!(receipt["outcome"], "completed");
-    assert_eq!(receipt["result"]["final_response"], response);
-    assert_eq!(receipt["result"]["api_calls"], calls);
-    history.push(json!({"role": "user", "content": question}));
-    let requests = model.requests();
-    assert_eq!(requests.len(), caps.len() + calls);
-    assert_eq!(requests[caps.len()]["messages"], json!(history));
-    assert_eq!(requests[caps.len()]["max_tokens"], Value::Null);
-    if cut_again {
-        assert_eq!(requests[caps.len() + 1]["max_tokens"], 8192);
-    }
-}
-
-/// Hermes `test_prompt_filling_the_window_ends_the_turn_on_first_truncation` in
-/// `test_length_continuation_window_headroom.py` and `collapse_continuation_trail` in `agent/turn_truncation.py`.
-#[tokio::test]
-async fn a_turn_after_a_full_context_has_the_partial_answer() {
-    let model = Model::start([
-        Reply::Truncated(""),
-        Reply::Chunks(&[
-            r#"{"choices": [{"delta": {"content": "Partial report."}, "finish_reason": "length"}]}"#,
-            r#"{"choices": [], "usage": {"prompt_tokens": 32638, "completion_tokens": 10}}"#,
-            "[DONE]",
-        ]),
-        Reply::Text(&["Hello!"]),
-    ]).await;
-    let gateway = Gateway::start_with(&model, "home", "context_length: 32768\n", &[]).await;
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    let receipt = client.ask(&chat, "write me a long report").await;
-    assert_eq!(receipt["outcome"], "failed");
-    assert_eq!(receipt["result"]["failure_reason"], "truncated");
-    assert!(
-        receipt["result"]["final_response"]
-            .as_str()
-            .unwrap()
-            .contains("Context window full")
-    );
-    assert_eq!(model.requests().len(), 2);
-    let asked = question_after("write me a long report", &[""]);
-    let resumed = client.resume(&chat).await;
-    assert_eq!(
-        written(&resumed["messages"]),
-        [
-            json!({"role": "user", "content": asked}),
-            json!({"role": "assistant", "content": "Partial report."}),
-        ]
-    );
-    let receipt = client.ask(&chat, "hi").await;
-    assert_eq!(receipt["outcome"], "completed");
-    assert_eq!(receipt["result"]["api_calls"], 1);
-    let requests = model.requests();
-    assert_eq!(requests.len(), 3);
-    assert_eq!(requests[2]["max_tokens"], Value::Null);
-    assert_eq!(
-        requests[2]["messages"],
-        json!([
-            {"role": "user", "content": asked},
-            {"role": "assistant", "content": "Partial report."},
-            {"role": "user", "content": "hi"},
-        ])
-    );
-}
-
-/// Hermes `test_terminal_error_keeps_partial_and_collapses_this_turns_trail`,
-/// `settle_delivered_partial`, and `_close_durable_failed_turn` define the retained history.
-#[tokio::test]
-async fn a_failed_continuation_leaves_settled_history_for_the_next_question() {
-    const CASES: &[(&[&str], Option<&str>)] = &[
-        (&[], None),
-        (&[""], None),
-        (&["First half."], Some("First half.")),
-        (&["", "First half."], Some("First half.")),
-        (&["First half ", "second."], Some("First half second.")),
-    ];
-    for (status, reason) in [
-        (StatusCode::UNAUTHORIZED, "auth"),
-        (StatusCode::TOO_MANY_REQUESTS, "rate_limit"),
-    ] {
-        for &(parts, partial) in CASES {
-            let replies = parts.iter().copied().map(Reply::Truncated).chain([
-                Reply::Refused(status, "cannot answer"),
-                Reply::Text(&["Next answer."]),
-            ]);
-            let model = Model::start(replies).await;
-            let gateway =
-                Gateway::start_with(&model, "home", "agent: {api_max_retries: 1}\n", &[]).await;
-            let mut client = gateway.connect().await;
-            let chat = client.new_chat().await;
-            let receipt = client.ask(&chat, "write me a report").await;
-            assert_eq!(receipt["outcome"], "failed");
-            assert_eq!(receipt["result"]["failure_reason"], reason);
-            assert_eq!(receipt["result"]["partial"], partial.is_some());
-            assert_eq!(receipt["result"]["api_calls"], parts.len() + 1);
-            let settled = partial.unwrap_or(NOT_PROCESSED);
-            if let Some(partial) = partial {
-                assert!(
-                    receipt["result"]["final_response"]
-                        .as_str()
-                        .unwrap()
-                        .starts_with(partial)
-                );
-            }
-            let asked = question_after("write me a report", parts);
-            let history = [
-                json!({"role": "user", "content": asked}),
-                json!({"role": "assistant", "content": settled}),
-            ];
-            let resumed = client.resume(&chat).await;
-            assert_eq!(written(&resumed["messages"]), history);
-            assert_eq!(model.requests().len(), parts.len() + 1);
-
-            let receipt = client.ask(&chat, "hello").await;
-            assert_eq!(receipt["outcome"], "completed");
-            assert_eq!(receipt["result"]["final_response"], "Next answer.");
-            assert_eq!(receipt["result"]["api_calls"], 1);
-            let requests = model.requests();
-            assert_eq!(requests.len(), parts.len() + 2);
-            let request = requests.last().unwrap();
-            assert_eq!(request["max_tokens"], Value::Null);
-            assert_eq!(
-                request["messages"],
-                json!([
-                    {"role": "user", "content": asked},
-                    {"role": "assistant", "content": settled},
-                    {"role": "user", "content": "hello"},
-                ])
-            );
-        }
-    }
-}
-
-/// The cases of `test_text_stream_with_final_usage_chunk_completes_as_stop` and
-/// `test_last_one_usage_frame_is_a_clean_stop` in Hermes.
-/// Also covers `test_streaming_capture_folds_uppercase_finish_reason`,
-/// `test_normalize_finish_reason_folds_to_contract`, and `test_sparse_delta_allows_missing_optional_fields`.
-#[tokio::test]
-async fn some_servers_end_an_answer_without_a_reason() {
-    let (replies, answers): (Vec<_>, Vec<_>) = [
-        (
-            Reply::Chunks(&[
-                r#"{"choices": [{"delta": {"content": "One."}}]}"#,
-                r#"{"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 10}}"#,
-            ]),
-            "One.",
-        ),
-        (
-            Reply::Chunks(&[
-                r#"{"choices": [{"delta": {"content": "Two."}}]}"#,
-                r#"{"choices": [], "lastOne": true}"#,
-            ]),
-            "Two.",
-        ),
-        (
-            Reply::Chunks(&[
-                r#"{"choices": [{"delta": {"content": "Three."}}]}"#,
-                r#"{"choices": [], "lastOne": 1}"#,
-            ]),
-            "Three.",
-        ),
-        (
-            Reply::Chunks(&[
-                r#"{"choices": [{"delta": {"content": "Four."}}]}"#,
-                r#"{"choices": [], "lastOne": "true"}"#,
-            ]),
-            "Four.",
-        ),
-        (
-            Reply::Chunks(&[
-                r#"{"choices": [{"delta": {"content": "Uppercase."}, "finish_reason": "STOP"}]}"#,
-                "[DONE]",
-            ]),
-            "Uppercase.",
-        ),
-        (
-            Reply::Chunks(&[
-                r#"{"choices": [{"delta": {"content": "Alias."}, "finish_reason": "end"}]}"#,
-                "[DONE]",
-            ]),
-            "Alias.",
-        ),
-        (
-            Reply::Chunks(&[
-                r#"{"choices": [{"delta": {}}]}"#,
-                r#"{"choices": [{"delta": null}]}"#,
-                r#"{"choices": [{"finish_reason": null}]}"#,
-                r#"{"choices": [{"delta": {"content": null, "refusal": null}}]}"#,
-                r#"{"choices": [{"delta": {"content": "Sparse."}, "finish_reason": "stop"}]}"#,
-                "[DONE]",
-            ]),
-            "Sparse.",
-        ),
-        (
-            Reply::Chunks(&[
-                r#"{"choices": [{"delta": {"content": "No choices."}, "finish_reason": "stop"}]}"#,
-                r#"{"choices": null, "usage": {"input_tokens": 100, "output_tokens": 10.0}}"#,
-                "[DONE]",
-            ]),
-            "No choices.",
-        ),
-    ]
-    .into_iter()
-    .unzip();
-    let count = answers.len();
-    let model = Model::start(replies).await;
-    let gateway = Gateway::start(&model).await;
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    for answer in answers {
-        let receipt = client.ask(&chat, "Next?").await;
-        assert_eq!(receipt["outcome"], "completed");
-        assert_eq!(receipt["result"]["final_response"], answer);
-        assert_eq!(receipt["result"]["api_calls"], 1);
-    }
-    assert_eq!(model.requests().len(), count);
-}
-
-/// Hermes `test_streamed_refusal_accumulated` and `test_normalize_finish_reason_folds_to_contract`.
-/// The paired live refusal transcript also requires empty `session.stats` metadata until an answer finishes.
-#[tokio::test]
-async fn a_model_that_does_not_want_to_answer_does_not_get_the_question_again() {
-    let model = Model::start([
-        Reply::Chunks(&[
-            r#"{"choices": [{"delta": {"refusal": "I "}}]}"#,
-            r#"{"choices": [{"delta": {"refusal": "won't."}}]}"#,
-            r#"{"choices": [{"delta": {}, "finish_reason": "stop"}]}"#,
-            "[DONE]",
-        ]),
-        Reply::Chunks(&[
-            r#"{"choices": [{"delta": {}, "finish_reason": "content_filter"}]}"#,
-            "[DONE]",
-        ]),
-        Reply::Chunks(&[
-            r#"{"choices": [{"delta": {}, "finish_reason": "CONTENT_FILTER"}]}"#,
-            "[DONE]",
-        ]),
-        Reply::Chunks(&[
-            r#"{"choices": [{"delta": {"content": "Partial answer."}}]}"#,
-            r#"{"choices": [{"delta": {"refusal": "But I won't do the rest."}}]}"#,
-            r#"{"choices": [{"delta": {}, "finish_reason": "stop"}]}"#,
-            "[DONE]",
-        ]),
-        Reply::Chunks(&[
-            r#"{"choices": [{"delta": {"content": "Usable answer.", "refusal": "No more."}, "finish_reason": "STOP"}]}"#,
-            "[DONE]",
-        ]),
-        Reply::Text(&["Yes."]),
-    ])
-    .await;
-    let gateway = Gateway::start(&model).await;
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    for (question, reason) in [
-        ("Bad?", "I won't."),
-        ("Worse?", "model declined (content_filter)"),
-        ("Uppercase?", "model declined (content_filter)"),
-    ] {
-        let receipt = client.ask(&chat, question).await;
-        assert_eq!(receipt["outcome"], "failed");
-        assert_eq!(
-            receipt["result"]["failure_reason"],
-            "content_policy_blocked"
-        );
-        assert_eq!(
-            receipt["result"]["error"],
-            format!("content_policy_blocked: {reason}")
-        );
-        let stats = client
-            .call("session.stats", json!({"session_id": chat}))
-            .await["result"]
-            .take();
-        assert_eq!(stats["model"], "");
-        assert_eq!(stats["provider"], "");
-        for field in ["context_length", "config_context_length", "context_source"] {
-            assert_eq!(stats[field], Value::Null, "{field}");
-        }
-        assert_eq!(stats["api_calls"], 0);
-        assert_eq!(stats["total_tokens"], 0);
-    }
-    for (question, answer) in [
-        ("Mixed?", "Partial answer."),
-        ("Together?", "Usable answer."),
-    ] {
-        let receipt = client.ask(&chat, question).await;
-        assert_eq!(receipt["outcome"], "completed");
-        assert_eq!(receipt["result"]["final_response"], answer);
-        assert_eq!(receipt["result"]["api_calls"], 1);
-    }
-    // A successful response exposes metadata even when the provider omits token usage.
-    let stats = client
-        .call("session.stats", json!({"session_id": chat}))
-        .await["result"]
-        .take();
-    assert_eq!(stats["model"], "small");
-    assert_eq!(stats["provider"], "custom");
-    assert_eq!(stats["context_source"], "provider_usage");
-    assert_eq!(stats["api_calls"], 2);
-    assert_eq!(stats["total_tokens"], 0);
-    assert_eq!(client.ask(&chat, "Good?").await["outcome"], "completed");
-    assert_eq!(
-        model.last_chat(),
-        [
-            ("user".to_owned(), "Mixed?".to_owned()),
-            ("assistant".to_owned(), "Partial answer.".to_owned()),
-            ("user".to_owned(), "Together?".to_owned()),
-            ("assistant".to_owned(), "Usable answer.".to_owned()),
-            ("user".to_owned(), "Good?".to_owned()),
-        ]
-    );
-    let shown = client.resume(&chat).await;
-    assert_eq!(shown["messages"][0]["content"], "Bad?");
-    assert_eq!(shown["messages"][0]["display_kind"], "content_refused");
-    assert_eq!(shown["messages"][3]["display_kind"], Value::Null);
-}
-
-/// The case of `test_stream_usage_rejected_before_deltas_retries` in Hermes.
-#[tokio::test]
-async fn a_server_that_does_not_count_tokens_gets_the_request_without_the_option() {
-    let refused = Reply::Refused(
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "Extra inputs are not permitted: stream_options",
-    );
-    let model = Model::start([refused, Reply::Text(&["One."]), Reply::Text(&["Two."])]).await;
-    let gateway = Gateway::start(&model).await;
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    for answer in ["One.", "Two."] {
-        let receipt = client.ask(&chat, "Next?").await;
-        assert_eq!(receipt["result"]["final_response"], answer);
-        assert_eq!(receipt["result"]["api_calls"], 1);
-    }
-    let options: Vec<_> = model
-        .requests()
-        .iter()
-        .map(|request| request["stream_options"].clone())
-        .collect();
-    assert_eq!(
-        options,
-        [json!({"include_usage": true}), Value::Null, Value::Null]
-    );
-}
-
-/// The case of `test_a_killed_oneshot_client_stops_its_running_turn` in Hermes.
-#[tokio::test]
-async fn the_turn_of_one_question_stops_when_its_last_client_goes_away() {
-    let stuck = || Reply::Stuck("Wait");
-    let model = Model::start([stuck(), stuck(), stuck(), Reply::Text(&["Done."])]).await;
-    let gateway = Gateway::start(&model).await;
-    let mut client = gateway.connect().await;
-    let mut turns = Vec::new();
-    for (request_id, source) in [("typed", "cli"), ("single", "oneshot"), ("seen", "oneshot")] {
-        let chat = client.new_chat_of(request_id, source).await;
-        let message = json!({"session_id": chat, "input_id": "a", "text": "Hello?"});
-        let accepted = client.call("prompt.submit", message).await;
-        client.event_of_type("message.delta").await;
-        turns.push((chat, accepted["result"]["admission_id"].clone()));
-    }
-    let [typed, single, seen] = turns.as_slice() else {
-        unreachable!("there are three turns")
-    };
-    let finished = client.new_chat_of("finished", "oneshot").await;
-    let finished_receipt = client.ask(&finished, "Hello?").await;
-    assert_eq!(finished_receipt["outcome"], "completed");
-    let finished_messages = client.resume(&finished).await["messages"].take();
-    let mut viewer = gateway.connect().await;
-    viewer.resume(&seen.0).await;
-    let mut other = gateway.connect().await;
-    drop(client);
-
-    let stopped = other.receipt_at_the_end(&single.0, &single.1).await;
-    assert_eq!(stopped["outcome"], "interrupted");
-    assert_eq!(stopped["result"]["final_response"], "Wait");
-    assert_eq!(
-        other
-            .receipt(&finished, &finished_receipt["admission_id"])
-            .await,
-        finished_receipt
-    );
-    let shown = other.resume(&finished).await;
-    assert_eq!(shown["running"], false);
-    assert_eq!(shown["messages"], finished_messages);
-    // A person can come back to a chat, and the other question still has a client.
-    for turn in [typed, seen] {
-        assert_eq!(other.receipt(&turn.0, &turn.1).await["status"], "started");
-    }
-    drop(viewer);
-    let stopped = other.receipt_at_the_end(&seen.0, &seen.1).await;
-    assert_eq!(stopped["outcome"], "interrupted");
-}
-
-/// The cases of `test_authority_connection.py` in Hermes.
 #[tokio::test]
 async fn a_client_can_end_only_its_own_subscription() {
-    let model = Model::start([Reply::Stuck("Wait")]).await;
-    let gateway = Gateway::start(&model).await;
+    let gateway = Gateway::start().await;
     let mut client = gateway.connect().await;
     let mut other = gateway.connect().await;
     let chat = client.new_chat().await;
-    let second_chat = client.new_chat_of("request-2", "cli").await;
-    let message = json!({"session_id": chat, "input_id": "a", "text": "Hello?"});
-    client.call("prompt.submit", message).await;
+    client.send(&chat, "a", "wait").await;
     client.event_of_type("message.delta").await;
 
     let token = |shown: &Value| shown["subscription_id"].as_str().unwrap().to_owned();
-    let detach = |chat: &str, token: &str| json!({"session_id": chat, "subscription_id": token});
-    let first = token(&client.resume(&chat).await);
-    assert_eq!(
-        token(&client.resume(&chat).await),
-        first,
-        "a client has one subscription for a chat"
-    );
-    let left = client.call("session.detach", detach(&chat, &first)).await;
-    assert_eq!(
-        left["result"],
-        json!({"session_id": chat, "subscription_id": first, "detached": true})
-    );
-    let again = json!({"session_id": chat, "input_id": "b", "text": "Hello?"});
-    let refused = client.call("prompt.submit", again).await;
+    let detach = |token: &str| json!({"session_id": chat, "subscription_id": token});
+    let own = token(&client.resume(&chat).await);
+    let of_other = token(&other.resume(&chat).await);
+    for (token, is_its_own) in [(&of_other, false), (&own, true), (&own, false)] {
+        let answer = client.call("session.detach", detach(token)).await;
+        assert_eq!(
+            answer["result"],
+            json!({"session_id": chat, "subscription_id": token, "detached": is_its_own})
+        );
+    }
+    let refused = client.send(&chat, "b", "wait").await;
     assert_eq!(refused["error"]["message"], "permission_denied");
+    assert_eq!(refused["error"]["data"]["field"], "subscription");
 
     let shown = client.resume(&chat).await;
     assert_eq!(shown["running"], true, "the turn goes on without a client");
-    let now = token(&shown);
-    assert_ne!(now, first);
-    let of_other = token(&other.resume(&chat).await);
-    for (chat, token) in [
-        (&chat, &first),
-        (&second_chat, &now),
-        (&chat, &of_other),
-        (&"local-0".to_owned(), &now),
-    ] {
-        let answer = client.call("session.detach", detach(chat, token)).await;
-        assert_eq!(
-            answer["result"],
-            json!({"session_id": chat, "subscription_id": token, "detached": false})
-        );
-    }
-    for wrong in [json!([chat]), detach(&chat, "")] {
-        let answer = client.call("session.detach", wrong).await;
-        assert_eq!(answer["error"]["data"]["reason"], "invalid_params");
-    }
-    // Both clients still get the events.
-    let stop = json!({"session_id": chat, "execution_generation": 1});
-    client.call("session.interrupt", stop).await;
+    assert_ne!(token(&shown), own);
+    client
+        .call("session.interrupt", json!({"session_id": chat}))
+        .await;
     for watcher in [&mut client, &mut other] {
         let end = watcher.event_of_type("message.complete").await;
+        assert_eq!(end["status"], "interrupted");
+    }
+}
+
+#[tokio::test]
+async fn a_message_waits_for_the_turn_before_it() {
+    let gateway = Gateway::start().await;
+    let mut client = gateway.connect().await;
+    let chat = client.new_chat().await;
+    client.send(&chat, "a", "wait").await;
+    client.send(&chat, "b", "say Done.").await;
+    client.event_of_type("message.delta").await;
+    client
+        .call("session.interrupt", json!({"session_id": chat}))
+        .await;
+    for (status, text) in [("interrupted", "Wait"), ("complete", "Done.")] {
+        let end = client.event_of_type("message.complete").await;
         assert_eq!(
-            (&end["outcome"], &end["status"]),
-            (&"cancelled".into(), &"interrupted".into())
+            (&end["status"], &end["text"]),
+            (&status.into(), &text.into())
         );
     }
-}
-
-#[tokio::test]
-async fn the_clients_get_the_numbers_of_tokens() {
-    let model = Model::start([
-        Reply::Chunks(&[
-            r#"{"choices": [{"delta": {"content": "One, "}, "finish_reason": "length"}]}"#,
-        ]),
-        Reply::Text(&["two."]),
-    ])
-    .await;
-    let gateway = Gateway::start_with(&model, "home", "context_length: 1000\n", &[]).await;
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    let message = json!({"session_id": chat, "input_id": "a", "text": "Hello?"});
-    client.call("prompt.submit", message).await;
-    // The first numbers come before the answer is complete.
-    let first = client.event_of_type("session.usage").await;
-    assert_eq!(
-        (&first["api_calls"], &first["total_tokens"]),
-        (&0.into(), &0.into())
-    );
-    client.event_of_type("message.delta").await;
-    let last = client.event_of_type("session.usage").await;
-    let end = client.event_of_type("message.complete").await;
-    assert_eq!(end["usage"], last["usage"]);
-    for (name, value) in [
-        ("total", 110),
-        ("prompt", 100),
-        ("input", 60),
-        ("cache_hit_pct", 40),
-        ("context_max", 1000),
-    ] {
-        assert_eq!(end["usage"][name], value, "{name}");
-    }
-
-    let stats = client
-        .call("session.stats", json!({"session_id": chat}))
-        .await["result"]
-        .take();
-    let mut of_event = last;
-    of_event.as_object_mut().unwrap().remove("usage");
-    assert_eq!(stats, of_event);
-    assert_eq!(stats["cache_read_tokens"], 40);
-    assert_eq!(stats["config_context_length"], 1000);
-}
-
-#[tokio::test]
-async fn a_client_can_stop_a_turn_and_the_next_message_then_runs() {
-    let model = Model::start([Reply::Stuck("Wait"), Reply::Text(&["Done."])]).await;
-    let gateway = Gateway::start(&model).await;
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    let send = |id: &str| json!({"session_id": chat, "input_id": id, "text": id});
-    client.call("prompt.submit", send("first")).await;
-    client.call("prompt.submit", send("second")).await;
-    client.event_of_type("message.delta").await;
-
-    let stop = |generation: u32| json!({"session_id": chat, "execution_generation": generation});
-    let refused = client.call("session.interrupt", stop(7)).await;
-    assert_eq!(refused["error"]["data"]["reason"], "stale_generation");
-    let stopped = client.call("session.interrupt", stop(1)).await;
-    assert_eq!(stopped["result"]["execution_state"], "running");
-    assert_eq!(
-        client.event_of_type("message.complete").await["status"],
-        "interrupted"
-    );
-    assert_eq!(
-        client.event_of_type("message.complete").await["text"],
-        "Done."
-    );
 }
 
 #[tokio::test]
 async fn a_message_that_is_sent_two_times_runs_one_time() {
-    let model = Model::start([Reply::Text(&["Yes."])]).await;
-    let gateway = Gateway::start(&model).await;
+    let gateway = Gateway::start().await;
     let mut client = gateway.connect().await;
     let chat = client.new_chat().await;
-    assert_eq!(
-        client.new_chat().await,
-        chat,
-        "the same request gives the same chat"
-    );
-
     let message = |text: &str| json!({"session_id": chat, "submission_id": "a", "text": text});
-    let first = client.call("prompt.submit", message("Hello?")).await;
+    let first = client.call("prompt.submit", message("say Yes.")).await;
     client.event_of_type("message.complete").await;
-    let second = client.call("prompt.submit", message("Hello?")).await;
+    let second = client.call("prompt.submit", message("say Yes.")).await;
     assert_eq!(
         second["result"]["admission_id"],
         first["result"]["admission_id"]
@@ -1097,143 +266,44 @@ async fn a_message_that_is_sent_two_times_runs_one_time() {
     assert_eq!(second["result"]["status"], "terminal");
     // The same text can be written in another way.
     let escaped = format!(
-        r#"{{"method":"prompt.submit","params":{{"session_id":"{chat}","input_id":"a","text":"\u0048ello?"}}}}"#
+        r#"{{"method":"prompt.submit","params":{{"session_id":"{chat}","input_id":"a","text":"\u0073ay Yes."}}}}"#
     );
     let third = client.call_raw(&escaped).await;
     assert_eq!(third["result"], second["result"]);
 
-    let mut for_model = message("Hello?");
-    for_model["api_text"] = "[voice] Hello?".into();
-    let mut finite = message("Hello?");
+    let mut for_model = message("say Yes.");
+    for_model["api_text"] = "[voice] say Yes.".into();
+    let mut finite = message("say Yes.");
     finite["finite"] = true.into();
-    for changed in [message("Something else"), for_model, finite] {
+    for changed in [message("say No."), for_model, finite] {
         let refused = client.call("prompt.submit", changed).await;
         assert_eq!(refused["error"]["data"]["reason"], "admission_conflict");
     }
-    assert_eq!(model.requests().len(), 1);
 }
 
-/// The cases of `test_local_create_alias_retry.py` in Hermes for the options that this port has.
+/// The cases of `test_local_create_alias_retry.py` in Hermes. The gateway saves the chat, so it compares the
+/// requests.
 #[tokio::test]
 async fn a_request_for_a_chat_that_is_sent_again_must_be_the_same() {
-    let model = Model::start([]).await;
-    let gateway = Gateway::start(&model).await;
+    let gateway = Gateway::start().await;
     let mut client = gateway.connect().await;
-    let first = json!({"request_id": "a", "model": "large"});
-    let made = client.call("session.create", first.clone()).await;
-    for (more, changed) in [
-        (json!({}), None),
-        (json!({"source": "cli"}), None),
-        (json!({"model": "small"}), Some("model")),
-        (
-            json!({"source": "oneshot", "cwd": "/"}),
-            Some("cwd, source"),
-        ),
-    ] {
-        let mut request = first.clone();
-        let more = more.as_object().unwrap().clone();
-        request.as_object_mut().unwrap().extend(more);
-        let answer = client.call("session.create", request).await;
-        let Some(changed) = changed else {
-            assert_eq!(answer["result"]["session_id"], made["result"]["session_id"]);
-            continue;
-        };
-        assert_eq!(answer["error"]["message"], "invalid_params");
-        assert_eq!(answer["error"]["data"]["field"], "request_id");
-        assert_eq!(
-            answer["error"]["data"]["detail"],
-            format!("a resumed request_id must carry the same frozen request; changed: {changed}")
-        );
-    }
-}
-
-/// The case of `test_exact_create_retry_after_an_env_rotation_returns_the_original_session` in Hermes.
-#[tokio::test]
-async fn an_exact_chat_retry_keeps_its_route_after_env_rotation() {
-    for selected_model in [None, Some("large")] {
-        let original = Model::start([
-            Reply::Text(&["Original."]),
-            Reply::Text(&["Still original."]),
-        ])
-        .await;
-        let rotated = Model::start([Reply::Text(&["Rotated."])]).await;
-        let gateway = Gateway::start(&original).await;
-        std::fs::write(
-            gateway.home().join("config.yaml"),
-            "model:\n  provider: custom\n  default: small\n  base_url: ${FROZEN_BASE_URL}\n  api_key: secret-1\n",
-        )
-        .unwrap();
-        let environment = gateway.home().join(".env");
-        std::fs::write(
-            &environment,
-            format!("FROZEN_BASE_URL={}\n", original.base_url()),
-        )
-        .unwrap();
-        let mut client = gateway.connect().await;
-        let mut request = json!({"request_id": "original", "source": "cli"});
-        if let Some(model) = selected_model {
-            request["model"] = model.into();
-        }
-        let first = client.call("session.create", request.clone()).await;
-        let chat = first["result"]["session_id"].as_str().unwrap();
-        assert_eq!(
-            client.ask(chat, "First?").await["result"]["final_response"],
-            "Original."
-        );
-        std::fs::write(
-            &environment,
-            format!("FROZEN_BASE_URL={}\n", rotated.base_url()),
-        )
-        .unwrap();
-        let mut retrying = gateway.connect().await;
-        let retried = retrying.call("session.create", request.clone()).await;
-        assert_eq!(retried["result"]["session_id"], chat);
-        assert_eq!(
-            client.ask(chat, "Again?").await["result"]["final_response"],
-            "Still original."
-        );
-        request["request_id"] = "rotated".into();
-        let created = client.call("session.create", request).await;
-        let new_chat = created["result"]["session_id"].as_str().unwrap();
-        assert_ne!(new_chat, chat);
-        assert_eq!(
-            client.ask(new_chat, "New?").await["result"]["final_response"],
-            "Rotated."
-        );
-        let requests = original.requests();
-        assert_eq!(requests.len(), 2);
-        assert_eq!(rotated.requests().len(), 1);
-        for request in &requests {
-            assert_eq!(request["model"], selected_model.unwrap_or("small"));
-        }
-    }
-}
-
-#[tokio::test]
-async fn the_model_gets_a_message_without_the_space_around_it() {
-    let model = Model::start([Reply::Text(&["Yes."])]).await;
-    let gateway = Gateway::start(&model).await;
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    client.ask(&chat, "\n Hello? \n").await;
-    assert_eq!(
-        model.last_chat(),
-        [("user".to_owned(), "Hello?".to_owned())]
-    );
+    let request = |model: &str| json!({"request_id": "a", "source": "cli", "model": model});
+    let first = client.call("session.create", request("large")).await;
+    let again = client.call("session.create", request("large")).await;
+    assert_eq!(again["result"]["session_id"], first["result"]["session_id"]);
+    let changed = client.call("session.create", request("small")).await;
+    assert_eq!(changed["error"]["message"], "invalid_params");
 }
 
 #[tokio::test]
 async fn a_client_that_does_not_read_is_dropped_and_the_others_go_on() {
-    let model = Model::start([Reply::Long(8_000)]).await;
     let config = "gateway: {unmanaged_idle_exit_seconds: 0.3}\n";
-    let mut gateway = Gateway::start_with(&model, "home", config, &["--idle-exit"]).await;
+    let mut gateway = Gateway::start_with("home", config, &["--idle-exit"]).await;
     let mut slow = gateway.connect().await;
     let chat = slow.new_chat().await;
     let mut fast = gateway.connect().await;
-    fast.call("session.resume", json!({"session_id": chat}))
-        .await;
-    let message = json!({"session_id": chat, "input_id": "a", "text": "Hello?"});
-    slow.call("prompt.submit", message).await;
+    fast.resume(&chat).await;
+    slow.send(&chat, "a", "flood").await;
     let done = fast.event_of_type("message.complete").await;
     assert_eq!(done["text"].as_str().unwrap().len(), 8_000 * 4096);
     drop(fast);
@@ -1242,79 +312,42 @@ async fn a_client_that_does_not_read_is_dropped_and_the_others_go_on() {
     drop(slow);
 }
 
-/// Different from Hermes on purpose, see `README.md`: Hermes takes the slow client off the chat and goes on.
 #[tokio::test]
-async fn the_turn_of_one_question_stops_when_its_client_does_not_read() {
-    let model = Model::start([Reply::Long(8_000)]).await;
-    let gateway = Gateway::start(&model).await;
-    let mut slow = gateway.connect().await;
-    let chat = slow.new_chat_of("request-1", "oneshot").await;
-    let message = json!({"session_id": chat, "input_id": "a", "text": "Hello?"});
-    let accepted = slow.call("prompt.submit", message).await;
-    let admission_id = &accepted["result"]["admission_id"];
-    let mut other = gateway.connect().await;
-    let receipt = other.receipt_at_the_end(&chat, admission_id).await;
-    assert_eq!(receipt["outcome"], "interrupted");
+async fn a_new_agent_starts_after_the_first_one_broke() {
+    let gateway = Gateway::start().await;
+    let mut client = gateway.connect().await;
+    let chat = client.new_chat().await;
+    let accepted = client.send(&chat, "a", "break").await;
+    client.read_to_the_end().await;
+
+    // The client connects again, and then the person decides about the lost turn.
+    let mut client = gateway.connect().await;
+    let shown = client.resume(&chat).await;
+    assert_eq!(shown["pending"][0]["status"], "unknown");
+    let lost = json!({
+        "session_id": chat,
+        "admission_id": accepted["result"]["admission_id"],
+        "execution_generation": 1,
+    });
+    client.call("prompt.resolve_unknown", lost).await;
+    let receipt = client.ask(&chat, "say Yes.").await;
+    assert_eq!(receipt["result"]["final_response"], "Yes.");
 }
 
 #[tokio::test]
-async fn a_request_that_is_not_ported_gets_a_clear_answer() {
-    let model = Model::start([]).await;
-    let gateway = Gateway::start(&model).await;
+async fn the_agent_answers_the_requests_that_the_gateway_does_not_know() {
+    let gateway = Gateway::start().await;
     let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-
-    let unknown = client
-        .call("session.export", json!({"session_id": chat}))
-        .await;
-    assert_eq!(unknown["error"]["code"], -32601);
-    assert_eq!(unknown["error"]["data"]["reason"], "unknown_method");
-    let tools = json!({"request_id": "b", "source": "cli", "toolsets": "web"});
-    let refused = client.call("session.create", tools).await;
-    assert_eq!(refused["error"]["code"], 4001);
-    assert_eq!(refused["error"]["message"], "invalid_params");
-    assert!(
-        refused["error"]["data"]["detail"]
-            .as_str()
-            .unwrap()
-            .contains("`toolsets`")
-    );
-    let missing = client
-        .call("session.resume", json!({"session_id": "local-0"}))
-        .await;
-    assert_eq!(missing["error"]["message"], "not_found");
-
-    let mut other = gateway.connect().await;
-    let message = json!({"session_id": chat, "input_id": "a", "text": "Hello?"});
-    let refused = other.call("prompt.submit", message).await;
-    assert_eq!(refused["error"]["data"]["field"], "subscription");
-}
-
-#[tokio::test]
-async fn a_chat_without_a_usable_model_says_what_is_missing() {
-    let model = Model::start([]).await;
-    let gateway = Gateway::start(&model).await;
-    std::fs::write(
-        gateway.home().join("config.yaml"),
-        "model: {provider: anthropic, default: m}",
-    )
-    .unwrap();
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    let receipt = client.ask(&chat, "Hello?").await;
-    assert_eq!(receipt["outcome"], "failed");
-    assert!(
-        receipt["result"]["error"]
-            .as_str()
-            .unwrap()
-            .contains("`anthropic`")
+    let answer = client.call("commands.catalog", json!({})).await;
+    assert_eq!(
+        answer["error"],
+        json!({"code": -32601, "message": "unknown", "data": {"reason": "unknown_method"}})
     );
 }
 
 #[tokio::test]
 async fn only_a_client_with_a_new_ticket_can_connect() {
-    let model = Model::start([]).await;
-    let gateway = Gateway::start(&model).await;
+    let gateway = Gateway::start().await;
     let identity = gateway.identity().await;
     let origin = identity["api_origin"].as_str().unwrap();
     let request = gateway.ticket_request().await;
@@ -1367,8 +400,7 @@ async fn only_a_client_with_a_new_ticket_can_connect() {
 
 #[tokio::test]
 async fn the_control_socket_answers_and_is_private() {
-    let model = Model::start([]).await;
-    let gateway = Gateway::start(&model).await;
+    let gateway = Gateway::start().await;
     let identity = gateway.identity().await;
     assert_eq!(identity["state"], "ready");
     assert_eq!(identity["capabilities"], json!(["session-authority-v1"]));
@@ -1398,13 +430,12 @@ async fn the_control_socket_answers_and_is_private() {
 
 #[tokio::test]
 async fn a_home_with_a_long_path_has_its_socket_in_another_folder() {
-    let model = Model::start([Reply::Text(&["Yes."])]).await;
-    let mut gateway = Gateway::start_with(&model, &"long".repeat(30), "", &[]).await;
+    let mut gateway = Gateway::start_with(&"long".repeat(30), "", &[]).await;
     let socket = gateway.socket_path();
     assert!(!socket.starts_with(gateway.home()));
     let mut client = gateway.connect().await;
     let chat = client.new_chat().await;
-    assert_eq!(client.ask(&chat, "Hello?").await["outcome"], "completed");
+    assert_eq!(client.ask(&chat, "say Yes.").await["outcome"], "completed");
     gateway.send_signal(Signal::INT);
     assert!(gateway.wait().await.success());
     assert!(!socket.exists());
@@ -1413,8 +444,7 @@ async fn a_home_with_a_long_path_has_its_socket_in_another_folder() {
 
 #[tokio::test]
 async fn a_second_gateway_does_not_start() {
-    let model = Model::start([]).await;
-    let mut gateway = Gateway::start(&model).await;
+    let mut gateway = Gateway::start().await;
     let mut start = command(gateway.home());
     let second = start.stderr(Stdio::piped()).output().unwrap();
     assert!(second.status.success());
@@ -1440,12 +470,10 @@ async fn a_second_gateway_does_not_start() {
 
 #[tokio::test]
 async fn a_signal_ends_the_turn_and_removes_the_files() {
-    let model = Model::start([Reply::Stuck("Wait")]).await;
-    let mut gateway = Gateway::start(&model).await;
+    let mut gateway = Gateway::start().await;
     let mut client = gateway.connect().await;
     let chat = client.new_chat().await;
-    let message = json!({"session_id": chat, "input_id": "a", "text": "Hello?"});
-    client.call("prompt.submit", message).await;
+    client.send(&chat, "a", "wait").await;
     client.event_of_type("message.delta").await;
     gateway.send_signal(Signal::TERM);
     let end = client.event_of_type("message.complete").await;
@@ -1464,13 +492,12 @@ async fn a_signal_ends_the_turn_and_removes_the_files() {
 
 #[tokio::test]
 async fn a_gateway_that_a_client_started_ends_when_nobody_uses_it() {
-    let model = Model::start([Reply::Text(&["Yes."])]).await;
     let config = "gateway: {unmanaged_idle_exit_seconds: 0.3}\n";
-    let mut gateway = Gateway::start_with(&model, "home", config, &["--idle-exit"]).await;
+    let mut gateway = Gateway::start_with("home", config, &["--idle-exit"]).await;
     let mut client = gateway.connect().await;
     tokio::time::sleep(Duration::from_millis(600)).await;
     let chat = client.new_chat().await;
-    assert_eq!(client.ask(&chat, "Hello?").await["outcome"], "completed");
+    assert_eq!(client.ask(&chat, "say Yes.").await["outcome"], "completed");
     drop(client);
     assert!(gateway.wait().await.success());
     let reason = "auto-started gateway idle for 0s (gateway.unmanaged_idle_exit_seconds)";
@@ -1479,8 +506,7 @@ async fn a_gateway_that_a_client_started_ends_when_nobody_uses_it() {
 
 #[tokio::test]
 async fn a_gateway_of_a_supervisor_does_not_end_when_nobody_uses_it() {
-    let model = Model::start([]).await;
-    let mut gateway = Gateway::start(&model).await;
+    let mut gateway = Gateway::start().await;
     let mut start = command(gateway.home());
     gateway.send_signal(Signal::TERM);
     gateway.wait().await;

@@ -20,7 +20,7 @@ use super::{
     life::Life,
     ownership::{Ownership, OwnershipError, ProcessRecord},
     rights::{Rights, others_can_change},
-    text,
+    text::WireText,
 };
 
 #[derive(Deserialize)]
@@ -82,8 +82,8 @@ type Ported = fn(&Arguments, &mut Homes) -> Option<Answer>;
 /// The Hermes functions that the gateway has.
 const PORTED: &[(&str, Ported)] = &[
     ("tui_gateway.ws:_sanitize_ws_text", |args, _| {
-        let text = &mut serde_json::Deserializer::from_str(args.0.get("text")?.get());
-        Some(Answer::Ok(text::readable(text).unwrap().into()))
+        let text: WireText = args.get("text")?;
+        Some(Answer::Ok(text.readable().into()))
     }),
     (
         "hermes_cli.gateway_runtime_discovery:home_mode_unsafe",

@@ -1,99 +1,97 @@
-//! One chat: its text, its waiting messages, and the connections that watch it.
+//! One chat: its waiting messages, the turn that runs, and the connections that watch it.
 //!
-//! A chat runs one turn at a time. A turn takes the oldest waiting message, asks the model, and
-//! sends each step to all connections that watch the chat. The text and the waiting messages are in the
+//! A chat runs one turn at a time. A turn takes the oldest waiting message and gives it to the agent. The chat
+//! sends each step of the agent to all connections that watch it. The text and the waiting messages are in the
 //! database. The memory has only what nobody needs after a restart.
 
 use std::{
-    collections::BTreeSet,
-    ops::ControlFlow,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use axum::extract::ws::Utf8Bytes;
 use rusqlite::Transaction;
 use serde::Serialize;
-use serde_json::{Map, Value, json, value::to_raw_value};
+use serde_json::{Map, Value, value::to_raw_value};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use super::{
     Identity,
-    config::Route,
+    agent::{Agent, AgentError, AgentEvent, ClientId, TurnEnd},
     health::{Health, Work},
     ids::{
         AdmissionId, Generation, Revision, Sequence, SessionId, SubmissionId, SubscriptionId,
         random_hex,
     },
-    llm::{Answered, Ending, LlmClient, LlmError, Question},
-    record::{self, Ended},
     rpc::{Answer, Refusal},
     store::{
         Store, StoreError,
         chats::{self, StoredChat},
         queue::{self, Admission, Input},
-        transcript::{self, SavedRow},
+        transcript,
     },
-    turn::{Keep, Next, Stop, Turn, TurnEnd},
     unix_seconds,
-    usage::ChatUsage,
     wire::{
-        self, Event, EventParams, EventSource, ExecutionHandle, Notice, Outcome, PendingMessage,
-        QueueInfo, Receipt, ReceiptWithResult, SessionRef, Snapshot, SnapshotInfo, Source, Status,
-        StatusBar, TextDelta, TurnComplete, TurnStart, UsageUpdate,
+        self, Event, EventParams, EventSource, PendingMessage, QueueInfo, Receipt,
+        ReceiptWithResult, Snapshot, Status,
     },
 };
+
+/// The gateway tries again after these times when the database cannot take the result of a turn, as in Hermes.
+const PAUSES_BEFORE_A_RESULT_IS_LOST: [Duration; 2] =
+    [Duration::from_millis(500), Duration::from_secs(2)];
 
 /// Sends text to one connection. A connection that does not read in time is closed.
 #[derive(Clone)]
 pub(super) struct Outbox {
+    pub(super) client: ClientId,
     frames: mpsc::Sender<Utf8Bytes>,
     close: CancellationToken,
 }
 
 impl Outbox {
     pub(super) fn new(frames: mpsc::Sender<Utf8Bytes>, close: CancellationToken) -> Self {
-        Self { frames, close }
+        Self {
+            client: ClientId::new(),
+            frames,
+            close,
+        }
     }
 
     /// Adds the text to the queue of the connection.
     pub(super) fn send(&self, frame: Utf8Bytes) {
-        if self.frames.try_send(frame).is_err() {
-            self.close.cancel();
+        if self.frames.try_send(frame).is_err() && !self.close.is_cancelled() {
+            tracing::warn!("a client reads too slowly, so its connection is closed");
+            self.hang_up();
         }
+    }
+
+    /// Ends the connection at once.
+    pub(super) fn hang_up(&self) {
+        self.close.cancel();
     }
 }
 
 /// What does not change during a chat.
 pub(super) struct About {
     pub(super) id: SessionId,
-    /// The chat of the database that has the messages.
-    pub(super) transcript: SessionId,
-    /// What the client asked for. A client that asks again with the same name must ask for the same.
-    request: Map<String, Value>,
-    pub(super) gateway: Arc<Identity>,
-    source: String,
-    cwd: Option<String>,
-    /// Seconds from 1970.
-    started_at: f64,
-    /// The model server, or the reason why this chat cannot ask one.
-    pub(super) route: Result<Route, String>,
+    gateway: Arc<Identity>,
+    model: Option<String>,
 }
 
 /// What the gateway gives to each chat.
 #[derive(Clone)]
 pub(super) struct Host {
     pub(super) store: Arc<Store>,
+    pub(super) agent: Arc<Agent>,
     /// Knows how many turns run.
     pub(super) health: Arc<Health>,
     /// The gateway takes no more work. A running turn goes on.
     pub(super) closing: CancellationToken,
-    /// The running turns end now.
-    pub(super) stop: CancellationToken,
     /// The operator wants no new turns for now.
     pub(super) runs_dry: Arc<AtomicBool>,
 }
@@ -116,11 +114,16 @@ struct State {
     /// The messages without a result, as they are in the database.
     pending: Vec<Admission>,
     running: Option<Running>,
+    /// The waiting messages do not run until the person sends a new one.
+    is_held: bool,
     /// Whether a task works on the waiting messages.
     has_worker: bool,
-    usage: ChatUsage,
-    /// The model server refused a request that asked for the number of tokens.
-    server_counts_no_tokens: bool,
+    /// Somebody asked for work while a task worked already.
+    looks_again: bool,
+    /// The questions of the agent that wait for an answer, as the clients got them.
+    prompts: Vec<Value>,
+    /// The questions that go to a client as a request.
+    asks: Vec<Value>,
 }
 
 struct Watcher {
@@ -129,23 +132,17 @@ struct Watcher {
 }
 
 struct Running {
-    message: Admission,
-    /// The question in the database.
-    question: Option<SavedRow>,
-    /// The number of messages before the question.
-    before: u32,
-    turn: Turn,
-    cancel: CancellationToken,
     started: Instant,
-    /// When the model last sent something.
+    /// When the agent last did something.
     last_sign: Instant,
+    tool: Option<String>,
 }
 
 impl State {
     fn watcher(&self, outbox: &Outbox) -> Option<&Watcher> {
         self.watchers
             .iter()
-            .find(|watcher| watcher.outbox.frames.same_channel(&outbox.frames))
+            .find(|watcher| watcher.outbox.client == outbox.client)
     }
 
     fn is_running(&self) -> bool {
@@ -153,25 +150,54 @@ impl State {
             .iter()
             .any(|message| message.status == Status::Started)
     }
+
+    fn has_waiting_message(&self) -> bool {
+        self.pending
+            .iter()
+            .any(|message| message.status == Status::Queued)
+    }
+
+    /// Keeps what a client needs that comes later than the event.
+    fn note(&mut self, event: &AgentEvent) {
+        let payload = || serde_json::from_str::<Value>(event.payload.get()).unwrap_or_default();
+        if let Some(running) = &mut self.running {
+            running.last_sign = Instant::now();
+            match &*event.r#type {
+                "tool.start" => running.tool = payload()["name"].as_str().map(str::to_owned),
+                "tool.complete" => running.tool = None,
+                _ => {}
+            }
+        }
+        match &*event.r#type {
+            "approval.request" | "clarify.request" => self.prompts.push(payload()),
+            "approval.settled" | "clarify.settled" => {
+                let settled = payload();
+                self.prompts
+                    .retain(|prompt| prompt["prompt_id"] != settled["prompt_id"]);
+            }
+            _ => {}
+        }
+    }
+
+    /// The questions that wait, with the time that is left for each.
+    fn prompts(&self) -> Vec<Value> {
+        let mut prompts = self.prompts.clone();
+        for prompt in &mut prompts {
+            if let Some(end) = prompt["deadline_at"].as_f64() {
+                prompt["remaining_s"] = (end - unix_seconds()).max(0.0).into();
+            }
+        }
+        prompts
+    }
 }
 
 impl Session {
-    pub(super) fn new(
-        chat: StoredChat,
-        route: Result<Route, String>,
-        gateway: Arc<Identity>,
-        host: Host,
-    ) -> Self {
+    pub(super) fn new(chat: StoredChat, gateway: Arc<Identity>, host: Host) -> Self {
         Self {
             about: Arc::new(About {
                 id: chat.id,
-                transcript: chat.transcript,
-                request: chat.request,
                 gateway,
-                source: chat.source,
-                cwd: chat.cwd,
-                started_at: chat.started_at,
-                route,
+                model: chat.model,
             }),
             replay_epoch: random_hex(),
             host,
@@ -183,9 +209,11 @@ impl Session {
                 watchers: Vec::new(),
                 pending: chat.pending,
                 running: None,
+                is_held: false,
                 has_worker: false,
-                usage: ChatUsage::default(),
-                server_counts_no_tokens: false,
+                looks_again: false,
+                prompts: Vec::new(),
+                asks: Vec::new(),
             }),
         }
     }
@@ -194,37 +222,38 @@ impl Session {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn route(&self) -> Option<&Route> {
-        self.about.route.as_ref().ok()
-    }
-
     /// Lets a connection watch the chat, and returns all that it needs to show the chat.
-    pub(super) async fn watch(&self, outbox: &Outbox) -> Answer {
+    ///
+    /// `opened` is what the agent says about the chat.
+    pub(super) async fn watch(
+        &self,
+        outbox: &Outbox,
+        mut opened: Map<String, Value>,
+        reads_messages: bool,
+    ) -> Answer {
         let _ledger = self.ledger.lock().await;
-        let chat = self.about.transcript.clone();
-        let messages = self
-            .host
-            .store
-            .read(move |base| transcript::for_the_person(base, &chat))
-            .await?;
+        if reads_messages {
+            opened.remove("messages_omitted");
+            let chat = self.about.id.clone();
+            let job = move |base: &Transaction<'_>| {
+                let chat = chats::transcript(base, &chat)?;
+                transcript::for_the_person(base, &chat)
+            };
+            let messages = self.host.store.read(job).await?;
+            opened.insert("message_count".to_owned(), messages.len().into());
+            opened.insert("messages".to_owned(), messages.into());
+        }
         let mut state = self.state();
-        let subscription = if let Some(watcher) = state.watcher(outbox) {
-            watcher.subscription.clone()
-        } else {
-            let subscription = SubscriptionId::from(random_hex());
+        if let Some(name) = opened.get("subscription_id").and_then(Value::as_str)
+            && state.watcher(outbox).is_none()
+        {
             state.watchers.push(Watcher {
-                subscription: subscription.clone(),
+                subscription: SubscriptionId::from(name.to_owned()),
                 outbox: outbox.clone(),
             });
-            subscription
-        };
-        let route = self.route();
-        Ok(to_raw_value(&Snapshot {
-            session_id: &self.about.id,
-            stored_session_id: &self.about.id,
-            subscription_id: subscription,
-            messages: &messages,
-            message_count: messages.len(),
+        }
+        state.is_held = opened.get("queue_held") == Some(&true.into());
+        let snapshot = Snapshot {
             running: state.is_running(),
             authority_epoch: self.host.store.epoch(),
             replay_epoch: &self.replay_epoch,
@@ -232,49 +261,31 @@ impl Session {
             revision: state.revision,
             execution_generation: state.generation,
             pending: self.pending(&state),
-            prompts: [],
-            open_requests: [],
-            pending_connection: None,
-            todo_state: None,
-            queue_held: false,
-            info: SnapshotInfo {
-                model: route.map(|route| route.model.as_str()),
-                provider: route.map(|route| route.provider.as_str()),
-                source: &self.about.source,
-                profile_id: &self.about.gateway.profile_id,
-                profile_name: &self.about.gateway.profile_name,
-                desktop_protocol: wire::PROTOCOL,
-                cwd: self.about.cwd.as_deref(),
-                started_at: self.about.started_at,
-            },
-        })?)
-    }
-
-    /// Checks that a client which asks for this chat again asks for the same.
-    pub(super) fn check_request(&self, request: &Map<String, Value>) -> Result<(), Refusal> {
-        let first = &self.about.request;
-        let names = first.keys().chain(request.keys());
-        let changed: BTreeSet<_> = names
-            .filter(|&name| first.get(name) != request.get(name))
-            .map(String::as_str)
-            .collect();
-        if changed.is_empty() {
-            Ok(())
-        } else {
-            Err(Refusal::ChangedRequest(Vec::from_iter(changed).join(", ")))
+            open_requests: &state.asks,
+        };
+        if let Value::Object(snapshot) = serde_json::to_value(snapshot)? {
+            opened.extend(snapshot);
         }
+        // Only the agent knows the questions of a turn that got lost.
+        let has_lost_turn = state
+            .pending
+            .iter()
+            .any(|message| message.status == Status::Unknown);
+        if !has_lost_turn {
+            opened.insert("prompts".to_owned(), state.prompts().into());
+        }
+        Ok(to_raw_value(&opened)?)
     }
 
-    pub(super) fn is_watched_by(&self, outbox: &Outbox) -> bool {
-        self.state().watcher(outbox).is_some()
+    pub(super) fn is_held(&self) -> bool {
+        self.state().is_held
     }
 
     /// Ends the subscription of this connection. Returns whether the connection had it.
     pub(super) fn leave(&self, outbox: &Outbox, subscription: &SubscriptionId) -> bool {
         let mut state = self.state();
         let is_its_own = |watcher: &Watcher| {
-            watcher.subscription == *subscription
-                && watcher.outbox.frames.same_channel(&outbox.frames)
+            watcher.subscription == *subscription && watcher.outbox.client == outbox.client
         };
         let before = state.watchers.len();
         state.watchers.retain(|watcher| !is_its_own(watcher));
@@ -282,22 +293,11 @@ impl Session {
     }
 
     /// The connection has ended.
-    ///
-    /// Nobody can come back for the answer to a single question from the command line, so its turn stops when
-    /// the last client is gone.
-    pub(super) fn forget(&self, outbox: &Outbox) {
+    pub(super) fn forget(&self, client: ClientId) {
         let mut state = self.state();
-        let before = state.watchers.len();
         state
             .watchers
-            .retain(|watcher| !watcher.outbox.frames.same_channel(&outbox.frames));
-        if state.watchers.is_empty()
-            && before > 0
-            && self.about.source == Source::Oneshot.name()
-            && let Some(running) = &state.running
-        {
-            running.cancel.cancel();
-        }
+            .retain(|watcher| watcher.outbox.client != client);
     }
 
     /// Accepts a message. The same message a second time gives the same receipt.
@@ -309,7 +309,7 @@ impl Session {
         request: SubmissionId,
         input: Input,
     ) -> Answer {
-        if !self.is_watched_by(outbox) {
+        if self.state().watcher(outbox).is_none() {
             return Err(Refusal::NotWatching);
         }
         let _ledger = self.ledger.lock().await;
@@ -345,8 +345,7 @@ impl Session {
             .host
             .store
             .write(move |change| {
-                let (chat, transcript) = (&about.id, &about.transcript);
-                queue::resolve_lost_turn(change, chat, transcript, &admission, generation, now)
+                queue::resolve_lost_turn(change, &about.id, &admission, generation, now)
             })
             .await?;
         let mut state = self.state();
@@ -361,55 +360,67 @@ impl Session {
     /// Tells the watchers about the waiting messages, and answers them until none is left.
     ///
     /// Returns at once when another call already answers them.
-    pub(super) async fn work(self: Arc<Self>, llm: Arc<LlmClient>) {
+    pub(super) async fn work(self: Arc<Self>) {
         {
             let mut state = self.state();
             self.publish_queue(&mut state, None);
+            state.looks_again = true;
             if state.has_worker {
                 return;
             }
             state.has_worker = true;
         }
-        while let Some(next) = self.start_turn().await {
-            let Some(cancel) = next else {
-                self.end_turn(|_, _| TurnEnd::while_the_gateway_runs_dry())
-                    .await;
-                continue;
-            };
-            let stop = tokio::select! {
-                biased;
-                () = cancel.cancelled() => Stop::Interrupted,
-                stop = self.ask(&llm) => stop,
-            };
-            self.end_turn(|turn, route| turn.end(stop, route, Instant::now()))
-                .await;
+        while let Some(message) = self.start_turn().await {
+            let end = self.run(&message).await;
+            self.end_turn(message, end).await;
         }
     }
 
-    /// Stops the running turn.
-    pub(super) fn interrupt(&self, generation: Generation) -> Answer {
-        let state = self.state();
-        if state.generation != generation {
-            return Err(Refusal::StaleGeneration);
+    /// The waiting messages do not run until the person sends a new one.
+    pub(super) fn hold(&self, is_held: bool) {
+        self.state().is_held = is_held;
+    }
+
+    /// The agent changed the waiting messages in the database.
+    pub(super) async fn reload(&self) {
+        let _ledger = self.ledger.lock().await;
+        let chat = self.about.id.clone();
+        let read = self.host.store.read(move |base| -> Result<_, StoreError> {
+            Ok((
+                chats::numbers(base, &chat)?,
+                queue::open_messages(base, &chat)?,
+            ))
+        });
+        let (numbers, pending) = match read.await {
+            Ok(read) => read,
+            Err(error) => {
+                let error = crate::with_causes(&error);
+                tracing::error!(chat = %self.about.id, error, "the waiting messages cannot be read");
+                return;
+            }
+        };
+        let mut state = self.state();
+        if let Some((generation, revision)) = numbers {
+            (state.generation, state.revision) = (generation, revision);
         }
-        if let Some(running) = &state.running {
-            running.cancel.cancel();
+        state.pending = pending;
+        self.publish_queue(&mut state, None);
+    }
+
+    /// Sends an event of the agent to the watchers.
+    pub(super) fn hear(&self, event: &AgentEvent) {
+        let mut state = self.state();
+        state.note(event);
+        let execution = event.admission_id.as_ref().zip(event.execution_generation);
+        self.publish(&mut state, execution, &event.r#type, &event.payload);
+        if event.r#type == "message.start" {
+            self.publish_queue(&mut state, execution);
         }
-        Ok(to_raw_value(&ExecutionHandle {
-            r#ref: SessionRef {
-                profile_id: &self.about.gateway.profile_id,
-                session_id: &self.about.id,
-            },
-            instance_id: &self.about.gateway.instance_id,
-            authority_epoch: self.host.store.epoch(),
-            revision: state.revision,
-            execution_generation: state.generation,
-            execution_state: if state.is_running() {
-                "running"
-            } else {
-                "idle"
-            },
-        })?)
+    }
+
+    /// Keeps the questions that the agent asks a client now.
+    pub(super) fn keep_asks(&self, asks: Vec<Value>) {
+        self.state().asks = asks;
     }
 
     /// The state of one message and, if asked for, the result of its turn.
@@ -450,253 +461,177 @@ impl Session {
             session: chats::route_name(&self.about.id),
             pid: std::process::id(),
             elapsed_s: tenths(running.started),
-            model: self
-                .about
-                .route
-                .as_ref()
-                .ok()
-                .map(|route| route.model.clone()),
-            current_tool: None,
+            model: self.about.model.clone(),
+            current_tool: running.tool.clone(),
             idle_s: tenths(running.last_sign),
         })
     }
 
-    pub(super) fn stats(&self) -> Answer {
-        Ok(to_raw_value(&self.state().usage.stats(self.route()))?)
-    }
-
-    /// Takes the oldest waiting message. Returns the way to stop its turn, or `Some(None)` if the operator
-    /// wants no new turns, or `None` if no message waits.
-    async fn start_turn(&self) -> Option<Option<CancellationToken>> {
-        let _ledger = self.ledger.lock().await;
-        let runs_dry = self.host.runs_dry.load(Ordering::Relaxed);
-        let started = if self.host.closing.is_cancelled() {
-            Ok(None)
-        } else {
-            let about = Arc::clone(&self.about);
-            let (epoch, now) = (self.host.store.epoch(), unix_seconds());
-            let job =
-                move |change: &Transaction<'_>| record::start(change, epoch, &about, runs_dry, now);
-            self.host.store.write(job).await
-        };
-        let started = started.unwrap_or_else(|refusal| {
-            // A lost turn holds the messages after it, until the person decides.
-            if !matches!(refusal, Refusal::UnknownExecution) {
-                let error = crate::with_causes(&refusal);
-                tracing::error!(chat = %self.about.id, error, "a waiting message cannot start");
-            }
-            None
-        });
-        let mut state = self.state();
-        let Some(started) = started else {
-            state.has_worker = false;
-            return None;
-        };
-        let message = started.message;
-        state.generation = message.generation.unwrap_or(state.generation);
-        for pending in &mut state.pending {
-            if pending.id == message.id {
-                pending.clone_from(&message);
-            }
-        }
-        let turn = Turn::new(started.chat);
-        state.usage.start_turn();
-        let start = TurnStart { turn_id: turn.id() };
-        self.publish(&mut state, Some(&message), "message.start", &start);
-        self.host.health.update(|status| status.active_agents += 1);
-        let cancel = self.host.stop.child_token();
-        self.publish_queue(&mut state, Some(&message));
-        state.running = Some(Running {
-            message,
-            question: started.question,
-            before: started.before,
-            turn,
-            cancel: cancel.clone(),
-            started: Instant::now(),
-            last_sign: Instant::now(),
-        });
-        Some((!runs_dry).then_some(cancel))
-    }
-
-    /// Asks the model until the answer is complete, and asks again after a problem that can pass.
-    async fn ask(&self, llm: &LlmClient) -> Stop {
-        let route = match &self.about.route {
-            Ok(route) => route,
-            Err(problem) => return Stop::NoRoute(problem.clone()),
-        };
-        while let Some(mut question) = self.next_question() {
-            let on_text = |part: &str| self.add_text(part);
-            let mut answered = llm.answer(route, &question, on_text).await;
-            if question.with_usage && answered.as_ref().is_err_and(LlmError::rejects_usage) {
-                self.state().server_counts_no_tokens = true;
-                question.with_usage = false;
-                answered = llm.answer(route, &question, on_text).await;
-            }
-            match self.add_answer(answered, route) {
-                ControlFlow::Break(stop) => {
-                    if matches!(stop, Stop::Refused(_)) {
-                        // The text is from Hermes (MIT, see test-kit/HERMES-LICENSE).
-                        self.tell(
-                            "⚠️ The model declined to respond to this request (safety refusal).",
-                        );
-                    }
-                    return stop;
-                }
-                ControlFlow::Continue(Next::GoOn) => {}
-                ControlFlow::Continue(Next::Retry { problem, after }) => {
-                    self.tell(&format!("⏳ {problem}. Next try in {} s", after.as_secs()));
-                    tokio::time::sleep(after).await;
-                }
-            }
-        }
-        Stop::Interrupted
-    }
-
-    /// Starts a request of the running turn.
-    fn next_question(&self) -> Option<Question> {
-        let mut state = self.state();
-        let with_usage = !state.server_counts_no_tokens;
-        let (messages, max_tokens) = state.running.as_mut()?.turn.ask(Instant::now());
-        Some(Question {
-            messages,
-            max_tokens,
-            with_usage,
-        })
-    }
-
-    fn add_text(&self, part: &str) {
-        let mut state = self.state();
-        let Some(mut running) = state.running.take() else {
-            return;
-        };
-        running.last_sign = Instant::now();
-        if let Some((text, offset)) = running.turn.add_text(part) {
-            let delta = TextDelta {
-                text: &text,
-                turn_id: running.turn.id(),
-                segment: 0,
-                offset,
+    /// Takes the oldest waiting message, if one can run now.
+    async fn start_turn(&self) -> Option<Admission> {
+        loop {
+            let has_work = {
+                let mut state = self.state();
+                state.looks_again = false;
+                state.has_waiting_message()
             };
-            self.publish(&mut state, Some(&running.message), "message.delta", &delta);
+            let can_start = has_work && self.can_start().await;
+            let _ledger = self.ledger.lock().await;
+            let claimed = if can_start && !self.host.closing.is_cancelled() {
+                let (chat, epoch) = (self.about.id.clone(), self.host.store.epoch());
+                let job = move |change: &Transaction<'_>| queue::claim(change, epoch, &chat);
+                self.host.store.write(job).await
+            } else {
+                Ok(None)
+            };
+            let claimed = claimed.unwrap_or_else(|refusal| {
+                // A lost turn holds the messages after it, until the person decides.
+                if !matches!(refusal, Refusal::UnknownExecution) {
+                    let error = crate::with_causes(&refusal);
+                    tracing::error!(chat = %self.about.id, error, "a waiting message cannot start");
+                }
+                None
+            });
+            let mut state = self.state();
+            if let Some(message) = claimed {
+                state.generation = message.generation.unwrap_or(state.generation);
+                for pending in &mut state.pending {
+                    if pending.id == message.id {
+                        pending.clone_from(&message);
+                    }
+                }
+                state.running = Some(Running {
+                    started: Instant::now(),
+                    last_sign: Instant::now(),
+                    tool: None,
+                });
+                self.host.health.update(|status| status.active_agents += 1);
+                return Some(message);
+            }
+            if !state.looks_again || self.host.closing.is_cancelled() {
+                state.has_worker = false;
+                return None;
+            }
         }
-        state.running = Some(running);
     }
 
-    fn add_answer(
-        &self,
-        answered: Result<Answered, LlmError>,
-        route: &Route,
-    ) -> ControlFlow<Stop, Next> {
-        let mut state = self.state();
-        let Some(mut running) = state.running.take() else {
-            return ControlFlow::Break(Stop::Interrupted);
-        };
-        if let Ok(answer) = &answered
-            && answer.ending == Ending::Finished
-        {
-            state
-                .usage
-                .add(answer.usage, running.turn.waited(Instant::now()));
+    /// Lets the agent do what must be done between two turns. Returns whether the next message can run now.
+    async fn can_start(&self) -> bool {
+        if self.runs_dry() {
+            return true;
         }
-        let calls = running.turn.calls();
-        let next = running.turn.add_answer(answered, route);
-        if running.turn.calls() > calls {
-            self.publish_usage(&mut state, &running.message);
+        match self.host.agent.prepare(&self.about.id).await {
+            Ok(can_start) => can_start,
+            Err(AgentError::Refused { message, .. }) => {
+                tracing::warn!(chat = %self.about.id, reason = message, "the chat pauses");
+                false
+            }
+            // The turn then shows the same problem to the person.
+            Err(_) => true,
         }
-        state.running = Some(running);
-        next
     }
 
-    /// Shows a line about the running turn, for example why it waits.
-    fn tell(&self, text: &str) {
-        let mut state = self.state();
-        let running = state.running.take();
-        let message = running.as_ref().map(|running| &running.message);
-        let notice = Notice {
-            kind: "lifecycle",
-            text,
+    fn runs_dry(&self) -> bool {
+        self.host.runs_dry.load(Ordering::Relaxed)
+    }
+
+    /// Lets the agent answer a message.
+    async fn run(&self, message: &Admission) -> Result<TurnEnd, AgentError> {
+        if self.runs_dry() {
+            return Ok(TurnEnd::while_the_gateway_runs_dry(&message.id));
+        }
+        let turn = {
+            let state = self.state();
+            let watchers = state.watchers.iter();
+            let watchers =
+                watchers.map(|watcher| (watcher.outbox.client, watcher.subscription.clone()));
+            let watchers = Vec::from_iter(watchers);
+            self.host.agent.turn(&self.about.id, &message.id, &watchers)
         };
-        self.publish(&mut state, message, "status.update", &notice);
-        state.running = running;
+        match turn.await {
+            Err(AgentError::Launch(problem)) => {
+                let problem = crate::with_causes(&problem);
+                Ok(TurnEnd::without_an_agent(&message.id, &problem))
+            }
+            end => end,
+        }
     }
 
     /// Writes down how the turn ended, and tells the watchers.
-    async fn end_turn(&self, end: impl FnOnce(Turn, Option<&Route>) -> TurnEnd) {
-        let ended = {
-            let mut state = self.state();
-            let Some(running) = state.running.take() else {
-                return;
-            };
-            Arc::new(Ended {
-                about: Arc::clone(&self.about),
-                message: running.message,
-                before: running.before,
-                question: running.question,
-                end: end(running.turn, self.route()),
-                usage: state.usage.clone(),
-                now: unix_seconds(),
-            })
-        };
-        let _ledger = self.ledger.lock().await;
-        let saved = {
-            let ended = Arc::clone(&ended);
-            let job = move |change: &Transaction<'_>| ended.save(change);
-            self.host.store.write(job).await
-        };
-        let Ended { message, end, .. } = &*ended;
-        let is_saved = saved.is_ok();
-        let mut rows = match saved {
-            Ok(rows) => rows,
+    async fn end_turn(&self, message: Admission, end: Result<TurnEnd, AgentError>) {
+        let ledger = self.ledger.lock().await;
+        let end = match end {
+            Ok(end) => {
+                let end = Arc::new(end);
+                match self.save(&message, &end).await {
+                    Ok(()) => Some(end),
+                    Err(error) => {
+                        self.note_lost_result(&crate::with_causes(&error), &message)
+                            .await;
+                        None
+                    }
+                }
+            }
             Err(error) => {
-                self.note_lost_result(&error, message).await;
+                self.note_lost_result(&crate::with_causes(&error), &message)
+                    .await;
                 None
             }
         };
-        if let Some(rows) = &mut rows {
-            rows["submission_id"] = json!(message.request);
-        }
-        let mut state = self.state();
-        if is_saved {
-            state.pending.retain(|pending| pending.id != message.id);
-        } else {
-            for pending in &mut state.pending {
-                if pending.id == message.id {
-                    pending.status = Status::Unknown;
+        {
+            let mut state = self.state();
+            state.running = None;
+            state.revision.advance();
+            state.prompts.clear();
+            let execution = message
+                .generation
+                .map(|generation| (&message.id, generation));
+            if let Some(end) = &end {
+                state.pending.retain(|pending| pending.id != message.id);
+                self.publish(&mut state, execution, "message.complete", &end.complete);
+            } else {
+                for pending in &mut state.pending {
+                    if pending.id == message.id {
+                        pending.status = Status::Unknown;
+                    }
                 }
             }
+            self.host.health.update(|status| status.active_agents -= 1);
+            self.publish_queue(&mut state, execution);
         }
-        state.revision.advance();
-        self.publish_usage(&mut state, message);
-        let text = end.closing_text();
-        let (outcome, status) = match end.outcome {
-            Outcome::Completed => ("completed", "complete"),
-            Outcome::Failed => ("failed", "error"),
-            Outcome::Interrupted => ("cancelled", "interrupted"),
-        };
-        let complete = TurnComplete {
-            text: &text,
-            content: &text,
-            admission_id: &message.id,
-            outcome,
-            status,
-            failure_reason: end.failure_reason,
-            usage: StatusBar::from(&state.usage.snapshot(self.route())),
-            persisted_turn: rows,
-        };
-        self.publish(&mut state, Some(message), "message.complete", &complete);
-        if end.question == Keep::QuestionForThePerson {
-            // Hermes starts a new agent, which counts from zero, so that the model never sees the question again.
-            state.usage = ChatUsage::default();
+        drop(ledger);
+        if end.is_some_and(|end| end.is_from_the_agent)
+            && let Err(error) = self.host.agent.settled(&self.about.id, &message.id).await
+        {
+            let error = crate::with_causes(&error);
+            tracing::warn!(chat = %self.about.id, error, "the agent did not finish after a turn");
         }
-        self.host.health.update(|status| status.active_agents -= 1);
-        self.publish_queue(&mut state, Some(message));
     }
 
-    /// The answer is not in the database, for example because the disk is full. The person still sees it, and
-    /// decides later about the messages that wait.
-    async fn note_lost_result(&self, error: &StoreError, message: &Admission) {
-        let error = crate::with_causes(error);
-        tracing::error!(chat = %self.about.id, error, "the result of a turn cannot be saved");
+    async fn save(&self, message: &Admission, end: &Arc<TurnEnd>) -> Result<(), StoreError> {
+        let mut pauses = PAUSES_BEFORE_A_RESULT_IS_LOST.into_iter();
+        loop {
+            let (message, end) = (message.clone(), Arc::clone(end));
+            let job = move |change: &Transaction<'_>| {
+                queue::settle(change, &message, &end, unix_seconds())
+            };
+            let error = match self.host.store.write(job).await {
+                Ok(()) => return Ok(()),
+                Err(error) => error,
+            };
+            let Some(pause) = pauses.next().filter(|_| error.can_pass()) else {
+                return Err(error);
+            };
+            let error = crate::with_causes(&error);
+            tracing::warn!(chat = %self.about.id, error, "the result of a turn is not saved yet");
+            tokio::time::sleep(pause).await;
+        }
+    }
+
+    /// Nobody knows what the turn did, or the database does not have its result. The person decides later about
+    /// the messages that wait.
+    async fn note_lost_result(&self, error: &str, message: &Admission) {
+        tracing::error!(chat = %self.about.id, error, "the result of a turn is lost");
         let message = message.clone();
         let job = move |change: &Transaction<'_>| queue::lose(change, &message);
         if let Err(error) = self.host.store.write(job).await {
@@ -717,7 +652,7 @@ impl Session {
             .collect()
     }
 
-    fn publish_queue(&self, state: &mut State, message: Option<&Admission>) {
+    fn publish_queue(&self, state: &mut State, execution: Option<(&AdmissionId, Generation)>) {
         let sequence = state.sequence.advance();
         let info = QueueInfo {
             stored_session_id: &self.about.id,
@@ -725,49 +660,38 @@ impl Session {
             authority_epoch: self.host.store.epoch(),
             desktop_protocol: wire::PROTOCOL,
             running: state.is_running(),
-            queue_held: false,
+            queue_held: state.is_held,
             execution_generation: state.generation,
             revision: state.revision,
         };
-        let frame = self.event(message, sequence, "session.info", &info);
+        let frame = self.event(execution, sequence, "session.info", &info);
         send_to_watchers(state, frame);
     }
 
-    fn publish_usage(&self, state: &mut State, message: &Admission) {
-        let numbers = state.usage.snapshot(self.route());
-        let update = UsageUpdate {
-            usage: StatusBar::from(&numbers),
-            stats: numbers,
-        };
-        self.publish(state, Some(message), "session.usage", &update);
-    }
-
-    /// Sends one event to all watchers. `message` is the message whose turn made the event.
+    /// Sends one event to all watchers. `execution` is the turn that made the event.
     fn publish(
         &self,
         state: &mut State,
-        message: Option<&Admission>,
-        kind: &'static str,
+        execution: Option<(&AdmissionId, Generation)>,
+        kind: &str,
         payload: &impl Serialize,
     ) {
         let sequence = state.sequence.advance();
-        let frame = self.event(message, sequence, kind, payload);
+        let frame = self.event(execution, sequence, kind, payload);
         send_to_watchers(state, frame);
     }
 
     fn event(
         &self,
-        message: Option<&Admission>,
+        execution: Option<(&AdmissionId, Generation)>,
         sequence: Sequence,
-        kind: &'static str,
+        kind: &str,
         payload: &impl Serialize,
     ) -> serde_json::Result<String> {
-        let execution = message.and_then(|message| {
-            Some(EventSource {
-                authority_epoch: self.host.store.epoch(),
-                execution_generation: message.generation?,
-                admission_id: &message.id,
-            })
+        let execution = execution.map(|(admission_id, execution_generation)| EventSource {
+            authority_epoch: self.host.store.epoch(),
+            execution_generation,
+            admission_id,
         });
         serde_json::to_string(&Event::from(EventParams {
             execution,

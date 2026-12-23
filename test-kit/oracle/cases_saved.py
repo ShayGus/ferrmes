@@ -36,6 +36,9 @@ def view(snapshot):
 def rows(world, table, *columns, where="1", order="rowid"):
     """The rows of a table. The text of a JSON column is read."""
     with contextlib.closing(sqlite3.connect(f"file:{world.home}/state.db?mode=ro", uri=True)) as base:
+        # A gateway takes the mark of a turn away shortly after the client got the end of the turn.
+        marked = "SELECT 1 FROM gateway_routing WHERE json_extract(entry_json, '$.active_turn_token') IS NOT NULL"
+        world.until(lambda: not base.execute(marked).fetchall())
         found = base.execute(f"SELECT {', '.join(columns)} FROM {table} WHERE {where} ORDER BY {order}").fetchall()
     return [{name: readable(name, value) for name, value in zip(columns, row)} for row in found]
 

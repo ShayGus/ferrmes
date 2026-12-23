@@ -1,29 +1,18 @@
-//! What the tests need around the program: a model server, a home, and a client.
+//! What the tests need around the program: a home, a client, and an agent that follows a script.
 
 use std::{
     collections::VecDeque,
-    convert::Infallible,
-    fmt::Display,
     path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
-    sync::{Arc, Mutex},
     time::Duration,
 };
 
-use axum::{
-    Router,
-    body::{Body, Bytes},
-    extract::State,
-    http::{StatusCode, header},
-    response::{IntoResponse, Response},
-    routing::post,
-};
-use futures_util::{SinkExt, StreamExt, stream};
+use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::{TcpListener, TcpStream, UnixStream},
+    net::{TcpStream, UnixStream},
     time::timeout,
 };
 use tokio_tungstenite::{
@@ -38,149 +27,12 @@ const PATIENCE: Duration = Duration::from_secs(20);
 /// The time between two looks at something that gives no signal.
 pub const A_MOMENT: Duration = Duration::from_millis(5);
 
+/// Takes the place of Hermes. The text of a message says what it does.
+const AGENT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/gateway/agent.py");
+
 /// The end of a test that waits for something that does not come.
 pub async fn soon<T>(work: impl Future<Output = T>) -> T {
     timeout(PATIENCE, work).await.expect("this takes too long")
-}
-
-pub enum Reply {
-    /// The parts of an answer, in the stream form.
-    Text(&'static [&'static str]),
-    /// An answer in this number of parts, each with 4096 letters. The number is a multiple of 10.
-    Long(usize),
-    /// The start of an answer. Then the server closes the connection.
-    CutOff(&'static str),
-    /// The start of an answer, followed by a transport error.
-    Disconnected(&'static str),
-    /// An answer stopped by the output token limit.
-    Truncated(&'static str),
-    /// The start of an answer. Then nothing more comes.
-    Stuck(&'static str),
-    /// These chunks of a stream. Then the server closes the connection.
-    Chunks(&'static [&'static str]),
-    /// No answer, but an HTTP status and a reason. The server asks for a short pause.
-    Refused(StatusCode, &'static str),
-}
-
-/// The chunk that says that the answer is complete.
-const COMPLETE: &str = "data: {\"choices\": [{\"delta\": {}, \"finish_reason\": \"stop\"}]}\n\n";
-const DONE: &str = "data: [DONE]\n\n";
-
-#[derive(Clone)]
-struct Script {
-    replies: Arc<Mutex<VecDeque<Reply>>>,
-    requests: Arc<Mutex<Vec<Value>>>,
-}
-
-/// A model server that gives the replies of a script and keeps all requests.
-pub struct Model {
-    base_url: String,
-    script: Script,
-}
-
-impl Model {
-    pub async fn start(replies: impl IntoIterator<Item = Reply>) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
-        let script = Script {
-            replies: Arc::new(Mutex::new(replies.into_iter().collect())),
-            requests: Arc::default(),
-        };
-        let router = Router::new()
-            .route("/v1/chat/completions", post(answer))
-            .with_state(script.clone());
-        tokio::spawn(async move { axum::serve(listener, router).await });
-        Self { base_url, script }
-    }
-
-    pub fn requests(&self) -> Vec<Value> {
-        self.script.requests.lock().unwrap().clone()
-    }
-
-    pub fn base_url(&self) -> &str {
-        &self.base_url
-    }
-
-    /// The messages of the last request as pairs of role and text.
-    pub fn last_chat(&self) -> Vec<(String, String)> {
-        let requests = self.requests();
-        let messages = requests.last().unwrap()["messages"].as_array().unwrap();
-        let text = |value: &Value| value.as_str().unwrap().to_owned();
-        messages
-            .iter()
-            .map(|message| (text(&message["role"]), text(&message["content"])))
-            .collect()
-    }
-}
-
-async fn answer(State(script): State<Script>, request: Bytes) -> Response {
-    let request = serde_json::from_slice(&request).unwrap();
-    script.requests.lock().unwrap().push(request);
-    let reply = script.replies.lock().unwrap().pop_front();
-    let part = |text: &str| chunk(json!({"choices": [{"index": 0, "delta": {"content": text}}]}));
-    let (parts, is_stuck) = match reply.expect("the model gets more requests than the test wants") {
-        Reply::Refused(status, reason) => {
-            let body = json!({"error": {"message": reason}}).to_string();
-            return (status, [(header::RETRY_AFTER, "0.05")], body).into_response();
-        }
-        Reply::Disconnected(text) => {
-            let parts = stream::iter([
-                Ok(part(text)),
-                Err(std::io::Error::from(std::io::ErrorKind::ConnectionReset)),
-            ])
-            .then(async |part| {
-                tokio::task::yield_now().await;
-                part
-            });
-            return (
-                [(header::CONTENT_TYPE, "text/event-stream")],
-                Body::from_stream(parts),
-            )
-                .into_response();
-        }
-        Reply::Chunks(chunks) => (chunks.iter().copied().map(chunk).collect(), false),
-        Reply::CutOff(text) => (vec![part(text)], false),
-        Reply::Truncated(text) => (
-            vec![
-                chunk(
-                    json!({"choices": [{"delta": {"content": text}, "finish_reason": "length"}]}),
-                ),
-                DONE.to_owned(),
-            ],
-            false,
-        ),
-        Reply::Stuck(text) => (vec![part(text)], true),
-        Reply::Long(count) => {
-            let mut parts = vec![part(&"a".repeat(4096)).repeat(10); count / 10];
-            parts.push(COMPLETE.to_owned());
-            parts.push(DONE.to_owned());
-            (parts, false)
-        }
-        Reply::Text(texts) => {
-            let usage = json!({"prompt_tokens": 100, "completion_tokens": 10,
-                "prompt_tokens_details": {"cached_tokens": 40}});
-            let mut parts: Vec<_> = texts.iter().copied().map(part).collect();
-            parts.push(COMPLETE.to_owned());
-            parts.push(chunk(json!({"choices": [], "usage": usage})));
-            parts.push(DONE.to_owned());
-            (parts, false)
-        }
-    };
-    let parts = stream::iter(parts).then(async |part| {
-        // A real model also needs time for its answer.
-        tokio::time::sleep(Duration::from_millis(1)).await;
-        Ok::<_, Infallible>(part)
-    });
-    let body = if is_stuck {
-        Body::from_stream(parts.chain(stream::pending()))
-    } else {
-        Body::from_stream(parts)
-    };
-    ([(header::CONTENT_TYPE, "text/event-stream")], body).into_response()
-}
-
-fn chunk(data: impl Display) -> String {
-    format!("data: {data}\n\n")
 }
 
 /// A new home and the gateway that serves it. Both go away at the end of the test.
@@ -192,24 +44,15 @@ pub struct Gateway {
 }
 
 impl Gateway {
-    pub async fn start(model: &Model) -> Self {
-        Self::start_with(model, "home", "", &[]).await
+    pub async fn start() -> Self {
+        Self::start_with("home", "", &[]).await
     }
 
     /// Starts the program and waits until the control socket answers.
-    pub async fn start_with(
-        model: &Model,
-        home: &str,
-        more_config: &str,
-        options: &[&str],
-    ) -> Self {
+    pub async fn start_with(home: &str, config: &str, options: &[&str]) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let home = folder.path().join(home);
         std::fs::create_dir_all(&home).unwrap();
-        let config = format!(
-            "model:\n  provider: custom\n  base_url: {}\n  default: small\n  api_key: secret-1\n{more_config}",
-            model.base_url
-        );
         std::fs::write(home.join("config.yaml"), config).unwrap();
         let process = command(&home).args(options).spawn().unwrap();
         let gateway = Self {
@@ -326,6 +169,7 @@ pub fn command(home: &Path) -> Command {
         .args(["--profile", "default", "gateway", "run", "--quiet"])
         .env_clear()
         .env("HERMES_HOME", home)
+        .env("FERRMES_AGENT", AGENT)
         // A home with a long path has its socket there. The folder goes away with the home.
         .env("TMPDIR", home.parent().unwrap())
         .stdin(Stdio::null());
@@ -415,6 +259,11 @@ impl Client {
         }
     }
 
+    /// Reads the events until the gateway closes the connection.
+    pub async fn read_to_the_end(&mut self) {
+        while !self.event().await.is_null() {}
+    }
+
     /// Waits for an event of this type and returns its `payload`.
     pub async fn event_of_type(&mut self, kind: &str) -> Value {
         loop {
@@ -444,6 +293,12 @@ impl Client {
         self.call("session.resume", params).await["result"].take()
     }
 
+    /// Sends a message, and returns the answer to the request.
+    pub async fn send(&mut self, chat: &str, id: &str, text: &str) -> Value {
+        let params = json!({"session_id": chat, "input_id": id, "text": text});
+        self.call("prompt.submit", params).await
+    }
+
     /// Sends a message, waits for the end of its turn, and returns the receipt with the result.
     pub async fn ask(&mut self, chat: &str, text: &str) -> Value {
         let id = format!("message-{}", self.last_id);
@@ -452,20 +307,6 @@ impl Client {
         let done = self.event_of_type("message.complete").await;
         assert_eq!(done["admission_id"], accepted["result"]["admission_id"]);
         self.receipt(chat, &done["admission_id"]).await
-    }
-
-    /// Waits for the end of a turn without watching the chat, and returns the receipt.
-    pub async fn receipt_at_the_end(&mut self, chat: &str, admission_id: &Value) -> Value {
-        soon(async {
-            loop {
-                let receipt = self.receipt(chat, admission_id).await;
-                if receipt["status"] == "terminal" {
-                    return receipt;
-                }
-                tokio::time::sleep(A_MOMENT).await;
-            }
-        })
-        .await
     }
 
     pub async fn receipt(&mut self, chat: &str, admission_id: &Value) -> Value {

@@ -5,6 +5,9 @@ use ferrmes::{Cli, with_causes};
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if let Err(error) = cli.take_the_name_of_a_gateway() {
+        eprintln!("ferrmes: Hermes does not see this gateway in the list of processes: {error}");
+    }
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
         Err(error) => {

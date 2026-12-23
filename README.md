@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model. It saves the chats in the database of Hermes. It has no tools and no memory yet. This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
+**Status: early work. ferrmes cannot replace Hermes yet.** The `hermes` command works with the Rust gateway: it answers questions, uses tools, asks for permission, and goes on after a restart. The agent is still the Python one of an installed Hermes. Chat apps do not work yet. This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 
@@ -20,31 +20,28 @@ The goal is a program that does what the Hermes command line program does, with 
 
 The gateway is the background program behind the `hermes` command. `ferrmes gateway run` takes its place for one Hermes home. When no gateway runs, `hermes` starts the Python one, so start ferrmes first.
 
+ferrmes needs an installed Hermes v1.0.8. The gateway has the connections, the chats, the waiting messages and their results. For the answers, it starts the agent of that Hermes as a program of its own. So the tools, skills, plugins and models are those of Hermes, with the settings in `config.yaml`. The agent starts with the first request of a client, which takes some seconds, and it ends with the gateway. When it breaks in the middle of an answer, the gateway drops its connections. The clients connect again, and the person decides about the lost answer. The next request starts a new agent.
+
 These things work with the `hermes` command of Hermes v1.0.8:
 
-- `hermes -z "question"`, `hermes chat -q "question"` and a typed `hermes chat`, with the answer as it comes and Ctrl-C to stop it.
+- `hermes -z "question"`, `hermes chat -q "question"` and a typed `hermes chat`, with tools, with the questions for permission, and with Ctrl-C to stop an answer.
 - More than one chat at the same time, and messages that wait for the running one.
 - Chats and waiting messages that stay in `state.db`, in the format of Hermes v1.0.8. A chat goes on after a stop, a restart or a crash. After a crash in the middle of an answer, the chat waits until the person says that it can go on.
-- An answer that comes in parts. When the model reaches its limit for one answer, or the connection breaks, the gateway asks the model to go on, up to three times. It checks cut answers for repetition and discards a repetitive answer instead of continuing.
-- A model that does not want to answer. The person sees the reason, and the model does not get that question again.
-- The numbers of tokens after each step of an answer, which the command reads for its status bar.
-- `hermes gateway status` and `hermes gateway stop`, if ferrmes was started under the name `hermes-gateway`. Hermes knows a gateway by the name of its program.
+- `hermes status`, `hermes gateway status` and `hermes gateway stop`. Hermes knows a gateway by the name of its program, so ferrmes takes the name `hermes-gateway` when it runs as one.
 - The same exit codes as Hermes for an answer, an error and a stop.
 - A restart that waits for the running answers, the notes about the health of the gateway and about a crash, and the requests of a program that updates Hermes.
 
-These things are not ported:
+Python code of Hermes still answers the other requests of a client, for example those for the titles, the search, the settings and the commands. It runs in the program of the agent. This port does not have them yet.
 
-- Tools, skills, plugins, MCP, memory, the system prompt, `SOUL.md`, images, chat apps and timed jobs. The model gets only the text of the chat.
-- The older forms of `state.db`. Start Hermes v1.0.8 one time with the home, and it changes the file.
-- Titles, search, and the commands that rename, delete or undo.
-- Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
+These things do not work:
+
+- Chat apps, the HTTP interface, webhooks and timed jobs.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
-- Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
+- A client that connects again gets the chat as it is, and not the single events that it missed.
+- The older forms of `state.db`. Start Hermes v1.0.8 one time with the home, and it changes the file.
 - Windows. ferrmes is tested only on Linux, not on macOS.
 
 The same steps run with Hermes and with ferrmes in [`test-kit/oracle/`](test-kit/README.md#the-same-steps-on-both). The output names each difference that is known and still open.
-
-The short check of the test kit passes 0 of 101 gateway tests and 0 of 4 recorded sessions. Almost all of them need tools or the system prompt.
 
 The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and-the-storage) runs unchanged Hermes tests against Rust. Its saved results and limitations are documented there; the tool does not establish parity with Hermes.
 
@@ -59,23 +56,16 @@ The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and
 | 75 | It stopped for a restart. A service manager starts it again |
 | 2 | The arguments are wrong, or the command is not ported |
 
-The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The path can have a `~` or a `$NAME`. The gateway uses these settings from `config.yaml`, and takes keys from `.env` and the environment:
+The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The path can have a `~` or a `$NAME`. The agent reads the settings of Hermes. The gateway itself uses these from `config.yaml`:
 
 | Setting | Use |
 | --- | --- |
-| `model.default`, `model.base_url`, `model.api_key`, `model.key_env` | The model, its server and the key |
-| `model.provider` | `custom`, `auto` or omitted; a server URL is required |
-| `model.context_length` | The size that the command shows. The gateway stops continuations when the server's prompt token count leaves fewer than 512 tokens |
-| `agent.api_max_retries` | The attempt limit for each answer part after errors that can pass. Default: 3, including the first attempt |
 | `gateway.unmanaged_idle_exit_seconds` | When a gateway that the command started stops by itself. Default: 600 |
+| `agent.restart_drain_timeout` | How long a stop waits for the running answers, in seconds |
 
-The older ways to write these settings work too. A model name can be `model: my-model`, or the first non-empty name in `model.default`, `model.model`, `model.name` order. Each of those three fields can also hold an object with `model` (or `default`) and `provider`. Nested providers fill an absent or `auto` section provider, in the same field order; the top-level `provider` fills an absent provider after that.
+The gateway takes the first `hermes` in `PATH` and starts the agent with the Python of that Hermes. `FERRMES_AGENT` can name another program that speaks the same lines of JSON, see [`src/gateway/agent/host.py`](src/gateway/agent/host.py). The tests use it.
 
-The server URL is the first non-empty value in this order: `model.base_url`, top-level `base_url`, top-level `api_base`, `model.api_base`. The first positive `context_length` in the model section or at the top level supplies the context size.
-
-The key comes from `model.api_key`, then the variable named by `model.key_env`, then the variable that belongs to the host of the server. For example, `api.deepseek.com` gets `DEEPSEEK_API_KEY`. Without one, the server gets no real key.
-
-The work for a single question (`hermes -z`) stops when its last client goes away, as in Hermes. One case is different on purpose: when the client does not read and 4096 events wait for it, ferrmes closes the connection and stops the work too. Hermes v1.0.8 goes on with the work.
+The work for a single question (`hermes -z`) stops when its last client goes away, as in Hermes. One case is different on purpose: when a client does not read and 4096 events wait for it, ferrmes closes the connection. Hermes v1.0.8 takes the client off the chat.
 
 A gateway that a supervisor started, such as systemd, does not stop by itself when nobody uses it.
 
@@ -87,10 +77,6 @@ The gateway stops as Hermes does:
 - `.drain_request.json` in the home stops new answers until the file is gone. The operator of a hosted gateway uses it.
 
 Other programs read these files in the home: `gateway_state.json` (what the gateway does), `state/gateway.heartbeat` (written each 30 seconds, with the memory and the socket that proves that the gateway answers), `state/gateway.lifecycle.json` (how the last gateway ended) and `logs/gateway-exit-diag.log` (one line for each gateway that was killed).
-
-When a server asks for a pause, the gateway reads it as Hermes does: a number of seconds, or a date in one of the forms of HTTP. It can be in the header `Retry-After` or in the field `retry_after` of the body.
-
-Each continuation's token cap follows Hermes's `boosted_output_cap` rule, using the preceding request's cap or 4096 when it had none. Rate-limit and empty-answer retries carry no cap. After an empty answer, the gateway asks up to three more times, with pauses of 5, 10 and 20 seconds and up to half of that on top.
 
 A gateway that already runs keeps the home. A second one, in Rust or in Python, does not start.
 
@@ -104,23 +90,22 @@ Use a new home, not your real one. You need Hermes v1.0.8 and a model server.
 
 ```sh
 cargo build --release --locked
-ln -s ferrmes target/release/hermes-gateway
 export HERMES_HOME=$(mktemp -d)
 printf 'model:\n  provider: custom\n  base_url: http://127.0.0.1:8080/v1\n  default: my-model\n' > "$HERMES_HOME/config.yaml"
-target/release/hermes-gateway --profile default gateway run &
+target/release/ferrmes --profile default gateway run &
 hermes -z "What is the capital of France?"
 hermes gateway stop
 ```
 
 ## Development commands
 
-`rust-toolchain.toml` pins the Rust version. Install it with `rustup toolchain install`. The build also needs a C compiler, because the TLS library has C code in it.
+`rust-toolchain.toml` pins the Rust version. Install it with `rustup toolchain install`. The build also needs a C compiler, because the database library is C code.
 
 | Goal | Command |
 | --- | --- |
 | Check the library | `cargo check --locked --lib` |
 | Run one unit test | `cargo test --locked --lib a_ticket_works_one_time` |
-| Run one program test | `cargo test --locked --test gateway half_a_surrogate_pair` |
+| Run one program test (needs `python3`) | `cargo test --locked --test gateway a_message_waits` |
 | Build with full debug symbols | `cargo build --profile debug --locked` |
 
 Follow the [verification requirements](AGENTS.md#verification) and [pull request workflow](AGENTS.md#pull-requests).

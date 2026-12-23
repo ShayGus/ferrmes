@@ -29,6 +29,8 @@ use super::{
 const TIME_TO_END_A_TURN: Duration = Duration::from_secs(5);
 /// How long the connections have to send their last events when the gateway stops.
 const TIME_TO_SAY_GOODBYE: Duration = Duration::from_secs(5);
+/// How long the agent has to stop its tools when the gateway stops.
+const TIME_TO_END_THE_AGENT: Duration = Duration::from_secs(10);
 /// A service manager starts a gateway again that ends with this code.
 const RESTART_ME: u8 = 75;
 
@@ -399,7 +401,7 @@ impl Gateway {
             true
         };
         if !has_ended {
-            self.host_of_chats.stop.cancel();
+            self.agent().stop(is_restart);
             if tokio::time::timeout(TIME_TO_END_A_TURN, self.turns.wait())
                 .await
                 .is_err()
@@ -408,6 +410,12 @@ impl Gateway {
             }
         }
         self.hang_up.cancel();
+        if tokio::time::timeout(TIME_TO_END_THE_AGENT, self.agent().close())
+            .await
+            .is_err()
+        {
+            tracing::warn!("the agent did not end in time");
+        }
         self.connections.close();
         if tokio::time::timeout(TIME_TO_SAY_GOODBYE, self.connections.wait())
             .await

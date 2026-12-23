@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 
 use super::{StoreError, chats, meta, set_meta, transcript};
 use crate::gateway::{
+    agent::TurnEnd,
     ids::{
         AdmissionId, Epoch, Generation, Place, PrincipalId, RowId, SessionId, SubmissionId,
         random_hex,
@@ -78,10 +79,6 @@ fn is_false(value: &bool) -> bool {
 }
 
 impl Input {
-    pub(in crate::gateway) fn text_for_model(&self) -> Option<&WireText> {
-        self.cli_turn_v1.as_ref()?.api_text.as_ref()
-    }
-
     /// The check sum of Hermes for a message in a chat.
     fn digest(&self, chat: &SessionId) -> serde_json::Result<String> {
         let request = Request {
@@ -256,20 +253,34 @@ pub(in crate::gateway) fn claim(
     Ok(Some(find(change, chat, &first.id)?))
 }
 
-/// Ends the turn of a message.
+/// Ends the turn of a message. `now` is in seconds from 1970.
 pub(in crate::gateway) fn settle(
     change: &Transaction<'_>,
     message: &Admission,
-    outcome: &str,
-    result: Value,
+    turn: &TurnEnd,
+    now: f64,
 ) -> Result<(), StoreError> {
+    if let Some(notice) = &turn.notice {
+        let chat = chats::transcript(change, &message.chat)?;
+        let mark = transcript_mark(change, &message.id)?;
+        transcript::close_turn(change, &chat, notice, turn.card.as_ref(), mark, now)?;
+    }
     set_meta(
         change,
         &format!("{RESULT}{}", message.id),
-        &serde_json::to_string(&without_second_reply(result))?,
+        &serde_json::to_string(&without_second_reply(turn.result.clone()))?,
     )?;
-    end(change, message, outcome)?;
+    end(change, message, &turn.outcome)?;
     Ok(())
+}
+
+/// The highest message of all chats when the turn began.
+fn transcript_mark(base: &Connection, id: &AdmissionId) -> rusqlite::Result<Option<RowId>> {
+    base.query_row(
+        "SELECT transcript_mark FROM session_admissions WHERE admission_id = ?",
+        [id],
+        |row| row.get(0),
+    )
 }
 
 fn end(change: &Transaction<'_>, message: &Admission, outcome: &str) -> rusqlite::Result<()> {
@@ -316,7 +327,6 @@ pub(super) fn give_up_lost_turns(change: &Transaction<'_>, now: Epoch) -> rusqli
 pub(in crate::gateway) fn resolve_lost_turn(
     change: &Transaction<'_>,
     chat: &SessionId,
-    transcript: &SessionId,
     id: &AdmissionId,
     generation: Generation,
     now: f64,
@@ -335,24 +345,9 @@ pub(in crate::gateway) fn resolve_lost_turn(
         }
         _ => return Err(Refusal::StaleGeneration),
     }
-    let before: Option<RowId> = change.query_row(
-        "SELECT transcript_mark FROM session_admissions WHERE admission_id = ?",
-        [id],
-        |row| row.get(0),
-    )?;
-    if transcript::open_end(change, transcript, before)? {
-        let row = transcript::NewRow {
-            content: LOST,
-            display_kind: Some("failed_turn"),
-            timestamp: now,
-            ..transcript::NewRow::default()
-        };
-        transcript::add(
-            change,
-            transcript,
-            crate::gateway::llm::Role::Assistant,
-            &row,
-        )?;
+    let transcript = chats::transcript(change, chat)?;
+    if transcript::open_end(change, &transcript, transcript_mark(change, id)?)? {
+        transcript::add_notice(change, &transcript, LOST, None, now)?;
     }
     end(change, &message, "interrupted")?;
     find(change, chat, id)

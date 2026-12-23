@@ -2,7 +2,7 @@
 name = "ferrmes"
 version = "0.1.0"
 edition = "2024"
-description = "Rust port of Hermes Agent. Early work: the gateway answers plain questions and saves the chats, without tools."
+description = "Rust port of Hermes Agent. Early work: the gateway, with the agent of an installed Hermes."
 repository = "https://github.com/ShayGus/ferrmes"
 publish = false
 
@@ -41,18 +41,16 @@ base16ct = { version = "1.0.0", features = ["alloc"] }
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "serde"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 dotenvy = "0.15.7"
-futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
-reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "stream"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "param", "time"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde-saphyr = { version = "3.1.0", default-features = false, features = ["deserialize"] }
 serde_json = { version = "1.0.157", features = ["raw_value"] }
 sha2 = "0.11.3"
-sse-stream = "0.3.0"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
-tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time", "fs"] }
+tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time", "fs"] }
 tokio-rusqlite = "0.11.0"
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = "0.1.45"

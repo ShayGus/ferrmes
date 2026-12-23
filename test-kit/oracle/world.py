@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "sessions"))
 from fake_llm import FakeLLM, text  # noqa: E402, F401
 
 PATIENCE = 90
+HERMES = Path(__file__).resolve().parent.parent / "venv/bin"  # ferrmes finds the installed Hermes there
 CASES = {}
 
 
@@ -179,7 +180,7 @@ class World:
 
     def run_again(self):
         """Starts one more gateway for this home."""
-        env = {"PATH": os.environ["PATH"], "HOME": self.top.name, "HERMES_HOME": str(self.home), "TZ": "UTC",
+        env = {"PATH": f"{HERMES}:{os.environ['PATH']}", "HOME": self.top.name, "HERMES_HOME": str(self.home), "TZ": "UTC",
                "LANG": "C.UTF-8", "TMPDIR": self.top.name, "HERMES_DISABLE_LAZY_INSTALLS": "1", **self.more_env}
         return subprocess.Popen([*self.command, "gateway", "run", "--quiet", *self.options], cwd=self.top.name, env=env,
                                 stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log, start_new_session=True)

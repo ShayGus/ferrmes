@@ -122,11 +122,6 @@ impl<'de> Deserialize<'de> for WireText {
     }
 }
 
-/// Reads a JSON string and replaces each half of a surrogate pair by U+FFFD.
-pub(super) fn readable<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-    Ok(WireText::deserialize(deserializer)?.readable)
-}
-
 fn replace_surrogates(mut bytes: &[u8]) -> String {
     const SURROGATE_BYTES: usize = 3;
     let mut text = String::with_capacity(bytes.len());

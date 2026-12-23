@@ -1,6 +1,6 @@
 //! The WebSocket `/api/ws`, where the clients open chats and send messages.
 
-use std::sync::Arc;
+use std::{pin::pin, sync::Arc};
 
 use axum::{
     Router,
@@ -12,6 +12,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
+use futures_util::{FutureExt, SinkExt, StreamExt, stream::SplitStream};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
@@ -67,53 +68,68 @@ async fn connect(
 }
 
 /// Talks to the client until one side closes the connection.
-async fn converse(mut socket: WebSocket, gateway: &Arc<Gateway>) -> Result<(), axum::Error> {
+async fn converse(socket: WebSocket, gateway: &Arc<Gateway>) -> Result<(), axum::Error> {
     let (frames, waiting) = mpsc::channel(LONGEST_QUEUE);
-    let is_too_slow = CancellationToken::new();
-    let client = Client::new(
-        Arc::clone(gateway),
-        Outbox::new(frames, is_too_slow.clone()),
-    );
+    let is_dropped = CancellationToken::new();
+    let client = Client::new(Arc::clone(gateway), Outbox::new(frames, is_dropped.clone()));
     client.greet();
     let result = tokio::select! {
-        result = exchange(&mut socket, &client, waiting, &gateway.hang_up) => result,
-        // The client does not read, so it cannot get a last message. The connection is dropped.
-        () = is_too_slow.cancelled() => {
-            tracing::warn!("a client reads too slowly, so its connection is closed");
-            Ok(())
-        }
+        result = exchange(socket, &client, waiting, &gateway.hang_up) => result,
+        // It gets no last message. A client that does not read could not take one.
+        () = is_dropped.cancelled() => Ok(()),
     };
     client.leave_all();
     result
 }
 
-/// Reads requests and sends answers and events.
+/// Reads requests and sends answers and events. An answer that takes long does not hold the events back.
 async fn exchange(
-    socket: &mut WebSocket,
+    socket: WebSocket,
     client: &Client,
     mut waiting: mpsc::Receiver<Utf8Bytes>,
     hang_up: &CancellationToken,
 ) -> Result<(), axum::Error> {
+    let (mut to_client, from_client) = socket.split();
+    let requests = pin!(read_requests(from_client, client));
+    let mut requests = requests.fuse();
     let (code, reason) = loop {
         tokio::select! {
             // The waiting frames come first, so that a client gets all of them before the end.
             biased;
-            Some(frame) = waiting.recv() => socket.send(Message::Text(frame)).await?,
+            Some(frame) = waiting.recv() => to_client.send(Message::Text(frame)).await?,
             () = hang_up.cancelled() => break (close_code::RESTART, "the gateway stops"),
-            message = socket.recv() => match message.transpose()? {
-                Some(Message::Text(request)) => {
-                    if client.handle(&request).await.is_break() {
-                        break (close_code::NORMAL, "the gateway stops");
-                    }
-                }
-                Some(Message::Binary(_)) => break (close_code::UNSUPPORTED, "send text"),
-                Some(Message::Ping(_) | Message::Pong(_)) => {}
-                Some(Message::Close(_)) | None => return Ok(()),
+            end = &mut requests => match end? {
+                Some(end) => break end,
+                None => return Ok(()),
             },
         }
     };
+    while let Ok(frame) = waiting.try_recv() {
+        to_client.send(Message::Text(frame)).await?;
+    }
     let reason = reason.into();
-    socket
+    to_client
         .send(Message::Close(Some(CloseFrame { code, reason })))
         .await
+}
+
+/// Does the requests of the client one after the other. Returns why the gateway ends the connection, or `None`
+/// if the client ended it.
+async fn read_requests(
+    mut requests: SplitStream<WebSocket>,
+    client: &Client,
+) -> Result<Option<(u16, &'static str)>, axum::Error> {
+    while let Some(message) = requests.next().await {
+        match message? {
+            Message::Text(request) => {
+                if client.handle(&request).await.is_break() {
+                    return Ok(Some((close_code::NORMAL, "the gateway stops")));
+                }
+            }
+            Message::Binary(_) => return Ok(Some((close_code::UNSUPPORTED, "send text"))),
+            Message::Ping(_) | Message::Pong(_) => {}
+            Message::Close(_) => break,
+        }
+    }
+    Ok(None)
 }

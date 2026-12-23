@@ -1,6 +1,11 @@
 //! The command line. It uses the names of the `hermes` commands and options.
 
-use std::process::ExitCode;
+use std::{
+    env, io,
+    os::unix::process::CommandExt,
+    path::Path,
+    process::{self, ExitCode},
+};
 
 use clap::{ArgAction, Args, Parser, Subcommand};
 use tracing::level_filters::LevelFilter;
@@ -48,6 +53,31 @@ struct Run {
 }
 
 impl Cli {
+    /// Starts this program again under the name that Hermes expects, in the same process.
+    ///
+    /// Hermes finds out if a process is a gateway by its command line, for example in `hermes status`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the reason why the program keeps its name. It does not return after a new start.
+    pub fn take_the_name_of_a_gateway(&self) -> io::Result<()> {
+        const NAME: &str = "hermes-gateway";
+        let Command::Gateway(Gateway::Run(_)) = self.command;
+        let mut arguments = env::args_os();
+        let name = arguments.next().unwrap_or_default();
+        if Path::new(&name)
+            .file_name()
+            .is_some_and(|name| name == NAME)
+        {
+            return Ok(());
+        }
+        let program = env::current_exe()?;
+        Err(process::Command::new(program)
+            .arg0(NAME)
+            .args(arguments)
+            .exec())
+    }
+
     /// Runs the command. It returns when the command has ended, with the code for the shell.
     ///
     /// # Errors
