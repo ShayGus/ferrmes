@@ -23,6 +23,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     api::options::RULES,
     api::prefix::RULES,
     api::reply::RULES,
+    api::response_stream::RULES,
     api::responses::RULES,
     api::results::RULES,
     api::run_keys::RULES,

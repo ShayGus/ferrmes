@@ -12,7 +12,7 @@ use serde::{
 use serde_json::value::RawValue;
 
 /// A text from a client.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
 pub(super) struct WireText {
     /// The text with U+FFFD in place of each half of a surrogate pair.
@@ -25,6 +25,23 @@ pub(super) struct WireText {
 impl WireText {
     pub(super) fn readable(&self) -> &str {
         &self.readable
+    }
+
+    /// Adds a text at the end. Two halves that meet become one letter.
+    pub(super) fn push(&mut self, next: &Self) -> serde_json::Result<()> {
+        if self.with_halves.is_none() && next.with_halves.is_none() {
+            self.readable += &next.readable;
+            return Ok(());
+        }
+        let mut json = Vec::from(b"\"");
+        for text in [&*self, next] {
+            let mut part = Vec::new();
+            text.serialize_exactly(&mut serde_json::Serializer::new(&mut part))?;
+            json.extend_from_slice(part.get(1..part.len() - 1).unwrap_or_default());
+        }
+        json.push(b'"');
+        *self = serde_json::from_slice(&json)?;
+        Ok(())
     }
 
     /// Writes the text as JSON that keeps each half, as an escape such as `\\ud83d`.
@@ -96,6 +113,15 @@ impl WireText {
     }
 }
 
+impl From<String> for WireText {
+    fn from(readable: String) -> Self {
+        Self {
+            readable,
+            with_halves: None,
+        }
+    }
+}
+
 impl<'de> Deserialize<'de> for WireText {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         struct Bytes;
@@ -155,6 +181,15 @@ mod tests {
             serde_json::to_string(&text).unwrap(),
             "\"a\u{fffd} b\u{fffd}\u{fffd}c\""
         );
+    }
+
+    #[test]
+    fn a_text_grows_and_two_halves_become_a_letter() {
+        let mut whole = WireText::default();
+        for part in [r#""a\"é""#, r#""\ud83d""#, r#""\ude00 b""#, r#""\ud83d""#] {
+            whole.push(&serde_json::from_str(part).unwrap()).unwrap();
+        }
+        assert_eq!(whole.readable(), "a\"é😀 b\u{fffd}");
     }
 
     #[test]

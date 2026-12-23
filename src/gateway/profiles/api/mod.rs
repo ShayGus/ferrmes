@@ -16,6 +16,7 @@ pub(super) mod messages;
 pub(super) mod options;
 pub(super) mod prefix;
 pub(super) mod reply;
+pub(super) mod response_stream;
 pub(super) mod responses;
 pub(super) mod results;
 pub(super) mod run_keys;

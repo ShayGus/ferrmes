@@ -75,14 +75,13 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         &[],
         |call| {
             let Plain(usage) = call.get("usage")?;
-            let names = ["prompt_tokens", "completion_tokens", "total_tokens"];
-            Some(tokens(&usage, names).into())
+            Some(chat_tokens(&usage).into())
         },
     ),
     Rule::plain(
         "gateway.platforms.api_server:_responses_usage_payload",
         &[],
-        |call| Some(tokens(&call.get::<Plain>("usage")?.0, TOKENS).into()),
+        |call| Some(answer_tokens(&call.get::<Plain>("usage")?.0).into()),
     ),
     Rule::plain(
         "gateway.platforms.api_server:_make_request_fingerprint",
@@ -164,6 +163,17 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
 ];
 
 const TOKENS: [&str; 3] = ["input_tokens", "output_tokens", "total_tokens"];
+
+/// The tokens of a turn, with the names of a chat.
+pub(super) fn chat_tokens(usage: &Value) -> Value {
+    let names = ["prompt_tokens", "completion_tokens", "total_tokens"];
+    tokens(usage, names)
+}
+
+/// The tokens of a turn, with the names of the Responses API.
+pub(super) fn answer_tokens(usage: &Value) -> Value {
+    tokens(usage, TOKENS)
+}
 
 /// The counts of the agent with other names.
 fn tokens(usage: &Value, names: [&str; 3]) -> Value {

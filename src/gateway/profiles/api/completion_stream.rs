@@ -2,12 +2,13 @@
 
 use std::collections::HashSet;
 
-use serde::{Serialize, Serializer};
+use serde::Serialize;
 use serde_json::{Map, Value, json, value::RawValue};
 
 use super::{
+    content::chat_tokens,
     database::without_tuples,
-    events::{Arguments, Events, PAUSE, Part, Parts, without_halves},
+    events::{Events, Exact, Named, PAUSE, Part, Parts, without_halves},
     results::{Change, End, change, is_out_of_steps, without_secrets},
 };
 use crate::gateway::{
@@ -16,9 +17,8 @@ use crate::gateway::{
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
-        values::{Object, Plain, Truth, Tuple},
+        values::{Object, Truth},
     },
-    text::WireText,
 };
 
 /// Some clients take only the events of `OpenAI`, so a person can switch off the ones for tools.
@@ -43,15 +43,6 @@ struct Delta<'a> {
     content: Option<Exact<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reasoning_content: Option<&'a Value>,
-}
-
-/// The text as the agent sent it. A letter can come in two halves.
-struct Exact<'a>(&'a WireText);
-
-impl Serialize for Exact<'_> {
-    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        self.0.serialize_exactly(to)
-    }
 }
 
 struct Writer<'a> {
@@ -125,17 +116,14 @@ impl Tools {
         &mut self,
         call: &Call,
         name: &str,
-        value: Value,
+        given: &Named,
     ) -> Result<Option<Value>, HermesError> {
-        let Ok(Tuple { items: (args, _) }) = serde_json::from_value::<Arguments>(value) else {
-            return Ok(None);
-        };
-        let [Value::String(id), Value::String(tool), wishes, ..] = args.items.as_slice() else {
+        let [Value::String(id), Value::String(tool), wishes] = given.arguments()? else {
             return Ok(None);
         };
         if name == TOOL_ENDS {
             let end = json!({"tool": tool, "toolCallId": id, "status": "completed"});
-            return Ok(self.0.remove(id).then_some(end));
+            return Ok(self.0.remove(&id).then_some(end));
         }
         if id.is_empty() || tool.starts_with('_') {
             return Ok(None);
@@ -263,22 +251,22 @@ async fn talk(writer: &Writer<'_>) -> Result<(), HermesError> {
             }
             Part::Named(name, value) => match name.as_str() {
                 TOOL_STARTS | TOOL_ENDS if with_tools => {
-                    if let Some(event) = tools.event(call, &name, value).await? {
+                    if let Some(event) = tools.event(call, &name, &value).await? {
                         events.send("hermes.tool.progress", &event).await?;
                     }
                 }
                 "__tool_progress__" if with_tools => {
-                    events.send("hermes.tool.progress", &value).await?;
+                    events.send("hermes.tool.progress", &value.value()?).await?;
                 }
                 "__reasoning__" => {
                     let delta = Delta {
-                        reasoning_content: Some(&value),
+                        reasoning_content: Some(&value.value()?),
                         ..Delta::default()
                     };
                     writer.delta(&delta).await?;
                 }
-                "__status__" => events.send("hermes.status", &value).await?,
-                "__approval__" => events.send("approval.request", &value).await?,
+                "__status__" => events.send("hermes.status", &value.value()?).await?,
+                "__approval__" => events.send("approval.request", &value.value()?).await?,
                 _ => {}
             },
         }
@@ -349,10 +337,8 @@ async fn last_words(
             }
         }
     }
-    let count = "gateway.platforms.api_server:_chat_usage_payload";
-    let usage: Value = ask(call, count, json!([Plain(usage.clone())])).await?;
     let mut last = writer.chunk(&json!({}), Some(reason));
-    last.insert("usage".to_owned(), usage);
+    last.insert("usage".to_owned(), chat_tokens(usage));
     if reason != "stop" {
         let has_error = is_true(&end.error);
         if has_error && !is_mute {

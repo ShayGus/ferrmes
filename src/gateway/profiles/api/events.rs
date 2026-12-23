@@ -2,10 +2,14 @@
 
 use std::time::Duration;
 
-use serde::Serialize;
-use serde_json::{Map, Value, json, value::RawValue};
+use serde::{Serialize, Serializer, de::IgnoredAny};
+use serde_json::{
+    Value, json,
+    value::{RawValue, to_raw_value},
+};
 use tokio::time::Instant;
 
+use super::database::without_tuples;
 use crate::gateway::{
     profiles::http::{Halt, Made, ask, finish, or_python, tell},
     python::{json_dumps, write_json_line},
@@ -112,16 +116,52 @@ impl<'a> Events<'a> {
     }
 }
 
+/// A text as the agent sent it. A letter can come in two halves.
+pub(super) struct Exact<'a>(pub(super) &'a WireText);
+
+impl Serialize for Exact<'_> {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize_exactly(to)
+    }
+}
+
 /// Something that the agent sent.
 #[derive(Debug)]
 pub(super) enum Part {
     Text(WireText),
-    /// Something with a name. The value is one thing, or the arguments of a function that the agent called.
-    Named(String, Value),
+    Named(String, Named),
 }
 
-/// The values of a [`callback`]: the ones without a name, and the ones with a name.
-pub(super) type Arguments = Tuple<(Tuple<Vec<Value>>, Map<String, Value>)>;
+/// Something with a name, as Python wrote it.
+#[derive(Debug)]
+pub(super) struct Named(Box<RawValue>);
+
+impl Named {
+    pub(super) fn value(&self) -> Result<Value, HermesError> {
+        plain(&self.0)
+    }
+
+    /// The first arguments of a function that the agent called.
+    pub(super) fn arguments<const N: usize>(&self) -> Result<[Value; N], HermesError> {
+        type All = Tuple<(Tuple<Vec<Box<RawValue>>>, IgnoredAny)>;
+        let wrong = || HermesError::new("builtins:TypeError", "the agent gave other arguments");
+        let all: All = serde_json::from_str(self.0.get()).map_err(|_| wrong())?;
+        let first = all.items.0.items.first_chunk::<N>().ok_or_else(wrong)?;
+        let mut values = [const { Value::Null }; N];
+        for (value, given) in values.iter_mut().zip(first) {
+            *value = plain(given)?;
+        }
+        Ok(values)
+    }
+}
+
+/// The value as JSON has it.
+fn plain(json: &RawValue) -> Result<Value, HermesError> {
+    let value = serde_json::from_str(json.get())
+        .ok()
+        .and_then(without_tuples);
+    value.ok_or_else(|| HermesError::new("builtins:TypeError", "a value is no JSON"))
+}
 
 /// The queue in which the agent puts the parts of its answer.
 pub(super) struct Parts<'a> {
@@ -204,25 +244,25 @@ fn read(json: &str) -> Item {
         return Item::Part(Part::Text(text));
     }
     let clean = without_halves(json);
-    let two: Result<Tuple<(String, Value)>, _> = serde_json::from_str(&clean);
+    let two = serde_json::from_str::<Tuple<(String, Box<RawValue>)>>(&clean);
     if let Ok(Tuple {
         items: (name, value),
     }) = two
     {
-        return Item::Part(Part::Named(name, value));
+        return Item::Part(Part::Named(name, Named(value)));
     }
-    let three: Result<Tuple<(String, Value, Value)>, _> = serde_json::from_str(&clean);
-    match three {
-        Ok(Tuple {
-            items: (name, args, named),
-        }) => Item::Part(Part::Named(
-            name,
-            json!(Tuple {
-                items: (args, named)
-            }),
-        )),
-        Err(_) => Item::Unknown,
-    }
+    let three = serde_json::from_str::<Tuple<(String, Box<RawValue>, Box<RawValue>)>>(&clean);
+    let arguments = three.and_then(
+        |Tuple {
+             items: (name, args, named),
+         }| {
+            let items = (args, named);
+            Ok((name, to_raw_value(&Tuple { items })?))
+        },
+    );
+    arguments.map_or(Item::Unknown, |(name, value)| {
+        Item::Part(Part::Named(name, Named(value)))
+    })
 }
 
 /// The JSON text with U+FFFD in place of each half of a surrogate pair, because no text of Rust can hold a half.
@@ -282,11 +322,22 @@ mod tests {
         let Item::Part(Part::Named(name, value)) = read(named) else {
             panic!("it has a name");
         };
-        assert_eq!(
-            (name.as_str(), &value["text"]),
-            ("__status__", &"a\u{fffd}".into())
-        );
+        assert_eq!(name, "__status__");
+        assert_eq!(value.value().unwrap(), json!({"text": "a\u{fffd}"}));
         assert!(matches!(read("[1]"), Item::Unknown));
+    }
+
+    #[test]
+    fn a_function_of_the_agent_gives_its_first_arguments() {
+        let ended =
+            r#"{"$tuple": ["ends", {"$tuple": ["c1", {"a": {"$tuple": [1]}}, {"$ref": 7}]}, {}]}"#;
+        let Item::Part(Part::Named(name, value)) = read(ended) else {
+            panic!("it has a name");
+        };
+        assert_eq!(name, "ends");
+        // An object of Python does no harm when nobody reads it.
+        assert_eq!(value.arguments().unwrap(), [json!("c1"), json!({"a": [1]})]);
+        assert!(value.arguments::<3>().is_err());
     }
 
     #[test]
