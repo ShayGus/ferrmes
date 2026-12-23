@@ -65,7 +65,7 @@ struct Admission {
 async fn discard(place: &Place<'_>) -> Step<String> {
     let nothing = || place.text("gateway.discard.nothing", json!({}));
     let may_write = place
-        .ask("_authorize_source_prepared", json!([place.source]))
+        .ask("_authorize_source_prepared", [&place.source])
         .await?;
     if !is_true(&may_write) {
         return nothing().await;
@@ -74,23 +74,17 @@ async fn discard(place: &Place<'_>) -> Step<String> {
         return nothing().await;
     };
     let key = place.chat_key().await?;
-    let id: Value = place
-        .ask("session_store.peek_session_id", json!([key]))
-        .await?;
-    let id: Value = authority
-        .call("logical_owner", json!([id]), json!({}))
-        .await?;
+    let id: Value = place.ask("session_store.peek_session_id", [&key]).await?;
+    let id: Value = authority.call("logical_owner", [&id]).await?;
     if !is_true(&id) {
         return nothing().await;
     }
-    let is_live: bool = authority
-        .call("sessions.__contains__", json!([id]), json!({}))
-        .await?;
+    let is_live: bool = authority.call("sessions.__contains__", [&id]).await?;
     if !is_live {
         // The app uses the chat, but nobody wrote in it since the restart. A new chat would leave the message where
         // it is.
         authority
-            .call::<Value>("_publish_route", json!([place.source, id, key]), json!({}))
+            .call::<Value>("_publish_route", (&place.source, &id, &key))
             .await?;
     }
     drop_lost(&authority, &id).await
@@ -100,17 +94,13 @@ async fn discard(place: &Place<'_>) -> Step<String> {
 async fn drop_lost(authority: &Live<'_>, id: &Value) -> Step<String> {
     let store = authority
         .other("gateway.slash_commands_session:_authority_store")
-        .make("", json!([authority]), json!({}))
+        .make("", [&authority])
         .await?;
     let mut dropped = 0;
     let messages = messages(store.as_ref(), id).await?;
     let chat = authority
         .other("gateway.session_contract:SessionRef")
-        .make(
-            "",
-            json!([authority.field::<Value>("profile_id").await?, id]),
-            json!({}),
-        )
+        .make("", (authority.field::<Value>("profile_id").await?, &id))
         .await?;
     for message in messages
         .iter()
@@ -119,8 +109,7 @@ async fn drop_lost(authority: &Live<'_>, id: &Value) -> Step<String> {
         let result: Step<Value> = authority
             .call(
                 "resolve_unknown_as_owner",
-                json!([chat, message.id, message.generation]),
-                json!({}),
+                (&chat, &message.id, &message.generation),
             )
             .await;
         match result {
@@ -130,12 +119,11 @@ async fn drop_lost(authority: &Live<'_>, id: &Value) -> Step<String> {
                     .other("gateway.slash_commands_session:logger")
                     .call::<Value>(
                         "warning",
-                        json!([
+                        (
                             "/discard of %s refused: %s",
-                            message.id,
+                            &message.id,
                             error.field("reason"),
-                        ]),
-                        json!({}),
+                        ),
                     )
                     .await?;
             }
@@ -156,11 +144,9 @@ async fn waiting_messages(gateway: &Live<'_>, id: &Value) -> Step<usize> {
     };
     let store = authority
         .other("gateway.session_persistence:authority_persistence")
-        .make("", json!([authority]), json!({}))
+        .make("", [&authority])
         .await?;
-    let id: Value = authority
-        .call("logical_owner", json!([id]), json!({}))
-        .await?;
+    let id: Value = authority.call("logical_owner", [&id]).await?;
     let messages = messages(store.as_ref(), &id).await?;
     if !messages
         .iter()
@@ -178,7 +164,7 @@ async fn waiting_messages(gateway: &Live<'_>, id: &Value) -> Step<usize> {
 async fn authority<'a>(gateway: &Live<'a>) -> Step<Option<Live<'a>>> {
     gateway
         .other("gateway.session_authorities:active_authority")
-        .make("", json!([gateway]), json!({}))
+        .make("", [&gateway])
         .await
 }
 
@@ -188,7 +174,7 @@ async fn messages(store: Option<&Live<'_>>, id: &Value) -> Step<Vec<Admission>> 
     let list = store.child("admissions.list").await?;
     let messages: Vec<Record<Admission>> = store
         .other("asyncio:to_thread")
-        .call("", json!([list]), json!({"session_id": id}))
+        .call_named("", [&list], json!({"session_id": id}))
         .await?;
     Ok(messages.into_iter().map(|message| message.fields).collect())
 }

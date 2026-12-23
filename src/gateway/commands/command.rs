@@ -1,6 +1,6 @@
 //! What each command of a chat app gets: the gateway, the message and the place where it came from.
 
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::origin::Source;
@@ -52,7 +52,7 @@ impl<'a> Place<'a> {
         let source = self
             .gateway
             .other("asyncio:to_thread")
-            .make("", json!([change, self.source]), json!({}))
+            .make("", (&change, &self.source))
             .await?
             .unwrap_or(self.source);
         let from: Record<Source> = source.field("").await?;
@@ -67,11 +67,7 @@ impl<'a> Place<'a> {
     pub(super) async fn chat(&self) -> Step<Chat<'a>> {
         let entry = self
             .gateway
-            .make(
-                "async_session_store.get_or_create_session",
-                json!([self.source]),
-                json!({}),
-            )
+            .make("async_session_store.get_or_create_session", [&self.source])
             .await?;
         let entry = entry
             .ok_or_else(|| HermesError::new("builtins:RuntimeError", "the message has no chat"))?;
@@ -81,23 +77,31 @@ impl<'a> Place<'a> {
 
     pub(super) async fn chat_key(&self) -> Step<Value> {
         self.gateway
-            .call("_session_key_for_source", json!([self.source]), json!({}))
+            .call("_session_key_for_source", [&self.source])
             .await
     }
 
     /// Calls a method of the gateway with plain arguments.
-    pub(super) async fn ask<T: DeserializeOwned>(&self, method: &str, args: Value) -> Step<T> {
-        self.gateway.call(method, args, json!({})).await
+    pub(super) async fn ask<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        args: impl Serialize,
+    ) -> Step<T> {
+        self.gateway.call(method, args).await
     }
 
     /// Calls a function of a module, such as `agent.i18n:t`.
-    pub(super) async fn function<T: DeserializeOwned>(&self, name: &str, args: Value) -> Step<T> {
-        self.gateway.other(name).call("", args, json!({})).await
+    pub(super) async fn function<T: DeserializeOwned>(
+        &self,
+        name: &str,
+        args: impl Serialize,
+    ) -> Step<T> {
+        self.gateway.other(name).call("", args).await
     }
 
     /// Calls a function in another thread, because it waits for a file or for the database. `args` begins with the
     /// function.
-    pub(super) async fn off_loop<T: DeserializeOwned>(&self, args: Value) -> Step<T> {
+    pub(super) async fn off_loop<T: DeserializeOwned>(&self, args: impl Serialize) -> Step<T> {
         self.function("asyncio:to_thread", args).await
     }
 
@@ -108,21 +112,21 @@ impl<'a> Place<'a> {
 
     /// The answer when the database cannot be used.
     pub(super) async fn no_database(&self) -> Step<String> {
-        self.ask("_session_db_unavailable_reply", json!([])).await
+        self.ask("_session_db_unavailable_reply", ()).await
     }
 }
 
 /// What the person wrote after the name of the command in `event`.
 pub(super) async fn args(call: &Call) -> Step<String> {
     let event = Live::argument(call, "event");
-    let args: String = event.call("get_command_args", json!([]), json!({})).await?;
+    let args: String = event.call("get_command_args", ()).await?;
     Ok(args.trim().to_owned())
 }
 
 /// The text of a key in the language of the person. `values` has what stands in its gaps.
 pub(super) async fn text(any: &Live<'_>, key: &str, values: Value) -> Step<String> {
     any.other("agent.i18n:t")
-        .call("", json!([key]), values)
+        .call_named("", [&key], values)
         .await
 }
 

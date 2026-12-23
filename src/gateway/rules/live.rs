@@ -61,30 +61,49 @@ impl<'a> Live<'a> {
         field: &str,
         value: impl Serialize,
     ) -> Result<(), HermesError> {
-        self.call("__setattr__", json!([field, value]), json!({}))
-            .await
+        self.call("__setattr__", (field, value)).await
     }
 
-    /// Calls a method, or with an empty name the object itself. It waits for an `async` function. `args` is a list,
-    /// and `named` is an object with the arguments that have a name.
+    /// Calls a method, or with an empty name the object itself. It waits for an `async` function. `args` is a tuple or
+    /// a list.
     pub(in crate::gateway) async fn call<T: DeserializeOwned>(
         &self,
         method: &str,
-        args: Value,
+        args: impl Serialize,
+    ) -> Result<T, HermesError> {
+        self.call_named(method, args, json!({})).await
+    }
+
+    /// The same with arguments that have a name.
+    pub(in crate::gateway) async fn call_named<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        args: impl Serialize,
         named: Value,
     ) -> Result<T, HermesError> {
-        self.call.python(&self.object, method, args, named).await
+        let request = json!({"on": self.object, "do": method, "args": list(args)?, "named": named});
+        self.call.ask(method, request).await.0
     }
 
     /// Calls a method that makes an object, and leaves the object in Python.
     pub(in crate::gateway) async fn make(
         &self,
         method: &str,
-        args: Value,
+        args: impl Serialize,
+    ) -> Result<Option<Self>, HermesError> {
+        self.make_named(method, args, json!({})).await
+    }
+
+    /// The same with arguments that have a name.
+    pub(in crate::gateway) async fn make_named(
+        &self,
+        method: &str,
+        args: impl Serialize,
         named: Value,
     ) -> Result<Option<Self>, HermesError> {
-        let request =
-            json!({"on": self.object, "do": method, "args": args, "named": named, "as": "ref"});
+        let request = json!({
+            "on": self.object, "do": method, "args": list(args)?, "named": named, "as": "ref",
+        });
         self.object(method, request).await
     }
 
@@ -93,11 +112,11 @@ impl<'a> Live<'a> {
     pub(in crate::gateway) async fn enter(
         &self,
         method: &str,
-        args: Value,
-        named: Value,
+        args: impl Serialize,
     ) -> Result<Scope<'a>, HermesError> {
-        let request =
-            json!({"on": self.object, "do": method, "args": args, "named": named, "as": "scope"});
+        let request = json!({
+            "on": self.object, "do": method, "args": list(args)?, "named": {}, "as": "scope",
+        });
         let (call, number) = (self.call, next_number());
         let (entered, _) = call.ask_as::<IgnoredAny>(number, method, request).await;
         entered.map(|_| Scope { call, number })
@@ -105,12 +124,12 @@ impl<'a> Live<'a> {
 
     /// The number of the things in a list.
     pub(in crate::gateway) async fn length(&self) -> Result<usize, HermesError> {
-        self.call("__len__", json!([]), json!({})).await
+        self.call("__len__", ()).await
     }
 
     /// A thing in a list or in a tuple, as an object.
     pub(in crate::gateway) async fn item(&self, index: usize) -> Result<Option<Self>, HermesError> {
-        self.make("__getitem__", json!([index]), json!({})).await
+        self.make("__getitem__", [index]).await
     }
 
     /// The value of a thing in a list or in a tuple.
@@ -118,13 +137,22 @@ impl<'a> Live<'a> {
         &self,
         index: usize,
     ) -> Result<T, HermesError> {
-        self.call("__getitem__", json!([index]), json!({})).await
+        self.call("__getitem__", [index]).await
     }
 
     async fn object(&self, what: &str, request: Value) -> Result<Option<Self>, HermesError> {
         let call = self.call;
         let object: Option<Object> = call.ask(what, request).await.0?;
         Ok(object.map(|object| Self { call, object }))
+    }
+}
+
+/// The arguments of a call. `()` is an empty list.
+fn list(args: impl Serialize) -> Result<Value, HermesError> {
+    match serde_json::to_value(args) {
+        Ok(Value::Null) => Ok(json!([])),
+        Ok(args) => Ok(args),
+        Err(error) => Err(HermesError::new("builtins:TypeError", error.to_string())),
     }
 }
 

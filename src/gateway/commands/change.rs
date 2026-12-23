@@ -67,10 +67,7 @@ async fn undo(call: &Call, place: &Place<'_>) -> Step<String> {
     };
     let chat = place.chat().await?;
     let undone: Option<Undone> = place
-        .ask(
-            "async_session_store.rewind_session",
-            json!([chat.id, turns]),
-        )
+        .ask("async_session_store.rewind_session", (&chat.id, &turns))
         .await?;
     let Some(undone) = undone else {
         return place.text("gateway.undo.nothing", json!({})).await;
@@ -80,15 +77,13 @@ async fn undo(call: &Call, place: &Place<'_>) -> Step<String> {
     place
         .ask::<Value>(
             "_record_model_friction",
-            json!(["undo", place.source, chat.id, turns.unwrap_or(1)]),
+            ("undo", &place.source, &chat.id, turns.unwrap_or(1)),
         )
         .await?;
     // The agent in memory still knows the old messages.
     let forgotten = async {
         let key = place.chat_key().await?;
-        place
-            .ask::<Value>("_evict_cached_agent", json!([key]))
-            .await
+        place.ask::<Value>("_evict_cached_agent", [&key]).await
     };
     if let Err(error) = forgotten.await {
         tracing::debug!(%error, "/undo could not drop the agent of the chat");
@@ -111,22 +106,20 @@ async fn undo(call: &Call, place: &Place<'_>) -> Step<String> {
 async fn changed_files(place: &Place<'_>, since: &Value) -> Step<Option<String>> {
     let manager = place
         .gateway
-        .make("_checkpoint_manager", json!([place.source]), json!({}))
+        .make("_checkpoint_manager", [&place.source])
         .await?;
     let Some(manager) = manager else {
         return Ok(None);
     };
-    let folder: Value = place.ask("_terminal_cwd", json!([])).await?;
+    let folder: Value = place.ask("_terminal_cwd", ()).await?;
     let find = place
         .gateway
         .other("agent.checkpoints.undo_hint:undo_changed_files");
-    let files: Value = place
-        .off_loop(json!([find, manager, folder, since]))
-        .await?;
+    let files: Value = place.off_loop((&find, &manager, &folder, &since)).await?;
     let hint: Option<String> = place
         .function(
             "agent.checkpoints.undo_hint:format_undo_rollback_hint",
-            json!([files]),
+            [&files],
         )
         .await?;
     Ok(hint.filter(|hint| !hint.is_empty()))
@@ -139,18 +132,18 @@ async fn title(call: &Call, place: &Place<'_>) -> Step<String> {
         return place.no_database().await;
     };
     let id = &chat.id;
-    let read_title = || store.call::<Value>("aio.sessions.get_title", json!([id]), json!({}));
+    let read_title = || store.call::<Value>("aio.sessions.get_title", [&id]);
     if read_title().await?.is_null() {
         // A new chat is not in the database yet. The place goes there too, so that `/resume` can later see whose
         // chat it is. It is no problem when the chat is there already.
         let chat = place.from.new_chat(id);
         if let Ok(chat) = store
             .other("persistence.conversation.sessions:NewSession")
-            .make("", json!([]), chat)
+            .make_named("", (), chat)
             .await
         {
             store
-                .call::<Value>("aio.sessions.create", json!([chat]), json!({}))
+                .call::<Value>("aio.sessions.create", [&chat])
                 .await
                 .ok();
         }
@@ -181,9 +174,7 @@ async fn title(call: &Call, place: &Place<'_>) -> Step<String> {
                 .await;
         }
     };
-    let saved: Step<bool> = store
-        .call("aio.sessions.set_title", json!([id, title]), json!({}))
-        .await;
+    let saved: Step<bool> = store.call("aio.sessions.set_title", (&id, &title)).await;
     match saved {
         Ok(true) => {}
         Ok(false) => return place.text("gateway.title.not_found", json!({})).await,
@@ -212,7 +203,7 @@ async fn title(call: &Call, place: &Place<'_>) -> Step<String> {
 async fn clean_title(any: &Live<'_>, title: &str) -> Step<Result<Option<String>, HermesError>> {
     let title: Step<Option<String>> = any
         .other("persistence.conversation.sessions:sanitize_title")
-        .call("", json!([title]), json!({}))
+        .call("", [&title])
         .await;
     match title {
         Ok(title) => Ok(Ok(title.filter(|title| !title.is_empty()))),
@@ -225,19 +216,13 @@ async fn clean_title(any: &Live<'_>, title: &str) -> Step<Result<Option<String>,
 async fn titled_header(call: &Call, header: String, id: Value, title: String) -> Step<String> {
     let gateway = Live::argument(call, "self");
     let problem = |key, error| async move {
-        let error: String = Live::name(call, "builtins:str")
-            .call("", json!([error]), json!({}))
-            .await?;
+        let error: String = Live::name(call, "builtins:str").call("", [&error]).await?;
         text(&Live::argument(call, "self"), key, json!({"error": error})).await
     };
     let note = match clean_title(&gateway, &title).await? {
         Ok(Some(title)) => {
             let saved: Step<Value> = gateway
-                .call(
-                    "persistence.aio.sessions.set_title",
-                    json!([id, title]),
-                    json!({}),
-                )
+                .call("persistence.aio.sessions.set_title", (&id, &title))
                 .await;
             match saved {
                 Ok(_) => {
