@@ -76,7 +76,7 @@ pub(super) struct Turn {
     /// The length of all text that the clients have, in UTF-16 units.
     shown_utf16: usize,
     /// When the running request started.
-    asked_at: Instant,
+    asked_at: Option<Instant>,
     /// The number of requests for the same part of the answer.
     attempts: u32,
     /// The number of requests, without those that only repeat a failed request.
@@ -171,7 +171,7 @@ impl Turn {
             shown: String::new(),
             unseen: String::new(),
             shown_utf16: 0,
-            asked_at: Instant::now(),
+            asked_at: None,
             attempts: 0,
             calls: 1,
             usage: TokenUsage::default(),
@@ -187,13 +187,14 @@ impl Turn {
     }
 
     /// The time since the start of the running request.
-    pub(super) fn waited(&self) -> Duration {
-        self.asked_at.elapsed()
+    pub(super) fn waited(&self, now: Instant) -> Duration {
+        self.asked_at
+            .map_or(Duration::ZERO, |asked_at| now.duration_since(asked_at))
     }
 
     /// Starts a request. Returns the chat for the model and the longest answer.
-    pub(super) fn ask(&mut self) -> (Vec<Message>, Option<u32>) {
-        self.asked_at = Instant::now();
+    pub(super) fn ask(&mut self, now: Instant) -> (Vec<Message>, Option<u32>) {
+        self.asked_at.get_or_insert(now);
         self.shown.clear();
         self.unseen.clear();
         self.attempts += 1;
@@ -254,6 +255,7 @@ impl Turn {
                         return ControlFlow::Break(Stop::Empty);
                     }
                     self.calls += 1;
+                    self.asked_at = None;
                     ("the answer was empty".to_owned(), None)
                 }
             },
@@ -307,6 +309,7 @@ impl Turn {
         self.limit = Some(limit);
         self.attempts = 0;
         self.calls += 1;
+        self.asked_at = None;
         let more = if is_from_broken_stream {
             GO_ON_AFTER_BREAK
         } else {
@@ -321,7 +324,7 @@ impl Turn {
         ControlFlow::Continue(Next::GoOn)
     }
 
-    pub(super) fn end(mut self, stop: Stop, route: Option<&Route>) -> TurnEnd {
+    pub(super) fn end(mut self, stop: Stop, route: Option<&Route>, now: Instant) -> TurnEnd {
         if let Stop::Answered(text) = &stop {
             self.parts.push(Part {
                 text: text.clone(),
@@ -398,6 +401,7 @@ impl Turn {
                     can_retry: problem.can_retry(),
                     is_partial: !text.is_empty(),
                     error: Some(problem.to_string()),
+                    after_question: String::new(),
                     ..end
                 }
             }
@@ -412,7 +416,7 @@ impl Turn {
             Stop::Interrupted => {
                 let shown = self.shown.trim();
                 let (response, last) = if shown.is_empty() {
-                    (interrupted_after(self.waited()), NOT_PROCESSED)
+                    (interrupted_after(self.waited(now)), NOT_PROCESSED)
                 } else {
                     (shown.to_owned(), shown)
                 };
@@ -658,7 +662,7 @@ mod tests {
 
     fn turn() -> Turn {
         let mut turn = Turn::new([Message::new(Role::User, "Write a report")]);
-        turn.ask();
+        turn.ask(Instant::now());
         turn
     }
 
@@ -699,18 +703,123 @@ mod tests {
             matches!(next, ControlFlow::Continue(Next::GoOn)),
             "{next:?}"
         );
-        turn.ask()
+        turn.ask(Instant::now())
     }
 
     fn end(turn: Turn, next: ControlFlow<Stop, Next>) -> TurnEnd {
         match next {
-            ControlFlow::Break(stop) => turn.end(stop, Some(&Route::example())),
+            ControlFlow::Break(stop) => turn.end(stop, Some(&Route::example()), Instant::now()),
             ControlFlow::Continue(next) => panic!("the turn goes on: {next:?}"),
         }
     }
 
     fn texts(messages: &[Message]) -> Vec<&str> {
         messages.iter().map(|message| &*message.content).collect()
+    }
+
+    /// Hermes `run_conversation`, `check_api_response`, and `record_response_usage` keep one clock across retries.
+    #[test]
+    fn retries_keep_the_call_clock_for_usage() {
+        use crate::gateway::{usage::ChatUsage, wire::StatusBar};
+
+        for status in [StatusCode::TOO_MANY_REQUESTS, StatusCode::BAD_GATEWAY] {
+            let start = Instant::now();
+            let mut turn = Turn::new([Message::new(Role::User, "Hello?")]);
+            turn.ask(start);
+            let next = turn.add_answer(
+                Err(LlmError::Refused {
+                    status,
+                    message: "busy".to_owned(),
+                    retry_after: Some(Duration::from_secs(60)),
+                    rejects_usage: false,
+                }),
+                &Route::example(),
+            );
+            assert!(
+                matches!(next, ControlFlow::Continue(Next::Retry { after, .. }) if after == Duration::from_secs(60))
+            );
+            turn.ask(start + Duration::from_secs(60));
+            let finished = start + Duration::from_secs(61);
+            let elapsed = turn.waited(finished);
+            assert_eq!(elapsed, Duration::from_secs(61));
+            assert_eq!(turn.calls(), 1);
+
+            let tokens = TokenUsage {
+                completion_tokens: 610,
+                ..TokenUsage::default()
+            };
+            let mut usage = ChatUsage::default();
+            usage.start_turn();
+            usage.add(Some(tokens), elapsed);
+            let stats = usage.stats(None);
+            let status = serde_json::to_value(StatusBar::from(&stats)).unwrap();
+            let stats = serde_json::to_value(stats).unwrap();
+            assert_eq!(stats["avg_latency_s"], 61.0);
+            assert_eq!(stats["tokens_per_s"], 10.0);
+            assert_eq!(status["avg_latency_s"], 61.0);
+            assert_eq!(status["avg_tps"], 10.0);
+            let stop = turn.add_answer(
+                Ok(Answered {
+                    text: "Ready.".to_owned(),
+                    ending: Ending::Finished,
+                    usage: Some(tokens),
+                }),
+                &Route::example(),
+            );
+            let ControlFlow::Break(stop) = stop else {
+                panic!("the answer did not finish")
+            };
+            assert_eq!(turn.end(stop, None, finished).outcome, Outcome::Completed);
+        }
+    }
+
+    /// Hermes `handle_api_interrupt` reports time since `api_start_time`, including retry backoff.
+    #[test]
+    fn interrupting_a_retry_reports_the_whole_call_wait() {
+        for retry_started in [false, true] {
+            let start = Instant::now();
+            let mut turn = Turn::new([Message::new(Role::User, "Hello?")]);
+            turn.ask(start);
+            let next = turn.add_answer(
+                Err(refusal(StatusCode::TOO_MANY_REQUESTS)),
+                &Route::example(),
+            );
+            assert!(matches!(next, ControlFlow::Continue(Next::Retry { .. })));
+            if retry_started {
+                turn.ask(start + Duration::from_secs(2));
+            }
+            let end = turn.end(Stop::Interrupted, None, start + Duration::from_secs(3));
+            assert_eq!(
+                end.response,
+                "Operation interrupted: waiting for model response (3.0s elapsed)."
+            );
+        }
+    }
+
+    /// Hermes `run_conversation` sets a new `api_start_time` after continuation and empty-answer restarts.
+    #[test]
+    fn new_calls_reset_the_clock_after_cuts_and_empty_answers() {
+        for ending in [Ending::CutAtLimit, Ending::BrokenOff, Ending::Finished] {
+            let start = Instant::now();
+            let mut turn = Turn::new([Message::new(Role::User, "Hello?")]);
+            turn.ask(start);
+            let next = answer(&mut turn, "", ending);
+            assert!(matches!(next, ControlFlow::Continue(_)));
+            assert_eq!(turn.calls(), 2);
+            turn.ask(start + Duration::from_secs(60));
+            assert_eq!(
+                turn.waited(start + Duration::from_secs(61)),
+                Duration::from_secs(1)
+            );
+            let next = turn.add_answer(Err(broken()), &Route::example());
+            assert!(matches!(next, ControlFlow::Continue(Next::Retry { .. })));
+            turn.ask(start + Duration::from_secs(62));
+            assert_eq!(
+                turn.waited(start + Duration::from_secs(63)),
+                Duration::from_secs(3)
+            );
+            assert_eq!(turn.calls(), 2);
+        }
     }
 
     #[test]
@@ -723,7 +832,7 @@ mod tests {
                 panic!("{next:?}");
             };
             assert_eq!(after, Duration::from_secs(seconds));
-            turn.ask();
+            turn.ask(Instant::now());
         }
         let next = turn.add_answer(Err(refusal(StatusCode::BAD_GATEWAY)), &route);
         let end = end(turn, next);
@@ -750,7 +859,7 @@ mod tests {
         for _ in 0..2 {
             let next = answer(&mut turn, " \n", Ending::Finished);
             assert!(matches!(next, ControlFlow::Continue(Next::Retry { .. })));
-            turn.ask();
+            turn.ask(Instant::now());
         }
         let next = answer(&mut turn, "", Ending::Finished);
         let end = end(turn, next);
@@ -848,7 +957,8 @@ mod tests {
 
         let question = [Message::new(Role::User, "Write a report")];
         let next = [Message::new(Role::User, "Thanks")];
-        let (chat, _) = Turn::new(question.into_iter().chain(end.added).chain(next)).ask();
+        let (chat, _) =
+            Turn::new(question.into_iter().chain(end.added).chain(next)).ask(Instant::now());
         assert_eq!(
             texts(&chat),
             [
@@ -986,14 +1096,14 @@ mod tests {
     fn a_stopped_turn_keeps_the_text_that_the_person_saw() {
         let mut turn = turn();
         turn.add_text("Half ");
-        let end = turn.end(Stop::Interrupted, None);
+        let end = turn.end(Stop::Interrupted, None, Instant::now());
         assert_eq!(
             (end.outcome, &*end.response),
             (Outcome::Interrupted, "Half")
         );
         assert_eq!(texts(&end.added), ["Half"]);
 
-        let end = self::turn().end(Stop::Interrupted, None);
+        let end = self::turn().end(Stop::Interrupted, None, Instant::now());
         assert_eq!(
             end.response,
             "Operation interrupted: waiting for model response (0.0s elapsed)."

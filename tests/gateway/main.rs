@@ -493,6 +493,74 @@ async fn a_turn_after_a_full_context_has_no_continuation_nudges() {
     );
 }
 
+/// Hermes `test_terminal_error_keeps_partial_and_collapses_this_turns_trail`,
+/// `settle_delivered_partial`, and `_close_durable_failed_turn` define the retained history.
+#[tokio::test]
+async fn a_failed_continuation_leaves_settled_history_for_the_next_question() {
+    const NOT_PROCESSED: &str =
+        "Your request was not processed. Send it again if you still want me to carry it out.";
+    const CASES: &[(&[&str], Option<&str>)] = &[
+        (&[], None),
+        (&[""], None),
+        (&["First half."], Some("First half.")),
+        (&["", "First half."], Some("First half.")),
+        (&["First half ", "second."], Some("First half second.")),
+    ];
+    for (status, reason) in [
+        (StatusCode::UNAUTHORIZED, "auth"),
+        (StatusCode::TOO_MANY_REQUESTS, "rate_limit"),
+    ] {
+        for &(parts, partial) in CASES {
+            let replies = parts.iter().copied().map(Reply::Truncated).chain([
+                Reply::Refused(status, "cannot answer"),
+                Reply::Text(&["Next answer."]),
+            ]);
+            let model = Model::start(replies).await;
+            let gateway =
+                Gateway::start_with(&model, "home", "agent: {api_max_retries: 1}\n", &[]).await;
+            let mut client = gateway.connect().await;
+            let chat = client.new_chat().await;
+            let receipt = client.ask(&chat, "write me a report").await;
+            assert_eq!(receipt["outcome"], "failed");
+            assert_eq!(receipt["result"]["failure_reason"], reason);
+            assert_eq!(receipt["result"]["partial"], partial.is_some());
+            assert_eq!(receipt["result"]["api_calls"], parts.len() + 1);
+            let settled = partial.unwrap_or(NOT_PROCESSED);
+            if let Some(partial) = partial {
+                assert!(
+                    receipt["result"]["final_response"]
+                        .as_str()
+                        .unwrap()
+                        .starts_with(partial)
+                );
+            }
+            let history = json!([
+                {"role": "user", "content": "write me a report"},
+                {"role": "assistant", "content": settled},
+            ]);
+            assert_eq!(client.resume(&chat).await["messages"], history);
+            assert_eq!(model.requests().len(), parts.len() + 1);
+
+            let receipt = client.ask(&chat, "hello").await;
+            assert_eq!(receipt["outcome"], "completed");
+            assert_eq!(receipt["result"]["final_response"], "Next answer.");
+            assert_eq!(receipt["result"]["api_calls"], 1);
+            let requests = model.requests();
+            assert_eq!(requests.len(), parts.len() + 2);
+            let request = requests.last().unwrap();
+            assert_eq!(request["max_tokens"], Value::Null);
+            assert_eq!(
+                request["messages"],
+                json!([
+                    {"role": "user", "content": "write me a report"},
+                    {"role": "assistant", "content": settled},
+                    {"role": "user", "content": "hello"},
+                ])
+            );
+        }
+    }
+}
+
 /// The cases of `test_text_stream_with_final_usage_chunk_completes_as_stop` and
 /// `test_last_one_usage_frame_is_a_clean_stop` in Hermes.
 #[tokio::test]

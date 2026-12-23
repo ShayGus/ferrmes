@@ -7,6 +7,7 @@ use std::{
     collections::BTreeSet,
     ops::ControlFlow,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Instant,
 };
 
 use axum::extract::ws::Utf8Bytes;
@@ -447,7 +448,7 @@ impl Session {
     fn next_question(&self) -> Option<Question> {
         let mut state = self.state();
         let with_usage = !state.server_counts_no_tokens;
-        let (messages, max_tokens) = state.running.as_mut()?.turn.ask();
+        let (messages, max_tokens) = state.running.as_mut()?.turn.ask(Instant::now());
         Some(Question {
             messages,
             max_tokens,
@@ -484,7 +485,9 @@ impl Session {
         if let Ok(answer) = &answered
             && answer.ending == Ending::Finished
         {
-            state.usage.add(answer.usage, running.turn.waited());
+            state
+                .usage
+                .add(answer.usage, running.turn.waited(Instant::now()));
         }
         let calls = running.turn.calls();
         let next = running.turn.add_answer(answered, route);
@@ -521,7 +524,7 @@ impl Session {
         else {
             return;
         };
-        let end = turn.end(stop, self.about.route.as_ref().ok());
+        let end = turn.end(stop, self.about.route.as_ref().ok(), Instant::now());
         if let Some(question) = state.messages.last_mut() {
             question.message.append(&end.after_question);
             question.refusal = end.is_refused.then(RefusalNote::new);
