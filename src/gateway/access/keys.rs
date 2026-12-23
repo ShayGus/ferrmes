@@ -263,6 +263,7 @@ fn is_slack_id(text: &str, first: &str) -> bool {
 }
 
 /// Where the chat is in a key of Slack. Only Slack has the workspace before the chat, and not always.
+/// It is `gateway.session:_slack_chat_slot` of Hermes.
 fn slack_chat(parts: &[&str]) -> usize {
     let (Some(first), Some(second)) = (parts.get(4), parts.get(5)) else {
         return 4;

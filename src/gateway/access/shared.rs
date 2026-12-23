@@ -261,7 +261,6 @@ async fn refresh(call: &Call) -> Done<bool> {
         return Ok(false);
     }
     let lock = bot.other("gateway.platforms._shared:_LIVE_GATE_LOCK");
-    lock.call::<Value>("acquire", json!([])).await?;
     let done = async {
         if is_known().await? {
             return Ok(false);
@@ -287,9 +286,7 @@ async fn refresh(call: &Call) -> Done<bool> {
         let read = read.call_named("", args, json!({"launch": is_first}));
         scope.within("", [home], read).await
     };
-    let done = done.await;
-    lock.call::<Value>("release", json!([])).await?;
-    done
+    lock.hold("", done).await
 }
 
 async fn reload(call: &Call) -> Done<bool> {
@@ -306,7 +303,7 @@ async fn reload(call: &Call) -> Done<bool> {
     mark.call::<Value>("reset", json!([token])).await?;
     let settings = match settings {
         Ok(settings) => settings,
-        Err(error) if error.is("builtins:SystemExit") => return Err(error),
+        Err(error) if error.is_cancel() => return Err(error),
         Err(_) => {
             let failed: Value = bot
                 .known_field("_live_gate_failed_version")

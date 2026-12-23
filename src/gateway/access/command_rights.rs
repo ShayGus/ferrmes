@@ -226,6 +226,7 @@ impl Rights {
     }
 
     /// Whether the person is an admin. Without admins, everybody counts as one.
+    /// It is `gateway.slash_access:_whatsapp_principal_matcher` of Hermes.
     async fn has_admin(&self, call: &Call, person: &str) -> Result<bool, HermesError> {
         if !self.is_on {
             return Ok(true);
@@ -329,6 +330,7 @@ pub(super) fn people(list: &Value) -> Option<BTreeSet<String>> {
 }
 
 /// The commands in a list, without `/`. A command that got a new name counts under the new one.
+/// It is `gateway.slash_access:_coerce_command_list` of Hermes.
 fn commands(list: &Value) -> Option<BTreeSet<String>> {
     coerce(list, |name| {
         let name = name.trim_start_matches('/').to_lowercase();
@@ -346,6 +348,7 @@ fn commands(list: &Value) -> Option<BTreeSet<String>> {
     })
 }
 
+/// It is `gateway.slash_access:_coerce_list` of Hermes.
 fn coerce(list: &Value, clean: impl Fn(&str) -> String) -> Option<BTreeSet<String>> {
     let items: Vec<String> = match list {
         Value::Null => return Some(BTreeSet::new()),

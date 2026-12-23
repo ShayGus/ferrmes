@@ -113,6 +113,7 @@ struct Mutes {
 }
 
 impl Mutes {
+    /// It is `gateway.chat_mute:_store_path` of Hermes and `gateway.chat_mute:_load_store` of Hermes.
     fn read(call: &Call) -> Option<Self> {
         let HermesPath { path } = call.need(HOME)?;
         let file = path.join(".chat_mutes.json");
@@ -157,6 +158,7 @@ impl Mutes {
         Ok(true)
     }
 
+    /// It is `gateway.chat_mute:_write` of Hermes.
     fn write(mut self, key: &str, new: &[Time], now: f64) -> io::Result<()> {
         self.chats.insert(key.to_owned(), entry(new));
         let mut chats = Map::new();
@@ -179,6 +181,7 @@ struct Time {
 
 impl Time {
     /// An end that is no number is no end: the person wanted a quiet chat.
+    /// It is `gateway.chat_mute:_end` of Hermes.
     fn end(&self) -> f64 {
         match &self.end {
             Value::String(text) => text.trim().parse().ok(),
@@ -187,6 +190,7 @@ impl Time {
         .unwrap_or(f64::INFINITY)
     }
 
+    /// It is `gateway.chat_mute:_live` of Hermes.
     fn has(&self, at: f64) -> bool {
         self.begin <= at && at < self.end()
     }
@@ -200,6 +204,7 @@ fn number(value: &Value) -> Option<f64> {
 }
 
 /// The times of a chat, without the ones that are broken.
+/// It is `gateway.chat_mute:_intervals` of Hermes.
 fn times(chat: &Value) -> Vec<Time> {
     let rows = chat["intervals"].as_array().into_iter().flatten();
     rows.filter_map(|row| match row.as_array()?.as_slice() {

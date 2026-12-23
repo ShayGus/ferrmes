@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::{
     adapters::text,
+    ask::is_a,
     dictionary::{field, is_dictionary},
 };
 use crate::gateway::{
@@ -106,8 +107,8 @@ async fn main_name(near: &Live<'_>, name: &str) -> Result<String, HermesError> {
     let main = near.other("hermes_cli.models:normalize_provider");
     let main: String = main.call("", json!([name])).await?;
     let find = near.other("hermes_cli.auth:resolve_provider");
-    match find.call("", json!([main])).await {
-        Err(error) if error.is("hermes_cli.auth:AuthError") => Ok(main),
+    match find.call("", [&main]).await {
+        Err(error) if is_a(near, &error, &["hermes_cli.auth:AuthError"]).await? => Ok(main),
         answer => answer,
     }
 }

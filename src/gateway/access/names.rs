@@ -293,9 +293,9 @@ async fn ask_plugin(call: &Call, question: Question<'_>) -> Done<Value> {
         }
         let bind = near.other("agent.runtime_scope:bind_profile_scope");
         let args = json!([Live::argument(call, "home")]);
+        let named = json!({"hydrate_secrets": false});
         let answer = async { question.ask(call, find_plugin(call, false).await?).await };
-        bind.within_named("", args, json!({"hydrate_secrets": false}), answer)
-            .await
+        bind.within_named("", args, named, answer).await
     };
     if let Ok(answer) = answer.await {
         return Ok(answer);
