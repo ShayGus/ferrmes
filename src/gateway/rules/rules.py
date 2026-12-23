@@ -156,6 +156,9 @@ class Rules:
                 answer = {"ok": values.result(message, await value if inspect.isawaitable(value) else value)}
             except (Exception, asyncio.CancelledError) as error:
                 answer = {"error": values.enc_error(error)}
+            except SystemExit as error:
+                box.put_nowait({"exit": error})  # in a task, it would end the event loop and the gateway
+                return
             self._answer(number, name, values, message, answer)
 
         async def do_scope(message):
@@ -174,7 +177,9 @@ class Rules:
             self._answer(number, name, values, message, answer)
 
         async def last_message():
-            while not {"call", "stop"}.isdisjoint(message := await box.get()):
+            while not {"call", "stop", "exit"}.isdisjoint(message := await box.get()):
+                if "exit" in message:
+                    raise message["exit"]
                 if "stop" in message:
                     if task := tasks.get(message["stop"]):
                         task.cancel()
@@ -286,8 +291,9 @@ class Rules:
 
 
 def http_objects():
-    web = sys.modules.get("aiohttp.web")
-    return (web.BaseRequest, web.StreamResponse) if web else ()
+    # Not from `aiohttp.web`, where a test can put another class.
+    request, response = map(sys.modules.get, ("aiohttp.web_request", "aiohttp.web_response"))
+    return (request.BaseRequest, response.StreamResponse) if request and response else ()
 
 
 def follow(content, path):

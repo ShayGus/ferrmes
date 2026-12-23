@@ -45,6 +45,9 @@ class Counter:
 
     async def fail(self):
         raise asyncio.CancelledError
+
+    async def leave(self):
+        raise SystemExit(75)
 '''
 
 
@@ -156,6 +159,15 @@ class RulesTest(unittest.TestCase):
 
         self.rust = rust
         self.assertIn("CancelledError", asyncio.run(self.counter.last()))
+
+    def test_an_exit_of_the_program_goes_to_the_caller_and_not_to_the_event_loop(self):
+        async def run():
+            with self.assertRaises(SystemExit):
+                await self.counter.last()
+            return "still there"
+
+        self.rust = lambda message: [self.call("leave")]
+        self.assertEqual(asyncio.run(run()), "still there")
 
 
 if __name__ == "__main__":

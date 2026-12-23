@@ -1,0 +1,15 @@
+//! The HTTP interface: other programs use the agent as they use `OpenAI`. It is `gateway/platforms/api_server*.py` of
+//! Hermes.
+
+mod database;
+
+pub(super) mod content;
+pub(super) mod door;
+pub(super) mod identity;
+pub(super) mod media;
+pub(super) mod options;
+pub(super) mod prefix;
+pub(super) mod reply;
+pub(super) mod responses;
+pub(super) mod run_keys;
+pub(super) mod turn;

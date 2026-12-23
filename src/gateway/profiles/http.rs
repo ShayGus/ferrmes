@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::gateway::rules::{
     Answer, Call, HermesError,
-    values::{Object, PlainRef},
+    values::{Object, PlainRef, Tuple},
 };
 
 /// An answer with a JSON body.
@@ -40,6 +40,14 @@ impl From<Reply> for Answer {
         // To write a value of JSON as JSON cannot fail.
         Self::of(&reply.response()).unwrap_or_else(|| Value::Null.into())
     }
+}
+
+/// The state of Hermes refuses the work. The reason is a short code.
+pub(super) fn refusal(reason: &str, field: Option<&str>, detail: Option<&str>) -> HermesError {
+    HermesError::new("persistence.core.errors:AuthorityRefusal", reason)
+        .with("reason", reason)
+        .with("field", field)
+        .with("detail", detail)
 }
 
 /// Why a function ends before its last step.
@@ -121,4 +129,14 @@ pub(super) async fn tell<T: DeserializeOwned>(
 ) -> Result<T, HermesError> {
     let object = Object::argument(object);
     call.python(&object, method, args, json!({})).await
+}
+
+/// The names of the profiles that this gateway serves.
+pub(super) async fn served_profiles(call: &Call) -> Result<Vec<String>, HermesError> {
+    let list = Object::name("hermes_cli.profiles:profiles_to_serve");
+    let profiles: Vec<Tuple<(String, Value)>> = call
+        .python(&list, "", json!([]), json!({"multiplex": true}))
+        .await?;
+    let names = profiles.into_iter().map(|profile| profile.items.0);
+    Ok(names.collect())
 }
