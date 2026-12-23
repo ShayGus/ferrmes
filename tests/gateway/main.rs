@@ -361,6 +361,138 @@ async fn an_answer_that_is_cut_goes_on_with_the_next_request() {
     }
 }
 
+/// Hermes `test_new_user_message_issues_fresh_request`, `test_ceiling_replaces_scaffolding_with_settled_turn`,
+/// and `test_new_turn_does_not_inherit_continuation_counter` in `test_continuation_ceiling_wedge.py`.
+#[tokio::test]
+async fn a_turn_after_the_continuation_ceiling_has_clean_history_and_a_fresh_budget() {
+    for (parts, whole) in [
+        (
+            ["part one ", "part two ", "part three ", "part four."],
+            Some("part one part two part three part four."),
+        ),
+        (
+            ["", "part two ", "part three ", "part four."],
+            Some("part two part three part four."),
+        ),
+        (["", "", "", ""], None),
+    ] {
+        for cut_again in [false, true] {
+            recover_after_continuation_ceiling(parts, whole, cut_again).await;
+        }
+    }
+}
+
+async fn recover_after_continuation_ceiling(
+    parts: [&'static str; 4],
+    whole: Option<&str>,
+    cut_again: bool,
+) {
+    let (question, response, calls, next) = if cut_again {
+        (
+            "try again",
+            "second turn partial and the rest.",
+            2,
+            vec![
+                Reply::Truncated("second turn partial "),
+                Reply::Text(&["and the rest."]),
+            ],
+        )
+    } else {
+        ("hi", "Hello!", 1, vec![Reply::Text(&["Hello!"])])
+    };
+    let model = Model::start(parts.into_iter().map(Reply::Truncated).chain(next)).await;
+    let gateway = Gateway::start(&model).await;
+    let mut client = gateway.connect().await;
+    let chat = client.new_chat().await;
+    let receipt = client.ask(&chat, "write me a long report").await;
+    assert_eq!(receipt["outcome"], "failed");
+    assert_eq!(receipt["result"]["partial"], true);
+    assert_eq!(receipt["result"]["failure_reason"], "truncated");
+    assert_eq!(receipt["result"]["api_calls"], 4);
+    if let Some(whole) = whole {
+        assert_eq!(receipt["result"]["final_response"], whole);
+    } else {
+        assert!(
+            receipt["result"]["final_response"]
+                .as_str()
+                .unwrap()
+                .contains("No visible answer was produced")
+        );
+    }
+    assert_eq!(model.requests().len(), 4);
+    let mut history = vec![json!({"role": "user", "content": "write me a long report"})];
+    if let Some(whole) = whole {
+        history.push(json!({"role": "assistant", "content": whole}));
+    }
+    assert_eq!(client.resume(&chat).await["messages"], json!(history));
+
+    let receipt = client.ask(&chat, question).await;
+    assert_eq!(receipt["outcome"], "completed");
+    assert_eq!(receipt["result"]["final_response"], response);
+    assert_eq!(receipt["result"]["api_calls"], calls);
+    if whole.is_some() {
+        history.push(json!({"role": "user", "content": question}));
+    } else {
+        history[0]["content"] = format!("write me a long report\n\n{question}").into();
+    }
+    let requests = model.requests();
+    assert_eq!(requests.len(), 4 + calls);
+    assert_eq!(requests[4]["messages"], json!(history));
+    assert_eq!(requests[4]["max_tokens"], Value::Null);
+    if cut_again {
+        assert_eq!(requests[5]["max_tokens"], 8192);
+    }
+}
+
+/// Hermes `test_prompt_filling_the_window_ends_the_turn_on_first_truncation` in
+/// `test_length_continuation_window_headroom.py` and `collapse_continuation_trail` in `agent/turn_truncation.py`.
+#[tokio::test]
+async fn a_turn_after_a_full_context_has_no_continuation_nudges() {
+    let model = Model::start([
+        Reply::Truncated(""),
+        Reply::Chunks(&[
+            r#"{"choices": [{"delta": {"content": "Partial report."}, "finish_reason": "length"}]}"#,
+            r#"{"choices": [], "usage": {"prompt_tokens": 32638, "completion_tokens": 10}}"#,
+            "[DONE]",
+        ]),
+        Reply::Text(&["Hello!"]),
+    ]).await;
+    let gateway = Gateway::start_with(&model, "home", "context_length: 32768\n", &[]).await;
+    let mut client = gateway.connect().await;
+    let chat = client.new_chat().await;
+    let receipt = client.ask(&chat, "write me a long report").await;
+    assert_eq!(receipt["outcome"], "failed");
+    assert_eq!(receipt["result"]["failure_reason"], "truncated");
+    assert!(
+        receipt["result"]["final_response"]
+            .as_str()
+            .unwrap()
+            .contains("Context window full")
+    );
+    assert_eq!(model.requests().len(), 2);
+    assert_eq!(
+        client.resume(&chat).await["messages"],
+        json!([
+            {"role": "user", "content": "write me a long report"},
+            {"role": "assistant", "content": "Partial report."},
+        ])
+    );
+    let receipt = client.ask(&chat, "hi").await;
+    assert_eq!(receipt["outcome"], "completed");
+    assert_eq!(receipt["result"]["api_calls"], 1);
+    let requests = model.requests();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[2]["max_tokens"], Value::Null);
+    assert_eq!(
+        requests[2]["messages"],
+        json!([
+            {"role": "user", "content": "write me a long report"},
+            {"role": "assistant", "content": "Partial report."},
+            {"role": "user", "content": "hi"},
+        ])
+    );
+}
+
 /// The cases of `test_text_stream_with_final_usage_chunk_completes_as_stop` and
 /// `test_last_one_usage_frame_is_a_clean_stop` in Hermes.
 #[tokio::test]

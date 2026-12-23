@@ -335,7 +335,7 @@ impl Turn {
             messages
         };
         let after_question = mem::take(&mut self.after_question);
-        let end = TurnEnd::failed(&text, after_question, self.calls, self.usage);
+        let mut end = TurnEnd::failed(&text, after_question, self.calls, self.usage);
         match stop {
             Stop::Answered(last) => TurnEnd {
                 outcome: Outcome::Completed,
@@ -350,7 +350,14 @@ impl Turn {
                     response,
                     added: match why {
                         Incomplete::RepeatsItself => all_and(NOT_PROCESSED),
-                        Incomplete::TooManyParts | Incomplete::ContextIsFull { .. } => end.added,
+                        Incomplete::TooManyParts | Incomplete::ContextIsFull { .. } => {
+                            end.after_question.clear();
+                            if text.is_empty() {
+                                Vec::new()
+                            } else {
+                                end.added
+                            }
+                        }
                     },
                     failure_reason: Some(CUT),
                     can_retry: true,
@@ -807,7 +814,7 @@ mod tests {
         assert_eq!(end.exit_reason, Some("text_response(finish_reason=stop)"));
     }
 
-    /// A model server can refuse two messages of the person in a row.
+    /// Hermes `test_ceiling_replaces_scaffolding_with_settled_turn` in `test_continuation_ceiling_wedge.py`.
     #[test]
     fn a_cut_without_text_asks_in_the_question() {
         let mut turn = turn();
@@ -821,8 +828,8 @@ mod tests {
         let next = answer(&mut turn, "", Ending::CutAtLimit);
         let end = end(turn, next);
         assert_eq!(end.response, NO_TEXT_BEFORE_LIMIT);
-        assert_eq!(texts(&end.added), [NOT_PROCESSED]);
-        assert_eq!(end.after_question.matches(GO_ON_AFTER_LIMIT).count(), 3);
+        assert!(end.added.is_empty());
+        assert!(end.after_question.is_empty());
     }
 
     #[test]

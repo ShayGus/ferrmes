@@ -50,6 +50,8 @@ pub enum Reply {
     Long(usize),
     /// The start of an answer. Then the server closes the connection.
     CutOff(&'static str),
+    /// An answer stopped by the output token limit.
+    Truncated(&'static str),
     /// The start of an answer. Then nothing more comes.
     Stuck(&'static str),
     /// These chunks of a stream. Then the server closes the connection.
@@ -121,6 +123,15 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
         }
         Reply::Chunks(chunks) => (chunks.iter().copied().map(chunk).collect(), false),
         Reply::CutOff(text) => (vec![part(text)], false),
+        Reply::Truncated(text) => (
+            vec![
+                chunk(
+                    json!({"choices": [{"delta": {"content": text}, "finish_reason": "length"}]}),
+                ),
+                DONE.to_owned(),
+            ],
+            false,
+        ),
         Reply::Stuck(text) => (vec![part(text)], true),
         Reply::Long(count) => {
             let mut parts = vec![part(&"a".repeat(4096)).repeat(10); count / 10];
