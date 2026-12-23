@@ -8,7 +8,11 @@ use super::{
     loose::is_true,
     origin::Source,
 };
-use crate::gateway::rules::{Answer, HermesError, Rule, live::Live, values::Record};
+use crate::gateway::rules::{
+    Answer, HermesError, Rule,
+    live::Live,
+    values::{Member, Record},
+};
 
 pub(super) const RULES: &[Rule] = &[
     Rule::flow(
@@ -55,7 +59,7 @@ struct Admission {
     id: Value,
     generation: Value,
     principal_id: String,
-    status: String,
+    status: Member<String>,
 }
 
 async fn discard(place: &Place<'_>) -> Step<String> {
@@ -110,7 +114,7 @@ async fn drop_lost(authority: &Live<'_>, id: &Value) -> Step<String> {
         .await?;
     for message in messages
         .iter()
-        .filter(|message| message.status == "unknown")
+        .filter(|message| message.status.value == "unknown")
     {
         let result: Step<Value> = authority
             .call(
@@ -158,11 +162,14 @@ async fn waiting_messages(gateway: &Live<'_>, id: &Value) -> Step<usize> {
         .call("logical_owner", json!([id]), json!({}))
         .await?;
     let messages = messages(store.as_ref(), &id).await?;
-    if !messages.iter().any(|message| message.status == "unknown") {
+    if !messages
+        .iter()
+        .any(|message| message.status.value == "unknown")
+    {
         return Ok(0);
     }
     let waits = |message: &&Admission| {
-        message.status == "queued" && message.principal_id.starts_with("messaging:")
+        message.status.value == "queued" && message.principal_id.starts_with("messaging:")
     };
     Ok(messages.iter().filter(waits).count())
 }

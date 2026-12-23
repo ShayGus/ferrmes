@@ -231,6 +231,20 @@ impl Request {
     }
 }
 
+/// Two rules of this file, called by way of Python: the tests of Hermes replace them.
+impl<'a> Place<'a> {
+    async fn is_admin(&self) -> Step<bool> {
+        let answer = self.ask("_resume_caller_is_admin", json!([self.source]));
+        Ok(is_true(&answer.await?))
+    }
+
+    async fn origin_of(&self, id: &Value) -> Step<Option<Live<'a>>> {
+        self.gateway
+            .make("_gateway_session_origin_for_id", json!([id]), json!({}))
+            .await
+    }
+}
+
 async fn resume(call: &Call, place: Place<'_>) -> Step<String> {
     let Some(store) = place.gateway.child("persistence").await? else {
         return place.no_database().await;
@@ -499,7 +513,7 @@ async fn list(sharing: Sharing, place: &Place<'_>, key: &Value, wanted: &Wanted)
         }
         if found.has_other_places {
             for row in &mut found.rows {
-                if let Some(origin) = origin(&place.gateway, &id_of(row)).await? {
+                if let Some(origin) = place.origin_of(&id_of(row)).await? {
                     let origin = source(&origin).await?.unwrap_or_default();
                     let title = row.get("title").and_then(Value::as_str);
                     let title = title.filter(|title| !title.is_empty()).unwrap_or("—");
@@ -563,7 +577,7 @@ struct Found {
 /// The chats of this place, the one with the last message first. The chat of now is one of them, with a mark.
 async fn rows(sharing: Sharing, place: &Place<'_>, key: &Value, wanted: &Wanted) -> Step<Found> {
     let store = place.gateway.child("persistence").await?;
-    let has_other_places = wanted.has_all && is_admin(place).await;
+    let has_other_places = wanted.has_all && place.is_admin().await?;
     let notice = if wanted.has_all && !has_other_places {
         let notice = place.text("gateway.sessions.all_requires_admin", json!({}));
         Some(notice.await?)
@@ -693,7 +707,7 @@ async fn refusal(
         let answer = place.text("gateway.resume.blocked_not_owner", json!({"name": name}));
         return answer.await.map(Some);
     }
-    let origin = match origin(&place.gateway, id).await? {
+    let origin = match place.origin_of(id).await? {
         Some(origin) => source(&origin).await?,
         None => None,
     };
@@ -728,10 +742,10 @@ async fn is_allowed(
     id: &Value,
     can_override: bool,
 ) -> Step<bool> {
-    if can_override && is_admin(place).await {
+    if can_override && place.is_admin().await? {
         return Ok(true);
     }
-    if let Ok(Some(origin)) = origin(&place.gateway, id).await
+    if let Ok(Some(origin)) = place.origin_of(id).await
         && let Some(origin) = source(&origin).await?
     {
         return Ok(sharing.is_same_chat(&place.from, &origin));
@@ -755,14 +769,14 @@ async fn is_visible(
     row: &Map<String, Value>,
     has_all: bool,
 ) -> Step<bool> {
-    if has_all && is_admin(place).await {
+    if has_all && place.is_admin().await? {
         return Ok(true);
     }
     let id = id_of(row);
     if place.from.app() != "matrix" {
         return is_allowed(sharing, place, &id, false).await;
     }
-    let origin = match origin(&place.gateway, &id).await? {
+    let origin = match place.origin_of(&id).await? {
         Some(origin) => source(&origin).await?,
         None => None,
     };
