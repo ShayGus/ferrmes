@@ -51,7 +51,7 @@ The gateway of Hermes stays whole, and Rust takes over one function after the ot
    - The second argument names what the function reads besides its parameters: a field of `self`, a name of a module, or the value of a call such as `time:time()`. Many tests of Hermes replace these.
    - `None` means that Rust cannot do it for these arguments. Then Python does it, and the check below counts that.
 4. Run the tests of Hermes that name the module, with Rust and Python mixed as in the running gateway: `python3 test-kit/rules.py gateway.chat_mute`. Each test must end as on Hermes. The list at the end must show the new functions, with no call that Python had to answer.
-5. If Python calls the function many times for one answer, put it into `src/gateway/rules/often.rs`. `python3 test-kit/measure.py --calls target/debug/ferrmes` counts the messages for one answer. With the variable `FERRMES_ALL_FUNCTIONS=1`, ferrmes uses these functions too.
+5. If Python calls the function many times for one answer, put it into `src/gateway/rules/often.rs`. `python3 test-kit/measure.py --calls --telegram target/debug/ferrmes` counts the messages for one answer. With the variable `FERRMES_ALL_FUNCTIONS=1`, ferrmes uses these functions too, and `test-kit/oracle/oracle.py check` can check them in the running gateway.
 6. When all functions that a test needs are in Rust, the test must also pass with `python3 test-kit/rules.py --strict FILE`. Only such a test counts as ported.
 7. When no test of Hermes calls a function, compare it with Hermes in `test-kit/oracle/`.
 
