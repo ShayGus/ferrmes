@@ -1,0 +1,128 @@
+"""The Python side of the functions that Rust has, with a small Rust side in this file. It needs no Hermes."""
+import asyncio
+import importlib.util
+import sys
+import types
+import unittest
+from pathlib import Path
+
+SOURCE = Path(__file__).resolve().parents[2] / "src" / "gateway" / "rules"
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(f"ferrmes_{name}", SOURCE / f"{name}.py")
+    module = sys.modules[spec.name] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+load("wire")
+rules = load("rules")
+
+HERMES = '''
+import asyncio
+
+class Counter:
+    number = 2
+
+    def count(self): ...
+    async def last(self): ...
+    async def dotted(self, event): ...
+
+    def show(self):
+        self.number += 1
+        return f"seen {self.number}"
+
+    async def work(self):
+        try:
+            await asyncio.sleep(60)
+        finally:
+            self.stopped = True
+
+    async def fail(self):
+        raise asyncio.CancelledError
+'''
+
+
+class RulesTest(unittest.TestCase):
+    def setUp(self):
+        self.hermes = types.ModuleType("hermes_part")
+        exec(HERMES, vars(self.hermes))
+        self.sent = []
+        table = {"hermes_part:Counter.count": ["number"], "hermes_part:Counter.last": [],
+                 "hermes_part:Counter.dotted": [".event.internal", ".event.missing"]}
+        rules.RULES = self.rules = rules.Rules(table, self.take)
+        self.rules.install("hermes_part", vars(self.hermes))
+        self.counter = self.hermes.Counter()
+
+    def take(self, message):
+        self.sent.append(message)
+        for answer in self.rust(message):
+            self.rules.receive({"id": message["id"], **answer})
+
+    @staticmethod
+    def call(do, number=1, **more):
+        return {"call": number, "on": {"$arg": "self"}, "do": do, "args": [], "named": {}, **more}
+
+    def test_the_fields_of_an_object_stay_in_step(self):
+        def rust(message):
+            if "name" in message:
+                yield self.call("show", set={"self.number": 10})
+            else:
+                yield {"ok": None, "set": {"self.number": 20}}
+
+        self.rust = rust
+        self.counter.count()
+        self.assertEqual(self.sent[0]["needs"], {"number": 2})
+        self.assertEqual(self.sent[1], {"id": 1, "result": 1, "ok": "seen 11", "needs": {"number": 11}})
+        self.assertEqual(self.counter.number, 20)
+
+    def test_a_need_can_be_a_field_of_a_parameter(self):
+        self.rust = lambda message: [{"ok": None, "set": {}}]
+        asyncio.run(self.counter.dotted(types.SimpleNamespace(internal=True)))
+        self.assertEqual(self.sent[0]["needs"], {".event.internal": True})
+
+    def cancel(self, rust):
+        async def run():
+            task = asyncio.create_task(self.counter.last())
+            await asyncio.sleep(0.01)
+            task.cancel()
+            return await task
+
+        self.rust = rust
+        return asyncio.run(run())
+
+    def test_a_cancel_waits_for_the_end_in_rust(self):
+        def rust(message):
+            if "name" in message:
+                yield self.call("work")
+            elif "cancel" in message:
+                yield {"stop": 1}
+                yield self.call("show", 2)
+            elif message["result"] == 2:
+                yield {"ok": message["ok"], "set": {}}
+
+        self.assertEqual(self.cancel(rust), "seen 3")
+        self.assertTrue(self.counter.stopped)
+
+    def test_a_cancel_goes_on_to_the_caller(self):
+        def rust(message):
+            if "cancel" in message:
+                yield {"cancelled": True}
+
+        with self.assertRaises(asyncio.CancelledError):
+            self.cancel(rust)
+
+    def test_rust_hears_that_a_function_of_python_was_cancelled(self):
+        def rust(message):
+            if "name" in message:
+                yield self.call("fail")
+            else:
+                yield {"ok": message["error"]["$"], "set": {}}
+
+        self.rust = rust
+        self.assertIn("CancelledError", asyncio.run(self.counter.last()))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -4,28 +4,24 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::origin::Source;
-use crate::gateway::rules::{Answer, Call, HermesError, live::Live, values::Record};
+use crate::gateway::rules::{Call, HermesError, live::Live, values::Record};
 
 /// The result of a step that Python can break.
 pub(super) type Step<T> = Result<T, HermesError>;
 
-/// The answer of a command. `None` at its start leaves the command to Python.
-pub(super) fn reply(answer: Step<String>) -> Option<Answer> {
-    Some(Answer::result(answer))
-}
-
-/// A command that a person wrote in a chat app.
-pub(super) struct Command<'a> {
+/// Where a person wrote a command: the gateway, and the source of the message.
+#[derive(Clone)]
+pub(super) struct Place<'a> {
     pub(super) gateway: Live<'a>,
-    pub(super) event: Live<'a>,
-    /// The place of the message, as the object of Python and with its fields.
+    /// The source, as the object of Python.
     pub(super) source: Live<'a>,
+    /// The fields of the source.
     pub(super) from: Source,
 }
 
-impl<'a> Command<'a> {
-    /// The command in `event`. It is `None` when the event is not a normal message.
-    pub(super) fn of(call: &'a Call) -> Option<Self> {
+impl<'a> Place<'a> {
+    /// The place of the message in `event`. It is `None` when the event is not a normal message.
+    pub(super) fn of_event(call: &'a Call) -> Option<Self> {
         #[derive(Deserialize)]
         struct Event {
             source: Record<Source>,
@@ -33,29 +29,38 @@ impl<'a> Command<'a> {
         let event: Record<Event> = call.get("event")?;
         Some(Self {
             gateway: Live::argument(call, "self"),
-            event: Live::argument(call, "event"),
             source: Live::argument(call, "event.source"),
             from: event.fields.source.fields,
         })
     }
 
-    /// The same for a function that gets only the source of the message.
-    pub(super) fn from_source(call: &'a Call) -> Option<Self> {
+    /// The place for a function that gets only the source of the message.
+    pub(super) fn of_source(call: &'a Call) -> Option<Self> {
         Some(Self {
             gateway: Live::argument(call, "self"),
-            event: Live::argument(call, "source"),
             source: Live::argument(call, "source"),
             from: Source::argument(call, "source")?,
         })
     }
 
-    /// What the person wrote after the name of the command.
-    pub(super) async fn args(&self) -> Step<String> {
-        let args: String = self
-            .event
-            .call("get_command_args", json!([]), json!({}))
+    /// The place with the form of its source that the key of the chat uses.
+    pub(super) async fn normal(self) -> Step<Self> {
+        let change = self
+            .gateway
+            .child("_normalize_source_for_session_key")
             .await?;
-        Ok(args.trim().to_owned())
+        let source = self
+            .gateway
+            .other("asyncio:to_thread")
+            .make("", json!([change, self.source]), json!({}))
+            .await?
+            .unwrap_or(self.source);
+        let from: Record<Source> = source.field("").await?;
+        Ok(Self {
+            gateway: self.gateway,
+            source,
+            from: from.fields,
+        })
     }
 
     /// The chat of the person. A new person gets a new one.
@@ -90,7 +95,8 @@ impl<'a> Command<'a> {
         self.gateway.other(name).call("", args, json!({})).await
     }
 
-    /// Calls a function of a module or a method in another thread, because it waits for a file or for the database.
+    /// Calls a function in another thread, because it waits for a file or for the database. `args` begins with the
+    /// function.
     pub(super) async fn off_loop<T: DeserializeOwned>(&self, args: Value) -> Step<T> {
         self.function("asyncio:to_thread", args).await
     }
@@ -104,18 +110,13 @@ impl<'a> Command<'a> {
     pub(super) async fn no_database(&self) -> Step<String> {
         self.ask("_session_db_unavailable_reply", json!([])).await
     }
+}
 
-    /// Writes a line into the log of the gateway. `args` begins with the text.
-    pub(super) async fn log(
-        &self,
-        level: &str,
-        args: Value,
-        error: Option<&HermesError>,
-    ) -> Step<()> {
-        let logger = self.gateway.other("gateway.slash_commands:logger");
-        let named = error.map_or_else(|| json!({}), |error| json!({"exc_info": error}));
-        logger.call::<Value>(level, args, named).await.map(drop)
-    }
+/// What the person wrote after the name of the command in `event`.
+pub(super) async fn args(call: &Call) -> Step<String> {
+    let event = Live::argument(call, "event");
+    let args: String = event.call("get_command_args", json!([]), json!({})).await?;
+    Ok(args.trim().to_owned())
 }
 
 /// The text of a key in the language of the person. `values` has what stands in its gaps.

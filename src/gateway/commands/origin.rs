@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use super::loose::{is_true, optional_text, text, truth};
 use crate::gateway::rules::{
-    Answer, Call, Rule,
+    Call, Rule,
     values::{Member, Record},
 };
 
@@ -78,7 +78,7 @@ pub(super) const RULES: &[Rule] = &[
 ];
 
 /// The settings that say who shares a chat, from the settings of the gateway.
-const SHARING: &[&str] = &[
+pub(super) const SHARING: &[&str] = &[
     "config.group_sessions_per_user",
     "config.thread_sessions_per_user",
 ];
@@ -137,6 +137,21 @@ impl Source {
             .map_or("", |platform| &platform.value)
     }
 
+    /// The name of the chat, or else its id.
+    pub(super) fn room(&self) -> Option<&str> {
+        let name = self.chat_name.as_deref().filter(|name| !name.is_empty());
+        name.or(self.chat_id.as_deref())
+    }
+
+    /// The command that drops the message that a restart cut. Slack has no command of its own for it.
+    pub(super) fn discard_command(&self) -> &'static str {
+        if self.app() == "slack" {
+            "/hermes discard"
+        } else {
+            "/discard"
+        }
+    }
+
     fn chat(&self) -> &str {
         self.chat_id.as_deref().unwrap_or_default()
     }
@@ -190,9 +205,9 @@ fn telegram_owner<'a>(
 }
 
 /// A chat from the database that no app uses now.
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(transparent)]
-struct Row(Map<String, Value>);
+pub(super) struct Row(Map<String, Value>);
 
 impl Row {
     fn text(&self, name: &str) -> String {
@@ -208,13 +223,14 @@ impl Row {
 }
 
 /// Whether each person of a group or of a thread has a chat of their own.
-struct Sharing {
+#[derive(Clone, Copy)]
+pub(super) struct Sharing {
     by_person_in_groups: bool,
     by_person_in_threads: bool,
 }
 
 impl Sharing {
-    fn of(call: &Call) -> Self {
+    pub(super) fn of(call: &Call) -> Self {
         let setting = |name, default| {
             call.need::<Value>(name)
                 .map_or(default, |value| is_true(&value))
@@ -226,7 +242,7 @@ impl Sharing {
     }
 
     /// Whether all people of the group or of the thread share the chat.
-    fn is_shared(&self, source: &Source) -> bool {
+    fn is_shared(self, source: &Source) -> bool {
         let by_person = if source.thread().is_empty() {
             self.by_person_in_groups
         } else {
@@ -236,7 +252,7 @@ impl Sharing {
     }
 
     /// Whether a person can open the chat of `origin`, which an app uses now.
-    fn is_same_chat(&self, current: &Source, origin: &Source) -> bool {
+    pub(super) fn is_same_chat(self, current: &Source, origin: &Source) -> bool {
         if origin.platform != current.platform || origin.chat_id != current.chat_id {
             return false;
         }
@@ -257,7 +273,7 @@ impl Sharing {
     }
 
     /// The same for a group. The key of the other chat decides if the group shares it.
-    fn is_same_group(&self, current: &Source, origin: &Source) -> bool {
+    fn is_same_group(self, current: &Source, origin: &Source) -> bool {
         self.is_shared(origin)
             || (origin.person().is_none() && current.shared_session)
             || (current.person().is_some() && current.person() == origin.person())
@@ -265,7 +281,7 @@ impl Sharing {
 
     /// Whether all people of the group share the chat of `row`. What the message of the person says about itself
     /// is not enough: the same group can also have chats of single people.
-    fn is_shared_row(&self, source: &Source, row: &Row) -> bool {
+    fn is_shared_row(self, source: &Source, row: &Row) -> bool {
         let plain = Source {
             shared_session: false,
             ..source.clone()
@@ -277,7 +293,7 @@ impl Sharing {
 
     /// Whether the database proves that a chat belongs to the person of `source`. Old rows do not say enough, and
     /// they never have the second name of a person.
-    fn owns(&self, source: &Source, row: &Row) -> bool {
+    pub(super) fn owns(self, source: &Source, row: &Row) -> bool {
         let [app, chat, thread, person] =
             ["source", "chat_id", "thread_id", "user_id"].map(|name| row.text(name));
         let Some(caller) = source.user_id.as_deref().filter(|name| !name.is_empty()) else {

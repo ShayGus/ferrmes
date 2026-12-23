@@ -3,19 +3,27 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::command::{Command, Step, is_a, reply, text, whole_number};
-use crate::gateway::rules::{Call, HermesError, Rule, live::Live};
+use super::command::{Place, Step, args, is_a, text, whole_number};
+use crate::gateway::rules::{Answer, Call, HermesError, Rule, live::Live};
 
 pub(super) const RULES: &[Rule] = &[
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._handle_undo_command",
         &[],
-        |call| Box::pin(async move { reply(undo(&Command::of(&call)?).await) }),
+        |call| {
+            Box::pin(
+                async move { Some(Answer::result(undo(&call, &Place::of_event(&call)?).await)) },
+            )
+        },
     ),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._handle_title_command",
         &[],
-        |call| Box::pin(async move { reply(title(&Command::of(&call)?).await) }),
+        |call| {
+            Box::pin(
+                async move { Some(Answer::result(title(&call, &Place::of_event(&call)?).await)) },
+            )
+        },
     ),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._reset_titled_header",
@@ -23,7 +31,9 @@ pub(super) const RULES: &[Rule] = &[
         |call| {
             Box::pin(async move {
                 let (header, id) = (call.get("header")?, call.get("session_id")?);
-                reply(titled_header(&call, header, id, call.get("title_arg")?).await)
+                Some(Answer::result(
+                    titled_header(&call, header, id, call.get("title_arg")?).await,
+                ))
             })
         },
     ),
@@ -33,49 +43,50 @@ pub(super) const RULES: &[Rule] = &[
 const PREVIEW: usize = 200;
 
 /// Takes back the last messages of the person, with their answers.
-async fn undo(command: &Command<'_>) -> Step<String> {
+async fn undo(call: &Call, place: &Place<'_>) -> Step<String> {
     #[derive(Deserialize)]
     struct Undone {
-        turns_undone: Value,
+        #[serde(rename = "turns_undone")]
+        turns: Value,
         rewound_count: Value,
         target_text: String,
         #[serde(default)]
         undo_since: Value,
     }
-    let args = command.args().await?;
+    let args = args(call).await?;
     let turns = match args.split_whitespace().next() {
         None => 1,
         Some(count) => match whole_number(count) {
             Some(turns) => turns.max(1),
             None => {
-                return command
+                return place
                     .text("gateway.undo.invalid_count", json!({"arg": count}))
                     .await;
             }
         },
     };
-    let chat = command.chat().await?;
-    let undone: Option<Undone> = command
+    let chat = place.chat().await?;
+    let undone: Option<Undone> = place
         .ask(
             "async_session_store.rewind_session",
             json!([chat.id, turns]),
         )
         .await?;
     let Some(undone) = undone else {
-        return command.text("gateway.undo.nothing", json!({})).await;
+        return place.text("gateway.undo.nothing", json!({})).await;
     };
     chat.entry.set("last_prompt_tokens", 0).await?;
-    let turns = undone.turns_undone.as_i64().filter(|turns| *turns != 0);
-    command
+    let turns = undone.turns.as_i64().filter(|turns| *turns != 0);
+    place
         .ask::<Value>(
             "_record_model_friction",
-            json!(["undo", command.source, chat.id, turns.unwrap_or(1)]),
+            json!(["undo", place.source, chat.id, turns.unwrap_or(1)]),
         )
         .await?;
     // The agent in memory still knows the old messages.
     let forgotten = async {
-        let key = command.chat_key().await?;
-        command
+        let key = place.chat_key().await?;
+        place
             .ask::<Value>("_evict_cached_agent", json!([key]))
             .await
     };
@@ -87,32 +98,32 @@ async fn undo(command: &Command<'_>) -> Step<String> {
         preview += "...";
     }
     let values = json!({
-        "turns": undone.turns_undone, "count": undone.rewound_count, "preview": preview,
+        "turns": undone.turns, "count": undone.rewound_count, "preview": preview,
     });
-    let mut answer = command.text("gateway.undo.removed", values).await?;
-    if let Some(hint) = changed_files(command, &undone.undo_since).await? {
+    let mut answer = place.text("gateway.undo.removed", values).await?;
+    if let Some(hint) = changed_files(place, &undone.undo_since).await? {
         answer = answer + "\n" + &hint;
     }
     Ok(answer)
 }
 
 /// The line about the files that the agent changed since then. `/undo` does not change them back.
-async fn changed_files(command: &Command<'_>, since: &Value) -> Step<Option<String>> {
-    let manager = command
+async fn changed_files(place: &Place<'_>, since: &Value) -> Step<Option<String>> {
+    let manager = place
         .gateway
-        .make("_checkpoint_manager", json!([command.source]), json!({}))
+        .make("_checkpoint_manager", json!([place.source]), json!({}))
         .await?;
     let Some(manager) = manager else {
         return Ok(None);
     };
-    let folder: Value = command.ask("_terminal_cwd", json!([])).await?;
-    let find = command
+    let folder: Value = place.ask("_terminal_cwd", json!([])).await?;
+    let find = place
         .gateway
         .other("agent.checkpoints.undo_hint:undo_changed_files");
-    let files: Value = command
+    let files: Value = place
         .off_loop(json!([find, manager, folder, since]))
         .await?;
-    let hint: Option<String> = command
+    let hint: Option<String> = place
         .function(
             "agent.checkpoints.undo_hint:format_undo_rollback_hint",
             json!([files]),
@@ -122,17 +133,17 @@ async fn changed_files(command: &Command<'_>, since: &Value) -> Step<Option<Stri
 }
 
 /// Shows the title of the chat, or gives it a new one.
-async fn title(command: &Command<'_>) -> Step<String> {
-    let chat = command.chat().await?;
-    let Some(store) = command.gateway.child("persistence").await? else {
-        return command.no_database().await;
+async fn title(call: &Call, place: &Place<'_>) -> Step<String> {
+    let chat = place.chat().await?;
+    let Some(store) = place.gateway.child("persistence").await? else {
+        return place.no_database().await;
     };
     let id = &chat.id;
     let read_title = || store.call::<Value>("aio.sessions.get_title", json!([id]), json!({}));
     if read_title().await?.is_null() {
         // A new chat is not in the database yet. The place goes there too, so that `/resume` can later see whose
         // chat it is. It is no problem when the chat is there already.
-        let chat = command.from.new_chat(id);
+        let chat = place.from.new_chat(id);
         if let Ok(chat) = store
             .other("persistence.conversation.sessions:NewSession")
             .make("", json!([]), chat)
@@ -144,7 +155,7 @@ async fn title(command: &Command<'_>) -> Step<String> {
                 .ok();
         }
     }
-    let wanted = command.args().await?;
+    let wanted = args(call).await?;
     if wanted.is_empty() {
         let title = read_title().await?;
         let (key, values) = if title.as_str().is_some_and(|title| !title.is_empty()) {
@@ -155,17 +166,17 @@ async fn title(command: &Command<'_>) -> Step<String> {
         } else {
             ("gateway.title.current_no_title", json!({"session_id": id}))
         };
-        return command.text(key, values).await;
+        return place.text(key, values).await;
     }
     let title = match clean_title(&store, &wanted).await? {
         Ok(Some(title)) => title,
         Ok(None) => {
-            return command
+            return place
                 .text("gateway.title.empty_after_clean", json!({}))
                 .await;
         }
         Err(problem) => {
-            return command
+            return place
                 .text("gateway.shared.warn_passthrough", json!({"error": problem}))
                 .await;
         }
@@ -175,24 +186,24 @@ async fn title(command: &Command<'_>) -> Step<String> {
         .await;
     match saved {
         Ok(true) => {}
-        Ok(false) => return command.text("gateway.title.not_found", json!({})).await,
+        Ok(false) => return place.text("gateway.title.not_found", json!({})).await,
         Err(error) if is_a(&store, &error, "builtins:ValueError").await? => {
-            return command
+            return place
                 .text("gateway.shared.warn_passthrough", json!({"error": error}))
                 .await;
         }
         Err(error) => return Err(error),
     }
     // A topic of Telegram gets the same name.
-    let rename = command
+    let rename = place
         .gateway
         .child("_schedule_telegram_topic_title_rename")
         .await?;
-    let args = json!([rename, command.source, id, title]);
-    if let Err(error) = command.off_loop::<Value>(args).await {
+    let args = json!([rename, place.source, id, title]);
+    if let Err(error) = place.off_loop::<Value>(args).await {
         tracing::debug!(%error, "/title could not rename the topic of Telegram");
     }
-    command
+    place
         .text("gateway.title.set_to", json!({"title": title}))
         .await
 }

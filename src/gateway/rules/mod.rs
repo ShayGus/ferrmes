@@ -23,6 +23,7 @@ use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json, value::RawValue};
 use tokio::{sync::oneshot, task::AbortHandle};
+use tokio_util::sync::CancellationToken;
 
 use super::{access, apps, automation, busy, commands, delivery, profiles};
 use values::Object;
@@ -48,11 +49,13 @@ pub(super) const PYTHON: [(&str, &str); 2] = [
 pub(super) struct Rule {
     /// The module and the function, such as `gateway.pairing:PairingStore.list_pending`.
     pub(super) name: &'static str,
-    /// What the function reads besides its parameters: `config.extra` is `self.config.extra`, `:LIMIT` is a name of
-    /// its module, `time:time` is a name of another module, and `time:time()` is the value of that call. So a test
-    /// of Hermes can still replace these things.
+    /// What the function reads besides its parameters: `config.extra` is `self.config.extra`, `.event.internal` is a
+    /// field of the parameter `event`, `:LIMIT` is a name of its module, `time:time` is a name of another module, and
+    /// `time:time()` is the value of that call. So a test of Hermes can still replace these things.
     needs: &'static [&'static str],
     work: Work,
+    /// Whether the function does something more when Python cancels it, see [`Rule::with_end`].
+    has_end: bool,
 }
 
 /// `None` means that Rust cannot do it for these arguments. Then Python does it.
@@ -68,8 +71,12 @@ impl Rule {
         needs: &'static [&'static str],
         work: fn(&Call) -> Option<Answer>,
     ) -> Self {
-        let work = Work::Plain(work);
-        Self { name, needs, work }
+        Self {
+            name,
+            needs,
+            work: Work::Plain(work),
+            has_end: false,
+        }
     }
 
     /// A function that waits for something, or that calls Python with [`Call::python`].
@@ -78,8 +85,20 @@ impl Rule {
         needs: &'static [&'static str],
         work: fn(Call) -> BoxFuture<'static, Option<Answer>>,
     ) -> Self {
-        let work = Work::Flow(work);
-        Self { name, needs, work }
+        Self {
+            name,
+            needs,
+            work: Work::Flow(work),
+            has_end: false,
+        }
+    }
+
+    /// The function goes on when Python cancels it, for example to send a last edit. It must wait for
+    /// [`Call::cancelled`] at the same time as for its work. A second cancel ends it at once.
+    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
+    pub(super) const fn with_end(mut self) -> Self {
+        self.has_end = true;
+        self
     }
 }
 
@@ -104,7 +123,7 @@ impl Answer {
 
     /// Gives an object of Python a new value. `self.count` is a field, and `event` is the content of the
     /// dictionary or of the list with this name.
-    #[expect(dead_code, reason = "the functions with a state need it soon")]
+    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn changes(mut self, what: &str, value: impl Into<Value>) -> Self {
         self.changes.insert(what.to_owned(), value.into());
         self
@@ -150,18 +169,46 @@ impl HermesError {
         }))
     }
 
-    /// Whether the error has exactly this class, such as `builtins:ValueError`.
+    /// Whether it is this class, such as `builtins:TypeError`. A class that comes from it is another one.
     pub(super) fn is(&self, class: &str) -> bool {
         self.0.class == class
     }
+
+    /// The name of the class without its module.
+    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
+    pub(super) fn class_name(&self) -> &str {
+        let (_, name) = self.0.class.rsplit_once([':', '.']).unwrap_or_default();
+        name
+    }
+
+    /// A field of the error object.
+    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
+    pub(super) fn field(&self, name: &str) -> &Value {
+        self.0.attrs.get(name).unwrap_or(&Value::Null)
+    }
+
+    /// `str(error)` of Python.
+    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
+    pub(super) fn text(&self) -> String {
+        match self.0.args.as_slice() {
+            [] => String::new(),
+            [Value::String(text)] => text.clone(),
+            [other] => other.to_string(),
+            args => format!("{args:?}"),
+        }
+    }
 }
+
+/// The things of [`Rule::needs`], as JSON.
+pub(super) type Needs = HashMap<String, Box<RawValue>>;
 
 /// One call of a function.
 pub(super) struct Call {
     id: u64,
     args: HashMap<String, Box<RawValue>>,
-    needs: HashMap<String, Box<RawValue>>,
+    needs: Needs,
     rules: Arc<Rules>,
+    cancelled: CancellationToken,
 }
 
 impl Call {
@@ -185,38 +232,104 @@ impl Call {
         args: Value,
         named: Value,
     ) -> Result<T, HermesError> {
-        self.ask(json!({"on": on, "do": method, "args": args, "named": named}))
-            .await
+        let message = json!({"on": on, "do": method, "args": args, "named": named});
+        self.ask(method, message).await.0
     }
 
-    /// Sends a request to Python, and waits for its answer.
-    async fn ask<T: DeserializeOwned>(&self, mut request: Value) -> Result<T, HermesError> {
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+    /// The same as [`Self::python`]. Before the call, Python gets the new values of `set`, as with
+    /// [`Answer::changes`]. After it, Rust gets each thing of the needs that changed.
+    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
+    pub(super) async fn python_with<T: DeserializeOwned>(
+        &self,
+        set: Map<String, Value>,
+        on: &Object,
+        method: &str,
+        args: Value,
+        named: Value,
+    ) -> (Result<T, HermesError>, Needs) {
+        let message = json!({"on": on, "do": method, "args": args, "named": named, "set": set});
+        self.ask(method, message).await
+    }
+
+    async fn ask<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        message: Value,
+    ) -> (Result<T, HermesError>, Needs) {
+        self.ask_as(next_number(), method, message).await
+    }
+
+    async fn ask_as<T: DeserializeOwned>(
+        &self,
+        number: u64,
+        method: &str,
+        mut message: Value,
+    ) -> (Result<T, HermesError>, Needs) {
         let (reply, answer) = oneshot::channel();
         lock(&self.rules.waiting).insert(number, reply);
-        request["id"] = self.id.into();
-        request["call"] = number.into();
-        (self.rules.send)(&request);
+        message["id"] = self.id.into();
+        message["call"] = number.into();
+        let waiting = Waiting { call: self, number };
+        (self.rules.send)(&message);
         let problem = |text: String| HermesError::new("builtins:RuntimeError", text);
-        let answer = answer
-            .await
-            .map_err(|_| problem("the program of the agent ended".to_owned()))??;
-        serde_json::from_str(answer.get()).map_err(|error| {
-            let what = &request["do"];
-            problem(format!("{what} gave another kind of value: {error}"))
-        })
+        let answer = answer.await;
+        drop(waiting);
+        let Ok(PythonAnswer { result, needs }) = answer else {
+            return (
+                Err(problem("the program of the agent ended".to_owned())),
+                Needs::new(),
+            );
+        };
+        let value = result.and_then(|value| {
+            serde_json::from_str(value.get())
+                .map_err(|error| problem(format!("{method} gave another kind of value: {error}")))
+        });
+        (value, needs)
+    }
+
+    /// Waits until Python cancels the call. Only a [`Rule::with_end`] can use it.
+    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
+    pub(super) async fn cancelled(&self) {
+        self.cancelled.cancelled().await;
     }
 }
 
-type PythonAnswer = Result<Box<RawValue>, HermesError>;
+fn next_number() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+/// A call of a Python function that has no answer yet. Python cancels it when Rust does not wait any more.
+struct Waiting<'a> {
+    call: &'a Call,
+    number: u64,
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        let Self { call, number } = self;
+        if lock(&call.rules.waiting).remove(number).is_some() {
+            (call.rules.send)(&json!({"id": call.id, "stop": number}));
+        }
+    }
+}
+
+struct PythonAnswer {
+    result: Result<Box<RawValue>, HermesError>,
+    needs: Needs,
+}
 
 /// The rules for one Python program.
 pub(super) struct Rules {
     table: HashMap<&'static str, &'static Rule>,
     pub(super) send: Box<dyn Fn(&Value) + Send + Sync>,
     waiting: Mutex<HashMap<u64, oneshot::Sender<PythonAnswer>>>,
-    running: Mutex<HashMap<u64, AbortHandle>>,
+    running: Mutex<HashMap<u64, Running>>,
+}
+
+struct Running {
+    work: AbortHandle,
+    cancelled: CancellationToken,
 }
 
 /// A message from Python. `name` starts a call, `cancel` ends one, and `result` is the answer of a Python function.
@@ -227,7 +340,7 @@ struct Message {
     #[serde(default)]
     args: HashMap<String, Box<RawValue>>,
     #[serde(default)]
-    needs: HashMap<String, Box<RawValue>>,
+    needs: Needs,
     #[serde(default)]
     cancel: bool,
     result: Option<u64>,
@@ -280,18 +393,25 @@ impl Rules {
         if let Some(number) = message.result {
             if let Some(waiting) = lock(&self.waiting).remove(&number) {
                 let value = message.ok.unwrap_or_else(|| RawValue::NULL.to_owned());
-                waiting.send(message.error.map_or(Ok(value), Err)).ok();
+                let result = message.error.map_or(Ok(value), Err);
+                let needs = message.needs;
+                waiting.send(PythonAnswer { result, needs }).ok();
             }
         } else if message.cancel {
-            if let Some(work) = lock(&self.running).remove(&id) {
-                work.abort();
+            if let Some(Running { work, cancelled }) = lock(&self.running).get(&id) {
+                if cancelled.is_cancelled() {
+                    work.abort();
+                }
+                cancelled.cancel();
             }
         } else if let Some(name) = message.name {
+            let cancelled = CancellationToken::new();
             let call = Call {
                 id,
                 args: message.args,
                 needs: message.needs,
                 rules: Arc::clone(self),
+                cancelled: cancelled.clone(),
             };
             let rules = Arc::clone(self);
             // The work cannot end before its handle is in the list, because the end needs the lock too.
@@ -301,19 +421,33 @@ impl Rules {
                 lock(&rules.running).remove(&id);
                 (rules.send)(&answer);
             });
-            running.insert(id, work.abort_handle());
+            let work = work.abort_handle();
+            running.insert(id, Running { work, cancelled });
         }
     }
 
     /// The Python program ended, so nobody waits for an answer.
     pub(super) fn end(&self) {
-        for (_, work) in lock(&self.running).drain() {
-            work.abort();
+        for (_, running) in lock(&self.running).drain() {
+            running.work.abort();
         }
     }
 
     /// The message with the answer to a call.
     async fn answer(&self, name: &str, call: Call) -> Value {
+        let id = call.id;
+        let rule = self.table.get(name);
+        if rule.is_some_and(|rule| rule.has_end) {
+            return self.finish(name, call).await;
+        }
+        let cancelled = call.cancelled.clone();
+        tokio::select! {
+            answer = self.finish(name, call) => answer,
+            () = cancelled.cancelled() => json!({"id": id, "cancelled": true}),
+        }
+    }
+
+    async fn finish(&self, name: &str, call: Call) -> Value {
         let id = call.id;
         let answer = match self.table.get(name).map(|rule| &rule.work) {
             Some(Work::Plain(work)) => tokio::task::spawn_blocking(move || Ok(work(&call)))
@@ -339,4 +473,126 @@ impl Rules {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+
+    use super::*;
+
+    /// A function with a state, and one that Python can end only with a second cancel.
+    const RULES: &[Rule] = &[
+        Rule::flow("m:C.count", &["number"], |call| {
+            Box::pin(async move {
+                let old: u64 = call.need("number")?;
+                let set = Map::from_iter([("self.number".to_owned(), (old + 1).into())]);
+                let on = Object::argument("self");
+                let (seen, needs) = call
+                    .python_with::<String>(set, &on, "show", json!([]), json!({}))
+                    .await;
+                let new = needs["number"].get();
+                Some(Answer::result(Ok(format!("{} {new}", seen.ok()?))).changes("self.number", 7))
+            })
+        }),
+        Rule::flow("m:wait", &[], |call| {
+            Box::pin(async move {
+                let on = Object::argument("other");
+                let answer = call.python::<Value>(&on, "", json!([]), json!({})).await;
+                Some(Answer::result(answer))
+            })
+        }),
+        Rule::flow("m:C.last", &[], |call| {
+            Box::pin(async move {
+                let on = Object::argument("self");
+                let work = call.python::<Value>(&on, "work", json!([]), json!({}));
+                tokio::select! {
+                    _ = work => None,
+                    () = call.cancelled() => {
+                        let last = call.python::<Value>(&on, "last", json!([]), json!({}));
+                        Some(Answer::result(last.await))
+                    }
+                }
+            })
+        })
+        .with_end(),
+    ];
+
+    struct Python {
+        rules: Arc<Rules>,
+        messages: UnboundedReceiver<Value>,
+    }
+
+    impl Python {
+        fn new() -> Self {
+            let (sender, messages) = unbounded_channel();
+            let rules = Rules::new(&[&[RULES]], move |message| {
+                sender.send(message.clone()).unwrap();
+            });
+            Self { rules, messages }
+        }
+
+        fn send(&self, message: Value) {
+            self.rules
+                .receive(&serde_json::from_value::<Box<RawValue>>(message).unwrap());
+        }
+
+        async fn next(&mut self) -> Value {
+            let next = self.messages.recv();
+            tokio::time::timeout(Duration::from_secs(5), next)
+                .await
+                .unwrap()
+                .unwrap()
+        }
+    }
+
+    #[tokio::test]
+    async fn python_gets_the_new_fields_before_a_call_and_rust_gets_them_after_it() {
+        let mut python = Python::new();
+        python.send(json!({"id": 1, "name": "m:C.count", "needs": {"number": 2}}));
+        let call = python.next().await;
+        assert_eq!(call["set"], json!({"self.number": 3}));
+        assert_eq!(call["do"], "show");
+        python.send(json!({"id": 1, "result": call["call"], "ok": "seen", "needs": {"number": 5}}));
+        let answer = json!({"id": 1, "ok": "seen 5", "set": {"self.number": 7}});
+        assert_eq!(python.next().await, answer);
+    }
+
+    #[tokio::test]
+    async fn a_cancel_ends_the_work_and_the_call_of_python() {
+        let mut python = Python::new();
+        python.send(json!({"id": 1, "name": "m:wait"}));
+        let call = python.next().await;
+        python.send(json!({"id": 1, "cancel": true}));
+        assert_eq!(python.next().await, json!({"id": 1, "stop": call["call"]}));
+        assert_eq!(python.next().await, json!({"id": 1, "cancelled": true}));
+    }
+
+    #[tokio::test]
+    async fn a_function_with_an_end_does_its_last_work_after_a_cancel() {
+        let mut python = Python::new();
+        python.send(json!({"id": 1, "name": "m:C.last"}));
+        let work = python.next().await;
+        python.send(json!({"id": 1, "cancel": true}));
+        assert_eq!(python.next().await, json!({"id": 1, "stop": work["call"]}));
+        let last = python.next().await;
+        assert_eq!(last["do"], "last");
+        python.send(json!({"id": 1, "result": last["call"], "ok": "bye"}));
+        let answer = json!({"id": 1, "ok": "bye", "set": {}});
+        assert_eq!(python.next().await, answer);
+    }
+
+    #[tokio::test]
+    async fn a_second_cancel_ends_the_last_work_too() {
+        let mut python = Python::new();
+        python.send(json!({"id": 1, "name": "m:C.last"}));
+        python.next().await;
+        python.send(json!({"id": 1, "cancel": true}));
+        python.next().await;
+        let last = python.next().await;
+        python.send(json!({"id": 1, "cancel": true}));
+        assert_eq!(python.next().await, json!({"id": 1, "stop": last["call"]}));
+    }
 }
