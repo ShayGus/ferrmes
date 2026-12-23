@@ -75,7 +75,7 @@ pub(super) struct Turn {
     unseen: String,
     /// The length of all text that the clients have, in UTF-16 units.
     shown_utf16: usize,
-    /// When the running request started.
+    /// When the current answer part started; request errors preserve this clock.
     asked_at: Option<Instant>,
     /// The number of requests for the same part of the answer.
     attempts: u32,
@@ -187,7 +187,7 @@ impl Turn {
         self.calls
     }
 
-    /// The time since the start of the running request.
+    /// The elapsed time for the current answer part.
     pub(super) fn waited(&self, now: Instant) -> Duration {
         self.asked_at
             .map_or(Duration::ZERO, |asked_at| now.duration_since(asked_at))

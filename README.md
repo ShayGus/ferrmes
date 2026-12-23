@@ -34,7 +34,7 @@ These things are not ported:
 
 - Tools, skills, plugins, MCP, memory, the system prompt, `SOUL.md`, images, chat apps and timed jobs. The model gets only the text of the chat.
 - The database. Chats live in the memory of the gateway. They end when it stops, and `hermes sessions list` and `hermes --resume` do not find them.
-- Model providers other than custom endpoints that speak the "chat completions" format. A `model.base_url` is required; `model.provider` can be `custom`, `auto` or omitted.
+- Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
 - Windows. ferrmes is tested only on Linux, not on macOS.
@@ -58,11 +58,16 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | Setting | Use |
 | --- | --- |
 | `model.default`, `model.base_url`, `model.api_key`, `model.key_env` | The model, its server and the key |
-| `model.context_length` | The size that the command shows. The gateway does not ask the model to go on when no space is left |
+| `model.provider` | `custom`, `auto` or omitted; a server URL is required |
+| `model.context_length` | The size that the command shows. The gateway stops continuations when the server's prompt token count leaves fewer than 512 tokens |
 | `agent.api_max_retries` | How many times one message is sent when the server has a problem. Default: 3 |
 | `gateway.unmanaged_idle_exit_seconds` | When a gateway that the command started stops by itself. Default: 600 |
 
-The older ways to write these settings work too, in the order of Hermes: `model: my-model`, `model.model` and `model.name` for the model, `api_base` for `base_url`, and `provider`, `base_url` and `context_length` outside the `model` section. Without `model.api_key` and `model.key_env`, the key comes from the variable that belongs to the host of the server. For example, `api.deepseek.com` gets `DEEPSEEK_API_KEY`. Without one, the server gets no real key.
+The older ways to write these settings work too. A model name can be `model: my-model`, or the first non-empty name in `model.default`, `model.model`, `model.name` order. Each of those three fields can also hold an object with `model` (or `default`) and `provider`. Nested providers fill an absent or `auto` section provider, in the same field order; the top-level `provider` fills an absent provider after that.
+
+The server URL is the first non-empty value in this order: `model.base_url`, top-level `base_url`, top-level `api_base`, `model.api_base`. The first positive `context_length` in the model section or at the top level supplies the context size.
+
+The key comes from `model.api_key`, then the variable named by `model.key_env`, then the variable that belongs to the host of the server. For example, `api.deepseek.com` gets `DEEPSEEK_API_KEY`. Without one, the server gets no real key.
 
 The work for a single question (`hermes -z`) stops when its last client goes away, as in Hermes. One case is different on purpose: when the client does not read and 4096 events wait for it, ferrmes closes the connection and stops the work too. Hermes v1.0.8 goes on with the work.
 
@@ -74,7 +79,7 @@ Each continuation's token cap follows Hermes's `boosted_output_cap` rule, using 
 
 A gateway that already runs keeps the home. A second one, in Rust or in Python, does not start.
 
-The control socket is `gateway.sock` in the home. If the path is too long for a socket, or the file system cannot have a private one, the socket is in a private folder with a short path, and `gateway.sock.path` in the home names it.
+The control socket is `gateway.sock` in the home. If the path is too long for a socket, or the file system cannot have a private one, the socket is in a private folder with a short path, and `gateway.sock.path` in the home names it. The usual fallback folder has a fixed name for each home and remains after shutdown; the socket and pointer file are removed.
 
 The home must belong to the gateway user and must not be writable by others. Read and search permissions for others are allowed. Group write is allowed only for the owner's private group: the owner's primary group, with the same name and no other explicit or primary members, and no POSIX access ACL. On Linux, this exception requires `getent` to query the system account databases; missing, failed or invalid queries reject group write. The ACL check uses the existing `rustix` filesystem feature, with no new crate dependency.
 

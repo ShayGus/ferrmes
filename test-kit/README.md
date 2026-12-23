@@ -117,7 +117,7 @@ These things do not work yet. The first function that needs one of them must add
 - 15,992 of the tests in the five folders replace Python parts inside Hermes (`rewrite` in `results/tests.json.gz`). Rust does not see such a replacement. A test like this can fail on Rust although Rust is correct, or can judge less than it does on Hermes. So look at each new pass, and write an oracle test where the replacement matters.
 - A text with both halves of a surrogate pair as two separate characters reaches Rust as one whole character, because JSON writes both the same way.
 - Rust cannot call back into Python, so a function that takes a Python function as an argument cannot be connected.
-- The saved pass for `test_sanitize_ws_text_makes_utf8_encodable` cannot detect a Rust regression for half of a surrogate pair: a Rust `String` cannot hold that input.
+- The saved pass for `test_sanitize_ws_text_makes_utf8_encodable` checks UTF-8 encodability and removal of the lone surrogate, but not the exact replacement text. The gateway's `half_a_surrogate_pair_is_replaced_for_the_clients_and_the_model` regression test in [`tests/gateway/main.rs`](../tests/gateway/main.rs) checks that text too.
 
 ## All 72,747 original test functions
 
