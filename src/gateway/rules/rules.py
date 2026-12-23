@@ -40,6 +40,7 @@ import functools
 import importlib
 import inspect
 import itertools
+import logging
 import os
 import sys
 import types
@@ -329,8 +330,11 @@ class Rules:
             else:
                 owner.clear()
                 owner.update(value)
-        for level, text in message.get("log", ()):
-            getattr(self.python[name][2]["logger"], level)("%s", text)
+        if log := message.get("log"):
+            module = self.python[name][2]
+            logger = module.get("logger") or logging.getLogger(module["__name__"])
+            for level, text in log:
+                getattr(logger, level)("%s", text)
 
     def not_in_rust(self, name, args):
         """Runs the function with its own Python code."""

@@ -105,7 +105,7 @@ pub(super) const RULES: &[Rule] = &[
 /// The labels of the chats on this computer. A timed job is one of them.
 const LOCAL: [&str; 6] = ["cli", "tui", "gui", "desktop", "local", "cron"];
 /// The start of the route of a chat that is only open for reading.
-const HISTORY: &str = "history:";
+pub(super) const HISTORY: &str = "history:";
 /// The first part of a cursor, which is the place where the next page begins.
 const CURSOR: &str = "l1";
 pub(super) const MAX_CURSOR: usize = 1024;

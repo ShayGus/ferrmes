@@ -27,13 +27,19 @@ mod approval;
 mod background;
 mod billing;
 mod branch;
+mod cards;
 mod change;
+mod choices;
+mod client;
 mod command;
 mod compress;
 mod discard;
 mod effort;
+mod feed;
 mod fresh;
 mod goals;
+mod history;
+mod local;
 mod login;
 mod loose;
 mod model;
@@ -42,6 +48,7 @@ mod offer;
 mod origin;
 mod persona;
 mod picker;
+mod prompts;
 mod quoting;
 mod reload;
 mod report;
@@ -59,8 +66,10 @@ mod stored;
 mod support;
 mod switch;
 mod tasks;
+mod terminal;
 mod topic;
 mod transcript;
+mod typed;
 mod usage;
 mod voice;
 mod write;
@@ -73,12 +82,30 @@ pub(super) const RULES: &[&[Rule]] = &[
     background::RULES,
     billing::RULES,
     branch::RULES,
+    cards::RULES,
     change::RULES,
+    choices::RULES,
+    client::OF_CLOSE,
+    client::OF_OPEN,
+    client::OF_REFUSALS,
+    client::OF_TURNS,
+    client::RULES,
     compress::RULES,
     discard::RULES,
     effort::RULES,
+    feed::RULES,
     fresh::RULES,
     goals::RULES,
+    history::RULES,
+    local::OF_ADAPTER,
+    local::OF_CREATE,
+    local::OF_ADOPTION,
+    local::OF_INFO,
+    local::OF_MESSAGES,
+    local::OF_OLD,
+    local::OF_RESTORE,
+    local::OF_STARTUP,
+    local::RULES,
     login::RULES,
     model::RULES,
     mutate::RULES,
@@ -86,6 +113,10 @@ pub(super) const RULES: &[&[Rule]] = &[
     origin::RULES,
     persona::RULES,
     picker::RULES,
+    prompts::OF_ANSWERS,
+    prompts::OF_LEDGER,
+    prompts::OF_OBSERVERS,
+    prompts::OF_PIN,
     reload::RULES,
     report::RULES,
     restart::RULES,
@@ -103,8 +134,27 @@ pub(super) const RULES: &[&[Rule]] = &[
     support::RULES,
     switch::RULES,
     tasks::RULES,
+    terminal::OF_APPROVAL,
+    terminal::OF_CHANGE,
+    terminal::OF_CHECKPOINTS,
+    terminal::OF_CONTEXT,
+    terminal::OF_DISCOVERY,
+    terminal::OF_DISPLAY,
+    terminal::OF_FOLDERS,
+    terminal::OF_HANDOFF,
+    terminal::OF_IMAGES,
+    terminal::OF_KEEP,
+    terminal::OF_PROMPTS,
+    terminal::OF_REACTIONS,
+    terminal::OF_SECRETS,
+    terminal::OF_SETTINGS,
+    terminal::OF_SETUP,
+    terminal::OF_SHELL,
+    terminal::OF_WINDOW,
     topic::RULES,
     transcript::RULES,
+    typed::OF_OBSERVERS,
+    typed::RULES,
     usage::RULES,
     voice::RULES,
     write::RULES,
