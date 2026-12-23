@@ -350,14 +350,6 @@ impl<'a> Topics<'a> {
         self.this.child("persistence").await
     }
 
-    /// The part of the database with the topics, for work in the event loop.
-    async fn routing(&self) -> Done<Option<Live<'a>>> {
-        match self.store().await? {
-            Some(store) => store.part("aio.routing").await.map(Some),
-            None => Ok(None),
-        }
-    }
-
     async fn is_private(&self) -> Done<bool> {
         Ok(member(&self.source, "platform").await? == "telegram"
             && self.source.field::<Value>("chat_type").await? == "dm")
@@ -412,7 +404,12 @@ impl<'a> Topics<'a> {
     async fn is_topic(&self) -> Done<bool> {
         let left = "gateway.session_detached:detached_route_of";
         let left = self.this.made_by(left, [&self.source]).await?;
-        if left.is_some() || !self.is_private().await? || !self.has_topics_by_name().await? {
+        if left.is_some() {
+            return Ok(false);
+        }
+        let is_private = self.this.call("_is_telegram_dm", [&self.source]);
+        let Truth(is_private) = is_private.await?;
+        if !is_private || !self.has_topics_by_name().await? {
             return Ok(false);
         }
         let topic = self.own("thread_id").await?;
@@ -670,7 +667,7 @@ impl<'a> Topics<'a> {
         } else {
             String::new()
         };
-        let Some(routing) = self.routing().await? else {
+        let Some(store) = self.store().await? else {
             return Ok(id);
         };
         if strip(&app).to_lowercase() != "telegram" {
@@ -679,8 +676,8 @@ impl<'a> Topics<'a> {
         let head = "gateway.session_route_recovery:conversation_head";
         let head = must(self.this.made_by(head, (&self.this, &id)).await?)?;
         let head = json!({"session_id": head.value::<Value>(2).await?});
-        let find = "get_topic_binding_for_session";
-        if let Some(bound) = routing.make_named(find, (), head).await? {
+        let find = "aio.routing.get_topic_binding_for_session";
+        if let Some(bound) = store.make_named(find, (), head).await? {
             let owner: Value = bound.field("profile_name").await?;
             let owner = if is_true(&owner) {
                 text(&bound, &owner).await?
@@ -700,14 +697,14 @@ impl<'a> Topics<'a> {
 
     /// The text for the person when another topic has the conversation already.
     async fn conflict(&self, id: &Value) -> Done<Value> {
-        let Some(routing) = self.routing().await? else {
+        let Some(store) = self.store().await? else {
             return Ok(Value::Null);
         };
         if !self.is_topic_away().await? {
             return Ok(Value::Null);
         }
-        let find = "get_topic_binding_for_session";
-        let bound = routing
+        let find = "aio.routing.get_topic_binding_for_session";
+        let bound = store
             .make_named(find, (), json!({"session_id": id}))
             .await?;
         let Some(bound) = bound else {
@@ -944,13 +941,16 @@ impl<'a> Topics<'a> {
         {
             return Ok(());
         }
-        if let Some(routing) = self.routing().await? {
+        if let Some(store) = self.store().await? {
             let named = json!({
                 "chat_id": chat, "thread_id": topic, "profile_name": self.profile().await?,
             });
             let read = async {
                 Ok(
-                    match routing.make_named("get_topic_binding", (), named).await? {
+                    match store
+                        .make_named("aio.routing.get_topic_binding", (), named)
+                        .await?
+                    {
                         Some(bound) => {
                             let now: Value = bound.field("session_id").await?;
                             let now = if is_true(&now) {
@@ -1029,7 +1029,7 @@ impl<'a> Topics<'a> {
 
     /// Turns the topics of the chat off.
     async fn stop(&self) -> Done<Value> {
-        let Some(routing) = self.routing().await? else {
+        let Some(store) = self.store().await? else {
             let prefix = self
                 .say("gateway.shared.session_db_unavailable_prefix")
                 .await?;
@@ -1045,12 +1045,12 @@ impl<'a> Topics<'a> {
         let profile = self.profile().await?;
         let person = self.own("user_id").await?;
         let named = json!({"chat_id": chat, "user_id": person, "profile_name": profile});
-        let is_on = routing.call_named::<Value>("is_topic_mode_enabled", (), named);
+        let is_on = store.call_named::<Value>("aio.routing.is_topic_mode_enabled", (), named);
         if !except(is_on.await)?.is_ok_and(|is_on| is_true(&is_on)) {
             return self.say("mode_not_enabled").await;
         }
         let named = json!({"chat_id": chat, "profile_name": profile});
-        let stop = routing.call_named::<Value>("disable_topic_mode", (), named);
+        let stop = store.call_named::<Value>("aio.routing.disable_topic_mode", (), named);
         if let Err(error) = except(stop.await)? {
             let problem = error.text();
             tracing::error!("Failed to disable Telegram topic mode: {problem}");
