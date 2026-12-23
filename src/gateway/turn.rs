@@ -876,7 +876,7 @@ mod tests {
         let mut turn = turn();
         for (part, limit) in ["part one ", "part two ", "part three "]
             .into_iter()
-            .zip(LIMITS)
+            .zip([8192, 32768, 65536])
         {
             let next = answer(&mut turn, part, Ending::CutAtLimit);
             let (chat, max_tokens) = next_part(&mut turn, &next);
@@ -903,6 +903,8 @@ mod tests {
         assert_eq!(end.calls, 4);
     }
 
+    /// Hermes `test_glued_parts_get_a_newline`, `test_existing_whitespace_is_not_doubled`, and
+    /// `test_degenerate_inputs` in `test_continuation_ceiling_wedge.py`.
     #[test]
     fn the_last_part_completes_the_answer() {
         let mut turn = turn();
@@ -921,6 +923,26 @@ mod tests {
             ]
         );
         assert_eq!(end.exit_reason, Some("text_response(finish_reason=stop)"));
+        for (parts, expected) in [
+            (&[][..], ""),
+            (&["only"][..], "only"),
+            (&["a", "", "b"][..], "a\nb"),
+            (
+                &["Edited index.html", "Review the 5 changes"][..],
+                "Edited index.html\nReview the 5 changes",
+            ),
+            (&["line one\n", "line two"][..], "line one\nline two"),
+            (&["word", " next"][..], "word next"),
+        ] {
+            let parts: Vec<_> = parts
+                .iter()
+                .map(|text| Part {
+                    text: (*text).to_owned(),
+                    is_from_broken_stream: false,
+                })
+                .collect();
+            assert_eq!(join(&parts), expected);
+        }
     }
 
     /// Hermes `test_ceiling_replaces_scaffolding_with_settled_turn` in `test_continuation_ceiling_wedge.py`.

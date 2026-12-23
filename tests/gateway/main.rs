@@ -298,24 +298,43 @@ async fn a_refused_key_ends_the_turn_and_the_key_is_not_shown() {
     assert_eq!(model.requests().len(), 1);
 }
 
+/// Hermes `test_zero_char_partial_stream_retries_instead_of_empty_stub`,
+/// `test_sse_connection_lost_retried_as_transient`, and `test_backoff_is_exponential`.
 #[tokio::test]
 async fn a_problem_that_can_pass_is_tried_again() {
     let busy = || Reply::Refused(StatusCode::TOO_MANY_REQUESTS, "slow down");
-    let model = Model::start([busy(), Reply::Text(&["Now."]), busy(), busy(), busy()]).await;
-    let gateway = Gateway::start(&model).await;
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    let receipt = client.ask(&chat, "Hello?").await;
-    assert_eq!(receipt["result"]["final_response"], "Now.");
-    // Hermes counts a request that is sent again as one.
-    assert_eq!(receipt["result"]["api_calls"], 1);
+    for first in [
+        busy(),
+        Reply::CutOff(""),
+        Reply::Disconnected(""),
+        Reply::Disconnected(" \n"),
+        Reply::Chunks(&[r#"{"error": {"message": "Network connection lost."}}"#]),
+    ] {
+        let model = Model::start([first, Reply::Text(&["Now."]), busy(), busy(), busy()]).await;
+        let gateway = Gateway::start(&model).await;
+        let mut client = gateway.connect().await;
+        let chat = client.new_chat().await;
+        let receipt = client.ask(&chat, "Hello?").await;
+        assert_eq!(receipt["result"]["final_response"], "Now.");
+        assert_eq!(receipt["result"]["api_calls"], 1);
+        let requests = model.requests();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(
+            requests[0]["messages"],
+            json!([{"role": "user", "content": "Hello?"}])
+        );
+        assert_eq!(requests[1]["messages"], requests[0]["messages"]);
+        assert_eq!(requests[1]["max_tokens"], Value::Null);
 
-    let receipt = client.ask(&chat, "Again?").await;
-    assert_eq!(receipt["outcome"], "failed");
-    assert_eq!(receipt["result"]["failure_reason"], "rate_limit");
-    assert_eq!(model.requests().len(), 5);
+        let receipt = client.ask(&chat, "Again?").await;
+        assert_eq!(receipt["outcome"], "failed");
+        assert_eq!(receipt["result"]["failure_reason"], "rate_limit");
+        assert_eq!(model.requests().len(), 5);
+    }
 }
 
+/// Hermes `test_streaming_capture_folds_uppercase_finish_reason` and
+/// `test_normalize_finish_reason_folds_to_contract` in `test_finish_reason_normalization.py`.
 #[tokio::test]
 async fn an_answer_that_is_cut_goes_on_with_the_next_request() {
     const AT_THE_LIMIT: Reply = Reply::Chunks(&[
@@ -330,7 +349,35 @@ async fn an_answer_that_is_cut_goes_on_with_the_next_request() {
     ]);
     for (first, what_happened) in [
         (AT_THE_LIMIT, "truncated by the output length limit"),
+        (
+            Reply::Chunks(&[
+                r#"{"choices": [{"delta": {"content": "Half of"}, "finish_reason": "MAX_TOKENS"}]}"#,
+                "[DONE]",
+            ]),
+            "truncated by the output length limit",
+        ),
+        (
+            Reply::Chunks(&[
+                r#"{"choices": [{"delta": {"content": "Half of"}, "finish_reason": "max_tokens"}]}"#,
+                "[DONE]",
+            ]),
+            "truncated by the output length limit",
+        ),
+        (
+            Reply::Chunks(&[
+                r#"{"choices": [{"delta": {"content": "Half of"}, "finish_reason": "LeNgTh"}]}"#,
+                "[DONE]",
+            ]),
+            "truncated by the output length limit",
+        ),
         (WITHOUT_A_REASON, "cut off by a network error"),
+        (
+            Reply::Chunks(&[
+                r#"{"choices": [{"delta": {"content": "Half of"}, "finish_reason": ""}]}"#,
+                "[DONE]",
+            ]),
+            "cut off by a network error",
+        ),
         (Reply::CutOff("Half of"), "cut off by a network error"),
     ] {
         let model = Model::start([first, Reply::Text(&[" it."])]).await;
@@ -363,6 +410,7 @@ async fn an_answer_that_is_cut_goes_on_with_the_next_request() {
 
 /// Hermes `test_new_user_message_issues_fresh_request`, `test_ceiling_replaces_scaffolding_with_settled_turn`,
 /// and `test_new_turn_does_not_inherit_continuation_counter` in `test_continuation_ceiling_wedge.py`.
+/// Also checks `test_continuation_requests_carry_no_marks` and `boosted_output_cap`.
 #[tokio::test]
 async fn a_turn_after_the_continuation_ceiling_has_clean_history_and_a_fresh_budget() {
     for (parts, whole) in [
@@ -419,7 +467,21 @@ async fn recover_after_continuation_ceiling(
                 .contains("No visible answer was produced")
         );
     }
-    assert_eq!(model.requests().len(), 4);
+    let requests = model.requests();
+    assert_eq!(requests.len(), 4);
+    assert_eq!(
+        requests
+            .iter()
+            .map(|request| request["max_tokens"].clone())
+            .collect::<Vec<_>>(),
+        [Value::Null, json!(8192), json!(32768), json!(65536)]
+    );
+    for request in &requests {
+        for message in request["messages"].as_array().unwrap() {
+            assert_eq!(message.as_object().unwrap().len(), 2);
+            assert!(message["role"].is_string() && message["content"].is_string());
+        }
+    }
     let mut history = vec![json!({"role": "user", "content": "write me a long report"})];
     if let Some(whole) = whole {
         history.push(json!({"role": "assistant", "content": whole}));
@@ -563,40 +625,107 @@ async fn a_failed_continuation_leaves_settled_history_for_the_next_question() {
 
 /// The cases of `test_text_stream_with_final_usage_chunk_completes_as_stop` and
 /// `test_last_one_usage_frame_is_a_clean_stop` in Hermes.
+/// Also covers `test_streaming_capture_folds_uppercase_finish_reason`,
+/// `test_normalize_finish_reason_folds_to_contract`, and `test_sparse_delta_allows_missing_optional_fields`.
 #[tokio::test]
 async fn some_servers_end_an_answer_without_a_reason() {
-    let model = Model::start([
-        Reply::Chunks(&[
-            r#"{"choices": [{"delta": {"content": "One."}}]}"#,
-            r#"{"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 10}}"#,
-        ]),
-        Reply::Chunks(&[
-            r#"{"choices": [{"delta": {"content": "Two."}}]}"#,
-            r#"{"choices": [], "lastOne": true}"#,
-        ]),
-    ])
-    .await;
+    let (replies, answers): (Vec<_>, Vec<_>) = [
+        (
+            Reply::Chunks(&[
+                r#"{"choices": [{"delta": {"content": "One."}}]}"#,
+                r#"{"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 10}}"#,
+            ]),
+            "One.",
+        ),
+        (
+            Reply::Chunks(&[
+                r#"{"choices": [{"delta": {"content": "Two."}}]}"#,
+                r#"{"choices": [], "lastOne": true}"#,
+            ]),
+            "Two.",
+        ),
+        (
+            Reply::Chunks(&[
+                r#"{"choices": [{"delta": {"content": "Three."}}]}"#,
+                r#"{"choices": [], "lastOne": 1}"#,
+            ]),
+            "Three.",
+        ),
+        (
+            Reply::Chunks(&[
+                r#"{"choices": [{"delta": {"content": "Four."}}]}"#,
+                r#"{"choices": [], "lastOne": "true"}"#,
+            ]),
+            "Four.",
+        ),
+        (
+            Reply::Chunks(&[
+                r#"{"choices": [{"delta": {"content": "Uppercase."}, "finish_reason": "STOP"}]}"#,
+                "[DONE]",
+            ]),
+            "Uppercase.",
+        ),
+        (
+            Reply::Chunks(&[
+                r#"{"choices": [{"delta": {"content": "Alias."}, "finish_reason": "end"}]}"#,
+                "[DONE]",
+            ]),
+            "Alias.",
+        ),
+        (
+            Reply::Chunks(&[
+                r#"{"choices": [{"delta": {}}]}"#,
+                r#"{"choices": [{"delta": null}]}"#,
+                r#"{"choices": [{"finish_reason": null}]}"#,
+                r#"{"choices": [{"delta": {"content": null, "refusal": null}}]}"#,
+                r#"{"choices": [{"delta": {"content": "Sparse."}, "finish_reason": "stop"}]}"#,
+                "[DONE]",
+            ]),
+            "Sparse.",
+        ),
+    ]
+    .into_iter()
+    .unzip();
+    let count = answers.len();
+    let model = Model::start(replies).await;
     let gateway = Gateway::start(&model).await;
     let mut client = gateway.connect().await;
     let chat = client.new_chat().await;
-    for answer in ["One.", "Two."] {
+    for answer in answers {
         let receipt = client.ask(&chat, "Next?").await;
         assert_eq!(receipt["outcome"], "completed");
         assert_eq!(receipt["result"]["final_response"], answer);
+        assert_eq!(receipt["result"]["api_calls"], 1);
     }
-    assert_eq!(model.requests().len(), 2);
+    assert_eq!(model.requests().len(), count);
 }
 
+/// Hermes `test_streamed_refusal_accumulated` and `test_normalize_finish_reason_folds_to_contract`.
 #[tokio::test]
 async fn a_model_that_does_not_want_to_answer_does_not_get_the_question_again() {
     let model = Model::start([
         Reply::Chunks(&[
-            r#"{"choices": [{"delta": {"refusal": "I won't."}}]}"#,
+            r#"{"choices": [{"delta": {"refusal": "I "}}]}"#,
+            r#"{"choices": [{"delta": {"refusal": "won't."}}]}"#,
             r#"{"choices": [{"delta": {}, "finish_reason": "stop"}]}"#,
             "[DONE]",
         ]),
         Reply::Chunks(&[
             r#"{"choices": [{"delta": {}, "finish_reason": "content_filter"}]}"#,
+            "[DONE]",
+        ]),
+        Reply::Chunks(&[
+            r#"{"choices": [{"delta": {}, "finish_reason": "CONTENT_FILTER"}]}"#,
+            "[DONE]",
+        ]),
+        Reply::Chunks(&[
+            r#"{"choices": [{"delta": {"content": "Partial answer."}}]}"#,
+            r#"{"choices": [{"delta": {"refusal": "But I won't do the rest."}}]}"#,
+            r#"{"choices": [{"delta": {}, "finish_reason": "stop"}]}"#,
+            "[DONE]",
+        ]),
+        Reply::Chunks(&[
+            r#"{"choices": [{"delta": {"content": "Usable answer.", "refusal": "No more."}, "finish_reason": "STOP"}]}"#,
             "[DONE]",
         ]),
         Reply::Text(&["Yes."]),
@@ -608,6 +737,7 @@ async fn a_model_that_does_not_want_to_answer_does_not_get_the_question_again() 
     for (question, reason) in [
         ("Bad?", "I won't."),
         ("Worse?", "model declined (content_filter)"),
+        ("Uppercase?", "model declined (content_filter)"),
     ] {
         let receipt = client.ask(&chat, question).await;
         assert_eq!(receipt["outcome"], "failed");
@@ -620,12 +750,30 @@ async fn a_model_that_does_not_want_to_answer_does_not_get_the_question_again() 
             format!("content_policy_blocked: {reason}")
         );
     }
+    for (question, answer) in [
+        ("Mixed?", "Partial answer."),
+        ("Together?", "Usable answer."),
+    ] {
+        let receipt = client.ask(&chat, question).await;
+        assert_eq!(receipt["outcome"], "completed");
+        assert_eq!(receipt["result"]["final_response"], answer);
+        assert_eq!(receipt["result"]["api_calls"], 1);
+    }
     assert_eq!(client.ask(&chat, "Good?").await["outcome"], "completed");
-    assert_eq!(model.last_chat(), [("user".to_owned(), "Good?".to_owned())]);
+    assert_eq!(
+        model.last_chat(),
+        [
+            ("user".to_owned(), "Mixed?".to_owned()),
+            ("assistant".to_owned(), "Partial answer.".to_owned()),
+            ("user".to_owned(), "Together?".to_owned()),
+            ("assistant".to_owned(), "Usable answer.".to_owned()),
+            ("user".to_owned(), "Good?".to_owned()),
+        ]
+    );
     let shown = client.resume(&chat).await;
     assert_eq!(shown["messages"][0]["content"], "Bad?");
     assert_eq!(shown["messages"][0]["display_kind"], "content_refused");
-    assert_eq!(shown["messages"][2]["display_kind"], Value::Null);
+    assert_eq!(shown["messages"][3]["display_kind"], Value::Null);
 }
 
 /// The case of `test_stream_usage_rejected_before_deltas_retries` in Hermes.

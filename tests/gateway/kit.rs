@@ -50,6 +50,8 @@ pub enum Reply {
     Long(usize),
     /// The start of an answer. Then the server closes the connection.
     CutOff(&'static str),
+    /// The start of an answer, followed by a transport error.
+    Disconnected(&'static str),
     /// An answer stopped by the output token limit.
     Truncated(&'static str),
     /// The start of an answer. Then nothing more comes.
@@ -120,6 +122,21 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
         Reply::Refused(status, reason) => {
             let body = json!({"error": {"message": reason}}).to_string();
             return (status, [(header::RETRY_AFTER, "0.05")], body).into_response();
+        }
+        Reply::Disconnected(text) => {
+            let parts = stream::iter([
+                Ok(part(text)),
+                Err(std::io::Error::from(std::io::ErrorKind::ConnectionReset)),
+            ])
+            .then(async |part| {
+                tokio::task::yield_now().await;
+                part
+            });
+            return (
+                [(header::CONTENT_TYPE, "text/event-stream")],
+                Body::from_stream(parts),
+            )
+                .into_response();
         }
         Reply::Chunks(chunks) => (chunks.iter().copied().map(chunk).collect(), false),
         Reply::CutOff(text) => (vec![part(text)], false),

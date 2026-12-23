@@ -441,19 +441,100 @@ mod tests {
         assert_eq!(seconds(&date(-90)), None);
     }
 
-    #[test]
-    fn a_pause_can_be_in_the_body() {
-        let pause = |body: &str| retry_after_in(&serde_json::from_str(body).unwrap());
-        assert_eq!(
-            pause(r#"{"retry_after": 1.5}"#),
-            Some(Duration::from_millis(1500))
-        );
-        assert_eq!(
-            pause(r#"{"retry_after": "2"}"#),
-            Some(Duration::from_secs(2))
-        );
-        assert_eq!(pause(r#"{"retry_after": null}"#), None);
-        assert_eq!(pause(r#""retry_after""#), None);
+    async fn pause_from_response(header: Option<&str>, body: &Value) -> Option<Duration> {
+        let mut response = axum::http::Response::builder().status(429);
+        if let Some(header) = header {
+            response = response.header(header::RETRY_AFTER, header);
+        }
+        refusal(
+            &Route::example(),
+            response.body(body.to_string()).unwrap().into(),
+        )
+        .await
+        .retry_after()
+    }
+
+    /// Hermes `test_numeric_value`, `test_429_sdk_unwrap_keeps_sibling_wait_and_header_precedence`,
+    /// and `test_invalid_retry_after_does_not_mask_a_usable_outer_wait`.
+    #[tokio::test]
+    async fn a_pause_can_be_in_the_body() {
+        use serde_json::json;
+
+        for (body, milliseconds) in [
+            (json!({"retry_after": 1.5}), Some(1500)),
+            (json!({"retry_after": "2"}), Some(2000)),
+            (json!({"retry_after": 45}), Some(45000)),
+            (json!({"retry_after": 3.25}), Some(3250)),
+            (
+                json!({"error": {"retry_after": "3.25"}, "retry_after": 19}),
+                Some(3250),
+            ),
+            (
+                json!({"error": {"retry_after": 86400}, "retry_after": 19}),
+                Some(600000),
+            ),
+            (json!({"retry_after": null}), None),
+            (json!({"retry_after": true}), None),
+            (json!("retry_after"), None),
+            (json!({}), None),
+        ] {
+            assert_eq!(
+                pause_from_response(None, &body).await,
+                milliseconds.map(Duration::from_millis),
+                "{body}"
+            );
+        }
+        for (inner, fallback) in [
+            (json!({"message": "rate limit exceeded"}), 19),
+            (json!("rate limit exceeded"), 19),
+            (json!({"retry_after": 7}), 7),
+        ] {
+            let body = json!({"error": inner, "retry_after": 19});
+            for (header, expected) in [
+                (None, fallback),
+                (Some("3"), 3),
+                (Some("0"), fallback),
+                (Some("-1"), fallback),
+                (Some("Sun, 06 Nov 1994 08:49:37 GMT"), fallback),
+                (Some("NaN"), fallback),
+                (Some("inf"), fallback),
+                (Some("soon"), fallback),
+                (Some(""), fallback),
+                (Some("86400"), 600),
+            ] {
+                assert_eq!(
+                    pause_from_response(header, &body).await,
+                    Some(Duration::from_secs(expected)),
+                    "{header:?}: {body}"
+                );
+            }
+        }
+        for invalid in [
+            json!("inf"),
+            json!("NaN"),
+            json!(0),
+            json!(-1),
+            json!(null),
+            json!(true),
+            json!([]),
+            json!({}),
+            json!(""),
+        ] {
+            assert_eq!(
+                pause_from_response(
+                    None,
+                    &json!({"error": {"retry_after": invalid}, "retry_after": 19})
+                )
+                .await,
+                Some(Duration::from_secs(19)),
+                "{invalid}"
+            );
+            assert_eq!(
+                pause_from_response(None, &json!({"error": {"retry_after": invalid}})).await,
+                None,
+                "{invalid}"
+            );
+        }
     }
 
     /// The date cases of `tests/agent/test_retry_utils.py` in Hermes.
