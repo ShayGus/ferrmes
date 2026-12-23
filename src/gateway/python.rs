@@ -1,13 +1,13 @@
 //! Text as Python handles it.
 //!
 //! JSON is written as `json.dumps` does it. Hermes makes names and check sums from this text, so another program must
-//! write each byte in the same way. Python also has its own idea of white space, and its
-//! own way to show a value.
+//! write each byte in the same way. Python also has its own idea of white space, and its own
+//! way to show a value.
 
 use std::{fmt::Write as _, io, sync::LazyLock};
 
 use regex::Regex;
-use serde::Serialize;
+use serde::{Serialize, de::IgnoredAny};
 use serde_json::{
     Value,
     ser::{Formatter, PrettyFormatter, Serializer},
@@ -101,37 +101,6 @@ fn dumps(value: &impl Serialize, layout: impl Formatter) -> serde_json::Result<S
     let mut text = Vec::new();
     value.serialize(&mut Serializer::with_formatter(&mut text, layout))?;
     String::from_utf8(text).map_err(serde::ser::Error::custom)
-}
-
-/// Why a text is not read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum LoadsError {
-    NotJson,
-    /// Python reads it, but `serde_json` does not: a number that is too large, `NaN`, half of a surrogate pair, or
-    /// more than 128 lists in each other.
-    OnlyInPython,
-}
-
-/// The value of `json.loads(text)`.
-pub(super) fn json_loads(text: &str) -> Result<Value, LoadsError> {
-    match serde_json::from_str(text) {
-        Ok(value) if is_exact(&value) => Ok(value),
-        Ok(_) => Err(LoadsError::OnlyInPython),
-        Err(error) => {
-            let error = error.to_string();
-            let is_known = ["NaN", "Infinity", "\\ud", "\\uD"]
-                .iter()
-                .any(|part| text.contains(part))
-                || ["recursion limit", "number out of range"]
-                    .iter()
-                    .any(|part| error.contains(part));
-            Err(if is_known {
-                LoadsError::OnlyInPython
-            } else {
-                LoadsError::NotJson
-            })
-        }
-    }
 }
 
 /// Whether no number of the value was rounded. A large whole number becomes a `f64` in `serde_json`.
@@ -274,6 +243,34 @@ pub(super) fn equal(a: &Value, b: &Value) -> bool {
             }
         }
         (a, b) => a == b,
+    }
+}
+
+/// Why [`parse`] has no value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum NoValue {
+    /// It is not JSON for Python either.
+    Broken,
+    /// Python can read it, but Rust cannot hold it, for example half of a surrogate pair, `NaN` or a very large
+    /// number.
+    OnlyPython,
+}
+
+/// `json.loads` for the text of a file. It tells a broken text from one that only Python can read. So nobody replaces
+/// good data because it looks broken.
+pub(super) fn parse(text: &str) -> Result<Value, NoValue> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let error = match serde_json::from_str(text) {
+        Ok(value) if is_exact(&value) => return Ok(value),
+        Ok(_) => return Err(NoValue::OnlyPython),
+        Err(error) => error.to_string(),
+    };
+    let is_json = serde_json::from_str::<IgnoredAny>(text).is_ok();
+    let is_too_deep = error.contains("recursion limit");
+    if is_json || is_too_deep || text.contains("NaN") || text.contains("Infinity") {
+        Err(NoValue::OnlyPython)
+    } else {
+        Err(NoValue::Broken)
     }
 }
 

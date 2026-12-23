@@ -168,7 +168,7 @@ async fn keep_cursor(call: &Call, route: &str, cursor: Option<&str>) -> Result<(
     let Some(cursor) = cursor else {
         return Ok(());
     };
-    let store = Object::global("gateway.platforms.webhook_mcp_events:_store_cursor");
+    let store = Object::name("gateway.platforms.webhook_mcp_events:_store_cursor");
     ask::<Value>(call, "asyncio:to_thread", json!([store, route, cursor]))
         .await
         .map(drop)
@@ -185,7 +185,7 @@ async fn end(
     let part = |of: &Map<String, Value>, name: &str| str_of(of.get(name).unwrap_or_default());
     let error = payload.get("error").filter(|error| error.is_object());
     let error = error.cloned().unwrap_or_else(|| json!({}));
-    let remove = Object::global("gateway.platforms.webhook_mcp_events:_remove_route");
+    let remove = Object::name("gateway.platforms.webhook_mcp_events:_remove_route");
     ask::<Value>(call, "asyncio:to_thread", json!([remove, route])).await?;
     let (server, name) = (part(subscription, "server"), part(subscription, "name"));
     tracing::warn!(

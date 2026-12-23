@@ -17,11 +17,12 @@ use super::{
 use crate::gateway::{
     profiles::{
         headers::Headers,
-        http::{Halt, Made, Reply, ask, finish, or_python, tell, within},
+        http::{Halt, Made, Reply, ask, finish, or_python, tell},
     },
-    python::{LoadsError, equal, is_true, json_loads, repr, str_of, strip},
+    python::{NoValue, equal, is_true, parse, repr, str_of, strip},
     rules::{
         Answer, Call, HermesError, Rule,
+        live::Live,
         values::{Bytes, HermesPath, Object, Plain, PlainRef, Record, Tuple},
     },
 };
@@ -228,7 +229,7 @@ async fn request_profile(call: &Call) -> Option<Answer> {
             Answer::of(&rejected)
         };
     }
-    let list = Object::global("hermes_cli.profiles:profiles_to_serve");
+    let list = Object::name("hermes_cli.profiles:profiles_to_serve");
     let served = call.python::<Vec<Tuple<(String, Value)>>>(
         &list,
         "",
@@ -251,10 +252,10 @@ async fn request_profile(call: &Call) -> Option<Answer> {
 fn content(body: &[u8]) -> Result<Value, Halt> {
     // Python guesses the encoding of other bytes.
     let text = str::from_utf8(body).map_err(|_| Halt::ForPython)?;
-    match json_loads(text.trim_start_matches('\u{feff}')) {
+    match parse(text) {
         Ok(value) => Ok(value),
-        Err(LoadsError::OnlyInPython) => Err(Halt::ForPython),
-        Err(LoadsError::NotJson) => Ok(form(text).into()),
+        Err(NoValue::OnlyPython) => Err(Halt::ForPython),
+        Err(NoValue::Broken) => Ok(form(text).into()),
     }
 }
 
@@ -277,9 +278,10 @@ async fn handle(call: &Call) -> Result<Object, Halt> {
     arrival.check_time(call).await?;
     arrival.check_subscription(call).await?;
     arrival.check_filters(call).await?;
-    let profile = json!([arrival.from.profile]);
-    let scope: Object = tell(call, "self", "_profile_scope", profile).await?;
-    let (prompt, home) = within(call, &scope, arrival.prepare(call)).await??;
+    let (adapter, profile) = (Live::argument(call, "self"), json!([arrival.from.profile]));
+    let scope = adapter.enter("_profile_scope", profile, json!({})).await?;
+    let (prompt, home) = arrival.prepare(call).await?;
+    scope.leave().await?;
     arrival.start(call, &prompt, home).await
 }
 
@@ -617,7 +619,7 @@ async fn deliver_only(call: &Call) -> Result<Reply, Halt> {
     };
     let target = settings.get("deliver").cloned().unwrap_or("log".into());
     let extra = settings.get("deliver_extra").cloned();
-    let [payload, adapter] = ["payload", "self"].map(Object::argument);
+    let payload = Object::argument("payload");
     let extra = Plain(extra.unwrap_or_else(|| json!({})));
     let extra: Value = tell(
         call,
@@ -635,19 +637,11 @@ async fn deliver_only(call: &Call) -> Result<Reply, Halt> {
         "[webhook] direct-deliver event={kind} route={route} target={target_name} msg_len={} delivery={id}",
         prompt.chars().count()
     );
-    let scope: Object = ask(
-        call,
-        "gateway.platforms.webhook:mask_session_context",
-        json!([]),
-    )
-    .await?;
-    let delivered = call.python(
-        &adapter,
-        "_direct_deliver",
-        json!([prompt, delivery]),
-        json!({}),
-    );
-    let sent: Result<Record<Sent>, _> = within(call, &scope, delivered).await?;
+    let mask = Live::name(call, "gateway.platforms.webhook:mask_session_context");
+    let scope = mask.enter("", json!([]), json!({})).await?;
+    let sent: Result<Record<Sent>, _> =
+        tell(call, "self", "_direct_deliver", json!([prompt, delivery])).await;
+    scope.leave().await?;
     match sent {
         Ok(Record { fields, .. }) if fields.success => {
             let body = json!({

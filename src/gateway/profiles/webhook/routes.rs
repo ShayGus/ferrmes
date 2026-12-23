@@ -377,7 +377,7 @@ pub(super) async fn is_known_platform(call: &Call, name: &str) -> Option<bool> {
     {
         return Some(true);
     }
-    let registry = Object::global("gateway.platform_registry:platform_registry");
+    let registry = Object::name("gateway.platform_registry:platform_registry");
     let is_known = call.python(&registry, "is_registered", json!([name]), json!({}));
     Some(is_known.await.unwrap_or_default())
 }

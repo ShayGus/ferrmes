@@ -102,27 +102,13 @@ impl<A, N> Made<A, N> {
     }
 }
 
-/// The result of a method, for an argument of another call. The object that the method belongs to, and the result, stay
-/// in Python.
-pub(super) fn result_of(object: impl Serialize, method: &str, args: Value) -> Value {
-    let mut all = vec![json!(Made::by(
-        "builtins:getattr",
-        (object, method),
-        json!({})
-    ))];
-    if let Value::Array(args) = args {
-        all.extend(args);
-    }
-    json!(Made::by("operator:call", all, json!({})))
-}
-
 /// Calls a function outside the gateway, such as `os.path:expandvars`.
 pub(super) async fn ask<T: DeserializeOwned>(
     call: &Call,
     function: &str,
     args: Value,
 ) -> Result<T, HermesError> {
-    let function = Object::global(function);
+    let function = Object::name(function);
     call.python(&function, "", args, json!({})).await
 }
 
@@ -135,19 +121,4 @@ pub(super) async fn tell<T: DeserializeOwned>(
 ) -> Result<T, HermesError> {
     let object = Object::argument(object);
     call.python(&object, method, args, json!({})).await
-}
-
-/// Does the work inside a `with` block of Python.
-pub(super) async fn within<T>(
-    call: &Call,
-    scope: &Object,
-    work: impl Future<Output = T>,
-) -> Result<T, HermesError> {
-    call.python::<Value>(scope, "__enter__", json!([]), json!({}))
-        .await?;
-    let result = work.await;
-    let nothing = json!([null, null, null]);
-    call.python::<Value>(scope, "__exit__", nothing, json!({}))
-        .await?;
-    Ok(result)
 }

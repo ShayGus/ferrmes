@@ -8,6 +8,7 @@
 //! that other Rust code can call it too. When only Rust calls a function, the running gateway does not need its entry
 //! any more. Then it goes to the list in `bridge.rs`, which only the tests use.
 
+pub(super) mod live;
 pub(super) mod log;
 pub(super) mod values;
 
@@ -180,7 +181,6 @@ impl HermesError {
     }
 
     /// Whether it is this class, such as `builtins:TypeError`. A class that comes from it is another one.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn is(&self, class: &str) -> bool {
         self.0.class == class
     }
@@ -298,6 +298,15 @@ impl Call {
         self.ask(method, message).await.0
     }
 
+    /// Calls a function of the needs, such as `:_sync_allowlist_add`.
+    pub(super) async fn function<T: DeserializeOwned>(
+        &self,
+        need: &str,
+        args: Value,
+    ) -> Result<T, HermesError> {
+        self.python(&Object::need(need), "", args, json!({})).await
+    }
+
     /// The same as [`Self::python`]. Before the call, Python gets the new values of `set`, as with
     /// [`Answer::changes`]. After it, Rust gets each thing of the needs that changed.
     #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
@@ -316,10 +325,17 @@ impl Call {
     async fn ask<T: DeserializeOwned>(
         &self,
         method: &str,
+        message: Value,
+    ) -> (Result<T, HermesError>, Needs) {
+        self.ask_as(next_number(), method, message).await
+    }
+
+    async fn ask_as<T: DeserializeOwned>(
+        &self,
+        number: u64,
+        method: &str,
         mut message: Value,
     ) -> (Result<T, HermesError>, Needs) {
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        let number = NEXT.fetch_add(1, Ordering::Relaxed);
         let (reply, answer) = oneshot::channel();
         lock(&self.rules.waiting).insert(number, reply);
         message["id"] = self.id.into();
@@ -348,6 +364,11 @@ impl Call {
     pub(super) async fn cancelled(&self) {
         self.cancelled.cancelled().await;
     }
+}
+
+fn next_number() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 /// A call of a Python function that has no answer yet. Python cancels it when Rust does not wait any more.

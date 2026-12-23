@@ -12,6 +12,7 @@ use std::{
     sync::{LazyLock, Mutex, MutexGuard, PoisonError},
 };
 
+use futures_util::FutureExt;
 use serde_json::{Value, json, value::RawValue};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -22,14 +23,16 @@ use super::{
     ownership::{Ownership, OwnershipError, ProcessRecord},
     rights::{Rights, others_can_change},
     rules::{
-        Answer, Call, HermesError, PIECES, Rule, Rules, log,
+        Answer, Call, HermesError, PIECES, Rule, Rules,
+        live::Live,
+        log,
         values::{HermesPath, Object},
     },
     text::WireText,
 };
 
 /// The homes that the objects of the class `ProfileOwnership` hold.
-type Homes = HashMap<Object, Ownership>;
+type Homes = HashMap<Object, (PathBuf, Ownership)>;
 
 /// The object that Hermes uses for the gateway itself.
 const THE_GATEWAY: Object = Object::Of { id: 0 };
@@ -54,13 +57,10 @@ const OWN: &[Rule] = &[
             Some(others_can_change(&path, &folder).into())
         },
     ),
-    Rule::plain(
+    Rule::flow(
         "gateway.runtime_ownership:ProfileOwnership.__init__",
-        &[],
-        |call| {
-            homes().remove(&call.get("self")?);
-            Some(Value::Null.into())
-        },
+        &["threading:RLock"],
+        |call| async move { Some(Answer::result(new_ownership(&call).await)) }.boxed(),
     ),
     Rule::plain(
         "gateway.runtime_ownership:ProfileOwnership.reserve",
@@ -76,13 +76,25 @@ const OWN: &[Rule] = &[
             if homes().contains_key(&owner) {
                 return None;
             }
+            let path = fs::canonicalize(&home.path).ok()?;
             Some(match claim(home) {
                 Ok(ownership) => {
-                    homes().insert(owner, ownership);
+                    homes().insert(owner, (path, ownership));
                     Value::Null.into()
                 }
                 Err(error) => Answer::raises(error),
             })
+        },
+    ),
+    Rule::plain(
+        "gateway.runtime_ownership:ProfileOwnership.owns",
+        &[],
+        |call| {
+            let HermesPath { path } = call.get("home")?;
+            let homes = homes();
+            let (home, _) = homes.get(&call.get("self")?)?;
+            // Python has the other homes.
+            (fs::canonicalize(path).ok()? == *home).then(|| true.into())
         },
     ),
     Rule::plain(
@@ -94,13 +106,13 @@ const OWN: &[Rule] = &[
         },
     ),
     Rule::plain("gateway.status:acquire_gateway_runtime_lock", &[], |call| {
-        let path = call.get("$HERMES_HOME")?;
+        let path: PathBuf = call.get("$HERMES_HOME")?;
         if homes().contains_key(&THE_GATEWAY) {
             return None;
         }
-        let ownership = claim(HermesPath { path }).ok();
+        let ownership = claim(HermesPath { path: path.clone() }).ok();
         let answer = ownership.is_some();
-        homes().extend(ownership.map(|ownership| (THE_GATEWAY, ownership)));
+        homes().extend(ownership.map(|ownership| (THE_GATEWAY, (path, ownership))));
         Some(answer.into())
     }),
     Rule::plain(
@@ -140,6 +152,21 @@ const OWN: &[Rule] = &[
         Some(Value::Null.into())
     }),
 ];
+
+/// Rust has the lock of the first home. Python still has the fields for the others.
+async fn new_ownership(call: &Call) -> Result<Value, HermesError> {
+    let owner = Live::argument(call, "self");
+    if let Some(owner) = call.get("self") {
+        homes().remove(&owner);
+    }
+    owner.set("_handles", json!({})).await?;
+    owner.set("_writers", json!([])).await?;
+    let lock = Live::name(call, "threading:RLock");
+    owner
+        .set("_mutex", lock.make("", json!([]), json!({})).await?)
+        .await?;
+    Ok(Value::Null)
+}
 
 /// The home that a function gets, or else the home of the gateway.
 fn home(call: &Call) -> Option<PathBuf> {

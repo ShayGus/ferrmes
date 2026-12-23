@@ -25,8 +25,8 @@ pub(in crate::gateway) enum Object {
         #[serde(rename = "$arg")]
         name: String,
     },
-    /// A function or a class of a module.
-    Global {
+    /// A name of a module, such as `agent.i18n:t`.
+    Name {
         #[serde(rename = "$class")]
         name: String,
     },
@@ -43,11 +43,9 @@ impl Object {
         Self::Argument { name }
     }
 
-    /// Something that Hermes imports only when it needs it, such as `tools.mcp.events:store_cursor`. Python looks it up
-    /// at the time of the call, so a test of Hermes can still replace it.
-    pub(in crate::gateway) fn global(name: &str) -> Self {
+    pub(in crate::gateway) fn name(name: &str) -> Self {
         let name = name.to_owned();
-        Self::Global { name }
+        Self::Name { name }
     }
 
     pub(in crate::gateway) fn need(name: &str) -> Self {
@@ -92,7 +90,6 @@ pub(in crate::gateway) struct Set<T> {
 /// A member of an enumeration.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-#[expect(dead_code, reason = "the next functions need it")]
 pub(in crate::gateway) struct Member<T> {
     /// The module and the class, such as `gateway.config:Platform`.
     #[serde(rename = "$enum")]
@@ -245,6 +242,24 @@ pub(in crate::gateway) fn is_true(value: &Value) -> bool {
 pub(in crate::gateway) fn to_text(value: &Value) -> Option<String> {
     let has_parts = matches!(value, Value::Array(_) | Value::Object(_));
     (!has_parts).then(|| str_of(value))
+}
+
+/// A dictionary with texts as keys. Another dictionary has the form `{"$map": ...}`, and this type refuses it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(in crate::gateway) struct Dict(pub(in crate::gateway) Map<String, Value>);
+
+impl<'de> Deserialize<'de> for Dict {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let content = Map::deserialize(deserializer)?;
+        if content
+            .keys()
+            .next()
+            .is_some_and(|key| key.starts_with('$'))
+        {
+            return Err(D::Error::custom("it is another kind of value"));
+        }
+        Ok(Self(content))
+    }
 }
 
 /// The members of a list, a tuple or a set.

@@ -10,12 +10,9 @@ use super::{
     routes::{OLD_PLATFORMS, is_known_platform},
 };
 use crate::gateway::{
-    profiles::http::{Halt, ask, finish, result_of, tell, within},
+    profiles::http::{Halt, ask, finish, tell},
     python::{is_true, json_dumps_compact, sorted, str_of},
-    rules::{
-        Call, HermesError, Rule,
-        values::{Object, Plain},
-    },
+    rules::{Call, HermesError, Rule, live::Live, values::Plain},
 };
 
 pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
@@ -171,21 +168,21 @@ async fn target_with_chat(call: &Call) -> Result<Map<String, Value>, Halt> {
         }
         Err(error) => return Err(error.into()),
     };
-    let profile = target.get("profile").cloned();
-    let scope: Object = tell(call, "adapter", "_profile_scope", json!([profile])).await?;
-    let home = async {
-        let config = result_of(
-            Object::argument("adapter"),
-            "_delivery_config",
-            json!([profile]),
-        );
-        let home = result_of(config, "get_home_channel", json!([platform]));
-        ask::<Value>(call, "builtins:getattr", json!([home, "chat_id", null])).await
-    };
-    let chat = within(call, &scope, home).await??;
-    if chat.is_null() {
-        return Err(refusal("not_found", None, None));
-    }
+    let adapter = Live::argument(call, "adapter");
+    let (profile, none) = (json!([target.get("profile")]), json!({}));
+    let scope = adapter
+        .enter("_profile_scope", profile.clone(), none.clone())
+        .await?;
+    let unknown = || refusal("not_found", None, None);
+    let config = adapter
+        .make("_delivery_config", profile, none.clone())
+        .await?;
+    let config = config.ok_or_else(unknown)?;
+    let home = config
+        .make("get_home_channel", json!([platform]), none)
+        .await?;
+    let chat: Value = home.ok_or_else(unknown)?.field("chat_id").await?;
+    scope.leave().await?;
     target["deliver_extra"]["chat_id"] = chat;
     Ok(target)
 }

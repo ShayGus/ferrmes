@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 
 use crate::gateway::{
     files::replace_private_file,
-    python::{LoadsError, json_loads, write_json_line},
+    python::{NoValue, parse, write_json_line},
     rules::{
         Answer, HermesError, Rule,
         values::{HermesPath, Record, members},
@@ -132,10 +132,10 @@ fn read(path: &Path) -> Result<Vec<(String, f64)>, Problem> {
         Err(error) => return Err(unreadable(error.to_string())),
     };
     let text = String::from_utf8(bytes).map_err(|error| unreadable(error.to_string()))?;
-    let content = match json_loads(text.trim_start_matches('\u{feff}')) {
+    let content = match parse(&text) {
         Ok(content) => content,
-        Err(LoadsError::OnlyInPython) => return Err(Problem::ForPython),
-        Err(LoadsError::NotJson) => return Err(unreadable("it is no JSON".to_owned())),
+        Err(NoValue::OnlyPython) => return Err(Problem::ForPython),
+        Err(NoValue::Broken) => return Err(unreadable("it is no JSON".to_owned())),
     };
     let Value::Object(times) = content else {
         tracing::warn!("[webhook] Replay receipt ledger {shown} is not a JSON object");
