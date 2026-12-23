@@ -8,6 +8,7 @@
 //! that other Rust code can call it too.
 
 pub(super) mod channel;
+mod halves;
 pub(super) mod live;
 pub(super) mod log;
 pub(super) mod macros;
@@ -21,7 +22,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
@@ -352,12 +353,24 @@ pub(super) struct Call {
     known: &'static [&'static str],
     rules: Arc<Rules>,
     cancelled: CancellationToken,
+    /// Whether the function asked for a parameter that only Python can hold, see [`halves`].
+    is_for_python: AtomicBool,
 }
 
 impl Call {
     /// A parameter. `None` means that it has another type.
     pub(super) fn get<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
-        serde_json::from_str(self.args.get(name)?.get()).ok()
+        let value = self.args.get(name)?;
+        let read = serde_json::from_str(value.get()).ok();
+        if read.is_none() && halves::has_one(value) {
+            self.is_for_python.store(true, Ordering::Relaxed);
+        }
+        read
+    }
+
+    /// Does the work of a [`Rule::plain`]. It changes nothing in Python, so Python can still do all of it.
+    fn answer(&self, work: fn(&Self) -> Option<Answer>) -> Option<Answer> {
+        work(self).filter(|_| !self.is_for_python.load(Ordering::Relaxed))
     }
 
     /// For a function that `Live::callback` made: what Python gave it besides these names, as with `**values`. In a
@@ -483,7 +496,7 @@ impl Call {
             } else {
                 value.get()
             };
-            serde_json::from_str(value)
+            halves::read(value)
                 .map_err(|error| problem(format!("{method} gave another kind of value: {error}")))
         });
         (value, needs)
@@ -641,19 +654,25 @@ impl Rules {
             }
         } else if let Some(name) = message.name {
             let cancelled = CancellationToken::new();
+            let mut args = message.args;
+            if name.contains("<locals>") {
+                // Python has no such function, so Rust takes these texts too.
+                args.values_mut().for_each(halves::wrap);
+            }
             let call = Call {
                 id,
                 known: self.table.get(name.as_str()).map_or(&[], |rule| rule.needs),
-                args: message.args,
+                args,
                 needs: message.needs,
                 rules: Arc::clone(self),
                 cancelled: cancelled.clone(),
+                is_for_python: AtomicBool::new(false),
             };
             if self.has_a_thread
                 && let Some(Work::Plain(work)) =
                     self.table.get(name.as_str()).map(|rule| &rule.work)
             {
-                let (answer, log) = log::collect(|| caught(|| work(&call)));
+                let (answer, log) = log::collect(|| caught(|| call.answer(*work)));
                 (self.send)(&answer_message(id, &name, answer, &log));
                 return;
             }
@@ -687,7 +706,12 @@ impl Rules {
     async fn finish(&self, name: &str, call: Call) -> Value {
         let id = call.id;
         let (answer, log) = match self.table.get(name).map(|rule| &rule.work) {
-            Some(Work::Plain(work)) => log::collect_async(log::blocking(move || work(&call))).await,
+            Some(Work::Plain(work)) => {
+                log::collect_async(log::blocking(move || call.answer(*work))).await
+            }
+            Some(Work::Flow(_)) if call.args.values().any(|arg| halves::has_one(arg)) => {
+                (Ok(None), log::Lines::new())
+            }
             Some(Work::Flow(work)) => {
                 let work = AssertUnwindSafe(work(call)).catch_unwind();
                 let (answer, log) = log::collect_async(work).await;
@@ -757,6 +781,9 @@ mod tests {
         }),
         Rule::flow("m:broken", &["number"], |call| {
             Box::pin(async move { Some(Answer::from(call.need::<bool>("other")?)) })
+        }),
+        Rule::plain("m:is_text", &[], |call| {
+            Some(call.get::<String>("text").is_some().into())
         }),
         Rule::flow("m:wait", &[], |call| {
             Box::pin(async move {
@@ -836,6 +863,18 @@ mod tests {
         python.send(&json!({"id": 1, "name": "m:broken", "args": {}, "needs": {}}));
         let answer = python.next().await;
         assert_eq!(answer["error"]["$"], "builtins:RuntimeError");
+    }
+
+    /// Rust cannot hold half of an emoji. The text must not get lost.
+    #[tokio::test]
+    async fn python_does_the_work_with_a_text_that_rust_cannot_hold() {
+        let mut python = Python::new();
+        for name in ["m:is_text", "m:wait"] {
+            let call = format!(r#"{{"id": 1, "name": "{name}", "args": {{"text": "a\ud83d"}}}}"#);
+            python.rules.receive(&call);
+            let answer = json!({"id": 1, "python": true});
+            assert_eq!(python.next().await, answer, "{name}");
+        }
     }
 
     #[tokio::test]

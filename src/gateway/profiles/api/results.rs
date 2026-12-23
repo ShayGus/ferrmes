@@ -362,7 +362,7 @@ pub(super) fn chat(
     without_sounds(chat)
 }
 
-fn new_id(start: &str) -> String {
+pub(super) fn new_id(start: &str) -> String {
     let id = Uuid::new_v4().simple().to_string();
     format!("{start}_{}", &id[..24])
 }

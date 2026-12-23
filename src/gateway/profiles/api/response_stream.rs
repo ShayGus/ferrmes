@@ -670,9 +670,9 @@ impl<'a> Stream<'a> {
         let (result, usage) = match end_of(call, &task).await? {
             Ok(end) => end,
             Err(error) => {
-                let kind = error.class_name();
-                tracing::error!("Error running agent for streaming responses: {kind}");
-                let text = text_of(call, &error).await.into();
+                let text = text_of(call, &error).await;
+                tracing::error!("Error running agent for streaming responses: {text}");
+                let text = text.into();
                 self.error = Some(without_secrets(call, &text, None).await?);
                 return Ok(());
             }

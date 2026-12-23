@@ -12,7 +12,7 @@ to Python   {"id": 1, "ok": value, "set": {...}}   the answer. `set` has new val
                                           "event" is the content of a dictionary or of a list.
             {"id": 1, "error": {"$": "builtins:OSError", "args": ["text"]}, "set": {...}}   the function raises it
                                           `log` is next to `set`: [["warning", "text"], ...] for the logger of the
-                                          module
+                                          module, or for the one with its name
             {"id": 1, "python": true}     Rust does not have the function for these arguments, so Python runs it
             {"id": 1, "call": 7, "on": {"$ref": 5}, "do": "send", "args": [...], "named": {...}, "set": {...}}
                                           Rust calls a method of an object, or the object itself. `set` comes
@@ -44,6 +44,7 @@ import itertools
 import json
 import logging
 import os
+import re
 import socket
 import sys
 import types
@@ -53,6 +54,7 @@ from queue import SimpleQueue
 
 from ferrmes_wire import Codec
 
+HALF = re.compile("[\ud800-\udfff]")  # half of a surrogate pair
 RULES = None  # the `Rules` of this process
 
 
@@ -71,8 +73,10 @@ class Values(Codec):
         return {"$ref": id(value)}
 
     def enc_error(self, error):
-        """Rust can raise the same error again, not only an equal one."""
-        return {**super().enc_error(error), "object": self.keep(error)}
+        """Rust can raise the same error again, not only an equal one. Rust reads all other parts of an error at once,
+        so a text with half of a surrogate pair has U+FFFD there."""
+        parts = json.dumps(super().enc_error(error), ensure_ascii=False)
+        return {**json.loads(HALF.sub("\ufffd", parts)), "object": self.keep(error)}
 
     def dec_error(self, value):
         return self.dec(value["object"]) if value.get("object") else super().dec_error(value)
@@ -203,7 +207,11 @@ class Rules:
         async def wait(*given, **named):
             return await self.ask_in_step(name, args(given, named))
 
-        return wait if self.table[name]["in_step"] else lambda *given, **named: self.ask(name, args(given, named))
+        function = wait if self.table[name]["in_step"] else lambda *given, **named: self.ask(name, args(given, named))
+        # Hermes looks at the names of the arguments before it calls some functions.
+        kind = inspect.Parameter.POSITIONAL_OR_KEYWORD
+        function.__signature__ = inspect.Signature([inspect.Parameter(name, kind) for name in parameters])
+        return function
 
     def leave(self):
         """From now on, the functions run their own Python code."""
@@ -230,7 +238,7 @@ class Rules:
             number = self._start(name, args, values, way)
             while "call" in (message := way.get()):
                 try:
-                    answer = {"ok": values.result(message, self._do(name, values, message))}
+                    answer = {"ok": values.result(message, self._do(name, values, message, enter))}
                 except BaseException as error:  # Rust ends the function with it, also when it is a `SystemExit`
                     answer = {"error": values.enc_error(error)}
                 self._answer(way, number, name, values, message, answer)
@@ -246,7 +254,7 @@ class Rules:
             number = self._start(name, args, values, way)
             while "call" in (message := way.get()):
                 try:
-                    value = self._do(name, values, message)
+                    value = self._do(name, values, message, enter_async)
                     answer = {"ok": values.result(message, await value if waits(message, value) else value)}
                 except BaseException as error:  # Rust ends the function with it, also when it is a cancel
                     if sys.is_finalizing():  # Python has ended, and nothing reads the answers of Rust any more
@@ -269,7 +277,7 @@ class Rules:
 
         async def do(message):
             try:
-                value = self._do(name, values, message)
+                value = self._do(name, values, message, enter_async)
                 answer = {"ok": values.result(message, await value if waits(message, value) else value)}
             except (Exception, SystemExit, asyncio.CancelledError) as error:  # Hermes also catches a `SystemExit`
                 answer = {"error": values.enc_error(error)}
@@ -355,7 +363,7 @@ class Rules:
             value = follow(vars(importlib.import_module(module)) if module else self.python[name][2], path)
         return value() if need.endswith("()") else value
 
-    def _do(self, name, values, message):
+    def _do(self, name, values, message, enter):
         self._change(name, values, message)
         if "leave" in message:
             return self._leave(values, message)
@@ -364,15 +372,13 @@ class Rules:
         if "args" in message:
             value = value(*map(values.dec, message["args"]), **{key: values.dec(v) for key, v in message["named"].items()})
         if message.get("as") == "scope":
-            values.entering = value
-            value = value.__aenter__() if hasattr(value, "__aenter__") else value.__enter__()
+            values.entering, value = enter(value)
         return value
 
     @staticmethod
     def _leave(values, message):
-        scope = values.scopes.pop(message["leave"])
+        leave = values.scopes.pop(message["leave"])
         error = values.dec_error(message["error"]) if message.get("error") else None
-        leave = scope.__aexit__ if hasattr(scope, "__aexit__") else scope.__exit__
         return leave(type(error) if error else None, error, None)
 
     def _end(self, name, args, values, message):
@@ -427,6 +433,16 @@ def only_objects():
     chats = sys.modules.get("gateway.session_authority")
     http = (request.BaseRequest, response.StreamResponse) if request and response else ()
     return http + ((chats.LiveSession,) if hasattr(chats, "LiveSession") else ())
+
+
+def enter(scope):
+    """Enters a scope as `with` does. Returns the function for its end and the value of its start."""
+    return scope.__exit__, scope.__enter__()
+
+
+def enter_async(scope):
+    """The same in an `async` function, for `with` and for `async with`. Some scopes, such as `nullcontext`, have both."""
+    return (scope.__aexit__, scope.__aenter__()) if hasattr(scope, "__aenter__") else enter(scope)
 
 
 def waits(message, value):

@@ -9,7 +9,7 @@ use super::{
     sessions::{body, existing, headers, keep, refuse_lock},
 };
 use crate::gateway::{
-    profiles::http::{Halt, Made, ask, finish, is_a, or_python, tell, text_of},
+    profiles::http::{Halt, Made, ask, finish, is_a, or_python, readable, tell, text_of},
     python::{is_true, str_of},
     rules::{
         Answer, Call, HermesError, Rule,
@@ -218,9 +218,11 @@ async fn turn(call: &Call) -> Result<Answer, Halt> {
         return Ok(limit.into());
     }
     let request = json!([Object::argument("request")]);
+    let prepared: Result<Tuple<(Plain, Value)>, _> =
+        tell(call, "self", "_prepare_session_chat", request).await;
     let Tuple {
         items: (Plain(turn), refusal),
-    } = tell::<Tuple<(Plain, Value)>>(call, "self", "_prepare_session_chat", request).await?;
+    } = readable(prepared)?;
     if !refusal.is_null() {
         return Ok(refusal.into());
     }

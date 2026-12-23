@@ -135,6 +135,10 @@ pub(super) enum Part {
 pub(super) struct Named(Box<RawValue>);
 
 impl Named {
+    pub(super) fn of(value: Box<RawValue>) -> Self {
+        Self(value)
+    }
+
     pub(super) fn value(&self) -> Result<Value, HermesError> {
         plain(&self.0)
     }

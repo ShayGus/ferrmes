@@ -46,6 +46,12 @@ def method(node):
     return ".".join(["_", *names[:1]])
 
 
+def macros(path):
+    """The macros that write the first part of a name, such as `concat!("gateway.run:", $name)`."""
+    first = r"macro_rules! (\w+) \{\s*\(\$name:literal\) => \{\s*concat!\(([^$]+)\$name"
+    return {macro: "".join(re.findall(r"[\w.:]+", parts)) for macro, parts in re.findall(first, path.read_text())} if path.exists() else {}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--write", action="store_true")
@@ -77,6 +83,15 @@ def main():
         # A macro of the file can write the name of the module, and then the list has only the names of the functions.
         if module := re.search(r"concat!\(\"([\w.]+):\", \$name\)", code):
             names |= {f"{module[1]}:{name}" for name in re.findall(r"^    \w+!\(\s*\"([\w.]+)\"", code, re.MULTILINE)}
+        # A macro of the file or of its folder can also write the first part of one name.
+        firsts = macros(path.parent / "mod.rs") | macros(path)
+        firsts["concat"] = ""
+        for macro, parts in re.findall(r"Rule::\w+\(\s*(\w+)!\(([\s\w.:\",]+)\)", code):
+            names.add(firsts.get(macro, "") + "".join(re.findall(r"[\w.:]+", parts)))
+        # A name that the file needs more than once is a constant.
+        for name, macro, text in re.findall(r"const (\w+): &str =\s*(?:(\w+)!\()?\s*\"([\w.:]+)\"", code):
+            if re.search(rf"Rule::\w+\(\s*{name}\b", code):
+                names.add(firsts.get(macro, "") + text)
     whole = set((KIT / "lists" / "whole_modules.txt").read_text().split())
     rust = collections.defaultdict(set)
     for name in names - {""}:
