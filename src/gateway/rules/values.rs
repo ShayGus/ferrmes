@@ -2,7 +2,10 @@
 
 use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
+use serde_json::Value;
+
+use crate::gateway::python::float_text;
 
 /// An object that stays in Python. Rust can call its methods with [`super::Call::python`].
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
@@ -22,6 +25,11 @@ pub(in crate::gateway) enum Object {
         #[serde(rename = "$class")]
         name: String,
     },
+    /// Something that the function needs, such as `:_BRIDGE_SESSION_DIRS`.
+    Need {
+        #[serde(rename = "$need")]
+        name: String,
+    },
 }
 
 impl Object {
@@ -33,6 +41,11 @@ impl Object {
     pub(in crate::gateway) fn name(name: &str) -> Self {
         let name = name.to_owned();
         Self::Name { name }
+    }
+
+    pub(in crate::gateway) fn need(name: &str) -> Self {
+        let name = name.to_owned();
+        Self::Need { name }
     }
 }
 
@@ -55,7 +68,6 @@ pub(in crate::gateway) struct Tuple<T> {
 /// A `set` or a `frozenset`.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-#[expect(dead_code, reason = "the next functions need it")]
 pub(in crate::gateway) struct Set<T> {
     #[serde(rename = "$set")]
     pub(in crate::gateway) items: Vec<T>,
@@ -83,4 +95,76 @@ pub(in crate::gateway) struct Record<T> {
     pub(in crate::gateway) class: String,
     #[serde(rename = "f")]
     pub(in crate::gateway) fields: T,
+}
+
+/// Whether Python takes the value for true, as in `if value:`.
+pub(in crate::gateway) fn is_true(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(value) => *value,
+        Value::Number(number) => number.as_f64() != Some(0.0),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(content) => match content.iter().next() {
+            None => false,
+            Some((tag, items)) if ["$tuple", "$set", "$map", "$bytes"].contains(&tag.as_str()) => {
+                is_true(items)
+            }
+            Some(_) => true,
+        },
+    }
+}
+
+/// The text of `str(value)`. `None` is a value with many parts or an object, which only Python can write.
+pub(in crate::gateway) fn to_text(value: &Value) -> Option<String> {
+    Some(match value {
+        Value::Null => "None".to_owned(),
+        Value::Bool(true) => "True".to_owned(),
+        Value::Bool(false) => "False".to_owned(),
+        Value::Number(number) => match number.as_f64() {
+            Some(number_with_point) if number.is_f64() => float_text(number_with_point),
+            _ => number.to_string(),
+        },
+        Value::String(text) => text.clone(),
+        Value::Array(_) | Value::Object(_) => return None,
+    })
+}
+
+/// The members of a list, a tuple or a set.
+#[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
+pub(in crate::gateway) fn members(value: &Value) -> Option<&Vec<Value>> {
+    match value {
+        Value::Array(items) => Some(items),
+        Value::Object(content) => match content.iter().next()? {
+            (tag, Value::Array(items)) if tag == "$tuple" || tag == "$set" => Some(items),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The text of `str(value or "")`: a number becomes its digits, and nothing becomes an empty text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(in crate::gateway) struct AnyText(pub(in crate::gateway) String);
+
+impl<'de> Deserialize<'de> for AnyText {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        if !is_true(&value) {
+            return Ok(Self::default());
+        }
+        let text = to_text(&value).ok_or_else(|| D::Error::custom("only Python can write it"));
+        text.map(Self)
+    }
+}
+
+/// A value that is only a question: does Python take it for true?
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
+pub(in crate::gateway) struct Truth(pub(in crate::gateway) bool);
+
+impl<'de> Deserialize<'de> for Truth {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self(is_true(&Value::deserialize(deserializer)?)))
+    }
 }

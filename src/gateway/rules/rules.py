@@ -11,10 +11,12 @@ to Rust     {"id": 1, "name": "gateway.pairing:PairingStore.list_pending", "args
 to Python   {"id": 1, "ok": value, "set": {...}}   the answer. `set` has new values: "self.count" is a field, and
                                           "event" is the content of a dictionary or of a list.
             {"id": 1, "error": {"$": "builtins:OSError", "args": ["text"]}, "set": {...}}   the function raises it
+                                          `log` is next to `set`: [["warning", "text"], ...] for the logger of the
+                                          module
             {"id": 1, "python": true}     Rust does not have the function for these arguments, so Python runs it
             {"id": 1, "call": 7, "on": {"$ref": 5}, "do": "send", "args": [...], "named": {...}, "set": {...}}
                                           Rust calls a method of an object, or the object itself. `set` comes
-                                          first, as in an answer. Without `args` it reads a field.
+                                          first, and `log`, as in an answer. Without `args` it reads a field.
                                           `"as": "ref"` leaves the result in Python, and Rust gets only its number.
                                           `"as": "scope"` enters the result as `with` does, until the call with
                                           `"leave": number` comes or the function ends.
@@ -27,7 +29,7 @@ to Rust     {"id": 1, "result": 7, "ok": value, "needs": {...}}   or   "error": 
 The values have the format of `wire.py`, but a text with half of a surrogate pair stays plain JSON. An object that is
 no plain value is `{"$ref": number}`. Rust can write `{"$arg": "event.source"}` for a field of an argument, and
 `{"$class": "agent.i18n:t"}` for a name of a module. `needs` has the other things that the function reads, see `Rule`
-in `mod.rs`.
+in `mod.rs`. Rust can write `{"$need": name}` for the object itself.
 """
 import asyncio
 import functools
@@ -49,7 +51,7 @@ class Values(Codec):
     """The values of one call."""
 
     def __init__(self, args):
-        self.args, self.objects = args, {}
+        self.args, self.objects, self.found = args, {}, {}
         self.scopes = {}  # the open ones, by the number of the call that entered them
         super().__init__(self._keep, lambda value: self.objects[value["$ref"]])
 
@@ -68,7 +70,12 @@ class Values(Codec):
         return value if type(value) is str else super().enc(value)
 
     def dec(self, value):
-        return follow(self.args, value["$arg"]) if type(value) is dict and "$arg" in value else super().dec(value)
+        if type(value) is dict:
+            if "$arg" in value:
+                return follow(self.args, value["$arg"])
+            if "$need" in value:
+                return self.found[value["$need"]]
+        return super().dec(value)
 
 
 class Rules:
@@ -116,7 +123,7 @@ class Rules:
         try:
             while "call" in (message := box.get()):
                 try:
-                    value = self._leave(values, message) if "leave" in message else self._do(values, message)
+                    value = self._leave(values, message) if "leave" in message else self._do(name, values, message)
                     if message.get("as") == "scope":
                         values.scopes[message["call"]] = value
                         value = value.__enter__()
@@ -137,7 +144,7 @@ class Rules:
 
         async def do(message):
             try:
-                value = self._do(values, message)
+                value = self._do(name, values, message)
                 answer = {"ok": values.result(message, await value if inspect.isawaitable(value) else value)}
             except (Exception, asyncio.CancelledError) as error:
                 answer = {"error": values.enc_error(error)}
@@ -150,7 +157,7 @@ class Rules:
                     value = self._leave(values, message)
                     value = await value if inspect.isawaitable(value) else value
                 else:
-                    scope = self._do(values, message)
+                    scope = self._do(name, values, message)
                     value = await scope.__aenter__() if hasattr(scope, "__aenter__") else scope.__enter__()
                     values.scopes[message["call"]] = scope
                 answer = {"ok": values.result(message, value)}
@@ -208,7 +215,8 @@ class Rules:
         needs = {}
         for need in self.table[name]:
             try:
-                needs[need] = values.enc(self._look_up(name, values.args, need))
+                values.found[need] = self._look_up(name, values.args, need)
+                needs[need] = values.enc(values.found[need])
             except (AttributeError, KeyError):
                 pass  # an object of a test does not always have all fields
         return needs
@@ -227,9 +235,10 @@ class Rules:
             value = follow(vars(importlib.import_module(module)) if module else self.python[name][2], path)
         return value() if need.endswith("()") else value
 
-    def _do(self, values, message):
-        self._change(values, message)
-        value = functools.reduce(getattr, filter(None, message["do"].split(".")), values.dec(message["on"]))
+    def _do(self, name, values, message):
+        self._change(name, values, message)
+        on = values.dec(message["on"])
+        value = functools.reduce(getattr, filter(None, message["do"].split(".")), on)
         if "args" not in message:
             return value
         return value(*map(values.dec, message["args"]), **{key: values.dec(v) for key, v in message["named"].items()})
@@ -242,13 +251,12 @@ class Rules:
     def _end(self, name, args, values, message):
         if "python" in message:
             return self.not_in_rust(name, args)
-        self._change(values, message)
+        self._change(name, values, message)
         if "error" in message:
             raise values.dec_error(message["error"])
         return values.dec(message["ok"])
 
-    @staticmethod
-    def _change(values, message):
+    def _change(self, name, values, message):
         for what, value in message.get("set", {}).items():
             owner, *fields = what.split(".")
             owner, value = values.args[owner], values.dec(value)
@@ -259,6 +267,8 @@ class Rules:
             else:
                 owner.clear()
                 owner.update(value)
+        for level, text in message.get("log", ()):
+            getattr(self.python[name][2]["logger"], level)("%s", text)
 
     def not_in_rust(self, name, args):
         """Runs the function with its own Python code."""

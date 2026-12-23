@@ -21,6 +21,9 @@ rules = load("rules")
 
 HERMES = '''
 import asyncio
+import logging
+
+logger = logging.getLogger("hermes_part")
 
 class Counter:
     number = 2
@@ -81,6 +84,31 @@ class RulesTest(unittest.TestCase):
         self.rust = lambda message: [{"ok": None, "set": {}}]
         asyncio.run(self.counter.dotted(types.SimpleNamespace(internal=True)))
         self.assertEqual(self.sent[0]["needs"], {".event.internal": True})
+
+    def test_the_log_of_hermes_gets_the_lines_of_rust(self):
+        def rust(message):
+            if "name" in message:
+                yield self.call("show", log=[["info", "100% first"]])
+            else:
+                yield {"ok": None, "set": {}, "log": [["warning", "last"]]}
+
+        self.rust = rust
+        with self.assertLogs("hermes_part") as log:
+            self.counter.count()
+        self.assertEqual(log.output, ["INFO:hermes_part:100% first", "WARNING:hermes_part:last"])
+
+    def test_rust_reads_a_field_and_uses_a_need(self):
+        def rust(message):
+            if "name" in message:
+                yield {"call": 1, "on": {"$arg": "self"}, "do": "number.real"}
+            elif message["result"] == 1:
+                self.assertEqual(message["ok"], 2)
+                yield {"call": 2, "on": {"$need": "number"}, "do": "__add__", "args": [3], "named": {}}
+            else:
+                yield {"ok": message["ok"], "set": {}}
+
+        self.rust = rust
+        self.assertEqual(self.counter.count(), 5)
 
     def cancel(self, rust):
         async def run():

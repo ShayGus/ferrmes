@@ -52,6 +52,7 @@ use tokio::{net::TcpListener, sync::watch};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub(crate) use home::HomeSources;
+pub(crate) use rules::log::{is_in_a_call, layer as lines_for_hermes};
 
 use agent::{Agent, ClientId, News};
 use config::{Config, ConfigError};

@@ -9,10 +9,12 @@
 //! any more. Then it goes to the list in `bridge.rs`, which only the tests use.
 
 pub(super) mod live;
+pub(super) mod log;
 pub(super) mod values;
 
 use std::{
     collections::HashMap,
+    io,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
@@ -197,6 +199,32 @@ impl HermesError {
             args => format!("{args:?}"),
         }
     }
+
+    /// The error of Python for a file or a connection, with its number.
+    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
+    pub(super) fn os(error: &io::Error) -> Self {
+        let class = match error.kind() {
+            io::ErrorKind::NotFound => "builtins:FileNotFoundError",
+            io::ErrorKind::PermissionDenied => "builtins:PermissionError",
+            io::ErrorKind::AlreadyExists => "builtins:FileExistsError",
+            io::ErrorKind::IsADirectory => "builtins:IsADirectoryError",
+            io::ErrorKind::NotADirectory => "builtins:NotADirectoryError",
+            io::ErrorKind::TimedOut => "builtins:TimeoutError",
+            _ => "builtins:OSError",
+        };
+        let text = error.to_string();
+        let Some(number) = error.raw_os_error() else {
+            return Self::new(class, text);
+        };
+        let text = text.split(" (os error").next().unwrap_or_default();
+        let mut parts = Self::new(class, number).0;
+        parts.args.push(text.into());
+        parts.attrs = Map::from_iter([
+            ("errno".to_owned(), number.into()),
+            ("strerror".to_owned(), text.into()),
+        ]);
+        Self(parts)
+    }
 }
 
 /// The things of [`Rule::needs`], as JSON.
@@ -221,6 +249,29 @@ impl Call {
     /// Python does not have it.
     pub(super) fn need<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
         serde_json::from_str(self.needs.get(name)?.get()).ok()
+    }
+
+    /// The same for something that Python does not always have. Then it is `None`, as in `getattr(object, name, None)`.
+    /// An error means that it has another type.
+    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
+    pub(super) fn maybe<T: DeserializeOwned>(&self, name: &str) -> serde_json::Result<Option<T>> {
+        let value = self.needs.get(name);
+        value
+            .map(|value| serde_json::from_str(value.get()))
+            .transpose()
+    }
+
+    /// A field of an object, or a field of a field such as `config.extra`. `None` means that there is no such field.
+    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
+    pub(super) async fn field<T: DeserializeOwned>(
+        &self,
+        of: &Object,
+        name: &str,
+    ) -> Result<Option<T>, HermesError> {
+        match self.ask(name, json!({"on": of, "do": name})).await.0 {
+            Err(error) if error.is("builtins:AttributeError") => Ok(None),
+            value => value,
+        }
     }
 
     /// Calls a method of an object, or with an empty name the object itself. It waits for an `async` function.
@@ -269,6 +320,7 @@ impl Call {
         lock(&self.rules.waiting).insert(number, reply);
         message["id"] = self.id.into();
         message["call"] = number.into();
+        log::add(&mut message, &log::take());
         let waiting = Waiting { call: self, number };
         (self.rules.send)(&message);
         let problem = |text: String| HermesError::new("builtins:RuntimeError", text);
@@ -449,25 +501,28 @@ impl Rules {
 
     async fn finish(&self, name: &str, call: Call) -> Value {
         let id = call.id;
-        let answer = match self.table.get(name).map(|rule| &rule.work) {
-            Some(Work::Plain(work)) => tokio::task::spawn_blocking(move || Ok(work(&call)))
-                .await
-                .unwrap_or_else(|error| {
-                    tracing::error!(name, %error, "a function broke");
-                    Err(HermesError::new("builtins:RuntimeError", error.to_string()))
-                }),
-            Some(Work::Flow(work)) => Ok(work(call).await),
-            None => Ok(None),
+        let (answer, log) = match self.table.get(name).map(|rule| &rule.work) {
+            Some(Work::Plain(work)) => log::collect_async(log::blocking(move || work(&call))).await,
+            Some(Work::Flow(work)) => {
+                let (answer, log) = log::collect_async(work(call)).await;
+                (Ok(answer), log)
+            }
+            None => (Ok(None), log::Lines::new()),
         };
         let Answer { result, changes } = match answer {
             Ok(Some(answer)) => answer,
             Ok(None) => return json!({"id": id, "python": true}),
-            Err(error) => Answer::raises(error),
+            Err(error) => {
+                tracing::error!(name, %error, "a function broke");
+                Answer::raises(error)
+            }
         };
-        match result {
+        let mut message = match result {
             Ok(value) => json!({"id": id, "ok": value, "set": changes}),
             Err(error) => json!({"id": id, "error": error, "set": changes}),
-        }
+        };
+        log::add(&mut message, &log);
+        message
     }
 }
 
