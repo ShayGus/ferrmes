@@ -19,7 +19,8 @@ to Python   {"id": 1, "ok": value, "set": {...}}   the answer. `set` has new val
                                           first, and `log`, as in an answer. Without `args` it reads a field.
                                           `"as": "ref"` leaves the result in Python, and Rust gets only its number.
                                           `"as": "later"` does so before the result of an `async` function is there.
-                                          `"as": "scope"` enters the result as `with` does, until the call with
+                                          `"as": "scope"` enters the result as `with` does, and Rust gets the number
+                                          of the object after the word `as` of Python. It ends when the call with
                                           `"leave": number` comes, with the `error` that ends it, or until the
                                           function ends.
             {"id": 1, "stop": 7}          Rust does not wait for this call any more, so it is cancelled
@@ -68,8 +69,7 @@ class Values(Codec):
         """What Rust gets for one of its calls."""
         if message.get("as") == "scope":
             self.scopes[message["call"]] = self.entering
-            return None
-        return self._keep(value) if message.get("as") in ("ref", "later") and value is not None else self.enc(value)
+        return self._keep(value) if message.get("as") and value is not None else self.enc(value)
 
     def _load(self):
         self._name(object)  # the name of a class has its module here, so there is nothing to look up

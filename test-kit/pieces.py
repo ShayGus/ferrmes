@@ -6,8 +6,7 @@ usage: pieces.py [--write] [--files PIECE]
 `lists/pieces.tsv` gives each Hermes module to one piece: the first pattern that fits counts. The Rust functions are
 the entries of the rule lists in `src/gateway/`, and those that a comment names: `gateway.chat_mute:is_muted` of Hermes.
 That is a function that only other Rust code calls, so it has no entry. In a module of `lists/whole_modules.txt` all
-functions count. `--files` prints the modules of one piece, with their lines and the
-number of their functions.
+functions count. `--files` prints the modules of one piece, with their lines and the number of their functions.
 """
 import argparse
 import ast
@@ -56,7 +55,7 @@ def main():
     names = set()
     for path in (KIT.parent / "src" / "gateway").rglob("*.rs"):
         code = path.read_text()
-        names |= set(re.findall(r"(?:Rule::plain|Rule::flow|method!|command!|function!)\(\s*\"([\w.]+:[\w.]+)\"", code))
+        names |= set(re.findall(r"(?:Rule::\w+|\w+!)\(\s*\"([\w.]+:[\w.]+)\"", code))
         names |= set(re.findall(r"`([\w.]+:[\w.]+)` of Hermes", code))
         # A macro of the file can write the name of the module, and then the list has only the names of the functions.
         if module := re.search(r"concat!\(\"([\w.]+):\", \$name\)", code):

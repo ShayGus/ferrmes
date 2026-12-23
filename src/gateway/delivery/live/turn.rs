@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{
     CANCELLED, LiveText, NEEDS, NO_EDIT, PARTIAL, Result, TURN_CLOCK, caught, method, queue::Tick,
-    text_of,
+    text_of, with_file,
 };
 use crate::gateway::{
     delivery::{
@@ -113,15 +113,15 @@ impl LiveText<'_> {
 
     /// Shows the answer until it is complete. `None` means that Python must do it.
     async fn run(&mut self) -> Result<Option<()>> {
-        let scope = self.reply_file_off();
         // Here the consumer counts the messages of the answer, and not the adapter.
+        let call = self.call;
         let work = Box::pin(async {
             if self.set_length().await?.is_none() {
                 return Ok(None);
             }
             self.show_all().await.map(Some)
         });
-        scope.within("", [true], work).await
+        with_file(call, false, work).await
     }
 
     /// It is `gateway.stream_consumer:GatewayStreamConsumer._run_loop` of Hermes.

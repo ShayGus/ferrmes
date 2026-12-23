@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::{
     LiveText, NEEDS, NO_EDIT, PARTIAL, Result, Sent, caught, is_callable, is_real_id, method,
-    state::Ids, text_of,
+    state::Ids, text_of, with_file,
 };
 use crate::gateway::{
     delivery::{
@@ -735,8 +735,9 @@ impl LiveText<'_> {
             .unwrap_or_default();
         metadata.insert("_interim_send".to_owned(), true.into());
         // Discord notes the new thread of a forum in it, so both ways to send get the same object.
-        let dict = Live::name(self.call, "builtins:dict");
-        let metadata = dict.make("", json!([metadata])).await?;
+        let call = self.call;
+        let dict = Live::name(call, "builtins:dict");
+        let metadata = dict.make("", [metadata]).await?;
         let platform = match self.adapter_field("platform.value").await?.filter(is_true) {
             Some(platform) => platform,
             None => self
@@ -752,26 +753,23 @@ impl LiveText<'_> {
             is_true(&self.python(&trait_of, "", args, json!({})).await?)
         };
         let reply_to = is_reply.then(|| self.state.initial_reply_to_id.clone());
-        let scope = self.reply_file_off();
         let try_file = Object::name("gateway.stream_consumer_fallback:try_reply_file");
         let args = json!([Object::argument("self.adapter"), self.state.chat_id, text]);
         let named = json!({"reply_to": reply_to, "metadata": metadata});
-        let work = self.wait_for(&try_file, "", args, named);
-        let result = scope.within("", [false], work).await;
+        let sending = self.wait_for(&try_file, "", args, named);
         let Tuple {
             items: (is_tried, mut result),
-        }: Tuple<(bool, Value)> = result?;
+        }: Tuple<(bool, Value)> = with_file(call, true, sending).await?;
         if result.is_null() {
             // After a file that failed, the adapter must not try it again.
-            let scope = self.reply_file_off();
             let message = json!({
                 "chat_id": self.state.chat_id,
                 "content": text,
                 "reply_to": reply_to,
                 "metadata": metadata,
             });
-            let send = self.chat("send", json!([]), message);
-            result = scope.within("", [is_tried], send).await?;
+            let sending = self.chat("send", json!([]), message);
+            result = with_file(call, !is_tried, sending).await?;
         }
         let is_sent = self.read(result).await?.success()?;
         if is_sent {

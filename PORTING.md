@@ -15,7 +15,7 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 <!-- test-kit/pieces.py writes this table -->
 | Piece | Hermes files | Lines | Functions | In Rust |
 | --- | ---: | ---: | ---: | ---: |
-| Delivery and live text | 74 | 23,546 | 1,249 | 181 |
+| Delivery and live text | 74 | 23,546 | 1,249 | 300 |
 | Queue and turns | 94 | 44,066 | 1,969 | 1 |
 | Who may write, and which chat | 50 | 18,531 | 1,050 | 430 |
 | Commands and chat control | 177 | 60,150 | 2,406 | 223 |
