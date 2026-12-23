@@ -179,7 +179,7 @@ async fn run<'a>(
 ) -> Result<(Live<'a>, Live<'a>), HermesError> {
     let own = Live::argument(call, "self");
     let read = "_conversation_history_for_session";
-    let history = own.make(read, json!([id]), json!({})).await?;
+    let history = own.make(read, json!([id])).await?;
     let named = turn
         .iter()
         .map(|(name, value)| (name.clone(), json!(Plain(value.clone()))));
@@ -188,7 +188,9 @@ async fn run<'a>(
     if is_again {
         named.insert("resume_unanswered_turn".to_owned(), true.into());
     }
-    let end = own.make("_run_agent", json!([]), named.into()).await?;
+    let end = own
+        .make_named("_run_agent", json!([]), named.into())
+        .await?;
     let nothing = || HermesError::new("builtins:TypeError", "the agent gave no result");
     let end = end.ok_or_else(nothing)?;
     let [result, usage] = [end.item(0).await?, end.item(1).await?];
@@ -203,7 +205,7 @@ async fn run_twice<'a>(
 ) -> Result<(Live<'a>, Live<'a>), HermesError> {
     let (result, usage) = run(call, id, turn, false).await?;
     let action = Live::name(call, "bots.failure_reasons:result_retry_action");
-    let action: Value = action.call("", json!([result]), json!({})).await?;
+    let action: Value = action.call("", json!([result])).await?;
     if Some(action) == call.need(NO_RETRY) {
         return Ok((result, usage));
     }
@@ -238,11 +240,7 @@ async fn turn(call: &Call) -> Result<Answer, Halt> {
         }
         Err(error) => return Err(error.into()),
     };
-    let field = async |name: &str| {
-        result
-            .call::<Value>("get", json!([name, ""]), json!({}))
-            .await
-    };
+    let field = async |name: &str| result.call::<Value>("get", json!([name, ""])).await;
     let newest = Some(field("session_id").await?).filter(is_true);
     let newest = newest.unwrap_or_else(|| id.into());
     let text = "gateway.platforms.api_server:_resolve_media_to_data_urls";

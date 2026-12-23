@@ -48,16 +48,8 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         &[NO_TIER],
         |call| {
             let Plain(options) = call.get("model_options")?;
-            if let Some(tier) = options.get("service_tier") {
-                return Some(match tier {
-                    Value::String(_) => text(Some(tier)).into(),
-                    other => Plain(other.clone()).into(),
-                });
-            }
-            if let Some(fast) = options.get("fast") {
-                return Some(as_bool(fast, false).then_some("priority").into());
-            }
-            Some(Object::need(NO_TIER).into())
+            let tier = tier(&options).map(|tier| Plain(tier).into());
+            Some(tier.unwrap_or_else(|| Object::need(NO_TIER).into()))
         },
     ),
     Rule::plain(
@@ -100,7 +92,19 @@ pub(super) fn text(value: Option<&Value>) -> Option<&str> {
 }
 
 /// How much the model thinks. An unknown value is ignored.
-fn reasoning(options: &Value) -> Option<Value> {
+/// The speed that the request asks for. It can ask for nothing, which is another thing than no word about it.
+pub(super) fn tier(options: &Value) -> Option<Value> {
+    if let Some(tier) = options.get("service_tier") {
+        return Some(match tier {
+            Value::String(_) => text(Some(tier)).into(),
+            other => other.clone(),
+        });
+    }
+    let fast = options.get("fast")?;
+    Some(as_bool(fast, false).then_some("priority").into())
+}
+
+pub(super) fn reasoning(options: &Value) -> Option<Value> {
     const EFFORTS: [&str; 8] = [
         "minimal",
         "low",

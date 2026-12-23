@@ -151,7 +151,7 @@ pub(super) async fn end_of(
 ) -> Result<Result<(Value, Value), HermesError>, HermesError> {
     // A task is its own end for the one who waits for it.
     let end = Live::name(call, "asyncio:ensure_future");
-    let end = match end.make("", json!([task]), json!({})).await {
+    let end = match end.make("", json!([task])).await {
         Ok(end) => end,
         Err(error) if error.is("asyncio.exceptions:CancelledError") => return Err(error),
         Err(error) => return Ok(Err(error)),
@@ -285,9 +285,9 @@ async fn talk(writer: &Writer<'_>) -> Result<(), HermesError> {
             (result, None)
         }
         Err(error) => {
-            let kind = error.class_name();
+            let why = text_of(call, &error).await;
             tracing::error!(
-                "Agent task {} failed during SSE streaming: {kind}",
+                "Agent task {} failed during SSE streaming: {why}",
                 writer.id
             );
             (Value::Null, Some(error))

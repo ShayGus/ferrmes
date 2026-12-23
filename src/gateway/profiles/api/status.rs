@@ -457,7 +457,7 @@ async fn beat(call: &Call) -> Result<Value, Halt> {
     let own = Live::argument(call, "self");
     let pause: f64 = or_python(call.need(PAUSE))?;
     while own.field("is_connected").await? {
-        own.call::<Value>("_publish_runtime_status", json!([]), json!({}))
+        own.call::<Value>("_publish_runtime_status", json!([]))
             .await?;
         if !own.field::<bool>("is_connected").await? {
             break;
@@ -470,7 +470,7 @@ async fn beat(call: &Call) -> Result<Value, Halt> {
 /// A setting of the listener in `config.yaml`.
 async fn setting(call: &Call, key: &str, default: i64) -> Result<Value, HermesError> {
     let config = Live::name(call, "hermes_cli.config:load_config");
-    let config = config.make("", json!([]), json!({})).await?;
+    let config = config.make("", json!([])).await?;
     let args = json!([config, "gateway", "api_server", key]);
     let get = Object::name("hermes_cli.config:cfg_get");
     call.python(&get, "", args, json!({"default": default}))
@@ -600,17 +600,17 @@ fn failed(address: &str, error: &HermesError, message: &str) -> Answer {
 async fn skills(call: &Call) -> Result<Answer, HermesError> {
     let find = Live::name(call, "tools.skills_tool:find_all_skills");
     let found = find
-        .make("", json!([]), json!({"skip_disabled": false}))
+        .make_named("", json!([]), json!({"skip_disabled": false}))
         .await?;
     let sort = find.other("tools.skills_tool:sort_skills");
-    let skills = sort.make("", json!([found]), json!({})).await?;
+    let skills = sort.make("", json!([found])).await?;
     Ok(list(&json!({"object": "list", "data": skills})))
 }
 
 /// The groups of tools, with the names of their tools.
 async fn toolsets(call: &Call) -> Result<Answer, HermesError> {
     let config = Live::name(call, "hermes_cli.config:load_config");
-    let config = config.make("", json!([]), json!({})).await?;
+    let config = config.make("", json!([])).await?;
     let config = json!(config);
     let enabled = Object::name("tools.toolsets:_get_platform_tools");
     let named = json!({"include_default_mcp_servers": false});
@@ -621,7 +621,7 @@ async fn toolsets(call: &Call) -> Result<Answer, HermesError> {
         call,
         "hermes_cli.tools_config:get_nous_subscription_features",
     );
-    let account = account.make("", json!([config]), json!({})).await?;
+    let account = account.make("", json!([config])).await?;
     let sets = "hermes_cli.tools_config:_get_effective_configurable_toolsets";
     let sets: Vec<Tuple<(String, Value, Value)>> = ask(call, sets, json!([])).await?;
     let has_keys = Object::name("hermes_cli.tools_config:_toolset_has_keys");
@@ -667,9 +667,11 @@ async fn offers(call: &Call) -> Result<Answer, HermesError> {
     // It can ask the providers for their prices, so it does not run on the event loop.
     let thread = Live::name(call, "asyncio:to_thread");
     let context = Object::name("hermes_cli.inventory:load_picker_context");
-    let context = thread.make("", json!([context]), json!({})).await?;
+    let context = thread.make("", json!([context])).await?;
     let build = Object::name("hermes_cli.inventory:build_model_options_payload");
-    let offers = thread.make("", json!([build, context]), named).await?;
+    let offers = thread
+        .make_named("", json!([build, context]), named)
+        .await?;
     Ok(list(&json!(offers)))
 }
 

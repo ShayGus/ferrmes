@@ -235,7 +235,7 @@ impl Sent {
         let own = Live::argument(call, "self");
         let wrong = || HermesError::new("builtins:TypeError", "the agent did not start");
         let queue = Live::name(call, "gateway.platforms.api_server:ThreadSafeAsyncQueue");
-        let queue = queue.make("", json!([]), json!({})).await?;
+        let queue = queue.make("", json!([])).await?;
         let queue = queue.ok_or_else(wrong)?;
         let mut named = turn.named;
         let mut add = |name: &str, value: Value| named.insert(name.to_owned(), value);
@@ -243,7 +243,7 @@ impl Sent {
         add("tool_start_callback", callback(&queue, TOOL_STARTS));
         add("tool_complete_callback", callback(&queue, TOOL_ENDS));
         add("interim_assistant_callback", callback(&queue, COMMENT));
-        let agent = own.make("_spawn_stream_agent", json!([queue]), named.into());
+        let agent = own.make_named("_spawn_stream_agent", json!([queue]), named.into());
         let agent = agent.await?.ok_or_else(wrong)?;
         // Not `Live::item`, because that waits for the end of the task.
         let part = |place: u8| {
@@ -261,7 +261,8 @@ impl Sent {
             "session_id": turn.session, "gateway_session_key": self.key,
             "durable_key": self.named.as_ref().map(Named::for_python), "terminal_replay": turn.is_replay,
         });
-        own.call("_write_sse_responses", json!([]), named).await
+        own.call_named("_write_sse_responses", json!([]), named)
+            .await
     }
 
     /// The whole answer. It is saved before the client gets its id.

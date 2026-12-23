@@ -48,9 +48,9 @@ async fn open(call: &Call) -> Result<Answer, Halt> {
     }
     let answer = Live::name(call, "aiohttp.web:StreamResponse");
     let named = json!({"status": 200, "headers": headers});
-    let answer = or_python(answer.make("", json!([]), named).await?)?;
+    let answer = or_python(answer.make_named("", json!([]), named).await?)?;
     let request = json!([Object::argument("request")]);
-    answer.call::<Value>("prepare", request, json!({})).await?;
+    answer.call::<Value>("prepare", request).await?;
     Ok(json!(answer).into())
 }
 
@@ -86,7 +86,7 @@ impl<'a> Events<'a> {
         let own = Live::argument(call, "self");
         let args = json!([Object::argument("request"), session, key]);
         let response = own
-            .make("_prepare_sse_response", args, json!({}))
+            .make("_prepare_sse_response", args)
             .await?
             .ok_or_else(|| HermesError::new("builtins:TypeError", "there is no answer"))?;
         Ok(Self { response, is_ascii })
@@ -98,9 +98,7 @@ impl<'a> Events<'a> {
 
     pub(super) async fn write(&self, bytes: Vec<u8>) -> Result<(), HermesError> {
         let bytes = json!([Bytes(bytes)]);
-        self.response
-            .call::<Value>("write", bytes, json!({}))
-            .await?;
+        self.response.call::<Value>("write", bytes).await?;
         Ok(())
     }
 
@@ -137,6 +135,10 @@ pub(super) enum Part {
 pub(super) struct Named(Box<RawValue>);
 
 impl Named {
+    pub(super) fn of(value: Box<RawValue>) -> Self {
+        Self(value)
+    }
+
     pub(super) fn value(&self) -> Result<Value, HermesError> {
         plain(&self.0)
     }
@@ -222,7 +224,7 @@ impl<'a> Parts<'a> {
         loop {
             let item = if self.is_over {
                 let get = json!([]);
-                match self.queue.call("get_nowait", get, json!({})).await {
+                match self.queue.call("get_nowait", get).await {
                     Err(error) if error.is("asyncio.queues:QueueEmpty") => return Ok(None),
                     item => item?,
                 }
@@ -233,7 +235,7 @@ impl<'a> Parts<'a> {
                 {
                     Err(error) if error.is("builtins:TimeoutError") => {
                         // The agent can end without a last word.
-                        self.is_over = self.task.call("done", json!([]), json!({})).await?;
+                        self.is_over = self.task.call("done", json!([])).await?;
                         if self.last.elapsed() >= self.pause {
                             self.events.keep_alive().await?;
                             self.last = Instant::now();

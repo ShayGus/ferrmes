@@ -108,7 +108,7 @@ async fn newest<'a>(call: &'a Call, id: &str) -> Result<(String, Live<'a>), Halt
     // The chat is there, so there is a storage too.
     let store = or_python(store(call).await?)?;
     let find = "aio.lineage.resolve_resume_target";
-    let id = store.call(find, json!([id]), json!({})).await?;
+    let id = store.call(find, json!([id])).await?;
     Ok((id, store))
 }
 
@@ -137,7 +137,7 @@ async fn page(call: &Call) -> Result<Answer, Halt> {
     let mut before = None;
     if let Some(text) = page.before {
         let read = Live::name(call, "persistence.conversation.messages:TranscriptCursor");
-        let place = read.make("decode", json!([text]), json!({})).await;
+        let place = read.make("decode", json!([text])).await;
         let place = match place {
             Ok(place) => or_python(place)?,
             Err(error) => return Err(wrong_place(call, error).await),
@@ -163,11 +163,7 @@ async fn page(call: &Call) -> Result<Answer, Halt> {
             "include_lineage": true, "tool_preview_chars": page.preview,
         }),
     );
-    let read = store.make(
-        "aio.messages.read_transcript_page",
-        json!([id, read]),
-        json!({}),
-    );
+    let read = store.make("aio.messages.read_transcript_page", json!([id, read]));
     let found = match read.await {
         Ok(found) => or_python(found)?,
         Err(error) => return Err(wrong_place(call, error).await),
@@ -180,7 +176,7 @@ async fn page(call: &Call) -> Result<Answer, Halt> {
     if page.is_latest() {
         place["has_more"] = found.field("has_more").await?;
         place["next_cursor"] = match found.child("next_cursor").await? {
-            Some(next) => next.call("encode", json!([]), json!({})).await?,
+            Some(next) => next.call("encode", json!([])).await?,
             None => Value::Null,
         };
     }
@@ -199,7 +195,7 @@ async fn message(call: &Call) -> Result<Answer, Halt> {
     let number = number.and_then(number_of).ok_or_else(not_there)?;
     let (id, _) = existing(call).await?;
     let (id, store) = newest(call, &id).await?;
-    let row = store.make(
+    let row = store.make_named(
         "aio.messages.read_display_message",
         json!([id, number]),
         json!({"include_lineage": true}),

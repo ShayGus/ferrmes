@@ -87,13 +87,13 @@ async fn chat(call: &Call) -> Result<Value, Halt> {
         place.push(or_python(call.need::<String>(name))?);
     }
     let own = Live::argument(call, "self");
-    let store = own.make("_ensure_store_async", json!([]), json!({}));
+    let store = own.make("_ensure_store_async", json!([]));
     let store = store
         .await?
         .ok_or_else(|| stopped("session database unavailable"))?;
     let runner = json!([part_of(&own, "gateway_runner")]);
     let owner = Live::name(call, "gateway.session_authorities:active_authority");
-    if let Some(owner) = owner.make("", runner, json!({})).await? {
+    if let Some(owner) = owner.make("", runner).await? {
         let own_store = part_of(&owner, "persistence");
         if !ask::<bool>(call, "operator:is_", json!([store, own_store])).await? {
             return Err(stopped("profile_mismatch").into());
@@ -110,7 +110,7 @@ async fn chat(call: &Call) -> Result<Value, Halt> {
             json!({"hosted_dispatch": dispatch}),
         );
         let run = Live::name(call, "gateway.session_api:run_steps_off_loop");
-        let chat = run.make("", json!([owner, steps]), json!({})).await?;
+        let chat = run.make("", json!([owner, steps])).await?;
         let chat = chat.ok_or_else(|| stopped("there is no chat"))?;
         return Ok(chat.field("session_id").await?);
     }
@@ -118,10 +118,10 @@ async fn chat(call: &Call) -> Result<Value, Halt> {
     let named = json!({
         "session_id": format!("room_{}", &sum[..32]), "title": format!("Group: {}", place[1]),
     });
-    let store = own.make("_store_beside", json!([store]), json!({})).await?;
+    let store = own.make("_store_beside", json!([store])).await?;
     let store = store.ok_or_else(|| stopped("there is no storage"))?;
     let keep = "aio.hosted_rooms.ensure_room_member_session";
-    Ok(store.call(keep, json!([]), named).await?)
+    Ok(store.call_named(keep, json!([]), named).await?)
 }
 
 /// The room can do something about a changed policy: it asks for a new grant.
@@ -153,7 +153,7 @@ async fn normalize(call: &Call) -> Result<Option<Value>, Halt> {
         ))
     };
     let request = json!([Object::argument("request")]);
-    let token: Value = own.call("_room_grant_token", request, json!({})).await?;
+    let token: Value = own.call("_room_grant_token", request).await?;
     let Plain(body) = or_python(call.get("body"))?;
     let is_map = body.is_object();
     let given = fields(body);
@@ -192,14 +192,14 @@ async fn checked(
     let nothing = || wrong("room dispatch is empty");
     let from = "from_mapping";
     let read = peer("HostedMemberDispatch");
-    let dispatch = read.make(from, json!([PlainRef(task)]), json!({})).await?;
+    let dispatch = read.make(from, json!([PlainRef(task)])).await?;
     let dispatch = dispatch.ok_or_else(nothing)?;
     let args = json!([secret(), token, dispatch]);
     let named = json!({"permission": "dispatch"});
     peer("verify_room_grant")
-        .call::<Value>("", args, named)
+        .call_named::<Value>("", args, named)
         .await?;
-    let Plain(task) = dispatch.call("as_mapping", json!([]), json!({})).await?;
+    let Plain(task) = dispatch.call("as_mapping", json!([])).await?;
     let get = |name| task.get(name).and_then(Value::as_str).unwrap_or_default();
     let variable = part_of(Object::argument("_api_server"), "_api_request_profile");
     let profile = profile(call, &variable).await?;
@@ -210,16 +210,14 @@ async fn checked(
     }
     let [_, catalog] = own_catalog(call, &profile, &install).await?;
     let read = peer("GatewayRoomCatalog");
-    let catalog = read.make(from, json!([catalog]), json!({})).await?;
+    let catalog = read.make(from, json!([catalog])).await?;
     let catalog = catalog.ok_or_else(nothing)?;
     let policy = part_of(&catalog, "execution_policy");
     let policy = later(policy, "as_mapping", json!([]), json!({}));
     let read = "gateway.hosted_room_execution_policy:RoomExecutionPolicy";
-    let policy = Live::name(call, read)
-        .make(from, json!([policy]), json!({}))
-        .await?;
+    let policy = Live::name(call, read).make(from, json!([policy])).await?;
     let policy = policy.ok_or_else(nothing)?;
-    let policy: Value = policy.call("as_mapping", json!([]), json!({})).await?;
+    let policy: Value = policy.call("as_mapping", json!([])).await?;
     let sum = policy.get("policy_digest").and_then(Value::as_str);
     let is_known =
         |sum: &str, name| !sum.is_empty() && is_same(sum.as_bytes(), get(name).as_bytes());
@@ -242,15 +240,11 @@ async fn checked(
     let expected = format!("room:{}:{count}", get("task_id"));
     let headers = Live::argument(call, "request");
     let key = json!(["Idempotency-Key", ""]);
-    let key: String = headers.call("headers.get", key, json!({})).await?;
+    let key: String = headers.call("headers.get", key).await?;
     if strip(&key) != expected {
         return Err(wrong("room dispatch idempotency key is invalid"));
     }
-    let chat = own.call::<Value>(
-        "_ensure_hosted_member_session",
-        json!([dispatch]),
-        json!({}),
-    );
+    let chat = own.call::<Value>("_ensure_hosted_member_session", json!([dispatch]));
     Ok(json!({
         "input": prompt, "session_id": chat.await?, "hosted_room_dispatch": PlainRef(&task),
         "_room_execution_policy": policy,

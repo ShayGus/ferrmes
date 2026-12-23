@@ -1,16 +1,24 @@
 //! More than one profile in one gateway, the HTTP interface and the webhooks.
 
 mod api;
+mod authorities;
+mod bots;
 mod headers;
 mod http;
+mod links;
 mod regex;
 mod secrets;
+mod served;
 mod webhook;
 
 use super::rules::Rule;
 
 pub(super) const RULES: &[&[Rule]] = &[
+    api::agent_setup::RULES,
+    api::agent_turn::RULES,
     api::answers::RULES,
+    api::bot_chat::RULES,
+    api::cache::RULES,
     api::chat::RULES,
     api::choice::RULES,
     api::completion_stream::RULES,
@@ -18,11 +26,14 @@ pub(super) const RULES: &[&[Rule]] = &[
     api::content::RULES,
     api::door::RULES,
     api::events::RULES,
+    api::health::RULES,
     api::identity::RULES,
     api::jobs::RULES,
+    api::listener::RULES,
     api::media::RULES,
     api::messages::RULES,
     api::options::RULES,
+    api::platform_events::RULES,
     api::prefix::RULES,
     api::reply::RULES,
     api::requests::RULES,
@@ -36,10 +47,49 @@ pub(super) const RULES: &[&[Rule]] = &[
     api::run_events::RULES,
     api::run_keys::RULES,
     api::run_state::RULES,
+    api::run_table::RULES,
+    api::run_work::RULES,
     api::runs::RULES,
+    api::session_stream::RULES,
     api::sessions::RULES,
     api::status::RULES,
+    api::stores::RULES,
     api::turn::RULES,
+    authorities::RULES,
+    bots::environment::RULES,
+    bots::ledger::RULES,
+    bots::plan::RULES,
+    bots::primary::RULES,
+    bots::recovery::RULES,
+    bots::secondary::RULES,
+    bots::start::RULES,
+    bots::states::RULES,
+    bots::triggers::RULES,
+    bots::turns::RULES,
+    bots::verb::RULES,
+    links::backoff::RULES,
+    links::boot::RULES,
+    links::claims::RULES,
+    links::fatal::RULES,
+    links::handoff::RULES,
+    links::heal::RULES,
+    links::limits::RULES,
+    links::make::RULES,
+    links::refusals::RULES,
+    links::retry::RULES,
+    links::scopes::RULES,
+    links::supervise::RULES,
+    links::watch::RULES,
+    links::waves::RULES,
+    links::wire::RULES,
+    served::homes::RULES,
+    served::hooks::RULES,
+    served::identity::RULES,
+    served::reconcile::RULES,
+    served::serve::RULES,
+    served::tasks::RULES,
+    served::unserve::RULES,
+    served::verbs::RULES,
     webhook::batch::RULES,
     webhook::coalesce::RULES,
     webhook::delivery::RULES,

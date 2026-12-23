@@ -54,7 +54,7 @@ pub(super) struct Store<'a>(pub(super) Live<'a>);
 impl<'a> Store<'a> {
     pub(super) async fn of(call: &'a Call) -> Result<Self, HermesError> {
         let own = Live::argument(call, "self");
-        let store = own.make("_current_response_store", json!([]), json!({}));
+        let store = own.make("_current_response_store", json!([]));
         let nothing = || HermesError::new("builtins:TypeError", "there is no store");
         Ok(Self(store.await?.ok_or_else(nothing)?))
     }
@@ -66,14 +66,14 @@ impl<'a> Store<'a> {
         args: Vec<Value>,
     ) -> Result<Option<Live<'a>>, HermesError> {
         let args = std::iter::once(function).chain(args);
-        self.0.make("off_loop", args.collect(), json!({})).await
+        self.0.make("off_loop", args.collect::<Vec<_>>()).await
     }
 
     /// Calls a method of the store in the same way.
     pub(super) async fn call(&self, method: &str, args: Vec<Value>) -> Result<Value, HermesError> {
         let method = std::iter::once(part_of(&self.0, method));
         self.0
-            .call("off_loop", method.chain(args).collect(), json!({}))
+            .call("off_loop", method.chain(args).collect::<Vec<_>>())
             .await
     }
 }

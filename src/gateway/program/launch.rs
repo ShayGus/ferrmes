@@ -1,0 +1,148 @@
+//! Finds the Python of the installed Hermes, and the way to start the `hermes` command with it.
+
+use std::{
+    env,
+    ffi::OsString,
+    io,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+use serde_json::json;
+
+const START: &str = include_str!("start.py");
+/// What a start command of Hermes does last. The part before it finds the packages of Hermes.
+const LAST_STEP: &str = "runpy.run_module(";
+
+#[derive(Debug, thiserror::Error)]
+pub(in crate::gateway) enum LaunchError {
+    #[error(
+        "cannot find the hermes command. Install Hermes v1.0.8, because ferrmes still needs its Python code"
+    )]
+    NoHermes,
+    #[error("cannot read {path}", path = .path.display())]
+    Read { path: PathBuf, source: io::Error },
+    #[error("cannot start {path}", path = .path.display())]
+    Ask { path: PathBuf, source: io::Error },
+    #[error("{path} does not say how it starts Hermes", path = .path.display())]
+    NoCommand { path: PathBuf },
+}
+
+/// How Python starts, and the Python code that then runs the `hermes` command.
+#[derive(Debug)]
+pub(super) struct Launch {
+    pub(super) command: Command,
+    pub(super) start: String,
+}
+
+/// Starts the first `hermes` in `PATH` with these arguments.
+pub(super) fn command(arguments: Vec<OsString>) -> Result<Launch, LaunchError> {
+    let hermes = env::var_os("PATH")
+        .into_iter()
+        .flat_map(|path| env::split_paths(&path).collect::<Vec<_>>())
+        .map(|folder| folder.join("hermes"))
+        .find(|file| is_program(file))
+        .ok_or(LaunchError::NoHermes)?;
+    let script = std::fs::read(&hermes).map_err(|source| LaunchError::Read {
+        path: hermes.clone(),
+        source,
+    })?;
+    let mut launch = match python_of_script(&script) {
+        // `pip` and `uv` make a small Python script.
+        Some(python) => run_script(python, &hermes),
+        // The installer of Hermes makes a shell script, and the script can say how it starts Python.
+        None => ask_launcher(&hermes)?,
+    };
+    launch.command.args(arguments);
+    Ok(launch)
+}
+
+fn is_program(file: &Path) -> bool {
+    file.metadata()
+        .is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
+}
+
+/// The Python that a script names in its first line.
+fn python_of_script(script: &[u8]) -> Option<&str> {
+    let first = script.split(|letter| *letter == b'\n').next()?;
+    let program = str::from_utf8(first).ok()?.strip_prefix("#!")?.trim();
+    let name = Path::new(program).file_name()?.to_str()?;
+    name.starts_with("python").then_some(program)
+}
+
+fn run_script(python: &str, script: &Path) -> Launch {
+    let mut command = Command::new(python);
+    // Without `-P`, Python takes modules from the folder in which the person is.
+    command.args(["-P", "-c", START]);
+    let path = json!(script);
+    Launch {
+        command,
+        start: format!("import runpy; runpy.run_path({path}, run_name='__main__')"),
+    }
+}
+
+/// Asks the script of the installer for its command, and puts `start.py` before the last step.
+fn ask_launcher(hermes: &Path) -> Result<Launch, LaunchError> {
+    let output = Command::new(hermes)
+        .arg("--print-runtime-command")
+        .output()
+        .map_err(|source| LaunchError::Ask {
+            path: hermes.to_owned(),
+            source,
+        })?;
+    let words: Vec<String> = serde_json::from_slice(&output.stdout).unwrap_or_default();
+    in_parts(&words).ok_or_else(|| LaunchError::NoCommand {
+        path: hermes.to_owned(),
+    })
+}
+
+fn in_parts(words: &[String]) -> Option<Launch> {
+    let [python, options @ .., code] = words else {
+        return None;
+    };
+    let (preparation, last) = code.rsplit_once(LAST_STEP)?;
+    let mut command = Command::new(python);
+    command.args(options).arg(format!("{preparation}\n{START}"));
+    Some(Launch {
+        command,
+        start: format!("import runpy; {LAST_STEP}{last}"),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_script_of_pip_names_its_python() {
+        let script = b"#!/opt/hermes/bin/python3\nimport sys\n";
+        assert_eq!(python_of_script(script), Some("/opt/hermes/bin/python3"));
+        assert_eq!(python_of_script(b"#!/bin/sh\nexec python3\n"), None);
+        assert_eq!(python_of_script(b"\x7fELF"), None);
+    }
+
+    /// The words are from `runtime_command` in `hermes_cli/_launchers.py` of Hermes v1.0.8.
+    #[test]
+    fn the_hermes_command_waits_until_ferrmes_is_ready() {
+        let words = [
+            "/store/python3",
+            "-I",
+            "-c",
+            "import os, sys, runpy; import hermes_bootstrap; \
+             runpy.run_module('hermes_cli.main', run_name='__main__', alter_sys=True)",
+        ];
+        let Launch { command, start } = in_parts(&words.map(str::to_owned)).unwrap();
+        assert_eq!(command.get_program(), "/store/python3");
+        let words: Vec<_> = command
+            .get_args()
+            .map(|word| word.to_str().unwrap())
+            .collect();
+        let code = format!("import os, sys, runpy; import hermes_bootstrap; \n{START}");
+        assert_eq!(words, ["-I", "-c", &code]);
+        assert_eq!(
+            start,
+            "import runpy; runpy.run_module('hermes_cli.main', run_name='__main__', alter_sys=True)"
+        );
+    }
+}

@@ -323,7 +323,7 @@ fn source(value: &Value) -> &'static str {
 async fn read_body(call: &Call) -> Result<Live<'_>, Value> {
     let body = Live::argument(call, "request");
     let wrong = |text| refused(400, text, json!({}));
-    let Ok(body) = body.make("json", json!([]), json!({})).await else {
+    let Ok(body) = body.make("json", json!([])).await else {
         return Err(wrong("Invalid JSON in request body"));
     };
     let is_object = json!([body, Object::name("builtins:dict")]);
@@ -357,10 +357,8 @@ pub(super) async fn body(call: &Call) -> Result<Value, Halt> {
 /// The storage of the profile in the address.
 pub(super) async fn store(call: &Call) -> Result<Option<Live<'_>>, HermesError> {
     let own = Live::argument(call, "self");
-    let base = own
-        .make("_ensure_store_async", json!([]), json!({}))
-        .await?;
-    own.make("_store_beside", json!([base]), json!({})).await
+    let base = own.make("_ensure_store_async", json!([])).await?;
+    own.make("_store_beside", json!([base])).await
 }
 
 async fn store_or_refusal(call: &Call) -> Result<Live<'_>, Halt> {
@@ -390,9 +388,7 @@ async fn find(call: &Call) -> Result<Result<Value, Value>, HermesError> {
         .await?));
     };
     let id = Object::argument("session_id");
-    let session: Value = store
-        .call("aio.sessions.get", json!([id]), json!({}))
-        .await?;
+    let session: Value = store.call("aio.sessions.get", json!([id])).await?;
     if session.is_null() {
         let id: String = call.get("session_id").unwrap_or_default();
         let code = json!({"code": "session_not_found"});
@@ -436,7 +432,7 @@ async fn history(call: &Call, id: &str) -> Result<Value, HermesError> {
         return Ok(json!([]));
     };
     let messages = store
-        .make("aio.messages.read_conversation", json!([id]), json!({}))
+        .make("aio.messages.read_conversation", json!([id]))
         .await?;
     let messages = each("as_openai_message", &json!(messages));
     Ok(json!(Made::by("builtins:list", [messages], json!({}))))
@@ -499,11 +495,7 @@ impl Search {
             json!({"limit": self.most, "offset": self.start}),
         );
         let entries: Value = store
-            .call(
-                "aio.sessions.list_sessions",
-                json!([query, window]),
-                json!({}),
-            )
+            .call("aio.sessions.list_sessions", json!([query, window]))
             .await?;
         let mut rows = Vec::new();
         for entry in members(&entries).into_iter().flatten() {
@@ -532,9 +524,7 @@ async fn bring_back(call: &Call, store: &Live<'_>, title: &str) -> Result<bool, 
     }
     let gate = gate(call).await?;
     let find = store.child("sessions.get_by_title").await?;
-    let old: Option<Dataclass> = gate
-        .call("to_thread", json!([find, title]), json!({}))
-        .await?;
+    let old: Option<Dataclass> = gate.call("to_thread", json!([find, title])).await?;
     let Some(Dataclass { fields: old }) = old else {
         return Ok(false);
     };
@@ -543,7 +533,7 @@ async fn bring_back(call: &Call, store: &Live<'_>, title: &str) -> Result<bool, 
     }
     let undo = store.child("sessions.unarchive_recoverable").await?;
     let args = json!([undo, old.get("session_id")]);
-    let Truth(is_back) = gate.call("to_thread", args, json!({})).await?;
+    let Truth(is_back) = gate.call("to_thread", args).await?;
     Ok(is_back)
 }
 
@@ -551,7 +541,7 @@ async fn bring_back(call: &Call, store: &Live<'_>, title: &str) -> Result<bool, 
 pub(super) async fn gate(call: &Call) -> Result<Live<'_>, HermesError> {
     let gate = Live::name(call, "gateway.platforms.api_server_drain:drain_gate");
     let own = json!([Object::argument("self")]);
-    let gate = gate.make("", own, json!({})).await?;
+    let gate = gate.make("", own).await?;
     gate.ok_or_else(|| HermesError::new("builtins:RuntimeError", "there is no gate"))
 }
 
@@ -654,7 +644,7 @@ async fn create(call: &Call) -> Result<Reply, Halt> {
         "system_prompt": prompt,
         "title": get("title").map(str_of),
     });
-    let session = store.call::<Value>("aio.sessions.create_exclusive", json!([id]), named);
+    let session = store.call_named::<Value>("aio.sessions.create_exclusive", json!([id]), named);
     match session.await {
         Ok(session) => show(call, &row_of(call, &session).await?, 201).await,
         Err(error) if error.is("persistence.conversation.sessions:SessionExists") => {
@@ -717,7 +707,7 @@ async fn change(call: &Call) -> Result<Reply, Halt> {
     let store = store_or_refusal(call).await?;
     let set = async |method: &str, args: Value, named: Value| {
         let method = format!("aio.sessions.{method}");
-        store.call::<Value>(&method, args, named).await
+        store.call_named::<Value>(&method, args, named).await
     };
     if let Some(title) = fields.get("title") {
         let title = Some(title).filter(|title| !title.is_null());
@@ -730,7 +720,7 @@ async fn change(call: &Call) -> Result<Reply, Halt> {
         }
     }
     if let Some(flag) = fields.get("archived") {
-        let done = store.make("aio.sessions.set_archived", json!([id, flag]), json!({}));
+        let done = store.make("aio.sessions.set_archived", json!([id, flag]));
         let done = match done.await? {
             Some(done) => done.child("archived_ids").await?,
             None => None,
@@ -740,7 +730,7 @@ async fn change(call: &Call) -> Result<Reply, Halt> {
         let named = json!({"reason": "archive", "primary": id});
         gate(call)
             .await?
-            .call::<Value>("to_thread", json!([tell, folder, done]), named)
+            .call_named::<Value>("to_thread", json!([tell, folder, done]), named)
             .await?;
     }
     // A pinned chat is never hidden, so the pin comes last.
@@ -768,7 +758,7 @@ async fn delete(call: &Call) -> Result<Reply, Halt> {
     let (id, _) = existing(call).await?;
     let store = store_or_refusal(call).await?;
     let home = Live::name(call, "hermes_constants:get_hermes_home");
-    let folder = match home.make("", json!([]), json!({})).await {
+    let folder = match home.make("", json!([])).await {
         Ok(home) => {
             let folder = json!([home, "sessions"]);
             json!(Made::by("pathlib:Path", folder, json!({})))
@@ -782,7 +772,7 @@ async fn delete(call: &Call) -> Result<Reply, Halt> {
     let gate = gate(call).await?;
     let delete = Object::name("gateway.platforms.api_server_store:delete_session");
     let args = json!([delete, store, id, folder]);
-    let is_deleted = match gate.call::<Truth>("to_thread", args, json!({})).await {
+    let is_deleted = match gate.call::<Truth>("to_thread", args).await {
         Ok(Truth(is_deleted)) => is_deleted,
         Err(error) if error.is("persistence.core.errors:SessionWriteGuarded") => {
             let text = text_of(call, &error).await;
@@ -794,7 +784,7 @@ async fn delete(call: &Call) -> Result<Reply, Halt> {
         forget_routes(call, &id).await?;
         // Pictures that no other chat has go too.
         let clean = Object::name("gateway.session_ingress_media:collect_unheld_api_images");
-        gate.call::<Value>("to_thread", json!([clean, store]), json!({}))
+        gate.call::<Value>("to_thread", json!([clean, store]))
             .await?;
     }
     let body = json!({"object": "hermes.session.deleted", "id": id, "deleted": is_deleted});
@@ -806,9 +796,7 @@ async fn forget_routes(call: &Call, id: &str) -> Result<(), HermesError> {
     let mut gateway = Live::argument(call, "self").child("gateway_runner").await?;
     if gateway.is_none() {
         let app = Live::argument(call, "request.app");
-        gateway = app
-            .make("get", json!(["gateway_runner"]), json!({}))
-            .await?;
+        gateway = app.make("get", json!(["gateway_runner"])).await?;
     }
     let Some(gateway) = gateway else {
         return Ok(());
@@ -831,7 +819,7 @@ async fn copy(call: &Call) -> Result<Reply, Halt> {
     }
     let sessions = async |method: &str, args: Value| {
         let method = format!("aio.sessions.{method}");
-        store.call::<Value>(&method, args, json!({})).await
+        store.call::<Value>(&method, args).await
     };
     if !sessions("get", json!([id])).await?.is_null() {
         let text = format!("Session already exists: {id}");
@@ -850,7 +838,7 @@ async fn copy(call: &Call) -> Result<Reply, Halt> {
     sessions("create", json!([new])).await?;
     sessions("end", json!([old, "branched"])).await?;
     let messages = store
-        .make("aio.messages.read_transcript", json!([old]), json!({}))
+        .make("aio.messages.read_transcript", json!([old]))
         .await?;
     let read = Object::name("gateway.platforms.api_server:NewMessage.from_live");
     let messages = json!([read, each("as_wire_row", &json!(messages))]);
@@ -859,7 +847,7 @@ async fn copy(call: &Call) -> Result<Reply, Halt> {
     let how = Object::name("gateway.platforms.api_server:ReplaceMode.DESTRUCTIVE");
     let save = "aio.messages.replace_transcript";
     store
-        .call::<Value>(save, json!([id, messages, how]), json!({}))
+        .call::<Value>(save, json!([id, messages, how]))
         .await?;
     let title = if let Some(title) = body.get("title").filter(|title| !title.is_null()) {
         str_of(title)
@@ -900,8 +888,8 @@ async fn keep_choice(call: &Call) -> Result<bool, Halt> {
         return Ok(false);
     }
     let own = Live::argument(call, "self");
-    let base = own.make("_ensure_store", json!([]), json!({})).await?;
-    let store = own.make("_store_beside", json!([base]), json!({})).await?;
+    let base = own.make("_ensure_store", json!([])).await?;
+    let store = own.make("_store_beside", json!([base])).await?;
     let Some(store) = store else {
         return Ok(false);
     };
@@ -916,7 +904,7 @@ async fn keep_choice(call: &Call) -> Result<bool, Halt> {
             "confirmed": true,
         }),
     );
-    let saved = store.call::<Value>("sessions.set_runtime_lock", json!([id, choice]), json!({}));
+    let saved = store.call::<Value>("sessions.set_runtime_lock", json!([id, choice]));
     if let Err(error) = saved.await {
         let error = error.class_name();
         tracing::warn!("[Api_Server] failed to persist session runtime lock for {id}: {error}");
@@ -929,10 +917,7 @@ async fn keep_choice(call: &Call) -> Result<bool, Halt> {
 pub(super) async fn keep(call: &Call, id: &str, request: &Value) -> Result<(), Halt> {
     let save = Object::argument("self._persist_session_runtime_lock");
     let args = json!([save, id, Plain(request.clone())]);
-    let is_saved = gate(call)
-        .await?
-        .call::<bool>("to_thread", args, json!({}))
-        .await?;
+    let is_saved = gate(call).await?.call::<bool>("to_thread", args).await?;
     if is_saved {
         return Ok(());
     }

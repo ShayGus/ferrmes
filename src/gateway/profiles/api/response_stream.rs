@@ -217,7 +217,7 @@ impl<'a> Stream<'a> {
         let class = "gateway.platforms.api_server_openai_routes:_ResponsesStream";
         let args = json!([Object::argument("self"), events.response()]);
         let saver = Live::name(call, class)
-            .make("", args, Map::from_iter(named).into())
+            .make_named("", args, Map::from_iter(named).into())
             .await?;
         let wrong = || HermesError::new("builtins:TypeError", "there is no store");
         let mut stream = Self {
@@ -261,9 +261,7 @@ impl<'a> Stream<'a> {
             Some((key, _)) => {
                 let find = part_of(&self.saver, "response_store.output_index");
                 let args = json!([find, key, item]);
-                self.saver
-                    .call("response_store.off_loop", args, json!({}))
-                    .await?
+                self.saver.call("response_store.off_loop", args).await?
             }
             None => self.place,
         };
@@ -375,7 +373,7 @@ impl<'a> Stream<'a> {
         }
         let named = json!({"history": Plain(chat.into())});
         let args = json!([Plain(envelope.clone())]);
-        self.saver.call("persist_snapshot", args, named).await
+        self.saver.call_named("persist_snapshot", args, named).await
     }
 
     /// Saves what is there when the client went away, so that it can continue the chat later.
@@ -672,9 +670,9 @@ impl<'a> Stream<'a> {
         let (result, usage) = match end_of(call, &task).await? {
             Ok(end) => end,
             Err(error) => {
-                let kind = error.class_name();
-                tracing::error!("Error running agent for streaming responses: {kind}");
-                let text = text_of(call, &error).await.into();
+                let text = text_of(call, &error).await;
+                tracing::error!("Error running agent for streaming responses: {text}");
+                let text = text.into();
                 self.error = Some(without_secrets(call, &text, None).await?);
                 return Ok(());
             }
@@ -784,10 +782,7 @@ impl<'a> Stream<'a> {
             let sort = part_of(&self.saver, "response_store.order_output");
             let items: Vec<_> = items.into_iter().map(Plain).collect();
             let args = json!([sort, key, items]);
-            let sorted: Value = self
-                .saver
-                .call("response_store.off_loop", args, json!({}))
-                .await?;
+            let sorted: Value = self.saver.call("response_store.off_loop", args).await?;
             if let Some(Value::Array(sorted)) = without_tuples(sorted) {
                 output = sorted;
             }
@@ -816,10 +811,7 @@ impl<'a> Stream<'a> {
             session,
             record.map(Plain)
         ]);
-        let stored: Value = self
-            .saver
-            .call("response_store.off_loop", args, json!({}))
-            .await?;
+        let stored: Value = self.saver.call("response_store.off_loop", args).await?;
         if self.turn.key.is_some() {
             // Another client of this request can have saved its end before.
             let stored = without_tuples(stored).unwrap_or_default();

@@ -130,7 +130,7 @@ async fn scope(call: &Call) -> Result<String, Halt> {
         let request = Object::argument("request");
         let read = Live::name(call, "gateway.platforms.api_server_runs:room_run_claims");
         let named = json!({"permission": right_for(&path, &method)});
-        let Plain(claims) = read.call("", json!([own, request]), named).await?;
+        let Plain(claims) = read.call_named("", json!([own, request]), named).await?;
         let keep = "gateway.platforms.api_server_runs:_remember_room_retention";
         ask::<Value>(call, keep, json!([request, PlainRef(&claims)])).await?;
         return or_python(room_scope(&claims));
@@ -196,7 +196,9 @@ async fn check(call: &Call, right: &str) -> Result<Value, HermesError> {
     }
     let read = Live::name(call, "gateway.platforms.api_server_runs:room_run_claims");
     let args = json!([Object::argument("self"), request]);
-    let claims = read.make("", args, json!({"permission": right})).await;
+    let claims = read
+        .make_named("", args, json!({"permission": right}))
+        .await;
     let Err(error) = claims else {
         return Ok(Value::Null);
     };
@@ -204,7 +206,7 @@ async fn check(call: &Call, right: &str) -> Result<Value, HermesError> {
     let named =
         json!({"_openai_error": Object::name("gateway.platforms.api_server:_openai_error")});
     let refuse = Live::name(call, refuse);
-    refuse.call("", json!([error]), named).await
+    refuse.call_named("", json!([error]), named).await
 }
 
 /// Whether the run belongs to the client. A run without an owner belongs to nobody, because each profile of the
@@ -213,7 +215,7 @@ async fn is_own(call: &Call, id: &str) -> Result<bool, Halt> {
     let request = json!([Object::argument("request")]);
     let scope: String = tell(call, "self", "_run_idempotency_scope", request).await?;
     let own = Live::argument(call, "self");
-    let owner: Value = own.call("_run_owners.get", json!([id]), json!({})).await?;
+    let owner: Value = own.call("_run_owners.get", json!([id])).await?;
     if !owner.is_null() {
         return Ok(owner == scope);
     }
@@ -251,9 +253,7 @@ async fn is_alive(call: &Call, owner: i64, started: i64) -> Result<bool, HermesE
 async fn read(call: &Call, id: &str) -> Result<Option<Value>, Halt> {
     let own = Live::argument(call, "self");
     let shown = show(call, &own, id).await?;
-    let Plain(known) = own
-        .call("_run_statuses.get", json!([id]), json!({}))
-        .await?;
+    let Plain(known) = own.call("_run_statuses.get", json!([id])).await?;
     if !shown.is_null() {
         // The owner of the chat does not know what the client asked for.
         let mut state = fields(json!({"object": "hermes.run"}));
@@ -270,7 +270,7 @@ async fn read(call: &Call, id: &str) -> Result<Option<Value>, Halt> {
     let until = "gateway.platforms.api_server_runs:_room_retention_until";
     if !known.is_null() {
         if own
-            .call("_run_idempotency_ids.__contains__", json!([id]), json!({}))
+            .call("_run_idempotency_ids.__contains__", json!([id]))
             .await?
         {
             let args = json!([scope.await?, id, ask::<f64>(call, until, request).await?]);
@@ -287,7 +287,7 @@ async fn read(call: &Call, id: &str) -> Result<Option<Value>, Halt> {
     let scope = scope.await?;
     let named = json!({"retention_until": ask::<f64>(call, until, request).await?});
     let find = "_run_idempotency_store.status_for_run";
-    let Plain(saved) = own.call(find, json!([scope, id]), named).await?;
+    let Plain(saved) = own.call_named(find, json!([scope, id]), named).await?;
     if saved.is_null() {
         return Ok(None);
     }
@@ -312,10 +312,9 @@ async fn read(call: &Call, id: &str) -> Result<Option<Value>, Halt> {
         ("_run_owners", scope.into()),
     ] {
         let set = format!("{table}.__setitem__");
-        own.call::<Value>(&set, json!([id, value]), json!({}))
-            .await?;
+        own.call::<Value>(&set, json!([id, value])).await?;
     }
-    own.call::<Value>("_run_idempotency_ids.add", json!([id]), json!({}))
+    own.call::<Value>("_run_idempotency_ids.add", json!([id]))
         .await?;
     Ok(Some(state.into()))
 }

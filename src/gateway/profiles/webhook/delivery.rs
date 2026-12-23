@@ -160,20 +160,17 @@ async fn target_with_chat(call: &Call) -> Result<Map<String, Value>, Halt> {
         Err(error) => return Err(error.into()),
     };
     let adapter = Live::argument(call, "adapter");
-    let (profile, none) = (json!([target.get("profile")]), json!({}));
-    let scope = adapter
-        .enter("_profile_scope", profile.clone(), none.clone())
-        .await?;
-    let unknown = || refusal("not_found", None, None);
-    let config = adapter
-        .make("_delivery_config", profile, none.clone())
-        .await?;
-    let config = config.ok_or_else(unknown)?;
-    let home = config
-        .make("get_home_channel", json!([platform]), none)
-        .await?;
-    let chat: Value = home.ok_or_else(unknown)?.field("chat_id").await?;
-    scope.leave().await?;
-    target["deliver_extra"]["chat_id"] = chat;
+    let profile = [target.get("profile").cloned()];
+    let chat = adapter.within("_profile_scope", &profile, async {
+        let Some(config) = adapter.make("_delivery_config", &profile).await? else {
+            return Ok(None);
+        };
+        match config.make("get_home_channel", [platform]).await? {
+            Some(home) => home.field("chat_id").await.map(Some),
+            None => Ok(None),
+        }
+    });
+    let chat: Option<Value> = chat.await?;
+    target["deliver_extra"]["chat_id"] = chat.ok_or_else(|| refusal("not_found", None, None))?;
     Ok(target)
 }

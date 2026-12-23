@@ -145,7 +145,7 @@ fn refusal_in(halt: Halt) -> Option<Value> {
 /// The JSON of the request. The inner error is a text that is no JSON.
 pub(super) async fn read_json(call: &Call) -> Result<Result<Value, HermesError>, Halt> {
     let request = Live::argument(call, "request");
-    let body = request.call::<Box<RawValue>>("json", json!([]), json!({}));
+    let body = request.call::<Box<RawValue>>("json", json!([]));
     match body.await {
         Ok(body) => {
             let body: Option<Plain> = serde_json::from_str(body.get()).ok();
@@ -373,6 +373,6 @@ impl Choice {
 async fn hears(run: &Live<'_>, own: &str, named: Value) -> Result<bool, HermesError> {
     let hears = "gateway.platforms.api_server_media_parts:audio_input_native";
     let args = json!([Object::name(hears), Object::argument(own)]);
-    let Truth(hears) = run.call("", args, named).await?;
+    let Truth(hears) = run.call_named("", args, named).await?;
     Ok(hears)
 }

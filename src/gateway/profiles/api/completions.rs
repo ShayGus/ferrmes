@@ -207,12 +207,10 @@ async fn continued<'a>(call: &'a Call, id: &mut String) -> Result<Option<Live<'a
     let newest = "gateway.platforms.api_server_runs:_resolve_live_session_id";
     *id = ask(call, newest, json!([Object::argument("self"), id])).await?;
     let messages = store
-        .make("aio.messages.read_conversation", json!([id]), json!({}))
+        .make("aio.messages.read_conversation", json!([id]))
         .await?;
     let list = json!([each("as_openai_message", &json!(messages))]);
-    Live::name(call, "builtins:list")
-        .make("", list, json!({}))
-        .await
+    Live::name(call, "builtins:list").make("", list).await
 }
 
 /// The name of a request with an `Idempotency-Key`. It has the client in it, because another client can send the same
@@ -251,7 +249,7 @@ async fn unnamed_session(call: &Call, id: &str) -> Result<String, Halt> {
     }
     let runner = json!([Object::argument("self.gateway_runner")]);
     let find = "gateway.session_authorities:active_authority";
-    let authority = Live::name(call, find).make("", runner, json!({})).await?;
+    let authority = Live::name(call, find).make("", runner).await?;
     // The admission refuses a profile that this gateway does not serve.
     let Some(authority) = authority else {
         return Ok(id.to_owned());
@@ -314,12 +312,12 @@ impl Once<'_> {
                     let key = format!("{}\0{}\0{key}", client(call).await?, self.route);
                     let sum = fingerprint(self.body, self.names);
                     Live::name(call, "gateway.platforms.api_server:_idem_cache")
-                        .make("get_or_set", json!([key, sum, work]), json!({}))
+                        .make("get_or_set", json!([key, sum, work]))
                         .await
                 }
                 _ => {
                     Live::name(call, "operator:call")
-                        .make("", json!([work]), json!({}))
+                        .make("", json!([work]))
                         .await
                 }
             }
@@ -333,8 +331,8 @@ impl Once<'_> {
         if is_a(call, &error, Object::name(REFUSED)).await {
             return Err(store_refused(call, &error).await.into());
         }
-        let kind = error.class_name();
-        tracing::error!("Error running agent for {}: {kind}", self.label);
+        let why = text_of(call, &error).await;
+        tracing::error!("Error running agent for {}: {why}", self.label);
         if *error.field(MUTE) == Value::Bool(true) {
             let named = json!({"err_type": "server_error"});
             return Err(refused(500, "", named).into());
@@ -487,12 +485,12 @@ impl Sent {
         let own = Live::argument(call, "self");
         let wrong = || HermesError::new("builtins:TypeError", "the agent did not start");
         let queue = Live::name(call, "gateway.platforms.api_server:ThreadSafeAsyncQueue");
-        let queue = queue.make("", json!([]), json!({})).await?;
+        let queue = queue.make("", json!([])).await?;
         let queue = queue.ok_or_else(wrong)?;
         let request = Object::argument("request");
         // The client can answer a question of the agent under the id of this answer.
         let args = json!([request, self.id, queue, turn.get("session_id")]);
-        let ask = own.make("_register_stream_approval", args, json!({}));
+        let ask = own.make("_register_stream_approval", args);
         let ask = ask.await?.ok_or_else(wrong)?;
         let more = json!({
             "on_done": ask.item(1).await?, "tool_start_callback": callback(&queue, TOOL_STARTS),
@@ -500,7 +498,7 @@ impl Sent {
             "approval_session_key": self.id, "stop_on_cancel": true,
         });
         turn.extend(more.as_object().cloned().unwrap_or_default());
-        let agent = own.make("_spawn_stream_agent", json!([queue]), turn.into());
+        let agent = own.make_named("_spawn_stream_agent", json!([queue]), turn.into());
         let agent = agent.await?.ok_or_else(wrong)?;
         // Not `Live::item`, because that waits for the end of the task.
         let part = |place: u8| {
@@ -520,7 +518,8 @@ impl Sent {
             part(1)
         ]);
         let named = json!({"session_id": self.session, "gateway_session_key": self.key});
-        own.call("_write_sse_chat_completion", args, named).await
+        own.call_named("_write_sse_chat_completion", args, named)
+            .await
     }
 
     /// The whole answer. `start` is the place of this turn in the messages of the agent.

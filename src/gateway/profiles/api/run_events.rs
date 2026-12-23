@@ -69,17 +69,13 @@ struct Client<'a> {
 
 impl Client<'_> {
     async fn write(&self, bytes: Vec<u8>) -> Result<(), HermesError> {
-        let write = self
-            .response
-            .call::<Value>("write", json!([Bytes(bytes)]), json!({}));
+        let write = self.response.call::<Value>("write", json!([Bytes(bytes)]));
         let slow = |_| Err(HermesError::new("builtins:TimeoutError", ""));
         let written = timeout(self.longest, write).await.unwrap_or_else(slow);
         if let Err(error) = &written
             && error.is("builtins:TimeoutError")
         {
-            let close = self
-                .response
-                .call::<Value>("force_close", json!([]), json!({}));
+            let close = self.response.call::<Value>("force_close", json!([]));
             if close.await.is_err() {
                 tracing::debug!("a slow connection did not close");
             }
@@ -142,7 +138,7 @@ async fn watch(call: &Call) -> Result<Value, Halt> {
     // A client can be a little faster than the start of the run.
     let mut events = None;
     for _ in 0..20 {
-        events = own.make("_run_streams.get", json!([id]), json!({})).await?;
+        events = own.make("_run_streams.get", json!([id])).await?;
         if events.is_some() {
             break;
         }
@@ -157,24 +153,21 @@ async fn watch(call: &Call) -> Result<Value, Halt> {
     let pause = |name| Duration::try_from_secs_f64(call.need(name)?).ok();
     let (pause, longest) = (or_python(pause(PAUSE))?, or_python(pause(LONGEST_WRITE))?);
     let wrong = || HermesError::new("builtins:TypeError", "there are no events");
-    let both = events.make("attach", json!([start.last]), json!({}));
+    let both = events.make("attach", json!([start.last]));
     let both = both.await?.ok_or_else(wrong)?;
     let queue = both.item(0).await?.ok_or_else(wrong)?;
     let old: Vec<Numbered> = both.value(1).await?;
     let request = json!([Object::argument("request")]);
-    let headers: Value = own.call("_sse_headers", request.clone(), json!({})).await?;
+    let headers: Value = own.call("_sse_headers", request.clone()).await?;
     let response = Live::name(call, "aiohttp.web:StreamResponse");
     let named = json!({"status": 200, "headers": headers});
-    let response = response.make("", json!([]), named).await?;
+    let response = response.make_named("", json!([]), named).await?;
     let client = Client {
         response: response.ok_or_else(wrong)?,
         longest,
     };
     let send = async {
-        client
-            .response
-            .call::<Value>("prepare", request, json!({}))
-            .await?;
+        client.response.call::<Value>("prepare", request).await?;
         // The run goes on without this client.
         if let Err(error) = follow(call, &id, &client, [&events, &queue], &old, &start, pause).await
         {
@@ -187,10 +180,8 @@ async fn watch(call: &Call) -> Result<Value, Halt> {
         end = send => end,
         () = call.cancelled() => Err(HermesError::new(CANCELLED, "")),
     };
-    events
-        .call::<Value>("detach", json!([queue]), json!({}))
-        .await?;
-    own.call::<Value>("_release_run_owner_if_forgotten", json!([id]), json!({}))
+    events.call::<Value>("detach", json!([queue])).await?;
+    own.call::<Value>("_release_run_owner_if_forgotten", json!([id]))
         .await?;
     end?;
     Ok(json!(client.response))
@@ -232,11 +223,11 @@ async fn follow(
         }
         client.send(*number, event).await?;
     }
-    if events.field("terminal").await? && queue.call("empty", json!([]), json!({})).await? {
+    if events.field("terminal").await? && queue.call("empty", json!([])).await? {
         return client.close().await;
     }
     loop {
-        let next = queue.call::<Numbered>("get", json!([]), json!({}));
+        let next = queue.call::<Numbered>("get", json!([]));
         tokio::pin!(next);
         let Tuple {
             items: (number, event),

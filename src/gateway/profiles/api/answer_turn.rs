@@ -41,7 +41,7 @@ impl Turn {
     /// A turn that the queue of the gateway has already.
     async fn admitted(turn: &Live<'_>) -> Result<Self, Halt> {
         let get = async |name: &str| -> Result<Value, Halt> {
-            let value: Value = turn.call("get", json!([name]), json!({})).await?;
+            let value: Value = turn.call("get", json!([name])).await?;
             or_python(without_tuples(value))
         };
         let before = get("conversation_history").await?;
@@ -66,9 +66,9 @@ impl Turn {
         if let Some(named) = named {
             let args = json!([own, named.for_python(), named.request()]);
             let find = Live::name(call, &admissions("find_admission"));
-            if let Some(found) = find.make("", args, json!({})).await? {
+            if let Some(found) = find.make("", args).await? {
                 let read = Live::name(call, &admissions("admitted_context"));
-                let turn = read.make("", json!([found]), json!({"replay": true}));
+                let turn = read.make_named("", json!([found]), json!({"replay": true}));
                 return Self::admitted(&or_python(turn.await?)?).await;
             }
         }
@@ -118,7 +118,7 @@ impl Turn {
                 PlainRef(model)
             ]);
             let admit = Live::name(call, &admissions("_admit"));
-            let turn = admit.make("", args, json!({})).await?;
+            let turn = admit.make("", args).await?;
             return Self::admitted(&or_python(turn)?).await;
         }
         if has_moved {
@@ -221,7 +221,7 @@ impl Chain {
         let own = Object::argument("self");
         let owner = Object::name(&admissions("_stored_owner"));
         let args = json!([owner, own, session]);
-        let start: Value = gate(call).await?.call("to_thread", args, json!({})).await?;
+        let start: Value = gate(call).await?.call("to_thread", args).await?;
         let find = "gateway.platforms.api_server_authority_runs:continued_session";
         let request = named.map(Named::request);
         let Tuple {
@@ -240,9 +240,7 @@ async fn new_session(call: &Call, key: &Value, named: Option<&Named>) -> Result<
     if is_true(key) {
         let find = part_of(Object::argument("self"), "_declared_conversation_session");
         let gate = gate(call).await?;
-        let found: Value = gate
-            .call("to_thread", json!([find, key]), json!({}))
-            .await?;
+        let found: Value = gate.call("to_thread", json!([find, key])).await?;
         if is_true(&found) {
             return Ok(found);
         }

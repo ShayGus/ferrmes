@@ -240,7 +240,10 @@ pub(in crate::gateway) fn is_true(value: &Value) -> bool {
 
 /// The text of `str(value)`. `None` is a value with many parts or an object, which only Python can write.
 pub(in crate::gateway) fn to_text(value: &Value) -> Option<String> {
-    let has_parts = matches!(value, Value::Array(_) | Value::Object(_));
+    let has_parts = match value {
+        Value::Object(content) => !content.contains_key("$float"),
+        value => value.is_array(),
+    };
     (!has_parts).then(|| str_of(value))
 }
 

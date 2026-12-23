@@ -12,6 +12,7 @@ use super::{
     results::fields,
     run_admissions::{Admission, accept_loss, stop},
     run_state::{ENDS, has_grant},
+    run_table::event as event_of,
     sessions::body,
 };
 use crate::gateway::{
@@ -92,10 +93,11 @@ pub(super) async fn allowed(call: &Call, right: Option<&str>) -> Result<String, 
     let refusal = match right {
         Some(right) => {
             let right = json!({"permission": right});
-            own.call("_check_run_auth", json!([request]), right).await
+            own.call_named("_check_run_auth", json!([request]), right)
+                .await
         }
         // A room member cannot do it.
-        None => own.call("_check_auth", json!([request]), json!({})).await,
+        None => own.call("_check_auth", json!([request])).await,
     };
     let refusal: Value = refusal?;
     if !refusal.is_null() {
@@ -103,7 +105,7 @@ pub(super) async fn allowed(call: &Call, right: Option<&str>) -> Result<String, 
     }
     let id = id(call)?;
     let args = json!([request, id]);
-    let Truth(is_own) = own.call("_request_owns_run", args, json!({})).await?;
+    let Truth(is_own) = own.call("_request_owns_run", args).await?;
     if is_own {
         Ok(id)
     } else {
@@ -125,13 +127,13 @@ impl<'a> Run<'a> {
     async fn load(call: &'a Call, right: Option<&str>, or_alive: bool) -> Result<Self, Halt> {
         let id = allowed(call, right).await?;
         let own = Live::argument(call, "self");
-        let agent = own.task("_active_run_agents.get", json!([id])).await?;
-        let task = own.task("_active_run_tasks.get", json!([id])).await?;
+        let agent = own.later("_active_run_agents.get", json!([id])).await?;
+        let task = own.later("_active_run_tasks.get", json!([id])).await?;
         let read = json!([Object::argument("request"), id]);
-        let Plain(state) = own.call("_durable_run_status", read, json!({})).await?;
+        let Plain(state) = own.call("_durable_run_status", read).await?;
         let mut state = Some(state).filter(|state| !state.is_null());
         if state.is_none() && or_alive && (agent.is_some() || task.is_some()) {
-            let new = own.call("_set_run_status", json!([id, "running"]), json!({}));
+            let new = own.call("_set_run_status", json!([id, "running"]));
             state = Some(new.await?);
         }
         let state = state.ok_or_else(|| not_found(&id))?;
@@ -151,17 +153,16 @@ impl<'a> Run<'a> {
 /// Tells all who watch the run what its client did.
 async fn mark(call: &Call, id: &str, event: &str, more: Value) -> Result<(), HermesError> {
     let own = Live::argument(call, "self");
-    let state = own.call::<Value>(
+    let state = own.call_named::<Value>(
         "_set_run_status",
         json!([id, "running"]),
         json!({"last_event": event}),
     );
     state.await?;
-    let events = own.make("_run_streams.get", json!([id]), json!({}));
+    let events = own.make("_run_streams.get", json!([id]));
     if let Some(events) = events.await? {
-        let new = "gateway.platforms.api_server_runs:_run_event";
-        let event = json!([Made::by(new, [id, event], more)]);
-        let put = events.call::<Value>("put_nowait", event, json!({}));
+        let event = event_of(id, event, fields(more));
+        let put = events.call::<Value>("put_nowait", [event]);
         if let Err(error) = put.await {
             tracing::debug!("a run did not take an event: {}", error.class_name());
         }
@@ -176,7 +177,7 @@ async fn respond(call: &Call, id: &str, body: &Value, kind: &str) -> Result<Valu
         "gateway.platforms.api_server_authority_runs:respond_run",
     );
     let args = json!([Object::argument("self"), id, PlainRef(body)]);
-    let given = respond.call("", args, json!({"kind": kind})).await;
+    let given = respond.call_named("", args, json!({"kind": kind})).await;
     let given = or_refusal(call, given.map_err(Into::into)).await?;
     Ok(with_id(id, given))
 }
@@ -235,9 +236,7 @@ async fn approve(call: &Call) -> Result<Answer, Halt> {
         .iter()
         .any(|name| as_bool(body.get(*name).unwrap_or_default(), false));
     let own = Live::argument(call, "self");
-    let chat: Value = own
-        .call("_run_approval_sessions.get", json!([id]), json!({}))
-        .await?;
+    let chat: Value = own.call("_run_approval_sessions.get", json!([id])).await?;
     let no =
         |status, text: &str, code: &str| Halt::from(refused(status, text, json!({"code": code})));
     if body.get("request_id").is_some_and(|id| !id.is_null()) && is_wrong(request) {
@@ -264,7 +263,7 @@ async fn approve(call: &Call) -> Result<Answer, Halt> {
     let named =
         json!({"resolve_all": is_all, "request_id": Some(request).filter(|id| !id.is_empty())});
     let answer = Live::name(call, "approval.gate:resolve_gateway_approval");
-    let count: i64 = match answer.call("", json!([chat, choice]), named).await {
+    let count: i64 = match answer.call_named("", json!([chat, choice]), named).await {
         Ok(count) => count,
         Err(error) => {
             let kind = error.class_name();
@@ -307,7 +306,7 @@ async fn steer(call: &Call) -> Result<Reply, Halt> {
     let mut admitted = None;
     if has_authority(call) {
         admitted = Admission::of(call, &own, &id).await?;
-        let stops = own.call("_stopping_run_ids.__contains__", json!([id]), json!({}));
+        let stops = own.call("_stopping_run_ids.__contains__", json!([id]));
         if stops.await? {
             admitted = None;
         }
@@ -391,9 +390,9 @@ async fn end(call: &Call) -> Result<Reply, Halt> {
         return Err(refused(409, &text, json!({"code": "run_not_active"})).into());
     }
     let named = json!({"last_event": "run.stopping"});
-    own.call::<Value>("_set_run_status", json!([id, "stopping"]), named)
+    own.call_named::<Value>("_set_run_status", json!([id, "stopping"]), named)
         .await?;
-    own.call::<Value>("_stopping_run_ids.add", json!([id]), json!({}))
+    own.call::<Value>("_stopping_run_ids.add", json!([id]))
         .await?;
     if let Some(agent) = &run.agent {
         let stop = "gateway.platforms.api_server:request_hard_interrupt";
@@ -405,7 +404,7 @@ async fn end(call: &Call) -> Result<Reply, Halt> {
         let end = "gateway.platforms.api_server:_reap_disconnected_agent_processes";
         let named = json!({"source": "api_server_run_stop"});
         Live::name(call, end)
-            .call::<Value>("", json!([agent]), named)
+            .call_named::<Value>("", json!([agent]), named)
             .await?;
     }
     Ok(Reply::new(200, json!({"run_id": id, "status": "stopping"})))
@@ -415,7 +414,7 @@ async fn end(call: &Call) -> Result<Reply, Halt> {
 async fn resolve(call: &Call) -> Result<Value, Halt> {
     let id = Run::load(call, Some("stop"), false).await?.id;
     let request = Live::argument(call, "request");
-    let body = match request.call("json", json!([]), json!({})).await {
+    let body = match request.call("json", json!([])).await {
         Ok(Plain(body)) => body,
         Err(error) => {
             // The text is no JSON.

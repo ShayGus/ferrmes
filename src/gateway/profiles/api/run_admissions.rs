@@ -178,11 +178,11 @@ impl<'a> Admission<'a> {
         let find = Live::name(call, "gateway.session_authorities:active_authority");
         let runner = json!([part_of(owner, "gateway_runner")]);
         // The request has entered the scope of its profile already.
-        let Some(authority) = find.make("", runner, json!({})).await? else {
+        let Some(authority) = find.make("", runner).await? else {
             return Ok(None);
         };
         // The answer of a chat request has another id for the client.
-        let name = owner.call("_run_admission_aliases.get", json!([run]), json!({}));
+        let name = owner.call("_run_admission_aliases.get", json!([run]));
         let name: Option<String> = match name.await {
             Err(error) if error.is("builtins:AttributeError") => None,
             name => name?,
@@ -193,7 +193,7 @@ impl<'a> Admission<'a> {
         };
         let find = part_of(store_of(&authority), "admissions.match");
         let rows = Live::name(call, "operator:call");
-        let rows = rows.make("", json!([find]), named).await?;
+        let rows = rows.make_named("", json!([find]), named).await?;
         let rows = rows.ok_or_else(wrong_object)?;
         let columns = [
             "admission_id",
@@ -245,7 +245,7 @@ impl<'a> Admission<'a> {
         ]);
         let steer = Made::by("functools:partial", steer, json!({}));
         let args = json!([self.chat, self.generation, steer]);
-        let given = own.make("with_running_generation_async", args, json!({}));
+        let given = own.make("with_running_generation_async", args);
         match given.await {
             Ok(Some(given)) => Ok((given.item(0).await?, given.value(1).await?)),
             Ok(None) => Ok((None, false)),
@@ -273,13 +273,11 @@ impl<'a> Admission<'a> {
     /// Whoever waits for the end of the turn goes on.
     async fn release_waiter(&self) -> Result<(), HermesError> {
         let args = json!([self.id, null]);
-        let Some(waiter) = self.authority.task("waiters.pop", args).await? else {
+        let Some(waiter) = self.authority.later("waiters.pop", args).await? else {
             return Ok(());
         };
-        if !waiter.call::<bool>("done", json!([]), json!({})).await? {
-            waiter
-                .call::<Value>("set_result", json!([null]), json!({}))
-                .await?;
+        if !waiter.call::<bool>("done", json!([])).await? {
+            waiter.call::<Value>("set_result", json!([null])).await?;
         }
         Ok(())
     }
@@ -342,18 +340,14 @@ pub(super) async fn show(call: &Call, owner: &Live<'_>, run: &str) -> Result<Val
     let (mut state, mut questions) = (json!({}), json!([]));
     let sessions = found.authority.child("sessions").await?;
     let live = match sessions {
-        Some(sessions) => sessions.make("get", json!([found.chat]), json!({})).await?,
+        Some(sessions) => sessions.make("get", json!([found.chat])).await?,
         None => None,
     };
     if let Some(live) = live.filter(|_| found.status == "started") {
         let generation = &found.generation;
-        let steps = live.call("event_stream.progress_for", json!([generation]), json!({}));
+        let steps = live.call("event_stream.progress_for", json!([generation]));
         state = or_python(without_tuples(steps.await?))?;
-        let open = live.make(
-            "controls.snapshot",
-            json!([found.chat, generation]),
-            json!({}),
-        );
+        let open = live.make("controls.snapshot", json!([found.chat, generation]));
         let open = json!([open.await?.ok_or_else(wrong_object)?]);
         questions = or_python(without_tuples(ask(call, "builtins:list", open).await?))?;
         let mut all = questions.as_array().into_iter().flatten();
@@ -404,7 +398,9 @@ async fn respond(call: &Call) -> Result<Value, Halt> {
     );
     let named = json!({"history": false});
     let chat = found.chat_ref();
-    let view = found.authority.make("attach", json!([actor, chat]), named);
+    let view = found
+        .authority
+        .make_named("attach", json!([actor, chat]), named);
     let view = view.await?.ok_or_else(wrong_object)?;
     let give = async {
         let open: Vec<Value> =
@@ -415,17 +411,14 @@ async fn respond(call: &Call) -> Result<Value, Halt> {
         }
         let args = json!([actor, chat, generation, id, {field: Plain(answer.clone())}]);
         let named = json!({"kind": kind});
-        Ok(found.authority.call("respond", args, named).await?)
+        Ok(found.authority.call_named("respond", args, named).await?)
     };
     let given = tokio::select! {
         given = give => given,
         () = call.cancelled() => Err(HermesError::new(CANCELLED, "").into()),
     };
     let leave = json!([actor, part_of(&view, "subscription_id")]);
-    found
-        .authority
-        .call::<Value>("detach", leave, json!({}))
-        .await?;
+    found.authority.call::<Value>("detach", leave).await?;
     given
 }
 
@@ -435,14 +428,12 @@ pub(super) async fn stop(call: &Call, owner: &Live<'_>, run: &str) -> Result<Val
     let name = format!("api-run:{run}");
     let rights = ["session:submit", "session:control"];
     let mark = async || {
-        let add = owner.call::<Value>("_stopping_run_ids.add", json!([run]), json!({}));
+        let add = owner.call::<Value>("_stopping_run_ids.add", json!([run]));
         add.await.map(drop)
     };
     if found.status == "queued" {
         let args = json!([found.actor(&rights, &name), found.chat_ref(), found.id]);
-        let cancel = found
-            .authority
-            .call::<Value>("cancel_queued", args, json!({}));
+        let cancel = found.authority.call::<Value>("cancel_queued", args);
         match cancel.await {
             Ok(_) => {
                 mark().await?;
@@ -463,7 +454,7 @@ pub(super) async fn stop(call: &Call, owner: &Live<'_>, run: &str) -> Result<Val
                 found.chat_ref(),
                 found.generation
             ]);
-            let stop = found.authority.call::<Value>("interrupt", args, json!({}));
+            let stop = found.authority.call::<Value>("interrupt", args);
             stop.await?;
             mark().await?;
             Ok(json!({"run_id": run, "status": "stopping", "admission_id": found.id}))
@@ -495,7 +486,7 @@ pub(super) async fn accept_loss(
     let rights = ["session:submit", "session:control"];
     let actor = found.actor(&rights, &format!("api-run:{run}"));
     let args = json!([actor, found.chat_ref(), found.id, PlainRef(generation)]);
-    let receipt = found.authority.make("resolve_unknown", args, json!({}));
+    let receipt = found.authority.make("resolve_unknown", args);
     let receipt = json!([receipt.await?.ok_or_else(wrong_object)?]);
     // The state is a word from a list, and Python must get it back as that.
     Ok(ask(call, "dataclasses:asdict", receipt).await?)

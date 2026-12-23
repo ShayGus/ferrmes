@@ -14,7 +14,7 @@ use crate::gateway::{
     python::{is_true, str_of, strip},
     rules::{
         Answer, Call, HermesError, Rule,
-        live::{Live, Scope},
+        live::Live,
         values::{Object, Plain, PlainRef, Truth, Tuple},
     },
 };
@@ -420,14 +420,10 @@ async fn target(
 /// What a member of a room may do in this profile now.
 async fn policy(call: &Call, profile: &str) -> Result<Value, HermesError> {
     let own = Live::argument(call, "self");
-    let scope = own
-        .enter("_profile_scope", json!([profile]), json!({}))
-        .await?;
     let policy = "gateway.hosted_room_execution_policy:execution_policy_mapping";
-    let named = json!({"target_profile": profile});
-    let policy = Live::name(call, policy).call("", json!([]), named).await?;
-    scope.leave().await?;
-    Ok(policy)
+    let policy = Live::name(call, policy);
+    let policy = policy.call_named("", (), json!({"target_profile": profile}));
+    own.within("_profile_scope", [profile], policy).await
 }
 
 /// What a member of a room may do here, and what this gateway can do.
@@ -440,7 +436,7 @@ async fn catalog(call: &Call, profile: &str, install: &str) -> Result<[Value; 2]
         "target_profile": profile, "execution_policy": policy,
     });
     let catalog = Live::name(call, "gateway.hosted_room_peer:catalog_mapping");
-    let catalog = catalog.call("", json!([]), named).await?;
+    let catalog = catalog.call_named("", json!([]), named).await?;
     Ok([policy, catalog])
 }
 
@@ -466,13 +462,15 @@ pub(super) fn secret() -> Value {
 async fn signed(call: &Call, right: &str) -> Result<Value, HermesError> {
     let own = Live::argument(call, "self");
     let request = json!([Object::argument("request")]);
-    let token: Value = own.call("_room_grant_token", request, json!({})).await?;
+    let token: Value = own.call("_room_grant_token", request).await?;
     if !is_true(&token) {
         return Err(wrong("room grant is missing"));
     }
     let read = Live::name(call, "gateway.hosted_room_peer:decode_room_grant");
     let args = json!([secret(), token]);
-    let Plain(claims) = read.call("", args, json!({"permission": right})).await?;
+    let Plain(claims) = read
+        .call_named("", args, json!({"permission": right}))
+        .await?;
     Ok(claims)
 }
 
@@ -490,46 +488,45 @@ fn store() -> Value {
 struct Rooms<'a> {
     call: &'a Call,
     store: Live<'a>,
-    scope: Scope<'a>,
 }
 
-async fn open(call: &Call) -> Result<Rooms<'_>, HermesError> {
-    let store = Live::name(call, "persistence_assembly:open_persistence");
-    let scope = Made::by("persistence_assembly:profile_scope", json!([]), json!({}));
-    let nothing = || HermesError::new("builtins:RuntimeError", "there is no storage");
-    let store = store.make("", json!([scope]), json!({})).await?;
-    let store = store.ok_or_else(nothing)?;
-    let scope = store.hold().await?;
-    Ok(Rooms { call, store, scope })
-}
+impl<'a> Rooms<'a> {
+    async fn work<T>(
+        call: &'a Call,
+        work: impl AsyncFnOnce(&Self) -> Result<T, HermesError>,
+    ) -> Result<T, HermesError> {
+        let store = Live::name(call, "persistence_assembly:open_persistence");
+        let scope = Made::by("persistence_assembly:profile_scope", json!([]), json!({}));
+        let scope = store.open("", [scope], json!({})).await?;
+        let store = scope.object()?;
+        let done = work(&Self { call, store }).await;
+        scope.leave(done).await
+    }
 
-impl Rooms<'_> {
     /// Calls a function of `gateway/hosted_rooms.py`.
     async fn ask(&self, function: &str, named: &Value) -> Result<bool, HermesError> {
         let function = Live::name(self.call, &format!("gateway.hosted_rooms:{function}"));
         let mut named = named.clone();
         named["placement"] = "shared".into();
-        let Truth(is_so) = function.call("", json!([self.store]), named).await?;
+        let Truth(is_so) = function.call_named("", [&self.store], named).await?;
         Ok(is_so)
-    }
-
-    async fn close(self) -> Result<(), HermesError> {
-        self.scope.leave().await
     }
 }
 
 /// The same check, and the room must not have taken the grant back.
 async fn current(call: &Call, right: &str) -> Result<Value, HermesError> {
     let claims = signed(call, right).await?;
-    let store = open(call).await?;
     let named = json!({"claims": PlainRef(&claims)});
-    if store.ask("room_grant_is_revoked", &named).await? {
-        return Err(HermesError::new(RENEW, "room grant is revoked"));
-    }
-    if !store.ask("peer_room_grant_is_current", &named).await? {
-        return Err(HermesError::new(RENEW, "room grant is no longer current"));
-    }
-    store.close().await?;
+    let check = async |rooms: &Rooms<'_>| {
+        if rooms.ask("room_grant_is_revoked", &named).await? {
+            return Err(HermesError::new(RENEW, "room grant is revoked"));
+        }
+        if !rooms.ask("peer_room_grant_is_current", &named).await? {
+            return Err(HermesError::new(RENEW, "room grant is no longer current"));
+        }
+        Ok(())
+    };
+    Rooms::work(call, check).await?;
     Ok(claims)
 }
 
@@ -538,7 +535,7 @@ async fn claims(call: &Call, right: &str) -> Result<Value, HermesError> {
     let own = Live::argument(call, "self");
     let request = json!([Object::argument("request")]);
     let named = json!({"permission": right});
-    let Plain(claims) = own.call("_room_grant_claims", request, named).await?;
+    let Plain(claims) = own.call_named("_room_grant_claims", request, named).await?;
     Ok(claims)
 }
 
@@ -630,11 +627,12 @@ async fn invitation(
     let token = issue(call, named).await?;
     let read = Live::name(call, "gateway.hosted_room_peer:decode_room_grant");
     let args = json!([secret(), token]);
-    let Plain(claims) = read.call("", args, json!({"permission": "status"})).await?;
-    let store = open(call).await?;
+    let Plain(claims) = read
+        .call_named("", args, json!({"permission": "status"}))
+        .await?;
     let named = json!({"claims": PlainRef(&claims), "expires_at": last_end(&claims)?});
-    store.ask("reserve_peer_room", &named).await?;
-    store.close().await?;
+    let reserve = async |rooms: &Rooms<'_>| rooms.ask("reserve_peer_room", &named).await;
+    Rooms::work(call, reserve).await?;
     let end = claims
         .get("expires_at")
         .ok_or_else(|| no_field("expires_at"))?;
@@ -646,7 +644,7 @@ async fn invitation(
 
 async fn issue(call: &Call, named: Map<String, Value>) -> Result<String, HermesError> {
     let issue = Live::name(call, "gateway.hosted_room_peer:issue_room_grant");
-    issue.call("", json!([secret()]), named.into()).await
+    issue.call_named("", json!([secret()]), named.into()).await
 }
 
 async fn capabilities(call: &Call) -> Result<Value, HermesError> {
@@ -721,10 +719,9 @@ async fn revoke(call: &Call) -> Result<Value, Halt> {
         // The room can ask again when it did not get the answer, so a grant that was taken back is good here.
         let claims = signed(call, "status").await?;
         target(call, Some(&claims), &variable()).await?;
-        let store = open(call).await?;
         let named = json!({"claims": PlainRef(&claims), "expires_at": last_end(&claims)?});
-        store.ask("revoke_room_grant_scope", &named).await?;
-        store.close().await
+        let revoke = async |rooms: &Rooms<'_>| rooms.ask("revoke_room_grant_scope", &named).await;
+        Rooms::work(call, revoke).await
     };
     let Err(error) = done.await else {
         let body = json!({"object": "hermes.room_member.grant.revocation", "revoked": true});
@@ -777,7 +774,7 @@ async fn close(call: &Call) -> Result<Value, Halt> {
         format!("room:{task}:{count}")
     ]);
     let gate = gate(call).await?;
-    let found = gate.call::<Tuple<(String, Plain)>>("to_thread", args, json!({}));
+    let found = gate.call::<Tuple<(String, Plain)>>("to_thread", args);
     let (how, Plain(run)) = match found.await {
         Ok(Tuple { items }) => items,
         Err(error) => {

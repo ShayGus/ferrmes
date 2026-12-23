@@ -337,17 +337,15 @@ async fn check_page(call: &Call) -> Result<Value, Halt> {
     let page = headers.get("Origin").map(HeaderText::text);
     let page = or_python(page.unwrap_or(Some("")))?;
     let app = Live::argument(call, "request.app");
-    let adapter = app.make("get", json!(["api_server_adapter"]), json!({}));
+    let adapter = app.make("get", json!(["api_server_adapter"]));
     let mut extra: Option<Value> = None;
     if let Some(adapter) = adapter.await? {
-        let Truth(is_allowed) = adapter
-            .call("_origin_allowed", json!([page]), json!({}))
-            .await?;
+        let Truth(is_allowed) = adapter.call("_origin_allowed", json!([page])).await?;
         if !is_allowed {
             return Ok(empty(403, None));
         }
         extra = adapter
-            .call("_cors_headers_for_origin", json!([page]), json!({}))
+            .call("_cors_headers_for_origin", json!([page]))
             .await?;
     }
     if method == "OPTIONS" {
@@ -448,9 +446,7 @@ async fn about(call: &Call) -> Result<Map<String, Value>, HermesError> {
 async fn sender(call: &Call) -> Option<Map<String, Value>> {
     let headers: Headers = call.need(HEADERS)?;
     let transport = Live::argument(call, "request.transport");
-    let address: Result<Value, _> = transport
-        .call("get_extra_info", json!(["peername"]), json!({}))
-        .await;
+    let address: Result<Value, _> = transport.call("get_extra_info", json!(["peername"])).await;
     let address = address.unwrap_or_default();
     let address = members(&address)
         .and_then(|parts| parts.first())

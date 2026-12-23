@@ -230,7 +230,7 @@ async fn change(call: &Call) -> Result<Answer, Halt> {
     let id: String = or_python(call.get("job_id"))?;
     let notify: bool = or_python(call.get("notify"))?;
     let job = Live::argument(call, "fn");
-    let job = job.make("", json!([id]), json!({})).await;
+    let job = job.make("", json!([id])).await;
     let wrong_input = Some(Object::argument("invalid_input"));
     answer(call, "adapter", &id, job, notify, wrong_input).await
 }
@@ -344,7 +344,7 @@ async fn update(call: &Call) -> Result<Answer, Halt> {
         return Err(Reply::error(501, "Cron module not available").into());
     }
     let job = Live::name(call, UPDATE);
-    let job = job.make("", json!([id, change]), json!({})).await;
+    let job = job.make("", json!([id, change])).await;
     let wrong_input = Some(Object::name("builtins:ValueError"));
     answer(call, "adapter", &id, job, true, wrong_input).await
 }
@@ -357,7 +357,7 @@ async fn list(call: &Call) -> Result<Answer, Halt> {
     let mut jobs = json!([]);
     if call.need::<Value>(LIST).is_some_and(|list| !list.is_null()) {
         let list = Live::name(call, "gateway.platforms.api_server:_cron_list");
-        let list = list.make("", json!([]), json!({"include_disabled": all}));
+        let list = list.make_named("", json!([]), json!({"include_disabled": all}));
         jobs = match list.await {
             Ok(list) => json!(list),
             Err(error) => return Err(failure(call, "self", error).await),
@@ -436,7 +436,7 @@ async fn create(call: &Call) -> Result<Answer, Halt> {
         add("repeat", repeat.clone());
     }
     let create = Live::name(call, "gateway.platforms.api_server:_cron_create");
-    match create.make("", json!([]), job.into()).await {
+    match create.make_named("", json!([]), job.into()).await {
         Ok(job) => Ok(with_body(&json!({"job": job}))),
         Err(error) => Err(not_made(call, error).await),
     }
@@ -496,7 +496,7 @@ async fn run(call: &Call) -> Result<Answer, Halt> {
         .is_some_and(|run| !run.is_null())
     {
         let run = Live::name(call, "gateway.platforms.api_server:_cron_trigger");
-        run.make("", json!([id]), json!({"extra_prompt": prompt}))
+        run.make_named("", json!([id]), json!({"extra_prompt": prompt}))
             .await
     } else {
         Ok(None)

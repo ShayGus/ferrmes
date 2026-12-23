@@ -1956,7 +1956,219 @@
    "open_requests": []
   }
  },
+ "a_new_person_gets_a_code": {
+  "waiting": [
+   0,
+   "\n  Pending Pairing Requests (1):\n  Platform     Request ID         User ID              Name                 Age\n  --------     ----------         -------              ----                 ---\n  telegram     <hex>   7                    Ann                  0m ago\n\n  Approve with: hermes pairing approve <platform> <request-id>\n  The code the bot DM'd the user also works if they relay it.\n\n  No approved users.\n\n",
+   ""
+  ],
+  "approved": [
+   0,
+   "\n  Approved! User Ann (7) on telegram can now use the bot~\n  They'll be recognized automatically on their next message.\n\n",
+   ""
+  ],
+  "sent": [
+   {
+    "do": "sendmessage",
+    "number": 2,
+    "chat_id": "7",
+    "text": "Hi\\! I don't recognize you yet, so I can't reply until the person running this bot approves you\\.\n\nYour pairing code: `<code>` \\(valid for 1 hour\\)\n\nIf you run this bot, open a terminal and run: `hermes pairing approve telegram <code>`\\. Otherwise send that command to the bot owner\\. After approval, send your message again\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 4,
+    "chat_id": "8",
+    "text": "Hi\\! I don't recognize you yet, so I can't reply until the person running this bot approves you\\.\n\nYour pairing code: `<code>` \\(valid for 1 hour\\)\n\nIf you run this bot, open a terminal and run: `hermes pairing approve telegram <code>`\\. Otherwise send that command to the bot owner\\. After approval, send your message again\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 6,
+    "chat_id": "7",
+    "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 7,
+    "chat_id": "7",
+    "text": "Hi there\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 5}"
+   }
+  ],
+  "chats": [
+   [
+    "telegram",
+    "7"
+   ]
+  ]
+ },
  "a_person_started_the_gateway": true,
+ "a_person_writes_in_telegram": {
+  "sent": [
+   {
+    "do": "sendmessage",
+    "number": 2,
+    "chat_id": "7",
+    "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 3,
+    "chat_id": "7",
+    "text": "Hi there\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 1}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 5,
+    "chat_id": "7",
+    "text": "⚠️ <b>Hermes wants to run a command that needs your OK</b>\n\n<pre>rm -rf /tmp/hko-nothing &amp;&amp; echo it-works-$((40+2))</pre>\n\nWhy it was flagged: delete in root path\n\nIf you don&#x27;t answer within 5 minutes it will NOT run.",
+    "parse_mode": "HTML",
+    "reply_markup": "{\"inline_keyboard\": [[{\"callback_data\": \"ea:once:<id>\", \"text\": \"\\u2705 Allow Once\"}, {\"callback_data\": \"ea:session:<id>\", \"text\": \"\\u2705 Session\"}], [{\"callback_data\": \"ea:always:<id>\", \"text\": \"\\u2705 Always\"}, {\"callback_data\": \"ea:deny:<id>\", \"text\": \"\\u274c Deny\"}]]}"
+   },
+   {
+    "do": "editmessagetext",
+    "number": 5,
+    "text": "⚠️ &lt;b&gt;Hermes wants to run a command that needs your OK&lt;/b&gt;\n\n&lt;pre&gt;rm -rf /tmp/hko-nothing &amp;amp;&amp;amp; echo it-works-$((40+2))&lt;/pre&gt;\n\nWhy it was flagged: delete in root path\n\nIf you don&amp;#x27;t answer within 5 minutes it will NOT run.\n\n— ✅ Approved once by Ann",
+    "chat_id": "7",
+    "message_id": "5",
+    "parse_mode": "HTML"
+   },
+   {
+    "do": "sendmessage",
+    "number": 7,
+    "chat_id": "7",
+    "text": "It is gone\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 4}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 9,
+    "chat_id": "7",
+    "text": "I look\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 10,
+    "chat_id": "7",
+    "text": "There is something\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 8}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 12,
+    "chat_id": "7",
+    "text": "📊 *Hermes Gateway Status*\n\n*Session ID:* `<chat>`\n*Title:* Side answer\n*Created:* <time>\n*Last Activity:* <time>\n*Model:* `fake` \\(custom\\)\n*Context:* 105 / 200,000 \\(0%\\) \\(pinned\\)\n*Lifetime tokens billed:* 565 \\_\\(not your current context size; use `/context`\\)\\_\n*Agent Running:* No\n\n*Connected Platforms:* telegram",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 11}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 14,
+    "chat_id": "7",
+    "text": "I remember\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 13}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 16,
+    "chat_id": "7",
+    "text": "⚠️ *Confirm /new*\n\nThis starts a fresh session and discards the current conversation history\\.\n\nChoose:\n• *Approve Once* — proceed this time only\n• *Always Approve* — proceed and silence this prompt permanently\n• *Cancel* — keep current conversation\n\n\\_Text fallback: reply `/approve`, `/always`, or `/cancel`\\.\\_",
+    "parse_mode": "MarkdownV2",
+    "reply_markup": "{\"inline_keyboard\": [[{\"callback_data\": \"sc:once:<id>\", \"text\": \"\\u2705 Approve Once\"}, {\"callback_data\": \"sc:always:<id>\", \"text\": \"\\ud83d\\udd12 Always Approve\"}], [{\"callback_data\": \"sc:cancel:<id>\", \"text\": \"\\u274c Cancel\"}]]}"
+   },
+   {
+    "do": "editmessagetext",
+    "number": 16,
+    "text": "⚠️ *Confirm /new*\n\nThis starts a fresh session and discards the current conversation history\\.\n\nChoose:\n• *Approve Once* — proceed this time only\n• *Always Approve* — proceed and silence this prompt permanently\n• *Cancel* — keep current conversation\n\n\\_Text fallback: reply `/approve`, `/always`, or `/cancel`\\.\\_\n\n— ✅ Approved once by Ann",
+    "chat_id": "7",
+    "message_id": "16",
+    "parse_mode": "HTML"
+   },
+   {
+    "do": "sendmessage",
+    "number": 18,
+    "chat_id": "7",
+    "text": "✨ Session reset\\! Starting fresh\\.\n\n◆ Model: `fake`\n◆ Provider: custom\n◆ Context: 200K tokens \\(config\\)\n◆ Endpoint: http://127\\.0\\.0\\.1:<port>/v1\n✦ Tip: <tip>",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 20,
+    "chat_id": "7",
+    "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 21,
+    "chat_id": "7",
+    "text": "Hi there\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 19}"
+   }
+  ],
+  "exit code": 0,
+  "chats": [
+   [
+    "telegram",
+    "7",
+    3
+   ],
+   [
+    "telegram",
+    "7",
+    13
+   ]
+  ],
+  "questions": [
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it",
+    "Look there"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it",
+    "Look there"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it",
+    "Look there",
+    "Again"
+   ],
+   [
+    "Hello bot"
+   ]
+  ]
+ },
  "a_ready_gateway_tells_who_it_is": {
   "identify": {
    "protocol": 1,
@@ -3440,6 +3652,123 @@
    }
   ],
   "a line that is too long": []
+ },
+ "the_http_api": {
+  "health": [
+   200,
+   {
+    "status": "ok",
+    "platform": "hermes-agent",
+    "version": "1.0.8"
+   }
+  ],
+  "without a key": [
+   401,
+   {
+    "error": {
+     "message": "Invalid gateway API key (API_SERVER_KEY)",
+     "type": "gateway_auth_error",
+     "code": "gateway_auth_failed"
+    }
+   }
+  ],
+  "models": [
+   200,
+   {
+    "object": "list",
+    "data": [
+     {
+      "id": "hermes-agent",
+      "object": "model",
+      "created": "<time>",
+      "owned_by": "hermes",
+      "permission": [],
+      "root": "hermes-agent",
+      "parent": null
+     }
+    ]
+   }
+  ],
+  "a chat": [
+   200,
+   {
+    "id": "chatcmpl-<hex>",
+    "object": "chat.completion",
+    "created": "<time>",
+    "model": "hermes-agent",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "content": "Hi there."
+      },
+      "finish_reason": "stop"
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 101,
+     "completion_tokens": 10,
+     "total_tokens": 111
+    }
+   }
+  ],
+  "a stream": [
+   200,
+   "data: {\"id\": \"chatcmpl-<hex>\", \"object\": \"chat.completion.chunk\", \"created\": <time>, \"model\": \"hermes-agent\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-<hex>\", \"object\": \"chat.completion.chunk\", \"created\": <time>, \"model\": \"hermes-agent\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Hi\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-<hex>\", \"object\": \"chat.completion.chunk\", \"created\": <time>, \"model\": \"hermes-agent\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \" there.\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-<hex>\", \"object\": \"chat.completion.chunk\", \"created\": <time>, \"model\": \"hermes-agent\", \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 102, \"completion_tokens\": 10, \"total_tokens\": 112}}\n\ndata: [DONE]\n\n"
+  ],
+  "a response": [
+   200,
+   {
+    "id": "resp_<hex>",
+    "object": "response",
+    "status": "completed",
+    "created_at": "<int>",
+    "model": "hermes-agent",
+    "output": [
+     {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "output_text",
+        "text": "Hi there."
+       }
+      ]
+     }
+    ],
+    "usage": {
+     "input_tokens": 103,
+     "output_tokens": 10,
+     "total_tokens": 113
+    }
+   }
+  ],
+  "no messages": [
+   400,
+   {
+    "error": {
+     "message": "Missing or invalid 'messages' field",
+     "type": "invalid_request_error"
+    }
+   }
+  ],
+  "no such page": [
+   404,
+   "404: Not Found"
+  ],
+  "chats": [
+   [
+    "api_server",
+    "api",
+    3
+   ],
+   [
+    "api_server",
+    "api",
+    5
+   ]
+  ]
  },
  "the_loop_answers_a_ping": {
   "answer": "1",
@@ -5982,5 +6311,245 @@
    "error": "PermissionError: invalid bootstrap envelope",
    "protocol": 1
   }
+ },
+ "timed_jobs": {
+  "made": [
+   0,
+   "Created job: <job>\n  Name: weather\n  Schedule: every 120m\n  Next run: <time>+00:00\n",
+   ""
+  ],
+  "ran": [
+   0,
+   "Triggered job: weather (<job>)\n  Next run: <time>+00:00\n  Ran now: succeeded.\n",
+   ""
+  ],
+  "made early": [
+   0,
+   "Created job: <job>\n  Name: late\n  Schedule: every 120m\n  Next run: <time>+00:00\n  ⚠  Scheduler is not ready for profile 'default': no gateway serves it and no fresh ticker heartbeat.\n     If no gateway is running: hermes gateway install\n                    sudo hermes gateway install --system  # Linux servers\n     Check status:  hermes cron status\n",
+   ""
+  ],
+  "sent": [
+   {
+    "do": "sendmessage",
+    "number": 1,
+    "chat_id": "7",
+    "text": "Cronjob Response: late\n\\(job\\_id: <job>\\)\n\\-\\-\\-\\-\\-\\-\\-\\-\\-\\-\\-\\-\\-\n\nBetter late\\.\n\nTo stop or manage this job, send me a new message \\(e\\.g\\. \"stop reminder late\"\\)\\.",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 2,
+    "chat_id": "7",
+    "text": "Cronjob Response: weather\n\\(job\\_id: <job>\\)\n\\-\\-\\-\\-\\-\\-\\-\\-\\-\\-\\-\\-\\-\n\nIt is sunny\\.\n\nTo stop or manage this job, send me a new message \\(e\\.g\\. \"stop reminder weather\"\\)\\.",
+    "parse_mode": "MarkdownV2"
+   }
+  ],
+  "jobs": [
+   {
+    "name": "late",
+    "enabled": true,
+    "last_status": "ok",
+    "last_error": null,
+    "last_delivery_error": null,
+    "repeat": {
+     "times": null,
+     "completed": 1
+    }
+   },
+   {
+    "name": "weather",
+    "enabled": true,
+    "last_status": "ok",
+    "last_error": null,
+    "last_delivery_error": null,
+    "repeat": {
+     "times": null,
+     "completed": 0
+    }
+   }
+  ],
+  "listed": [
+   0,
+   "\n┌─────────────────────────────────────────────────────────────────────────┐\n│                         Scheduled Jobs (profile: default)               │\n└─────────────────────────────────────────────────────────────────────────┘\n\n  <job> [active]\n    Name:      late\n    Schedule:  every 120m\n    Repeat:    ∞\n    Next run:  <time>+00:00\n    Deliver:   telegram:7\n    Last run:  <time>+00:00  ok\n    Dispatch:  on time (scheduled <time>+00:00)\n    Execution: completed  <hex>\n\n  <job> [active]\n    Name:      weather\n    Schedule:  every 120m\n    Repeat:    ∞\n    Next run:  <time>+00:00\n    Deliver:   telegram:7\n    Last run:  <time>+00:00  ok\n    Execution: completed  <hex>\n\n",
+   ""
+  ]
+ },
+ "two_profiles": {
+  "made": [
+   0,
+   "\nProfile 'work' created at <home>/profiles/work\nNo bundled skills seeded (--no-skills). Delete .no-bundled-skills in the profile to opt back in.\nLogins and subscriptions are shared with the default profile (--isolated-auth copies them).\n\nNext steps:\n  work setup              Configure API keys and model\n  work chat               Start chatting\n  work gateway start      Start the messaging gateway\n\n  ⚠ This profile has no API keys yet. Run 'work setup' first,\n    or it will inherit keys from your shell environment.\n  Edit ~/home/profiles/work/SOUL.md to customize personality\n\n",
+   ""
+  ],
+  "sent": [
+   {
+    "do": "sendmessage",
+    "number": 2,
+    "chat_id": "7",
+    "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 3,
+    "chat_id": "7",
+    "text": "Hi there\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 1}"
+   }
+  ],
+  "sent to work": [
+   {
+    "do": "sendmessage",
+    "number": 2,
+    "chat_id": "7",
+    "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 3,
+    "chat_id": "7",
+    "text": "Hi there\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 1}"
+   }
+  ],
+  "who": {
+   "protocol": 1,
+   "kind": "hermes-gateway",
+   "pid": "<int>",
+   "start_time": "<int>",
+   "hermes_home": "<home>",
+   "profile": "default",
+   "supervisor": "none",
+   "launch_supervisor": "manual",
+   "code_sha": "<str>",
+   "code_version": "1.0.8",
+   "served_profiles": [
+    {
+     "profile_id": "<home>",
+     "home": "<home>"
+    },
+    {
+     "profile_id": "<home>/profiles/work",
+     "home": "<home>/profiles/work"
+    }
+   ],
+   "instance_id": "<str>",
+   "runtime_protocol": 1,
+   "authority_epoch": 1,
+   "state": "ready",
+   "api_origin": "<str>",
+   "parked_profiles": {},
+   "capabilities": [
+    "session-authority-v1",
+    "durable-admission-v1",
+    "event-replay-v1"
+   ]
+  },
+  "chats of work": [
+   [
+    "telegram",
+    "7",
+    3
+   ]
+  ],
+  "chats": [
+   [
+    "telegram",
+    "7",
+    3
+   ]
+  ],
+  "profiles": [
+   0,
+   "\n Profile          Model                        Gateway      Alias        Distribution\n ───────────────    ───────────────────────────    ───────────    ───────────    ────────────────────\n ◆default         fake                         running      —            —\n  work            fake                         running      —            —\n\n",
+   ""
+  ]
+ },
+ "webhooks": {
+  "answers": {
+   "health": [
+    200,
+    {
+     "status": "ok",
+     "platform": "webhook"
+    }
+   ],
+   "an alert": [
+    202,
+    {
+     "status": "accepted",
+     "route": "alerts",
+     "event": "disk",
+     "delivery_id": "sha256:<hex>"
+    }
+   ],
+   "the same alert again": [
+    200,
+    {
+     "status": "duplicate",
+     "delivery_id": "sha256:<hex>"
+    }
+   ],
+   "another kind of event": [
+    200,
+    {
+     "status": "ignored",
+     "event": "cpu"
+    }
+   ],
+   "a wrong signature": [
+    404,
+    {
+     "error": "Unknown route: alerts"
+    }
+   ],
+   "no such route": [
+    404,
+    {
+     "error": "Unknown route: nothing"
+    }
+   ],
+   "a message without the agent": [
+    200,
+    {
+     "status": "delivered",
+     "route": "news",
+     "target": "telegram",
+     "delivery_id": "sha256:<hex>"
+    }
+   ]
+  },
+  "sent": [
+   {
+    "do": "sendmessage",
+    "number": 1,
+    "chat_id": "7",
+    "text": "The disk is full\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 2,
+    "chat_id": "7",
+    "text": "News: It rains",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   }
+  ],
+  "questions": [
+   "Alert: db1 says full"
+  ],
+  "chats": [
+   [
+    "webhook",
+    "webhook:alerts",
+    3
+   ]
+  ]
  }
 }

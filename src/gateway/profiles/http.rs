@@ -138,6 +138,17 @@ pub(super) async fn together(call: &Call, calls: Vec<Value>) -> Result<(), Herme
     Ok(())
 }
 
+/// The results of all these calls, see [`later`]. They need only one step.
+pub(super) async fn all_of<const N: usize>(
+    call: &Call,
+    calls: [Value; N],
+) -> Result<[Value; N], HermesError> {
+    let calls: Vec<_> = calls.into();
+    let all: Vec<Value> = ask(call, "builtins:list", json!([calls])).await?;
+    all.try_into()
+        .map_err(|_| HermesError::new("builtins:TypeError", "Python gave another list"))
+}
+
 /// Calls a function outside the gateway, such as `os.path:expandvars`.
 pub(super) async fn ask<T: DeserializeOwned>(
     call: &Call,
@@ -180,4 +191,9 @@ pub(super) async fn served_profiles(call: &Call) -> Result<Vec<String>, HermesEr
         .await?;
     let names = profiles.into_iter().map(|profile| profile.items.0);
     Ok(names.collect())
+}
+
+/// The result of a function that Python calls when it gets this value. `args` is a list.
+pub(super) fn made(function: &'static str, args: Value) -> Value {
+    json!(Made::by(function, args, json!({})))
 }

@@ -14,6 +14,7 @@ use super::{
     requests::{
         Choice, HEADERS, LONGEST_NAME, OWN_NAME, chat_key, header, read_json, refuse_when_full,
     },
+    run_table::forget,
     sessions::gate,
 };
 use crate::gateway::{
@@ -66,14 +67,12 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
 /// the old one.
 async fn newest(call: &Call, id: String) -> Result<String, Halt> {
     let own = Live::argument(call, "self");
-    let store = own
-        .make("_ensure_store_async", json!([]), json!({}))
-        .await?;
-    let store = own.make("_store_beside", json!([store]), json!({})).await?;
+    let store = own.make("_ensure_store_async", json!([])).await?;
+    let store = own.make("_store_beside", json!([store])).await?;
     let Some(store) = store else {
         return Ok(id);
     };
-    let find = store.call::<Value>("aio.lineage.resolve_resume_target", json!([id]), json!({}));
+    let find = store.call::<Value>("aio.lineage.resolve_resume_target", json!([id]));
     match find.await {
         Ok(found) if is_true(&found) => Ok(str_of(&found)),
         Ok(_) => Ok(id),
@@ -252,7 +251,7 @@ impl Before {
         if let Some(previous) = previous.filter(|_| messages.is_empty()) {
             let get = part_of(Store::of(call).await?.0, "get");
             let args = json!([get, PlainRef(previous)]);
-            let saved: Value = gate(call).await?.call("to_thread", args, json!({})).await?;
+            let saved: Value = gate(call).await?.call("to_thread", args).await?;
             let mut saved = or_python(without_tuples(saved))?;
             if is_true(&saved) {
                 let mut take = |name| saved.get_mut(name).map_or_default(Value::take);
@@ -303,16 +302,6 @@ fn own(method: &str, args: Value, named: Value) -> Value {
     later(Object::argument("self"), method, args, named)
 }
 
-/// Forgets a run that nobody works on. `tables` has the names of its places.
-async fn forget(call: &Call, id: &str, tables: &[&str]) -> Result<(), HermesError> {
-    let own = Object::argument("self");
-    let mut args = vec![json!(own), id.into()];
-    args.extend(tables.iter().map(|table| part_of(&own, table)));
-    let forget = "gateway.platforms.api_server_runs:_forget_run";
-    ask::<Value>(call, forget, args.into()).await?;
-    Ok(())
-}
-
 /// A request that Rust has read and checked.
 struct Asked {
     body: Value,
@@ -335,7 +324,7 @@ impl Asked {
         };
         let own = Live::argument(call, "self");
         let args = json!([Object::argument("request"), Plain(body)]);
-        let read = own.call("_normalize_room_dispatch", args, json!({}));
+        let read = own.call("_normalize_room_dispatch", args);
         let Tuple {
             items: (body, refusal),
         }: Tuple<(Value, Value)> = read.await?;
@@ -375,7 +364,7 @@ impl Asked {
         };
         let own = Live::argument(call, "self");
         let find = json!([scope, name, sum]);
-        let found = own.call("_run_idempotency_store.lookup", find, until());
+        let found = own.call_named("_run_idempotency_store.lookup", find, until());
         let Tuple {
             items: (how, Plain(saved)),
         }: Tuple<(String, Plain)> = found.await?;
@@ -408,7 +397,7 @@ impl<'a> Place<'a> {
         if is_named {
             let find = own.child("_declared_conversation_session").await?;
             let args = json!([find, asked.chat_name]);
-            chosen = gate(call).await?.call("to_thread", args, json!({})).await?;
+            chosen = gate(call).await?.call("to_thread", args).await?;
         }
         let is_known = is_true(&chosen);
         let mut id = run.to_owned();
@@ -421,7 +410,7 @@ impl<'a> Place<'a> {
         let is_saved = !previous.is_some_and(is_true) && messages.is_empty();
         let mut history = History::Given(messages);
         if is_saved && is_known {
-            let read = own.make("_conversation_history_for_session", json!([id]), json!({}));
+            let read = own.make("_conversation_history_for_session", json!([id]));
             if let Some(saved) = read.await? {
                 history = History::Saved(saved);
             }
@@ -445,7 +434,7 @@ async fn register<'a>(
 ) -> Result<Live<'a>, Halt> {
     let now: f64 = ask(call, "time:time", json!([])).await?;
     let events = Live::name(call, "gateway.platforms.api_server_runs:_RunStream");
-    let events = events.make("", json!([]), json!({})).await?;
+    let events = events.make("", json!([])).await?;
     let events = or_python(events)?;
     let name: Value = or_python(call.need(OWN_NAME))?;
     let model = PlainRef(asked.body.get("model").unwrap_or(&name));
@@ -472,7 +461,7 @@ async fn register<'a>(
     named["owner_started"] = field("_run_owner_started");
     let reserve = Live::argument(call, "self");
     let args = json!([scope, name, sum, run, state]);
-    let made = reserve.call("_run_idempotency_store.reserve", args, named);
+    let made = reserve.call_named("_run_idempotency_store.reserve", args, named);
     let Tuple {
         items: (how, Plain(saved)),
     }: Tuple<(String, Plain)> = made.await?;
@@ -505,7 +494,7 @@ async fn start(call: &Call) -> Result<Value, Halt> {
         // Another program can have this chat open. Then it runs the turn, because a chat has only one writer.
         let args = json!([place.id, PlainRef(&asked.message), asked.author]);
         elsewhere = Live::argument(call, "self")
-            .make("_admit_to_live_bot_chat", args, json!({}))
+            .make("_admit_to_live_bot_chat", args)
             .await?;
     }
     if let Some(elsewhere) = &elsewhere {
@@ -583,7 +572,7 @@ impl<'a> Launch<'a> {
             "walked_from": walked.then_some(&before.start),
         });
         let object = Live::name(call, "gateway.platforms.api_server_runs:_RunLaunch");
-        let object = object.make("", args, named).await?;
+        let object = object.make_named("", args, named).await?;
         let nothing = || HermesError::new("builtins:TypeError", "there is no run");
         Ok(Self {
             call,
@@ -597,7 +586,7 @@ impl<'a> Launch<'a> {
         let Some(record) = elsewhere.item(1).await? else {
             return Ok(());
         };
-        let chat: Value = record.call("get", json!(["session_id"]), json!({})).await?;
+        let chat: Value = record.call("get", json!(["session_id"])).await?;
         if !is_true(&chat) || chat == session {
             return Ok(());
         }
@@ -691,11 +680,9 @@ async fn admit(call: &Call) -> Result<Value, Halt> {
             named.extend(more);
         }
         let scope = json!([field("request_profile")]);
-        let scope = own_part.enter("_profile_scope", scope, json!({})).await?;
         let admit = Live::name(call, "gateway.session_api_turn:admit_api_turn_async");
-        let admission = admit.make("", json!([own_part]), named).await;
-        scope.leave().await?;
-        admission
+        let admit = admit.make_named("", [&own_part], named);
+        own_part.within("_profile_scope", scope, admit).await
     };
     let error = match admit.await {
         Ok(admission) => {
@@ -709,9 +696,7 @@ async fn admit(call: &Call) -> Result<Value, Halt> {
         // The message can be in the queue already, and a second one would do the work two times.
         let find = Object::name("gateway.platforms.api_server_authority_runs:run_admission");
         let found = Live::name(call, "asyncio:to_thread");
-        let found = found
-            .make("", json!([find, own_part, id]), json!({}))
-            .await?;
+        let found = found.make("", json!([find, own_part, id])).await?;
         if let Some(found) = found
             && let Some(authority) = found.item(0).await?
         {
