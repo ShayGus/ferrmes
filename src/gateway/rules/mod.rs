@@ -189,6 +189,17 @@ impl HermesError {
         self.0.attrs.get(name).unwrap_or(&Value::Null)
     }
 
+    /// One of the values that the error was made with.
+    pub(super) fn arg(&self, index: usize) -> Option<&Value> {
+        self.0.args.get(index)
+    }
+
+    /// `raise ... from cause`.
+    pub(super) fn because(mut self, cause: &Self) -> Self {
+        self.0.cause = serde_json::to_value(cause).ok();
+        self
+    }
+
     /// `str(error)` of Python.
     #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn text(&self) -> String {

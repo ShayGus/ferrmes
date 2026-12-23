@@ -146,7 +146,7 @@ class Rules:
             try:
                 value = self._do(name, values, message)
                 answer = {"ok": values.result(message, await value if inspect.isawaitable(value) else value)}
-            except (Exception, asyncio.CancelledError) as error:
+            except (Exception, SystemExit, asyncio.CancelledError) as error:  # Hermes also catches a `SystemExit`
                 answer = {"error": values.enc_error(error)}
             self._answer(number, name, values, message, answer)
 

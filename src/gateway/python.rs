@@ -3,7 +3,7 @@
 //! JSON is written as `json.dumps` does it. Hermes makes names and check sums from this text, so another program must
 //! write each byte in the same way. Python also has its own idea of white space.
 
-use std::io;
+use std::{io, sync::LazyLock};
 
 use regex::Regex;
 use serde::{Serialize, de::IgnoredAny};
@@ -119,6 +119,10 @@ pub(super) fn float_text(number: f64) -> String {
     }
 }
 
+/// A value that Rust cannot hold or write, so Python must do the work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct OnlyPython;
+
 /// Why [`parse`] has no value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum NoValue {
@@ -158,6 +162,101 @@ pub(super) fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(is_space).filter(|word| !word.is_empty())
 }
 
+/// The first `count` letters, as `text[:count]`.
+pub(super) fn first_letters(text: &str, count: usize) -> &str {
+    let end = text.char_indices().nth(count);
+    end.map_or(text, |(end, _)| &text[..end])
+}
+
+/// `repr(text)`, which `%r` in a log line writes.
+pub(super) fn quoted(text: &str) -> String {
+    static HIDDEN: LazyLock<Regex> = LazyLock::new(|| pattern(r"[\p{C}\p{Z}]"));
+    let quote = if text.contains('\'') && !text.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let shown = |letter: char| match letter {
+        '\n' => "\\n".to_owned(),
+        '\r' => "\\r".to_owned(),
+        '\t' => "\\t".to_owned(),
+        '\\' => "\\\\".to_owned(),
+        _ if letter == quote => format!("\\{letter}"),
+        ' '..='~' => letter.into(),
+        _ if !HIDDEN.is_match(letter.encode_utf8(&mut [0; 4])) => letter.into(),
+        _ => match u32::from(letter) {
+            number @ ..=0xff => format!("\\x{number:02x}"),
+            number @ ..=0xffff => format!("\\u{number:04x}"),
+            number => format!("\\U{number:08x}"),
+        },
+    };
+    let text: String = text.chars().map(shown).collect();
+    format!("{quote}{text}{quote}")
+}
+
+/// `repr(value)`. `None` is a value that JSON does not have, except a tuple.
+pub(super) fn repr(value: &Value) -> Option<String> {
+    let all = |items: &[Value]| {
+        let items: Option<Vec<_>> = items.iter().map(repr).collect();
+        items.map(|items| items.join(", "))
+    };
+    Some(match value {
+        Value::Null => "None".to_owned(),
+        Value::Bool(true) => "True".to_owned(),
+        Value::Bool(false) => "False".to_owned(),
+        Value::Number(number) => match number.as_f64() {
+            Some(number_with_point) if number.is_f64() => float_text(number_with_point),
+            _ => number.to_string(),
+        },
+        Value::String(text) => quoted(text),
+        Value::Array(items) => format!("[{}]", all(items)?),
+        Value::Object(content) => match content.iter().next() {
+            Some((tag, Value::Array(items))) if tag == "$tuple" => match items.as_slice() {
+                [one] => format!("({},)", repr(one)?),
+                items => format!("({})", all(items)?),
+            },
+            Some((tag, _)) if tag.starts_with('$') => return None,
+            _ => {
+                let row = |(key, value): (&String, &Value)| {
+                    Some(format!("{}: {}", quoted(key), repr(value)?))
+                };
+                let rows: Option<Vec<_>> = content.iter().map(row).collect();
+                format!("{{{}}}", rows?.join(", "))
+            }
+        },
+    })
+}
+
+/// `float(value)`. `None` is a value that Python refuses too.
+pub(super) fn number(value: &Value) -> Option<f64> {
+    match value {
+        Value::Bool(value) => Some(f64::from(u8::from(*value))),
+        Value::Number(number) => number.as_f64(),
+        Value::String(text) => {
+            let text = strip(text);
+            let is_split_well = !text.starts_with('_') && !text.ends_with('_');
+            let is_digit =
+                |letter: Option<char>| letter.is_some_and(|letter| letter.is_ascii_digit());
+            // `1_000` is a number for Python, but `1__0` and `1_.5` are not.
+            let is_between_digits = text.match_indices('_').all(|(at, _)| {
+                is_digit(text[..at].chars().next_back()) && is_digit(text[at + 1..].chars().next())
+            });
+            let number = text.replace('_', "").parse().ok();
+            number.filter(|_| is_split_well && is_between_digits)
+        }
+        _ => None,
+    }
+}
+
+/// `parse_bool` for a text of the settings. Another word gives the `default`.
+pub(super) fn yes_or_no(text: &str, default: bool) -> bool {
+    match strip(text).to_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => true,
+        "0" | "false" | "no" | "off" => false,
+        _ => default,
+    }
+}
+
 /// Makes a pattern of this program ready. `\d`, `\s` and `\w` mean all letters of Unicode, as in Python.
 #[expect(
     clippy::expect_used,
@@ -184,5 +283,29 @@ mod tests {
             json_dumps(&value).unwrap(),
             r#"{"b": [1, true, null, "a\"\\/\n\u0001\u007f\u00e9\ud83d\ude00"], "a": {}, "c": [], "d": [0.5, 1.0, 1e+16, 1.5e-05, 123456.789, 0.0001, -0.0, 1798040474.654014]}"#
         );
+    }
+
+    /// The texts come from `repr` with the same values.
+    #[test]
+    fn a_log_line_shows_a_value_as_in_python() {
+        let value = json!([
+            "a'b", "a'\"b", "\t\u{1}\u{7f}\u{a0}\u{200b}\u{e000}é😀\\", null, true, 1, 2.0, {"k": ["v"]},
+            {"$tuple": ["", "discord"]}, {"$tuple": [1]},
+        ]);
+        assert_eq!(
+            repr(&value).unwrap(),
+            r#"["a'b", 'a\'"b', '\t\x01\x7f\xa0\u200b\ue000é😀\\', None, True, 1, 2.0, {'k': ['v']}, ('', 'discord'), (1,)]"#
+        );
+        assert_eq!(repr(&json!({"$ref": 7})), None);
+    }
+
+    #[test]
+    fn a_text_is_a_number_when_python_takes_it() {
+        let numbers = [" 4 ", "1_000", "+.5", "1e3"].map(|text| number(&text.into()));
+        assert_eq!(numbers, [4.0, 1000.0, 0.5, 1000.0].map(Some));
+        assert_eq!(number(&true.into()), Some(1.0));
+        for text in ["", "1__0", "_1", "1_.5", "0x1", "four"] {
+            assert_eq!(number(&text.into()), None, "{text}");
+        }
     }
 }
