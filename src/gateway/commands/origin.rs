@@ -6,7 +6,8 @@
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::loose::{is_true, optional_text, text, truth};
+use super::loose::{optional_text, text, truth};
+use crate::gateway::rules::values::is_true;
 use crate::gateway::rules::{
     Call, Rule,
     values::{Member, Record},

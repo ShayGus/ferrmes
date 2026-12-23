@@ -53,7 +53,7 @@ def main():
         return
     rust = collections.Counter()
     for path in (KIT.parent / "src" / "gateway").rglob("*.rs"):
-        for module in re.findall(r"Rule::(?:plain|flow)\(\s*\"([\w.]+):", path.read_text()):
+        for module in re.findall(r"Rule::(?:plain|flow)\(\s*\"([\w.]+):[\w.]+\"", path.read_text()):
             rust[module.replace(".", "/")] += 1
     table = "| Piece | Hermes files | Lines | Functions | In Rust |\n| --- | ---: | ---: | ---: | ---: |\n"
     for piece, modules in pieces.items():

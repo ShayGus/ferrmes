@@ -3,15 +3,16 @@
 use serde_json::{Map, Value, json};
 
 use super::{
-    command::{Place, Step, args},
-    loose::is_true,
+    command::{Place, args},
+    loose::text,
     origin::{Row, SHARING, Sharing, Source},
     quoting,
+    step::{Step, except},
 };
 use crate::gateway::rules::{
     Answer, Call, HermesError, Rule,
     live::Live,
-    values::{Record, Tuple},
+    values::{Record, Tuple, is_true},
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -23,7 +24,8 @@ pub(super) const RULES: &[Rule] = &[
                 async move { Some(Answer::result(resume(&call, Place::of_event(&call)?).await)) },
             )
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._resume_listing_reply",
         SHARING,
@@ -37,7 +39,8 @@ pub(super) const RULES: &[Rule] = &[
                 ))
             })
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._resume_listing_rows",
         SHARING,
@@ -54,7 +57,8 @@ pub(super) const RULES: &[Rule] = &[
                 }
             })
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._resolve_resume_target",
         SHARING,
@@ -74,7 +78,8 @@ pub(super) const RULES: &[Rule] = &[
                 }
             })
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._resume_access_denied_reply",
         SHARING,
@@ -87,7 +92,8 @@ pub(super) const RULES: &[Rule] = &[
                 Some(Answer::result(refusal.await))
             })
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._resume_target_allowed",
         SHARING,
@@ -100,7 +106,8 @@ pub(super) const RULES: &[Rule] = &[
                 Some(Answer::result(allowed.await))
             })
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._resume_row_visible",
         SHARING,
@@ -113,7 +120,8 @@ pub(super) const RULES: &[Rule] = &[
                 Some(Answer::result(visible.await))
             })
         },
-    ),
+    )
+    .in_step(),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._resume_caller_is_admin",
         &[],
@@ -234,13 +242,13 @@ impl Request {
 /// Two rules of this file, called by way of Python: the tests of Hermes replace them.
 impl<'a> Place<'a> {
     async fn is_admin(&self) -> Step<bool> {
-        let answer = self.ask("_resume_caller_is_admin", json!([self.source]));
+        let answer = self.ask("_resume_caller_is_admin", [&self.source]);
         Ok(is_true(&answer.await?))
     }
 
     async fn origin_of(&self, id: &Value) -> Step<Option<Live<'a>>> {
         self.gateway
-            .make("_gateway_session_origin_for_id", json!([id]), json!({}))
+            .make("_gateway_session_origin_for_id", [&id])
             .await
     }
 }
@@ -265,10 +273,10 @@ async fn resume(call: &Call, place: Place<'_>) -> Step<String> {
     let key = place.chat_key().await?;
     let sharing = Sharing::of(call);
     if name.is_empty() {
-        return match list(sharing, &place, &key, wanted).await {
+        return match except(list(sharing, &place, &key, wanted).await)? {
             Ok(list) => Ok(list),
             Err(error) => {
-                tracing::debug!(%error, "/resume could not list the chats");
+                tracing::debug!("Failed to list sessions: {}", error.text());
                 place
                     .text("gateway.resume.list_failed", json!({"error": error}))
                     .await
@@ -283,7 +291,7 @@ async fn resume(call: &Call, place: Place<'_>) -> Step<String> {
     let head = place
         .gateway
         .other("gateway.session_route_recovery:conversation_head")
-        .make("", json!([place.gateway, id]), json!({}))
+        .make("", (&place.gateway, &id))
         .await?;
     let head = head.ok_or_else(|| problem("the chat has no newest part"))?;
     let authority = head.item(0).await?;
@@ -307,13 +315,13 @@ async fn resume(call: &Call, place: Place<'_>) -> Step<String> {
             .await;
     }
     let conflict: Option<String> = place
-        .ask("_telegram_topic_switch_conflict", json!([place.source, id]))
+        .ask("_telegram_topic_switch_conflict", (&place.source, &id))
         .await?;
     if let Some(answer) = conflict {
         return Ok(answer);
     }
     place
-        .ask::<Value>("_release_running_agent_state", json!([key]))
+        .ask::<Value>("_release_running_agent_state", [&key])
         .await?;
     let new = match switch(&place, &key, &id, &old.entry).await? {
         Ok(new) => new,
@@ -323,25 +331,21 @@ async fn resume(call: &Call, place: Place<'_>) -> Step<String> {
     let left = waiting_messages(&place.gateway, &old.id).await?;
     if let Some(authority) = authority.filter(|_| !local_owner.is_null()) {
         // The desktop app can still show the chat, and it follows.
-        let owner: Value = authority
-            .call("logical_owner", json!([id]), json!({}))
-            .await?;
+        let owner: Value = authority.call("logical_owner", [&id]).await?;
         place
             .function::<Value>(
                 "gateway.session_route_recovery:follow_hand_off",
-                json!([authority, place.source, key, owner, local_owner]),
+                (&authority, &place.source, &key, &owner, &local_owner),
             )
             .await?;
     }
     forget(&place, &key, &old.id).await?;
-    let title: Option<String> = store
-        .call("aio.sessions.get_title", json!([id]), json!({}))
-        .await?;
+    let title: Option<String> = store.call("aio.sessions.get_title", [&id]).await?;
     let title = title.filter(|title| !title.is_empty()).unwrap_or(name);
     place
         .ask::<Value>(
             "_rename_telegram_topic_after_switch",
-            json!([place.source, new, title]),
+            (&place.source, &new, &title),
         )
         .await?;
     let answer = went_on(&place, &id, &title, request.has_other_rooms).await?;
@@ -363,9 +367,9 @@ async fn left_behind(place: &Place<'_>, count: u64, old: &Value) -> Step<String>
 async fn forget(place: &Place<'_>, key: &Value, old: &Value) -> Step<()> {
     place
         .gateway
-        .call::<Value>(
+        .call_named::<Value>(
             "_clear_conversation_scope",
-            json!([key]),
+            [&key],
             json!({"reason": "resume"}),
         )
         .await?;
@@ -373,14 +377,17 @@ async fn forget(place: &Place<'_>, key: &Value, old: &Value) -> Step<()> {
     let old_id = Tuple {
         items: [old.clone()],
     };
-    place.off_loop::<Value>(json!([stop_hooks, old_id])).await?;
+    place.off_loop::<Value>((&stop_hooks, &old_id)).await?;
     // The place keeps the model of `/model` in the database too.
     place
-        .ask::<Value>("async_session_store.set_model_override", json!([key, null]))
+        .ask::<Value>(
+            "async_session_store.set_model_override",
+            (&key, Value::Null),
+        )
         .await?;
     // The agent in memory would write into the old chat.
     place
-        .ask::<Value>("_evict_cached_agent", json!([key]))
+        .ask::<Value>("_evict_cached_agent", [&key])
         .await
         .map(drop)
 }
@@ -393,7 +400,7 @@ async fn went_on(
     has_other_rooms: bool,
 ) -> Step<String> {
     let messages: Step<Option<Vec<Map<String, Value>>>> = place
-        .ask("async_session_store.load_transcript", json!([id]))
+        .ask("async_session_store.load_transcript", [&id])
         .await;
     let messages = match messages {
         Ok(messages) => messages.unwrap_or_default(),
@@ -450,54 +457,45 @@ async fn switch<'a>(
     id: &Value,
     old: &Live<'a>,
 ) -> Step<Result<Live<'a>, String>> {
-    // Between the two changes, the topic of Telegram must not go back to the old chat.
-    let change = place
-        .gateway
-        .enter(
-            "_telegram_topic_publication",
-            json!([place.source]),
-            json!({}),
-        )
-        .await?;
-    let new = place
-        .gateway
-        .make(
-            "async_session_store.switch_session",
-            json!([key, id]),
-            json!({"preserve_prompt_pin": false}),
-        )
-        .await?;
-    let Some(new) = new else {
-        change.leave().await?;
-        let answer = place.text("gateway.resume.switch_failed", json!({}));
-        return Ok(Err(answer.await?));
+    let work = async {
+        let new = place
+            .gateway
+            .make_named(
+                "async_session_store.switch_session",
+                (key, id),
+                json!({"preserve_prompt_pin": false}),
+            )
+            .await?;
+        let Some(new) = new else {
+            let answer = place.text("gateway.resume.switch_failed", json!({}));
+            return Ok(Err(answer.await?));
+        };
+        let followed: Step<Value> = place
+            .gateway
+            .call_named(
+                "_follow_telegram_topic_switch",
+                (&place.source, &new),
+                json!({"reason": "resume-command", "departed": old}),
+            )
+            .await;
+        match followed {
+            Err(error) if error.is("gateway.run_topics:TopicLinkedElsewhere") => {
+                Ok(Err(error.text()))
+            }
+            Err(error) => Err(error),
+            Ok(_) => Ok(Ok(new)),
+        }
     };
-    let followed: Step<Value> = place
-        .gateway
-        .call(
-            "_follow_telegram_topic_switch",
-            json!([place.source, new]),
-            json!({"reason": "resume-command", "departed": old}),
-        )
-        .await;
-    match followed {
-        Err(error) if error.is("gateway.run_topics:TopicLinkedElsewhere") => {
-            change.leave().await?;
-            Ok(Err(error.text()))
-        }
-        Err(error) => Err(error),
-        Ok(_) => {
-            change.leave().await?;
-            Ok(Ok(new))
-        }
-    }
+    // Between the two changes, the topic of Telegram must not go back to the old chat.
+    let topic = "_telegram_topic_publication";
+    place.gateway.within(topic, [&place.source], work).await
 }
 
 /// The number of messages that wait behind an answer that a restart cut, in the chat that the person left.
 async fn waiting_messages(gateway: &Live<'_>, id: &Value) -> Step<u64> {
     gateway
         .other("gateway.slash_commands_session:paused_followers")
-        .call("", json!([gateway, id]), json!({}))
+        .call("", (&gateway, &id))
         .await
 }
 
@@ -546,9 +544,9 @@ async fn list(sharing: Sharing, place: &Place<'_>, key: &Value, wanted: &Wanted)
     place
         .gateway
         .other("hermes_cli.session_listing:format_gateway_session_listing")
-        .call(
+        .call_named(
             "",
-            json!([found.rows]),
+            [&found.rows],
             json!({
                 "include_source": found.has_other_places, "title": title, "notice": found.notice,
                 "resume_command": (!wanted.is_search()).then_some(command),
@@ -592,9 +590,9 @@ async fn rows(sharing: Sharing, place: &Place<'_>, key: &Value, wanted: &Wanted)
     let mut rows: Vec<Map<String, Value>> = place
         .gateway
         .other("asyncio:to_thread")
-        .call(
+        .call_named(
             "",
-            json!([read, store]),
+            (&read, &store),
             json!({
                 "persistence": store, "source": app,
                 "session_key": if has_other_places { &Value::Null } else { key },
@@ -639,10 +637,13 @@ async fn find(
             search: None,
             ..*wanted
         };
-        let found = match rows(sharing, place, key, &all).await {
+        let found = match except(rows(sharing, place, key, &all).await)? {
             Ok(found) => found.rows,
             Err(error) => {
-                tracing::debug!(%error, "/resume could not list the chats for a number");
+                tracing::debug!(
+                    "Failed to list sessions for numeric resume: {}",
+                    error.text()
+                );
                 let answer = place.text("gateway.resume.list_failed", json!({"error": error}));
                 return Ok(Err(answer.await?));
             }
@@ -661,16 +662,10 @@ async fn find(
         let title = known("title").or(known("id")).and_then(Value::as_str);
         (id, title.map_or(name, str::to_owned))
     } else {
-        let chat = store
-            .make("aio.sessions.get", json!([name]), json!({}))
-            .await?;
+        let chat = store.make("aio.sessions.get", [&name]).await?;
         let id: Value = match chat {
             Some(chat) => chat.field("session_id").await?,
-            None => {
-                store
-                    .call("aio.sessions.resolve_by_title", json!([name]), json!({}))
-                    .await?
-            }
+            None => store.call("aio.sessions.resolve_by_title", [&name]).await?,
         };
         (id, name)
     };
@@ -679,13 +674,15 @@ async fn find(
         return Ok(Err(answer.await?));
     }
     // A long chat has more than one part. The person wants to go on with the last one.
-    let last: Step<Value> = store
-        .call("aio.lineage.resolve_resume_target", json!([id]), json!({}))
-        .await;
-    Ok(Ok(match last {
+    let last: Step<Value> = store.call("aio.lineage.resolve_resume_target", [&id]).await;
+    Ok(Ok(match except(last)? {
         Ok(last) => (last, name),
         Err(error) => {
-            tracing::debug!(%error, "/resume could not find the last part of the chat");
+            let error = error.text();
+            tracing::debug!(
+                "Failed to resolve resume continuation for {}: {error}",
+                text(&id)
+            );
             (id, name)
         }
     }))
@@ -745,7 +742,7 @@ async fn is_allowed(
     if can_override && place.is_admin().await? {
         return Ok(true);
     }
-    if let Ok(Some(origin)) = place.origin_of(id).await
+    if let Ok(Some(origin)) = except(place.origin_of(id).await)?
         && let Some(origin) = source(&origin).await?
     {
         return Ok(sharing.is_same_chat(&place.from, &origin));
@@ -753,10 +750,10 @@ async fn is_allowed(
     let Some(store) = place.gateway.child("persistence").await? else {
         return Ok(false);
     };
-    let chat = store.make("aio.sessions.get", json!([id]), json!({})).await;
-    let row: Row = match chat {
+    let chat = store.make("aio.sessions.get", [&id]).await;
+    let row: Row = match except(chat)? {
         Err(_) => return Ok(false),
-        Ok(Some(chat)) => chat.call("as_session_row", json!([]), json!({})).await?,
+        Ok(Some(chat)) => chat.call("as_session_row", ()).await?,
         Ok(None) => Row::default(),
     };
     Ok(sharing.owns(&place.from, &row))
@@ -784,9 +781,7 @@ async fn is_visible(
 }
 
 fn id_of(row: &Map<String, Value>) -> Value {
-    row.get("id")
-        .map_or_else(String::new, super::loose::text)
-        .into()
+    row.get("id").map_or_else(String::new, text).into()
 }
 
 /// Whether the settings name the person as an admin. Without a list of admins, everybody can use each command, but
@@ -796,7 +791,7 @@ async fn is_admin(place: &Place<'_>) -> bool {
         let policy = place
             .gateway
             .other("gateway.slash_access:policy_for_runner_source")
-            .make("", json!([place.gateway, place.source]), json!({}))
+            .make("", (&place.gateway, &place.source))
             .await?;
         let Some(policy) = policy else {
             return Ok(false);
@@ -805,7 +800,7 @@ async fn is_admin(place: &Place<'_>) -> bool {
         if !is_true(&policy.field("enabled").await?) || !is_true(&person) {
             return Ok::<_, HermesError>(false);
         }
-        let answer = policy.call("is_admin", json!([person]), json!({})).await?;
+        let answer = policy.call("is_admin", [&person]).await?;
         Ok(is_true(&answer))
     };
     is_admin.await.unwrap_or(false)
@@ -815,24 +810,18 @@ async fn is_admin(place: &Place<'_>) -> bool {
 async fn origin<'a>(gateway: &Live<'a>, id: &Value) -> Step<Option<Live<'a>>> {
     let store = gateway.child("session_store").await?;
     let store = store.ok_or_else(|| problem("the gateway has no list of its chats"))?;
-    let class = gateway
-        .other("builtins:type")
-        .make("", json!([store]), json!({}))
-        .await?;
+    let class = gateway.other("builtins:type").make("", [&store]).await?;
     let lookup = match class {
         Some(class) => class.child("lookup_by_session_id").await?,
         None => None,
     };
     let entry = if let Some(lookup) = lookup {
-        lookup.make("", json!([store, id]), json!({})).await?
+        lookup.make("", (&store, &id)).await?
     } else {
         // A test of Hermes can have a simple list.
         let mut found = None;
-        let entries = store.make("_entries.values", json!([]), json!({})).await?;
-        let entries = gateway
-            .other("builtins:list")
-            .make("", json!([entries]), json!({}))
-            .await?;
+        let entries = store.make("_entries.values", ()).await?;
+        let entries = gateway.other("builtins:list").make("", [&entries]).await?;
         if let Some(entries) = entries {
             for index in 0..entries.length().await? {
                 if let Some(entry) = entries.item(index).await?
