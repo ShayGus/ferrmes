@@ -3,7 +3,10 @@
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use super::{origin::Source, step::Step};
+use super::{
+    origin::Source,
+    step::{Step, except},
+};
 use crate::gateway::{
     python::strip,
     rules::{Call, HermesError, live::Live, values::Record},
@@ -65,11 +68,14 @@ impl<'a> Place<'a> {
             .make("", (&change, &self.source))
             .await?
             .unwrap_or(self.source);
-        let from: Record<Source> = source.field("").await?;
+        let from = match except(source.field::<Record<Source>>("").await)? {
+            Ok(from) => from.fields,
+            Err(_) => Source::read(&source).await?,
+        };
         Ok(Self {
             gateway: self.gateway,
             source,
-            from: from.fields,
+            from,
         })
     }
 
@@ -177,6 +183,27 @@ pub(super) async fn text(any: &Live<'_>, key: &str, values: Value) -> Step<Strin
     any.other("agent.i18n:t")
         .call_named("", [&key], values)
         .await
+}
+
+/// Calls a function of a module in another thread, because it waits for a file or for the net. What it makes stays in
+/// Python.
+pub(super) async fn apart<'a>(
+    any: &Live<'a>,
+    function: &str,
+    named: Value,
+) -> Step<Option<Live<'a>>> {
+    any.other("asyncio:to_thread")
+        .make_named("", [any.other(function)], named)
+        .await
+}
+
+/// These fields of an object, each under the name that a function has for it.
+pub(super) async fn fields(object: &Live<'_>, names: &[(&str, &str)]) -> Step<Value> {
+    let mut values = json!({});
+    for (name, field) in names {
+        values[*name] = object.field(field).await?;
+    }
+    Ok(values)
 }
 
 /// Runs a command that the terminal has too, such as `/version`. The reply has `text` and `data`.

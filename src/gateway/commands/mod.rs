@@ -26,12 +26,19 @@ mod agents;
 mod approval;
 mod background;
 mod billing;
+mod branch;
 mod change;
 mod command;
+mod compress;
 mod discard;
+mod effort;
+mod fresh;
 mod loose;
+mod model;
 mod mutate;
+mod offer;
 mod origin;
+mod persona;
 mod picker;
 mod quoting;
 mod reload;
@@ -39,13 +46,17 @@ mod report;
 mod restart;
 mod resume;
 mod retire;
+mod retry;
 mod rollback;
+mod save;
 mod settings;
 mod status;
 mod step;
 mod stop;
 mod support;
+mod switch;
 mod tasks;
+mod topic;
 mod usage;
 mod voice;
 mod write;
@@ -57,22 +68,33 @@ pub(super) const RULES: &[&[Rule]] = &[
     approval::RULES,
     background::RULES,
     billing::RULES,
+    branch::RULES,
     change::RULES,
+    compress::RULES,
     discard::RULES,
+    effort::RULES,
+    fresh::RULES,
+    model::RULES,
     mutate::RULES,
+    offer::RULES,
     origin::RULES,
+    persona::RULES,
     picker::RULES,
     reload::RULES,
     report::RULES,
     restart::RULES,
     resume::RULES,
     retire::RULES,
+    retry::RULES,
     rollback::RULES,
+    save::RULES,
     settings::RULES,
     status::RULES,
     stop::RULES,
     support::RULES,
+    switch::RULES,
     tasks::RULES,
+    topic::RULES,
     usage::RULES,
     voice::RULES,
     write::RULES,

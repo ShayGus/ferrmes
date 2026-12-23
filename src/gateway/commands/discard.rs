@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::{
     command::{Place, text},
+    loose::text as text_of,
     origin::Source,
     step::Step,
 };
@@ -80,12 +81,9 @@ async fn discard(place: &Place<'_>) -> Step<String> {
 
 /// Drops each message of the chat that a restart cut. It never runs again.
 async fn drop_lost(authority: &Live<'_>, id: &Value) -> Step<String> {
-    let store = authority
-        .other("gateway.slash_commands_session:_authority_store")
-        .make("", [&authority])
-        .await?;
+    let store = storage(authority).await?;
     let mut dropped = 0;
-    let messages = messages(store.as_ref(), id).await?;
+    let messages = messages(Some(&store), id).await?;
     let chat = authority
         .other("gateway.session_contract:SessionRef")
         .make("", (authority.field::<Value>("profile_id").await?, &id))
@@ -149,7 +147,22 @@ async fn waiting_messages(gateway: &Live<'_>, id: &Value) -> Step<usize> {
 }
 
 /// The part of the gateway that has the chats of the profile.
-async fn authority<'a>(gateway: &Live<'a>) -> Step<Option<Live<'a>>> {
+/// The database of this owner of the chats.
+pub(super) async fn storage<'a>(authority: &Live<'a>) -> Step<Live<'a>> {
+    let find = "gateway.session_persistence:authority_persistence";
+    if let Some(store) = authority.made_by(find, [authority]).await? {
+        return Ok(store);
+    }
+    let profile = text_of(&authority.field("profile_id").await?);
+    let error = format!("no storage handle for the {profile} session authority");
+    Err(HermesError::new(
+        "persistence.core.errors:StoreUnavailable",
+        error,
+    ))
+}
+
+/// The part of the gateway that owns the chats. Only one program at a time can be the owner.
+pub(super) async fn authority<'a>(gateway: &Live<'a>) -> Step<Option<Live<'a>>> {
     gateway
         .other("gateway.session_authorities:active_authority")
         .make("", [&gateway])

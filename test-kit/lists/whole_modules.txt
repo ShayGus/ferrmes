@@ -1,6 +1,9 @@
 gateway/platforms/base_chunking.py
 gateway/response_filters.py
 gateway/slash_commands.py
+gateway/slash_commands_branch_thread.py
+gateway/slash_commands_model.py
+gateway/slash_commands_session.py
 gateway/slash_commands_status.py
 gateway/stream_consumer_directives.py
 gateway/stream_consumer_fences.py
