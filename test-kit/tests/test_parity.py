@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 
 
-KIT = Path(__file__).resolve().parents[2]
+KIT = Path(__file__).resolve().parents[1]
 
 
 def load(name, path):
@@ -54,6 +54,49 @@ class Marks(unittest.TestCase):
         self.assertEqual(self.mark(hermes, rust), "passes")
         rust["other_test[pid=2]"] = rust.pop("test_vector[pid=2]")
         self.assertIsNone(self.mark(hermes, rust))
+
+    def retry_mark(self, first, second):
+        hermes = {"test_vector[fixed]": run(), "test_vector[pid=1]": run()}
+        rows = [{"tests": ["test_vector"]},
+                *({"id": name, **row} for name, row in first.items()),
+                {"tests": ["test_vector"]},
+                *({"id": name, **row} for name, row in second.items())]
+        rust, failures = parity.read_results(io.StringIO("".join(json.dumps(row) + "\n" for row in rows)), hermes)
+        self.assertEqual(set(rust), set(second))
+        return list(parity.marks(hermes, rust, {"test_vector": ("needs oracle", "synthetic reason")}, failures))[0][1]
+
+    def test_pid_retry_can_complete_an_incomplete_first_attempt(self):
+        self.assertEqual(self.retry_mark({"test_vector[pid=2]": run(rust_calls=1)},
+                                         {"test_vector[pid=3]": run(rust_calls=1),
+                                          "test_vector[fixed]": run(rust_calls=1)}), "passes")
+
+    def test_incomplete_pid_attempts_cannot_supply_each_others_cases(self):
+        self.assertIsNone(self.retry_mark({"test_vector[pid=2]": run(rust_calls=1)},
+                                          {"test_vector[pid=3]": run(rust_calls=1)}))
+
+    def test_successful_pid_retry_cannot_hide_an_earlier_rust_failure(self):
+        first = {"test_vector[pid=2]": run("failed", rust_calls=1)}
+        self.assertEqual(self.retry_mark(first, {"test_vector[pid=3]": run(rust_calls=1),
+                                                "test_vector[fixed]": run(rust_calls=1)}), "fails")
+        self.assertIsNone(self.retry_mark(first, {"test_vector[pid=3]": run(rust_calls=1)}))
+
+    def test_retry_without_results_clears_earlier_cases(self):
+        self.assertIsNone(self.retry_mark({"test_vector[pid=2]": run(rust_calls=1)}, {}))
+
+    def test_replacing_one_test_preserves_other_tests(self):
+        rows = [{"id": "other_test", **run(rust_calls=1)}, {"tests": ["test_vector"]},
+                {"id": "test_vector[pid=2]", **run(rust_calls=1)}, {"tests": ["test_vector"]},
+                {"id": "test_vector[pid=3]", **run(rust_calls=1)}]
+        rust, failures = parity.read_results(io.StringIO("".join(json.dumps(row) + "\n" for row in rows)), {})
+        self.assertEqual(set(rust), {"other_test", "test_vector[pid=3]"})
+        self.assertEqual(failures, {})
+
+    def test_failures_of_cases_not_passing_on_hermes_are_not_retained(self):
+        hermes = {"test_vector[fixed]": run(), "test_vector[not_judged]": run("failed")}
+        rows = [{"id": "test_vector[not_judged]", **run("failed", rust_calls=1)},
+                {"tests": ["test_vector"]}, {"id": "test_vector[fixed]", **run(rust_calls=1)}]
+        rust, failures = parity.read_results(io.StringIO("".join(json.dumps(row) + "\n" for row in rows)), hermes)
+        self.assertEqual(list(parity.marks(hermes, rust, {}, failures))[0][1], "passes")
 
     def test_handwritten_marks_require_no_scoped_calls_in_any_case(self):
         hermes = {"test_vector[a]": run(), "test_vector[b]": run("skipped")}
@@ -127,12 +170,14 @@ class Marks(unittest.TestCase):
             for name in ("parity.py", "parity.sh"):
                 shutil.copy2(KIT / name, root / name)
             (root / "lists/marked_by_hand.tsv").write_text("")
-            tests = ["tests/a.py::partial[a]", "tests/a.py::partial[b]",
+            tests = ["tests/a.py::partial[fixed]", "tests/a.py::partial[pid=1]",
+                     "tests/a.py::failed_partial[fixed]", "tests/a.py::failed_partial[pid=1]",
                      "tests/a.py::failed", "tests/b.py::missing"]
             with gzip.open(root / "results/hermes.json.gz", "wt") as file:
                 json.dump({name: {**run(), "packages": "plain"} for name in tests}, file)
             with gzip.open(root / "results/parity.tsv.gz", "wt") as file:
                 file.write("tests/a.py::partial\tnot ported\treason\n"
+                           "tests/a.py::failed_partial\tfails\treason\n"
                            "tests/a.py::failed\tfails\treason\ntests/b.py::missing\tnot ported\treason\n")
             runner = root / "runner"
             runner.write_text(f"#!{sys.executable}\n" + """
@@ -144,12 +189,14 @@ with (root / 'calls.jsonl').open('a') as file:
     file.write(json.dumps([batch, tests]) + '\\n')
 with (pathlib.Path(__file__).resolve().parents[1] / 'results.jsonl').open('a') as file:
     for test in tests:
-        cases = ['[a]'] if batch == '10' and test.endswith('partial') else ['[a]', '[b]'] if test.endswith('partial') else ['']
+        cases = ['[pid=100]'] if batch == '10' and test.endswith('partial') else ['[fixed]', '[pid=200]'] if test.endswith('partial') else ['']
         if batch == '10' and test.endswith('missing'):
             continue
         for case in cases:
             row = dict(id=test + case, result='failed', why='synthetic', gateways_started=0, gateways_shared=0, rust_calls=1)
-            if not test.endswith('failed'):
+            if test.endswith('failed_partial'):
+                row['result'] = 'failed' if batch == '10' else 'passed'
+            elif not test.endswith('failed'):
                 row['rust_missing'] = ['gateway:missing']
             file.write(json.dumps(row) + '\\n')
 """)
@@ -165,8 +212,9 @@ with (pathlib.Path(__file__).resolve().parents[1] / 'results.jsonl').open('a') a
                                             "TMPDIR": str(root / "tmp")}, capture_output=True, text=True)
             self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
             calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
-            self.assertEqual(calls, [["10", ["tests/a.py::failed", "tests/a.py::partial", "tests/b.py::missing"]],
-                                     ["1", ["tests/a.py::partial", "tests/b.py::missing"]]])
+            self.assertEqual(calls, [["10", ["tests/a.py::failed", "tests/a.py::failed_partial", "tests/a.py::partial", "tests/b.py::missing"]],
+                                     ["1", ["tests/a.py::failed_partial", "tests/a.py::partial", "tests/b.py::missing"]]])
+            self.assertNotIn("mark changed:", completed.stdout)
 
 
 class SourceIdentity(unittest.TestCase):

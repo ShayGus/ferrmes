@@ -85,7 +85,9 @@ cd ..
 
 It takes 25 minutes on 4 cores. The end code is 0 if each test has a mark, and if no test that passed before stopped passing.
 Tests still without a mark run once more, with one file per process. Tests that already have a mark do not run again.
+Only the latest attempt supplies cases for completeness; a Rust failure from an earlier attempt remains a failure once the test is complete.
 Each changed mark is printed with its old and new value. A test still without a mark remains an error.
+Run the focused checks from the repository root: `python3 -m unittest discover -s test-kit/tests -p test_parity.py -v` (Python 3.14 on Linux).
 
 ### The marks
 

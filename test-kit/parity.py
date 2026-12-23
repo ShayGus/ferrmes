@@ -16,6 +16,8 @@ not judged   the test does not pass on Hermes here, for example because it is on
 
 `lists/marked_by_hand.tsv` gives the marks "no rust part" and "needs oracle", with the reason.
 A mark by hand counts only if no case of the test asked Rust for a function of the gateway or the storage.
+Result rows after a {"tests": [...]} record replace earlier cases of those test functions.
+Completeness uses only the latest attempt; an earlier failure in Rust remains a failure once complete.
 """
 import argparse
 import collections
@@ -32,12 +34,32 @@ ORDER = ["fails", "not ported", None, "passes"]  # a test gets the first mark th
 def mark(run):
     if run.get("rust_missing"):
         return "not ported", run["rust_missing"][0]
-    if not (run.get("rust_calls") or run["gateways_started"] or run["gateways_shared"]):
+    if not (run.get("rust_calls") or run.get("gateways_started") or run.get("gateways_shared")):
         return None, f"{run['result']} without a call to Rust: {run['why']}"
     return ("passes", "") if run["result"] == "passed" else ("fails", run["why"])
 
 
-def marks(hermes, rust, by_hand):
+def reached_scope(run):
+    return (run.get("gateways_started") or run.get("gateways_shared")
+            or not run.get("rust_other_part") and (run.get("rust_calls") or run.get("rust_missing")))
+
+
+def read_results(file, hermes):
+    results, failures = {}, {}
+    for row in map(json.loads, file):
+        if "tests" in row:
+            for test in row["tests"]:
+                results[test] = {}
+            continue
+        test = row["id"].partition("[")[0]
+        results.setdefault(test, {})[row["id"]] = row
+        if (row["id"] not in hermes or hermes[row["id"]]["result"] == "passed") \
+                and reached_scope(row) and mark(row)[0] == "fails":
+            failures.setdefault(test, row["why"])
+    return {name: run for cases in results.values() for name, run in cases.items()}, failures
+
+
+def marks(hermes, rust, by_hand, failures=None):
     tests = collections.defaultdict(list)
     results = collections.defaultdict(dict)
     for name in hermes:
@@ -55,11 +77,12 @@ def marks(hermes, rust, by_hand):
         if len(missing) > len(extra):
             yield test, None, "no result"
             continue
+        if failures and test in failures:
+            yield test, "fails", failures[test]
+            continue
         found = [mark(runs[name]) for name in good if name in runs] + [mark(run) for run in extra[:len(missing)]]
         worst = min(found, key=lambda f: ORDER.index(f[0]))
-        called = any(run.get("gateways_started") or run.get("gateways_shared")
-                     or not run.get("rust_other_part") and (run.get("rust_calls") or run.get("rust_missing"))
-                     for run in runs.values())
+        called = any(reached_scope(run) for run in runs.values())
         yield test, *(by_hand.get(test, worst) if not called else worst)
 
 
@@ -71,22 +94,22 @@ def main():
     args = parser.parse_args()
     with gzip.open(KIT / "results" / "hermes.json.gz", "rt") as file:
         hermes = json.load(file)
-    rust = {}
+    rust, failures = {}, {}
     if args.rust_results:
         with open(args.rust_results) as file:
-            rust = {row["id"]: row for row in map(json.loads, file)}
+            rust, failures = read_results(file, hermes)
     elif not args.tests:
         parser.error("rust_results is required without --tests")
     with open(KIT / "lists" / "marked_by_hand.tsv") as file:
         by_hand = {test: rest for test, *rest in (line.rstrip("\n").split("\t") for line in file)}
     if args.tests:
-        pending = {test for test, found, _ in marks(hermes, rust, by_hand) if not found}
+        pending = {test for test, found, _ in marks(hermes, rust, by_hand, failures) if not found}
         for test in sorted({name.partition("[")[0] for name, run in hermes.items()
                             if run["result"] == "passed" and run["packages"] == args.tests} & pending):
             print(test)
         return
     rows = [(test, found, " ".join(why.replace(f"{KIT}/", "").split())[:200])  # without the place of this kit
-            for test, found, why in marks(hermes, rust, by_hand)]
+            for test, found, why in marks(hermes, rust, by_hand, failures)]
     unknown = [(test, why) for test, found, why in rows if not found]
     for test, why in unknown:
         print("no mark:", test, why)

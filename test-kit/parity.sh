@@ -24,6 +24,9 @@ run() { # SET VENV CHECKOUT
         python3 -I "$kit/parity.py" --tests "$1" "$new/results.jsonl" > "$out/tests"
         [ -s "$out/tests" ] || break
         cut -d: -f1 "$out/tests" | sort -u > "$out/files"
+        python3 -I -c 'import json, sys
+with open(sys.argv[1]) as tests, open(sys.argv[2], "a") as results:
+    results.write(json.dumps({"tests": tests.read().splitlines()}) + "\n")' "$out/tests" "$new/results.jsonl"
         (cd "$3" && env -i PATH="$new/bin:/usr/local/bin:/usr/bin:/bin" HOME="$out" USER="$(id -un)" LANG=C.UTF-8 TZ=UTC \
             PYTHONHASHSEED=0 HKIT_TESTS="$out/tests" PYTEST_ADDOPTS="-p hkit_pytest -p hkit_record -m ''" HERMES_TEST_FORKSERVER=1 \
             HERMES_TEST_FILE_TIMEOUT=1800 "$new/bin/python" scripts/run_tests_parallel.py --pooled --strict-pooled \
