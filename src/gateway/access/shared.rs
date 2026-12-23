@@ -113,7 +113,7 @@ pub(super) const RULES: &[Rule] = &[
         let id: Value = call.get("message_id").unwrap_or_default();
         if let Some(ids) = sent.child("message_ids").await?.filter(|_| !id.is_null()) {
             let args = json!([text(&sent, &id).await?]);
-            ids.call::<Value>("append", args, json!({})).await?;
+            ids.call::<Value>("append", args).await?;
         }
         Ok::<_, HermesError>(())
     }),
@@ -222,20 +222,12 @@ async fn version(call: &Call) -> Done<Value> {
             json!([]),
         )
         .await?
-        && is_true(
-            &backend
-                .call("honors_managed_config", json!([]), json!({}))
-                .await?,
-        )
+        && is_true(&backend.call("honors_managed_config", json!([])).await?)
     {
-        let path = of_admin
-            .make("__truediv__", json!(["config.yaml"]), json!({}))
-            .await?;
+        let path = of_admin.make("__truediv__", json!(["config.yaml"])).await?;
         managed = make(&near, file, json!([path])).await?;
     }
-    let path = home
-        .make("__truediv__", json!(["config.yaml"]), json!({}))
-        .await?;
+    let path = home.make("__truediv__", json!(["config.yaml"])).await?;
     let own = make(&near, known, json!([path])).await?;
     let name: String = ask(&near, "builtins:str", json!([home])).await?;
     Ok(json!(Tuple {
@@ -269,7 +261,6 @@ async fn refresh(call: &Call) -> Done<bool> {
         return Ok(false);
     }
     let lock = bot.other("gateway.platforms._shared:_LIVE_GATE_LOCK");
-    lock.call::<Value>("acquire", json!([]), json!({})).await?;
     let done = async {
         if is_known().await? {
             return Ok(false);
@@ -285,7 +276,6 @@ async fn refresh(call: &Call) -> Done<bool> {
         .await?;
         let is_first = key(home.clone()).await? == key(json!(first)).await?;
         let scope = bot.other("gateway.platforms._shared:_owner_scope");
-        let scope = scope.enter("", json!([home]), json!({})).await?;
         let args = json!([
             bot,
             Object::argument("keys"),
@@ -293,14 +283,10 @@ async fn refresh(call: &Call) -> Done<bool> {
             Object::argument("on_reload")
         ]);
         let read = bot.other("gateway.platforms._shared:_reload_live_gate_extra");
-        match read.call("", args, json!({"launch": is_first})).await {
-            Ok(is_new) => scope.leave().await.map(|()| is_new),
-            Err(error) => Err(scope.fail(error).await),
-        }
+        let read = read.call_named("", args, json!({"launch": is_first}));
+        scope.within("", [home], read).await
     };
-    let done = done.await;
-    lock.call::<Value>("release", json!([]), json!({})).await?;
-    done
+    lock.hold("", done).await
 }
 
 async fn reload(call: &Call) -> Done<bool> {
@@ -308,15 +294,16 @@ async fn reload(call: &Call) -> Done<bool> {
     let version = json!(Object::argument("version"));
     let is_first = call.get("launch").as_ref().is_some_and(is_true);
     let mark = bot.other("gateway.platforms._shared:_LAUNCH_GATE_RELOAD");
-    let token = mark.make("set", json!([is_first]), json!({})).await?;
+    let token = mark.make("set", json!([is_first])).await?;
     let read = bot.other("gateway.config:load_gateway_config");
     // A file with a mistake must raise, because the lists would be empty then.
-    let settings = read.make("", json!([]), json!({"strict": true})).await;
-    mark.call::<Value>("reset", json!([token]), json!({}))
-        .await?;
+    let settings = read
+        .make_named("", json!([]), json!({"strict": true}))
+        .await;
+    mark.call::<Value>("reset", json!([token])).await?;
     let settings = match settings {
         Ok(settings) => settings,
-        Err(error) if error.is("builtins:SystemExit") => return Err(error),
+        Err(error) if error.is_cancel() => return Err(error),
         Err(_) => {
             let failed: Value = bot
                 .known_field("_live_gate_failed_version")
@@ -357,7 +344,7 @@ async fn reload(call: &Call) -> Done<bool> {
                 Some(value) => ("__setitem__", json!([key, value])),
                 None => ("pop", json!([key, null])),
             };
-            extra.call::<Value>(method, args, json!({})).await?;
+            extra.call::<Value>(method, args).await?;
         }
     }
     if call
@@ -365,7 +352,7 @@ async fn reload(call: &Call) -> Done<bool> {
         .is_some_and(|then| !then.is_null())
     {
         let then = Live::argument(call, "on_reload");
-        then.call::<Value>("", json!([]), json!({})).await?;
+        then.call::<Value>("", json!([])).await?;
     }
     bot.set("_live_gate_version", version).await?;
     Ok(true)

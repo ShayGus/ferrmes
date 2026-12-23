@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 
 use super::{
     adapters::text,
+    ask::{except, is_a},
     dictionary::{Dictionary, is_dictionary},
     source::App,
 };
@@ -175,12 +176,12 @@ pub(super) const RULES: &[Rule] = &[
     flow!("_getenv", |call| async {
         let name = json!(Object::argument("name"));
         let own = Live::name(&call, "gateway.config:current_secret_scope");
-        let value: Value = if own.make("", json!([]), json!({})).await?.is_some() {
+        let value: Value = if own.make("", json!([])).await?.is_some() {
             let read = Live::name(&call, "gateway.config:_get_secret");
-            read.call("", json!([name, null]), json!({})).await?
+            read.call("", json!([name, null])).await?
         } else {
             let read = Live::name(&call, "os:environ");
-            read.call("get", json!([name]), json!({})).await?
+            read.call("get", json!([name])).await?
         };
         let default = || call.get("default").unwrap_or_default();
         Ok(if value.is_null() { default() } else { value })
@@ -189,7 +190,7 @@ pub(super) const RULES: &[Rule] = &[
         let default: Value = call.get("default").unwrap_or_default();
         let read = Live::name(&call, "gateway.config:_getenv");
         let args = json!([Object::argument("name"), default]);
-        let value: Value = read.call("", args, json!({})).await?;
+        let value: Value = read.call("", args).await?;
         Ok::<_, HermesError>(if value.is_null() { default } else { value })
     }),
     Rule::plain("gateway.config:discord_channel_id_from_link", &[], |call| {
@@ -285,7 +286,7 @@ pub(super) const RULES: &[Rule] = &[
     flow!("GatewayConfig.get_home_channel", |call| async {
         let apps = Live::argument(&call, "self.platforms");
         let args = json!([Object::argument("platform")]);
-        let settings = apps.make("get", args, json!({})).await?;
+        let settings = apps.make("get", args).await?;
         Ok::<_, HermesError>(match settings {
             Some(settings) => json!(settings.child("home_channel").await?),
             None => Value::Null,
@@ -354,7 +355,7 @@ pub(super) const RULES: &[Rule] = &[
     flow!("_apply_env_overrides", |call| async {
         let apply = Live::name(&call, "gateway.config_env:_apply_env_overrides");
         let args = json!([Object::argument("config")]);
-        apply.call::<Value>("", args, json!({})).await.map(|_| ())
+        apply.call::<Value>("", args).await.map(|_| ())
     }),
 ];
 
@@ -511,14 +512,12 @@ fn reply_mode(value: Option<&Value>) -> Option<String> {
 
 /// The dictionary behind a key. Another value there makes place for an empty one.
 pub(super) async fn slot<'a>(content: &Live<'a>, key: &Value) -> Done<Live<'a>> {
-    let known: Value = content.call("get", json!([key]), json!({})).await?;
+    let known: Value = content.call("get", json!([key])).await?;
     if !is_dictionary(&known) {
         let args = json!([key, {}]);
-        content
-            .call::<Value>("__setitem__", args, json!({}))
-            .await?;
+        content.call::<Value>("__setitem__", args).await?;
     }
-    let slot = content.make("__getitem__", json!([key]), json!({})).await?;
+    let slot = content.make("__getitem__", json!([key])).await?;
     Ok(slot.unwrap_or_else(|| content.clone()))
 }
 
@@ -614,7 +613,7 @@ impl HomeChannel {
 /// Writes the home of an app into the settings of the person.
 async fn save_home(call: &Call) -> Done<()> {
     let load = Live::name(call, "hermes_cli.config:load_config");
-    let Some(settings) = load.make("", json!([]), json!({})).await? else {
+    let Some(settings) = load.make("", json!([])).await? else {
         return Ok(());
     };
     let home = Live::argument(call, "home");
@@ -622,14 +621,14 @@ async fn save_home(call: &Call) -> Done<()> {
     let apps = slot(&settings, &"platforms".into()).await?;
     let own = slot(&apps, &app).await?;
     if call.get("enabled_if_new").as_ref().is_some_and(is_true) {
-        own.call::<Value>("setdefault", json!(["enabled", true]), json!({}))
+        own.call::<Value>("setdefault", json!(["enabled", true]))
             .await?;
     }
-    let written = home.make("to_dict", json!([]), json!({})).await?;
-    own.call::<Value>("__setitem__", json!(["home_channel", written]), json!({}))
+    let written = home.make("to_dict", json!([])).await?;
+    own.call::<Value>("__setitem__", json!(["home_channel", written]))
         .await?;
     let save = settings.other("hermes_cli.config:save_config");
-    save.call::<Value>("", json!([settings]), json!({})).await?;
+    save.call::<Value>("", json!([settings])).await?;
     Ok(())
 }
 
@@ -809,8 +808,8 @@ pub(super) async fn is_strong(near: &Live<'_>, key: &Value) -> Done<bool> {
     }
     let check = near.other("hermes_cli.auth:has_usable_secret");
     let named = json!({"min_length": 16});
-    match check.call("", json!([key]), named).await {
-        Err(error) if error.is("builtins:ImportError") => {
+    match check.call_named("", json!([key]), named).await {
+        Err(error) if is_a(near, &error, &["builtins:ImportError"]).await? => {
             Ok(strip(&text(near, key).await?).chars().count() >= 16)
         }
         answer => answer,
@@ -821,9 +820,9 @@ pub(super) async fn is_strong(near: &Live<'_>, key: &Value) -> Done<bool> {
 pub(super) async fn plugin<'a>(near: &Live<'a>, app: &str) -> Option<Live<'a>> {
     let discover = near.other("hermes_cli.plugins:discover_plugins");
     // An error there must not hide a plugin that is already known.
-    discover.make("", json!([]), json!({})).await.ok();
+    discover.make("", json!([])).await.ok();
     let known = near.other("gateway.platform_registry:platform_registry");
-    known.make("get", json!([app]), json!({})).await.ok()?
+    known.make("get", json!([app])).await.ok()?
 }
 
 /// Whether the owner gave an app all that it needs. `near` is the object with the settings.
@@ -851,7 +850,7 @@ pub(super) async fn is_connected(
     }
     let plugin = plugin(near, app).await;
     let ask = async |check: Live<'_>| -> Done<bool> {
-        let answer: Value = check.call("", json!([near]), json!({})).await?;
+        let answer: Value = check.call("", json!([near])).await?;
         Ok(is_true(&answer))
     };
     if let Some(plugin) = &plugin
@@ -887,7 +886,7 @@ async fn connected(call: &Call) -> Option<Done<Value>> {
             continue;
         }
         let check = async {
-            let own = all.make("__getitem__", json!([key]), json!({})).await?;
+            let own = all.make("__getitem__", json!([key])).await?;
             is_connected(own.as_ref().unwrap_or(&all), &app, &settings.fields).await
         };
         match check.await {
@@ -1073,7 +1072,7 @@ impl Whole<'_> {
                     Err(_) => text(&near, folder).await?.into(),
                 }
             } else {
-                let home: HermesPath = near.call("", json!([]), json!({})).await?;
+                let home: HermesPath = near.call("", json!([])).await?;
                 home.path.join("sessions")
             },
         })
@@ -1084,7 +1083,7 @@ impl Whole<'_> {
         let routes = self.settings.named("profile_routes");
         let routes = routes.filter(|routes| is_true(routes));
         let args = json!([routes.unwrap_or(&json!([]))]);
-        read.call("", args, json!({})).await
+        read.call("", args).await
     }
 
     /// The answer to a stranger who may not write.
@@ -1163,36 +1162,24 @@ impl Whole<'_> {
 /// `gateway.json`. When it fails, the variables that it already changed get their old values.
 async fn load(call: &Call) -> Done<Value> {
     let near = Live::name(call, HOME);
-    let none = || (json!([]), json!({}));
-    let run = async |name: &str| {
-        let (args, named) = none();
-        near.other(name).make("", args, named).await
-    };
-    let (args, named) = none();
-    let home = near.make("", args, named).await?;
+    let home = near.make("", ()).await?;
     // The version comes before the reading, so a change in between counts as a new one.
-    let version = run("gateway.platforms._shared:gate_config_version").await?;
+    let version = "gateway.platforms._shared:gate_config_version";
+    let version = near.made_by(version, ()).await?;
     let old = near.other("gateway.config_loader:load_legacy_gateway_json");
-    let old = old.make("", json!([home]), json!({})).await?;
-    let (args, named) = none();
+    let old = old.make("", json!([home])).await?;
     let scope = near.other("gateway.platforms._shared:yaml_env_transaction");
-    let scope = scope.enter("", args, named).await?;
     let read = near.other("gateway.config:_load_gateway_config_layers");
     let strict: Value = call.get("strict").unwrap_or_default();
-    let settings = match read.make("", json!([home, old, strict]), json!({})).await {
-        Ok(settings) => {
-            scope.leave().await?;
-            settings
-        }
-        Err(error) => return Err(scope.fail(error).await),
-    };
+    let settings = read.make("", (home, old, strict));
+    let settings = scope.within("", (), settings).await?;
     let Some(settings) = settings else {
         return Ok(Value::Null);
     };
     if let Some(apps) = settings.child("platforms").await? {
-        let apps = apps.make("values", json!([]), json!({})).await?;
+        let apps = apps.make("values", json!([])).await?;
         let list = near.other("builtins:list");
-        if let Some(apps) = list.make("", json!([apps]), json!({})).await? {
+        if let Some(apps) = list.make("", json!([apps])).await? {
             for index in 0..apps.length().await? {
                 if let Some(app) = apps.item(index).await? {
                     app.set("loaded_version", &version).await?;
@@ -1210,11 +1197,9 @@ async fn load_layers(call: &Call) -> Done<Value> {
     let old = json!(Object::argument("gw_data"));
     // A copy, because a wrong part can stop the reading in the middle.
     let copy = near.other("copy:deepcopy");
-    let layered = copy.make("", json!([old]), json!({})).await?;
+    let layered = copy.make("", json!([old])).await?;
     let read = near.other("gateway.config_loader:load_yaml_layer");
-    let done = read
-        .call::<Value>("", json!([near, layered]), json!({}))
-        .await;
+    let done = except(read.call::<Value>("", json!([near, layered])).await)?;
     let strict = call.get("strict").as_ref().is_some_and(is_true);
     let content = match done {
         Ok(_) => json!(layered),
@@ -1222,15 +1207,15 @@ async fn load_layers(call: &Call) -> Done<Value> {
         Err(error) => {
             super::settings_files::warn_about(&near, &home.path, &error).await?;
             let abort = near.other("gateway.platforms._shared:abort_yaml_env_refresh");
-            abort.call::<Value>("", json!([]), json!({})).await?;
+            abort.call::<Value>("", json!([])).await?;
             old
         }
     };
     let make = near.other("gateway.config:GatewayConfig");
-    let settings = make.make("from_dict", json!([content]), json!({})).await?;
+    let settings = make.make("from_dict", json!([content])).await?;
     for step in ["_apply_env_overrides", "_validate_gateway_config"] {
         let step = near.other(&format!("gateway.config:{step}"));
-        step.call::<Value>("", json!([settings]), json!({})).await?;
+        step.call::<Value>("", json!([settings])).await?;
     }
     Ok(json!(settings))
 }
@@ -1273,14 +1258,14 @@ async fn validate(call: &Call) -> Done<()> {
         }
         let check = apps.other("hermes_cli.auth:has_usable_secret");
         let named = json!({"min_length": 4});
-        if check.call("", json!([token]), named).await? {
+        if check.call_named("", json!([token]), named).await? {
             continue;
         }
         tracing::error!(
             "{app} is enabled but {variable} is set to a placeholder value. Set a real bot token before starting the \
              gateway. The adapter will NOT be started."
         );
-        if let Some(own) = apps.make("__getitem__", json!([key]), json!({})).await? {
+        if let Some(own) = apps.make("__getitem__", json!([key])).await? {
             own.set("enabled", false).await?;
         }
     }

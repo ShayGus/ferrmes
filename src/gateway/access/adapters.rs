@@ -256,7 +256,7 @@ pub(super) const RULES: &[Rule] = &[
             Box::pin(async move {
                 let check = Live::name(&call, "gateway.profile_scope_prefetch:authorize_prepared");
                 let args = ["self", "source", "check"].map(Object::argument);
-                Some(object(check.make("", json!(args), json!({})).await))
+                Some(object(check.make("", json!(args)).await))
             })
         },
     ),
@@ -326,7 +326,7 @@ pub(super) fn or_empty(found: Found<'_>) -> Answer {
 /// The value of a key, as an object.
 pub(super) async fn get<'a>(dictionary: Option<&Live<'a>>, key: &Value) -> Found<'a> {
     match dictionary {
-        Some(dictionary) => dictionary.make("get", json!([key]), json!({})).await,
+        Some(dictionary) => dictionary.make("get", json!([key])).await,
         None => Ok(None),
     }
 }
@@ -336,7 +336,7 @@ async fn contains(
     thing: impl serde::Serialize,
 ) -> Result<bool, HermesError> {
     let args = json!([thing]);
-    collection.call("__contains__", args, json!({})).await
+    collection.call("__contains__", args).await
 }
 
 /// Whether Python takes a field for true. A field that is not there is false.
@@ -354,7 +354,7 @@ pub(super) async fn method<'a>(object: Option<&Live<'a>>, name: &str) -> Found<'
         return Ok(None);
     };
     let can_call = object.other("builtins:callable");
-    let can_call: bool = can_call.call("", json!([method]), json!({})).await?;
+    let can_call: bool = can_call.call("", json!([method])).await?;
     Ok(can_call.then_some(method))
 }
 
@@ -364,7 +364,7 @@ pub(super) async fn text(near: &Live<'_>, value: &Value) -> Result<String, Herme
         return Ok(text);
     }
     let write = near.other("builtins:str");
-    write.call("", json!([value]), json!({})).await
+    write.call("", json!([value])).await
 }
 
 /// The bot with the message, for the routes to the profiles.
@@ -457,9 +457,7 @@ impl<'a> Gateway<'a> {
     /// The adapters of a profile. A test of Hermes can replace this function.
     async fn known_adapters(&self, profile: Option<&str>) -> Found<'a> {
         let args = json!([profile]);
-        self.this
-            .make("_adapters_for_profile", args, json!({}))
-            .await
+        self.this.make("_adapters_for_profile", args).await
     }
 
     /// The adapter that knows who may write to this bot.
@@ -481,29 +479,23 @@ impl<'a> Gateway<'a> {
         if let Some(others) = self.other_adapters().await?
             && contains(&others, profile).await?
         {
-            let adapters = others
-                .make("__getitem__", json!([profile]), json!({}))
-                .await?;
+            let adapters = others.make("__getitem__", json!([profile])).await?;
             let has_bot = self.name("cron.scheduler_preflight:has_credential_platform");
-            let Truth(has_bot) = has_bot.call("", json!([adapters]), json!({})).await?;
+            let Truth(has_bot) = has_bot.call("", json!([adapters])).await?;
             if has_bot || !self.is_guest(profile, None).await? {
                 return Ok(adapters);
             }
             let own = self.own_adapters().await?;
             let own = own.map_or_else(|| json!({}), |own| json!(own));
-            let all = self
-                .name("builtins:dict")
-                .make("", json!([own]), json!({}))
-                .await?;
+            let all = self.name("builtins:dict").make("", json!([own])).await?;
             if let Some(all) = &all {
-                all.call::<Value>("update", json!([adapters]), json!({}))
-                    .await?;
+                all.call::<Value>("update", json!([adapters])).await?;
             }
             return Ok(all);
         }
         let mut own: Option<Value> = self.this.known_field("_primary_profile_name").await?;
         if !own.as_ref().is_some_and(is_true) {
-            let active = self.this.call("_active_profile_name", json!([]), json!({}));
+            let active = self.this.call("_active_profile_name", json!([]));
             own = active.await.ok();
         }
         if own.as_ref().and_then(Value::as_str) == Some(profile) {
@@ -520,7 +512,7 @@ impl<'a> Gateway<'a> {
             return Ok(Vec::new());
         };
         let list = self.name("builtins:list");
-        let routes: Vec<Record<Route>> = list.call("", json!([routes]), json!({})).await?;
+        let routes: Vec<Record<Route>> = list.call("", json!([routes])).await?;
         Ok(routes.into_iter().map(|route| route.fields).collect())
     }
 
@@ -554,8 +546,7 @@ impl<'a> Gateway<'a> {
         }
         let served = self.name("gateway.run:_multiplex_profile_homes");
         let config = Object::argument("self.config");
-        let served: Result<Vec<Tuple<(Value, Value)>>, _> =
-            served.call("", json!([config]), json!({})).await;
+        let served: Result<Vec<Tuple<(Value, Value)>>, _> = served.call("", json!([config])).await;
         Ok(served.is_ok_and(|served| served.iter().any(|home| home.items.0 == profile)))
     }
 
@@ -590,15 +581,11 @@ impl<'a> Gateway<'a> {
         let adapters = json!({"$map": [[target.app, true]]});
         let shared = self.name("cron.scheduler_preflight:SharedRouteAdapters");
         let shared = shared
-            .make("", json!([adapters, own]), json!({"dispatch_routes": all}))
+            .make_named("", json!([adapters, own]), json!({"dispatch_routes": all}))
             .await?;
         let chat = json!({"chat_id": target.chat, "thread_id": target.thread});
         let adapter = match &shared {
-            Some(shared) => {
-                shared
-                    .call("get", json!([target.app, chat]), json!({}))
-                    .await?
-            }
+            Some(shared) => shared.call("get", json!([target.app, chat])).await?,
             None => Value::Null,
         };
         Ok(adapter == true)
@@ -609,7 +596,7 @@ impl<'a> Gateway<'a> {
         let read = self.name("gateway.session_context:get_session_env");
         let now = async |name: &str| {
             let name = format!("HERMES_SESSION_{name}");
-            let value: Option<String> = read.call("", json!([name]), json!({})).await?;
+            let value: Option<String> = read.call("", json!([name])).await?;
             Ok::<_, HermesError>(value.filter(|value| !value.is_empty()))
         };
         let Some(chat) = now("CHAT_ID").await? else {
@@ -682,7 +669,7 @@ impl<'a> Gateway<'a> {
         let find = self.name("gateway.delivery:resolve_delivery_transport");
         let adapters = adapters.map_or_else(|| json!({}), |adapters| json!(adapters));
         let args = json!([app, Object::argument("self.config"), adapters]);
-        match find.make("", args, json!({})).await? {
+        match find.make("", args).await? {
             Some(transport) => transport.child("adapter").await,
             None => Ok(None),
         }
@@ -722,11 +709,7 @@ impl<'a> Gateway<'a> {
     /// does not name its bot has none, because a guess could be the wrong bot.
     async fn intake(&self, source: &Source) -> Found<'a> {
         let message = json!([Object::argument("source")]);
-        if let Some(owner) = self
-            .this
-            .make("_transport_owner", message, json!({}))
-            .await?
-        {
+        if let Some(owner) = self.this.make("_transport_owner", message).await? {
             return owner.item(0).await;
         }
         if source.delivered_via_upstream_relay.0 {
@@ -760,7 +743,7 @@ impl<'a> Gateway<'a> {
             let adapters = self.known_adapters(profile).await?;
             return get(adapters.as_ref(), &json!(App("local".to_owned()))).await;
         }
-        let intake = self.this.make("_intake_adapter_for", message, json!({}));
+        let intake = self.this.make("_intake_adapter_for", message);
         if let Some(adapter) = intake.await? {
             return Ok(Some(adapter));
         }
@@ -771,7 +754,7 @@ impl<'a> Gateway<'a> {
         }
         let own = self
             .this
-            .make("_authorization_adapter", json!([app, profile]), json!({}));
+            .make("_authorization_adapter", json!([app, profile]));
         if let Some(adapter) = own.await? {
             return Ok(Some(adapter));
         }
@@ -797,10 +780,8 @@ impl<'a> Gateway<'a> {
     /// The profile with this adapter, if the gateway still uses the adapter.
     async fn owner(&self, adapter: &Value, app: &Value) -> Result<Option<Owner>, HermesError> {
         let is = self.name("operator:is_");
-        let is_it = async |other: Option<Live<'a>>| {
-            is.call::<bool>("", json!([adapter, other]), json!({}))
-                .await
-        };
+        let is_it =
+            async |other: Option<Live<'a>>| is.call::<bool>("", json!([adapter, other])).await;
         if is_it(self.own_adapter(app).await?).await? {
             return Ok(Some(Owner { profile: None }));
         }
@@ -808,7 +789,7 @@ impl<'a> Gateway<'a> {
             return Ok(None);
         };
         let list = self.name("builtins:list");
-        let profiles: Vec<String> = list.call("", json!([others]), json!({})).await?;
+        let profiles: Vec<String> = list.call("", json!([others])).await?;
         for profile in profiles {
             let adapters = get(Some(&others), &json!(profile)).await?;
             if is_it(get(adapters.as_ref(), app).await?).await? {
@@ -823,7 +804,7 @@ impl<'a> Gateway<'a> {
     async fn live_owner(&self, app: &Value) -> Result<Value, HermesError> {
         let source = Live::argument(self.call, "source");
         let adapter = match method(Some(&source), "_transport_adapter_ref").await? {
-            Some(adapter) => adapter.make("", json!([]), json!({})).await?,
+            Some(adapter) => adapter.make("", json!([])).await?,
             None => None,
         };
         let (Some(adapter), false) = (adapter, app.is_null()) else {
@@ -842,7 +823,7 @@ impl<'a> Gateway<'a> {
     async fn homes_to_load(&self) -> Result<Vec<Value>, HermesError> {
         let list = self.name("builtins:list");
         let sources = json!([Object::argument("sources")]);
-        let Some(sources) = list.make("", sources, json!({})).await? else {
+        let Some(sources) = list.make("", sources).await? else {
             return Ok(Vec::new());
         };
         let is_ready = self.name("gateway.profile_scope_prefetch:authorization_scope_ready");
@@ -851,7 +832,7 @@ impl<'a> Gateway<'a> {
             let source = sources.item(index).await?;
             let home = self
                 .this
-                .call("_authorization_home_for_source", json!([source]), json!({}));
+                .call("_authorization_home_for_source", json!([source]));
             let home = home.await?;
             if !homes.contains(&home) {
                 homes.push(home);
@@ -859,7 +840,7 @@ impl<'a> Gateway<'a> {
         }
         let mut answer = Vec::new();
         for home in homes {
-            let Truth(is_ready) = is_ready.call("", json!([home]), json!({})).await?;
+            let Truth(is_ready) = is_ready.call("", json!([home])).await?;
             if !is_ready {
                 answer.push(home);
             }
@@ -877,11 +858,7 @@ impl<'a> Gateway<'a> {
         }
         // Nothing names the bot that got the message, so it is the bot that will answer.
         let message = json!([Object::argument("source")]);
-        let Some(adapter) = self
-            .this
-            .make("_delivery_adapter_for", message, json!({}))
-            .await?
-        else {
+        let Some(adapter) = self.this.make("_delivery_adapter_for", message).await? else {
             return Ok(Value::Null);
         };
         let owner = self.owner(&json!(adapter), &json!(source.platform)).await?;
@@ -889,11 +866,11 @@ impl<'a> Gateway<'a> {
             // The home of the gateway itself, and not the one of the profile that answers now.
             None => {
                 let home = self.name("hermes_constants:get_process_hermes_home");
-                home.call::<Value>("", json!([]), json!({})).await?
+                home.call::<Value>("", json!([])).await?
             }
             Some(profile) => {
                 let home = self.name("hermes_cli.profiles:get_profile_dir");
-                home.call("", json!([profile]), json!({})).await?
+                home.call("", json!([profile])).await?
             }
         };
         Ok(home)
@@ -902,11 +879,7 @@ impl<'a> Gateway<'a> {
     /// The profile whose bot got the message, for the rules of this bot.
     async fn profile_of_bot(&self, source: &Source) -> Result<Option<String>, HermesError> {
         let message = json!([Object::argument("source")]);
-        if let Some(owner) = self
-            .this
-            .make("_transport_owner", message, json!({}))
-            .await?
-        {
+        if let Some(owner) = self.this.make("_transport_owner", message).await? {
             return owner.value(1).await;
         }
         Ok(match &source.identity {
@@ -928,9 +901,11 @@ impl<'a> Gateway<'a> {
             .need(".entry.transport_profile")
             .unwrap_or_default();
         let named = json!({"runner": self.this, "transport_profile": bot});
-        restore.call::<Value>("", json!([origin]), named).await?;
+        restore
+            .call_named::<Value>("", json!([origin]), named)
+            .await?;
         let bot = self.name("gateway.session_identity:identity_of");
-        let bot: Option<Record<Identity>> = bot.call("", json!([origin]), json!({})).await?;
+        let bot: Option<Record<Identity>> = bot.call("", json!([origin])).await?;
         source.identity = bot.map(|bot| bot.fields);
         let bot = source.identity.as_ref();
         if self.has_profiles().await?
@@ -939,7 +914,7 @@ impl<'a> Gateway<'a> {
         {
             let find = "gateway.session_native_recovery_routes:verified_restored_relay_source";
             let args = json!([self.this, Object::argument("entry")]);
-            let relayed = self.name(find).make("", args, json!({})).await?;
+            let relayed = self.name(find).make("", args).await?;
             if relayed.is_some() {
                 return Ok(relayed);
             }

@@ -3,10 +3,13 @@
 
 use serde_json::{Value, json};
 
-use super::adapters::{Gateway, object};
+use super::{
+    adapters::{Gateway, object},
+    ask::things,
+};
 use crate::gateway::rules::{
     Answer, HermesError, Rule,
-    live::{Live, Scope},
+    live::Live,
     values::{AnyText, Object, Truth, Tuple, is_true, to_text},
 };
 
@@ -106,10 +109,10 @@ impl<'a> Gateway<'a> {
             return Ok(guard);
         }
         let new = self.name("gateway.authz_mixin:BotLoopGuard");
-        let new = new.make("", json!([]), json!({})).await?;
+        let new = new.make("", json!([])).await?;
         if let Some(fields) = self.this.child("__dict__").await? {
             let args = json!([GUARD, new]);
-            fields.make("setdefault", args, json!({})).await?;
+            fields.make("setdefault", args).await?;
         }
         let guard = self.this.child(GUARD).await?;
         guard.ok_or_else(|| HermesError::new("builtins:RuntimeError", "no bot loop guard"))
@@ -118,9 +121,7 @@ impl<'a> Gateway<'a> {
     /// The conversation that a limit belongs to, with all its bots: the profile, the app and the chat.
     async fn talk(&self, source: &str) -> Result<Value, HermesError> {
         let args = json!([Object::argument(source)]);
-        let profile = self
-            .this
-            .call("_adapter_profile_for_source", args, json!({}));
+        let profile = self.this.call("_adapter_profile_for_source", args);
         let profile: Option<String> = profile.await?;
         let app: Option<String> = self.call.need(&format!(".{source}.platform.value"));
         let chat = self.id(&format!(".{source}.chat_id")).await?;
@@ -135,7 +136,7 @@ impl<'a> Gateway<'a> {
         }
         let write = self.name("builtins:str");
         let value = Object::argument(need.trim_start_matches('.'));
-        write.call("", json!([value]), json!({})).await
+        write.call("", json!([value])).await
     }
 
     fn is_bot(&self, need: &str) -> bool {
@@ -154,13 +155,13 @@ impl<'a> Gateway<'a> {
             json!({"allow_adapter_delegation": Object::argument("allow_adapter_delegation")});
         let Truth(has_right) = self
             .this
-            .call("_principal_authorized", source, named)
+            .call_named("_principal_authorized", source, named)
             .await?;
         if !has_right || !self.is_bot(".source.is_bot") {
             return Ok(has_right);
         }
         let talk = json!([self.talk("source").await?]);
-        let Truth(waits) = self.guard().await?.call("blocked", talk, json!({})).await?;
+        let Truth(waits) = self.guard().await?.call("blocked", talk).await?;
         Ok(!waits)
     }
 
@@ -171,7 +172,7 @@ impl<'a> Gateway<'a> {
         }
         let talk = json!([self.talk("source").await?]);
         let guard = self.guard().await?;
-        let answer = guard.call("admit", talk, json!({}));
+        let answer = guard.call("admit", talk);
         let Tuple {
             items: (is_allowed, state),
         }: Tuple<(Value, Value)> = answer.await?;
@@ -199,11 +200,9 @@ impl<'a> Gateway<'a> {
         let method = self.guard().await?.child(method).await?;
         let args = [vec![json!(method)], args].concat();
         let partial = self.name("functools:partial");
-        let work = partial.make("", args.into(), named).await?;
+        let work = partial.make_named("", args, named).await?;
         let args = json!([Object::argument(source), work]);
-        self.this
-            .call("_under_authorization_profile", args, json!({}))
-            .await
+        self.this.call("_under_authorization_profile", args).await
     }
 
     /// Whether a message can start a turn. A person always can, and that also ends the chain of the bots. A bot cannot
@@ -213,7 +212,7 @@ impl<'a> Gateway<'a> {
         let is_bot = self.is_bot(".event.source.is_bot");
         // The intake already checked a message that comes here again.
         let again = self.name("gateway.session_ingress:executing_admission");
-        let Truth(again) = again.call("get", json!([]), json!({})).await?;
+        let Truth(again) = again.call("get", json!([])).await?;
         if again || self.is_bot(".event.internal") {
             return Ok(true.into());
         }
@@ -286,17 +285,33 @@ impl<'a> Gateway<'a> {
                 known.push(home);
             }
         }
-        let (mut failed, mut scopes) = (Vec::new(), Vec::new());
-        for home in known {
-            if let Ok(scope) = self.load(&home).await {
-                scopes.push(scope);
+        let scopes = self.name("contextlib:ExitStack").part_of("", ()).await?;
+        let tasks = scopes.hold("", self.resume_loaded(known, &scopes)).await?;
+        if let Some(tasks) = tasks {
+            let tasks: Vec<_> = things(&tasks, json!(tasks)).await?;
+            let named = json!({"return_exceptions": true});
+            self.name("asyncio:gather")
+                .make_named("", tasks, named)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Loads the profiles and starts the conversations of all others than the failed ones. Returns the new tasks.
+    async fn resume_loaded(
+        &self,
+        homes: Vec<Value>,
+        scopes: &Live<'_>,
+    ) -> Result<Option<Live<'_>>, HermesError> {
+        let mut failed = Vec::new();
+        for home in homes {
+            if self.load(&home, scopes).await.is_ok() {
                 continue;
             }
-            let args = json!([home]);
             let forget = self.name("gateway.profile_scope_prefetch:_clear_last_prepared");
-            forget.make("", args.clone(), json!({})).await?;
+            forget.make("", [&home]).await?;
             let name = self.name("builtins:str");
-            let name: String = name.call("", args, json!({})).await?;
+            let name: String = name.call("", [&home]).await?;
             tracing::warn!(
                 "Deferred startup auto-resume skipped for {name}: scope preparation failed"
             );
@@ -310,64 +325,39 @@ impl<'a> Gateway<'a> {
                 ready.push(json!(entry));
             }
         }
-        let tasks = self
-            .name("builtins:list")
-            .make("", json!([]), json!({}))
-            .await?;
-        if let Some(tasks) = tasks
-            && !ready.is_empty()
-        {
-            let named = json!({"candidates": ready, "started": tasks});
-            let start = "_schedule_resume_pending_sessions";
-            self.this.make(start, json!([]), named).await?;
-            while let Some(scope) = scopes.pop() {
-                scope.leave().await?;
-            }
-            let mut all = Vec::new();
-            for index in 0..tasks.length().await? {
-                all.push(json!(tasks.item(index).await?));
-            }
-            let named = json!({"return_exceptions": true});
-            self.name("asyncio:gather")
-                .make("", all.into(), named)
-                .await?;
+        if ready.is_empty() {
+            return Ok(None);
         }
-        Ok(())
+        let tasks = self.name("builtins:list").make("", ()).await?;
+        let named = json!({"candidates": ready, "started": tasks});
+        let start = "_schedule_resume_pending_sessions";
+        self.this.make_named(start, (), named).await?;
+        Ok(tasks)
     }
 }
 
-impl<'a> Gateway<'a> {
-    /// Python has the settings and the secrets of the profile as long as the scope is open.
-    async fn load(&self, home: &Value) -> Result<Scope<'a>, HermesError> {
+impl Gateway<'_> {
+    /// Python has the settings and the secrets of the profile as long as the scopes are open.
+    async fn load(&self, home: &Value, scopes: &Live<'_>) -> Result<(), HermesError> {
         let read = self.name("gateway.profile_scope_prefetch:prepare_profile_scope");
-        let read = read.make("", json!([home]), json!({})).await?;
-        let nothing = || {
-            HermesError::new(
-                "builtins:TypeError",
-                "cannot unpack non-iterable NoneType object",
-            )
-        };
-        let parts = read.ok_or_else(nothing)?;
+        let parts = read.part_of("", [home]).await?;
         let content = Tuple {
             items: (parts.item(0).await?, parts.item(1).await?),
         };
         let keep = self.name("agent.prepared_scopes:remember_prepared");
-        keep.enter("", json!([home, content, parts.item(2).await?]), json!({}))
-            .await
+        let keep = keep.make("", (home, content, parts.item(2).await?)).await?;
+        scopes.make("enter_context", [keep]).await.map(drop)
     }
 
     /// Whether the rights of a saved conversation come from one of these homes.
     async fn belongs_to(&self, entry: &Value, homes: &[Value]) -> Result<bool, HermesError> {
-        let source = self
-            .this
-            .make("_restored_source", json!([entry]), json!({}))
-            .await?;
+        let source = self.this.make("_restored_source", json!([entry])).await?;
         let Some(source) = source else {
             return Ok(false);
         };
         let home = self
             .this
-            .call("_authorization_home_for_source", json!([source]), json!({}));
+            .call("_authorization_home_for_source", json!([source]));
         Ok(homes.contains(&home.await?))
     }
 }

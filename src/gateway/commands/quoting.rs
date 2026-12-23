@@ -1,4 +1,4 @@
-//! Splits the words of a command as `shlex.split` of Python does it.
+//! The words of a command, as the module `shlex` of Python reads and writes them.
 
 /// Why a command cannot be split. The texts are those of Python, because the person sees them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -44,6 +44,15 @@ pub(super) fn split(text: &str) -> Result<Vec<String>, Problem> {
     Ok(words)
 }
 
+/// The word for a shell, as `shlex.quote` writes it.
+pub(super) fn quote(word: &str) -> String {
+    let is_plain = |sign: char| sign.is_ascii_alphanumeric() || "_@%+=:,./-".contains(sign);
+    if !word.is_empty() && word.chars().all(is_plain) {
+        return word.to_owned();
+    }
+    format!("'{}'", word.replace('\'', "'\"'\"'"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,5 +73,18 @@ mod tests {
         assert_eq!(split("don't"), Err(Problem::OpenQuote));
         assert_eq!(split("\"a\\"), Err(Problem::NothingAfterEscape));
         assert_eq!(split("a\\"), Err(Problem::NothingAfterEscape));
+    }
+
+    #[test]
+    fn a_word_is_written_as_in_python() {
+        for (word, quoted) in [
+            ("a/b-c.d", "a/b-c.d"),
+            ("", "''"),
+            ("a b", "'a b'"),
+            ("don't", "'don'\"'\"'t'"),
+            ("é", "'é'"),
+        ] {
+            assert_eq!(quote(word), quoted);
+        }
     }
 }

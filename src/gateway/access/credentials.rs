@@ -125,7 +125,7 @@ pub(super) const RULES: &[Rule] = &[
             String::new()
         };
         let names = names_of_access(&near, strip(&name).to_lowercase().into()).await?;
-        names.call::<Value>("get", json!([field]), json!({})).await
+        names.call::<Value>("get", json!([field])).await
     }),
 ];
 
@@ -144,7 +144,7 @@ pub(super) async fn variable(near: &Live<'_>, name: &Value, default: &str) -> Do
 
 pub(super) async fn put(extra: &Live<'_>, key: &Value, value: Value) -> Done<()> {
     extra
-        .call::<Value>("__setitem__", json!([key, value]), json!({}))
+        .call::<Value>("__setitem__", json!([key, value]))
         .await
         .map(drop)
 }
@@ -207,7 +207,7 @@ async fn put_all(extra: &Live<'_>, rows: &Live<'_>, must_strip: bool) -> Done<()
 
 async fn read_with(read: Option<&Live<'_>>, value: Value) -> Done<Value> {
     match read {
-        Some(read) => Ok(json!(read.make("", json!([value]), json!({})).await?)),
+        Some(read) => Ok(json!(read.make("", json!([value])).await?)),
         None => Ok(value),
     }
 }
@@ -286,8 +286,7 @@ async fn take(call: &Call) -> Done<()> {
         put_all(&extra, &rows, must_strip).await?;
     }
     if let Some(then) = step.child("then").await? {
-        then.call::<Value>("", json!([settings, own]), json!({}))
-            .await?;
+        then.call::<Value>("", json!([settings, own])).await?;
     }
     let home: Option<String> = step.field("home").await?;
     if let Some(home) = home.filter(|home| !home.is_empty()) {
@@ -306,10 +305,7 @@ async fn load_file(call: &Call) -> Done<Value> {
     )
     .await?;
     let known = must(must(known)?.item(0).await?)?;
-    if !known
-        .call::<bool>("__contains__", json!([folder]), json!({}))
-        .await?
-    {
+    if !known.call::<bool>("__contains__", json!([folder])).await? {
         return Ok(Value::Null);
     }
     let name: String = folder.field("").await?;
@@ -331,7 +327,7 @@ async fn load_file(call: &Call) -> Done<Value> {
     ]);
     let plan = must(make(&folder, "importlib.util:spec_from_file_location", args).await?)?;
     let module = must(make(&folder, "importlib.util:module_from_spec", json!([plan])).await?)?;
-    let run = plan.call::<Value>("loader.exec_module", json!([module]), json!({}));
+    let run = plan.call::<Value>("loader.exec_module", json!([module]));
     if let Err(error) = run.await {
         // An old folder of an app can be there after an update. It must not stop the gateway.
         let class = error

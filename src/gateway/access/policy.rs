@@ -58,7 +58,7 @@ pub(super) const RULES: &[Rule] = &[
                 }
                 let contains = Live::name(&call, "operator:contains");
                 let args = json!(["entries", "target"].map(Object::argument));
-                let answer = contains.call::<bool>("", args, json!({})).await;
+                let answer = contains.call::<bool>("", args).await;
                 Some(Answer::result(answer))
             })
         },
@@ -79,7 +79,7 @@ pub(super) const RULES: &[Rule] = &[
                 Some(Answer::result(if policy == "allowlist" {
                     listed(&bot, &sender).await
                 } else if policy == "open" {
-                    bot.call("_open_dm_opted_in", json!([]), json!({})).await
+                    bot.call("_open_dm_opted_in", json!([])).await
                 } else {
                     Ok(false.into())
                 }))
@@ -109,7 +109,7 @@ pub(super) const RULES: &[Rule] = &[
                 }
                 let bot = Live::argument(&call, "self");
                 let args = ["self._group_allow_from", "chat_id"].map(Object::argument);
-                let answer = bot.call::<Value>("_entry_matches", json!(args), json!({}));
+                let answer = bot.call::<Value>("_entry_matches", json!(args));
                 Some(Answer::result(answer.await))
             })
         },
@@ -118,11 +118,11 @@ pub(super) const RULES: &[Rule] = &[
 
 /// Whether the owner allows everybody to write.
 async fn is_open(bot: &Live<'_>) -> Result<bool, HermesError> {
-    let names = bot.call("_allow_all_env_names", json!([]), json!({}));
+    let names = bot.call("_allow_all_env_names", json!([]));
     let Tuple { items: names }: Tuple<Vec<String>> = names.await?;
     let read = bot.other("gateway.platforms.access_policy_mixin:get_scoped_secret");
     for name in names {
-        let value: Value = read.call("", json!([name, ""]), json!({})).await?;
+        let value: Value = read.call("", json!([name, ""])).await?;
         let value = text(bot, &value).await?.to_lowercase();
         if ["true", "1", "yes"].contains(&strip(&value)) {
             return Ok(true);
@@ -133,11 +133,9 @@ async fn is_open(bot: &Live<'_>) -> Result<bool, HermesError> {
 
 /// Whether the list for private messages has the person. The bot knows how its app writes an id.
 async fn listed(bot: &Live<'_>, sender: &Value) -> Result<Value, HermesError> {
-    let list = bot
-        .make("_live_dm_allow_from", json!([]), json!({}))
-        .await?;
+    let list = bot.make("_live_dm_allow_from", json!([])).await?;
     let args = json!([list, sender]);
-    bot.call("_entry_matches", args, json!({})).await
+    bot.call("_entry_matches", args).await
 }
 
 /// Whether a private message can come in. With pairing codes everybody can ask for one.
@@ -153,5 +151,5 @@ async fn may_ask(bot: &Live<'_>, policy: &Value, sender: &Value) -> Result<Value
     if policy == "pairing" {
         return Ok(true.into());
     }
-    bot.call("_is_dm_allowed", json!([sender]), json!({})).await
+    bot.call("_is_dm_allowed", json!([sender])).await
 }

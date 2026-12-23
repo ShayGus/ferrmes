@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use super::ask::{Done, except, must};
 use crate::gateway::{
     python::{number, repr, strip, words, yes_or_no},
     rules::{
@@ -45,7 +46,12 @@ pub(super) const RULES: &[Rule] = &[
         |call| is_known_bot(call).map(Answer::from),
     ),
     Rule::flow("gateway.bot_loop_guard:load_settings", &[], |call| {
-        Box::pin(async move { load(&call).await?.answer() })
+        Box::pin(async move {
+            match load(&call).await {
+                Ok(settings) => settings?.answer(),
+                Err(error) => Some(Answer::raises(error)),
+            }
+        })
     }),
     Rule::plain("gateway.bot_loop_guard:BotLoopGuard.__init__", &[], |_| {
         let field = |name| serde_json::to_value(Object::argument(name)).ok();
@@ -221,17 +227,17 @@ impl Settings {
 }
 
 /// The settings in the file of now. The normal ones count if nobody can read the file.
-async fn load(call: &Call) -> Option<Settings> {
+async fn load(call: &Call) -> Done<Option<Settings>> {
     let config = Live::name(call, "hermes_cli.config:load_config_readonly");
     let block = async {
-        let config = config.make("", json!([]), json!({})).await.ok()??;
-        let block = config.call::<Value>("get", json!(["gateway"]), json!({}));
-        Some(block.await.ok()?["bot_loop_guard"].take())
+        let config = must(config.make("", json!([])).await?)?;
+        let mut block: Value = config.call("get", json!(["gateway"])).await?;
+        Ok(block["bot_loop_guard"].take())
     };
-    match block.await {
-        Some(block) => Settings::of(&block),
-        None => Some(Settings::default()),
-    }
+    Ok(match except(block.await)? {
+        Ok(block) => Settings::of(&block),
+        Err(_) => Some(Settings::default()),
+    })
 }
 
 /// Some chat apps do not say who is a bot. Then the owner can name the bots in `bot_users`.

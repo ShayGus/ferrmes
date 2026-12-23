@@ -8,7 +8,10 @@
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use super::source::{App, Certain, Identity, Source, source_needs};
+use super::{
+    ask::is_a,
+    source::{App, Certain, Identity, Source, source_needs},
+};
 use crate::gateway::{
     python::{NoValue, OnlyPython, json_dumps, parse, strip},
     rules::{
@@ -217,9 +220,11 @@ async fn clear(call: &Call) -> Result<Value, HermesError> {
         RECEIVER_HOME,
         "_rejected_route_profile",
     ] {
-        let gone = source.call::<Value>("__delattr__", json!([field]), json!({}));
+        let gone = source.call::<Value>("__delattr__", json!([field]));
         match gone.await {
-            Err(error) if !error.is("builtins:AttributeError") => return Err(error),
+            Err(error) if !is_a(&source, &error, &["builtins:AttributeError"]).await? => {
+                return Err(error);
+            }
             _ => {}
         }
     }
@@ -289,9 +294,7 @@ async fn path(call: &Call, function: &str, args: Value) -> Result<HermesPath, He
 async fn runtime_home(call: &Call) -> Result<HermesPath, HermesError> {
     let runner = Live::argument(call, "runner");
     let args = json!([Object::argument("source")]);
-    runner
-        .call("_resolve_profile_home_for_source", args, json!({}))
-        .await
+    runner.call("_resolve_profile_home_for_source", args).await
 }
 
 /// Notes on the source that no profile may answer it.
@@ -377,7 +380,7 @@ async fn receiver(call: &Call, app: Option<&App>) -> Result<Receiver, HermesErro
         .is_none_or(|adapter| adapter.is_null())
     {
         let args = json!([Object::argument("source")]);
-        let owner = runner.call("_transport_owner", args, json!({}));
+        let owner = runner.call("_transport_owner", args);
         let owner: Option<Tuple<(Value, Value)>> = owner.await?;
         return Ok(match owner {
             Some(Tuple {
@@ -398,7 +401,7 @@ async fn receiver(call: &Call, app: Option<&App>) -> Result<Receiver, HermesErro
             .set(ADAPTER, weak(call, &json!(adapter)).await?)
             .await?;
     }
-    let owner = runner.call("_owning_profile", json!([adapter, app]), json!({}));
+    let owner = runner.call("_owning_profile", json!([adapter, app]));
     let Tuple {
         items: (_, profile),
     }: Tuple<(Value, Value)> = owner.await?;
@@ -421,7 +424,7 @@ async fn own_profile(call: &Call) -> Result<String, HermesError> {
     let runner = Live::argument(call, "runner");
     let active = match runner.child("_active_profile_name").await? {
         // Hermes asks only a function.
-        Some(active) => match active.call::<Value>("", json!([]), json!({})).await {
+        Some(active) => match active.call::<Value>("", json!([])).await {
             Err(error) if error.is("builtins:TypeError") => None,
             active => name(&active?),
         },
@@ -486,7 +489,7 @@ async fn resolve(call: &Call, source: Source) -> Result<Value, HermesError> {
             .as_ref()
             .map_or(json!({}), |bot| json!({"adapter_profile": bot}));
         let args = json!([Object::argument("source")]);
-        let routed = runner.call::<Option<String>>("_profile_name_for_source", args, named);
+        let routed = runner.call_named::<Option<String>>("_profile_name_for_source", args, named);
         let routed = match routed.await {
             Err(error) if error.is(REJECTED) => {
                 reject(call, &error).await?;

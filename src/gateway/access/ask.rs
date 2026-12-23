@@ -3,18 +3,36 @@
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::gateway::rules::{HermesError, live::Live};
+use crate::gateway::rules::{HermesError, live::Live, values::Tuple};
 
 pub(super) type Done<T> = Result<T, HermesError>;
 
+/// Takes the errors that `except Exception` takes. A cancel goes on.
+pub(super) fn except<T>(result: Done<T>) -> Done<Done<T>> {
+    match result {
+        Err(error) if error.is_cancel() => Err(error),
+        result => Ok(result),
+    }
+}
+
+/// Whether `except classes:` takes the error, such as `builtins:ValueError`.
+pub(super) async fn is_a(near: &Live<'_>, error: &HermesError, classes: &[&str]) -> Done<bool> {
+    if classes.iter().any(|class| error.is(class)) {
+        return Ok(true);
+    }
+    let items: Vec<_> = classes.iter().map(|class| near.other(class)).collect();
+    near.function("builtins:isinstance", (error, Tuple { items }))
+        .await
+}
+
 /// The value of a function, such as `os:getenv`. `args` is a list.
 pub(super) async fn ask<T: DeserializeOwned>(near: &Live<'_>, name: &str, args: Value) -> Done<T> {
-    near.other(name).call("", args, json!({})).await
+    near.other(name).call("", args).await
 }
 
 /// The same for a function that makes an object. The object stays in Python.
 pub(super) async fn make<'a>(near: &Live<'a>, name: &str, args: Value) -> Done<Option<Live<'a>>> {
-    near.other(name).make("", args, json!({})).await
+    near.other(name).make("", args).await
 }
 
 /// An object that must be there. Python has the same error for `None`.
@@ -56,10 +74,7 @@ pub(super) async fn set_name(near: &Live<'_>, name: &str, value: &Value) -> Done
     let (module, name) = name.split_once(':').unwrap_or((name, ""));
     let names = near.other(&format!("{module}:__dict__"));
     let args = json!([name, value]);
-    names
-        .call::<Value>("__setitem__", args, json!({}))
-        .await
-        .map(drop)
+    names.call::<Value>("__setitem__", args).await.map(drop)
 }
 
 /// A variable of the environment of the program.
@@ -74,5 +89,5 @@ pub(super) async fn set_variable(near: &Live<'_>, name: &str, value: Option<&str
         Some(value) => ("__setitem__", json!([name, value])),
         None => ("pop", json!([name, null])),
     };
-    all.call::<Value>(method, args, json!({})).await.map(drop)
+    all.call::<Value>(method, args).await.map(drop)
 }

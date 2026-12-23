@@ -126,7 +126,7 @@ impl Question<'_> {
         match self {
             Self::NeedsPort => needs_port(call, plugin).await.map(Value::from),
             Self::Function(read) => {
-                let answer = read.make("", json!([plugin]), json!({})).await?;
+                let answer = read.make("", json!([plugin])).await?;
                 Ok(json!(answer))
             }
         }
@@ -150,7 +150,7 @@ async fn name_in_file(near: &Live<'_>, folder: &Path) -> Done<Option<String>> {
 
 /// The folders of the plugins with an app that come with Hermes, and their other names.
 async fn scan(near: &Live<'_>) -> Done<(Vec<String>, Map<String, Value>)> {
-    let HermesPath { path } = near.call("", json!([]), json!({})).await?;
+    let HermesPath { path } = near.call("", json!([])).await?;
     let folders = folders(&path.join("platforms")).map_err(|error| HermesError::os(&error))?;
     let name = |folder: &Path| {
         folder
@@ -188,9 +188,7 @@ fn folders(home: &Path) -> io::Result<Vec<std::path::PathBuf>> {
 
 /// The member of the class with this name, if there is one now.
 async fn member<'a>(near: &Live<'a>, name: &str) -> Done<Option<Live<'a>>> {
-    near.other(MEMBERS)
-        .make("get", json!([name]), json!({}))
-        .await
+    near.other(MEMBERS).make("get", json!([name])).await
 }
 
 /// Makes a member for the app of a plugin.
@@ -202,8 +200,7 @@ async fn add<'a>(near: &Live<'a>, name: &str) -> Done<Live<'a>> {
     app.set("_name_", &long).await?;
     let put = async |all: &str, key: &str| {
         let all = class.other(&format!("gateway.config:Platform.{all}"));
-        all.call::<Value>("__setitem__", json!([key, app]), json!({}))
-            .await
+        all.call::<Value>("__setitem__", json!([key, app])).await
     };
     put("_value2member_map_", name).await?;
     put("_member_map_", &long).await?;
@@ -296,14 +293,9 @@ async fn ask_plugin(call: &Call, question: Question<'_>) -> Done<Value> {
         }
         let bind = near.other("agent.runtime_scope:bind_profile_scope");
         let args = json!([Live::argument(call, "home")]);
-        let scope = bind
-            .enter("", args, json!({"hydrate_secrets": false}))
-            .await?;
+        let named = json!({"hydrate_secrets": false});
         let answer = async { question.ask(call, find_plugin(call, false).await?).await };
-        match answer.await {
-            Ok(answer) => scope.leave().await.map(|()| answer),
-            Err(error) => Err(scope.fail(error).await),
-        }
+        bind.within_named("", args, named, answer).await
     };
     if let Ok(answer) = answer.await {
         return Ok(answer);
@@ -323,13 +315,11 @@ async fn find_plugin(call: &Call, any_profile: bool) -> Done<Option<Live<'_>>> {
         make(&near, "hermes_cli.plugins:discover_plugins", json!([])).await?;
     }
     let registry = near.other("gateway.platform_registry:platform_registry");
-    let plugin = registry.make("get", json!([near]), json!({})).await?;
+    let plugin = registry.make("get", json!([near])).await?;
     if plugin.is_some() || !any_profile {
         return Ok(plugin);
     }
-    registry
-        .make("loaded_entry_any_scope", json!([near]), json!({}))
-        .await
+    registry.make("loaded_entry_any_scope", json!([near])).await
 }
 
 async fn needs_port(call: &Call, entry: Option<Live<'_>>) -> Done<bool> {
@@ -344,7 +334,7 @@ async fn needs_port(call: &Call, entry: Option<Live<'_>>) -> Done<bool> {
         .get("extra")
         .filter(is_true)
         .unwrap_or_else(|| json!({}));
-    if let Ok(Truth(needs)) = ask.call("", json!([settings]), json!({})).await {
+    if let Ok(Truth(needs)) = ask.call("", json!([settings])).await {
         return Ok(needs);
     }
     let app: Value = call.get("platform_value").unwrap_or_default();

@@ -22,7 +22,7 @@ pub(super) const RULES: &[Rule] = &[
         Box::pin(async move {
             let owner = "gateway.session_worker_reservation:owner_worker_subject";
             let owner = Live::name(&call, owner);
-            let owner = owner.call::<Value>("", json!([]), json!({})).await;
+            let owner = owner.call::<Value>("", json!([])).await;
             Some(Answer::result(owner))
         })
     }),
@@ -78,7 +78,7 @@ fn has_user(identity: &Map<String, Value>) -> bool {
 
 async fn name_of(call: &Call, provider: &str, own: String) -> Result<String, HermesError> {
     if is_login(call, provider).await? {
-        Live::name(call, OWNER).call("", json!([]), json!({})).await
+        Live::name(call, OWNER).call("", json!([])).await
     } else {
         Ok(own)
     }
@@ -100,7 +100,7 @@ async fn is_login(call: &Call, provider: &str) -> Result<bool, HermesError> {
     }
     let plugins = "hermes_cli.dashboard_auth.registry:list_session_entries";
     let plugins = Live::name(call, plugins);
-    let Some(plugins) = plugins.make("", json!([]), json!({})).await? else {
+    let Some(plugins) = plugins.make("", json!([])).await? else {
         return Ok(false);
     };
     for index in 0..plugins.length().await? {
@@ -121,9 +121,7 @@ async fn are_same(call: &Call, stored: &Value, subject: &Value) -> Result<bool, 
         return Ok(true);
     }
     let rule = Live::name(call, "gateway.session_persistence:owner_rule");
-    let rule = rule.make("", json!([]), json!({})).await?;
+    let rule = rule.make("", json!([])).await?;
     let compare = Live::name(call, "session_rules.legacy_local:same_owner");
-    compare
-        .call("", json!([stored, subject, rule]), json!({}))
-        .await
+    compare.call("", json!([stored, subject, rule])).await
 }

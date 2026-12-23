@@ -6,7 +6,10 @@
 
 use serde_json::{Map, Value, json};
 
-use super::dictionary::{field, is_dictionary};
+use super::{
+    ask::is_a,
+    dictionary::{field, is_dictionary},
+};
 use crate::gateway::{
     python::first_letters,
     rules::{
@@ -78,9 +81,7 @@ pub(super) const RULES: &[Rule] = &[
         Box::pin(async move {
             let write = Live::name(&call, "agent.prompt_builder:hud_surface_note");
             let args = json!([Object::argument("valid_tool_names")]);
-            Some(Answer::result(
-                write.call::<Value>("", args, json!({})).await,
-            ))
+            Some(Answer::result(write.call::<Value>("", args).await))
         })
     }),
     Rule::flow("gateway.session_surface:_voice_live_note", &[], |call| {
@@ -89,9 +90,7 @@ pub(super) const RULES: &[Rule] = &[
             let write = Live::name(&call, "speech.voice.live_policy:voice_live_turn_note");
             let talk = field(&saved, "voice_context").filter(|talk| is_true(talk));
             let args = json!([talk.unwrap_or(&json!(""))]);
-            Some(Answer::result(
-                write.call::<Value>("", args, json!({})).await,
-            ))
+            Some(Answer::result(write.call::<Value>("", args).await))
         })
     }),
     Rule::flow(NOTE, &[], |call| {
@@ -114,7 +113,7 @@ pub(super) const RULES: &[Rule] = &[
     Rule::flow("gateway.session_surface:surface_turn_client", &[], |call| {
         Box::pin(async move {
             let own = Live::name(&call, "gateway.session_context:bound_turn_client");
-            let client: Result<Value, _> = match own.call("", json!([]), json!({})).await {
+            let client: Result<Value, _> = match own.call("", json!([])).await {
                 Ok(Value::Null) => {
                     let turn = turn(&call).await;
                     turn.map(|turn| field(&turn, "client").cloned().unwrap_or_default())
@@ -187,15 +186,15 @@ async fn admit(call: &Call, params: &Value) -> Refused {
     let client = given("client");
     if let Some(client) = client {
         let check = Live::name(call, "gateway.session_surface:client_problem");
-        let problem: Value = check.call("", json!([client]), json!({})).await?;
+        let problem: Value = check.call("", json!([client])).await?;
         if !problem.is_null() {
             return Err(refusal());
         }
     }
     let read = Live::name(call, "agent.voice_turn_route:parse_voice_aside");
     let aside = json!([given("voice_aside")]);
-    let mode: Value = match read.call("", aside, json!({})).await {
-        Err(error) if error.is("builtins:ValueError") => return Err(refusal()),
+    let mode: Value = match read.call("", aside).await {
+        Err(error) if is_a(&read, &error, &["builtins:ValueError"]).await? => return Err(refusal()),
         mode => mode?,
     };
     let mut saved = Map::new();
@@ -218,7 +217,7 @@ async fn admit(call: &Call, params: &Value) -> Refused {
     }
     if let Some(client) = client {
         let write = Live::name(call, "gateway.session_surface:normalized_client");
-        let client = write.call("", json!([client]), json!({})).await?;
+        let client = write.call("", json!([client])).await?;
         saved.insert("client".to_owned(), client);
     }
     Ok(if saved.is_empty() {
@@ -245,7 +244,7 @@ async fn note(call: &Call, saved: &Value) -> Refused {
     if !write.is_empty() {
         let write = near.other(&format!("gateway.session_surface:{write}"));
         let args = ["committed", "valid_tool_names"].map(Object::argument);
-        let text: Option<String> = write.call("", json!(args), json!({})).await?;
+        let text: Option<String> = write.call("", json!(args)).await?;
         notes.extend(text);
     }
     notes.retain(|note| !note.is_empty());
@@ -256,9 +255,7 @@ async fn note(call: &Call, saved: &Value) -> Refused {
 async fn own_form(call: &Call) -> Refused {
     let row = Live::argument(call, "row");
     let unchanged = json!(Object::argument("row"));
-    let payload: Value = row
-        .call("__getitem__", json!(["payload"]), json!({}))
-        .await?;
+    let payload: Value = row.call("__getitem__", json!(["payload"])).await?;
     let saved = field(&payload, "surface_v1").filter(|saved| is_true(saved));
     let Some((saved, form)) = saved.and_then(|saved| Some((saved, field(saved, "surface")?)))
     else {
@@ -271,14 +268,14 @@ async fn own_form(call: &Call) -> Refused {
     let id = json!(Object::argument("ref.session_id"));
     let sessions = authority.child("sessions").await?;
     let sessions = sessions.unwrap_or_else(|| authority.clone());
-    let session = sessions.make("__getitem__", json!([id]), json!({})).await?;
+    let session = sessions.make("__getitem__", json!([id])).await?;
     let source = match session {
         Some(session) => session.child("source").await?,
         None => None,
     };
     let policy = row.other("gateway.session_policy:policy_for_source");
     let args = json!([Object::argument("authority.runner"), source]);
-    let policy = policy.make("", args, json!({})).await?;
+    let policy = policy.make("", args).await?;
     let launch: Option<Value> = match policy {
         Some(policy) => Some(policy.field("platform").await?),
         None => None,
@@ -290,27 +287,25 @@ async fn own_form(call: &Call) -> Refused {
     let ask = row.other("asyncio:to_thread");
     let is_bot = Object::name("gateway.session_local_migration:canonical_bot_chat");
     let args = json!([is_bot, Object::argument("authority.persistence"), id]);
-    let is_bot: Value = ask.call("", args, json!({})).await?;
+    let is_bot: Value = ask.call("", args).await?;
     if !is_true(&is_bot) {
         return Ok(unchanged);
     }
     let mut saved = saved.clone();
     saved["surface"] = launch;
     let copy = row.other("builtins:dict");
-    let content = row
-        .make("__getitem__", json!(["payload"]), json!({}))
-        .await?;
+    let content = row.make("__getitem__", json!(["payload"])).await?;
     let content = copy
-        .make("", json!([content]), json!({"surface_v1": saved}))
+        .make_named("", json!([content]), json!({"surface_v1": saved}))
         .await?;
-    copy.call("", json!([row]), json!({"payload": content}))
+    copy.call_named("", json!([row]), json!({"payload": content}))
         .await
 }
 
 /// What Hermes saved for the turn that runs now.
 async fn turn(call: &Call) -> Refused {
     let turn = Live::name(call, "gateway.session_surface:_surface_turn");
-    turn.call("get", json!([]), json!({})).await
+    turn.call("get", json!([])).await
 }
 
 fn is_spoken(turn: &Value) -> bool {
@@ -320,7 +315,7 @@ fn is_spoken(turn: &Value) -> bool {
 async fn note_for_agent(agent: &Live<'_>, turn: &Value) -> Refused {
     let tools = agent.child("valid_tool_names").await?;
     let write = agent.other(NOTE);
-    write.call("", json!([turn, tools]), json!({})).await
+    write.call("", json!([turn, tools])).await
 }
 
 /// Gives the agent what it must know for this one turn. Each field is set, because the agent stays for the next turn.

@@ -139,12 +139,12 @@ async fn publish(
     );
     let program = Object::argument("app");
     let freeze = adapter.other("operator:methodcaller");
-    if let Some(freeze) = freeze.make("", json!(["freeze"]), json!({})).await? {
-        freeze.make("", json!([program]), json!({})).await?;
+    if let Some(freeze) = freeze.make("", json!(["freeze"])).await? {
+        freeze.make("", json!([program])).await?;
     }
     adapter.set("_shared_ingress_app", &program).await?;
     let runner = adapter.child("gateway_runner").await?;
-    let server: Option<String> = web.call("", json!([runner]), json!({})).await?;
+    let server: Option<String> = web.call("", json!([runner])).await?;
     let prefix = format!("/p/{profile}");
     let base = format!("{}{prefix}", server.as_deref().unwrap_or_default());
     adapter.set("_shared_ingress_base", &base).await?;
@@ -164,7 +164,9 @@ async fn publish(
     let note = "_write_runtime_status_safe";
     if let Some(write) = super::adapters::method(Some(adapter), note).await? {
         let named = json!({"ingress_url": url});
-        write.make("", json!(["shared_ingress"]), named).await?;
+        write
+            .make_named("", json!(["shared_ingress"]), named)
+            .await?;
     }
     Ok(())
 }
@@ -179,9 +181,9 @@ async fn bots_of(runner: &Live<'_>, profile: &str) -> Result<Vec<Value>, HermesE
     let Some(adapters) = get(profiles.as_ref(), &profile.into()).await? else {
         return Ok(bots);
     };
-    let adapters = adapters.make("values", json!([]), json!({})).await?;
+    let adapters = adapters.make("values", json!([])).await?;
     let list = runner.other("builtins:list");
-    let Some(adapters) = list.make("", json!([adapters]), json!({})).await? else {
+    let Some(adapters) = list.make("", json!([adapters])).await? else {
         return Ok(bots);
     };
     for index in 0..adapters.length().await? {

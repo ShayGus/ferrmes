@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::{
     adapters::text,
+    ask::is_a,
     dictionary::{field, is_dictionary},
 };
 use crate::gateway::{
@@ -30,7 +31,7 @@ pub(super) const RULES: &[Rule] = &[
             let find = Live::name(&call, find);
             let named = json!({"config": Object::argument("config"), "resolve_credentials": false});
             let entry = find
-                .make("", json!([Object::argument("name")]), named)
+                .make_named("", json!([Object::argument("name")]), named)
                 .await;
             Some(Answer::result(entry.map(|entry| json!(entry))))
         })
@@ -104,10 +105,10 @@ async fn clean(near: &Live<'_>, value: Option<&Value>) -> Result<String, HermesE
 /// The one name of a provider that has several names.
 async fn main_name(near: &Live<'_>, name: &str) -> Result<String, HermesError> {
     let main = near.other("hermes_cli.models:normalize_provider");
-    let main: String = main.call("", json!([name]), json!({})).await?;
+    let main: String = main.call("", json!([name])).await?;
     let find = near.other("hermes_cli.auth:resolve_provider");
-    match find.call("", json!([main]), json!({})).await {
-        Err(error) if error.is("hermes_cli.auth:AuthError") => Ok(main),
+    match find.call("", [&main]).await {
+        Err(error) if is_a(near, &error, &["hermes_cli.auth:AuthError"]).await? => Ok(main),
         answer => answer,
     }
 }
@@ -119,7 +120,7 @@ async fn entry<'a>(
     config: &Value,
 ) -> Result<Option<Live<'a>>, HermesError> {
     let find = near.other(NAMED);
-    let entry = find.make("", json!([name, config]), json!({})).await?;
+    let entry = find.make("", json!([name, config])).await?;
     let is_empty = match &entry {
         Some(entry) => entry
             .field::<Value>("")
@@ -150,13 +151,13 @@ async fn own_provider(near: &Live<'_>, model: &mut Value) -> Result<String, Herm
     if ["", "auto"].contains(&provider.as_str()) && !address.is_empty() {
         let config = near.other("builtins:dict");
         let named = json!({"provider": "custom"});
-        *model = json!(config.make("", json!([model]), named).await?);
+        *model = json!(config.make_named("", json!([model]), named).await?);
     }
     let route = near.other(ROUTE);
     let args = json!([model, Object::argument("config")]);
     let Tuple {
         items: (provider, _),
-    }: Tuple<Route> = route.call("", args, json!({})).await?;
+    }: Tuple<Route> = route.call("", args).await?;
     Ok(provider)
 }
 
@@ -179,7 +180,7 @@ async fn route(near: &Live<'_>, model: &Value, config: &Value) -> Result<Route, 
             if address.is_empty() {
                 address = clean(near, field(&entry, "base_url")).await?;
             }
-            short.call("", args, json!({})).await?
+            short.call("", args).await?
         }
         None => main_name(near, &name).await?,
     };
@@ -190,7 +191,7 @@ async fn are_same(near: &Live<'_>) -> Result<bool, HermesError> {
     let route = near.other(ROUTE);
     let route = async |settings: &str| {
         let args = json!([settings, "config"].map(Object::argument));
-        let Tuple { items }: Tuple<Route> = route.call("", args, json!({})).await?;
+        let Tuple { items }: Tuple<Route> = route.call("", args).await?;
         Ok::<_, HermesError>(items)
     };
     let (one, address) = route("a_cfg").await?;
@@ -203,6 +204,6 @@ async fn are_same(near: &Live<'_>) -> Result<bool, HermesError> {
         return Ok(one == other);
     }
     let clean = near.other("hermes_cli.route_identity:normalize_route_base_url");
-    let clean = async |address: String| clean.call::<Value>("", json!([address]), json!({})).await;
+    let clean = async |address: String| clean.call::<Value>("", json!([address])).await;
     Ok(clean(address).await? == clean(other_address).await?)
 }

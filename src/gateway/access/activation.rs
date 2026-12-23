@@ -164,7 +164,7 @@ async fn variables(call: &Call) -> Done<BTreeSet<String>> {
             add(ask(&near, "builtins:dict", json!([scope])).await?);
         }
         if call.get::<Value>("home").is_none_or(|home| !home.is_null()) {
-            let file = near.make("__truediv__", json!([".env"]), json!({})).await?;
+            let file = near.make("__truediv__", json!([".env"])).await?;
             add(ask(
                 &near,
                 "gateway.platform_activation:load_env_file",
@@ -201,15 +201,13 @@ async fn plugins(call: &Call) -> Done<Value> {
     let mut given = Map::from_iter([("registry".to_owned(), json!(registry))]);
     let names: Vec<String> = ask(&registry, "builtins:list", json!([evidence])).await?;
     for name in names {
-        let value = evidence.make("get", json!([name]), json!({})).await?;
+        let value = evidence.make("get", json!([name])).await?;
         given.insert(name, json!(value));
     }
     // The list of the plugins calls the function that decides, so Python makes it.
     let decide = evidence.other("gateway.platform_activation:activation_predicate");
-    let decide = decide.make("", json!([]), given.into()).await?;
-    let entries = registry
-        .make("configured_entries", json!([decide]), json!({}))
-        .await?;
+    let decide = decide.make_named("", json!([]), given.into()).await?;
+    let entries = registry.make("configured_entries", json!([decide])).await?;
     let mut plugins = Vec::new();
     for entry in things(&registry, json!(entries)).await? {
         if entry.field::<Value>("source").await? == "plugin" {

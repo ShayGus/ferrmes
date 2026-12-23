@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     adapters::text,
-    ask::{Done, ask, make, set_name, set_variable, things, variable},
+    ask::{Done, ask, is_a, make, set_name, set_variable, things, variable},
     dictionary::Dictionary,
 };
 use crate::gateway::{
@@ -86,7 +86,7 @@ pub(super) const RULES: &[Rule] = &[
         {
             let all = make(&name, &shared("_unscoped_profile_secrets"), json!([])).await?;
             if let Some(all) = all {
-                value = all.call("get", json!([name]), json!({})).await?;
+                value = all.call("get", json!([name])).await?;
             }
         }
         Ok::<_, HermesError>(if value.is_null() {
@@ -141,7 +141,7 @@ pub(super) const RULES: &[Rule] = &[
             let Some(scope) = scope.filter(|_| is_true(&has_profiles)) else {
                 return Ok(None);
             };
-            let value: Value = scope.call("get", json!([name]), json!({})).await?;
+            let value: Value = scope.call("get", json!([name])).await?;
             Ok::<_, HermesError>(Some(if value.is_null() {
                 default.clone()
             } else {
@@ -213,7 +213,7 @@ pub(super) const RULES: &[Rule] = &[
     flow!("bridge_env_skipped", |call| async {
         let near = Live::argument(&call, "");
         let reload = near.other(&shared("_LAUNCH_GATE_RELOAD"));
-        let Truth(is_reload) = reload.call("get", json!([]), json!({})).await?;
+        let Truth(is_reload) = reload.call("get", json!([])).await?;
         if !is_reload && ask(&near, &shared("profile_scoped"), json!([])).await? {
             return Ok(true);
         }
@@ -243,7 +243,7 @@ pub(super) const RULES: &[Rule] = &[
             restore(&load).await?;
             for part in ["prior", "undo"] {
                 if let Some(part) = load.child(part).await? {
-                    part.call::<Value>("clear", json!([]), json!({})).await?;
+                    part.call::<Value>("clear", json!([])).await?;
                 }
             }
             load.set("failed", true).await
@@ -258,13 +258,13 @@ pub(super) const RULES: &[Rule] = &[
                 return Ok(());
             };
             let old = load.child("prior").await?.unwrap_or_else(|| load.clone());
-            if old.call("__contains__", json!([name]), json!({})).await? {
+            if old.call("__contains__", json!([name])).await? {
                 return Ok(());
             }
             note_old_values(&near, &old, &name).await?;
             if let Some(undo) = load.child("undo").await? {
                 let args = json!([Object::argument("undo")]);
-                undo.call::<Value>("append", args, json!({})).await?;
+                undo.call::<Value>("append", args).await?;
             }
             Ok(())
         })
@@ -361,9 +361,9 @@ fn without_marks(mut env: Dictionary) -> Dictionary {
 /// Runs the work while no other thread changes the copied variables.
 async fn locked<T>(near: &Live<'_>, work: impl Future<Output = Done<T>>) -> Done<T> {
     let lock = near.other("gateway.bridged_env:YAML_ENV_LOCK");
-    lock.call::<Value>("acquire", json!([]), json!({})).await?;
+    lock.call::<Value>("acquire", json!([])).await?;
     let done = work.await;
-    lock.call::<Value>("release", json!([]), json!({})).await?;
+    lock.call::<Value>("release", json!([])).await?;
     done
 }
 
@@ -384,7 +384,7 @@ async fn follow(call: &Call) -> Done<()> {
     .await?;
     let forget = async |name: &str| {
         let args = json!([name, null]);
-        scope.call::<Value>("pop", args, json!({})).await.map(drop)
+        scope.call::<Value>("pop", args).await.map(drop)
     };
     // The right for everybody goes first. Without a list and with this right, everybody could write for a moment.
     if grant.is_null() && !now.has(GRANT) {
@@ -412,7 +412,7 @@ async fn follow(call: &Call) -> Done<()> {
         if new_mark.is_some() && sum(&now) == new_mark {
             for (name, value) in [(&name, value(&now, &name)), (&mark, new_mark)] {
                 let args = json!([name, value]);
-                scope.call::<Value>("__setitem__", args, json!({})).await?;
+                scope.call::<Value>("__setitem__", args).await?;
             }
         } else if !now.has(&name) && !now.has(&mark) {
             gone.extend([name, mark]);
@@ -479,7 +479,7 @@ async fn is_from_owner(name: &Live<'_>) -> Done<bool> {
     )
     .await
     {
-        Err(error) if error.is("builtins:ImportError") => return Ok(false),
+        Err(error) if is_a(name, &error, &["builtins:ImportError"]).await? => return Ok(false),
         answer => answer?,
     };
     if is_true(&in_file) {
@@ -494,7 +494,7 @@ async fn is_from_owner(name: &Live<'_>) -> Done<bool> {
     let secrets = "hermes_cli.env_loader:get_secret_source_values";
     let secrets = make(name, secrets, json!([home])).await?;
     match secrets {
-        Some(secrets) => secrets.call("__contains__", json!([name]), json!({})).await,
+        Some(secrets) => secrets.call("__contains__", json!([name])).await,
         None => Ok(false),
     }
 }
@@ -511,7 +511,7 @@ async fn note_old_values(near: &Live<'_>, old: &Live<'_>, name: &str) -> Done<()
     let values = Tuple {
         items: (value, mark),
     };
-    old.call::<Value>("setdefault", json!([name, values]), json!({}))
+    old.call::<Value>("setdefault", json!([name, values]))
         .await
         .map(drop)
 }
@@ -530,7 +530,7 @@ async fn retract(load: &Live<'_>) -> Done<()> {
             continue;
         };
         let is_seen = match &seen {
-            Some(seen) => seen.call("__contains__", json!([name]), json!({})).await?,
+            Some(seen) => seen.call("__contains__", json!([name])).await?,
             None => false,
         };
         let marker = format!("{MARK}{name}");
@@ -565,7 +565,7 @@ async fn restore(load: &Live<'_>) -> Done<()> {
         set_variable(load, &format!("{MARK}{name}"), mark.as_deref()).await?;
     }
     for undo in things(load, json!(load.child("undo").await?)).await? {
-        undo.call::<Value>("", json!([]), json!({})).await?;
+        undo.call::<Value>("", json!([])).await?;
     }
     Ok(())
 }
@@ -602,7 +602,7 @@ async fn copy_settings(call: &Call) -> Done<Value> {
         };
         if let Some(set) = &set {
             let args = json!([row.value::<Value>(1).await?, for_variable]);
-            set.call::<Value>("", args, json!({})).await?;
+            set.call::<Value>("", args).await?;
         }
     }
     Ok(if found.0.is_empty() {
@@ -632,7 +632,7 @@ async fn from_variables(call: &Call) -> Done<Value> {
             continue;
         }
         let value = match row.item(2).await? {
-            Some(change) => match change.call("", json!([raw]), json!({})).await {
+            Some(change) => match change.call("", json!([raw])).await {
                 Err(error) if is_value_error(&near, &error).await? => continue,
                 value => value?,
             },
@@ -660,11 +660,7 @@ async fn from_variables(call: &Call) -> Done<Value> {
 
 /// Whether `except ValueError` catches the error. Other classes can come from this one, such as a wrong JSON text.
 pub(super) async fn is_value_error(near: &Live<'_>, error: &HermesError) -> Done<bool> {
-    if error.is("builtins:ValueError") {
-        return Ok(true);
-    }
-    let args = json!([error, Object::name("builtins:ValueError")]);
-    ask(near, "builtins:isinstance", args).await
+    is_a(near, error, &["builtins:ValueError"]).await
 }
 
 #[cfg(test)]

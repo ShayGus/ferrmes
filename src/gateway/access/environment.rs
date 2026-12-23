@@ -173,8 +173,7 @@ pub(super) async fn app_settings<'a>(settings: &Live<'a>, app: &App) -> Done<Liv
     }
     let own = must(make(settings, "gateway.config:PlatformConfig", json!([])).await?)?;
     let apps = must(settings.child("platforms").await?)?;
-    apps.call::<Value>("__setitem__", json!([app, own]), json!({}))
-        .await?;
+    apps.call::<Value>("__setitem__", json!([app, own])).await?;
     Ok(own)
 }
 
@@ -186,7 +185,7 @@ async fn names_of_keys(near: &Live<'_>, app: &App) -> Done<Value> {
         }));
     }
     let known = near.other("gateway.platform_registry:platform_registry");
-    let own = match known.make("get", json!([app.0]), json!({})).await? {
+    let own = match known.make("get", json!([app.0])).await? {
         Some(entry) => entry.known_field::<Value>("env_enable_credentials").await?,
         None => None,
     };
@@ -208,10 +207,10 @@ async fn names_of_keys(near: &Live<'_>, app: &App) -> Done<Value> {
 /// The log says one time that an app stays off, because the owner maybe waits for it.
 async fn warn_about_off(near: &Live<'_>, app: &App) -> Done<()> {
     let told = near.other("gateway.config_env:_EXPLICIT_DISABLE_WARNED");
-    if told.call("__contains__", json!([app]), json!({})).await? || is_only_a_look(near).await? {
+    if told.call("__contains__", json!([app])).await? || is_only_a_look(near).await? {
         return Ok(());
     }
-    told.call::<Value>("add", json!([app]), json!({})).await?;
+    told.call::<Value>("add", json!([app])).await?;
     let names = names_of_keys(near, app).await?;
     let names: Vec<_> = members(&names)
         .into_iter()
@@ -243,12 +242,12 @@ async fn warn_about_off(near: &Live<'_>, app: &App) -> Done<()> {
 /// Whether Hermes only looks at the settings of another profile. It does so again and again, and the log stays quiet.
 async fn is_only_a_look(near: &Live<'_>) -> Done<bool> {
     let look = near.other("gateway.config_env:_STATUS_READ");
-    look.call("get", json!([]), json!({})).await
+    look.call("get", json!([])).await
 }
 
 /// Whether the gateway with many profiles reads the settings of a profile that is not the first one.
 async fn is_other_profile(home: Live<'_>) -> Done<bool> {
-    let other: Value = home.call("", json!([]), json!({})).await?;
+    let other: Value = home.call("", json!([])).await?;
     if !is_true(&other) || !ask(&home, "agent.secret_scope:is_multiplex_active", json!([])).await? {
         return Ok(false);
     }
@@ -271,9 +270,7 @@ pub(super) async fn enable<'a>(
     let own = app_settings(settings, app).await?;
     let extra = must(own.child("extra").await?)?;
     let look = if takes_mark { "pop" } else { "get" };
-    let Truth(is_decided) = extra
-        .call(look, json!([EXPLICIT, false]), json!({}))
-        .await?;
+    let Truth(is_decided) = extra.call(look, json!([EXPLICIT, false])).await?;
     if flag(&own, "enabled").await? {
         return Ok(own);
     }
@@ -381,7 +378,7 @@ async fn from_plugin(entry: &Live<'_>) -> Done<Option<Dictionary>> {
     let Some(find) = entry.child("env_enablement_fn").await? else {
         return Ok(None);
     };
-    match find.call::<Value>("", json!([]), json!({})).await {
+    match find.call::<Value>("", json!([])).await {
         Ok(more) => Ok(Dictionary::of(&more).filter(|more| !more.0.is_empty())),
         Err(error) => {
             debug(entry, "env_enablement_fn for {} raised", &error, "").await?;
@@ -413,9 +410,9 @@ async fn is_configured(
         let named = json!({"enabled": true, "extra": extra});
         let copy = entry
             .other("gateway.config:PlatformConfig")
-            .make("", json!([]), named)
+            .make_named("", json!([]), named)
             .await?;
-        let answer: Truth = entry.call("is_connected", json!([copy]), json!({})).await?;
+        let answer: Truth = entry.call("is_connected", json!([copy])).await?;
         Ok(answer)
     };
     match check.await {
@@ -469,7 +466,7 @@ async fn enable_plugin(settings: &Live<'_>, entry: &Live<'_>) -> Done<()> {
     }
     // This is the last question, and it never installs a thing. The gateway installs what is missing when it starts
     // the app.
-    let has_parts = match entry.call("check_fn", json!([]), json!({})).await {
+    let has_parts = match entry.call("check_fn", json!([])).await {
         Ok(Truth(has_parts)) => has_parts,
         Err(error) => {
             debug(entry, "check_fn for {} raised", &error, "").await?;
@@ -487,9 +484,7 @@ async fn enable_plugin(settings: &Live<'_>, entry: &Live<'_>) -> Done<()> {
     let home = more.part("home_channel");
     more.remove(&"home_channel".into());
     let extra = must(own.child("extra").await?)?;
-    extra
-        .call::<Value>("update", json!([more]), json!({}))
-        .await?;
+    extra.call::<Value>("update", json!([more])).await?;
     let part = |key: &str| home.named(key).filter(|value| is_true(value));
     if let Some(chat) = part("chat_id") {
         let chat = text(entry, chat).await?;
@@ -513,7 +508,7 @@ async fn plugins<'a>(settings: &Live<'a>) -> Done<Vec<Live<'a>>> {
         let registry = settings.other("gateway.platform_registry:platform_registry");
         let find = settings.other("gateway.platform_activation:configured_plugin_entries");
         let named = json!({"yaml_cfg": {}, "platform_names": settings.child("platforms").await?});
-        let entries = find.make("", json!([registry]), named).await?;
+        let entries = find.make_named("", json!([registry]), named).await?;
         things(settings, json!(entries)).await
     };
     match find.await {
@@ -554,9 +549,9 @@ async fn without_plugin<'a>(
     names.sort_by_cached_key(|name| name.as_str().map(str::to_owned));
     let decide = settings.other("gateway.platform_activation:activation_predicate");
     let given = json!({"yaml_cfg": {}, "platform_names": settings.child("platforms").await?});
-    let decide = must(decide.make("", json!([]), given).await?)?;
+    let decide = must(decide.make_named("", json!([]), given).await?)?;
     for name in names {
-        let Truth(is_wanted) = decide.call("", json!([name]), json!({})).await?;
+        let Truth(is_wanted) = decide.call("", json!([name])).await?;
         if !is_wanted {
             continue;
         }
@@ -575,7 +570,7 @@ async fn without_plugin<'a>(
                 json!({"name": name, "env_overrides": steps, "env_enable_credentials": keys});
             let entry = settings
                 .other("types:SimpleNamespace")
-                .make("", json!([]), given)
+                .make_named("", json!([]), given)
                 .await?;
             found.extend(entry);
         }
@@ -599,7 +594,7 @@ async fn rank(entry: &Live<'_>, all: &Live<'_>) -> Done<usize> {
     let find = async {
         let name: Value = entry.field("name").await?;
         let app = make(entry, "gateway.config:Platform", json!([name])).await?;
-        all.call("index", json!([app]), json!({})).await
+        all.call("index", json!([app])).await
     };
     match find.await {
         Err(error) if error.is("builtins:ValueError") || error.is("builtins:KeyError") => {
@@ -624,7 +619,7 @@ async fn run_steps<'a>(settings: &Live<'a>, entries: Vec<Live<'a>>) -> Done<()> 
             continue;
         };
         for step in things(settings, json!(steps)).await? {
-            if let Err(error) = step.call::<Value>("", json!([settings]), json!({})).await {
+            if let Err(error) = step.call::<Value>("", json!([settings])).await {
                 debug(&entry, "env override for {} raised", &error, "").await?;
             }
         }
@@ -657,7 +652,7 @@ async fn relay(settings: &Live<'_>) -> Done<()> {
         && let Some(own) = find(settings, &app(RELAY)).await?
     {
         let extra = must(own.child("extra").await?)?;
-        let known: Value = extra.call("get", json!(["relay_url"]), json!({})).await?;
+        let known: Value = extra.call("get", json!(["relay_url"])).await?;
         if is_true(&known) {
             strip(&text(settings, &known).await?).clone_into(&mut address);
         }
@@ -682,9 +677,7 @@ async fn relay(settings: &Live<'_>) -> Done<()> {
     let apps = make(
         settings,
         "builtins:list",
-        json!([settings
-            .make("platforms.items", json!([]), json!({}))
-            .await?]),
+        json!([settings.make("platforms.items", json!([])).await?]),
     );
     for row in things(settings, json!(apps.await?)).await? {
         let (name, own): (String, _) = (
@@ -694,7 +687,7 @@ async fn relay(settings: &Live<'_>) -> Done<()> {
         if WITHOUT_PEOPLE.contains(&name.as_str()) || !flag(&own, "enabled").await? {
             continue;
         }
-        let Truth(is_decided) = own.call("extra.get", json!([EXPLICIT]), json!({})).await?;
+        let Truth(is_decided) = own.call("extra.get", json!([EXPLICIT])).await?;
         match (is_quiet, is_decided) {
             (true, _) => {}
             (false, true) => tracing::warn!(
@@ -715,11 +708,9 @@ async fn relay(settings: &Live<'_>) -> Done<()> {
 
 /// The mark says that the owner decided on or off. Nobody needs it later.
 async fn remove_marks(settings: &Live<'_>) -> Done<()> {
-    let apps = settings
-        .make("platforms.values", json!([]), json!({}))
-        .await?;
+    let apps = settings.make("platforms.values", json!([])).await?;
     for own in things(settings, json!(apps)).await? {
-        own.call::<Value>("extra.pop", json!([EXPLICIT, null]), json!({}))
+        own.call::<Value>("extra.pop", json!([EXPLICIT, null]))
             .await?;
     }
     Ok(())
@@ -771,10 +762,7 @@ async fn status(call: &Call) -> Done<Value> {
     let near = Live::argument(call, "yaml_cfg");
     let name = Live::argument(call, "platform_id");
     let known = near.other("gateway.config_env:_BUILTIN_PLATFORM_VALUES");
-    if !known
-        .call::<bool>("__contains__", json!([name]), json!({}))
-        .await?
-    {
+    if !known.call::<bool>("__contains__", json!([name])).await? {
         return Ok(Value::Null);
     }
     let app: App = ask(&near, "gateway.config:Platform", json!([name])).await?;
@@ -807,7 +795,7 @@ async fn status(call: &Call) -> Done<Value> {
         }
     };
     let look = near.other("gateway.config_env:_STATUS_READ");
-    let token = look.make("set", json!([true]), json!({})).await?;
+    let token = look.make("set", json!([true])).await?;
     let answer = async {
         apply(&settings, Some(&app)).await?;
         let Some(own) = find(&settings, &app).await? else {
@@ -817,15 +805,14 @@ async fn status(call: &Call) -> Done<Value> {
         };
         let is_enabled = flag(&own, "enabled").await?;
         let is_connected: Value = settings
-            .call("_is_platform_connected", json!([app, own]), json!({}))
+            .call("_is_platform_connected", json!([app, own]))
             .await?;
         Ok(json!(Tuple {
             items: (is_enabled, is_connected)
         }))
     };
     let answer = answer.await;
-    look.call::<Value>("reset", json!([token]), json!({}))
-        .await?;
+    look.call::<Value>("reset", json!([token])).await?;
     answer
 }
 

@@ -47,7 +47,7 @@ pub(super) const RULES: &[Rule] = &[
         Box::pin(async move {
             let args = ["name", "field", "entry"].map(Object::argument);
             let read = Live::name(&call, FIELD);
-            Some(object(read.make("", json!(args), json!({})).await))
+            Some(object(read.make("", json!(args)).await))
         })
     }),
     Rule::flow(
@@ -342,7 +342,7 @@ pub(super) async fn ids_of(near: &Live<'_>, raw: &Value) -> Result<Ids, HermesEr
                 Ok(_) | Err(NoValue::Broken) => None,
                 Err(NoValue::OnlyPython) => {
                     let read = near.other("gateway.platforms._shared:decode_json_list_literal");
-                    Some(read.call("", json!([raw]), json!({})).await?)
+                    Some(read.call("", json!([raw])).await?)
                 }
             }
         }
@@ -437,7 +437,7 @@ impl<'a> Gateway<'a> {
             return Ok(String::new());
         }
         let read = self.name("gateway.authz_mixin:_auth_env");
-        read.call("", json!([name]), json!({})).await
+        read.call("", json!([name])).await
     }
 
     async fn is_on(&self, name: &str) -> Yes {
@@ -451,9 +451,9 @@ impl<'a> Gateway<'a> {
             return Ok(None);
         };
         let find = self.name("hermes_cli.plugins:discover_plugins");
-        find.make("", json!([]), json!({})).await.ok();
+        find.make("", json!([])).await.ok();
         let entries = self.name("gateway.platform_registry:platform_registry");
-        let entry = entries.make("get", json!([app]), json!({})).await;
+        let entry = entries.make("get", json!([app])).await;
         Ok(entry.unwrap_or_default())
     }
 
@@ -464,7 +464,7 @@ impl<'a> Gateway<'a> {
         entry: Option<&Live<'a>>,
     ) -> Result<Value, HermesError> {
         let read = self.name(FIELD);
-        read.call("", json!([app, field, entry]), json!({})).await
+        read.call("", json!([app, field, entry])).await
     }
 
     /// The name of a setting of this app. It is empty if the app does not have it.
@@ -499,17 +499,13 @@ impl<'a> Gateway<'a> {
         profile: Option<&str>,
     ) -> Result<Option<Live<'a>>, HermesError> {
         let args = json!([app, profile]);
-        self.this
-            .make("_authorization_adapter", args, json!({}))
-            .await
+        self.this.make("_authorization_adapter", args).await
     }
 
     /// The adapter that answers this message.
     async fn answering(&self) -> Result<Option<Live<'a>>, HermesError> {
         let args = json!([Object::argument("source")]);
-        self.this
-            .make("_delivery_adapter_for", args, json!({}))
-            .await
+        self.this.make("_delivery_adapter_for", args).await
     }
 
     async fn bot_settings(&self) -> Result<Option<Live<'a>>, HermesError> {
@@ -623,13 +619,9 @@ impl<'a> Gateway<'a> {
     async fn pairing_store(&self, profile: Option<&str>) -> Result<Option<Live<'a>>, HermesError> {
         if let Some(profile) = profile.filter(|profile| !profile.is_empty()) {
             if let Some(stores) = self.this.child("pairing_stores").await?
-                && stores
-                    .call("__contains__", json!([profile]), json!({}))
-                    .await?
+                && stores.call("__contains__", json!([profile])).await?
             {
-                return stores
-                    .make("__getitem__", json!([profile]), json!({}))
-                    .await;
+                return stores.make("__getitem__", json!([profile])).await;
             }
             let own: Option<Value> = self.this.known_field("_primary_profile_name").await?;
             if own.filter(is_true).unwrap_or_else(|| "default".into()) != profile {
@@ -682,10 +674,10 @@ impl<'a> Gateway<'a> {
             let named = json!({"profile": profile});
             let adapter = self
                 .this
-                .make("_authorization_adapter", json!([app]), named)
+                .make_named("_authorization_adapter", json!([app]), named)
                 .await?;
             if let Some(check) = method(adapter.as_ref(), "_is_dm_allowed").await? {
-                let Truth(answer) = check.call("", json!([sender.id]), json!({})).await?;
+                let Truth(answer) = check.call("", json!([sender.id])).await?;
                 return Ok(Some(answer));
             }
         }
@@ -708,7 +700,7 @@ impl<'a> Gateway<'a> {
     async fn bot_list_has(&self, adapter: &Live<'a>, sender: &Sender, is_group: bool) -> Yes {
         let settings = adapter.child("config.extra").await?;
         let list = async |key: &str| match &settings {
-            Some(settings) => settings.call("get", json!([key]), json!({})).await,
+            Some(settings) => settings.call("get", json!([key])).await,
             None => Ok(Value::Null),
         };
         let covers_groups: Option<Value> = adapter.known_field("allow_from_covers_groups").await?;
@@ -744,7 +736,7 @@ impl<'a> Gateway<'a> {
         if let Some(write) = method(Some(adapter), "normalize_user_id").await? {
             let mut clean = Ids::new();
             for id in ids {
-                match write.call("", json!([id]), json!({})).await? {
+                match write.call("", json!([id])).await? {
                     Value::String(id) if !id.is_empty() => clean.insert(id),
                     same if !is_true(&same) => clean.insert(id),
                     // Something else is never the same as an id.
@@ -762,10 +754,7 @@ impl<'a> Gateway<'a> {
         let Some(find) = method(adapter.as_ref(), "resolved_allowlist_user_ids").await? else {
             return Ok(Ids::new());
         };
-        let found: Value = find
-            .call("", json!([]), json!({}))
-            .await
-            .unwrap_or_default();
+        let found: Value = find.call("", json!([])).await.unwrap_or_default();
         let mut ids = Ids::new();
         for id in members(&found).into_iter().flatten() {
             if matches!(id, Value::String(_) | Value::Bool(_)) || id.is_i64() || id.is_u64() {
@@ -782,7 +771,7 @@ impl<'a> Gateway<'a> {
         let mut ids = Ids::new();
         if let Some(read) = method(adapter.as_ref(), "allowlist_user_id_alias").await? {
             for entry in entries {
-                let id: Value = read.call("", json!([entry]), json!({})).await?;
+                let id: Value = read.call("", json!([entry])).await?;
                 let id = id.as_str().filter(|id| !["", "*"].contains(id));
                 ids.extend(id.map(str::to_owned));
             }
@@ -838,9 +827,7 @@ impl<'a> Gateway<'a> {
         let Some(settings) = self.bot_settings().await? else {
             return Ok(false);
         };
-        let chats: Value = settings
-            .call("get", json!(["group_allowed_chats"]), json!({}))
-            .await?;
+        let chats: Value = settings.call("get", json!(["group_allowed_chats"])).await?;
         Ok(is_true(&chats) && allows(&ids_of(&self.this, &chats).await?, chat))
     }
 
@@ -858,7 +845,7 @@ impl<'a> Gateway<'a> {
         let settings = settings.map_or_else(|| json!({}), |settings| json!(settings));
         let read = self.name("gateway.authz_mixin:_extra_or_secret");
         let args = json!([settings, "allow_bots", name, "none"]);
-        let mode: Value = read.call("", args, json!({})).await?;
+        let mode: Value = read.call("", args).await?;
         let mode = text(&self.this, &mode).await?.to_lowercase();
         Ok(["mentions", "all"].contains(&strip(&mode)))
     }
@@ -884,7 +871,7 @@ impl<'a> Gateway<'a> {
                 .collect::<Vec<_>>()
                 .join(",");
             let log = self.name("gateway.run:logger");
-            log.make("warning", json!([text, ids]), json!({})).await?;
+            log.make("warning", json!([text, ids])).await?;
             self.this.set(warned, true).await?;
         }
         Ok(chat.is_some_and(|chat| chats.contains(chat)))
@@ -905,7 +892,7 @@ impl<'a> Gateway<'a> {
         // The app of Hermes on this computer has its own rules.
         let local = self.name("gateway.session_local:authorize_local_source");
         let args = json!([self.this, Object::argument("source")]);
-        if let Some(Truth(answer)) = local.call("", args, json!({})).await? {
+        if let Some(Truth(answer)) = local.call("", args).await? {
             return known(answer);
         }
         // A webhook has a signature. Some services send only events, and there is no person to check.
@@ -918,9 +905,7 @@ impl<'a> Gateway<'a> {
             return known(true);
         }
         let args = json!([Object::argument("source")]);
-        let profile = self
-            .this
-            .call("_adapter_profile_for_source", args, json!({}));
+        let profile = self.this.call("_adapter_profile_for_source", args);
         let profile: Option<String> = profile.await?;
         let profile = profile.as_deref();
         let kind = source.kind();
@@ -1018,15 +1003,9 @@ impl<'a> Gateway<'a> {
     /// Whether the owner accepted a pairing code of the person.
     async fn has_code(&self, App(app): &App, id: &str) -> Yes {
         let args = json!([Object::argument("source")]);
-        match self
-            .this
-            .make("_pairing_store_for", args, json!({}))
-            .await?
-        {
+        match self.this.make("_pairing_store_for", args).await? {
             Some(store) => {
-                let Truth(answer) = store
-                    .call("is_approved", json!([app, id]), json!({}))
-                    .await?;
+                let Truth(answer) = store.call("is_approved", json!([app, id])).await?;
                 Ok(answer)
             }
             None => Ok(false),
@@ -1040,11 +1019,7 @@ impl<'a> Gateway<'a> {
         app: Option<&App>,
         profile: Option<&str>,
     ) -> Result<Option<Live<'a>>, HermesError> {
-        let word = async |word: &str| {
-            self.name("builtins:str")
-                .make("", json!([word]), json!({}))
-                .await
-        };
+        let word = async |word: &str| self.name("builtins:str").make("", json!([word])).await;
         let config = self.this.child("config").await?;
         let platform = json!(app);
         let (_, settings) = match app {
@@ -1057,7 +1032,7 @@ impl<'a> Gateway<'a> {
                 .any(|(name, _)| *name == "unauthorized_dm_behavior")
             && let Some(read) = config.child("get_unauthorized_dm_behavior").await?
         {
-            return read.make("", json!([platform]), json!({})).await;
+            return read.make("", json!([platform])).await;
         }
         // Everybody can write a mail, so there is no code for strangers.
         if app.is_some_and(|App(app)| app == "email") {

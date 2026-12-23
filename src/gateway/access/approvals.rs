@@ -64,15 +64,13 @@ pub(super) const RULES: &[Rule] = &[
     Rule::flow("gateway.approval_actor:runner_answer_policy", &[], |call| {
         Box::pin(async move {
             let runner = Live::name(&call, "gateway.run:_gateway_runner_ref");
-            let runner = match runner.make("", json!([]), json!({})).await {
+            let runner = match runner.make("", json!([])).await {
                 Ok(runner) => runner,
                 Err(error) => return Some(Answer::raises(error)),
             };
             let read = Live::name(&call, "gateway.slash_access:policy_for_runner_source");
             let args = json!([runner, Object::argument("source")]);
-            Some(Answer::result(
-                read.call::<Value>("", args, json!({})).await,
-            ))
+            Some(Answer::result(read.call::<Value>("", args).await))
         })
     }),
     Rule::flow(
@@ -128,7 +126,7 @@ pub(super) const RULES: &[Rule] = &[
                 let mut question = Question::of(&call).await?;
                 let args = json!([Object::argument("session_key")]);
                 let confirm = Live::name(&call, "approval.slash_confirm:get_pending");
-                let confirm: Option<Dict> = match confirm.call("", args, json!({})).await {
+                let confirm: Option<Dict> = match confirm.call("", args).await {
                     Ok(confirm) => confirm,
                     Err(error) => return Some(Answer::raises(error)),
                 };
@@ -154,7 +152,7 @@ pub(super) const RULES: &[Rule] = &[
             let args = json!([Object::argument("clarify_id")]);
             let pending = Live::name(&call, "approval.clarify_gateway:get_pending");
             let authority = async {
-                match pending.make("", args, json!({})).await? {
+                match pending.make("", args).await? {
                     Some(pending) => {
                         let authority: Option<Value> = pending.known_field("authority").await?;
                         Ok(Some(authority.unwrap_or_default()))
@@ -184,7 +182,7 @@ pub(super) const RULES: &[Rule] = &[
             };
             let write = Live::name(&call, "agent.i18n:t");
             let text: Result<String, _> = write
-                .call("", json!([format!("gateway.{text}")]), named)
+                .call_named("", json!([format!("gateway.{text}")]), named)
                 .await;
             let is_command = name.starts_with(ADMIN_ONLY);
             Some(Answer::result(text.map(|text| {
@@ -227,7 +225,7 @@ pub(super) const RULES: &[Rule] = &[
                 let question = Question::of(&call).await?;
                 // `/update` wrote the file there.
                 let home = Live::name(&call, "hermes_constants:get_process_hermes_home");
-                let home: HermesPath = match home.call("", json!([]), json!({})).await {
+                let home: HermesPath = match home.call("", json!([])).await {
                     Ok(home) => home,
                     Err(error) => return Some(Answer::raises(error)),
                 };
@@ -263,7 +261,7 @@ fn commands_of(choice: Option<&str>) -> Vec<String> {
 async fn commands_of_line(call: &Call, line: &str) -> Result<Vec<String>, HermesError> {
     let (name, args) = line.split_once(' ').unwrap_or((line, ""));
     let find = Live::name(call, "hermes_cli.commands:resolve_command");
-    match find.make("", json!([name]), json!({})).await? {
+    match find.make("", json!([name])).await? {
         Some(command) => keys(call, command.field("name").await?, args).await,
         None => Ok(vec![name.trim_start_matches('/').to_owned()]),
     }
@@ -423,7 +421,7 @@ impl Question {
 /// The open questions of a conversation, the oldest one first.
 async fn pending(call: &Call) -> Result<Vec<Dict>, HermesError> {
     let args = json!([Object::argument("session_key")]);
-    Live::name(call, PENDING).call("", args, json!({})).await
+    Live::name(call, PENDING).call("", args).await
 }
 
 /// The questions that an answer is for, or the refusal for the first one that the person may not answer. The answer

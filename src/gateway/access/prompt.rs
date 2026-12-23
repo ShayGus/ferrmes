@@ -147,7 +147,7 @@ async fn can_hide(call: &Call, app: &str) -> bool {
         return true;
     }
     let platforms = Live::name(call, PLATFORMS);
-    let entry = platforms.make("get", json!([app]), json!({})).await;
+    let entry = platforms.make("get", json!([app])).await;
     let Ok(Some(entry)) = entry else {
         return false;
     };
@@ -208,7 +208,7 @@ async fn secret(call: &Call, args: Value) -> Result<Value, HermesError> {
 
 async fn toolsets(call: &Call, app: &str, named: Value) -> Result<Vec<Value>, HermesError> {
     let config = Live::name(call, "hermes_cli.config:load_config_readonly");
-    let config = config.make("", json!([]), json!({})).await?;
+    let config = config.make("", json!([])).await?;
     let tools = Object::name("tools.toolsets:_get_platform_tools");
     let tools: Value = call.python(&tools, "", json!([config, app]), named).await?;
     Ok(members(&tools).cloned().unwrap_or_default())
@@ -544,12 +544,10 @@ async fn build(call: &Call) -> Option<Answer> {
     };
     let config = Live::argument(call, "config");
     let answer = async {
-        let apps: Vec<Value> = config
-            .call("get_connected_platforms", json!([]), json!({}))
-            .await?;
+        let apps: Vec<Value> = config.call("get_connected_platforms", json!([])).await?;
         let mut homes = Vec::new();
         for app in &apps {
-            let home = config.make("get_home_channel", json!([app]), json!({}));
+            let home = config.make("get_home_channel", json!([app]));
             if let Some(home) = home.await? {
                 homes.push(json!([app, home]));
             }

@@ -1,0 +1,69 @@
+//! What the steps of the message intake share.
+
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use super::{adapters::Gateway, ask::Done};
+use crate::gateway::rules::{
+    live::Live,
+    values::{Truth, Tuple},
+};
+
+/// The turn that has the conversation but does not have its agent yet.
+const PENDING: &str = "gateway.run:_AGENT_PENDING_SENTINEL";
+
+/// The answer of a step: whether it took the message, and the text for the person.
+pub(super) fn pair(taken: Option<Value>) -> Value {
+    json!(Tuple {
+        items: (taken.is_some(), taken)
+    })
+}
+
+/// The same for a step that a person sees as an answer. A text with a time to live stays an object of Python.
+pub(super) async fn reply(object: &Live<'_>, method: &str, args: impl Serialize) -> Done<Value> {
+    Ok(json!(object.make(method, args).await?))
+}
+
+/// The value of a member of an enumeration, such as `photo` of `MessageType.PHOTO`.
+pub(super) async fn member(object: &Live<'_>, field: &str) -> Done<String> {
+    let member: Option<Value> = object.known_field(field).await?;
+    let value = member.as_ref().and_then(|member| member.get("v"));
+    Ok(value.and_then(Value::as_str).unwrap_or_default().to_owned())
+}
+
+impl<'a> Gateway<'a> {
+    /// A text in the language of the person.
+    pub(super) async fn say(&self, key: &str, named: Value) -> Done<Value> {
+        let say = self.name("gateway.run_inbound:t");
+        say.call_named("", [key], named).await
+    }
+
+    /// Calls a step that gives a [`pair`]. `None` means that the message goes on.
+    pub(super) async fn step(&self, method: &str, args: impl Serialize) -> Done<Option<Value>> {
+        let step = self.this.part_of(method, args).await?;
+        let Truth(is_taken) = step.value(0).await?;
+        let reply = step.item(1).await?;
+        Ok(is_taken.then(|| json!(reply)))
+    }
+
+    /// What Hermes knows about a conversation that is in use.
+    pub(super) async fn state(&self, key: &Value) -> Done<Option<Live<'a>>> {
+        self.this.make("_peek_session_state", [key]).await
+    }
+
+    /// The agent that works in the conversation.
+    pub(super) async fn agent(&self, key: &Value) -> Done<Option<Live<'a>>> {
+        match self.state(key).await? {
+            Some(state) => state.child("turn.agent").await,
+            None => Ok(None),
+        }
+    }
+
+    /// Whether the turn still waits for its agent.
+    pub(super) async fn is_pending(&self, agent: Option<&Live<'_>>) -> Done<bool> {
+        match agent {
+            Some(agent) => agent.same(&self.name(PENDING)).await,
+            None => Ok(false),
+        }
+    }
+}

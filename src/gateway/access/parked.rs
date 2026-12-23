@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use super::{adapters::text, dictionary::is_dictionary};
+use super::{adapters::text, ask::is_a, dictionary::is_dictionary};
 use crate::gateway::{
     python::repr,
     rules::{
@@ -101,30 +101,32 @@ async fn is_due(adapter: &Live<'_>, key: Value, pause: f64) -> Result<bool, Herm
         times
     } else {
         let new = adapter.other("builtins:dict");
-        let Some(new) = new.make("", json!([]), json!({})).await? else {
+        let Some(new) = new.make("", json!([])).await? else {
             return Ok(true);
         };
         match adapter.set(TOLD, &new).await {
-            Err(error) if error.is("builtins:AttributeError") => return Ok(true),
+            Err(error) if is_a(adapter, &error, &["builtins:AttributeError"]).await? => {
+                return Ok(true);
+            }
             done => done?,
         }
         new
     };
     let now = adapter.other("gateway.parked_route_refusal:_monotonic");
-    let now: f64 = now.call("", json!([]), json!({})).await?;
+    let now: f64 = now.call("", json!([])).await?;
     let list = adapter.other("builtins:list");
-    let rows = times.make("items", json!([]), json!({})).await?;
-    let rows: Vec<Tuple<(Value, f64)>> = list.call("", json!([rows]), json!({})).await?;
+    let rows = times.make("items", json!([])).await?;
+    let rows: Vec<Tuple<(Value, f64)>> = list.call("", json!([rows])).await?;
     for Tuple { items: (key, time) } in rows {
         if now - time >= pause {
-            times.make("pop", json!([key, null]), json!({})).await?;
+            times.make("pop", json!([key, null])).await?;
         }
     }
-    if times.call("__contains__", json!([key]), json!({})).await? {
+    if times.call("__contains__", json!([key])).await? {
         return Ok(false);
     }
     let args = json!([key, now]);
-    times.call::<Value>("__setitem__", args, json!({})).await?;
+    times.call::<Value>("__setitem__", args).await?;
     Ok(true)
 }
 
@@ -168,9 +170,7 @@ impl<'a> Event<'a> {
             Some(adapter) => {
                 let runner = adapter.child("gateway_runner").await?;
                 let check = adapter.other("gateway.run_runtime:profile_parked");
-                let Truth(is_parked) = check
-                    .call("", json!([runner, self.profile]), json!({}))
-                    .await?;
+                let Truth(is_parked) = check.call("", json!([runner, self.profile])).await?;
                 is_parked
             }
             None => false,
@@ -180,7 +180,7 @@ impl<'a> Event<'a> {
                 .adapter
                 .other("gateway.parked_route_refusal:refuse_parked_route");
             let args = json!([self.adapter, Object::argument("source"), self.profile]);
-            return refuse.call::<Value>("", args, json!({})).await.map(drop);
+            return refuse.call::<Value>("", args).await.map(drop);
         }
         let (bot, chat) = (&self.bot, text(&self.adapter, &self.chat).await?);
         tracing::warn!(
@@ -201,7 +201,7 @@ impl<'a> Event<'a> {
         } else {
             let write = self.adapter.other("builtins:repr");
             let args = json!([self.profile_name]);
-            write.call("", args, json!({})).await?
+            write.call("", args).await?
         };
         let (bot, chat) = (&self.bot, text(&self.adapter, &self.chat).await?);
         let refused = format!(
@@ -211,7 +211,7 @@ impl<'a> Event<'a> {
         let waiting = self
             .adapter
             .other("gateway.parked_route_refusal:_retryable_ingress");
-        if let Some(waiting) = waiting.make("get", json!([]), json!({})).await?
+        if let Some(waiting) = waiting.make("get", json!([])).await?
             && waiting.field("open").await?
         {
             waiting.set("refused", true).await?;
@@ -232,7 +232,7 @@ impl<'a> Event<'a> {
         } else {
             json!([self.adapter, self.profile_name, app, "?"])
         };
-        let Truth(is_due) = is_due.call("", args, json!({})).await?;
+        let Truth(is_due) = is_due.call("", args).await?;
         if !is_due {
             let pause: f64 = self.call.need(PAUSE).unwrap_or_default();
             tracing::info!("{refused} the chat was already told within {pause:.0}s");
@@ -247,7 +247,7 @@ impl<'a> Event<'a> {
         let near = &self.adapter;
         let Ok(Some(clock)) = near
             .other("asyncio:get_running_loop")
-            .make("", json!([]), json!({}))
+            .make("", json!([]))
             .await
         else {
             let bot = &self.bot;
@@ -266,26 +266,19 @@ impl<'a> Event<'a> {
         };
         let send = near.other("gateway.parked_route_refusal:_send_refusal");
         let work = send
-            .make(
-                "",
-                json!([self.adapter, Object::argument("source"), reply]),
-                json!({}),
-            )
+            .make("", json!([self.adapter, Object::argument("source"), reply]))
             .await?;
-        let task = clock.make("create_task", json!([work]), json!({})).await?;
+        let task = clock.make("create_task", json!([work])).await?;
         let args = json!([
             near.child("_background_tasks").await?,
             Object::name("builtins:set")
         ]);
-        if near
-            .other("builtins:isinstance")
-            .call("", args, json!({}))
-            .await?
+        if near.other("builtins:isinstance").call("", args).await?
             && let (Some(task), Some(tasks)) = (task, near.child("_background_tasks").await?)
         {
-            tasks.make("add", json!([task]), json!({})).await?;
+            tasks.make("add", json!([task])).await?;
             let forget = json!([tasks.child("discard").await?]);
-            task.make("add_done_callback", forget, json!({})).await?;
+            task.make("add_done_callback", forget).await?;
         }
         Ok(())
     }
@@ -299,13 +292,13 @@ async fn send(call: &Call, name: &str, chat: &str) -> Result<(), HermesError> {
         .child("gateway_runner")
         .await?
         .unwrap_or_else(|| adapter.clone())
-        .make("_thread_metadata_for_source", source, json!({}))
+        .make("_thread_metadata_for_source", source)
         .await?;
     let note = adapter.other("gateway.run:_interim_metadata");
-    let note = note.make("", json!([place]), json!({})).await?;
+    let note = note.make("", json!([place])).await?;
     let args = json!([Object::argument("source.chat_id"), Object::name(NOTICE)]);
     let named = json!({"reply_to": Object::argument("reply_to"), "metadata": note});
-    let sent = adapter.make("send", args, named).await?;
+    let sent = adapter.make_named("send", args, named).await?;
     if let Some(sent) = sent
         && sent.known_field::<Value>("success").await? == Some(Value::Bool(false))
     {

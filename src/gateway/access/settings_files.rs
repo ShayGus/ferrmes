@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use super::{
     adapters::text,
-    ask::{Done, variable},
+    ask::{Done, except, variable},
     dictionary::{Dictionary, is_dictionary},
     settings::{KNOWN_KEYS, TO_STRANGERS, choice},
     source::App,
@@ -60,10 +60,9 @@ pub(super) const RULES: &[Rule] = &[
     flow!("drop_bridged_env", |call| async {
         let env = Live::argument(&call, "env");
         let grant = env.other("gateway.config_loader:bridged_allow_all_users");
-        let grant: Value = grant.call("", json!([]), json!({})).await?;
+        let grant: Value = grant.call("", json!([])).await?;
         if !grant.is_null() {
-            env.call::<Value>("pop", json!([GRANT, null]), json!({}))
-                .await?;
+            env.call::<Value>("pop", json!([GRANT, null])).await?;
         }
         Ok::<_, HermesError>(json!(env))
     }),
@@ -101,7 +100,7 @@ pub(super) const RULES: &[Rule] = &[
             known.set(key.into(), value);
         }
         let old = Live::argument(&call, old);
-        old.call::<Value>("update", json!([known]), json!({}))
+        old.call::<Value>("update", json!([known]))
             .await
             .map(|_| ())
     }),
@@ -120,8 +119,7 @@ pub(super) const RULES: &[Rule] = &[
             &also,
         )
         .await?;
-        slot.call::<Value>("update", json!([apps]), json!({}))
-            .await?;
+        slot.call::<Value>("update", json!([apps])).await?;
         Ok::<_, HermesError>(json!(slot))
     }),
     flow!("_is_platform_name", |call| async {
@@ -269,7 +267,7 @@ pub(super) const RULES: &[Rule] = &[
                 );
                 let own = part("authored").unwrap_or_else(|| authored(&apps));
                 let entries = if call.get::<Value>("entries")?.is_null() {
-                    registry.make("all_entries", json!([]), json!({})).await
+                    registry.make("all_entries", json!([])).await
                 } else {
                     Ok(Some(Live::argument(&call, "entries")))
                 };
@@ -328,7 +326,7 @@ pub(super) const RULES: &[Rule] = &[
     flow!("with_yaml_fallback", |call| async {
         let home = Live::argument(&call, "home");
         let read = Live::argument(&call, "read");
-        let error = match read.make("", json!([]), json!({})).await {
+        let error = match read.make("", json!([])).await {
             Ok(value) => return Ok(json!(value)),
             Err(error) => error,
         };
@@ -338,22 +336,15 @@ pub(super) const RULES: &[Rule] = &[
         let folder = call.get::<HermesPath>("home").map(|home| home.path);
         warn_about(&home, &folder.unwrap_or_default(), &error).await?;
         let fallback = Live::argument(&call, "fallback");
-        fallback
-            .make("", json!([]), json!({}))
-            .await
-            .map(|value| json!(value))
+        fallback.make("", json!([])).await.map(|value| json!(value))
     }),
     flow!("read_systemd_watchdog_setting", |call| watchdog(&call)),
     flow!("load_yaml_layer", |call| async {
         let near = Live::argument(&call, "home");
         let scope = near.other("gateway.platforms._shared:yaml_env_refresh");
-        let scope = scope.enter("", json!([]), json!({})).await?;
         let read = near.other("gateway.config_loader:_load_yaml_layer");
         let args = json!([near, Object::argument("gw_data")]);
-        match read.call::<Value>("", args, json!({})).await {
-            Ok(_) => scope.leave().await,
-            Err(error) => Err(scope.fail(error).await),
-        }
+        scope.within("", (), read.call::<Value>("", args)).await
     }),
     Rule::flow("gateway.config_loader:_load_yaml_layer", &[], |call| {
         Box::pin(async move {
@@ -381,18 +372,18 @@ pub(super) const RULES: &[Rule] = &[
         let near = Live::argument(&call, "gateway_config_file");
         let can_read = near.other("hermes_cli.config_backend:require_file_tooling");
         let what = json!(["gateway --config <file>"]);
-        can_read.call::<Value>("", what, json!({})).await?;
+        can_read.call::<Value>("", what).await?;
         let content = fs::read_to_string(file).map_err(|error| HermesError::os(&error))?;
         let content = content.strip_prefix('\u{feff}').unwrap_or(&content);
         let read = near.other("hermes_yaml:safe_load");
-        let settings: Value = read.call("", json!([content]), json!({})).await?;
+        let settings: Value = read.call("", json!([content])).await?;
         let settings = if is_true(&settings) {
             settings
         } else {
             json!({})
         };
         let make = near.other("gateway.config:GatewayConfig");
-        let made = make.make("from_dict", json!([settings]), json!({})).await?;
+        let made = make.make("from_dict", json!([settings])).await?;
         Ok::<_, HermesError>(json!(made))
     }),
 ];
@@ -424,12 +415,12 @@ async fn old_file(call: &Call) -> Done<Value> {
     let named = json!({"encoding": "utf-8-sig"});
     let read = async {
         let file = open
-            .make("", json!([HermesPath { path: path.clone() }]), named)
+            .make_named("", json!([HermesPath { path: path.clone() }]), named)
             .await?;
         let read = near.other("json:load");
-        let settings: Value = read.call("", json!([file]), json!({})).await?;
+        let settings: Value = read.call("", json!([file])).await?;
         if let Some(file) = file {
-            file.call::<Value>("close", json!([]), json!({})).await?;
+            file.call::<Value>("close", json!([])).await?;
         }
         Ok::<_, HermesError>(settings)
     };
@@ -452,7 +443,7 @@ async fn old_file(call: &Call) -> Done<Value> {
 /// `str(error)`. Some classes make their own text.
 pub(super) async fn words(near: &Live<'_>, error: &HermesError) -> Done<String> {
     let write = near.other("builtins:str");
-    write.call("", json!([error]), json!({})).await
+    write.call("", json!([error])).await
 }
 
 /// The log says that `config.yaml` does not count.
@@ -471,10 +462,7 @@ pub(super) async fn warn_about(near: &Live<'_>, home: &Path, error: &HermesError
 async fn set_owner_of_grant(near: &Live<'_>, is_ours: &Value) -> Done<()> {
     let module = near.other("gateway.config_loader:__dict__");
     let args = json!(["_BRIDGED_ALLOW_ALL_USERS", is_ours]);
-    module
-        .call::<Value>("__setitem__", args, json!({}))
-        .await
-        .map(drop)
+    module.call::<Value>("__setitem__", args).await.map(drop)
 }
 
 fn are_commands(value: &Value) -> bool {
@@ -657,7 +645,7 @@ async fn merge_apps(
 async fn is_app(near: &Live<'_>, key: &Value) -> Done<bool> {
     match near
         .other("gateway.config:Platform")
-        .make("", json!([key]), json!({}))
+        .make("", json!([key]))
         .await
     {
         Ok(_) => Ok(true),
@@ -763,13 +751,13 @@ fn shared_keys(app: &str, own: &Dictionary, all: &Dictionary, is_root: bool) -> 
 async fn all_apps(near: &Live<'_>, entries: Option<Live<'_>>) -> Done<Vec<App>> {
     let list = near.other("builtins:list");
     let apps = json!([Object::name("gateway.config:Platform")]);
-    let mut apps: Vec<App> = list.call("", apps, json!({})).await?;
+    let mut apps: Vec<App> = list.call("", apps).await?;
     let entries = match entries {
         Some(entries) => Some(entries),
         None if near.child("").await?.is_none() => None,
-        None => near.make("plugin_entries", json!([]), json!({})).await?,
+        None => near.make("plugin_entries", json!([])).await?,
     };
-    let Some(entries) = list.make("", json!([json!(entries)]), json!({})).await? else {
+    let Some(entries) = list.make("", json!([json!(entries)])).await? else {
         return Ok(apps);
     };
     for index in 0..entries.length().await? {
@@ -778,7 +766,7 @@ async fn all_apps(near: &Live<'_>, entries: Option<Live<'_>>) -> Done<Vec<App>> 
         };
         let name: Value = entry.field("name").await?;
         let app = near.other("gateway.config:Platform");
-        match app.call::<App>("", json!([name]), json!({})).await {
+        match app.call::<App>("", json!([name])).await {
             Ok(app) if !apps.contains(&app) => apps.push(app),
             Ok(_) => {}
             Err(error) if error.is("builtins:ValueError") || error.is("builtins:KeyError") => {}
@@ -975,7 +963,7 @@ async fn ask_plugins(
     told: &mut Told,
 ) -> Done<()> {
     let list = near.other("builtins:list");
-    let Some(entries) = list.make("", json!([entries]), json!({})).await? else {
+    let Some(entries) = list.make("", json!([entries])).await? else {
         return Ok(());
     };
     for index in 0..entries.length().await? {
@@ -992,10 +980,7 @@ async fn ask_plugins(
         };
         let mut effective = own_wins(&given.own.part(&app), &block, &app, is_top, told);
         effective.update(given.pins.part(&app));
-        let more: Value = match hook
-            .call("", json!([given.settings, effective]), json!({}))
-            .await
-        {
+        let more: Value = match except(hook.call("", json!([given.settings, effective])).await)? {
             Ok(more) => more,
             Err(error) => {
                 keep_old_variables(near).await?;
@@ -1018,20 +1003,15 @@ async fn ask_plugins(
 /// Something did not work, so a setting that is not there now is maybe not deleted.
 async fn keep_old_variables(near: &Live<'_>) -> Done<()> {
     let cancel = near.other("gateway.platforms._shared:cancel_yaml_env_refresh");
-    cancel
-        .call::<Value>("", json!([]), json!({}))
-        .await
-        .map(drop)
+    cancel.call::<Value>("", json!([])).await.map(drop)
 }
 
 /// The settings that all of Hermes reads as variables of the environment.
 async fn core_variables(near: &Live<'_>, settings: &Dictionary, apps: &mut Dictionary) -> Done<()> {
     let shared = |name: &str| near.other(&format!("gateway.platforms._shared:{name}"));
-    let is_skipped: bool = shared("bridge_env_skipped")
-        .call("", json!([]), json!({}))
-        .await?;
+    let is_skipped: bool = shared("bridge_env_skipped").call("", json!([])).await?;
     let set = shared("yaml_env_setter")
-        .make("", json!([]), json!({"fallback": true}))
+        .make_named("", json!([]), json!({"fallback": true}))
         .await?;
     let is_value = |value: &&Value| !value.is_null();
     let section = settings.part("gateway");
@@ -1048,10 +1028,9 @@ async fn core_variables(near: &Live<'_>, settings: &Dictionary, apps: &mut Dicti
     if !is_skipped && (is_ours || grant.is_none_or(|grant| grant.is_empty())) {
         let undo = near.other("functools:partial");
         let owner = Object::name("gateway.config_loader:_set_bridged_allow_all");
-        let undo = undo.make("", json!([owner, is_ours]), json!({})).await?;
+        let undo = undo.make("", json!([owner, is_ours])).await?;
         let note = shared("record_yaml_env_prior");
-        note.call::<Value>("", json!([GRANT, undo]), json!({}))
-            .await?;
+        note.call::<Value>("", json!([GRANT, undo])).await?;
         let word = match all {
             Some(all) => text(near, all).await?.to_lowercase(),
             None => String::new(),
@@ -1061,17 +1040,13 @@ async fn core_variables(near: &Live<'_>, settings: &Dictionary, apps: &mut Dicti
         let variables = near.other("os:environ");
         if is_granted {
             let args = json!([GRANT, "true"]);
-            variables
-                .call::<Value>("__setitem__", args, json!({}))
-                .await?;
+            variables.call::<Value>("__setitem__", args).await?;
             tracing::warn!(
                 "config.yaml allow_all_users: true grants every sender on every platform access (bridged to \
                  GATEWAY_ALLOW_ALL_USERS; an explicit env var wins)."
             );
         } else {
-            variables
-                .call::<Value>("pop", json!([GRANT, null]), json!({}))
-                .await?;
+            variables.call::<Value>("pop", json!([GRANT, null])).await?;
         }
     }
     match set {
@@ -1101,12 +1076,12 @@ async fn seed_mentions(settings: &Dictionary, apps: &mut Dictionary, set: &Live<
         seed(apps, "telegram", top)?;
         let word = text(set, top).await?.to_lowercase();
         let args = json!(["TELEGRAM_REQUIRE_MENTION", word]);
-        set.call::<Value>("", args, json!({})).await?;
+        set.call::<Value>("", args).await?;
     }
     if let Some(own) = settings.part("signal").named("require_mention") {
         seed(apps, "signal", own)?;
         let word = text(set, own).await?.to_lowercase();
-        set.call::<Value>("", json!(["SIGNAL_REQUIRE_MENTION", word]), json!({}))
+        set.call::<Value>("", json!(["SIGNAL_REQUIRE_MENTION", word]))
             .await?;
     }
     Ok(())
@@ -1141,36 +1116,26 @@ async fn read_layers(home: &Live<'_>, is_strict: bool, is_local: bool) -> Done<V
     let backend = |name: &str| home.other(&format!("hermes_cli.config_backend:{name}"));
     let mut settings = Value::Null;
     if is_local {
-        let layer = backend("local_file_layer")
-            .make("", json!([path]), json!({}))
-            .await?;
+        let layer = backend("local_file_layer").make("", json!([path])).await?;
         if let Some(layer) = layer
             && let Some(files) = layer.item(0).await?
         {
             let base = json!([layer.item(1).await?]);
-            if files
-                .call::<bool>("exists", base.clone(), json!({}))
-                .await?
-            {
-                settings = files.call("read_user_doc", base, json!({})).await?;
+            if files.call::<bool>("exists", base.clone()).await? {
+                settings = files.call("read_user_doc", base).await?;
             }
         }
-    } else if backend("config_exists")
-        .call("", json!([path]), json!({}))
-        .await?
-    {
-        settings = backend("read_config_doc")
-            .call("", json!([path]), json!({}))
-            .await?;
+    } else if backend("config_exists").call("", json!([path])).await? {
+        settings = backend("read_config_doc").call("", json!([path])).await?;
     }
     if !is_true(&settings) {
         settings = json!({});
     }
     let fill = home.other("hermes_cli.config:_expand_env_vars");
-    let settings = fill.make("", json!([settings]), json!({})).await?;
+    let settings = fill.make("", json!([settings])).await?;
     let overlay = home.other("hermes_cli.managed_scope:apply_managed_overlay");
     let named = json!({"strict": is_strict});
-    overlay.call("", json!([settings]), named).await
+    overlay.call_named("", json!([settings]), named).await
 }
 
 /// The same through its name in Python, because a test can replace it.
@@ -1181,7 +1146,7 @@ async fn read_layers_by_name(home: &Live<'_>, is_local: bool) -> Done<Value> {
     } else {
         json!({})
     };
-    read.call("", json!([home]), named).await
+    read.call_named("", json!([home]), named).await
 }
 
 /// The apps that are a plugin now and were a part of Hermes before.
@@ -1189,7 +1154,7 @@ async fn moved_apps(near: &Live<'_>) -> Done<Vec<String>> {
     let moved = near.other("hermes_cli.left_core_migration:LEFT_CORE");
     let list = near.other("builtins:list");
     let mut names = Vec::new();
-    if let Some(moved) = list.make("", json!([moved]), json!({})).await? {
+    if let Some(moved) = list.make("", json!([moved])).await? {
         for index in 0..moved.length().await? {
             if let Some(entry) = moved.item(index).await? {
                 let name: Option<String> = entry.field("platform").await?;
@@ -1202,7 +1167,7 @@ async fn moved_apps(near: &Live<'_>) -> Done<Vec<String>> {
 
 async fn managed_settings(near: &Live<'_>) -> Done<Dictionary> {
     let overlay = near.other("hermes_cli.managed_scope:apply_managed_overlay");
-    let managed: Value = overlay.call("", json!([{}]), json!({})).await?;
+    let managed: Value = overlay.call("", json!([{}])).await?;
     Ok(Dictionary::or_empty(Some(&managed)))
 }
 
@@ -1325,15 +1290,12 @@ async fn with_apps<'a>(
     named: Value,
 ) -> Done<Dictionary> {
     // Python changes a dictionary in its place, so this one must live there.
-    let there = near
-        .other("builtins:dict")
-        .make("", json!([apps]), json!({}))
-        .await?;
+    let there = near.other("builtins:dict").make("", json!([apps])).await?;
     let Some(there) = there else {
         return Ok(apps);
     };
     let change = near.other(&format!("gateway.config_loader:{name}"));
-    change.call::<Value>("", args(&there), named).await?;
+    change.call_named::<Value>("", args(&there), named).await?;
     there.field("").await
 }
 
@@ -1341,11 +1303,11 @@ async fn with_apps<'a>(
 async fn registry<'a>(near: &Live<'a>) -> Done<Option<Live<'a>>> {
     let find = async {
         let discover = near.other("hermes_cli.plugins:discover_plugins");
-        discover.make("", json!([]), json!({})).await?;
+        discover.make("", json!([])).await?;
         let registry = near.other("gateway.platform_registry:platform_registry");
         registry.child("").await
     };
-    match find.await {
+    match except(find.await)? {
         Ok(registry) => Ok(registry),
         Err(error) => {
             keep_old_variables(near).await?;
@@ -1365,10 +1327,8 @@ async fn configured<'a>(
     let wanted = home.other("gateway.platform_activation:activation_predicate");
     let named =
         json!({"yaml_cfg": settings, "platform_names": apps, "home": home, "registry": registry});
-    let wanted = wanted.make("", json!([]), named).await?;
-    let found = registry
-        .make("configured_load", json!([wanted]), json!({}))
-        .await?;
+    let wanted = wanted.make_named("", json!([]), named).await?;
+    let found = registry.make("configured_load", json!([wanted])).await?;
     let found = found.unwrap_or_else(|| registry.clone());
     let missing: Value = found.value(1).await?;
     if is_true(&missing) {
@@ -1390,7 +1350,7 @@ async fn only_plugins<'a>(near: &Live<'a>, entries: Option<&Live<'a>>) -> Done<O
         }
     }
     let list = near.other("builtins:list");
-    list.make("", json!([own]), json!({})).await
+    list.make("", json!([own])).await
 }
 
 /// The settings of each app, as they are in the files. Nothing of it changes a variable or loads a plugin.
@@ -1398,18 +1358,13 @@ async fn app_blocks(call: &Call) -> Done<Value> {
     let home = Live::argument(call, "home");
     let old = async || {
         let read = home.other("gateway.config_loader:load_legacy_gateway_json");
-        let old: Value = read.call("", json!([home]), json!({})).await?;
+        let old: Value = read.call("", json!([home])).await?;
         Ok::<_, HermesError>(if is_dictionary(&old) { old } else { json!({}) })
     };
     let read = home.other("gateway.config_loader:_yaml_platform_blocks");
     let also = home.other("builtins:frozenset");
-    let also = also
-        .make("", json!([Object::argument("also")]), json!({}))
-        .await?;
-    let blocks = match read
-        .call("", json!([home, also, old().await?]), json!({}))
-        .await
-    {
+    let also = also.make("", json!([Object::argument("also")])).await?;
+    let blocks = match except(read.call("", json!([home, also, old().await?])).await)? {
         Ok(blocks) => Dictionary::or_empty(Some(&blocks)),
         Err(error) => {
             let folder: HermesPath = home.field("").await?;
@@ -1431,7 +1386,7 @@ async fn app_blocks(call: &Call) -> Done<Value> {
 
 async fn app_name(near: &Live<'_>, key: &Value) -> Done<String> {
     let name = near.other("gateway.config:platform_value");
-    name.call("", json!([key]), json!({})).await
+    name.call("", json!([key])).await
 }
 
 /// All settings of the apps from the document of `config.yaml`. The other parameters are the ones of the function.
@@ -1445,8 +1400,7 @@ async fn merged_blocks(call: &Call, near: &Live<'_>, settings: &Value) -> Done<V
         changed.set(key.into(), value);
     }
     known.update(changed.clone());
-    old.call::<Value>("update", json!([changed]), json!({}))
-        .await?;
+    old.call::<Value>("update", json!([changed])).await?;
     let also: Option<Set<String>> = call.get("also");
     let also = also.map_or_else(Vec::new, |also| also.items);
     let mut short = Vec::new();
@@ -1477,9 +1431,8 @@ async fn merged_blocks(call: &Call, near: &Live<'_>, settings: &Value) -> Done<V
     pin(near, &mut own, &managed, &mut apps).await?;
 
     let kinds = near.other("gateway.config:Platform");
-    let bundled: Tuple<(Set<String>, Value)> = kinds
-        .call("_bundled_plugin_platforms", json!([]), json!({}))
-        .await?;
+    let bundled: Tuple<(Set<String>, Value)> =
+        kinds.call("_bundled_plugin_platforms", json!([])).await?;
     let mut named = also;
     for (key, _) in &apps.0 {
         named.push(app_name(near, key).await?);
@@ -1491,11 +1444,7 @@ async fn merged_blocks(call: &Call, near: &Live<'_>, settings: &Value) -> Done<V
     named.dedup();
     let list = near.other("builtins:list");
     let all: Vec<App> = list
-        .call(
-            "",
-            json!([Object::name("gateway.config:Platform")]),
-            json!({}),
-        )
+        .call("", json!([Object::name("gateway.config:Platform")]))
         .await?;
     let mut targets: Vec<_> = all.into_iter().map(|App(name)| name).collect();
     named.retain(|name| !name.is_empty() && !targets.contains(name));
@@ -1518,8 +1467,7 @@ async fn merged_blocks(call: &Call, near: &Live<'_>, settings: &Value) -> Done<V
     {
         return Err(wrong_id());
     }
-    slot.call::<Value>("update", json!([apps]), json!({}))
-        .await?;
+    slot.call::<Value>("update", json!([apps])).await?;
     Ok(json!(slot))
 }
 
@@ -1528,23 +1476,21 @@ async fn watchdog(call: &Call) -> Done<Value> {
     const KEY: &str = "systemd_watchdog_seconds";
     let home = Live::argument(call, "home");
     let old = home.other("gateway.config_loader:load_legacy_gateway_json");
-    let old: Value = old.call("", json!([home]), json!({})).await?;
+    let old: Value = old.call("", json!([home])).await?;
     if !is_dictionary(&old) {
         return Ok(Value::Null);
     }
     let is_local = call.get("local_file").as_ref().is_some_and(is_true);
     let overlay = async {
         let copy = home.other("copy:deepcopy");
-        let layered = copy.make("", json!([old]), json!({})).await?;
+        let layered = copy.make("", json!([old])).await?;
         let settings = read_layers_by_name(&home, is_local).await?;
         let moved = Set {
             items: moved_apps(&home).await?,
             is_frozen: true,
         };
         let merge = home.other("gateway.config_loader:_merge_yaml_platform_blocks");
-        let apps: Value = merge
-            .call("", json!([settings, moved, layered]), json!({}))
-            .await?;
+        let apps: Value = merge.call("", json!([settings, moved, layered])).await?;
         if is_true(&settings) {
             let Some(settings) = Dictionary::of(&settings) else {
                 return Err(no_mapping(&settings));
@@ -1564,7 +1510,7 @@ async fn watchdog(call: &Call) -> Done<Value> {
             None => Ok(Value::Null),
         }
     };
-    let settings = match overlay.await {
+    let settings = match except(overlay.await)? {
         Ok(settings) => settings,
         Err(error) => {
             let folder: HermesPath = home.field("").await?;

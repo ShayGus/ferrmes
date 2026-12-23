@@ -4,7 +4,8 @@
 usage: pieces.py [--write] [--files PIECE]
 
 `lists/pieces.tsv` gives each Hermes module to one piece: the first pattern that fits counts. The Rust functions are
-the entries of the rule lists in `src/gateway/`. `--files` prints the modules of one piece, with their lines and the
+the entries of the rule lists in `src/gateway/`. In a module of `lists/whole_modules.txt` all functions count: Rust
+does the whole work of the module, and only the functions that Python still calls have an entry. `--files` prints the modules of one piece, with their lines and the
 number of their functions.
 """
 import argparse
@@ -54,15 +55,19 @@ def main():
     rust = collections.Counter()
     for path in (KIT.parent / "src" / "gateway").rglob("*.rs"):
         text = path.read_text()
-        modules = re.findall(r"Rule::(?:plain|flow)\(\s*\"([\w.]+):", text)
+        modules = re.findall(r"(?:Rule::(?:plain|flow)|\w+!)\(\s*\"([\w.]+):[\w.]+\"", text)
         # A macro of the file can write the name of the module, and then the list has only the names of the functions.
         if module := re.search(r"concat!\(\"([\w.]+):\", \$name\)", text):
             modules += [module[1]] * len(re.findall(r"^    \w+!\(\s*\"[\w.]+\"", text, re.MULTILINE))
         for module in modules:
             rust[module.replace(".", "/")] += 1
+    whole = set((KIT / "lists" / "whole_modules.txt").read_text().split())
     table = "| Piece | Hermes files | Lines | Functions | In Rust |\n| --- | ---: | ---: | ---: | ---: |\n"
     for piece, modules in pieces.items():
-        done = sum(rust[name.removesuffix(".py").removesuffix("/__init__")] for name, _, _ in modules)
+        done = sum(
+            count if name in whole else rust[name.removesuffix(".py").removesuffix("/__init__")]
+            for name, _, count in modules
+        )
         table += f"| {piece} | {len(modules)} | {sum(m[1] for m in modules):,} | {sum(m[2] for m in modules):,} | {done} |\n"
     print(table, end="")
     if options.write:

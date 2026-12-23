@@ -365,7 +365,7 @@ async fn of_source(call: &Call, config: &Live<'_>) -> Option<Result<Rights, Herm
     let app = async {
         let platforms = config.child("platforms").await.ok()??;
         let platform = json!([Object::argument("source.platform")]);
-        platforms.make("get", platform, json!({})).await.ok()?
+        platforms.make("get", platform).await.ok()?
     };
     let extra = match app.await {
         None => Value::Null,
@@ -383,7 +383,7 @@ async fn of_source(call: &Call, config: &Live<'_>) -> Option<Result<Rights, Herm
     if rights.is_on && matches!(app, Some("whatsapp" | "whatsapp_cloud")) {
         let home = Source::of(call, ".source")?.receiver_home();
         let find = Live::name(call, SAME_PERSON);
-        match find.make("", json!([home]), json!({})).await {
+        match find.make("", json!([home])).await {
             Ok(same) => {
                 let same = serde_json::to_value(same).and_then(serde_json::from_value);
                 rights.same_person = same.ok()?;
@@ -414,7 +414,7 @@ async fn of_receiver(call: &Call) -> Option<Result<Rights, HermesError>> {
                 Err(error) => return Some(Err(error)),
             };
             let config = match configs {
-                Some(configs) => configs.make("get", json!([owner]), json!({})).await,
+                Some(configs) => configs.make("get", json!([owner])).await,
                 None => Ok(None),
             };
             return match config {

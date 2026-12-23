@@ -142,8 +142,8 @@ async fn is_topic(
 async fn has_topics(store: &Live<'_>, source: &Source) -> bool {
     let known = async {
         let is_call = store.other("builtins:callable");
-        if is_call.call("", json!([store]), json!({})).await? {
-            store.make("", json!([]), json!({})).await
+        if is_call.call("", json!([store])).await? {
+            store.make("", json!([])).await
         } else {
             store.child("").await
         }
@@ -165,7 +165,7 @@ async fn has_topics(store: &Live<'_>, source: &Source) -> bool {
             profile
         };
         let chat = json!({"chat_id": id(&source.chat_id), "user_id": id(&source.user_id), "profile_name": profile});
-        check.call::<Value>("", json!([]), chat).await
+        check.call_named::<Value>("", json!([]), chat).await
     };
     let answer: Result<Value, HermesError> = answer.await;
     answer.map_or_else(
@@ -199,14 +199,8 @@ async fn shares(
     };
     if mode != "shared" {
         let warned = near.other(NOT_READ);
-        if mode != "per_thread"
-            && !warned
-                .call("__contains__", json!([mode]), json!({}))
-                .await?
-        {
-            warned
-                .call::<Value>("add", json!([mode]), json!({}))
-                .await?;
+        if mode != "per_thread" && !warned.call("__contains__", json!([mode])).await? {
+            warned.call::<Value>("add", json!([mode])).await?;
             tracing::warn!(
                 "platforms.telegram.extra.dm_threads={} is not one of per_thread, shared; keeping per_thread",
                 quoted(&mode)
@@ -234,7 +228,9 @@ async fn shares(
 async fn without_thread(call: &Call) -> Result<Value, HermesError> {
     let replace = Live::name(call, "gateway.session_identity:replace_source");
     let args = json!([Object::argument("source")]);
-    let source = replace.make("", args, json!({"thread_id": null})).await?;
+    let source = replace
+        .make_named("", args, json!({"thread_id": null}))
+        .await?;
     Ok(json!(source))
 }
 
@@ -242,10 +238,10 @@ async fn without_thread(call: &Call) -> Result<Value, HermesError> {
 async fn store_of<'a>(store: &Live<'a>, source: &Source) -> Result<Option<Live<'a>>, HermesError> {
     let is_free = match method(Some(store), "_pinned_db").await? {
         Some(pinned) => {
-            let pinned = pinned.make("", json!([]), json!({})).await?;
+            let pinned = pinned.make("", json!([])).await?;
             let no_pin = Object::name("gateway.session_persistence:_DB_UNPINNED");
             let is = store.other("operator:is_");
-            is.call("", json!([pinned, no_pin]), json!({})).await?
+            is.call("", json!([pinned, no_pin])).await?
         }
         None => true,
     };
@@ -256,11 +252,11 @@ async fn store_of<'a>(store: &Live<'a>, source: &Source) -> Result<Option<Live<'
         && let Some(open) = method(Some(store), "_open_persistence_for_active_scope").await?
     {
         return open
-            .make("", json!([]), json!({"home": bot.runtime_home}))
+            .make_named("", json!([]), json!({"home": bot.runtime_home}))
             .await;
     }
     match method(Some(store), "_scoped_persistence").await? {
-        Some(open) => open.make("", json!([]), json!({})).await,
+        Some(open) => open.make("", json!([])).await,
         None => Ok(None),
     }
 }
@@ -270,7 +266,7 @@ async fn settings_of(call: &Call) -> Result<Option<Live<'_>>, HermesError> {
     let source = Live::argument(call, "source");
     let telegram = json!(App(TELEGRAM.to_owned()));
     let mut adapter = match method(Some(&source), "_transport_adapter_ref").await? {
-        Some(adapter) => adapter.make("", json!([]), json!({})).await?,
+        Some(adapter) => adapter.make("", json!([])).await?,
         None => None,
     };
     let is_telegram = call.need::<Value>(".source.platform") == Some(telegram.clone());
@@ -278,15 +274,15 @@ async fn settings_of(call: &Call) -> Result<Option<Live<'_>>, HermesError> {
     if adapter.is_none() && is_telegram && has_thread {
         // A source of a saved conversation does not know its bot, so it is the bot that will answer.
         let runner = source.other("gateway.run:_gateway_runner_ref");
-        let runner = runner.make("", json!([]), json!({})).await?;
+        let runner = runner.make("", json!([])).await?;
         if let Some(find) = method(runner.as_ref(), "_delivery_adapter_for").await? {
-            adapter = find.make("", json!([source]), json!({})).await?;
+            adapter = find.make("", json!([source])).await?;
         }
     }
     let is_mapping = async |settings: &Live<'_>| {
         let args = json!([settings, Object::name("collections.abc:Mapping")]);
         let check = source.other("builtins:isinstance");
-        check.call::<bool>("", args, json!({})).await
+        check.call::<bool>("", args).await
     };
     if let Some(adapter) = adapter
         && adapter.known_field::<Value>("platform").await?.as_ref() == Some(&telegram)

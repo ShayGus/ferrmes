@@ -71,16 +71,14 @@ pub(super) const RULES: &[Rule] = &[
                 let record = async |sent: &Value| {
                     let record = Live::name(&call, "asyncio:to_thread");
                     let args = json!([Object::argument("record"), sent]);
-                    record.call::<Value>("", args, json!({})).await
+                    record.call::<Value>("", args).await
                 };
                 // Python waits for the thing in this list.
                 let send = Live::name(&call, "operator:getitem");
-                let send = send
-                    .make("", json!([[Object::argument("send")], 0]), json!({}))
-                    .await;
+                let send = send.make("", json!([[Object::argument("send")], 0])).await;
                 let (sent, error) = match send {
                     Ok(sent) => (json!(sent), None),
-                    Err(error) if error.is("asyncio:CancelledError") => {
+                    Err(error) if error.is_cancel() => {
                         return Some(Answer::raises(error));
                     }
                     Err(error) => (error.field("result").clone(), Some(error)),
@@ -118,8 +116,8 @@ async fn key_of_chat(near: &Live<'_>, app: &Value, chat: &Value) -> Result<Strin
 async fn part(from: &Live<'_>, name: &str) -> Result<Value, HermesError> {
     let is_dictionary = from.other("builtins:isinstance");
     let args = json!([from, Object::name("builtins:dict")]);
-    if is_dictionary.call("", args, json!({})).await? {
-        return from.call("get", json!([name]), json!({})).await;
+    if is_dictionary.call("", args).await? {
+        return from.call("get", json!([name])).await;
     }
     Ok(from.known_field(name).await?.unwrap_or_default())
 }
@@ -140,7 +138,7 @@ async fn mark(sent: &Live<'_>, app: &Value, chat: &Value, report: &str) -> Resul
     let header = report.lines().next().unwrap_or_default();
     let store = sent.other("gateway.rich_sent_store:record_marker");
     let args = json!([key_of_chat(sent, app, chat).await?, ids, MARK, header]);
-    store.call::<Value>("", args, json!({})).await.map(drop)
+    store.call::<Value>("", args).await.map(drop)
 }
 
 /// Marks a report that Hermes sends again. A bot can belong to another profile than the task, and the answers read the
@@ -155,22 +153,20 @@ async fn mark_repeated(call: &Call, row: &Value) -> Result<(), HermesError> {
         Some(profile) => ("hermes_cli.profiles:get_profile_dir", json!([profile])),
         None => ("hermes_constants:get_process_hermes_home", json!([])),
     };
-    let home = near.other(find).make("", args, json!({})).await?;
+    let home = near.other(find).make("", args).await?;
     let scope = near.other("gateway.run:_profile_runtime_scope");
     let named = json!({"hydrate_secrets": false});
-    let scope = scope.enter("", json!([home]), named).await?;
-    let mut parts = Vec::new();
-    for name in ["platform", "chat_id", "content"] {
-        parts.push(
-            near.call::<Value>("__getitem__", json!([name]), json!({}))
-                .await?,
-        );
-    }
-    parts[2] = strip(&text(&near, &parts[2]).await?).into();
-    parts.push(json!(Object::argument("result")));
-    let record = near.other(RECORD);
-    record.call::<Value>("", json!(parts), json!({})).await?;
-    scope.leave().await
+    let write = async {
+        let mut parts = Vec::new();
+        for name in ["platform", "chat_id", "content"] {
+            parts.push(near.call::<Value>("__getitem__", json!([name])).await?);
+        }
+        parts[2] = strip(&text(&near, &parts[2]).await?).into();
+        parts.push(json!(Object::argument("result")));
+        let record = near.other(RECORD);
+        record.call::<Value>("", parts).await
+    };
+    scope.within_named("", [home], named, write).await.map(drop)
 }
 
 async fn line(
@@ -181,7 +177,7 @@ async fn line(
     // An old message of the bot can have the marks of a tool in it.
     let clean = Live::name(call, "agent.message_sanitization:strip_internal_markup");
     let args = json!([Object::argument("reply_text")]);
-    let quote: Option<String> = clean.call("", args, json!({})).await?;
+    let quote: Option<String> = clean.call("", args).await?;
     let mut quote = quote.unwrap_or_default();
     let is_report = |quote: &str| quote.trim_start_matches(is_space).starts_with(PREFIX);
     if !is_report(&quote)
@@ -190,7 +186,7 @@ async fn line(
         let near = Live::argument(call, "reply_text");
         let find = near.other("gateway.rich_sent_store:lookup_marker");
         let args = json!([key_of_chat(&near, &app, &chat).await?, message, MARK]);
-        let header: Value = find.call("", args, json!({})).await?;
+        let header: Value = find.call("", args).await?;
         if let Some(header) = to_text(&header).filter(|_| is_true(&header)) {
             quote = format!("{header}\n…\n{quote}");
         }
