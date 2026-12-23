@@ -21,6 +21,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     api::reply::RULES,
     api::responses::RULES,
     api::run_keys::RULES,
+    api::sessions::RULES,
     api::status::RULES,
     api::turn::RULES,
     webhook::batch::RULES,

@@ -14,5 +14,6 @@ pub(super) mod prefix;
 pub(super) mod reply;
 pub(super) mod responses;
 pub(super) mod run_keys;
+pub(super) mod sessions;
 pub(super) mod status;
 pub(super) mod turn;
