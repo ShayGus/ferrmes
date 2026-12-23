@@ -56,14 +56,14 @@ One file: `python3 run_files.py hermes venv-rust/bin/python out.json tests/gatew
 
 ## Parity of the gateway and the storage
 
-The goal is that the same Hermes tests pass on Hermes and on Rust. The test files stay as they are.
+This is a test tool; parity with Hermes is still the goal. The same Hermes tests run on Hermes and on Rust, and the test files stay as they are.
 A layer in the test environment turns the Python code of the gateway and the storage off, and sends each call to Rust:
 
 - `switch/hkit_layer.py` stops each Python function of the gateway and the storage at its start. The Python code never answers in the place of Rust.
 - `src/gateway/bridge.rs` is a test, not a part of the program. It lists the Hermes functions that Rust has, and calls the Rust code for them. For each other function the answer is "not ported", and the test fails.
 - `switch/hkit_bridge.py` sends the calls: one line of JSON over a Unix socket for each call.
 - `switch/hkit_definitions.py` is for the tests that call no function and only read definitions, such as a list of states. The layer asks Rust for each definition that such a test reads.
-- If a test calls no function of the gateway or the storage, it runs a second time with all code of Hermes turned off.
+- If a test passes without calling a function of the gateway or the storage, it runs a second time with all code of Hermes turned off, subject to the Python exceptions below.
 - A test that starts a Python program takes the layer with it into that program. The 583 runs in `results/gateway.json` start the Rust gateway itself, so they need no layer.
 
 Python still runs in five places: the import of a module, the methods that Python makes for a dataclass, the automatic fixtures and hooks in each `conftest.py` of Hermes, the guards in `tests/_fixtures/`, and `hermes_bootstrap.py`, which prepares each Python process.
@@ -83,7 +83,8 @@ cd ..
 ./parity.sh venv-plain venv-chat hermes --write    # the same, and saves the new marks
 ```
 
-It takes 25 minutes on 4 cores. The end code is 0 if each test has a mark, and if no test that passed before stopped passing.
+Files first run in groups of 10, with a 600-second limit per file. Tests with the `integration` mark run too.
+Without `--write`, the end code is 0 if each test has a mark, and if no test that passed before stopped passing.
 Tests still without a mark run once more, with one file per process. Tests that already have a mark do not run again.
 Only the latest attempt supplies cases for completeness; a Rust failure from an earlier attempt remains a failure once the test is complete.
 Each changed mark is printed with its old and new value. A test still without a mark remains an error.
@@ -91,9 +92,9 @@ Run the focused checks from the repository root: `python3 -m unittest discover -
 
 ### The marks
 
-Each test gets one mark in `results/parity.tsv.gz`, with the reason:
+`results/parity.tsv.gz` is the saved baseline, with one mark and a reason for each test. The counts below come from that file; `parity.sh` reports the current run and its differences from the baseline.
 
-| Mark | Meaning | Tests |
+| Mark | Meaning | Saved tests |
 |---|---|---|
 | passes | It passes on Hermes and on Rust. Rust answered each call, or was the gateway of the test | 7 |
 | fails | It reached Rust code, and Rust did something else than Hermes | 218 |
@@ -116,6 +117,7 @@ These things do not work yet. The first function that needs one of them must add
 - 15,992 of the tests in the five folders replace Python parts inside Hermes (`rewrite` in `results/tests.json.gz`). Rust does not see such a replacement. A test like this can fail on Rust although Rust is correct, or can judge less than it does on Hermes. So look at each new pass, and write an oracle test where the replacement matters.
 - A text with both halves of a surrogate pair as two separate characters reaches Rust as one whole character, because JSON writes both the same way.
 - Rust cannot call back into Python, so a function that takes a Python function as an argument cannot be connected.
+- The saved pass for `test_sanitize_ws_text_makes_utf8_encodable` cannot detect a Rust regression for half of a surrogate pair: a Rust `String` cannot hold that input.
 
 ## All 72,747 original test functions
 
@@ -135,10 +137,10 @@ These things do not work yet. The first function that needs one of them must add
 - **Calls plain Python functions** and **changes Python parts inside**: can judge Rust code through the layer above. The layer covers the gateway and the storage. The other parts of Hermes are not connected yet.
 - One test function can run many times with different data, so the counts here and in the first table are not the same unit.
 
-## Known gaps
+## Known gaps in the three checks
 
 - 310 files that can start a program were not run (`lists/not_run.txt`). Some of them can hold more gateway tests.
-- 12 storage tests change Python functions inside the store. Write them again for Rust (`lists/rewrite_for_rust.txt`).
+- For the 12 storage tests in `lists/rewrite_for_rust.txt`, see the layer's [Python replacement limitation](#add-a-rust-function).
 - 29 whole-program files for updates and Windows are left out (`lists/left_out.txt`).
 - `tests/e2e/core/chaos/test_gateway_stop_queued_turn.py` depends on exact timing. It passes on Python, but not through the switch. It is not in the lists.
 - 94 more tests start or use a gateway, but also pass without one. They are not counted.

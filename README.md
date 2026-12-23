@@ -38,7 +38,7 @@ These things are not ported:
 
 The short check of the test kit passes 0 of 101 gateway tests and 0 of 4 recorded sessions. Almost all of them need tools, the system prompt or the database.
 
-Hermes has 24,201 tests for its gateway and its storage. 23,969 of them reach the code of ferrmes without a change, and 7 of these pass. Almost all others stop at a part that is not ported. [The test kit](test-kit/README.md#parity-of-the-gateway-and-the-storage) has the command and the result of each test.
+The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and-the-storage) runs unchanged Hermes tests against Rust. Its saved results and limitations are documented there; the tool does not establish parity with Hermes.
 
 ## Contract of the program today
 
