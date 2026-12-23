@@ -10,8 +10,9 @@ if [ ! -d "$new" ]; then
     { grep -IlF "$old" "$new"/bin/* || true; } | while read -r f; do [ -L "$f" ] || sed -i "s|$old|$new|g" "$f"; done
 fi
 sp=$(echo "$new"/lib/python3*/site-packages)
-rm -f "$new/hkit.json" "$sp"/hkit_*  # a link can lead to the environment that this one was copied from
+rm -f "$new/hkit.json" "$sp"/hkit_* "$sp"/ferrmes_*  # a link can lead to the environment that this one was copied from
 cp "$here"/switch/*.py "$sp/"
+for name in rules wire; do cp "$here/../src/gateway/rules/$name.py" "$sp/ferrmes_$name.py"; done
 echo "import hkit_switch" > "$sp/hkit_switch.pth"
 [ -n "$gw" ] && gw="\"$gw\"" || gw=null
 printf '{"checkout": "%s", "kit": "%s", "log": "%s/gateway-starts.jsonl", "results": "%s/results.jsonl", "gateway": %s, "store": %s, "bridge": %s}\n' \

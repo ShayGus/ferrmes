@@ -4,20 +4,29 @@
 //! and serves chats until a signal comes or, if a client started it, until nobody uses it. Its exit
 //! code tells a service manager, such as systemd, if it must start the gateway again.
 
+mod access;
 mod agent;
+mod apps;
+mod automation;
 #[cfg(test)]
 mod bridge;
+mod busy;
+mod commands;
 mod config;
 mod control;
+mod delivery;
+mod files;
 mod health;
 mod home;
 mod ids;
 mod life;
 mod marker;
 mod ownership;
+mod profiles;
 mod python;
 mod rights;
 mod rpc;
+mod rules;
 mod server;
 mod session;
 mod stop;

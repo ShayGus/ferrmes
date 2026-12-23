@@ -2,6 +2,7 @@
 
 With a bridge program in hkit.json, it also turns the layer on for each test (see `hkit_layer.py`).
 """
+import collections
 import json
 import os
 import sys
@@ -16,6 +17,7 @@ from _pytest.runner import runtestprotocol
 CONF = os.path.join(sys.prefix, "hkit.json")
 LOG = json.load(open(CONF)).get("log") if os.path.exists(CONF) else None
 _start, _pos, _live = {}, 0, []
+MIXED = os.environ.get("HKIT_MIXED") == "1"  # see hkit_layer.py
 JOINED = "hkit_layer" in sys.modules  # a test with the layer started this pytest, and its calls count for that test
 
 
@@ -73,19 +75,19 @@ class Layer:
         if ".".join(classname) + "::" + name in self.use_a_program:
             self.remove_log()  # the programs of this test do not join the layer
             return None
-        reports = self.run(item, nextitem)
-        if not self.calls() and all(report.passed for report in reports):
+        reports = self.run(item, nextitem, "mixed" if MIXED else "")
+        if not MIXED and not self.calls() and all(report.passed for report in reports):
             # The test judges a part of Hermes that is not in the folders of the gateway and the storage.
-            reports = self.run(item, nextitem, all_code=True)
+            reports = self.run(item, nextitem, "all code")
             if not self.calls() and all(report.passed for report in reports):
                 self.compare_definitions(item, reports)
         for report in reports:
             item.ihook.pytest_runtest_logreport(report=report)
         return True
 
-    def run(self, item, nextitem, all_code=False):
+    def run(self, item, nextitem, mode=""):
         with open(self.log, "w") as file:
-            file.write("all code\n" if all_code else "")  # for the programs that the test starts
+            file.write(f"{mode}\n")  # for the programs that the test starts
         self.failed, self.missing = False, []
         self.layer.turn_on(self.log)
         try:
@@ -100,7 +102,7 @@ class Layer:
         bridge = self.layer.BRIDGE
         bridge.log = self.log
         try:
-            wrong = [name for name, value in self.read_by(item).items() if not bridge.has_definition(name, value)]
+            wrong = [name for name, value in self.read_by(item).items() if not bridge.rules.has_definition(name, value)]
         finally:
             bridge.log = None
         missing = self.calls("-")
@@ -126,7 +128,10 @@ class Layer:
                 report.outcome, report.longrepr = "failed", f"NotPorted: {self.missing[0]}"
             self.failed |= report.failed
             report.user_properties += [("rust_calls", len(self.calls())), ("rust_missing", self.missing[:1]),
-                                       ("rust_other_part", self.layer.everything)]
+                                       ("rust_other_part", self.layer.mode == "all code")]
+            if MIXED:
+                report.user_properties += [("rust_names", collections.Counter(self.calls("+"))),
+                                           ("python_names", collections.Counter(self.calls("=")))]
         return report
 
     def pytest_unconfigure(self):

@@ -138,12 +138,13 @@ pub(in crate::gateway) fn load(
     base: &Connection,
     id: &SessionId,
 ) -> Result<Option<StoredChat>, StoreError> {
-    let Some(receipt) = meta(base, &format!("{RECEIPT}{id}"))? else {
-        return Ok(None);
-    };
-    let receipt: Value = serde_json::from_str(&receipt)?;
     let Some((generation, revision)) = numbers(base, id)? else {
         return Ok(None);
+    };
+    // A chat of a chat app has no receipt.
+    let receipt: Value = match meta(base, &format!("{RECEIPT}{id}"))? {
+        Some(receipt) => serde_json::from_str(&receipt)?,
+        None => Value::Null,
     };
     Ok(Some(StoredChat {
         id: id.clone(),
@@ -191,7 +192,7 @@ pub(in crate::gateway) fn full_name(
     let is_known = |name: &SessionId| -> rusqlite::Result<bool> {
         Ok(meta(base, &format!("{RECEIPT}{name}"))?.is_some())
     };
-    if is_known(name)? {
+    if is_known(name)? || !name.as_str().starts_with("local-") && numbers(base, name)?.is_some() {
         return Ok(Some(name.clone()));
     }
     if is_short(name.as_str()) {

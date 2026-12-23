@@ -7,7 +7,7 @@
 use std::{
     env, fs,
     fs::{File, Metadata, OpenOptions, Permissions, TryLockError},
-    io::{self, Seek, Write},
+    io::{self, Seek},
     os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     process,
@@ -16,9 +16,12 @@ use std::{
 use rustix::{fs::OFlags, io::Errno, process::Pid};
 use serde::Serialize;
 use serde_json::Value;
-use tempfile::NamedTempFile;
 
-use super::{health::read_object, home::ProfileHome, ids::ProfileId};
+use super::{
+    files::{read_object, replace_file},
+    home::ProfileHome,
+    ids::ProfileId,
+};
 
 const ONLY_OWNER: u32 = 0o600;
 const FOR_OTHERS: u32 = 0o077;
@@ -277,44 +280,6 @@ fn is_alive(pid_file: &Path) -> bool {
         && record["start_time"]
             .as_u64()
             .is_none_or(|recorded| recorded == start_time)
-}
-
-/// Replaces a file in one step, so that a reader never sees a part of it.
-///
-/// The file keeps its rights. The folder and the settings of the user give the rights of a new one.
-pub(super) fn replace_file(
-    path: &Path,
-    write: impl FnOnce(&mut NamedTempFile) -> io::Result<()>,
-) -> io::Result<()> {
-    replace_file_with(path, 0o666, |file| {
-        if let Ok(old) = fs::metadata(path) {
-            file.as_file().set_permissions(old.permissions())?;
-        }
-        write(file)
-    })
-}
-
-/// The same for a file that only this user can read.
-pub(super) fn replace_private_file(
-    path: &Path,
-    write: impl FnOnce(&mut NamedTempFile) -> io::Result<()>,
-) -> io::Result<()> {
-    replace_file_with(path, ONLY_OWNER, write)
-}
-
-fn replace_file_with(
-    path: &Path,
-    mode: u32,
-    write: impl FnOnce(&mut NamedTempFile) -> io::Result<()>,
-) -> io::Result<()> {
-    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    let mut file = tempfile::Builder::new()
-        .permissions(Permissions::from_mode(mode))
-        .tempfile_in(folder)?;
-    write(&mut file)?;
-    file.flush()?;
-    file.persist(path)?;
-    Ok(())
 }
 
 #[cfg(test)]

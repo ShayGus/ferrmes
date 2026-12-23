@@ -1,4 +1,4 @@
-"""Storage switch: the contract tests of Hermes run on a store in another program (see hkit_wire.py for the format).
+"""Storage switch: the contract tests of Hermes run on a store in another program (see `src/gateway/rules/wire.py` for the format).
 
 The test side. The product verbs (`store.sessions.create(...)`) go to the program over a Unix socket. The test's own
 helpers, which write rows with SQL, stay in Python and use the same state.db file.
@@ -16,7 +16,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from hkit_wire import Codec
+from ferrmes_wire import Codec
 from persistence.authority import coordination
 
 SEAMS = {"seed_session", "seed_message", "seed_deferred_rebuild", "set_session_archived", "seed_ledger_admission",

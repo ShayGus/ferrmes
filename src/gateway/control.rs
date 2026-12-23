@@ -24,7 +24,7 @@ use tokio::{
 };
 
 use super::{
-    Gateway, home::ProfileHome, ownership::replace_private_file, socket_path_fits, verbs::answer,
+    Gateway, files::replace_private_file, home::ProfileHome, socket_path_fits, verbs::answer,
 };
 
 const LONGEST_REQUEST: u64 = 64 * 1024;

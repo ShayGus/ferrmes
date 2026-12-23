@@ -1,0 +1,221 @@
+# Which piece of the port owns a module of Hermes. The first pattern that fits counts. See PORTING.md.
+gateway/platforms/base_auto_tts.py	Delivery and live text
+gateway/platforms/base_streaming_tts.py	Delivery and live text
+gateway/platforms/base_session_command.py	Queue and turns
+gateway/platforms/base*.py	Delivery and live text
+gateway/platforms/media_cache.py	Delivery and live text
+gateway/platforms/docker_media_paths.py	Delivery and live text
+gateway/platforms/send_targets.py	Delivery and live text
+gateway/platforms/access_policy_mixin.py	Who may write, and which chat
+gateway/platforms/event.py	Who may write, and which chat
+gateway/platforms/_shared.py	Who may write, and which chat
+gateway/platforms/helpers.py	Who may write, and which chat
+gateway/platforms/shared_ingress.py	Who may write, and which chat
+gateway/platforms/plugin.py	Who may write, and which chat
+gateway/platforms/__init__.py	Who may write, and which chat
+gateway/platforms/session_model.py	Commands and chat control
+gateway/platforms/whatsapp_common.py	Chat apps
+gateway/platforms/*	Profiles and HTTP
+gateway/relay/*	Relay
+gateway/voice_realtime/*	Delivery and live text
+gateway/outbound/*	Delivery and live text
+gateway/status_report/*	Life of the gateway
+gateway/pool_claim/*	Rooms, workers and timed jobs
+gateway/hosted_room*	Rooms, workers and timed jobs
+gateway/session_hosted*	Rooms, workers and timed jobs
+gateway/session_group*	Rooms, workers and timed jobs
+gateway/session_bot*	Rooms, workers and timed jobs
+gateway/session_teammate_waits.py	Rooms, workers and timed jobs
+gateway/session_kanban.py	Rooms, workers and timed jobs
+gateway/kanban*	Rooms, workers and timed jobs
+gateway/session_managed_worker*	Rooms, workers and timed jobs
+gateway/session_worker*	Rooms, workers and timed jobs
+gateway/session_runtime_workers.py	Rooms, workers and timed jobs
+gateway/session_detached*	Rooms, workers and timed jobs
+gateway/session_automation.py	Rooms, workers and timed jobs
+gateway/session_cron*	Rooms, workers and timed jobs
+gateway/cron*	Rooms, workers and timed jobs
+gateway/run_goals.py	Rooms, workers and timed jobs
+gateway/run_heartbeat*	Rooms, workers and timed jobs
+gateway/wake.py	Rooms, workers and timed jobs
+gateway/session_a2a.py	Rooms, workers and timed jobs
+gateway/webhook_targets.py	Profiles and HTTP
+gateway/webapp_listener.py	Profiles and HTTP
+gateway/run_api.py	Profiles and HTTP
+gateway/run_runtime_listener.py	Profiles and HTTP
+gateway/session_api*	Profiles and HTTP
+gateway/session_authorities.py	Profiles and HTTP
+gateway/run_profile_*	Profiles and HTTP
+gateway/profile_scope_prefetch.py	Profiles and HTTP
+gateway/host_*	Profiles and HTTP
+gateway/user_device_bridge.py	Profiles and HTTP
+gateway/local_*	Profiles and HTTP
+gateway/run_platform_reconcile.py	Profiles and HTTP
+gateway/run_adapters*	Profiles and HTTP
+gateway/run_plugin_rewire.py	Profiles and HTTP
+gateway/config*.py	Who may write, and which chat
+gateway/platform_*	Who may write, and which chat
+gateway/bridged_env.py	Who may write, and which chat
+gateway/authz_mixin.py	Who may write, and which chat
+gateway/slash_access.py	Who may write, and which chat
+gateway/pairing.py	Who may write, and which chat
+gateway/session.py	Who may write, and which chat
+gateway/session_context*	Who may write, and which chat
+gateway/session_identity.py	Who may write, and which chat
+gateway/session_state.py	Who may write, and which chat
+gateway/session_route*	Who may write, and which chat
+gateway/session_routing_state.py	Who may write, and which chat
+gateway/session_dm_threads.py	Who may write, and which chat
+gateway/session_surface.py	Who may write, and which chat
+gateway/profile_routing.py	Who may write, and which chat
+gateway/*_identity.py	Who may write, and which chat
+gateway/chat_mute.py	Who may write, and which chat
+gateway/bot_*	Who may write, and which chat
+gateway/approval_actor.py	Who may write, and which chat
+gateway/parked_route_refusal.py	Who may write, and which chat
+gateway/inbound_reply_context.py	Who may write, and which chat
+gateway/display_config.py	Who may write, and which chat
+gateway/run_config_loaders.py	Who may write, and which chat
+gateway/run_topics.py	Who may write, and which chat
+gateway/run_inbound_transcription.py	Delivery and live text
+gateway/run_inbound*	Who may write, and which chat
+gateway/turn_context.py	Who may write, and which chat
+gateway/turn_thread_reset.py	Who may write, and which chat
+gateway/slash_commands*	Commands and chat control
+gateway/session_command*	Commands and chat control
+gateway/session_setting_commands.py	Commands and chat control
+gateway/session_controls.py	Commands and chat control
+gateway/session_control_actions.py	Commands and chat control
+gateway/session_listing.py	Commands and chat control
+gateway/session_live_listing.py	Commands and chat control
+gateway/session_active_list.py	Commands and chat control
+gateway/session_mutation*	Commands and chat control
+gateway/session_transcript*	Commands and chat control
+gateway/session_stored_reads.py	Commands and chat control
+gateway/session_info_*	Commands and chat control
+gateway/session_local*	Commands and chat control
+gateway/session_usage.py	Commands and chat control
+gateway/session_display.py	Commands and chat control
+gateway/session_messaging_*	Commands and chat control
+gateway/session_tui_*	Commands and chat control
+gateway/session_handoff.py	Commands and chat control
+gateway/session_history_mount.py	Commands and chat control
+gateway/session_picker_fields.py	Commands and chat control
+gateway/session_prune.py	Commands and chat control
+gateway/session_setup.py	Commands and chat control
+gateway/session_skin.py	Commands and chat control
+gateway/session_shell.py	Commands and chat control
+gateway/session_worktrees.py	Commands and chat control
+gateway/session_open.py	Commands and chat control
+gateway/session_config.py	Commands and chat control
+gateway/session_onboarding.py	Commands and chat control
+gateway/session_llm_oneshot.py	Commands and chat control
+gateway/session_complete_path.py	Commands and chat control
+gateway/session_discovery.py	Commands and chat control
+gateway/session_reactions.py	Commands and chat control
+gateway/session_terminal_cwd.py	Commands and chat control
+gateway/session_deferred_pick.py	Commands and chat control
+gateway/session_refine.py	Commands and chat control
+gateway/session_approval_mode.py	Commands and chat control
+gateway/session_prompt_*	Commands and chat control
+gateway/session_images.py	Commands and chat control
+gateway/session_plugin_rpc.py	Commands and chat control
+gateway/plugin_command_choice.py	Commands and chat control
+gateway/run_compression_hold.py	Commands and chat control
+gateway/status_inline_source.py	Commands and chat control
+gateway/memory_status.py	Commands and chat control
+gateway/stream_consumer*	Delivery and live text
+gateway/streaming_tts_consumer.py	Delivery and live text
+gateway/delivery*	Delivery and live text
+gateway/reply_delivery.py	Delivery and live text
+gateway/response_filters.py	Delivery and live text
+gateway/run_turn_progress.py	Delivery and live text
+gateway/run_turn_bubble_cleanup.py	Delivery and live text
+gateway/run_turn_final_reconcile.py	Delivery and live text
+gateway/run_turn_followup_ack.py	Delivery and live text
+gateway/run_turn_runner_*	Delivery and live text
+gateway/run_notifications*	Delivery and live text
+gateway/run_media_append.py	Delivery and live text
+gateway/run_restored_delivery.py	Delivery and live text
+gateway/run_delivery_queue_watch.py	Delivery and live text
+gateway/run_voice.py	Delivery and live text
+gateway/run_background.py	Delivery and live text
+gateway/run_status_filter.py	Delivery and live text
+gateway/media_*	Delivery and live text
+gateway/rich_sent_store.py	Delivery and live text
+gateway/message_timestamps.py	Delivery and live text
+gateway/mirror.py	Delivery and live text
+gateway/runtime_footer.py	Delivery and live text
+gateway/status_phrases.py	Delivery and live text
+gateway/channel_directory.py	Delivery and live text
+gateway/dead_targets.py	Delivery and live text
+gateway/sticker_cache.py	Delivery and live text
+gateway/plugin_cards.py	Delivery and live text
+gateway/plugin_messages.py	Delivery and live text
+gateway/warning_notifications.py	Delivery and live text
+gateway/nous_grant_notice.py	Delivery and live text
+gateway/action_handoff.py	Delivery and live text
+gateway/handoff_target.py	Delivery and live text
+gateway/restart*	Life of the gateway
+gateway/status*	Life of the gateway
+gateway/shutdown*	Life of the gateway
+gateway/run_shutdown*	Life of the gateway
+gateway/run_startup*	Life of the gateway
+gateway/run_bootstrap.py	Life of the gateway
+gateway/run_exit_backstop.py	Life of the gateway
+gateway/run_idle*	Life of the gateway
+gateway/run_housekeeping_disk.py	Life of the gateway
+gateway/run_watchers*	Life of the gateway
+gateway/run_active_work_verb.py	Life of the gateway
+gateway/run_sessions_only.py	Life of the gateway
+gateway/run_loop_acceptance.py	Life of the gateway
+gateway/runtime_*	Life of the gateway
+gateway/systemd*	Life of the gateway
+gateway/lifecycle_ledger.py	Life of the gateway
+gateway/scale_to_zero.py	Life of the gateway
+gateway/control_*	Life of the gateway
+gateway/drain_control.py	Life of the gateway
+gateway/dependency_generation_exit.py	Life of the gateway
+gateway/disk_status.py	Life of the gateway
+gateway/code_skew.py	Life of the gateway
+gateway/cgroup_cleanup.py	Life of the gateway
+gateway/readiness.py	Life of the gateway
+gateway/stop_processes.py	Life of the gateway
+gateway/stuck_loop_counts.py	Life of the gateway
+gateway/active_lease_io.py	Life of the gateway
+gateway/windows_proactor_accept.py	Life of the gateway
+gateway/hooks.py	Life of the gateway
+gateway/run.py	Queue and turns
+gateway/run_*	Queue and turns
+gateway/session_*	Queue and turns
+gateway/turn_*	Queue and turns
+gateway/agent_cache_pressure.py	Queue and turns
+gateway/cwd_placeholder.py	Queue and turns
+gateway/plugin_keyless_inject.py	Queue and turns
+gateway/__init__.py	Queue and turns
+tui_gateway/contracts/*	Commands and chat control
+tui_gateway/hosted_room*	Rooms, workers and timed jobs
+tui_gateway/methods_groups*	Rooms, workers and timed jobs
+tui_gateway/methods_bot_relay.py	Rooms, workers and timed jobs
+tui_gateway/compute_host*	Rooms, workers and timed jobs
+tui_gateway/host_supervisor.py	Rooms, workers and timed jobs
+tui_gateway/ws*	Queue and turns
+tui_gateway/transport.py	Queue and turns
+tui_gateway/event_*	Queue and turns
+tui_gateway/server*	Queue and turns
+tui_gateway/rpc_dispatch.py	Queue and turns
+tui_gateway/method_ctx.py	Queue and turns
+tui_gateway/methods_prompt.py	Queue and turns
+tui_gateway/prompt_*	Queue and turns
+tui_gateway/stream_segments.py	Queue and turns
+tui_gateway/turn_marker.py	Queue and turns
+tui_gateway/connection_capabilities.py	Queue and turns
+tui_gateway/entry.py	Queue and turns
+tui_gateway/__init__.py	Queue and turns
+tui_gateway/methods_profiles.py	Profiles and HTTP
+tui_gateway/profile_roster_cache.py	Profiles and HTTP
+tui_gateway/launch_profile_policy.py	Profiles and HTTP
+tui_gateway/owner_forward.py	Profiles and HTTP
+tui_gateway/methods_voice*	Delivery and live text
+tui_gateway/*	Commands and chat control
+plugins/platforms/*	Chat apps

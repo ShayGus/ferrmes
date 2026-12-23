@@ -1,7 +1,7 @@
 //! Lets the original Hermes tests call the private functions of the gateway.
 //!
-//! The test kit starts this test, and sends one line of JSON for each call of a Hermes function. It is not
-//! in the program. `test-kit/switch/hkit_bridge.py` is the other side.
+//! The test kit starts this test, and sends one line of JSON for each message of `rules/rules.py`. It is not in the
+//! program. `test-kit/switch/hkit_bridge.py` is the other side.
 
 use std::{
     collections::HashMap,
@@ -9,9 +9,9 @@ use std::{
     io::{self, BufRead, BufReader, Write},
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
+    sync::{LazyLock, Mutex, MutexGuard, PoisonError},
 };
 
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json, value::RawValue};
 
 use super::{
@@ -20,182 +20,144 @@ use super::{
     life::Life,
     ownership::{Ownership, OwnershipError, ProcessRecord},
     rights::{Rights, others_can_change},
+    rules::{
+        Answer, Call, HermesError, PIECES, Rule, Rules,
+        values::{HermesPath, Object},
+    },
     text::WireText,
 };
-
-#[derive(Deserialize)]
-struct Call {
-    /// The module and the function in Hermes, such as `tui_gateway.ws:_sanitize_ws_text`.
-    name: String,
-    args: Arguments,
-}
-
-#[derive(Deserialize)]
-struct Arguments(HashMap<String, Box<RawValue>>);
-
-impl Arguments {
-    /// Returns `None` if the gateway has no such kind of argument.
-    fn get<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
-        serde_json::from_str(self.0.get(name)?.get()).ok()
-    }
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "snake_case")]
-enum Answer {
-    Ok(Value),
-    Error(HermesError),
-    NotPorted,
-}
-
-#[derive(Serialize)]
-struct HermesError {
-    #[serde(rename = "$")]
-    class: &'static str,
-    args: [String; 1],
-}
-
-/// How `hkit_wire.py` writes a path.
-#[derive(Deserialize)]
-struct HermesPath {
-    #[serde(rename = "$path")]
-    path: PathBuf,
-}
-
-/// How `hkit_wire.py` writes a Python object that stays in Python.
-#[derive(Deserialize, PartialEq, Eq, Hash)]
-struct Object {
-    #[serde(rename = "$ref")]
-    id: u64,
-}
 
 /// The homes that the objects of the class `ProfileOwnership` hold.
 type Homes = HashMap<Object, Ownership>;
 
 /// The object that Hermes uses for the gateway itself.
-const THE_GATEWAY: Object = Object { id: 0 };
+const THE_GATEWAY: Object = Object::Of { id: 0 };
 
-/// Gives the arguments of the Hermes function to the code of the gateway. `None` means that the gateway cannot
-/// do what the arguments ask for.
-type Ported = fn(&Arguments, &mut Homes) -> Option<Answer>;
+fn homes() -> MutexGuard<'static, Homes> {
+    static HOMES: LazyLock<Mutex<Homes>> = LazyLock::new(Mutex::default);
+    HOMES.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
-/// The Hermes functions that the gateway has.
-const PORTED: &[(&str, Ported)] = &[
-    ("tui_gateway.ws:_sanitize_ws_text", |args, _| {
-        let text: WireText = args.get("text")?;
-        Some(Answer::Ok(text.readable().into()))
+/// The functions of Hermes that only Rust code calls in the running gateway.
+const OWN: &[Rule] = &[
+    Rule::plain("tui_gateway.ws:_sanitize_ws_text", &[], |call| {
+        let text: WireText = call.get("text")?;
+        Some(text.readable().into())
     }),
-    (
+    Rule::plain(
         "hermes_cli.gateway_runtime_discovery:home_mode_unsafe",
-        |args, _| {
-            let HermesPath { path } = args.get("path")?;
+        &[],
+        |call| {
+            let HermesPath { path } = call.get("path")?;
             let folder = fs::metadata(&path).unwrap();
-            Some(Answer::Ok(others_can_change(&path, &folder).into()))
+            Some(others_can_change(&path, &folder).into())
         },
     ),
-    (
+    Rule::plain(
         "gateway.runtime_ownership:ProfileOwnership.__init__",
-        |args, homes| {
-            homes.remove(&args.get("self")?);
-            Some(Answer::Ok(Value::Null))
+        &[],
+        |call| {
+            homes().remove(&call.get("self")?);
+            Some(Value::Null.into())
         },
     ),
-    (
+    Rule::plain(
         "gateway.runtime_ownership:ProfileOwnership.reserve",
-        |args, homes| {
-            let owner = args.get("self")?;
-            let None::<String> = args.get("purpose")? else {
+        &[],
+        |call| {
+            let owner = call.get("self")?;
+            let None::<String> = call.get("purpose")? else {
                 return None;
             };
-            let Ok::<[HermesPath; 1], _>([home]) = args.get::<Vec<_>>("homes")?.try_into() else {
+            let Ok::<[HermesPath; 1], _>([home]) = call.get::<Vec<_>>("homes")?.try_into() else {
                 return None;
             };
-            if homes.contains_key(&owner) {
+            if homes().contains_key(&owner) {
                 return None;
             }
             Some(match claim(home) {
                 Ok(ownership) => {
-                    homes.insert(owner, ownership);
-                    Answer::Ok(Value::Null)
+                    homes().insert(owner, ownership);
+                    Value::Null.into()
                 }
-                Err(error) => Answer::Error(error),
+                Err(error) => Answer::raises(error),
             })
         },
     ),
-    (
+    Rule::plain(
         "gateway.runtime_ownership:ProfileOwnership.close",
-        |args, homes| {
-            homes.remove(&args.get("self")?);
-            Some(Answer::Ok(Value::Null))
+        &[],
+        |call| {
+            homes().remove(&call.get("self")?);
+            Some(Value::Null.into())
         },
     ),
-    (
-        "gateway.status:acquire_gateway_runtime_lock",
-        |args, homes| {
-            let path = args.get("$HERMES_HOME")?;
-            if homes.contains_key(&THE_GATEWAY) {
-                return None;
-            }
-            let ownership = claim(HermesPath { path }).ok();
-            let answer = ownership.is_some();
-            homes.extend(ownership.map(|ownership| (THE_GATEWAY, ownership)));
-            Some(Answer::Ok(answer.into()))
-        },
-    ),
-    (
+    Rule::plain("gateway.status:acquire_gateway_runtime_lock", &[], |call| {
+        let path = call.get("$HERMES_HOME")?;
+        if homes().contains_key(&THE_GATEWAY) {
+            return None;
+        }
+        let ownership = claim(HermesPath { path }).ok();
+        let answer = ownership.is_some();
+        homes().extend(ownership.map(|ownership| (THE_GATEWAY, ownership)));
+        Some(answer.into())
+    }),
+    Rule::plain(
         "gateway.lifecycle_ledger:get_lifecycle_sentinel_path",
-        |args, _| Some(Answer::path(&life(args)?.path())),
+        &[],
+        |call| Some(path(&life(call)?.path())),
     ),
-    (
+    Rule::plain(
         "gateway.shutdown_watchdog:get_loop_heartbeat_path",
-        |args, _| Some(Answer::path(&health::beat_path(&home(args)?))),
+        &[],
+        |call| Some(path(&health::beat_path(&home(call)?))),
     ),
-    ("gateway.lifecycle_ledger:record_startup", |args, _| {
-        Some(Answer::Ok(life(args)?.begin().into()))
+    Rule::plain("gateway.lifecycle_ledger:record_startup", &[], |call| {
+        Some(life(call)?.begin().into())
     }),
-    ("gateway.lifecycle_ledger:detect_unclean_exit", |args, _| {
-        Some(Answer::Ok(life(args)?.last_crash().into()))
-    }),
-    ("gateway.lifecycle_ledger:mark_exited", |args, _| {
-        let reason: String = args.get("reason")?;
-        let None::<String> = args.get("host_memory_pressure")? else {
+    Rule::plain(
+        "gateway.lifecycle_ledger:detect_unclean_exit",
+        &[],
+        |call| Some(life(call)?.last_crash().into()),
+    ),
+    Rule::plain("gateway.lifecycle_ledger:mark_exited", &[], |call| {
+        let reason: String = call.get("reason")?;
+        let None::<String> = call.get("host_memory_pressure")? else {
             return None;
         };
         if reason != "graceful_shutdown" {
             return None;
         }
-        life(args)?.end(args.get("exit_code")?);
-        Some(Answer::Ok(Value::Null))
+        life(call)?.end(call.get("exit_code")?);
+        Some(Value::Null.into())
     }),
-    ("gateway.lifecycle_ledger:sample_memory", |_, _| {
-        Some(Answer::Ok(health::memory().into()))
+    Rule::plain("gateway.lifecycle_ledger:sample_memory", &[], |_| {
+        Some(health::memory().into())
     }),
-    ("gateway.status:release_gateway_runtime_lock", |_, homes| {
-        homes.remove(&THE_GATEWAY);
-        Some(Answer::Ok(Value::Null))
+    Rule::plain("gateway.status:release_gateway_runtime_lock", &[], |_| {
+        homes().remove(&THE_GATEWAY);
+        Some(Value::Null.into())
     }),
 ];
 
 /// The home that a function gets, or else the home of the gateway.
-fn home(args: &Arguments) -> Option<PathBuf> {
-    match args.get::<Option<HermesPath>>("home")? {
+fn home(call: &Call) -> Option<PathBuf> {
+    match call.get::<Option<HermesPath>>("home")? {
         Some(HermesPath { path }) => Some(path),
-        None => args.get("$HERMES_HOME"),
+        None => call.get("$HERMES_HOME"),
     }
 }
 
 /// The notes of the test, which is the gateway here.
-fn life(args: &Arguments) -> Option<Life> {
-    let home = home(args)?;
+fn life(call: &Call) -> Option<Life> {
+    let home = home(call)?;
     let id = serde_json::from_value(home.to_str()?.into()).ok()?;
-    let process = ProcessRecord::of(args.get("$PID")?, id);
+    let process = ProcessRecord::of(call.get("$PID")?, id);
     Some(Life::new(&home, process))
 }
 
-impl Answer {
-    fn path(path: &Path) -> Self {
-        Self::Ok(json!({"$path": path}))
-    }
+fn path(path: &Path) -> Answer {
+    json!({"$path": path}).into()
 }
 
 fn open(HermesPath { path }: HermesPath) -> Result<ProfileHome, HomeError> {
@@ -208,10 +170,8 @@ fn open(HermesPath { path }: HermesPath) -> Result<ProfileHome, HomeError> {
 }
 
 fn claim(home: HermesPath) -> Result<Ownership, HermesError> {
-    let problem = |class, error: &dyn std::error::Error| HermesError {
-        class,
-        args: [crate::with_causes(error)],
-    };
+    let problem =
+        |class, error: &dyn std::error::Error| HermesError::new(class, crate::with_causes(error));
     let home = open(home).map_err(|error| problem("builtins:OSError", &error))?;
     Ownership::claim(&home).map_err(|error| match &error {
         OwnershipError::AlreadyRunning(_) => {
@@ -233,17 +193,17 @@ fn claim(home: HermesPath) -> Result<Ownership, HermesError> {
 fn answer_the_calls_of_a_hermes_test() {
     let path = env::var_os("HKIT_BRIDGE").expect("the test kit names its socket in HKIT_BRIDGE");
     let calls = UnixStream::connect(path).unwrap();
-    let mut answers = calls.try_clone().unwrap();
-    let mut send = |line: String| answers.write_all((line + "\n").as_bytes()).unwrap();
-    let ported: HashMap<_, _> = PORTED.iter().copied().collect();
-    let mut homes = Homes::new();
-    send(serde_json::to_string(&ported.keys().collect::<Vec<_>>()).unwrap());
+    let answers = Mutex::new(calls.try_clone().unwrap());
+    let send = move |message: &Value| {
+        let mut answers = answers.lock().unwrap();
+        // The test can end before the answer.
+        writeln!(answers, "{message}").ok();
+    };
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let _inside = runtime.enter();
+    let rules = Rules::new(&[PIECES, &[OWN]].concat(), send);
+    (rules.send)(&json!({"table": rules.table()}));
     for line in BufReader::new(calls).lines() {
-        let Call { name, args } = serde_json::from_str(&line.unwrap()).unwrap();
-        let answer = ported
-            .get(name.as_str())
-            .and_then(|ported| ported(&args, &mut homes))
-            .unwrap_or(Answer::NotPorted);
-        send(serde_json::to_string(&answer).unwrap());
+        rules.receive(&serde_json::from_str::<Box<RawValue>>(&line.unwrap()).unwrap());
     }
 }

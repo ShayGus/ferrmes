@@ -12,7 +12,7 @@ use std::{
 use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::{Map, Value};
 
-use super::{health::read_object, home::ProfileHome, ownership::ProcessRecord};
+use super::{files::read_object, home::ProfileHome, ownership::ProcessRecord};
 
 /// An older file means nothing anymore.
 const LIFETIME: TimeDelta = TimeDelta::seconds(60);

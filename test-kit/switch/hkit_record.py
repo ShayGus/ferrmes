@@ -20,7 +20,7 @@ def pytest_runtest_logreport(report):
         seen["result"] = "xfailed" if hasattr(report, "wasxfail") else "skipped"
         seen["why"] = str(report.longrepr[2] if isinstance(report.longrepr, tuple) else report.longrepr)[:300]
     if report.when == "teardown":
-        extra = {name: value for name, value in report.user_properties if name.startswith(("rust_", "gateways_"))}
+        extra = {name: value for name, value in report.user_properties if name.startswith(("rust_", "python_", "gateways_"))}
         _write({"id": report.nodeid, **_reports.pop(report.nodeid), **extra})
 
 

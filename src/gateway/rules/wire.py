@@ -1,4 +1,6 @@
-"""Storage wire: how the contract tests talk to a store in another program. One JSON object per line.
+"""How Python values of Hermes look in JSON. The gateway, the test kit and a store in another program use it.
+
+The first part is about the store: how the contract tests talk to a store in another program. One JSON object per line.
 
 request   {"handle": 3, "repo": "sessions", "verb": "create", "args": [...], "kwargs": {...}}
 answer    {"ok": <value>}   or   {"error": {"$": "NotFound", "args": [...], "attrs": {...}}}

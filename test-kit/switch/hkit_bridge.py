@@ -1,11 +1,7 @@
-"""Sends the calls of a Hermes test to the Rust program: one line of JSON for each call, and one line back.
+"""Sends the calls of a Hermes test to the Rust program, with the code that the running gateway uses too.
 
-The Rust side is `src/gateway/bridge.rs`. First it sends the names of the Hermes functions that it has. Then:
-
-request   {"name": "tui_gateway.ws:_sanitize_ws_text", "args": {"text": "hello"}}
-answer    {"ok": <value>}   or   {"error": {"$": "builtins:OSError", "args": ["text"]}}   or   "not_ported"
-
-The values have the format of `hkit_wire.py`, but a text with half of a surrogate pair stays plain JSON.
+The Rust side is `src/gateway/bridge.rs`. Its first line is `{"table": {...}}`: the Hermes functions that Rust has. Then
+both sides send the lines that `src/gateway/rules/rules.py` describes.
 """
 import grp
 import os
@@ -15,13 +11,14 @@ import subprocess
 import sys
 import tempfile
 import threading
+from _thread import start_new_thread  # Hermes tests count the threads, and this one does not count
 # Some tests replace functions of the standard library. These names keep the real ones.
 from io import open
 from json import dumps, load, loads
 from os import getpid
 
+import ferrmes_rules
 from _pytest.outcomes import Failed
-from hkit_wire import Codec
 
 with open(os.path.join(sys.prefix, "hkit.json")) as file:
     CONF = load(file)
@@ -31,62 +28,32 @@ class NotPorted(Failed):
     """Rust does not have this function. Like a failed check of pytest, `except Exception` does not hide it."""
 
 
-class Values(Codec):
-    def __init__(self):
-        super().__init__(make_ref=lambda v: {"$ref": id(v)})
-
-    def _load(self):
-        self._name(object)  # the name of a class has its module here, so there is nothing to look up
-
-    def enc(self, v):
-        return v if type(v) is str else super().enc(v)
-
-
 class Bridge:
     """The Rust program for one test process. It starts with the first call and ends with the process."""
 
     def __init__(self):
-        self.lock, self.codec, self.pid, self.lines, self.names = threading.Lock(), Values(), None, None, frozenset()
+        self.lock, self.pid, self.lines, self.rules = threading.Lock(), None, None, None
         self.accounts = tempfile.TemporaryDirectory(prefix="hka.")
-        self.log = None  # the file that gets the name of each function that is called, and "+" if Rust has it
+        self.log = None  # the file that gets the name of each function that is called, see `write_log`
 
-    def ask(self, name, args, by_test=True):
-        """The answer of Rust as it came. `by_test` is false if only the Hermes test setup made the call."""
+    def start(self, rules_class):
+        """Starts the program, and gives its functions to the class."""
+        self.rules = ferrmes_rules.RULES = rules_class({}, self.send)
         with self.lock:
             self._start()
-            self.lines.write(dumps({"name": name, "args": args}) + "\n")
+
+    def send(self, message):
+        with self.lock:
+            self._start()
+            self.lines.write(dumps(message) + "\n")
             self.lines.flush()
-            line = self.lines.readline()
-            if not line:
-                self.pid = None  # the next call starts it again
-                raise RuntimeError(f"the Rust program ended during {name}")
-        answer = loads(line)
-        if self.log and by_test:
+
+    def write_log(self, sign, name):
+        """`+` is a call that Rust answered, and `-` a call of a function that Rust does not have. `=` is a call that
+        Python answered, because Rust does not have the function for these arguments."""
+        if self.log:
             with open(self.log, "a") as file:
-                file.write(f"{'-' if answer == 'not_ported' else '+'}{name}\n")
-        return answer
-
-    def ported(self):
-        with self.lock:
-            self._start()
-            return self.names
-
-    def call(self, name, args, by_test):
-        """The answer of Rust as a Python value. An error of the Hermes function is raised."""
-        if name in NEEDS_ACCOUNTS:
-            write_accounts(self.accounts.name, args["node"])
-        args = {key: self.codec.enc(value) for key, value in args.items()}
-        answer = self.ask(name, {**args, "$HERMES_HOME": os.environ.get("HERMES_HOME"), "$PID": getpid()}, by_test)
-        if answer == "not_ported":
-            raise NotPorted(name, pytrace=False)
-        if "error" in answer:
-            raise self.codec.dec_error(answer["error"])
-        return self.codec.dec(answer["ok"])
-
-    def has_definition(self, name, value):
-        """Whether Rust has this definition with the same value."""
-        answer = self.ask(name, {})
-        return answer != "not_ported" and self.codec.dec(answer["ok"]) == value
+                file.write(f"{sign}{name}\n")
 
     def _start(self):
         if self.pid == getpid():  # a fork needs a program of its own
@@ -101,8 +68,20 @@ class Bridge:
                              start_new_session=True)
             connection, _ = listener.accept()
         connection.settimeout(None)
-        self.lines, self.pid = connection.makefile("rw", encoding="utf-8"), getpid()
-        self.names = frozenset(loads(self.lines.readline()))
+        answers = connection.makefile("r", encoding="utf-8")
+        self.lines, self.pid = connection.makefile("w", encoding="utf-8"), getpid()
+        self.rules.table = loads(answers.readline())["table"]
+        start_new_thread(self._read, (answers,))
+
+    def _read(self, answers):
+        try:
+            for line in answers:
+                self.rules.receive(loads(line))
+        finally:
+            self.pid = None  # the next call starts it again
+            problem = {"$": "builtins:RuntimeError", "args": ["the Rust program ended"]}
+            for number in list(self.rules.calls):
+                self.rules.receive({"id": number, "error": problem, "set": {}})
 
 
 NEEDS_ACCOUNTS = {"hermes_cli.gateway_runtime_discovery:home_mode_unsafe"}

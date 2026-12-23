@@ -19,9 +19,10 @@ use tokio::signal::unix::{Signal, SignalKind, signal};
 use super::{
     Gateway,
     config::Config,
+    files::replace_file,
     health::{GatewayState, RuntimeStatus},
     marker::Marker,
-    ownership::{process_stat, replace_file},
+    ownership::process_stat,
     unix_seconds,
 };
 

@@ -4,6 +4,9 @@ While it is on, Python code in the files of `SCOPE` does not run. Each call to i
 `hkit_bridge.py`). Rust answers the call, or says that the function is not ported, and then the call fails.
 `hkit_pytest.py` turns the layer on for each test, and `hkit_switch.py` for the Python programs that a test starts.
 
+With `HKIT_MIXED=1` the functions that Rust does not have stay in Python, as in the running gateway. Then a test shows
+that the Rust functions do the same as the Python ones, but not that the whole part is ported.
+
 Python still runs:
 - while a module is imported: constants, tables, class definitions, and records that only hold data,
 - in the automatic fixtures and hooks of the conftest.py files of Hermes, and in `tests/_fixtures`. They clean up
@@ -11,14 +14,14 @@ Python still runs:
 """
 import ast
 import functools
-import inspect
 import sys
 # Some tests replace functions of the standard library. These names keep the real ones.
 from io import open
 from signal import SIGRTMAX, pthread_kill, signal
 from threading import Timer, main_thread
 
-from hkit_bridge import BRIDGE, NotPorted
+from ferrmes_rules import Rules
+from hkit_bridge import BRIDGE, NEEDS_ACCOUNTS, NotPorted, write_accounts
 from hkit_source import ROOT, source_path
 
 SCOPE = tuple(ROOT + part for part in (
@@ -33,7 +36,7 @@ IMPORT = "<frozen importlib._bootstrap>"
 GUARDS = ROOT + "tests/_fixtures/"
 
 
-everything = False  # whether all code of Hermes counts, not only `SCOPE`
+mode = ""  # the first line of the log: "", "all code" to count all code of Hermes, or "mixed"
 timer = Timer(0, None)
 ported = []  # for each function that Rust has: the function, its Python code, and the code that calls Rust
 
@@ -44,7 +47,7 @@ def install():
     MONITOR.register_callback(TOOL, EVENT.PY_RETURN, on_import)
     MONITOR.set_events(TOOL, EVENT.PY_START)
     signal(STOP, on_stop)
-    BRIDGE.ported()  # starts the Rust program now, because some tests forbid network calls later
+    BRIDGE.start(TestRules)  # now, because some tests forbid network calls later
 
 
 def remove():
@@ -53,11 +56,11 @@ def remove():
 
 def turn_on(log):
     """`log` gets one line for each call, also from the programs that the test starts."""
-    global everything
+    global mode
     with open(log) as file:
-        all_code = file.readline() == "all code\n"
-    if everything != all_code:
-        everything = all_code
+        new = file.readline().removesuffix("\n")
+    if mode != new:
+        mode = new
         MONITOR.restart_events()
     BRIDGE.log = log
     for function, _, rust in ported:
@@ -78,50 +81,48 @@ def on_start(code, _):
     if code.co_name == "<module>":
         MONITOR.set_local_events(TOOL, code, EVENT.PY_RETURN)
         return MONITOR.DISABLE
-    if not everything and not path.startswith(SCOPE):
+    if mode == "mixed" or mode != "all code" and not path.startswith(SCOPE):
         return MONITOR.DISABLE
     if BRIDGE.log is None or is_definition(code) or is_preparation(sys._getframe(1)):
         return None
     name = f"{module_of(code)}:{code.co_qualname.replace('.<locals>', '')}"
-    BRIDGE.ask(name, {})  # Rust does not have it, or the function would have a new body
+    BRIDGE.write_log("-", name)  # Rust does not have it, or the function would have a new body
     stop_soon(name)
     raise NotPorted(name, pytrace=False)
 
 
 def on_import(code, _offset, _value):
     """Finds the functions of the new module that Rust has. While the layer is on, they only call Rust."""
-    content = sys._getframe(1).f_globals
-    for name in BRIDGE.ported():
-        module, _, path = name.partition(":")
-        if module == module_of(code):
-            first, *rest = path.split(".")
-            function = inspect.unwrap(functools.reduce(getattr, rest, content[first]))
-            ported.append((function, function.__code__, new_body(function, name)))
-            if BRIDGE.log:
-                function.__code__ = ported[-1][2]
+    new = BRIDGE.rules.install(module_of(code), sys._getframe(1).f_globals)
+    ported.extend(new)
+    if not BRIDGE.log:
+        for function, python, _ in new:
+            function.__code__ = python
 
 
-def new_body(function, name):
-    signature = inspect.signature(function)
-    plain = [p.replace(default=p.empty, annotation=p.empty) for p in signature.parameters.values()]
-    start = "async def" if inspect.iscoroutinefunction(function) else "def"
-    source = f"""
-{start} body{signature.replace(parameters=plain, return_annotation=signature.empty)}:
-    args = locals()
-    from hkit_layer import call_rust
-    return call_rust({name!r}, args)
-"""
-    names = {}
-    exec(compile(source, "<hkit>", "exec"), names)
-    return names["body"].__code__
+class TestRules(Rules):
+    def _start(self, name, args, values, put):
+        if name in NEEDS_ACCOUNTS:
+            write_accounts(BRIDGE.accounts.name, args["node"])
+        return super()._start(name, args, values, put)
 
+    def _end(self, name, args, values, message):
+        if not is_preparation(sys._getframe(1)):
+            BRIDGE.write_log(("=" if mode == "mixed" else "-") if "python" in message else "+", name)
+        return super()._end(name, args, values, message)
 
-def call_rust(name, args):
-    try:
-        return BRIDGE.call(name, args, by_test=not is_preparation(sys._getframe(2)))
-    except NotPorted:  # Rust has the function, but not for these arguments
+    def not_in_rust(self, name, args):
+        if mode == "mixed":
+            return super().not_in_rust(name, args)
         stop_soon(name)
-        raise
+        raise NotPorted(name, pytrace=False)
+
+    def has_definition(self, name, value):
+        """Whether Rust has this definition with the same value."""
+        if name not in self.table:
+            BRIDGE.write_log("-", name)
+            return False
+        return self.ask(name, {}) == value
 
 
 def stop_soon(name, seconds=1):

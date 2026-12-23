@@ -14,6 +14,7 @@ The goal is a program that does what the Hermes command line program does, with 
 | --- | --- |
 | `src/`, `tests/` | The `ferrmes` library, a thin program, and their tests |
 | [`test-kit/`](test-kit/README.md) | Runs the original Hermes tests and recorded sessions against another gateway or store |
+| [`PORTING.md`](PORTING.md) | What is Rust and what is still Python, and how a function moves to Rust |
 | [`AGENTS.md`](AGENTS.md) | Rules for work on the code, for people and AI agents |
 
 ## The gateway today

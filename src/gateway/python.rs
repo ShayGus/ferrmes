@@ -4,9 +4,46 @@
 use std::io;
 
 use serde::Serialize;
-use serde_json::ser::{Formatter, Serializer};
+use serde_json::ser::{Formatter, PrettyFormatter, Serializer};
 
-/// The text of `json.dumps(value)`. A `serde_json::Value` has its names in the order of `sort_keys=True`.
+/// Writes `json.dumps(value, indent=2, ensure_ascii=False)`, the form of most files of Hermes.
+pub(super) fn write_pretty_json(to: impl io::Write, value: &impl Serialize) -> io::Result<()> {
+    Ok(value.serialize(&mut Serializer::with_formatter(
+        to,
+        Pretty(PrettyFormatter::new()),
+    ))?)
+}
+
+struct Pretty(PrettyFormatter<'static>);
+
+/// Gives the parts of a list or of an object to the formatter of `serde_json`.
+macro_rules! as_in_serde_json {
+    ($($name:ident($($is_first:ident)?)),*) => {$(
+        fn $name<W: ?Sized + io::Write>(&mut self, to: &mut W $(, $is_first: bool)?) -> io::Result<()> {
+            self.0.$name(to $(, $is_first)?)
+        }
+    )*};
+}
+
+impl Formatter for Pretty {
+    as_in_serde_json!(
+        begin_array(),
+        end_array(),
+        begin_array_value(is_first),
+        end_array_value(),
+        begin_object(),
+        end_object(),
+        begin_object_key(is_first),
+        begin_object_value(),
+        end_object_value()
+    );
+
+    fn write_f64<W: ?Sized + io::Write>(&mut self, to: &mut W, number: f64) -> io::Result<()> {
+        Python.write_f64(to, number)
+    }
+}
+
+/// The text of `json.dumps(value)`.
 pub(super) fn json_dumps(value: &impl Serialize) -> serde_json::Result<String> {
     let mut text = Vec::new();
     value.serialize(&mut Serializer::with_formatter(&mut text, Python))?;
@@ -91,7 +128,7 @@ mod tests {
         });
         assert_eq!(
             json_dumps(&value).unwrap(),
-            r#"{"a": {}, "b": [1, true, null, "a\"\\/\n\u0001\u007f\u00e9\ud83d\ude00"], "c": [], "d": [0.5, 1.0, 1e+16, 1.5e-05, 123456.789, 0.0001, -0.0, 1798040474.654014]}"#
+            r#"{"b": [1, true, null, "a\"\\/\n\u0001\u007f\u00e9\ud83d\ude00"], "a": {}, "c": [], "d": [0.5, 1.0, 1e+16, 1.5e-05, 123456.789, 0.0001, -0.0, 1798040474.654014]}"#
         );
     }
 }

@@ -28,6 +28,7 @@ use tokio::{
 
 use super::{
     ids::{AdmissionId, Epoch, Generation, InstanceId, ProfileId, SessionId, SubscriptionId},
+    rules::{PIECES, PYTHON, Rules},
     store::chats::NewChat,
 };
 use launch::LaunchError;
@@ -198,6 +199,8 @@ enum Line {
     Ready(f64),
     Answer(u64, Reply),
     News(News),
+    /// A function of Hermes that Rust has, see `rules/rules.py`.
+    Rule(Box<RawValue>),
 }
 
 impl Agent {
@@ -361,9 +364,19 @@ impl Program {
         };
         let (requests, lines) = mpsc::unbounded_channel();
         let answers = Arc::new(Mutex::new(Some(HashMap::new())));
-        let first = json!({"home": home.profile, "instance": home.instance, "epoch": home.epoch});
+        // The rules must not hold the pipe open, because the program ends when it closes.
+        let to_program = requests.downgrade();
+        let rules = Rules::new(PIECES, move |message| {
+            if let Some(requests) = to_program.upgrade() {
+                requests.send(json!([0, "rule", message]).to_string()).ok();
+            }
+        });
+        let first = json!({
+            "home": home.profile, "instance": home.instance, "epoch": home.epoch,
+            "python": PYTHON, "rules": rules.table(),
+        });
         tokio::spawn(write(input, first.to_string(), lines));
-        let end = tokio::spawn(read(child, output, Arc::clone(&answers), listener));
+        let end = tokio::spawn(read(child, output, Arc::clone(&answers), listener, rules));
         Ok(Self {
             requests,
             answers,
@@ -393,6 +406,7 @@ async fn read(
     output: ChildStdout,
     answers: Arc<Answers>,
     listener: Arc<OnceLock<Listener>>,
+    rules: Arc<Rules>,
 ) {
     let mut lines = BufReader::new(output).lines();
     while let Ok(Some(line)) = lines.next_line().await {
@@ -413,9 +427,11 @@ async fn read(
                     listener(news);
                 }
             }
+            Ok(Line::Rule(message)) => rules.receive(&message),
             Err(error) => tracing::error!(%error, "the agent sent a line that is not known"),
         }
     }
+    rules.end();
     // Who waits for an answer now learns that none comes.
     drop(lock(&answers).take());
     match child.wait().await {

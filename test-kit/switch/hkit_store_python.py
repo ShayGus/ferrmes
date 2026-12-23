@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from hkit_wire import Codec
+from ferrmes_wire import Codec
 
 
 clock = threading.local()

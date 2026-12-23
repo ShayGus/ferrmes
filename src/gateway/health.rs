@@ -25,8 +25,9 @@ use tokio::{
 
 use super::{
     HERMES_VERSION,
+    files::{read_object, replace_file},
     home::ProfileHome,
-    ownership::{ProcessRecord, replace_file},
+    ownership::ProcessRecord,
     socket_path_fits, unix_seconds,
 };
 
@@ -132,12 +133,6 @@ impl RuntimeStatus {
         }
         Ok(merged)
     }
-}
-
-/// The JSON object in a file. `None` if there is no file, or if it holds something else.
-pub(super) fn read_object(path: &Path) -> Option<Map<String, Value>> {
-    let text = fs::read_to_string(path).ok()?;
-    serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
 }
 
 /// The status of this gateway, and the file with it.

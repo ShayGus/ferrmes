@@ -4,6 +4,7 @@ ferrmes starts this program with the Python of Hermes, and the two send each oth
 connections, the queue and the results of the turns. This program has the agents. Both use the same `state.db`, so
 a message or a chat needs only its name here.
 
+The first line has the settings of `Host`, and the functions of Hermes that Rust has (see `rules/rules.py`). Then
 ferrmes sends `[number, request, {parameters}]`. The requests are the methods of `Host` in its last part. This
 program sends:
 
@@ -11,6 +12,7 @@ program sends:
     {"answer": [number, {"ok": ...}]}  The answer to a request. `refused` or `failed` stand there instead of `ok`
                                        when Hermes refuses the request or has a problem.
     {"news": {...}}                    Something that ferrmes did not ask for.
+    {"rule": {...}}                    A call of a function that Rust has.
 
 The news are:
 
@@ -31,6 +33,7 @@ import os
 import sys
 import threading
 import time
+import types
 from concurrent.futures import Future
 from dataclasses import asdict
 from functools import partial
@@ -63,6 +66,16 @@ class Pipe:
 
     def lines(self):
         return map(json.loads, self.input)
+
+
+def install_rules(pipe, python, table):
+    """Makes the Python modules of ferrmes. `Host.prepare` gives the functions of Hermes to them."""
+    for name, code in python:
+        module = sys.modules[name] = types.ModuleType(name)
+        exec(compile(code, f"<{name}>", "exec"), vars(module))
+    import ferrmes_rules
+    ferrmes_rules.RULES = ferrmes_rules.Rules(table, lambda message: pipe.send(rule=message))
+    return ferrmes_rules.RULES
 
 
 class Chats(dict):
@@ -136,8 +149,9 @@ class Client:
 
 
 class Host:
-    def __init__(self, pipe, home, instance, epoch):
+    def __init__(self, pipe, home, instance, epoch, python, rules):
         self.pipe, self.home, self.instance, self.epoch = pipe, home, instance, epoch
+        self.rules = install_rules(pipe, python, rules)
         self.clients, self.tasks, self.unsaved = {}, set(), {}
 
     async def prepare(self):
@@ -149,6 +163,7 @@ class Host:
         from gateway.session_contract import SessionActor
         from gateway.session_local_recovery import local_adapter
 
+        self.rules.install_all()
         # The file with the state of the gateway belongs to ferrmes.
         gateway.status._runtime_status_writer = gateway.status._RuntimeStatusWriter(lambda path, payload: None)
         run_bootstrap._start_gateway_own_process_env()
@@ -216,7 +231,9 @@ class Host:
 
         def read():
             for request in self.pipe.lines():
-                if request[1] == "saved":  # the loop itself can wait for it
+                if request[1] == "rule":
+                    self.rules.receive(request[2])
+                elif request[1] == "saved":  # the loop itself can wait for it
                     self.unsaved.pop(request[2]["number"]).set_result(request[2]["answer"])
                 else:
                     loop.call_soon_threadsafe(requests.put_nowait, request)

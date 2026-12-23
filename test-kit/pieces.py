@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Counts which functions of the Hermes gateway are in Rust, and writes the table into PORTING.md.
+
+usage: pieces.py [--write] [--files PIECE]
+
+`lists/pieces.tsv` gives each Hermes module to one piece: the first pattern that fits counts. The Rust functions are
+the entries of the rule lists in `src/gateway/`. `--files` prints the modules of one piece, with their lines and the
+number of their functions.
+"""
+import argparse
+import ast
+import collections
+import fnmatch
+import re
+import sys
+from pathlib import Path
+
+KIT = Path(__file__).resolve().parent
+HERMES, PORTING = KIT / "hermes", KIT.parent / "PORTING.md"
+BEGIN, END = "<!-- test-kit/pieces.py writes this table -->\n", "<!-- end of the table -->\n"
+
+
+def functions(path):
+    """The functions and methods of a module. A function in a function is a part of the outer one."""
+    todo, count = list(ast.parse(path.read_text()).body), 0
+    while todo:
+        node = todo.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            count += 1
+        elif isinstance(node, (ast.ClassDef, ast.If, ast.Try)):
+            todo += node.body
+    return count
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--write", action="store_true")
+    parser.add_argument("--files", metavar="PIECE")
+    options = parser.parse_args()
+    lines = (KIT / "lists" / "pieces.tsv").read_text().splitlines()
+    patterns = [line.split("\t") for line in lines if line and not line.startswith("#")]
+    pieces = {piece: [] for _, piece in patterns}
+    for folder in ("gateway", "tui_gateway", "plugins/platforms"):
+        for path in sorted((HERMES / folder).rglob("*.py")):
+            name = path.relative_to(HERMES).as_posix()
+            piece = next((piece for pattern, piece in patterns if fnmatch.fnmatchcase(name, pattern)), None)
+            if piece is None:
+                sys.exit(f"{name} has no piece in lists/pieces.tsv")
+            pieces[piece].append((name, len(path.read_text().splitlines()), functions(path)))
+    if options.files:
+        for name, size, count in pieces[options.files]:
+            print(f"{size:6} lines {count:4} functions  {name}")
+        return
+    rust = collections.Counter()
+    for path in (KIT.parent / "src" / "gateway").rglob("*.rs"):
+        for module in re.findall(r"Rule::(?:plain|flow)\(\s*\"([\w.]+):", path.read_text()):
+            rust[module.replace(".", "/")] += 1
+    table = "| Piece | Hermes files | Lines | Functions | In Rust |\n| --- | ---: | ---: | ---: | ---: |\n"
+    for piece, modules in pieces.items():
+        done = sum(rust[name.removesuffix(".py").removesuffix("/__init__")] for name, _, _ in modules)
+        table += f"| {piece} | {len(modules)} | {sum(m[1] for m in modules):,} | {sum(m[2] for m in modules):,} | {done} |\n"
+    print(table, end="")
+    if options.write:
+        before, _, rest = PORTING.read_text().partition(BEGIN)
+        PORTING.write_text(before + BEGIN + table + END + rest.partition(END)[2])
+
+
+if __name__ == "__main__":
+    main()
