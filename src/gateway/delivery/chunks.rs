@@ -10,12 +10,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
+    Result,
     fences::FENCE,
     pattern::Pattern,
     python_text::{after_letters, is_blank, len, lines, lstrip, rstrip, strip, words},
 };
 use crate::gateway::rules::{
     Answer, Call, Rule,
+    live::Live,
     values::{Object, Tuple},
 };
 
@@ -42,14 +44,10 @@ pub(super) const RULES: &[Rule] = &[
             Some(place(&text, open_link(&text)).into())
         },
     ),
-    Rule::plain(
+    flow!(
         "gateway.platforms.base:_custom_unit_to_cp",
         COUNTS,
-        |call| {
-            let (text, most): (String, i64) = (call.get("s")?, call.get("budget")?);
-            let start = Measure::of(call, "len_fn")?.start(&text, most);
-            Some(len(start).into())
-        },
+        |call, s: String, budget: i64| async { Ok(len(start(call, "len_fn", &s, budget).await?)) }
     ),
     Rule::plain("gateway.platforms.base:utf16_len", &[], |call| {
         Some(Measure::Utf16.size(&call.get::<String>("s")?).into())
@@ -62,15 +60,18 @@ pub(super) const RULES: &[Rule] = &[
             Some(Measure::Utf16.start(&text, most).into())
         },
     ),
-    Rule::plain("gateway.platforms.base:fit_prefix", COUNTS, |call| {
-        let (text, most): (String, i64) = (call.get("text")?, call.get("budget")?);
-        let start = Measure::of(call, "measure")?.start(&text, most);
-        Some(if start.len() == text.len() {
-            text.into()
-        } else {
-            (start.to_owned() + &call.get::<String>("suffix")?).into()
-        })
-    }),
+    flow!(
+        "gateway.platforms.base:fit_prefix",
+        COUNTS,
+        |call, text: String, budget: i64, suffix: String| async {
+            let start = start(call, "measure", &text, budget).await?;
+            Ok(if start.len() == text.len() {
+                text
+            } else {
+                start.to_owned() + &suffix
+            })
+        }
+    ),
     Rule::plain(
         "gateway.platforms.helpers:split_text_fence_aware",
         COUNTS,
@@ -207,6 +208,29 @@ fn count(size: usize) -> i64 {
 
 fn at_least_zero(size: i64) -> usize {
     usize::try_from(size).unwrap_or_default()
+}
+
+/// The longest start of the text that is not larger than `most`. The function that counts can be one that only Python
+/// has.
+async fn start<'a>(call: &Call, count: &str, text: &'a str, most: i64) -> Result<&'a str> {
+    if let Some(measure) = Measure::of(call, count) {
+        return Ok(measure.start(text, most));
+    }
+    let count = Live::argument(call, count);
+    if count.call::<i64>("", [text]).await? <= most {
+        return Ok(text);
+    }
+    let (mut low, mut high) = (0, len(text));
+    while low < high {
+        let middle = (low + high).div_ceil(2);
+        let start = &text[..after_letters(text, middle)];
+        if count.call::<i64>("", [start]).await? <= most {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    Ok(&text[..after_letters(text, low)])
 }
 
 /// How a chat app counts the size of a text.

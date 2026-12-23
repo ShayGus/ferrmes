@@ -22,6 +22,7 @@ use self::{
     transport::cancel,
 };
 use super::{
+    Result, caught,
     chunks::Measure,
     directives::without_images,
     fences::with_closed_blocks,
@@ -35,8 +36,6 @@ use crate::gateway::rules::{
     live::Live,
     values::{Object, Tuple, members, to_text},
 };
-
-type Result<T> = std::result::Result<T, HermesError>;
 
 /// The message is on the screen, but the chat app gave no number for it. So nobody can change it.
 const NO_EDIT: &str = "__no_edit__";
@@ -81,19 +80,6 @@ pub(super) const RULES: &[&[Rule]] = &[
     )],
 ];
 
-/// `except Exception`: the inner result has the error, but a cancel goes on.
-fn caught<T>(result: Result<T>) -> Result<Result<T>> {
-    const NOT_CAUGHT: [&str; 3] = [
-        CANCELLED,
-        "builtins:KeyboardInterrupt",
-        "builtins:SystemExit",
-    ];
-    match result {
-        Err(error) if NOT_CAUGHT.iter().any(|class| error.is(class)) => Err(error),
-        result => Ok(result),
-    }
-}
-
 /// Does the work while the adapter itself makes a file from a text that is too long, or while it does not.
 /// `reply_file_off` of Hermes says the opposite.
 async fn with_file<T>(
@@ -106,7 +92,7 @@ async fn with_file<T>(
 }
 
 /// `str(value)`.
-fn text_of(value: &Value) -> String {
+pub(super) fn text_of(value: &Value) -> String {
     to_text(value).unwrap_or_else(|| value.to_string())
 }
 
