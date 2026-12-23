@@ -2,8 +2,11 @@
 # usage: parity.sh HERMES_VENV HERMES_VENV_WITH_CHAT_PACKAGES HERMES_CHECKOUT [--write]
 # Runs the gateway and storage tests of Hermes on the Rust code, and gives each test one mark (see parity.py).
 # Hermes' own runner runs the test files, with the settings of the CI of Hermes. Two settings differ: smaller groups of
-# files and a longer time limit, because some tests wait a minute for a part that Rust does not have.
+# files and a 600-second time limit (Hermes defaults to 300). The longest file takes about six minutes;
+# unfinished tests retry with one file per process.
 set -eu
+# Match Hermes CI so test homes are not group-writable.
+umask 022
 kit=$(dirname "$(readlink -f "$0")")
 cargo build --release --locked --manifest-path "$kit/../Cargo.toml"
 HKIT_BRIDGE_COMMAND=$(cargo test --locked --lib --no-run --message-format=json --manifest-path "$kit/../Cargo.toml" |
@@ -29,7 +32,7 @@ with open(sys.argv[1]) as tests, open(sys.argv[2], "a") as results:
     results.write(json.dumps({"tests": tests.read().splitlines()}) + "\n")' "$out/tests" "$new/results.jsonl"
         (cd "$3" && env -i PATH="$new/bin:/usr/local/bin:/usr/bin:/bin" HOME="$out" USER="$(id -un)" LANG=C.UTF-8 TZ=UTC \
             PYTHONHASHSEED=0 HKIT_TESTS="$out/tests" PYTEST_ADDOPTS="-p hkit_pytest -p hkit_record -m ''" HERMES_TEST_FORKSERVER=1 \
-            HERMES_TEST_FILE_TIMEOUT=1800 "$new/bin/python" scripts/run_tests_parallel.py --pooled --strict-pooled \
+            HERMES_TEST_FILE_TIMEOUT=600 "$new/bin/python" scripts/run_tests_parallel.py --pooled --strict-pooled \
             --batch-size "$batch" --file-retries 0 --files-from "$out/files" >> "$new/run.log" 2>&1) || true
     done
     cat "$new/results.jsonl" >> "$out/results.jsonl"
