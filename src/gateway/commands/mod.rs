@@ -62,6 +62,7 @@ mod retire;
 mod retry;
 mod rollback;
 mod save;
+mod server;
 mod settings;
 mod status;
 pub(super) mod step;
@@ -149,6 +150,16 @@ pub(super) const RULES: &[&[Rule]] = &[
     retry::RULES,
     rollback::RULES,
     save::RULES,
+    server::OF_BILLING,
+    server::OF_BROWSER,
+    server::OF_CONNECTORS,
+    server::OF_KEYS,
+    server::OF_MANAGE,
+    server::OF_PETS,
+    server::OF_PLUGINS,
+    server::OF_RECENT,
+    server::OF_SMALL,
+    server::OF_TREES,
     settings::RULES,
     status::RULES,
     stop::RULES,
