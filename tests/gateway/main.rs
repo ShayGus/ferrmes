@@ -408,11 +408,28 @@ async fn an_answer_that_is_cut_goes_on_with_the_next_request() {
     }
 }
 
+const NOT_PROCESSED: &str =
+    "Your request was not processed. Send it again if you still want me to carry it out.";
+
+/// The question as Hermes keeps it. Hermes takes the texts that ask to go on out of the chat when a turn ends, but not
+/// those that stand in the question, because no text came before them.
+fn question_after(question: &str, parts: &[&str]) -> String {
+    const GO_ON: &str = "[System: Your previous response was truncated by the output length limit. \
+    Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]";
+    let empty = parts.iter().take_while(|part| part.is_empty()).count();
+    // The fourth cut ends the turn.
+    [question]
+        .into_iter()
+        .chain([GO_ON; 3].into_iter().take(empty))
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
 /// Hermes `test_new_user_message_issues_fresh_request`, `test_ceiling_replaces_scaffolding_with_settled_turn`,
 /// and `test_new_turn_does_not_inherit_continuation_counter` in `test_continuation_ceiling_wedge.py`.
 /// Also checks `test_continuation_requests_carry_no_marks` and `boosted_output_cap`.
 #[tokio::test]
-async fn a_turn_after_the_continuation_ceiling_has_clean_history_and_a_fresh_budget() {
+async fn a_turn_after_the_continuation_ceiling_has_the_history_of_hermes_and_a_fresh_budget() {
     const PARTS: [&str; 4] = ["part one ", "part two ", "part three ", "part four."];
     const WHOLE: &str = "part one part two part three part four.";
     const NORMAL: [Option<u32>; 4] = [None, Some(8192), Some(32768), Some(65536)];
@@ -508,21 +525,18 @@ async fn recover_after_continuation_ceiling(
             assert!(message["role"].is_string() && message["content"].is_string());
         }
     }
-    let mut history = vec![json!({"role": "user", "content": "write me a long report"})];
-    if let Some(whole) = whole {
-        history.push(json!({"role": "assistant", "content": whole}));
-    }
+    let asked = question_after("write me a long report", &parts);
+    let mut history = vec![
+        json!({"role": "user", "content": asked}),
+        json!({"role": "assistant", "content": whole.unwrap_or(NOT_PROCESSED)}),
+    ];
     assert_eq!(client.resume(&chat).await["messages"], json!(history));
 
     let receipt = client.ask(&chat, question).await;
     assert_eq!(receipt["outcome"], "completed");
     assert_eq!(receipt["result"]["final_response"], response);
     assert_eq!(receipt["result"]["api_calls"], calls);
-    if whole.is_some() {
-        history.push(json!({"role": "user", "content": question}));
-    } else {
-        history[0]["content"] = format!("write me a long report\n\n{question}").into();
-    }
+    history.push(json!({"role": "user", "content": question}));
     let requests = model.requests();
     assert_eq!(requests.len(), caps.len() + calls);
     assert_eq!(requests[caps.len()]["messages"], json!(history));
@@ -535,7 +549,7 @@ async fn recover_after_continuation_ceiling(
 /// Hermes `test_prompt_filling_the_window_ends_the_turn_on_first_truncation` in
 /// `test_length_continuation_window_headroom.py` and `collapse_continuation_trail` in `agent/turn_truncation.py`.
 #[tokio::test]
-async fn a_turn_after_a_full_context_has_no_continuation_nudges() {
+async fn a_turn_after_a_full_context_has_the_partial_answer() {
     let model = Model::start([
         Reply::Truncated(""),
         Reply::Chunks(&[
@@ -558,10 +572,11 @@ async fn a_turn_after_a_full_context_has_no_continuation_nudges() {
             .contains("Context window full")
     );
     assert_eq!(model.requests().len(), 2);
+    let asked = question_after("write me a long report", &[""]);
     assert_eq!(
         client.resume(&chat).await["messages"],
         json!([
-            {"role": "user", "content": "write me a long report"},
+            {"role": "user", "content": asked},
             {"role": "assistant", "content": "Partial report."},
         ])
     );
@@ -574,7 +589,7 @@ async fn a_turn_after_a_full_context_has_no_continuation_nudges() {
     assert_eq!(
         requests[2]["messages"],
         json!([
-            {"role": "user", "content": "write me a long report"},
+            {"role": "user", "content": asked},
             {"role": "assistant", "content": "Partial report."},
             {"role": "user", "content": "hi"},
         ])
@@ -585,8 +600,6 @@ async fn a_turn_after_a_full_context_has_no_continuation_nudges() {
 /// `settle_delivered_partial`, and `_close_durable_failed_turn` define the retained history.
 #[tokio::test]
 async fn a_failed_continuation_leaves_settled_history_for_the_next_question() {
-    const NOT_PROCESSED: &str =
-        "Your request was not processed. Send it again if you still want me to carry it out.";
     const CASES: &[(&[&str], Option<&str>)] = &[
         (&[], None),
         (&[""], None),
@@ -622,8 +635,9 @@ async fn a_failed_continuation_leaves_settled_history_for_the_next_question() {
                         .starts_with(partial)
                 );
             }
+            let asked = question_after("write me a report", parts);
             let history = json!([
-                {"role": "user", "content": "write me a report"},
+                {"role": "user", "content": asked},
                 {"role": "assistant", "content": settled},
             ]);
             assert_eq!(client.resume(&chat).await["messages"], history);
@@ -640,7 +654,7 @@ async fn a_failed_continuation_leaves_settled_history_for_the_next_question() {
             assert_eq!(
                 request["messages"],
                 json!([
-                    {"role": "user", "content": "write me a report"},
+                    {"role": "user", "content": asked},
                     {"role": "assistant", "content": settled},
                     {"role": "user", "content": "hello"},
                 ])
