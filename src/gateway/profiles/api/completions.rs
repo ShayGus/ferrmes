@@ -33,7 +33,7 @@ use crate::gateway::{
 };
 
 const OWN_KEY: &str = "_api_key";
-const PROFILE: &str = "gateway.platforms.api_server:_api_request_profile.get()";
+pub(super) const PROFILE: &str = "gateway.platforms.api_server:_api_request_profile.get()";
 const NOW: &str = ":time.time()";
 const CANCELLED: &str = "asyncio.exceptions:CancelledError";
 
@@ -276,7 +276,7 @@ async fn unnamed_session(call: &Call, id: &str) -> Result<String, Halt> {
     ];
     let items = known.map(Object::name).to_vec();
     if is_a(call, &error, Tuple { items }).await {
-        return Err(store_refused(call, &error).await?.into());
+        return Err(store_refused(call, &error).await.into());
     }
     let kind = error.class_name();
     tracing::error!("Error resolving the chat completions session: {kind}");
@@ -331,7 +331,7 @@ impl Once<'_> {
             Err(error) => error,
         };
         if is_a(call, &error, Object::name(REFUSED)).await {
-            return Err(store_refused(call, &error).await?.into());
+            return Err(store_refused(call, &error).await.into());
         }
         let kind = error.class_name();
         tracing::error!("Error running agent for {}: {kind}", self.label);

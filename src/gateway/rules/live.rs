@@ -88,6 +88,17 @@ impl<'a> Live<'a> {
         self.object(method, request).await
     }
 
+    /// The same for a result that Python could wait for, such as a task. Nobody waits for it here.
+    pub(in crate::gateway) async fn task(
+        &self,
+        method: &str,
+        args: Value,
+    ) -> Result<Option<Self>, HermesError> {
+        let request =
+            json!({"on": self.object, "do": method, "args": args, "named": {}, "as": "task"});
+        self.object(method, request).await
+    }
+
     /// Calls a method that gives a scope, and enters it as `with` does in Python. Python leaves it at
     /// [`Scope::leave`], or when the function ends for another reason, also after a cancel.
     pub(in crate::gateway) async fn enter(

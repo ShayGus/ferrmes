@@ -18,6 +18,8 @@ to Python   {"id": 1, "ok": value, "set": {...}}   the answer. `set` has new val
                                           Rust calls a method of an object, or the object itself. `set` comes
                                           first, and `log`, as in an answer. Without `args` it reads a field.
                                           `"as": "ref"` leaves the result in Python, and Rust gets only its number.
+                                          `"as": "task"` is the same, but nobody waits for the result. It can be a
+                                          task that works on.
                                           `"as": "scope"` enters the result as `with` does, until the call with
                                           `"leave": number` comes or the function ends.
             {"id": 1, "stop": 7}          Rust does not wait for this call any more, so it is cancelled
@@ -63,7 +65,7 @@ class Values(Codec):
 
     def result(self, message, value):
         """What Rust gets for one of its calls."""
-        return self._keep(value) if message.get("as") == "ref" and value is not None else self.enc(value)
+        return self._keep(value) if message.get("as") in ("ref", "task") and value is not None else self.enc(value)
 
     def _load(self):
         self._name(object)  # the name of a class has its module here, so there is nothing to look up
@@ -153,7 +155,8 @@ class Rules:
         async def do(message):
             try:
                 value = self._do(name, values, message)
-                answer = {"ok": values.result(message, await value if inspect.isawaitable(value) else value)}
+                value = await value if inspect.isawaitable(value) and message.get("as") != "task" else value
+                answer = {"ok": values.result(message, value)}
             except (Exception, asyncio.CancelledError) as error:
                 answer = {"error": values.enc_error(error)}
             except SystemExit as error:
