@@ -112,7 +112,10 @@ async fn end_if_stopped(
     key: &Value,
     generation: &Value,
 ) -> Done<()> {
-    let end = |notice: Value| Err(HermesError::new(STOPPED, notice));
+    let end = |notice: Value| {
+        let error = HermesError::new(STOPPED, notice.clone());
+        Err(error.with("notice", notice))
+    };
     if is_true(key) {
         let now: Value = run.call("_current_session_run_generation", [key]).await?;
         if whole_number(&now) > whole_number(generation) {

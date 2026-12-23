@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 use super::{
     handle::tool_log,
     tools::{
-        CANCELLED, all_of, attributes, is_dict, or_nothing, quiet, sleep, some, spawn, tell,
-        wait_for,
+        CANCELLED, all_of, attributes, inside, is_dict, or_nothing, quiet, sleep, some, spawn,
+        tell, wait_for,
     },
 };
 use crate::gateway::{
@@ -141,7 +141,7 @@ pub(super) const RULES: &[Rule] = &[
     }),
     turn!(
         "gateway.run_turn:GatewayTurnMixin._reaper_kwargs",
-        |call| async { reaper(&Live::argument(call, "worker")).await }
+        |call| async { Ok(reaper(&Live::argument(call, "worker"))) }
     ),
     turn!(
         "gateway.run_turn:GatewayTurnMixin._agent_activity_summary",
@@ -513,7 +513,7 @@ pub(super) fn cancelled(done: Done<()>) -> Done<()> {
 }
 
 /// The threads that end the work of an agent that does nothing need these parts of its worker.
-async fn reaper(worker: &Live<'_>) -> Done<Dictionary> {
+fn reaper(worker: &Live<'_>) -> Dictionary {
     let mut named = Dictionary::default();
     for name in [
         "task_id",
@@ -522,10 +522,10 @@ async fn reaper(worker: &Live<'_>) -> Done<Dictionary> {
         "timeout_fired",
         "cleanup_lock",
     ] {
-        named.put(name, json!(worker.part(name).await?));
+        named.put(name, inside(worker, name));
     }
-    named.put("is_still_current", json!(worker.part("is_current").await?));
-    Ok(named)
+    named.put("is_still_current", inside(worker, "is_current"));
+    named
 }
 
 /// `threading.Thread(target=target, kwargs=named, name=name, daemon=True).start()`.
@@ -631,7 +631,7 @@ impl<'a> Turn<'a> {
     }
 
     async fn adapter(&self) -> Done<Option<Live<'a>>> {
-        let source = self.context.part("source").await?;
+        let source = self.context.child("source").await?;
         self.run.make("_delivery_adapter_for", [source]).await
     }
 
@@ -766,7 +766,7 @@ impl<'a> Turn<'a> {
         });
         let worker = run.part_of_named("_RunAgentWorker", (), named).await?;
         if let Some(limit) = limits.0 {
-            let mut named = reaper(&worker).await?;
+            let mut named = reaper(&worker);
             named.put("agent_holder", json!(holder));
             named.put("timeout", limit);
             named.put("poll_interval", 5.0);
@@ -820,13 +820,13 @@ impl<'a> Turn<'a> {
                 let idle: f64 = context.call("awake_idle.measure", idle).await?;
                 if !was_warned && number(&warning).is_some_and(|warning| idle >= warning) {
                     was_warned = true;
-                    let source = context.part("source").await?;
+                    let source = context.child("source").await?;
                     let place = context.child("_status_thread_metadata").await?;
                     let warn = "_run_agent_inactivity_warning";
                     tell(run, warn, (worker, source, place)).await?;
                 }
                 if idle >= limit {
-                    let mut named = reaper(worker).await?;
+                    let mut named = reaper(worker);
                     let holder = context.part("agent_holder").await?;
                     named.put("agent_holder", json!(holder));
                     let id = or_nothing(&worker.field("task_id").await?);

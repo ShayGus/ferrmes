@@ -8,12 +8,12 @@ use crate::gateway::{
         ask::{Done, except, must},
         dictionary::Dictionary,
     },
-    busy::made,
+    busy::{NONE, made},
     python::{str_of, strip},
     rules::{
         Call, HermesError,
         live::Live,
-        values::{Object, is_true, to_text},
+        values::{Object, Tuple, is_true, to_text},
     },
 };
 
@@ -47,6 +47,23 @@ pub(super) async fn attributes<const N: usize>(
 pub(super) async fn set_all(of: &Live<'_>, rows: &[(&str, Value)]) -> Done<()> {
     let (fields, values): (Vec<_>, Vec<_>) = rows.iter().cloned().unzip();
     let object = made("itertools:repeat", &[of]);
+    let write = (Object::name("builtins:setattr"), object, fields, values);
+    let all = made("builtins:map", &write);
+    of.function::<Vec<Value>>("builtins:list", [all])
+        .await
+        .map(drop)
+}
+
+/// The object in a field. Python looks at the field when it needs the object, so this costs no message.
+pub(super) fn inside(of: &Live<'_>, path: &str) -> Value {
+    let get = made("operator:attrgetter", &[path]);
+    made("operator:call", &(get, of))
+}
+
+/// `setattr(object.path, name, value)` for each row, with one look at Python.
+pub(super) async fn set_in(of: &Live<'_>, path: &str, rows: &[(&str, Value)]) -> Done<()> {
+    let (fields, values): (Vec<_>, Vec<_>) = rows.iter().cloned().unzip();
+    let object = made("itertools:repeat", &[inside(of, path)]);
     let write = (Object::name("builtins:setattr"), object, fields, values);
     let all = made("builtins:map", &write);
     of.function::<Vec<Value>>("builtins:list", [all])
@@ -149,6 +166,29 @@ pub(super) async fn spawn<'a>(of: &Live<'a>, method: &str, args: impl Serialize)
     let work = of.later(method, args).await?;
     let task = of.other("asyncio:create_task").later("", [work]).await?;
     must(task)
+}
+
+/// Starts a thread that ends with the program. It has the settings of this moment, as `copy_context().run` gives them.
+pub(super) async fn in_new_thread(
+    near: &Live<'_>,
+    work: Object,
+    args: Vec<Value>,
+    named: Value,
+    name: &str,
+) -> Done<()> {
+    let context = made("contextvars:copy_context", &NONE);
+    let enter = made("builtins:getattr", &(context, "run"));
+    let args = [json!(work)].into_iter().chain(args);
+    let thread = json!({
+        "target": enter,
+        "args": Tuple { items: args.collect::<Vec<_>>() },
+        "kwargs": named,
+        "name": name,
+        "daemon": true,
+    });
+    let new = near.other("threading:Thread");
+    let thread = new.part_of_named("", (), thread).await?;
+    tell(&thread, "start", ()).await
 }
 
 /// `await asyncio.sleep(seconds)`.

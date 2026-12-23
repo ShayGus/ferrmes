@@ -22,6 +22,7 @@ macro_rules! inner {
     };
 }
 
+mod agents;
 mod display;
 mod end;
 mod followup;
@@ -29,7 +30,9 @@ mod guard;
 mod handle;
 mod mcp;
 mod open;
+mod plugins;
 mod proxy;
+mod restart;
 mod route;
 mod run;
 mod runner;
@@ -40,6 +43,14 @@ mod tools;
 use super::rules::Rule;
 
 pub(super) const RULES: &[&[Rule]] = &[
+    agents::bounds::RULES,
+    agents::chosen::RULES,
+    agents::evict::RULES,
+    agents::pins::RULES,
+    agents::pressure::RULES,
+    agents::signature::RULES,
+    agents::slot::RULES,
+    agents::stop::RULES,
     display::RULES,
     end::RULES,
     followup::RULES,
@@ -47,7 +58,15 @@ pub(super) const RULES: &[&[Rule]] = &[
     handle::RULES,
     mcp::RULES,
     open::RULES,
+    plugins::admit::RULES,
+    plugins::keyless::RULES,
+    plugins::may::RULES,
+    plugins::schedule::RULES,
+    plugins::wait::RULES,
     proxy::RULES,
+    restart::abort::RULES,
+    restart::evidence::RULES,
+    restart::helpers::RULES,
     route::RULES,
     run::RULES,
     runner::failure::RULES,
