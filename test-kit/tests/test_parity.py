@@ -236,6 +236,7 @@ class SourceIdentity(unittest.TestCase):
         modules.start()
         self.addCleanup(modules.stop)
         self.source = load("hkit_source", KIT / "switch/hkit_source.py")
+        load("hkit_replaced", KIT / "switch/hkit_replaced.py")
         self.layer = load("hkit_layer", KIT / "switch/hkit_layer.py")
         self.definitions = load("hkit_definitions", KIT / "switch/hkit_definitions.py")
 

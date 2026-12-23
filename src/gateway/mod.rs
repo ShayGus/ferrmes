@@ -13,6 +13,7 @@ mod busy;
 mod commands;
 mod delivery;
 mod files;
+mod life;
 mod profiles;
 mod program;
 mod python;

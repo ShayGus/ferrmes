@@ -27,7 +27,7 @@ use tokio::{sync::oneshot, task::AbortHandle};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    access, apps, automation, busy, commands, delivery, profiles,
+    access, apps, automation, busy, commands, delivery, life, profiles,
     python::{repr, str_of},
 };
 use values::Object;
@@ -40,6 +40,7 @@ pub(super) const PIECES: &[&[&[Rule]]] = &[
     busy::RULES,
     commands::RULES,
     delivery::RULES,
+    life::RULES,
     profiles::RULES,
 ];
 
@@ -62,6 +63,8 @@ pub(super) struct Rule {
     has_end: bool,
     /// Whether nothing else runs in Python between two calls of the function, see [`Rule::in_step`].
     in_step: bool,
+    /// Whether the function does the work of all functions that the original calls, see [`Rule::alone`].
+    is_alone: bool,
 }
 
 /// `None` means that Rust cannot do it for these arguments. Then Python does it.
@@ -83,6 +86,7 @@ impl Rule {
             work: Work::Plain(work),
             has_end: false,
             in_step: false,
+            is_alone: false,
         }
     }
 
@@ -98,6 +102,7 @@ impl Rule {
             work: Work::Flow(work),
             has_end: false,
             in_step: false,
+            is_alone: false,
         }
     }
 
@@ -116,6 +121,13 @@ impl Rule {
     /// A cancel is an error of the call that waits, see [`HermesError::is_cancel`].
     pub(super) const fn in_step(mut self) -> Self {
         self.in_step = true;
+        self
+    }
+
+    /// The function does not call the Python functions that the original calls, because Rust has its own ones. When a
+    /// test of Hermes puts another function in the place of one of them, the test kit runs the original code.
+    pub(super) const fn alone(mut self) -> Self {
+        self.is_alone = true;
         self
     }
 }
@@ -509,7 +521,8 @@ impl Rules {
         self.table
             .iter()
             .map(|(name, rule)| {
-                let rule = json!({"needs": rule.needs, "in_step": rule.in_step});
+                let rule =
+                    json!({"needs": rule.needs, "in_step": rule.in_step, "alone": rule.is_alone});
                 ((*name).to_owned(), rule)
             })
             .collect::<Map<_, _>>()

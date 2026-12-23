@@ -72,7 +72,7 @@ class RulesTest(unittest.TestCase):
         exec(HERMES, vars(self.hermes))
         self.sent = []
         needs = {"count": ["number"], "last": [], "dotted": [".event.internal", ".event.missing"], "steps": []}
-        table = {f"hermes_part:Counter.{name}": {"needs": needs[name], "in_step": name == "steps"} for name in needs}
+        table = {f"hermes_part:Counter.{name}": {"needs": needs[name], "in_step": name == "steps", "alone": False} for name in needs}
         rules.RULES = self.rules = rules.Rules(table, self.take)
         self.rules.install("hermes_part", vars(self.hermes))
         self.counter = self.hermes.Counter()

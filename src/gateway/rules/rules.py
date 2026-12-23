@@ -43,7 +43,7 @@ import os
 import sys
 import types
 # Some tests replace functions of the standard library. These names keep the real ones.
-from os import getpid
+from os import getpid, getpid as here
 from queue import SimpleQueue
 
 from ferrmes_wire import Codec
@@ -243,7 +243,7 @@ class Rules:
         number = next(self.numbers)
         values.needs = self._needs(name, values)
         coded = {key: values.enc(value) for key, value in args.items()}
-        coded |= {"$HERMES_HOME": os.environ.get("HERMES_HOME"), "$PID": getpid()}
+        coded |= {"$HERMES_HOME": os.environ.get("HERMES_HOME"), "$PID": getpid(), "$HERE": here()}
         self.calls[number] = put
         self.send({"id": number, "name": name, "args": coded, "needs": values.needs})
         return number
