@@ -11,12 +11,14 @@ mod home;
 mod ids;
 mod llm;
 mod ownership;
+mod repetition;
 mod rpc;
 mod server;
 mod session;
 mod text;
 mod tickets;
 mod turn;
+mod usage;
 mod wire;
 
 use std::{
@@ -106,7 +108,7 @@ impl Ending {
         match self {
             Self::Signal => None,
             Self::Idle(window) => Some(format!(
-                "auto-started gateway idle for {}s (gateway.unmanaged_idle_exit_seconds)",
+                "auto-started gateway idle for {:.0}s (gateway.unmanaged_idle_exit_seconds)",
                 window.as_secs_f64()
             )),
         }
@@ -147,7 +149,10 @@ async fn serve(sources: HomeSources, idle_exit: bool) -> Result<(), Problem> {
         .await
         .map_err(Problem::HomeTask)??;
     let config = Config::read(home.path()).await?;
-    let window = config.idle_exit().filter(|_| idle_exit);
+    // Whoever watches this gateway starts it again when it ends, so it must stay.
+    let window = config
+        .idle_exit()
+        .filter(|_| idle_exit && control::supervisor().is_none());
     let llm = Arc::new(LlmClient::new()?);
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
         .await
@@ -173,7 +178,7 @@ async fn serve(sources: HomeSources, idle_exit: bool) -> Result<(), Problem> {
         stop: CancellationToken::new(),
         hang_up: CancellationToken::new(),
     });
-    let control = match ControlSocket::open(&gateway.home) {
+    let control = match ControlSocket::open(&gateway.home).await {
         Ok(control) => control,
         Err(error) => {
             gateway.ownership.release(Some(error.to_string()))?;
@@ -215,6 +220,11 @@ impl Gateway {
     fn session(&self, id: &SessionId) -> Result<Arc<Session>, Refusal> {
         let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         sessions.get(id).cloned().ok_or(Refusal::NotFound)
+    }
+
+    fn sessions(&self) -> Vec<Arc<Session>> {
+        let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        sessions.values().cloned().collect()
     }
 
     /// Adds a chat, or returns the chat that has the same name.

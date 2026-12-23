@@ -4,7 +4,7 @@
 
 - ferrmes is a port of Hermes Agent v1.0.8. The behavior of Python Hermes is the contract: command output, exit codes, wire formats, `state.db` tables and files.
 - Judge a ported part with `test-kit/`. Read `test-kit/README.md` first. Use `quick.sh` while you work and `full.sh` only for milestones. Never change a list, a result or a recorded session just to make the port pass.
-- Hermes stores text that can contain half of a surrogate pair. A Rust `String` cannot hold it, so keep such text as raw data.
+- Hermes stores text that can contain half of a surrogate pair. A Rust `String` cannot hold it, so keep such text as raw data. Frames for a client and messages of a chat are different: Hermes puts U+FFFD in place of each half (`_sanitize_ws_text`, `_encode_content`), and so does the port.
 - When you copy text or code from Hermes, keep its MIT notice.
 - Use the pinned stable toolchain, edition 2024 and current syntax. Change the pin in `rust-toolchain.toml` only in a tested pull request. CI installs the same pin.
 

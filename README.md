@@ -24,6 +24,9 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 - `hermes -z "question"`, `hermes chat -q "question"` and a typed `hermes chat`, with the answer as it comes and Ctrl-C to stop it.
 - More than one chat at the same time, and messages that wait for the running one.
+- An answer that comes in parts. When the model reaches its limit for one answer, or the connection breaks, the gateway asks the model to go on, up to three times.
+- A model that does not want to answer. The person sees the reason, and the model does not get that question again.
+- The numbers of tokens after each step of an answer, which the command reads for its status bar.
 - `hermes gateway status` and `hermes gateway stop`, if ferrmes was started under the name `hermes-gateway`. Hermes knows a gateway by the name of its program.
 - The same exit codes as Hermes for an answer, an error and a stop.
 
@@ -50,16 +53,22 @@ The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and
 | 1 | It could not start. The reason is on stderr |
 | 2 | The arguments are wrong, or the command is not ported |
 
-The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. It uses these settings from `config.yaml`, and takes keys from `.env` and the environment:
+The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The path can have a `~` or a `$NAME`. The gateway uses these settings from `config.yaml`, and takes keys from `.env` and the environment:
 
 | Setting | Use |
 | --- | --- |
 | `model.default`, `model.base_url`, `model.api_key`, `model.key_env` | The model, its server and the key |
-| `model.context_length` | The size that the command shows |
+| `model.context_length` | The size that the command shows. The gateway does not ask the model to go on when no space is left |
 | `agent.api_max_retries` | How many times one message is sent when the server has a problem. Default: 3 |
 | `gateway.unmanaged_idle_exit_seconds` | When a gateway that the command started stops by itself. Default: 600 |
 
+The older ways to write these settings work too, in the order of Hermes: `model: my-model`, `model.model` and `model.name` for the model, `api_base` for `base_url`, and `provider`, `base_url` and `context_length` outside the `model` section. Without `model.api_key` and `model.key_env`, the key comes from the variable that belongs to the host of the server. For example, `api.deepseek.com` gets `DEEPSEEK_API_KEY`. Without one, the server gets no real key.
+
+A gateway that a supervisor started, such as systemd, does not stop by itself when nobody uses it.
+
 A gateway that already runs keeps the home. A second one, in Rust or in Python, does not start.
+
+The control socket is `gateway.sock` in the home. If the path is too long for a socket, or the file system cannot have a private one, the socket is in a private folder with a short path, and `gateway.sock.path` in the home names it.
 
 The home must belong to the gateway user and must not be writable by others. Read and search permissions for others are allowed. Group write is allowed only for the owner's private group: the owner's primary group, with the same name and no other explicit or primary members, and no POSIX access ACL. On Linux, this exception requires `getent` to query the system account databases; missing, failed or invalid queries reject group write. The ACL check uses the existing `rustix` filesystem feature, with no new crate dependency.
 
@@ -92,4 +101,4 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 
 ## License
 
-The recorded sessions in the test kit and some messages in `src/gateway/turn.rs` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit and some messages in `src/gateway/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).

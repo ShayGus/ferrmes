@@ -1,13 +1,15 @@
 //! Sends a chat to a model server in the "chat completions" form and reads the answer as it comes.
 
-use std::{ops::AddAssign, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
+use chrono::{DateTime, Utc};
 use futures_util::StreamExt;
 use reqwest::{Client, StatusCode, Url, header};
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 use sse_stream::SseByteStream;
 
-use super::{config::Route, text};
+use super::{config::Route, text, usage::TokenUsage};
 use crate::with_causes;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -34,12 +36,39 @@ pub(super) struct Message {
     pub(super) content: Arc<str>,
 }
 
+impl Message {
+    pub(super) fn new(role: Role, content: &str) -> Self {
+        Self {
+            role,
+            content: content.into(),
+        }
+    }
+
+    pub(super) fn append(&mut self, more: &str) {
+        if !more.is_empty() {
+            self.content = [&*self.content, more].concat().into();
+        }
+    }
+}
+
+/// What the model server gets for one answer.
+pub(super) struct Question {
+    pub(super) messages: Vec<Message>,
+    /// The longest answer. Without it, the model server uses its own limit.
+    pub(super) max_tokens: Option<u32>,
+    /// Whether the model server must say how many tokens the answer has.
+    pub(super) with_usage: bool,
+}
+
 #[derive(Serialize)]
 struct Request<'a> {
     model: &'a str,
     messages: &'a [Message],
     stream: bool,
-    stream_options: StreamOptions,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stream_options: Option<StreamOptions>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_tokens: Option<u32>,
 }
 
 #[derive(Serialize)]
@@ -47,55 +76,37 @@ struct StreamOptions {
     include_usage: bool,
 }
 
-/// The tokens that one answer used.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(default)]
-pub(super) struct TokenUsage {
-    pub(super) prompt_tokens: u64,
-    pub(super) completion_tokens: u64,
-    #[serde(deserialize_with = "null_as_default")]
-    pub(super) prompt_tokens_details: PromptDetails,
-    #[serde(deserialize_with = "null_as_default")]
-    pub(super) completion_tokens_details: CompletionDetails,
+/// What came back for one question.
+#[derive(Debug)]
+pub(super) struct Answered {
+    pub(super) text: String,
+    pub(super) ending: Ending,
+    /// Not each model server sends it.
+    pub(super) usage: Option<TokenUsage>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(default)]
-pub(super) struct PromptDetails {
-    #[serde(deserialize_with = "null_as_default")]
-    pub(super) cached_tokens: u64,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(default)]
-pub(super) struct CompletionDetails {
-    #[serde(deserialize_with = "null_as_default")]
-    pub(super) reasoning_tokens: u64,
-}
-
-impl TokenUsage {
-    pub(super) fn total(self) -> u64 {
-        self.prompt_tokens + self.completion_tokens
-    }
-}
-
-impl AddAssign for TokenUsage {
-    fn add_assign(&mut self, other: Self) {
-        self.prompt_tokens += other.prompt_tokens;
-        self.completion_tokens += other.completion_tokens;
-        self.prompt_tokens_details.cached_tokens += other.prompt_tokens_details.cached_tokens;
-        self.completion_tokens_details.reasoning_tokens +=
-            other.completion_tokens_details.reasoning_tokens;
-    }
-}
-
-/// How a complete answer ended.
+/// How an answer ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Ending {
     /// The model said all that it wanted to say.
     Finished,
     /// The model reached its limit for one answer.
     CutAtLimit,
+    /// The server closed the connection, and nothing says that the answer is complete.
+    BrokenOff,
+    /// The model did not want to answer. The text is its reason.
+    Refused,
+}
+
+impl Ending {
+    /// Some servers use other names or capital letters. The other names are those that Hermes knows.
+    fn from_reason(reason: &str) -> Self {
+        match reason.to_ascii_lowercase().as_str() {
+            "length" | "max_tokens" => Self::CutAtLimit,
+            "content_filter" => Self::Refused,
+            _ => Self::Finished,
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -105,6 +116,8 @@ pub(super) enum LlmError {
         status: StatusCode,
         message: String,
         retry_after: Option<Duration>,
+        /// The server does not know the option that asks for the number of tokens.
+        rejects_usage: bool,
     },
     #[error("{0}")]
     Unreachable(String),
@@ -138,6 +151,17 @@ impl LlmError {
             _ => None,
         }
     }
+
+    /// Whether the same request works without the question for the number of tokens.
+    pub(super) fn rejects_usage(&self) -> bool {
+        matches!(
+            self,
+            Self::Refused {
+                rejects_usage: true,
+                ..
+            }
+        )
+    }
 }
 
 /// The connections to model servers. All chats share them.
@@ -158,13 +182,13 @@ impl LlmClient {
         })
     }
 
-    /// Sends the chat and gives each new part of the answer to `on_text`.
+    /// Sends the question and gives each new part of the answer to `on_text`.
     pub(super) async fn answer(
         &self,
         route: &Route,
-        messages: &[Message],
+        question: &Question,
         mut on_text: impl FnMut(&str),
-    ) -> Result<(Ending, TokenUsage), LlmError> {
+    ) -> Result<Answered, LlmError> {
         let client = if is_this_computer(&route.url) {
             &self.on_this_computer
         } else {
@@ -175,11 +199,12 @@ impl LlmClient {
             .bearer_auth(route.key.secret())
             .json(&Request {
                 model: &route.model,
-                messages,
+                messages: &question.messages,
                 stream: true,
-                stream_options: StreamOptions {
+                stream_options: question.with_usage.then_some(StreamOptions {
                     include_usage: true,
-                },
+                }),
+                max_tokens: question.max_tokens,
             })
             .send()
             .await
@@ -192,38 +217,61 @@ impl LlmClient {
 
         let broken = |reason: String| LlmError::Broken(route.key.redact(&reason));
         let mut events = SseByteStream::new(response.bytes_stream());
+        let mut text = String::new();
+        let mut refusal = String::new();
         let mut ending = None;
-        let mut usage = TokenUsage::default();
+        let mut usage = None;
         while let Some(event) = events.next().await {
             let event = event.map_err(|error| broken(with_causes(&error)))?;
             let Some(data) = event.data else { continue };
             if data == DONE {
-                ending = ending.or(Some(Ending::Finished));
                 break;
             }
             let chunk: Chunk = serde_json::from_str(&data)
                 .map_err(|error| LlmError::NotAnAnswer(error.to_string()))?;
             if let Some(problem) = chunk.error {
                 return Err(LlmError::Reported(shorten(
-                    &route.key.redact(&problem.text()),
+                    &route.key.redact(&text_of(&problem)),
                 )));
             }
-            if let Some(choice) = chunk.choices.into_iter().next() {
-                if !choice.delta.content.is_empty() {
-                    on_text(&choice.delta.content);
+            if let Some(Choice {
+                delta,
+                finish_reason,
+            }) = chunk.choices.into_iter().next()
+            {
+                if !delta.content.is_empty() {
+                    on_text(&delta.content);
                 }
-                ending = match choice.finish_reason.as_deref() {
-                    None => ending,
-                    Some("length") => Some(Ending::CutAtLimit),
-                    Some(_) => Some(Ending::Finished),
-                };
+                text += &delta.content;
+                refusal += &delta.refusal;
+                if let Some(reason) = finish_reason.filter(|reason| !reason.is_empty()) {
+                    ending = Some(Ending::from_reason(&reason));
+                }
+            } else if [true.into(), 1.into(), "true".into()].contains(&chunk.last_one) {
+                ending = ending.or(Some(Ending::Finished));
             }
-            usage = chunk.usage.unwrap_or(usage);
+            usage = chunk.usage.or(usage);
         }
-        match ending {
-            Some(ending) => Ok((ending, usage)),
-            None => Err(broken("the server closed it".to_owned())),
+        let mut ending = match ending {
+            Some(ending) => ending,
+            None if text.is_empty() && refusal.is_empty() => {
+                return Err(broken("the server closed it".to_owned()));
+            }
+            // The number of tokens comes after the last part of the answer.
+            None if text.is_empty() || usage.is_some() => Ending::Finished,
+            None => Ending::BrokenOff,
+        };
+        if text.trim().is_empty() && !refusal.trim().is_empty() {
+            text = refusal;
+            if ending == Ending::Finished {
+                ending = Ending::Refused;
+            }
         }
+        Ok(Answered {
+            text,
+            ending,
+            usage,
+        })
     }
 }
 
@@ -239,11 +287,10 @@ fn is_this_computer(url: &Url) -> bool {
 
 async fn refusal(route: &Route, response: reqwest::Response) -> LlmError {
     let status = response.status();
-    let retry_after = response
+    let retry_after_header = response
         .headers()
         .get(header::RETRY_AFTER)
-        .and_then(|value| value.to_str().ok()?.trim().parse().ok())
-        .map(|seconds| Duration::from_secs(seconds).min(LONGEST_RETRY_AFTER));
+        .and_then(|value| retry_after(value.to_str().ok()?));
     let mut body = Vec::new();
     let mut parts = response.bytes_stream();
     // The status is the important part. A body that breaks off gives a shorter message.
@@ -253,16 +300,13 @@ async fn refusal(route: &Route, response: reqwest::Response) -> LlmError {
             break;
         }
     }
-    let message = match serde_json::from_slice::<ErrorBody>(&body) {
-        Ok(ErrorBody {
-            error: Some(problem),
-            ..
-        }) => problem.text(),
-        Ok(ErrorBody {
-            message: Some(message),
-            ..
-        }) => message,
-        _ => String::from_utf8_lossy(&body).trim().to_owned(),
+    let body = String::from_utf8_lossy(&body);
+    // The person sees a body that is not JSON as it is.
+    let json: Value = serde_json::from_str(&body).unwrap_or_default();
+    let message = match (&json["error"], &json["message"]) {
+        (Value::Null, Value::String(message)) => message.clone(),
+        (Value::Null, _) => body.trim().to_owned(),
+        (problem, _) => text_of(problem),
     };
     let message = match shorten(&route.key.redact(&message)) {
         empty if empty.is_empty() => status.canonical_reason().unwrap_or("no reason").to_owned(),
@@ -271,7 +315,55 @@ async fn refusal(route: &Route, response: reqwest::Response) -> LlmError {
     LlmError::Refused {
         status,
         message,
-        retry_after,
+        retry_after: retry_after_header
+            .or_else(|| retry_after_in(&json["error"]))
+            .or_else(|| retry_after_in(&json)),
+        rejects_usage: matches!(status.as_u16(), 400 | 422) && rejects_usage(&body),
+    }
+}
+
+/// Reads the pause that a server asks for: a number of seconds, or a date.
+fn retry_after(value: &str) -> Option<Duration> {
+    let value = value.trim();
+    let seconds = value.parse().or_else(|_| {
+        DateTime::parse_from_rfc2822(value)
+            .map(|then| (then.to_utc() - Utc::now()).as_seconds_f64())
+    });
+    // A pause of zero, and a date in the past, say nothing.
+    let seconds = seconds
+        .ok()
+        .filter(|seconds: &f64| *seconds > 0.0 && seconds.is_finite())?;
+    Duration::try_from_secs_f64(seconds.min(LONGEST_RETRY_AFTER.as_secs_f64())).ok()
+}
+
+fn retry_after_in(body: &Value) -> Option<Duration> {
+    match &body["retry_after"] {
+        Value::String(value) => retry_after(value),
+        value => retry_after(&value.to_string()),
+    }
+}
+
+/// Whether a server that checks all fields of a request does not know `stream_options`.
+fn rejects_usage(body: &str) -> bool {
+    let body = body.to_lowercase();
+    // The words are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    body.contains("stream_options")
+        && [
+            "extra",
+            "not supported",
+            "unrecognized",
+            "unexpected",
+            "unknown",
+        ]
+        .iter()
+        .any(|word| body.contains(word))
+}
+
+/// The text of a problem that a server describes in JSON.
+fn text_of(problem: &Value) -> String {
+    match (problem, &problem["message"]) {
+        (Value::String(message), _) | (_, Value::String(message)) => message.clone(),
+        _ => problem.to_string(),
     }
 }
 
@@ -280,33 +372,14 @@ fn shorten(text: &str) -> String {
 }
 
 #[derive(Deserialize)]
-struct ErrorBody {
-    error: Option<Problem>,
-    message: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Problem {
-    Details { message: String },
-    Other(serde_json::Value),
-}
-
-impl Problem {
-    fn text(self) -> String {
-        match self {
-            Self::Details { message } | Self::Other(serde_json::Value::String(message)) => message,
-            Self::Other(other) => other.to_string(),
-        }
-    }
-}
-
-#[derive(Deserialize)]
 struct Chunk {
     #[serde(default)]
     choices: Vec<Choice>,
     usage: Option<TokenUsage>,
-    error: Option<Problem>,
+    error: Option<Value>,
+    /// Some servers mark the last chunk with it, and send no reason for the end.
+    #[serde(default, rename = "lastOne")]
+    last_one: Value,
 }
 
 #[derive(Deserialize)]
@@ -321,9 +394,12 @@ struct Choice {
 struct Delta {
     #[serde(deserialize_with = "readable_or_null")]
     content: String,
+    /// The reason of a model that does not want to answer.
+    #[serde(deserialize_with = "readable_or_null")]
+    refusal: String,
 }
 
-fn null_as_default<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(
+pub(super) fn null_as_default<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(
     deserializer: D,
 ) -> Result<T, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_default())
@@ -335,4 +411,53 @@ fn readable_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String
     struct Readable(#[serde(deserialize_with = "text::readable")] String);
 
     Ok(Option::<Readable>::deserialize(deserializer)?.map_or_else(String::new, |text| text.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeDelta;
+
+    /// The cases are from `tests/agent/test_retry_utils.py` in Hermes.
+    #[test]
+    fn a_pause_is_a_number_of_seconds_or_a_date() {
+        let seconds = |value: &str| retry_after(value).map(|pause| pause.as_secs_f64());
+        assert_eq!(seconds("120"), Some(120.0));
+        assert_eq!(seconds(" 4.5 "), Some(4.5));
+        assert_eq!(seconds("86400"), Some(600.0));
+        for nothing in ["0", "-1", "nan", "inf", "soon", ""] {
+            assert_eq!(seconds(nothing), None, "{nothing}");
+        }
+        let date = |offset: i64| {
+            let then = Utc::now() + TimeDelta::seconds(offset);
+            then.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
+        };
+        let pause = seconds(&date(90)).unwrap();
+        assert!((80.0..=91.0).contains(&pause), "{pause}");
+        assert_eq!(seconds(&date(-90)), None);
+    }
+
+    #[test]
+    fn a_pause_can_be_in_the_body() {
+        let pause = |body: &str| retry_after_in(&serde_json::from_str(body).unwrap());
+        assert_eq!(
+            pause(r#"{"retry_after": 1.5}"#),
+            Some(Duration::from_millis(1500))
+        );
+        assert_eq!(
+            pause(r#"{"retry_after": "2"}"#),
+            Some(Duration::from_secs(2))
+        );
+        assert_eq!(pause(r#"{"retry_after": null}"#), None);
+        assert_eq!(pause(r#""retry_after""#), None);
+    }
+
+    #[test]
+    fn only_a_server_that_does_not_know_the_option_rejects_it() {
+        assert!(rejects_usage(
+            r#"{"detail": [{"type": "extra_forbidden", "loc": ["body", "stream_options"]}]}"#
+        ));
+        assert!(!rejects_usage(r#"{"error": "stream_options is too long"}"#));
+        assert!(!rejects_usage(r#"{"error": "unknown model"}"#));
+    }
 }

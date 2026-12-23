@@ -1,4 +1,6 @@
 //! Text from JSON that can hold half of a surrogate pair. A Rust `String` cannot hold that.
+//!
+//! Hermes replaces each half in what it sends to a client or a model, and in the messages of a chat.
 
 use std::fmt;
 
@@ -6,57 +8,53 @@ use serde::{
     Deserialize, Deserializer, Serialize,
     de::{self, Visitor},
 };
-use serde_json::value::RawValue;
 
-/// A JSON string that is sent back exactly as it came.
-#[derive(Clone, Debug, Serialize)]
+/// A text from a client.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
 pub(super) struct WireText {
-    raw: Box<RawValue>,
-    #[serde(skip)]
+    /// The text with U+FFFD in place of each half of a surrogate pair.
     readable: String,
+    /// The text as it came, if it has a half. Two texts with other halves are not the same message.
+    #[serde(skip)]
+    with_halves: Option<Vec<u8>>,
 }
 
 impl WireText {
-    /// The text for the model. Each half of a surrogate pair is replaced by U+FFFD, as Hermes does.
     pub(super) fn readable(&self) -> &str {
         &self.readable
     }
 }
 
-impl PartialEq for WireText {
-    fn eq(&self, other: &Self) -> bool {
-        self.raw.get() == other.raw.get()
-    }
-}
-
 impl<'de> Deserialize<'de> for WireText {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let raw = Box::<RawValue>::deserialize(deserializer)?;
-        let readable = readable(&mut serde_json::Deserializer::from_str(raw.get()))
-            .map_err(de::Error::custom)?;
-        Ok(Self { raw, readable })
+        struct Bytes;
+
+        impl Visitor<'_> for Bytes {
+            type Value = WireText;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a string")
+            }
+
+            fn visit_bytes<E: de::Error>(self, bytes: &[u8]) -> Result<WireText, E> {
+                let readable = replace_surrogates(bytes);
+                let with_halves = (readable.as_bytes() != bytes).then(|| bytes.to_vec());
+                Ok(WireText {
+                    readable,
+                    with_halves,
+                })
+            }
+        }
+
+        // `serde_json` gives the bytes of a string with each half as three bytes that are not UTF-8.
+        deserializer.deserialize_bytes(Bytes)
     }
 }
 
 /// Reads a JSON string and replaces each half of a surrogate pair by U+FFFD.
 pub(super) fn readable<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-    struct Bytes;
-
-    impl Visitor<'_> for Bytes {
-        type Value = String;
-
-        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            f.write_str("a string")
-        }
-
-        fn visit_bytes<E: de::Error>(self, bytes: &[u8]) -> Result<String, E> {
-            Ok(replace_surrogates(bytes))
-        }
-    }
-
-    // `serde_json` gives the bytes of a string with each half as three bytes that are not UTF-8.
-    deserializer.deserialize_bytes(Bytes)
+    Ok(WireText::deserialize(deserializer)?.readable)
 }
 
 fn replace_surrogates(mut bytes: &[u8]) -> String {
@@ -84,11 +82,23 @@ mod tests {
     }
 
     #[test]
-    fn half_a_surrogate_pair_is_replaced_for_the_model_but_kept_on_the_wire() {
+    fn half_a_surrogate_pair_is_replaced() {
         let sent = r#""a\ud83d b\ude00\ude00c""#;
         let text: WireText = serde_json::from_str(sent).unwrap();
         assert_eq!(text.readable(), "a\u{fffd} b\u{fffd}\u{fffd}c");
-        assert_eq!(serde_json::to_string(&text).unwrap(), sent);
+        assert_eq!(
+            serde_json::to_string(&text).unwrap(),
+            "\"a\u{fffd} b\u{fffd}\u{fffd}c\""
+        );
+    }
+
+    #[test]
+    fn two_texts_are_the_same_when_they_have_the_same_letters() {
+        let text = |json: &str| serde_json::from_str::<WireText>(json).unwrap();
+        assert_eq!(text(r#""\u00e9 \/""#), text(r#""é /""#));
+        assert_eq!(text(r#""a\ud83d""#), text(r#""a\uD83D""#));
+        assert_ne!(text(r#""a\ud83d""#), text(r#""a\ufffd""#));
+        assert_ne!(text(r#""a\ud83d""#), text(r#""a\ud83e""#));
     }
 
     #[test]

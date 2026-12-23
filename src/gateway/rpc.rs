@@ -5,7 +5,7 @@ use std::{borrow::Cow, sync::Arc};
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{
-    Value, json,
+    Map, Value, json,
     value::{RawValue, to_raw_value},
 };
 use sha2::{Digest, Sha256};
@@ -14,7 +14,7 @@ use super::{
     Gateway,
     config::Config,
     ids::{AdmissionId, Generation, ProfileId, SessionId, SubmissionId, SubscriptionId},
-    session::{About, NewMessage, Outbox, Session},
+    session::{About, MessageOptions, NewMessage, Outbox, Session},
     text::WireText,
     wire::{AUTHORITY_EPOCH, Source},
 };
@@ -30,6 +30,14 @@ pub(super) enum Refusal {
     UnknownMethod(String),
     #[error("invalid_params")]
     InvalidParams(String),
+    /// Each parameter has the right type, but the values do not go together.
+    #[error("invalid_params")]
+    InvalidValues,
+    #[error("invalid_params")]
+    InvalidRequestId,
+    /// A second request for a chat has the name of another request. The text names what is not the same.
+    #[error("invalid_params")]
+    ChangedRequest(String),
     #[error("not_found")]
     NotFound,
     /// The client must first create or resume the chat on this connection.
@@ -59,6 +67,21 @@ impl Refusal {
             Self::InvalidParams(detail) => {
                 data["field"] = "parameters".into();
                 data["detail"] = detail.as_str().into();
+            }
+            Self::InvalidRequestId => {
+                data["field"] = "request_id".into();
+                data["detail"] = "must be a non-empty string of at most 256 characters".into();
+            }
+            Self::ChangedRequest(changed) => {
+                data["field"] = "request_id".into();
+                data["detail"] = format!(
+                    "a resumed request_id must carry the same frozen request; changed: {changed}"
+                )
+                .into();
+            }
+            Self::AdmissionConflict => {
+                data["field"] = "request_id".into();
+                data["detail"] = "this request id was already admitted with another payload".into();
             }
             Self::NotWatching => {
                 data["field"] = "subscription".into();
@@ -105,6 +128,7 @@ struct NoParams {}
 #[serde(deny_unknown_fields)]
 struct CreateParams {
     request_id: String,
+    #[serde(default)]
     source: Source,
     cwd: Option<String>,
     /// The folder for the row in the database. This port has no database.
@@ -131,8 +155,24 @@ struct DetachParams {
     session_id: SessionId,
     subscription_id: SubscriptionId,
     /// Why the person left. Hermes writes it in the database. This port has no database.
-    #[expect(dead_code, reason = "the client sends it, so it must not be refused")]
     end_reason: Option<String>,
+    /// The new chat of the person, if they left for a new one.
+    reset_to_session_id: Option<SessionId>,
+}
+
+impl DetachParams {
+    /// Whether the reason has the form that Hermes accepts, and stands with a new chat.
+    fn has_good_reason(&self) -> bool {
+        const LONGEST_REASON: usize = 32;
+        let Some(reason) = &self.end_reason else {
+            return self.reset_to_session_id.is_none();
+        };
+        reason.len() <= LONGEST_REASON
+            && reason.starts_with(|letter: char| letter.is_ascii_lowercase())
+            && reason
+                .chars()
+                .all(|letter| letter.is_ascii_lowercase() || letter == '_')
+    }
 }
 
 #[derive(Deserialize)]
@@ -151,14 +191,8 @@ struct ReceiptParams {
     include_result: bool,
 }
 
-/// The last five options are about tools and about a turn that already runs. This port has no tools,
-/// and a new message always waits for the running turn.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-#[expect(
-    dead_code,
-    reason = "the client sends these options, so they must not be refused"
-)]
 struct SubmitParams {
     session_id: SessionId,
     /// The two clients of Hermes use different names for it.
@@ -168,11 +202,21 @@ struct SubmitParams {
     /// The text for the model, if it is not the text of the person.
     api_text: Option<WireText>,
     finite: Option<bool>,
-    unattended: Option<bool>,
-    hermes_launched: Option<bool>,
-    clarify_batch: Option<bool>,
+    #[serde(default)]
+    unattended: bool,
+    #[serde(default)]
+    hermes_launched: bool,
+    #[serde(default)]
+    clarify_batch: bool,
+    /// Whether the message waits for the running turn. In this port, each message waits.
+    #[expect(dead_code, reason = "the client sends it, so it must not be refused")]
     queued: Option<bool>,
 }
+
+/// The longest text for the model, in characters, as in Hermes.
+const LONGEST_API_TEXT: usize = 1_000_000;
+/// The longest name of a request for a chat, in characters, as in Hermes.
+const LONGEST_REQUEST_ID: usize = 256;
 
 /// One client that is connected.
 pub(super) struct Client {
@@ -191,6 +235,13 @@ impl Client {
             "type": "gateway.ready", "payload": {"session_authority": true},
         }});
         self.outbox.send(ready.to_string().into());
+    }
+
+    /// The connection has ended, so the client watches no chat.
+    pub(super) fn leave_all(&self) {
+        for session in self.gateway.sessions() {
+            session.forget(&self.outbox);
+        }
     }
 
     /// Does what one request asks for, and sends the answer.
@@ -242,18 +293,33 @@ impl Client {
                 let NoParams {} = request.params()?;
                 self.describe()
             }
-            "session.create" => self.create(request.params()?).await?.watch(&self.outbox),
+            "session.create" => self.create(request).await?.watch(&self.outbox),
             "session.resume" => {
                 let ChatParams { session_id } = request.params()?;
                 self.gateway.session(&session_id)?.watch(&self.outbox)
             }
             "session.detach" => {
+                let params: DetachParams = request.params()?;
+                let is_good_new_chat = params.reset_to_session_id.as_ref().is_none_or(|new| {
+                    *new != params.session_id
+                        && self
+                            .gateway
+                            .session(new)
+                            .is_ok_and(|session| session.is_watched_by(&self.outbox))
+                });
+                let has_no_name = params.subscription_id == String::new().into();
+                if has_no_name || !params.has_good_reason() || !is_good_new_chat {
+                    return Err(Refusal::InvalidValues);
+                }
                 let DetachParams {
                     session_id,
                     subscription_id,
                     ..
-                } = request.params()?;
-                let detached = self.gateway.session(&session_id)?.leave(&subscription_id);
+                } = params;
+                let detached = self
+                    .gateway
+                    .session(&session_id)
+                    .is_ok_and(|session| session.leave(&self.outbox, &subscription_id));
                 Ok(to_raw_value(&json!({
                     "session_id": session_id, "subscription_id": subscription_id, "detached": detached,
                 }))?)
@@ -300,10 +366,20 @@ impl Client {
     }
 
     /// Makes a chat. The same request a second time gives the same chat.
-    async fn create(&self, params: CreateParams) -> Result<Arc<Session>, Refusal> {
+    async fn create(&self, request: &Request<'_>) -> Result<Arc<Session>, Refusal> {
+        let params: CreateParams = request.params()?;
+        if !(1..=LONGEST_REQUEST_ID).contains(&params.request_id.chars().count()) {
+            return Err(Refusal::InvalidRequestId);
+        }
+        let mut request: Map<String, Value> = request.params()?;
+        request.remove("request_id");
+        request
+            .entry("source")
+            .or_insert(serde_json::to_value(Source::default())?);
         let identity = &self.gateway.identity;
         let id = session_id(&identity.profile_id, &params.request_id)?;
         if let Ok(session) = self.gateway.session(&id) {
+            session.check_request(&request)?;
             return Ok(session);
         }
         // The person sees a problem with the settings as the answer to the first message.
@@ -315,21 +391,41 @@ impl Client {
         };
         let about = About {
             id,
+            request: request.clone(),
             gateway: Arc::clone(identity),
             source: params.source,
             cwd: params.cwd,
             route,
         };
-        Ok(self.gateway.add_session(about))
+        // Another connection can make the chat while this one reads the settings.
+        let session = self.gateway.add_session(about);
+        session.check_request(&request)?;
+        Ok(session)
     }
 
     fn submit(&self, request: &Request<'_>) -> Result<(Arc<Session>, Box<RawValue>), Refusal> {
         let params: SubmitParams = request.params()?;
+        let is_finite = params.finite == Some(true);
+        let api_text = params.api_text.filter(|text| !text.readable().is_empty());
+        let api_length = api_text
+            .as_ref()
+            .map_or(0, |text| text.readable().chars().count());
+        if ((params.unattended || params.hermes_launched) && !is_finite)
+            || api_length > LONGEST_API_TEXT
+        {
+            return Err(Refusal::InvalidValues);
+        }
         let session = self.gateway.session(&params.session_id)?;
         let message = NewMessage {
             submission_id: params.submission_id,
             text: params.text,
-            text_for_model: params.api_text,
+            text_for_model: api_text,
+            options: MessageOptions {
+                is_finite: params.finite,
+                is_unattended: params.unattended,
+                is_from_hermes: params.hermes_launched,
+                takes_many_questions: params.clarify_batch,
+            },
         };
         let receipt = session.submit(&self.outbox, message)?;
         Ok((session, receipt))
