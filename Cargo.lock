@@ -404,6 +404,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base16ct",
+ "base64",
  "chrono",
  "clap",
  "dotenvy",

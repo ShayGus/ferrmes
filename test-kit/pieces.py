@@ -5,9 +5,8 @@ usage: pieces.py [--write] [--files PIECE]
 
 `lists/pieces.tsv` gives each Hermes module to one piece: the first pattern that fits counts. The Rust functions are
 the entries of the rule lists in `src/gateway/`, and those that a comment names: `gateway.chat_mute:is_muted` of Hermes.
-That is a function that only other Rust code calls, so it has no entry. "All of `gateway/chat_mute.py` of Hermes" stands
-for each function of the file. `--files` prints the modules of one piece, with their lines and the
-number of their functions.
+That is a function that only other Rust code calls, so it has no entry. In a module of `lists/whole_modules.txt` all
+functions count. `--files` prints the modules of one piece, with their lines and the number of their functions.
 """
 import argparse
 import ast
@@ -54,14 +53,16 @@ def main():
             print(f"{size:6} lines {count:4} functions  {name}")
         return
     code = "\n".join(path.read_text() for path in (KIT.parent / "src" / "gateway").rglob("*.rs"))
-    names = set(re.findall(r"(?:Rule::plain|Rule::flow|method!)\(\s*\"([\w.]+:[\w.]+)\"", code))
+    names = set(re.findall(r"(?:Rule::\w+|\w+!)\(\s*\"([\w.]+:[\w.]+)\"", code))
     names |= set(re.findall(r"`([\w.]+:[\w.]+)` of Hermes", code))
-    whole = set(re.findall(r"[Aa]ll of `([\w./]+)` of\s+(?://! )?Hermes", code))
     rust = collections.Counter(name.partition(":")[0].replace(".", "/") for name in names)
+    whole = set((KIT / "lists" / "whole_modules.txt").read_text().split())
     table = "| Piece | Hermes files | Lines | Functions | In Rust |\n| --- | ---: | ---: | ---: | ---: |\n"
     for piece, modules in pieces.items():
-        done = sum(count if name in whole else rust[name.removesuffix(".py").removesuffix("/__init__")]
-                   for name, _, count in modules)
+        done = sum(
+            count if name in whole else rust[name.removesuffix(".py").removesuffix("/__init__")]
+            for name, _, count in modules
+        )
         table += f"| {piece} | {len(modules)} | {sum(m[1] for m in modules):,} | {sum(m[2] for m in modules):,} | {done} |\n"
     print(table, end="")
     if options.write:

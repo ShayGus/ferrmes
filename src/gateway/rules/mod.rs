@@ -58,6 +58,8 @@ pub(super) struct Rule {
     work: Work,
     /// Whether the function does something more when Python cancels it, see [`Rule::with_end`].
     has_end: bool,
+    /// Whether nothing else runs in Python between two calls of the function, see [`Rule::in_step`].
+    in_step: bool,
 }
 
 /// `None` means that Rust cannot do it for these arguments. Then Python does it.
@@ -78,6 +80,7 @@ impl Rule {
             needs,
             work: Work::Plain(work),
             has_end: false,
+            in_step: false,
         }
     }
 
@@ -92,6 +95,7 @@ impl Rule {
             needs,
             work: Work::Flow(work),
             has_end: false,
+            in_step: false,
         }
     }
 
@@ -100,6 +104,16 @@ impl Rule {
     #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) const fn with_end(mut self) -> Self {
         self.has_end = true;
+        self
+    }
+
+    /// An `async` function that works in step with the event loop of Python. Other code runs there only while the
+    /// function waits for an `async` function, as it does in the Python code. So a change that takes more than one
+    /// call stays whole. It must not wait for anything outside of Python, and it calls one function at a time.
+    ///
+    /// A cancel is an error of the call that waits, see [`HermesError::is_cancel`].
+    pub(super) const fn in_step(mut self) -> Self {
+        self.in_step = true;
         self
     }
 }
@@ -143,6 +157,21 @@ impl<T: Into<Value>> From<T> for Answer {
     }
 }
 
+/// The errors of Python and of Hermes that are a `BaseException` and no `Exception`.
+const BASE_EXCEPTIONS: [&str; 11] = [
+    "CancelledError",
+    "GeneratorExit",
+    "KeyboardInterrupt",
+    "SystemExit",
+    "AuxiliaryExplicitCancellation",
+    "ConfigBackendUnavailable",
+    "DashboardAuthRefusal",
+    "ManagedWorkerHandedOff",
+    "RelaunchExit",
+    "_BatchAbandoned",
+    "_SetupControlFlow",
+];
+
 /// An error of Python.
 #[derive(Clone, Debug, Deserialize, Serialize, thiserror::Error)]
 #[error("{}: {:?}", .0.class, .0.args)]
@@ -176,6 +205,24 @@ impl HermesError {
         self.0.class == class
     }
 
+    /// Whether it ends the work of Python, so that `except Exception` does not take it.
+    pub(super) fn is_cancel(&self) -> bool {
+        BASE_EXCEPTIONS.contains(&self.class_name())
+    }
+
+    /// A field of the error object gets a value.
+    pub(super) fn with(mut self, field: &str, value: impl Into<Value>) -> Self {
+        self.0.attrs.insert(field.to_owned(), value.into());
+        self
+    }
+
+    /// The error that this one comes from, as with `raise ... from error`.
+    pub(super) fn because(mut self, error: &Self) -> Self {
+        let args = [error.text()];
+        self.0.cause = Some(json!({"$": error.0.class, "args": args, "attrs": {}}));
+        self
+    }
+
     /// The name of the class without its module.
     #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn class_name(&self) -> &str {
@@ -187,6 +234,11 @@ impl HermesError {
     #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn field(&self, name: &str) -> &Value {
         self.0.attrs.get(name).unwrap_or(&Value::Null)
+    }
+
+    /// Whether the error object has this field.
+    pub(super) fn has(&self, field: &str) -> bool {
+        self.0.attrs.contains_key(field)
     }
 
     /// `str(error)` of Python.
@@ -434,11 +486,14 @@ impl Rules {
         })
     }
 
-    /// The functions of Hermes that Python must give to Rust, with what each one needs.
+    /// The functions of Hermes that Python must give to Rust, with what `rules.py` must know about each one.
     pub(super) fn table(&self) -> Value {
         self.table
             .iter()
-            .map(|(name, rule)| ((*name).to_owned(), rule.needs.into()))
+            .map(|(name, rule)| {
+                let rule = json!({"needs": rule.needs, "in_step": rule.in_step});
+                ((*name).to_owned(), rule)
+            })
             .collect::<Map<_, _>>()
             .into()
     }

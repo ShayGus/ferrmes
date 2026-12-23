@@ -162,9 +162,7 @@ async fn new_ownership(call: &Call) -> Result<Value, HermesError> {
     owner.set("_handles", json!({})).await?;
     owner.set("_writers", json!([])).await?;
     let lock = Live::name(call, "threading:RLock");
-    owner
-        .set("_mutex", lock.make("", json!([]), json!({})).await?)
-        .await?;
+    owner.set("_mutex", lock.make("", ()).await?).await?;
     Ok(Value::Null)
 }
 

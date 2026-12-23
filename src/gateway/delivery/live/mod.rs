@@ -32,7 +32,7 @@ use super::{
 };
 use crate::gateway::rules::{
     Answer, Call, HermesError, Needs, Rule,
-    live::{Live, Scope},
+    live::Live,
     values::{Object, Tuple, members, to_text},
 };
 
@@ -92,6 +92,17 @@ fn caught<T>(result: Result<T>) -> Result<Result<T>> {
         Err(error) if NOT_CAUGHT.iter().any(|class| error.is(class)) => Err(error),
         result => Ok(result),
     }
+}
+
+/// Does the work while the adapter itself makes a file from a text that is too long, or while it does not.
+/// `reply_file_off` of Hermes says the opposite.
+async fn with_file<T>(
+    call: &Call,
+    does_make: bool,
+    work: impl Future<Output = Result<T>>,
+) -> Result<T> {
+    let scope = Live::name(call, "gateway.platforms.helpers:reply_file_off");
+    scope.within("", [!does_make], work).await
 }
 
 /// `str(value)`.
@@ -470,13 +481,6 @@ impl<'c> LiveText<'c> {
             class,
             text,
         })
-    }
-
-    /// Whether the adapter itself makes a file from a text that is too long. It counts until the scope ends.
-    /// `reply_file_off` of Hermes says the opposite.
-    async fn count_in_adapter(&self, does_count: bool) -> Result<Scope<'c>> {
-        let scope = Live::name(self.call, "gateway.platforms.helpers:reply_file_off");
-        scope.enter("", json!([!does_count]), json!({})).await
     }
 
     async fn send(&mut self, message: Value) -> Result<Sent> {
