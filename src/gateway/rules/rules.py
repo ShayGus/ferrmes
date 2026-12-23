@@ -25,7 +25,8 @@ to Rust     {"id": 1, "result": 7, "ok": value, "needs": {...}}   or   "error": 
                                           a `set`.
 
 The values have the format of `wire.py`, but a text with half of a surrogate pair stays plain JSON. An object that is
-no plain value is `{"$ref": number}`. Rust can write `{"$arg": "event.source"}` for a field of an argument. `needs` has the other
+no plain value is `{"$ref": number}`. Rust can write `{"$arg": "event.source"}` for a field of an argument, and
+`{"$new": "aiohttp.web:Response", "args": [...], "named": {...}}` for the result of a call. `needs` has the other
 things that the function reads, see `Rule` in `mod.rs`. Rust can write `{"$need": name}` for the object itself.
 """
 import asyncio
@@ -34,6 +35,7 @@ import importlib
 import inspect
 import itertools
 import os
+import sys
 import types
 # Some tests replace functions of the standard library. These names keep the real ones.
 from os import getpid
@@ -59,7 +61,10 @@ class Values(Codec):
         self._name(object)  # the name of a class has its module here, so there is nothing to look up
 
     def enc(self, value):
-        return value if type(value) is str else super().enc(value)
+        if type(value) is str:
+            return value
+        # `aiohttp` counts a request and a response as a dictionary, but they are objects with methods.
+        return self._keep(value) if isinstance(value, http_objects()) else super().enc(value)
 
     def dec(self, value):
         if type(value) is dict:
@@ -67,6 +72,9 @@ class Values(Codec):
                 return follow(self.args, value["$arg"])
             if "$need" in value:
                 return self.found[value["$need"]]
+            if "$new" in value:
+                named = {key: self.dec(item) for key, item in value["named"].items()}
+                return self.cls(value["$new"])(*map(self.dec, value["args"]), **named)
         return super().dec(value)
 
 
@@ -128,10 +136,9 @@ class Rules:
         box, loop, tasks, values = asyncio.Queue(), asyncio.get_running_loop(), {}, Values(args)
         number = self._start(name, args, values, lambda message: loop.call_soon_threadsafe(box.put_nowait, message))
 
-        async def do(message):
+        async def wait_for(message, value):
             try:
-                value = self._do(name, values, message)
-                answer = {"ok": values.enc(await value if inspect.isawaitable(value) else value)}
+                answer = {"ok": values.enc(await value)}
             except (Exception, asyncio.CancelledError) as error:
                 answer = {"error": values.enc_error(error)}
             self._answer(number, name, values, message, answer)
@@ -142,7 +149,16 @@ class Rules:
                     if task := tasks.get(message["stop"]):
                         task.cancel()
                     continue
-                tasks[message["call"]] = task = loop.create_task(do(message))
+                # It runs here and not in a task, because a `with` block of Hermes changes the context of this call.
+                try:
+                    value = self._do(name, values, message)
+                    answer = None if inspect.isawaitable(value) else {"ok": values.enc(value)}
+                except Exception as error:
+                    answer = {"error": values.enc_error(error)}
+                if answer:
+                    self._answer(number, name, values, message, answer)
+                    continue
+                tasks[message["call"]] = task = loop.create_task(wait_for(message, value))
                 task.add_done_callback(lambda _, call=message["call"]: tasks.pop(call))
             return message
 
@@ -234,6 +250,11 @@ class Rules:
         function, signature, _ = self.python[name]
         bound = inspect.BoundArguments(signature, args)
         return function(*bound.args, **bound.kwargs)
+
+
+def http_objects():
+    web = sys.modules.get("aiohttp.web")
+    return (web.BaseRequest, web.StreamResponse) if web else ()
 
 
 def follow(content, path):

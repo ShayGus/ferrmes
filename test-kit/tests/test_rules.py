@@ -1,5 +1,6 @@
 """The Python side of the functions that Rust has, with a small Rust side in this file. It needs no Hermes."""
 import asyncio
+import fractions
 import importlib.util
 import sys
 import types
@@ -21,9 +22,11 @@ rules = load("rules")
 
 HERMES = '''
 import asyncio
+import contextvars
 import logging
 
 logger = logging.getLogger("hermes_part")
+PLACE = contextvars.ContextVar("PLACE", default="outside")
 
 class Counter:
     number = 2
@@ -44,6 +47,12 @@ class Counter:
 
     async def fail(self):
         raise asyncio.CancelledError
+
+    def enter(self):
+        PLACE.set("inside")
+
+    async def place(self):
+        return PLACE.get()
 '''
 
 
@@ -109,6 +118,23 @@ class RulesTest(unittest.TestCase):
 
         self.rust = rust
         self.assertEqual(self.counter.count(), 5)
+
+    def test_a_call_changes_the_context_of_the_next_ones(self):
+        def rust(message):
+            if "name" in message:
+                yield self.call("enter")
+            elif message["result"] == 1:
+                yield self.call("place", 2)
+            else:
+                yield {"ok": message["ok"], "set": {}}
+
+        self.rust = rust
+        self.assertEqual(asyncio.run(self.counter.last()), "inside")
+
+    def test_an_answer_can_be_the_result_of_a_call(self):
+        half = {"$new": "fractions:Fraction", "args": [1, {"$new": "builtins:int", "args": ["2"], "named": {}}], "named": {}}
+        self.rust = lambda message: [{"ok": half, "set": {}}]
+        self.assertEqual(self.counter.count(), fractions.Fraction(1, 2))
 
     def cancel(self, rust):
         async def run():

@@ -26,7 +26,10 @@ use serde_json::{Map, Value, json, value::RawValue};
 use tokio::{sync::oneshot, task::AbortHandle};
 use tokio_util::sync::CancellationToken;
 
-use super::{access, apps, automation, busy, commands, delivery, profiles};
+use super::{
+    access, apps, automation, busy, commands, delivery, profiles,
+    python::{repr, str_of},
+};
 use values::Object;
 
 /// The functions of each part of the gateway. A part has one list for each of its files.
@@ -170,6 +173,12 @@ impl HermesError {
         }))
     }
 
+    /// Gives the error object a field.
+    pub(super) fn with(mut self, name: &str, value: impl Into<Value>) -> Self {
+        self.0.attrs.insert(name.to_owned(), value.into());
+        self
+    }
+
     /// Whether it is this class, such as `builtins:TypeError`. A class that comes from it is another one.
     #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn is(&self, class: &str) -> bool {
@@ -194,9 +203,11 @@ impl HermesError {
     pub(super) fn text(&self) -> String {
         match self.0.args.as_slice() {
             [] => String::new(),
-            [Value::String(text)] => text.clone(),
-            [other] => other.to_string(),
-            args => format!("{args:?}"),
+            [value] => str_of(value),
+            args => {
+                let args: Vec<_> = args.iter().map(repr).collect();
+                format!("({})", args.join(", "))
+            }
         }
     }
 
