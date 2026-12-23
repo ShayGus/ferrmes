@@ -749,6 +749,7 @@ async fn some_servers_end_an_answer_without_a_reason() {
 }
 
 /// Hermes `test_streamed_refusal_accumulated` and `test_normalize_finish_reason_folds_to_contract`.
+/// The paired live refusal transcript also requires empty `session.stats` metadata until an answer finishes.
 #[tokio::test]
 async fn a_model_that_does_not_want_to_answer_does_not_get_the_question_again() {
     let model = Model::start([
@@ -797,6 +798,17 @@ async fn a_model_that_does_not_want_to_answer_does_not_get_the_question_again() 
             receipt["result"]["error"],
             format!("content_policy_blocked: {reason}")
         );
+        let stats = client
+            .call("session.stats", json!({"session_id": chat}))
+            .await["result"]
+            .take();
+        assert_eq!(stats["model"], "");
+        assert_eq!(stats["provider"], "");
+        for field in ["context_length", "config_context_length", "context_source"] {
+            assert_eq!(stats[field], Value::Null, "{field}");
+        }
+        assert_eq!(stats["api_calls"], 0);
+        assert_eq!(stats["total_tokens"], 0);
     }
     for (question, answer) in [
         ("Mixed?", "Partial answer."),
@@ -807,6 +819,16 @@ async fn a_model_that_does_not_want_to_answer_does_not_get_the_question_again() 
         assert_eq!(receipt["result"]["final_response"], answer);
         assert_eq!(receipt["result"]["api_calls"], 1);
     }
+    // A successful response exposes metadata even when the provider omits token usage.
+    let stats = client
+        .call("session.stats", json!({"session_id": chat}))
+        .await["result"]
+        .take();
+    assert_eq!(stats["model"], "small");
+    assert_eq!(stats["provider"], "custom");
+    assert_eq!(stats["context_source"], "provider_usage");
+    assert_eq!(stats["api_calls"], 2);
+    assert_eq!(stats["total_tokens"], 0);
     assert_eq!(client.ask(&chat, "Good?").await["outcome"], "completed");
     assert_eq!(
         model.last_chat(),

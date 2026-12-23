@@ -136,6 +136,12 @@ impl ChatUsage {
     }
 
     pub(super) fn stats<'a>(&self, route: Option<&'a Route>) -> SessionUsage<'a> {
+        // Hermes retains session statistics only after a successful response.
+        self.snapshot(route.filter(|_| self.answers > 0))
+    }
+
+    /// Live events know the route even when the first answer is refused.
+    pub(super) fn snapshot<'a>(&self, route: Option<&'a Route>) -> SessionUsage<'a> {
         // Hermes does not know the model before the first turn.
         let route = route.filter(|_| self.has_run);
         let context_length = route.and_then(|route| route.context_length);
@@ -294,7 +300,7 @@ mod tests {
         }
         assert_eq!(fresh["model"], "");
         usage.start_turn();
-        let bar = serde_json::to_value(StatusBar::from(&usage.stats(Some(&route)))).unwrap();
+        let bar = serde_json::to_value(StatusBar::from(&usage.snapshot(Some(&route)))).unwrap();
         assert_eq!(bar["compressions"], 0);
         for unknown in ["context_used", "cache_hit_pct", "avg_latency_s", "avg_tps"] {
             assert_eq!(bar.get(unknown), None, "{unknown}");
