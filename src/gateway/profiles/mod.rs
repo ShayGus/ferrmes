@@ -4,7 +4,7 @@ mod api;
 mod headers;
 mod http;
 mod regex;
-mod secrets;
+pub(in crate::gateway) mod secrets;
 mod webhook;
 
 use super::rules::Rule;
