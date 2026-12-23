@@ -107,7 +107,7 @@ async fn start_later(call: &Call) -> Result<Value, HermesError> {
     let again = own.callback(AGAIN, known, &[]).await?;
     let work = later(again, "__call__", json!([]), json!({}));
     let task = made("asyncio:create_task", json!([work]));
-    own.call::<Value>("_retain_background_task", [task]).await?;
+    own.later("_retain_background_task", [task]).await?;
     Ok(Value::Null)
 }
 
@@ -129,7 +129,7 @@ async fn again(call: &Call) -> Result<Value, HermesError> {
     );
     let known = json!({"self": own, "attempt": attempt});
     let gave_up = own.callback(GAVE_UP, known, &["_name"]).await?;
-    own.make_named(
+    own.later_named(
         "_spawn_reconnect_watcher",
         (),
         json!({"on_give_up": gave_up}),
@@ -151,7 +151,7 @@ async fn start(call: &Call) -> Result<Value, HermesError> {
     let watcher = part_of(&own, "_platform_reconnect_watcher");
     let args = json!([watcher, "platform_reconnect_watcher"]);
     let named = json!({"on_spawn": set, "on_give_up": gave_up});
-    let task = own.make_named("_spawn_supervised", args, named).await?;
+    let task = own.later_named("_spawn_supervised", args, named).await?;
     let task = task.map_or(Value::Null, |task| json!(task));
     own.set(TASK, task).await?;
     Ok(part_of(&own, TASK))
@@ -168,7 +168,7 @@ async fn ensure(call: &Call) -> Result<Value, HermesError> {
         None => "N/A",
     };
     tracing::warn!("Reconnect watcher task is dead (done={done}) — respawning");
-    own.make("_spawn_reconnect_watcher", ()).await?;
+    own.later("_spawn_reconnect_watcher", ()).await?;
     Ok(Value::Null)
 }
 

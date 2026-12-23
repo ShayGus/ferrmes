@@ -1,8 +1,7 @@
 //! Rust port of Hermes Agent. Today it has the first part of the gateway.
 //!
-//! The gateway is the background program that the `hermes` command talks to. This part finds or
-//! makes the profile home, lets the command connect, opens a chat, sends each message to the model
-//! and returns the answer. README.md lists what is not ported.
+//! The gateway is the background program behind the `hermes` command and the chat apps. It works together with the Python
+//! program of an installed Hermes. PORTING.md says what is Rust and what is still Python.
 
 mod cli;
 mod gateway;
@@ -10,7 +9,7 @@ mod gateway;
 use std::error::Error;
 
 pub use cli::Cli;
-pub use gateway::GatewayError;
+pub use gateway::{GatewayError, SwapError};
 
 /// The text of an error and of all errors that caused it.
 #[must_use]

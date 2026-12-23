@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Counts which functions of the Hermes gateway are in Rust, and writes the table into PORTING.md.
 
+`--write` also writes `src/gateway/rules/hermes.tsv`, which has a check sum for each module of the gateway. ferrmes gives
+a module to Rust only if the installed Hermes has the same one.
+
 usage: pieces.py [--write] [--files PIECE]
 
 `lists/pieces.tsv` gives each Hermes module to one piece: the first pattern that fits counts. The Rust functions are
@@ -12,12 +15,14 @@ import argparse
 import ast
 import collections
 import fnmatch
+import hashlib
 import re
 import sys
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
 HERMES, PORTING = KIT / "hermes", KIT.parent / "PORTING.md"
+SUMS = KIT.parent / "src/gateway/rules/hermes.tsv"
 BEGIN, END = "<!-- test-kit/pieces.py writes this table -->\n", "<!-- end of the table -->\n"
 
 
@@ -34,6 +39,12 @@ def functions(path):
     return names
 
 
+def macros(path):
+    """The macros that write the first part of a name, such as `concat!("gateway.run:", $name)`."""
+    first = r"macro_rules! (\w+) \{\s*\(\$name:literal\) => \{\s*concat!\(([^$]+)\$name"
+    return {macro: "".join(re.findall(r"[\w.:]+", parts)) for macro, parts in re.findall(first, path.read_text())} if path.exists() else {}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--write", action="store_true")
@@ -41,7 +52,7 @@ def main():
     options = parser.parse_args()
     lines = (KIT / "lists" / "pieces.tsv").read_text().splitlines()
     patterns = [line.split("\t") for line in lines if line and not line.startswith("#")]
-    pieces = {piece: [] for _, piece in patterns}
+    pieces, sums = {piece: [] for _, piece in patterns}, ""
     for folder in ("gateway", "tui_gateway", "plugins/platforms"):
         for path in sorted((HERMES / folder).rglob("*.py")):
             name = path.relative_to(HERMES).as_posix()
@@ -49,6 +60,8 @@ def main():
             if piece is None:
                 sys.exit(f"{name} has no piece in lists/pieces.tsv")
             pieces[piece].append((name, len(path.read_text().splitlines()), functions(path)))
+            module = name.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+            sums += f"{module}\t{hashlib.sha256(path.read_bytes()).hexdigest()[:16]}\n"
     if options.files:
         for name, size, functions_of_it in pieces[options.files]:
             print(f"{size:6} lines {len(functions_of_it):4} functions  {name}")
@@ -61,6 +74,15 @@ def main():
         # A macro of the file can write the name of the module, and then the list has only the names of the functions.
         if module := re.search(r"concat!\(\"([\w.]+):\", \$name\)", code):
             names |= {f"{module[1]}:{name}" for name in re.findall(r"^    \w+!\(\s*\"([\w.]+)\"", code, re.MULTILINE)}
+        # A macro of the file or of its folder can also write the first part of one name.
+        firsts = macros(path.parent / "mod.rs") | macros(path)
+        firsts["concat"] = ""
+        for macro, parts in re.findall(r"Rule::\w+\(\s*(\w+)!\(([\s\w.:\",]+)\)", code):
+            names.add(firsts.get(macro, "") + "".join(re.findall(r"[\w.:]+", parts)))
+        # A name that the file needs more than once is a constant.
+        for name, macro, text in re.findall(r"const (\w+): &str =\s*(?:(\w+)!\()?\s*\"([\w.:]+)\"", code):
+            if re.search(rf"Rule::\w+\(\s*{name}\b", code):
+                names.add(firsts.get(macro, "") + text)
     whole = set((KIT / "lists" / "whole_modules.txt").read_text().split())
     rust = collections.defaultdict(set)
     for name in names:
@@ -76,6 +98,7 @@ def main():
     if options.write:
         before, _, rest = PORTING.read_text().partition(BEGIN)
         PORTING.write_text(before + BEGIN + table + END + rest.partition(END)[2])
+        SUMS.write_text(sums)
 
 
 if __name__ == "__main__":

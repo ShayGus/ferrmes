@@ -2009,6 +2009,625 @@
   ]
  },
  "a_person_started_the_gateway": true,
+ "a_person_writes_in_discord": {
+  "messages": [
+   {
+    "do": "send",
+    "content": "📬 No home channel is set for Discord. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "Hi there.",
+    "components": [],
+    "enforce_nonce": true,
+    "message_reference": {
+     "type": 0,
+     "message_id": "<2>",
+     "channel_id": 700000000000000003,
+     "fail_if_not_exists": false
+    },
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "embeds": [
+     {
+      "flags": 0,
+      "color": 15105570,
+      "type": "rich",
+      "title": "⚠️ Hermes wants to run a command that needs your OK"
+     }
+    ],
+    "content": "⚠️ **Hermes wants to run a command that needs your OK**\n\nDo you want Hermes to run this command?\n\n**Requested command:**\n```bash\nrm -rf /tmp/hko-nothing && echo it-works-$((40+2))\n```\n**Why it was flagged:** delete in root path\n\nIf you don't answer within 5 minutes it will NOT run.",
+    "components": [
+     {
+      "type": 1,
+      "components": [
+       {
+        "type": 2,
+        "style": 3,
+        "disabled": false,
+        "label": "Allow Once",
+        "custom_id": "<hex>"
+       },
+       {
+        "type": 2,
+        "style": 2,
+        "disabled": false,
+        "label": "Allow Session",
+        "custom_id": "<hex>"
+       },
+       {
+        "type": 2,
+        "style": 1,
+        "disabled": false,
+        "label": "Always Allow",
+        "custom_id": "<hex>"
+       },
+       {
+        "type": 2,
+        "style": 4,
+        "disabled": false,
+        "label": "Deny",
+        "custom_id": "<hex>"
+       }
+      ]
+     }
+    ],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "💻 terminal\n```\nrm -rf /tmp/hko-nothing && echo it-wo...\n```",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "answer",
+    "with_response": "1",
+    "type": 7,
+    "data": {
+     "tts": false,
+     "embeds": [
+      {
+       "footer": {
+        "text": "Approved once by Ann"
+       },
+       "flags": 0,
+       "color": 3066993,
+       "type": "rich",
+       "title": "⚠️ Hermes wants to run a command that needs your OK"
+      }
+     ],
+     "components": [
+      {
+       "type": 1,
+       "components": [
+        {
+         "type": 2,
+         "style": 3,
+         "disabled": true,
+         "label": "Allow Once",
+         "custom_id": "<hex>"
+        },
+        {
+         "type": 2,
+         "style": 2,
+         "disabled": true,
+         "label": "Allow Session",
+         "custom_id": "<hex>"
+        },
+        {
+         "type": 2,
+         "style": 1,
+         "disabled": true,
+         "label": "Always Allow",
+         "custom_id": "<hex>"
+        },
+        {
+         "type": 2,
+         "style": 4,
+         "disabled": true,
+         "label": "Deny",
+         "custom_id": "<hex>"
+        }
+       ]
+      }
+     ],
+     "allowed_mentions": {
+      "replied_user": true,
+      "parse": [
+       "users"
+      ]
+     }
+    }
+   },
+   {
+    "do": "send",
+    "content": "It is gone.",
+    "components": [],
+    "enforce_nonce": true,
+    "message_reference": {
+     "type": 0,
+     "message_id": "<5>",
+     "channel_id": 700000000000000003,
+     "fail_if_not_exists": false
+    },
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "answer",
+    "with_response": "1",
+    "type": 5,
+    "data": {
+     "flags": 64
+    }
+   },
+   {
+    "do": "answer",
+    "content": "Status sent~",
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "📊 **Hermes Gateway Status**\n\n**Session ID:** `<chat>`\n**Title:** Side answer\n**Created:** <time>\n**Last Activity:** <time>\n**Model:** `fake` (custom)\n**Context:** 103 / 200,000 (0%) (pinned)\n**Lifetime tokens billed:** 336 _(not your current context size; use `/context`)_\n**Agent Running:** No\n\n**Connected Platforms:** discord",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "I remember.",
+    "components": [],
+    "enforce_nonce": true,
+    "message_reference": {
+     "type": 0,
+     "message_id": "<21>",
+     "channel_id": 700000000000000003,
+     "fail_if_not_exists": false
+    },
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   }
+  ],
+  "signs": {
+   "PUT channels/700000000000000003/messages/<2>/reactions/%F0%9F%91%80/@me": [
+    {
+     "do": "PUT channels/<hex>/messages/<2>/reactions/%F0%9F%91%80/@me"
+    }
+   ],
+   "DELETE channels/700000000000000003/messages/<2>/reactions/%F0%9F%91%80/@me": [
+    {
+     "do": "DELETE channels/<hex>/messages/<2>/reactions/%F0%9F%91%80/@me"
+    }
+   ],
+   "PUT channels/700000000000000003/messages/<2>/reactions/%E2%9C%85/@me": [
+    {
+     "do": "PUT channels/<hex>/messages/<2>/reactions/%E2%9C%85/@me"
+    }
+   ],
+   "PUT channels/700000000000000003/messages/<5>/reactions/%F0%9F%91%80/@me": [
+    {
+     "do": "PUT channels/<hex>/messages/<5>/reactions/%F0%9F%91%80/@me"
+    }
+   ],
+   "DELETE channels/700000000000000003/messages/<5>/reactions/%F0%9F%91%80/@me": [
+    {
+     "do": "DELETE channels/<hex>/messages/<5>/reactions/%F0%9F%91%80/@me"
+    }
+   ],
+   "PUT channels/700000000000000003/messages/<5>/reactions/%E2%9C%85/@me": [
+    {
+     "do": "PUT channels/<hex>/messages/<5>/reactions/%E2%9C%85/@me"
+    }
+   ],
+   "PUT channels/700000000000000003/messages/<21>/reactions/%F0%9F%91%80/@me": [
+    {
+     "do": "PUT channels/<hex>/messages/<21>/reactions/%F0%9F%91%80/@me"
+    }
+   ]
+  },
+  "exit code": 0,
+  "questions": [
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it",
+    "Again"
+   ]
+  ]
+ },
+ "a_person_writes_in_slack": {
+  "messages": [
+   {
+    "do": "chat.postMessage",
+    "channel": "D1",
+    "text": "📬 No home channel is set for Slack. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /hermes sethome to make this chat your home channel, or ignore to skip.",
+    "thread_ts": "<1>",
+    "mrkdwn": true
+   },
+   {
+    "do": "chat.postMessage",
+    "channel": "D1",
+    "text": "Hi there.",
+    "thread_ts": "<1>",
+    "mrkdwn": true
+   },
+   {
+    "do": "chat.postMessage",
+    "channel": "D1",
+    "text": "📬 No home channel is set for Slack. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /hermes sethome to make this chat your home channel, or ignore to skip.",
+    "thread_ts": "<4>",
+    "mrkdwn": true
+   },
+   {
+    "do": "chat.postMessage",
+    "channel": "D1",
+    "text": "⚠️ Command approval required: rm -rf /tmp/hko-nothing && echo it-works-$((40+2))",
+    "blocks": [
+     {
+      "type": "section",
+      "text": {
+       "type": "mrkdwn",
+       "text": ":warning: *Hermes wants to run a command that needs your OK*\n```\nrm -rf /tmp/hko-nothing && echo it-works-$((40+2))\n```\nWhy it was flagged: delete in root path\n\nIf you don't answer within 5 minutes it will NOT run."
+      }
+     },
+     {
+      "type": "actions",
+      "elements": [
+       {
+        "type": "button",
+        "text": {
+         "type": "plain_text",
+         "text": "Allow Once"
+        },
+        "style": "primary",
+        "action_id": "hermes_approve_once",
+        "value": "agent:main:slack:dm:T1:D1:<4>"
+       },
+       {
+        "type": "button",
+        "text": {
+         "type": "plain_text",
+         "text": "Allow Session"
+        },
+        "action_id": "hermes_approve_session",
+        "value": "agent:main:slack:dm:T1:D1:<4>"
+       },
+       {
+        "type": "button",
+        "text": {
+         "type": "plain_text",
+         "text": "Always Allow"
+        },
+        "action_id": "hermes_approve_always",
+        "value": "agent:main:slack:dm:T1:D1:<4>"
+       },
+       {
+        "type": "button",
+        "text": {
+         "type": "plain_text",
+         "text": "Deny"
+        },
+        "style": "danger",
+        "action_id": "hermes_deny",
+        "value": "agent:main:slack:dm:T1:D1:<4>"
+       }
+      ]
+     }
+    ],
+    "thread_ts": "<4>"
+   },
+   {
+    "do": "chat.update",
+    "channel": "D1",
+    "ts": "<str>",
+    "text": "✅ Approved once by ann",
+    "blocks": [
+     {
+      "type": "section",
+      "text": {
+       "type": "mrkdwn",
+       "text": ":warning: *Hermes wants to run a command that needs your OK*\n```\nrm -rf /tmp/hko-nothing && echo it-works-$((40+2))\n```\nWhy it was flagged: delete in root path"
+      }
+     },
+     {
+      "type": "context",
+      "elements": [
+       {
+        "type": "mrkdwn",
+        "text": "✅ Approved once by ann"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "do": "chat.postMessage",
+    "channel": "D1",
+    "text": "It is gone.",
+    "thread_ts": "<4>",
+    "mrkdwn": true
+   },
+   {
+    "do": "chat.postMessage",
+    "channel": "D1",
+    "text": "📬 No home channel is set for Slack. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /hermes sethome to make this chat your home channel, or ignore to skip.",
+    "thread_ts": "<8>",
+    "mrkdwn": true
+   },
+   {
+    "do": "chat.postMessage",
+    "channel": "D1",
+    "text": "I remember.",
+    "thread_ts": "<8>",
+    "mrkdwn": true
+   }
+  ],
+  "signs": {
+   "agents.sessions.rename": [
+    {
+     "do": "agents.sessions.rename",
+     "channel_id": "D1",
+     "title": "Hello bot",
+     "thread_ts": "<1>"
+    },
+    {
+     "do": "agents.sessions.rename",
+     "channel_id": "D1",
+     "title": "Delete it",
+     "thread_ts": "<4>"
+    },
+    {
+     "do": "agents.sessions.rename",
+     "channel_id": "D1",
+     "title": "Again",
+     "thread_ts": "<8>"
+    }
+   ],
+   "reactions.add": [
+    {
+     "do": "reactions.add",
+     "channel": "D1",
+     "name": "eyes",
+     "timestamp": "<str>"
+    },
+    {
+     "do": "reactions.add",
+     "channel": "D1",
+     "name": "eyes",
+     "timestamp": "<str>"
+    },
+    {
+     "do": "reactions.add",
+     "channel": "D1",
+     "name": "white_check_mark",
+     "timestamp": "<str>"
+    },
+    {
+     "do": "reactions.add",
+     "channel": "D1",
+     "name": "white_check_mark",
+     "timestamp": "<str>"
+    },
+    {
+     "do": "reactions.add",
+     "channel": "D1",
+     "name": "eyes",
+     "timestamp": "<str>"
+    }
+   ],
+   "agents.sessions.setStatus": [
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "is thinking...",
+     "thread_ts": "<1>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<1>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<1>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<1>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<1>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<1>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<1>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<1>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<4>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<4>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<4>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<4>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<4>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<4>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<4>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "is thinking...",
+     "thread_ts": "<8>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<8>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<8>"
+    }
+   ],
+   "reactions.remove": [
+    {
+     "do": "reactions.remove",
+     "name": "eyes",
+     "channel": "D1",
+     "timestamp": "<str>"
+    },
+    {
+     "do": "reactions.remove",
+     "name": "eyes",
+     "channel": "D1",
+     "timestamp": "<str>"
+    }
+   ],
+   "response_url": [
+    {
+     "do": "response_url",
+     "response_type": "ephemeral",
+     "replace_original": true,
+     "text": "📊 *Hermes Gateway Status*\n\n*Session ID:​* `<chat>`\n*Created:​* <time>\n*Last Activity:​* <time>\n*Model:​* `fake` (custom)\n*Context:​* 0 / 200,000 (0%)\n*Lifetime tokens billed:​* 0 _(not your current context size; use `/context`)_\n*Agent Running:​* No\n\n*Connected Platforms:​* slack"
+    }
+   ]
+  },
+  "exit code": 0,
+  "questions": [
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]"
+   ],
+   [
+    "Delete it"
+   ],
+   [
+    "Delete it"
+   ],
+   [
+    "Again"
+   ]
+  ]
+ },
  "a_person_writes_in_telegram": {
   "sent": [
    {
@@ -2258,6 +2877,51 @@
    "loop_tick_socket": true,
    "loop_tick_tcp_port": null
   }
+ },
+ "a_restart_from_a_chat": {
+  "sent": [
+   {
+    "do": "sendmessage",
+    "number": 2,
+    "chat_id": "7",
+    "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 3,
+    "chat_id": "7",
+    "text": "Hi there\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 1}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 5,
+    "chat_id": "7",
+    "text": "♻ Restarting gateway\\. If you aren't notified within 60 seconds, restart from the console with `hermes gateway restart`\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 4}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 6,
+    "chat_id": "7",
+    "text": "♻ Gateway restarted successfully\\. Your session continues\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 8,
+    "chat_id": "7",
+    "text": "I remember\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 7}"
+   }
+  ],
+  "exit code": 0
  },
  "a_restart_signal_waits_for_the_turn": {
   "during": {
@@ -3406,6 +4070,26 @@
    "desired_state": "running",
    "a_new_field": 7
   }
+ },
+ "the_commands_that_start_a_gateway": {
+  "end at a restart": 0,
+  "end at a replacement": 0,
+  "restart in the background": [
+   0,
+   "✓ Stopped gateway for this profile\nStarting gateway...\n✓ Started the gateway in the background\n",
+   ""
+  ],
+  "end at that": 0,
+  "status": [
+   0,
+   "✓ Gateway is running (PID: <pid>)\n  (Running manually, not as a system service)\n\nTo install as a service:\n  hermes gateway install\n  sudo hermes gateway install --system\n",
+   ""
+  ],
+  "stop": [
+   0,
+   "✓ Stopped gateway for this profile\n",
+   ""
+  ]
  },
  "the_form_of_a_request": {
   "an unknown verb": {

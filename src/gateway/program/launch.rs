@@ -14,6 +14,11 @@ use serde_json::json;
 const START: &str = include_str!("start.py");
 /// What a start command of Hermes does last. The part before it finds the packages of Hermes.
 const LAST_STEP: &str = "runpy.run_module(";
+/// The variable with the path of the `hermes` command, from `swap/ferrmes_swap.py`.
+const HERMES: &str = "FERRMES_HERMES";
+/// The variable that says that this Python already belongs to ferrmes. Without it, a swapped Hermes would start
+/// ferrmes again.
+const BEHIND_FERRMES: &str = "FERRMES_GATEWAY";
 
 #[derive(Debug, thiserror::Error)]
 pub(in crate::gateway) enum LaunchError {
@@ -36,26 +41,53 @@ pub(super) struct Launch {
     pub(super) start: String,
 }
 
-/// Starts the first `hermes` in `PATH` with these arguments.
+/// Starts `hermes` with these arguments.
 pub(super) fn command(arguments: Vec<OsString>) -> Result<Launch, LaunchError> {
-    let hermes = env::var_os("PATH")
+    let hermes = hermes()?;
+    let mut launch = match python_of_script(&read(&hermes)?) {
+        // `pip` and `uv` make a small Python script.
+        Some(python) => run_script(python, &hermes),
+        // The installer of Hermes makes a shell script, and the script can say how it starts Python.
+        None => in_parts(&ask_launcher(&hermes)?).ok_or(LaunchError::NoCommand { path: hermes })?,
+    };
+    launch
+        .command
+        .args(arguments)
+        .env_remove(HERMES)
+        .env(BEHIND_FERRMES, "1");
+    Ok(launch)
+}
+
+/// The path of the `hermes` command: the one that `ferrmes swap on` found, or the first one in `PATH`.
+pub(in crate::gateway) fn hermes() -> Result<PathBuf, LaunchError> {
+    if let Some(hermes) = env::var_os(HERMES) {
+        return Ok(hermes.into());
+    }
+    env::var_os("PATH")
         .into_iter()
         .flat_map(|path| env::split_paths(&path).collect::<Vec<_>>())
         .map(|folder| folder.join("hermes"))
         .find(|file| is_program(file))
-        .ok_or(LaunchError::NoHermes)?;
-    let script = std::fs::read(&hermes).map_err(|source| LaunchError::Read {
-        path: hermes.clone(),
-        source,
-    })?;
-    let mut launch = match python_of_script(&script) {
-        // `pip` and `uv` make a small Python script.
-        Some(python) => run_script(python, &hermes),
-        // The installer of Hermes makes a shell script, and the script can say how it starts Python.
-        None => ask_launcher(&hermes)?,
+        .ok_or(LaunchError::NoHermes)
+}
+
+/// Starts the Python that this `hermes` starts, but with other code.
+pub(in crate::gateway) fn python(hermes: &Path, code: &str) -> Result<Command, LaunchError> {
+    let python = match python_of_script(&read(hermes)?) {
+        Some(python) => python.to_owned(),
+        None => ask_launcher(hermes)?.swap_remove(0),
     };
-    launch.command.args(arguments);
-    Ok(launch)
+    let mut command = Command::new(python);
+    // Without the settings and the folder of the person, only the installation counts.
+    command.args(["-I", "-c", code]);
+    Ok(command)
+}
+
+fn read(hermes: &Path) -> Result<Vec<u8>, LaunchError> {
+    std::fs::read(hermes).map_err(|source| LaunchError::Read {
+        path: hermes.to_owned(),
+        source,
+    })
 }
 
 fn is_program(file: &Path) -> bool {
@@ -82,8 +114,8 @@ fn run_script(python: &str, script: &Path) -> Launch {
     }
 }
 
-/// Asks the script of the installer for its command, and puts `start.py` before the last step.
-fn ask_launcher(hermes: &Path) -> Result<Launch, LaunchError> {
+/// Asks the script of the installer for its command. The answer has at least the path of Python.
+fn ask_launcher(hermes: &Path) -> Result<Vec<String>, LaunchError> {
     let output = Command::new(hermes)
         .arg("--print-runtime-command")
         .output()
@@ -92,11 +124,15 @@ fn ask_launcher(hermes: &Path) -> Result<Launch, LaunchError> {
             source,
         })?;
     let words: Vec<String> = serde_json::from_slice(&output.stdout).unwrap_or_default();
-    in_parts(&words).ok_or_else(|| LaunchError::NoCommand {
-        path: hermes.to_owned(),
-    })
+    if words.is_empty() {
+        return Err(LaunchError::NoCommand {
+            path: hermes.to_owned(),
+        });
+    }
+    Ok(words)
 }
 
+/// Puts `start.py` before the last step of this command.
 fn in_parts(words: &[String]) -> Option<Launch> {
     let [python, options @ .., code] = words else {
         return None;

@@ -5,6 +5,13 @@ import sys
 import time
 
 _, *command, work = sys.argv
+if work == "start":  # Hermes itself can run the gateway for this command
+    from hermes_cli import gateway
+    gateway.run_gateway(verbose=2, force=True)
+    sys.exit()
+if "--force" in command:
+    print("ferrmes got", *command, work)
+    sys.exit()
 assert command == ["--profile", "default", "gateway", "run"], command
 
 
@@ -21,7 +28,10 @@ elif work == "die":
     os.kill(os.getpid(), signal.SIGKILL)
 elif work == "ask":
     from gateway import webhook_targets
-    print(webhook_targets.is_known_platform("telegram"), webhook_targets.is_dispatchable_target("log"))
+    webhook_targets.BUILTIN_DELIVER_PLATFORMS = ()  # only the Python function looks here
+    print("Rust" if webhook_targets.is_known_platform("telegram") else "Python")
+elif work == "parent":
+    print(os.path.basename(os.readlink(f"/proc/{os.getppid()}/exe")))
 elif work == "wait":
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGUSR1, stop)

@@ -3,35 +3,41 @@
 //! ferrmes and this program are one gateway. ferrmes is the process that others know, and it answers the calls of the
 //! functions that it has. The program runs the original `hermes gateway run`, see `program/host.py`.
 
-mod launch;
+pub(super) mod launch;
 
 use std::{
+    collections::HashMap,
+    env,
     ffi::OsString,
     io,
     os::{
-        fd::OwnedFd,
+        fd::{AsRawFd, OwnedFd},
         unix::{net::UnixStream as Socket, process::parent_id},
     },
     process::{self, ExitStatus, Stdio},
 };
 
-use rustix::process::{Pid, Signal, kill_process};
-use serde_json::{Value, json, value::RawValue};
+use rustix::{
+    io::{FdFlags, fcntl_setfd},
+    process::{Pid, Signal, kill_process},
+};
+use serde_json::{Value, json};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    net::{
-        UnixStream,
-        unix::{OwnedReadHalf, OwnedWriteHalf},
-    },
     process::Command,
     signal::unix::{SignalKind, signal},
     sync::mpsc,
 };
 
-use super::rules::{PIECES, PYTHON, Rules};
+use super::rules::{PIECES, PYTHON, Rules, Which, channel};
 use launch::{Launch, LaunchError};
 
 const HOST: &str = include_str!("program/host.py");
+/// The modules of the gateway of Hermes v1.0.8, each with a check sum. `test-kit/pieces.py` writes it.
+const SUMS: &str = include_str!("rules/hermes.tsv");
+/// So many threads of Python can ask Rust at the same time in the short way. The others take the long way.
+const CHANNELS: usize = 8;
+/// With this variable, Rust does the work of all functions that it has. It is for the check of them.
+const ALL_FUNCTIONS: &str = "FERRMES_ALL_FUNCTIONS";
 
 #[derive(Debug, thiserror::Error)]
 pub(super) enum ProgramError {
@@ -51,10 +57,15 @@ pub(super) enum ProgramError {
 pub(super) async fn run(arguments: Vec<OsString>) -> Result<ExitStatus, ProgramError> {
     let Launch { command, start } = launch::command(arguments)?;
     let (ours, theirs) = Socket::pair().map_err(ProgramError::Connect)?;
-    ours.set_nonblocking(true).map_err(ProgramError::Connect)?;
-    let (input, output) = UnixStream::from_std(ours)
-        .map_err(ProgramError::Connect)?
-        .into_split();
+    let channels: Vec<(Socket, Socket)> = (0..CHANNELS)
+        .map(|_| Socket::pair())
+        .collect::<io::Result<_>>()
+        .map_err(ProgramError::Connect)?;
+    for (_, theirs) in &channels {
+        // The program gets it with its number. Python closes it for the children of the program.
+        fcntl_setfd(theirs, FdFlags::empty())
+            .map_err(|error| ProgramError::Connect(error.into()))?;
+    }
     let mut program = Command::from(command)
         .stdin(Stdio::from(OwnedFd::from(theirs)))
         // Ctrl-C in a terminal goes to a whole group. The program gets it from `pass_signals`, one time.
@@ -66,13 +77,21 @@ pub(super) async fn run(arguments: Vec<OsString>) -> Result<ExitStatus, ProgramE
         // Nobody waits for the answer when the program has ended.
         to_program.send(message.to_string()).ok();
     });
+    let numbers: Vec<_> = channels.iter().map(|(_, it)| it.as_raw_fd()).collect();
+    for (ours, _) in channels {
+        channel::open(&rules, ours).map_err(ProgramError::Connect)?;
+    }
+    let which = if env::var_os(ALL_FUNCTIONS).is_some() {
+        Which::All
+    } else {
+        Which::Useful
+    };
     let python = [&PYTHON[..], &[("ferrmes_host", HOST)]].concat();
     let first = json!({
-        "python": python, "table": rules.table(), "start": start,
+        "python": python, "table": rules.table(which), "sums": sums(), "start": start, "channels": numbers,
         "pid": process::id(), "parent": parent_id(),
     });
-    let writing = tokio::spawn(write(output, first.to_string(), lines));
-    let reading = tokio::spawn(read(input, move |message| rules.receive(message)));
+    let serving = tokio::spawn(channel::serve(ours, rules, Some(first.to_string()), lines));
     let pid = program
         .id()
         .and_then(|id| Pid::from_raw(id.try_into().ok()?));
@@ -80,9 +99,14 @@ pub(super) async fn run(arguments: Vec<OsString>) -> Result<ExitStatus, ProgramE
         problem = pass_signals(pid) => Err(problem),
         end = program.wait() => end.map_err(ProgramError::End),
     };
-    writing.abort();
-    reading.abort();
+    serving.abort();
     end
+}
+
+fn sums() -> HashMap<&'static str, &'static str> {
+    SUMS.lines()
+        .filter_map(|line| line.split_once('\t'))
+        .collect()
 }
 
 /// Gives each signal to the program, which does what Hermes does with it. It returns only a problem.
@@ -119,29 +143,17 @@ async fn pass_signals(program: Option<Pid>) -> ProgramError {
     }
 }
 
-async fn write(
-    mut output: OwnedWriteHalf,
-    first: String,
-    mut lines: mpsc::UnboundedReceiver<String>,
-) -> io::Result<()> {
-    let mut next = Some(first);
-    while let Some(mut line) = next {
-        line.push('\n');
-        output.write_all(line.as_bytes()).await?;
-        next = lines.recv().await;
-    }
-    Ok(())
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// Takes the lines of the program in their order.
-async fn read(input: OwnedReadHalf, receive: impl Fn(&RawValue)) {
-    let mut lines = BufReader::new(input).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        match serde_json::from_str(&line) {
-            Ok(message) => receive(message),
-            Err(error) => {
-                tracing::error!(%error, "the Python program of Hermes sent a line that is not JSON");
-            }
+    #[test]
+    fn each_module_with_a_rule_has_a_sum() {
+        let table = Rules::new(PIECES, |_| {}).table(Which::All);
+        let sums = sums();
+        for name in table.as_object().unwrap().keys() {
+            let (module, _) = name.split_once(':').unwrap();
+            assert!(sums.contains_key(module), "{module}");
         }
     }
 }

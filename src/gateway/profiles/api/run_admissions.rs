@@ -1,7 +1,6 @@
 //! The runs that the owner of all chats has accepted. Its table says who may stop a run or answer its questions, so
 //! no state of the HTTP interface can give this right.
 
-use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -10,12 +9,12 @@ use super::{
     run_state::status_of,
 };
 use crate::gateway::{
-    profiles::http::{Halt, Made, ask, finish, is_a, or_python, part_of, refusal},
+    profiles::http::{Halt, Made, Word, ask, finish, is_a, or_python, part_of, refusal},
     python::is_true,
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
-        values::{Member, Object, Plain, PlainRef, Tuple},
+        values::{Object, Plain, PlainRef, Tuple},
     },
 };
 
@@ -137,23 +136,6 @@ async fn continued(call: &Call) -> Result<Answer, Halt> {
 
 /// The id, the chat, the state, the number of the turn and its end.
 type Columns = (String, String, Word, Value, Option<Word>);
-
-/// A word from a list of words that the table can have.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Word {
-    Member(Member<String>),
-    Text(String),
-}
-
-impl Word {
-    fn text(self) -> String {
-        match self {
-            Self::Member(member) => member.value,
-            Self::Text(text) => text,
-        }
-    }
-}
 
 /// A run in the table of the owner.
 pub(super) struct Admission<'a> {

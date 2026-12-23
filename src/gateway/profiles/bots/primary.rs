@@ -16,7 +16,7 @@ use crate::gateway::{
             served_homes,
         },
     },
-    python::str_of,
+    python::{repr, str_of},
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
@@ -404,12 +404,9 @@ async fn apply(call: &Call) -> Result<Value, HermesError> {
     }
     own.set(PLAN, plan.to_python()).await?;
     let reason: String = call.get("reason").unwrap_or_default();
-    tracing::info!(
-        "Platform reconcile ({reason}): start={:?} restart={:?} stop={:?}",
-        names_of(&plan.start),
-        names_of(&plan.restart),
-        names_of(&plan.stop)
-    );
+    let [starts, restarts, stops] =
+        [&plan.start, &plan.restart, &plan.stop].map(|apps| repr(&json!(names_of(apps))));
+    tracing::info!("Platform reconcile ({reason}): start={starts} restart={restarts} stop={stops}");
     for app in plan.stop.iter().chain(&plan.restart) {
         own.call::<Value>("_retire_primary_platform", [app]).await?;
     }

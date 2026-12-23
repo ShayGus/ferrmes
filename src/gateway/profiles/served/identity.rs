@@ -37,7 +37,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
     }),
     Rule::flow(module!("_identity_verb_error"), &[], |call| {
         Box::pin(async move {
-            let error: HermesError = call.need("exc")?;
+            let error: HermesError = call.get("exc")?;
             Some(Answer::result(problem(&call, &error).await))
         })
     }),

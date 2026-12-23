@@ -217,5 +217,6 @@ async fn schedule(call: &Call) -> Result<Value, HermesError> {
     );
     let task = Live::name(call, "asyncio:ensure_future");
     let task = task.later("", [work]).await?;
-    own.call("_retain_background_task", [task]).await
+    let task = own.later("_retain_background_task", [task]).await?;
+    Ok(json!(task))
 }

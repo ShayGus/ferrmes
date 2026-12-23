@@ -103,8 +103,7 @@ async fn spawn(call: &Call) -> Result<Value, HermesError> {
     let task = task.part_of("run", run).await?;
     // The gateway sleeps when it has no work. This task is not work.
     task.set("_hermes_supervised_watcher", true).await?;
-    own.call::<Value>("_retain_background_task", [&task])
-        .await?;
+    own.later("_retain_background_task", [&task]).await?;
     if let Some(tell) = Live::optional(call, "on_spawn") {
         // The caller must know the new task at once, or it starts a second one.
         quiet(tell.call::<Value>("", [&task]), |error| {
@@ -178,7 +177,7 @@ async fn ended(call: &Call) -> Result<Value, HermesError> {
     let work = later(again, "__call__", json!([]), json!({}));
     let run = json!([Object::name("asyncio:create_task"), work]);
     let task = later(made(module!("Context"), json!([])), "run", run, json!({}));
-    own.call::<Value>("_retain_background_task", [task]).await?;
+    own.later("_retain_background_task", [task]).await?;
     Ok(Value::Null)
 }
 
@@ -191,7 +190,7 @@ async fn again(call: &Call) -> Result<Value, HermesError> {
         let mut named = given(&["restart", "on_spawn", "on_give_up"]);
         named["_attempt"] = json!(attempt + 1);
         let args = json!([Object::argument("coro_factory"), Object::argument("name")]);
-        own.make_named("_spawn_supervised", args, named).await?;
+        own.later_named("_spawn_supervised", args, named).await?;
     }
     Ok(Value::Null)
 }

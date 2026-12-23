@@ -108,7 +108,7 @@ const LOCAL: [&str; 6] = ["cli", "tui", "gui", "desktop", "local", "cron"];
 const HISTORY: &str = "history:";
 /// The first part of a cursor, which is the place where the next page begins.
 const CURSOR: &str = "l1";
-const MAX_CURSOR: usize = 1024;
+pub(super) const MAX_CURSOR: usize = 1024;
 const MAX_QUERY: usize = 200;
 /// How many chats one step reads from the database.
 const BATCH: usize = 200;
@@ -141,7 +141,8 @@ fn digest(binding: &[Value]) -> String {
     base16ct::lower::encode_string(&Sha256::digest(text)[..16])
 }
 
-const BASE64: GeneralPurpose = GeneralPurpose::new(
+/// How a client gets a cursor.
+pub(super) const BASE64: GeneralPurpose = GeneralPurpose::new(
     &URL_SAFE,
     GeneralPurposeConfig::new()
         .with_encode_padding(false)

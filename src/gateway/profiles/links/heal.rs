@@ -173,7 +173,7 @@ async fn cancel_all(call: &Call) -> Result<Value, HermesError> {
     if !all.is_one_of(&["builtins:dict"]).await? {
         return Ok(Value::Null);
     }
-    let current = Live::name(call, CURRENT).make("", ()).await?;
+    let current = Live::name(call, CURRENT).later("", ()).await?;
     let mut tasks = Vec::new();
     let profiles = all.part_of("values", ()).await?;
     let profiles = all.other("builtins:list").part_of("", [profiles]).await?;
@@ -238,10 +238,16 @@ async fn tasks_of<'a>(own: &Live<'a>, profile: &str) -> Result<Live<'a>, HermesE
 }
 
 /// Starts a task that nobody waits for. The gateway has it until it ends.
-async fn start<'a>(own: &Live<'a>, work: Value, name: &str) -> Result<Live<'a>, HermesError> {
+async fn start<'a>(
+    own: &Live<'a>,
+    work: Value,
+    name: &str,
+) -> Result<Option<Live<'a>>, HermesError> {
     let create = own.other("asyncio:create_task");
-    let task = create.make_named("", [work], json!({"name": name})).await?;
-    own.part_of("_retain_background_task", [task]).await
+    let task = create
+        .later_named("", [work], json!({"name": name}))
+        .await?;
+    own.later("_retain_background_task", [task]).await
 }
 
 /// At the start of the gateway, the packages of an app come in the background. The task has the place of the bot
@@ -292,8 +298,10 @@ async fn install_later(call: &Call) -> Result<bool, HermesError> {
         .await?;
     let tasks = set_in(&own, INSTALLS).await?;
     tasks.call::<Value>("add", [&task]).await?;
-    task.call::<Value>("add_done_callback", [part_of(&tasks, "discard")])
-        .await?;
+    if let Some(task) = &task {
+        let discard = [part_of(&tasks, "discard")];
+        task.call::<Value>("add_done_callback", discard).await?;
+    }
     // The start of the gateway must wait for this bot.
     own.set(RETRIES, true).await?;
     Ok(true)
@@ -305,7 +313,7 @@ async fn install(call: &Call) -> Result<Value, HermesError> {
     let own = own(call);
     let (profile, app) = (profile_of(call), app_of(call));
     let first = Live::argument(call, "first");
-    let current = Live::name(call, CURRENT).make("", ()).await?;
+    let current = Live::name(call, CURRENT).later("", ()).await?;
     let free = async || {
         let args = json!([profile, app, current]);
         own.call::<Value>("_release_secondary_reconnect_slot", args)
@@ -327,7 +335,7 @@ async fn install(call: &Call) -> Result<Value, HermesError> {
         if !says(&own, "_await_running").await? {
             return Ok(());
         }
-        let slot = own.make("_secondary_slot", json!([profile, app])).await?;
+        let slot = own.later("_secondary_slot", json!([profile, app])).await?;
         let is_its = match (&slot, &current) {
             (Some(slot), Some(current)) => slot.same(current).await?,
             (None, None) => true,
@@ -851,7 +859,7 @@ async fn heal(call: &Call) -> Result<Value, HermesError> {
         own: own(call),
         profile: profile_of(call),
         app: app_of(call),
-        task: Live::name(call, CURRENT).make("", ()).await?,
+        task: Live::name(call, CURRENT).later("", ()).await?,
     };
     and_then_always(healer.run(), healer.free()).await?;
     Ok(Value::Null)
@@ -884,7 +892,7 @@ async fn free(call: &Call) -> Result<Value, HermesError> {
         _ => true,
     };
     if is_free {
-        apps.call::<Value>("pop", json!([app, null])).await?;
+        apps.later("pop", json!([app, null])).await?;
         if !apps.is_true().await? {
             all.call::<Value>("pop", json!([profile, null])).await?;
         }
@@ -1038,11 +1046,11 @@ async fn delayed(call: &Call) -> Result<Value, HermesError> {
     if let Err(error) = ask::<Value>(call, "asyncio:sleep", delay).await {
         if error.class() == super::CANCELLED {
             let apps = Live::argument(call, "profile_pending");
-            let current = Live::name(call, CURRENT).part_of("", ()).await?;
-            if let Some(task) = super::get(&apps, &app).await?
+            let current = Live::name(call, CURRENT).later("", ()).await?;
+            if let (Some(task), Some(current)) = (super::get(&apps, &app).await?, current)
                 && task.same(&current).await?
             {
-                apps.call::<Value>("pop", json!([app, null])).await?;
+                apps.later("pop", json!([app, null])).await?;
             }
         }
         return Err(error);

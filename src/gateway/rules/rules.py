@@ -12,7 +12,7 @@ to Python   {"id": 1, "ok": value, "set": {...}}   the answer. `set` has new val
                                           "event" is the content of a dictionary or of a list.
             {"id": 1, "error": {"$": "builtins:OSError", "args": ["text"]}, "set": {...}}   the function raises it
                                           `log` is next to `set`: [["warning", "text"], ...] for the logger of the
-                                          module
+                                          module, or for the one with its name
             {"id": 1, "python": true}     Rust does not have the function for these arguments, so Python runs it
             {"id": 1, "call": 7, "on": {"$ref": 5}, "do": "send", "args": [...], "named": {...}, "set": {...}}
                                           Rust calls a method of an object, or the object itself. `set` comes
@@ -40,7 +40,10 @@ import functools
 import importlib
 import inspect
 import itertools
+import json
+import logging
 import os
+import socket
 import sys
 import types
 # Some tests replace functions of the standard library. These names keep the real ones.
@@ -64,6 +67,13 @@ class Values(Codec):
     def _keep(self, value):
         self.objects[id(value)] = value
         return {"$ref": id(value)}
+
+    def enc_error(self, error):
+        """Rust can raise the same error again, not only an equal one."""
+        return {**super().enc_error(error), "object": self._keep(error)}
+
+    def dec_error(self, value):
+        return self.dec(value["object"]) if value.get("object") else super().dec_error(value)
 
     def result(self, message, value):
         """What Rust gets for one of its calls."""
@@ -92,11 +102,59 @@ class Values(Codec):
         return super().dec(value)
 
 
+class Channel:
+    """A connection for one call at a time. A thread of Rust does its work, see `channel.rs`, and the thread of Python
+    that calls gets the answer itself."""
+
+    def __init__(self, free, number):
+        os.set_inheritable(number, False)
+        self.free, self.socket, self.is_used = free, socket.socket(fileno=number), False
+        self.lines = self.socket.makefile("rb")
+
+    def begin(self, number):
+        self.is_used = True
+
+    def send(self, message):
+        self.socket.sendall(json.dumps(message).encode() + b"\n")
+
+    def get(self):
+        if line := self.lines.readline():
+            return json.loads(line)
+        raise SystemExit("ferrmes ended")  # `receive` of `host.py` ends the process
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, error, *_):
+        if error is None or not self.is_used:  # else an answer can still come, so no other call can use the connection
+            self.is_used = False
+            self.free.append(self)
+
+
+class Shared:
+    """The connection for all other calls. One thread of Python gets all answers, and gives each one to its `put`."""
+
+    def __init__(self, rules, put=None):
+        self.send, self.calls, box = rules.send, rules.calls, SimpleQueue()
+        self.put, self.get, self.number = put or box.put, box.get, None
+
+    def begin(self, number):
+        self.number = number
+        self.calls[number] = self.put
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.calls.pop(self.number, None)
+
+
 class Rules:
-    def __init__(self, table, send):
+    def __init__(self, table, send, channels=()):
         """`table` has the functions of Rust, each with its `needs` and with `in_step`, see `Rule` in `mod.rs`. `send`
-        takes a message for Rust."""
-        self.table, self.send = table, send
+        takes a message for Rust. `channels` are the numbers of the connections for `Channel`."""
+        self.table, self.send, self.free = table, send, []
+        self.free += [Channel(self.free, number) for number in channels]
         self.calls, self.numbers = {}, itertools.count(1)
         self.python = {}  # the functions with their own code
 
@@ -136,7 +194,11 @@ class Rules:
         async def wait(*given, **named):
             return await self.ask_in_step(name, args(given, named))
 
-        return wait if self.table[name]["in_step"] else lambda *given, **named: self.ask(name, args(given, named))
+        function = wait if self.table[name]["in_step"] else lambda *given, **named: self.ask(name, args(given, named))
+        # Hermes looks at the names of the arguments before it calls some functions.
+        kind = inspect.Parameter.POSITIONAL_OR_KEYWORD
+        function.__signature__ = inspect.Signature([inspect.Parameter(name, kind) for name in parameters])
+        return function
 
     def leave(self):
         """From now on, the functions run their own Python code."""
@@ -149,42 +211,45 @@ class Rules:
         if put := self.calls.get(message["id"]):
             put(message)
 
+    def way(self):
+        """The way for a call that waits with its whole thread."""
+        try:
+            return self.free.pop()
+        except IndexError:
+            return Shared(self)
+
     def ask(self, name, args):
         """The call of a plain function."""
-        box, values = SimpleQueue(), Values(args)
-        number = self._start(name, args, values, box.put)
-        try:
-            while "call" in (message := box.get()):
+        values = Values(args)
+        with self.way() as way:
+            number = self._start(name, args, values, way)
+            while "call" in (message := way.get()):
                 try:
-                    answer = {"ok": values.result(message, self._do(name, values, message))}
+                    answer = {"ok": values.result(message, self._do(name, values, message, enter))}
                 except BaseException as error:  # Rust ends the function with it, also when it is a `SystemExit`
                     answer = {"error": values.enc_error(error)}
-                self._answer(number, name, values, message, answer)
+                self._answer(way, number, name, values, message, answer)
             for scope in reversed([*values.scopes]):
                 self._leave(values, {**message, "leave": scope})
-        finally:
-            del self.calls[number]
         return self._end(name, args, values, message)
 
     async def ask_in_step(self, name, args):
         """The call of an `async` function that works in step with the event loop: other code runs only while Rust waits
         for something of Python that waits too."""
-        box, values = SimpleQueue(), Values(args)
-        number = self._start(name, args, values, box.put)
-        try:
-            while "call" in (message := box.get()):
+        values = Values(args)
+        with self.way() as way:
+            number = self._start(name, args, values, way)
+            while "call" in (message := way.get()):
                 try:
-                    value = self._do(name, values, message)
+                    value = self._do(name, values, message, enter_async)
                     answer = {"ok": values.result(message, await value if waits(message, value) else value)}
                 except BaseException as error:  # Rust ends the function with it, also when it is a cancel
                     answer = {"error": values.enc_error(error)}
-                self._answer(number, name, values, message, answer)
+                self._answer(way, number, name, values, message, answer)
             for scope in reversed([*values.scopes]):
                 value = self._leave(values, {**message, "leave": scope})
                 if inspect.isawaitable(value):
                     await value
-        finally:
-            del self.calls[number]
         value = self._end(name, args, values, message)
         return await value if "python" in message else value
 
@@ -192,15 +257,16 @@ class Rules:
         """The call of an `async` function. Rust can have more than one Python function at work at the same time."""
         box, loop, tasks, values = asyncio.Queue(), asyncio.get_running_loop(), {}, Values(args)
         message = {"error": {"$": "asyncio:CancelledError", "args": []}}
-        number = self._start(name, args, values, lambda message: loop.call_soon_threadsafe(box.put_nowait, message))
+        way = Shared(self, lambda message: loop.call_soon_threadsafe(box.put_nowait, message))
+        number = self._start(name, args, values, way)
 
         async def do(message):
             try:
-                value = self._do(name, values, message)
+                value = self._do(name, values, message, enter_async)
                 answer = {"ok": values.result(message, await value if waits(message, value) else value)}
             except (Exception, SystemExit, asyncio.CancelledError) as error:  # Hermes also catches a `SystemExit`
                 answer = {"error": values.enc_error(error)}
-            self._answer(number, name, values, message, answer)
+            self._answer(way, number, name, values, message, answer)
 
         async def last_message():
             while not {"call", "stop"}.isdisjoint(message := await box.get()):
@@ -245,13 +311,13 @@ class Rules:
         value = self._end(name, args, values, message)
         return await value if inspect.isawaitable(value) else value
 
-    def _start(self, name, args, values, put):
+    def _start(self, name, args, values, way):
         number = next(self.numbers)
         values.needs = self._needs(name, values)
         coded = {key: values.enc(value) for key, value in args.items()}
         coded |= {"$HERMES_HOME": environ.get("HERMES_HOME"), "$PID": getpid(), "$HERE": here()}
-        self.calls[number] = put
-        self.send({"id": number, "name": name, "args": coded, "needs": values.needs})
+        way.begin(number)
+        way.send({"id": number, "name": name, "args": coded, "needs": values.needs})
         return number
 
     def _needs(self, name, values):
@@ -264,11 +330,11 @@ class Rules:
                 pass  # an object of a test does not always have all fields
         return needs
 
-    def _answer(self, number, name, values, message, answer):
+    def _answer(self, way, number, name, values, message, answer):
         if "set" in message:
             old, values.needs = values.needs, self._needs(name, values)
             answer["needs"] = {need: value for need, value in values.needs.items() if need not in old or old[need] != value}
-        self.send({"id": number, "result": message["call"], **answer})
+        way.send({"id": number, "result": message["call"], **answer})
 
     def _look_up(self, name, args, need):
         module, colon, path = need.removesuffix("()").rpartition(":")
@@ -280,7 +346,7 @@ class Rules:
             value = follow(vars(importlib.import_module(module)) if module else self.python[name][2], path)
         return value() if need.endswith("()") else value
 
-    def _do(self, name, values, message):
+    def _do(self, name, values, message, enter):
         self._change(name, values, message)
         if "leave" in message:
             return self._leave(values, message)
@@ -289,24 +355,25 @@ class Rules:
         if "args" in message:
             value = value(*map(values.dec, message["args"]), **{key: values.dec(v) for key, v in message["named"].items()})
         if message.get("as") == "scope":
-            values.entering = value
-            value = value.__aenter__() if hasattr(value, "__aenter__") else value.__enter__()
+            values.entering, value = enter(value)
         return value
 
     @staticmethod
     def _leave(values, message):
-        scope = values.scopes.pop(message["leave"])
+        leave = values.scopes.pop(message["leave"])
         error = values.dec_error(message["error"]) if message.get("error") else None
-        leave = scope.__aexit__ if hasattr(scope, "__aexit__") else scope.__exit__
         return leave(type(error) if error else None, error, None)
 
     def _end(self, name, args, values, message):
-        if "python" in message:
-            return self.not_in_rust(name, args)
-        self._change(name, values, message)
-        if "error" in message:
-            raise values.dec_error(message["error"])
-        return values.dec(message["ok"])
+        try:
+            if "python" in message:
+                return self.not_in_rust(name, args)
+            self._change(name, values, message)
+            if "error" in message:
+                raise values.dec_error(message["error"])
+            return values.dec(message["ok"])
+        finally:
+            values.objects.clear()  # an error leads to the frame of this call, and that one leads to `values`
 
     def _change(self, name, values, message):
         for what, value in message.get("set", {}).items():
@@ -319,8 +386,10 @@ class Rules:
             else:
                 owner.clear()
                 owner.update(value)
-        for level, text in message.get("log", ()):
-            getattr(self.python[name][2]["logger"], level)("%s", text)
+        if lines := message.get("log"):
+            logger = self.python[name][2].get("logger") or logging.getLogger(name.partition(":")[0])
+            for level, text in lines:
+                getattr(logger, level)("%s", text)
 
     def not_in_rust(self, name, args):
         """Runs the function with its own Python code."""
@@ -346,9 +415,21 @@ def http_objects():
     return (request.BaseRequest, response.StreamResponse) if request and response else ()
 
 
+def enter(scope):
+    """Enters a scope as `with` does. Returns the function for its end and the value of its start."""
+    return scope.__exit__, scope.__enter__()
+
+
+def enter_async(scope):
+    """The same in an `async` function, for `with` and for `async with`. Some scopes, such as `nullcontext`, have both."""
+    return (scope.__aexit__, scope.__aenter__()) if hasattr(scope, "__aenter__") else enter(scope)
+
+
 def waits(message, value):
-    """Whether Rust wants the result of an `async` function, and not the function that works."""
-    return inspect.isawaitable(value) and message.get("as") != "later"
+    """Whether Rust wants the result of an `async` function, and not the function that works. A task in a field stays a
+    task."""
+    is_field = not {"args", "leave"} & message.keys() and message.get("as") != "scope"
+    return not is_field and message.get("as") != "later" and inspect.isawaitable(value)
 
 
 def follow(content, path):

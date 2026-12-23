@@ -1,11 +1,11 @@
 //! The answers to HTTP requests, and the calls of Python that this folder needs.
 
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use crate::gateway::rules::{
     Answer, Call, HermesError,
-    values::{Object, PlainRef, Tuple},
+    values::{Member, Object, PlainRef, Tuple},
 };
 
 /// An answer with a JSON body.
@@ -96,6 +96,23 @@ pub(super) fn finish(result: Result<impl Into<Answer>, Halt>) -> Option<Answer> 
 /// `value` if there is one. Otherwise Python does the work.
 pub(super) fn or_python<T>(value: Option<T>) -> Result<T, Halt> {
     value.ok_or(Halt::ForPython)
+}
+
+/// A word from a list of words. Hermes gives some of them as a member of an enumeration, and some as a text.
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(super) enum Word {
+    Member(Member<String>),
+    Text(String),
+}
+
+impl Word {
+    pub(super) fn text(self) -> String {
+        match self {
+            Self::Member(member) => member.value,
+            Self::Text(text) => text,
+        }
+    }
 }
 
 /// The result of a function that Python calls when it gets this value.

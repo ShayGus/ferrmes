@@ -9,7 +9,7 @@ use super::{
 use crate::gateway::{
     profiles::{
         bots::keys,
-        http::{ask, is_a, made, part_of},
+        http::{self, ask, is_a, made, part_of},
         served::{SIGNATURES, TO_THREAD, dict_in, first_profile, quiet, says},
     },
     rules::{
@@ -261,10 +261,10 @@ async fn record(call: &Call) -> Result<Value, HermesError> {
                 continue;
             }
             let store = if *name == first {
-                own.part("pairing_store").await?
+                part_of(&own, "pairing_store")
             } else {
-                let make = own.other("gateway.pairing:PairingStore");
-                make.part_of_named("", (), json!({"profile": name})).await?
+                let store = "gateway.pairing:PairingStore";
+                json!(http::Made::by(store, json!([]), json!({"profile": name})))
             };
             stores
                 .call::<Value>("__setitem__", json!([name, store]))

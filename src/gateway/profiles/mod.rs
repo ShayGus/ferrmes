@@ -3,9 +3,12 @@
 mod api;
 mod authorities;
 mod bots;
+mod graph;
 mod headers;
+mod host;
 mod http;
 mod links;
+mod listen;
 mod regex;
 mod secrets;
 mod served;
@@ -14,9 +17,11 @@ mod webhook;
 use super::rules::Rule;
 
 pub(super) const RULES: &[&[Rule]] = &[
+    api::admission::RULES,
     api::agent_setup::RULES,
     api::agent_turn::RULES,
     api::answers::RULES,
+    api::binding::RULES,
     api::bot_chat::RULES,
     api::cache::RULES,
     api::chat::RULES,
@@ -28,6 +33,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     api::events::RULES,
     api::health::RULES,
     api::identity::RULES,
+    api::images::RULES,
     api::jobs::RULES,
     api::listener::RULES,
     api::media::RULES,
@@ -59,6 +65,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     bots::environment::RULES,
     bots::ledger::RULES,
     bots::plan::RULES,
+    bots::plugins::RULES,
     bots::primary::RULES,
     bots::recovery::RULES,
     bots::secondary::RULES,
@@ -67,6 +74,13 @@ pub(super) const RULES: &[&[Rule]] = &[
     bots::triggers::RULES,
     bots::turns::RULES,
     bots::verb::RULES,
+    graph::RULES,
+    host::decide::RULES,
+    host::files::RULES,
+    host::owner::RULES,
+    host::record::RULES,
+    host::running::RULES,
+    host::topology::RULES,
     links::backoff::RULES,
     links::boot::RULES,
     links::claims::RULES,
@@ -82,6 +96,11 @@ pub(super) const RULES: &[&[Rule]] = &[
     links::watch::RULES,
     links::waves::RULES,
     links::wire::RULES,
+    listen::address::RULES,
+    listen::settings::RULES,
+    listen::start::RULES,
+    listen::token::RULES,
+    listen::verbs::RULES,
     served::homes::RULES,
     served::hooks::RULES,
     served::identity::RULES,
@@ -95,10 +114,14 @@ pub(super) const RULES: &[&[Rule]] = &[
     webhook::delivery::RULES,
     webhook::filters::RULES,
     webhook::identity::RULES,
+    webhook::ingress::RULES,
+    webhook::listener::RULES,
     webhook::mcp::RULES,
     webhook::replay::RULES,
     webhook::request::RULES,
     webhook::routes::RULES,
+    webhook::send::RULES,
     webhook::signature::RULES,
     webhook::template::RULES,
+    webhook::work::RULES,
 ];

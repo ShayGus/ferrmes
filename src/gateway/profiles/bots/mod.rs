@@ -6,6 +6,7 @@
 pub(super) mod environment;
 pub(super) mod ledger;
 pub(super) mod plan;
+pub(super) mod plugins;
 pub(super) mod primary;
 pub(super) mod recovery;
 pub(super) mod secondary;
@@ -64,9 +65,9 @@ pub(super) async fn keys(dict: &Live<'_>) -> Result<Vec<Value>, HermesError> {
     dict.function("builtins:list", [dict]).await
 }
 
-/// What a dictionary has for this key.
+/// What a dictionary has for this key. A task stays a task.
 pub(super) async fn get<'a>(dict: &Live<'a>, key: &Value) -> Result<Option<Live<'a>>, HermesError> {
-    dict.make("get", [key]).await
+    dict.later("get", [key]).await
 }
 
 /// What a dictionary in a field has for a profile, or nothing.

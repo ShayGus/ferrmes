@@ -242,7 +242,7 @@ async fn cancel(
     app: &Value,
 ) -> Result<(), HermesError> {
     let task = Live::argument(call, "queued")
-        .make("pop", json!([app, null]))
+        .later("pop", json!([app, null]))
         .await?;
     let Some(task) = task else {
         return Ok(());

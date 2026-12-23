@@ -107,7 +107,9 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
                 let make = async {
                     let home = first_home(&call).await?;
                     ask::<Value>(&call, REGISTER, json!([own(&call), null, home])).await?;
-                    for_first_profile(&call, FIRST_MESSAGE, home, &["event"]).await
+                    let names = ["_runner", "event"];
+                    let handler = for_first_profile(&call, FIRST_MESSAGE, home, &names).await?;
+                    Ok(as_method(&call, handler))
                 };
                 Some(Answer::result(make.await))
             })
@@ -343,6 +345,11 @@ async fn for_first_profile(
     Ok(json!(own.callback(name, known, names).await?))
 }
 
+/// The function as a method of the gateway. Hermes finds the gateway of a bot through this method.
+fn as_method(call: &Call, handler: Value) -> Value {
+    later(handler, "__get__", json!([own(call)]), json!({}))
+}
+
 /// The function for the bots of the first profile, with or without other profiles in the gateway.
 async fn of_first_profile(call: &Call, make: &str, method: &str) -> Result<Value, HermesError> {
     let own = own(call);
@@ -363,7 +370,8 @@ async fn for_messages(call: &Call) -> Result<Value, HermesError> {
     let known = json!({
         "self": own, "profile_name": profile, "profile_home": home, "transport_home": place,
     });
-    Ok(json!(own.callback(MESSAGE, known, &["event"]).await?))
+    let handler = own.callback(MESSAGE, known, &["_runner", "event"]);
+    Ok(as_method(call, json!(handler.await?)))
 }
 
 /// What the function of the gateway gives back stays an object of Python, because it can be a text of a special class.

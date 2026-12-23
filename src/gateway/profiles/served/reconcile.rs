@@ -167,10 +167,8 @@ async fn record(call: &Call) -> Result<Value, HermesError> {
     if !missing.is_empty() {
         let homes: Vec<_> = missing.iter().map(|(_, home)| home).collect();
         let fresh = signatures(call, &homes).await?;
-        let all = Live::name(call, "builtins:dict");
-        let all = all
-            .part_of("", known.as_ref().map(|known| [known]).as_slice())
-            .await?;
+        let copy = Live::name(call, "builtins:dict");
+        let all = copy.part_of("", known.as_ref().as_slice()).await?;
         for ((name, _), state) in missing.iter().zip(fresh) {
             all.call::<Value>("__setitem__", json!([name, state]))
                 .await?;

@@ -50,20 +50,20 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         let answer = receipt(
             &call.need::<Value>("profile")?,
             [&started, &restarted, &stopped],
-            call.need("states")?,
-            call.need("reasons")?,
+            call.get("states")?,
+            call.get("reasons")?,
             json!(apps("installed")?),
         );
         Some(answer.into())
     }),
     Rule::plain(module!("_unserved_receipt"), &[], |call| {
-        let stopped: Value = call.need("stopped")?;
-        Some(unserved(&call.need("profile")?, members(&stopped)?).into())
+        let stopped: Value = call.get("stopped")?;
+        Some(unserved(&call.get("profile")?, members(&stopped)?).into())
     }),
     Rule::flow(module!("_unreadable_receipt"), &[], |call| {
         Box::pin(async move {
-            let error: Value = call.need("error")?;
-            let installed: Value = call.need("installed")?;
+            let error: Value = call.get("error")?;
+            let installed: Value = call.get("installed")?;
             // The caller has the error, or its text.
             let text = match serde_json::from_value::<HermesError>(error.clone()) {
                 Ok(error) => text_of(&call, &error).await,
@@ -71,9 +71,9 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
             };
             let installed = json!(members(&installed)?);
             let answer = unreadable(
-                &call.need("profile")?,
+                &call.get("profile")?,
                 &text,
-                &call.need("states")?,
+                &call.get("states")?,
                 &installed,
             );
             Some(answer.into())

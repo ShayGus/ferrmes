@@ -23,11 +23,11 @@ const MANAGER: &str = "hermes_cli.plugins:get_plugin_manager";
 
 pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
     Rule::plain(module!("BuildPrint.differs"), &[], |call| {
-        let (old, new): (Record<Print>, Record<Print>) = (call.need("self")?, call.need("other")?);
+        let (old, new): (Record<Print>, Record<Print>) = (call.get("self")?, call.get("other")?);
         Some(json!(old.fields.differs(&new.fields)).into())
     }),
     Rule::plain(module!("BuildPrint.built"), &[], |call| {
-        let print: Record<Print> = call.need("self")?;
+        let print: Record<Print> = call.get("self")?;
         Some(if print.fields.ready.is_none() {
             Object::argument("self").into()
         } else {
@@ -35,12 +35,12 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         })
     }),
     Rule::plain(module!("PlatformPlan.__bool__"), &[], |call| {
-        let plan: Record<Plan> = call.need("self")?;
+        let plan: Record<Plan> = call.get("self")?;
         Some(json!(plan.fields.has_work()).into())
     }),
     Rule::plain(module!("plan_platform_changes"), &[], |call| {
-        let (wanted, built): (Value, Value) = (call.need("wanted")?, call.need("built")?);
-        let live: Value = call.need("live")?;
+        let (wanted, built): (Value, Value) = (call.get("wanted")?, call.get("built")?);
+        let live: Value = call.get("live")?;
         let plan = Plan::find(&prints(&wanted)?, &prints(&built)?, members(&live)?);
         Some(plan.to_python().into())
     }),
@@ -65,7 +65,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         })
     }),
     Rule::plain(module!("_turn_platform"), &[], |call| {
-        let key: String = call.need("session_key")?;
+        let key: String = call.get("session_key")?;
         Some(key.split(':').nth(2).unwrap_or_default().into())
     }),
 ];
@@ -317,7 +317,7 @@ async fn print(call: &Call) -> Result<Value, HermesError> {
 
 /// The settings of the app without the ones that are for the gateway.
 async fn settings(call: &Call) -> Result<Value, HermesError> {
-    let config: Record<Map<String, Value>> = call.need("platform_config").ok_or_else(|| {
+    let config: Record<Map<String, Value>> = call.get("platform_config").ok_or_else(|| {
         HermesError::new(
             "builtins:TypeError",
             "must be called with a dataclass type or instance",

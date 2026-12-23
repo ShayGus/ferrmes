@@ -203,7 +203,7 @@ async fn dispatch(call: &Call) -> Result<Value, HermesError> {
     };
     let end = async {
         let at_work = Live::argument(call, "inflight");
-        at_work.call::<Value>("pop", json!([id, null])).await?;
+        at_work.later("pop", json!([id, null])).await?;
         Ok(())
     };
     and_then_always(work, end).await?;
