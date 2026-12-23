@@ -278,10 +278,11 @@ async fn handle(call: &Call) -> Result<Object, Halt> {
     arrival.check_time(call).await?;
     arrival.check_subscription(call).await?;
     arrival.check_filters(call).await?;
-    let (adapter, profile) = (Live::argument(call, "self"), json!([arrival.from.profile]));
-    let scope = adapter.enter("_profile_scope", profile, json!({})).await?;
-    let (prompt, home) = arrival.prepare(call).await?;
-    scope.leave().await?;
+    let adapter = Live::argument(call, "self");
+    let profile = arrival.from.profile.clone();
+    let work = async { Ok(arrival.prepare(call).await) };
+    let prepared = adapter.within("_profile_scope", [profile], work).await?;
+    let (prompt, home) = prepared?;
     arrival.start(call, &prompt, home).await
 }
 
@@ -638,10 +639,8 @@ async fn deliver_only(call: &Call) -> Result<Reply, Halt> {
         prompt.chars().count()
     );
     let mask = Live::name(call, "gateway.platforms.webhook:mask_session_context");
-    let scope = mask.enter("", json!([]), json!({})).await?;
-    let sent: Result<Record<Sent>, _> =
-        tell(call, "self", "_direct_deliver", json!([prompt, delivery])).await;
-    scope.leave().await?;
+    let work = tell(call, "self", "_direct_deliver", json!([prompt, delivery]));
+    let sent: Result<Record<Sent>, _> = mask.within("", (), work).await;
     match sent {
         Ok(Record { fields, .. }) if fields.success => {
             let body = json!({

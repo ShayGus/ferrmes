@@ -138,6 +138,10 @@ class Rules:
 
         return wait if self.table[name]["in_step"] else lambda *given, **named: self.ask(name, args(given, named))
 
+    def leave(self):
+        """From now on, the functions run their own Python code."""
+        self.ask = self.ask_in_step = self.ask_async = self.not_in_rust
+
     # The calls.
 
     def receive(self, message):

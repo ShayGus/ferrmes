@@ -227,10 +227,12 @@ class SourceIdentity(unittest.TestCase):
         self.alias = Path(self.folder.name) / "alias"
         self.alias.symlink_to(self.root, target_is_directory=True)
         self.calls = []
-        self.bridge = SimpleNamespace(log="synthetic log", ported=lambda: [],
-                                      ask=lambda name, args: self.calls.append(name))
-        modules = patch.dict(sys.modules, hkit_bridge=SimpleNamespace(
-            CONF={"checkout": str(self.alias)}, BRIDGE=self.bridge, NotPorted=NotPorted))
+        self.bridge = SimpleNamespace(log="synthetic log", start=lambda _: None,
+                                      write_log=lambda _, name: self.calls.append(name),
+                                      rules=SimpleNamespace(install=lambda module, content: []))
+        modules = patch.dict(sys.modules, ferrmes_rules=SimpleNamespace(Rules=object), hkit_bridge=SimpleNamespace(
+            CONF={"checkout": str(self.alias)}, BRIDGE=self.bridge, NotPorted=NotPorted, NEEDS_ACCOUNTS=set(),
+            write_accounts=None))
         modules.start()
         self.addCleanup(modules.stop)
         self.source = load("hkit_source", KIT / "switch/hkit_source.py")
@@ -256,16 +258,21 @@ class SourceIdentity(unittest.TestCase):
     def test_symlinked_imports_receive_ported_bodies(self):
         source = self.root / "gateway/sample.py"
         source.write_text("def probe():\n    return 'python answer'\n")
-        self.bridge.ported = lambda: ["gateway.sample:probe"]
-        with patch.object(self.layer, "call_rust", return_value="rust answer"):
-            self.layer.install()
-            try:
-                module = load("probe_ported", self.alias / "gateway/sample.py")
-                self.assertEqual(module.probe(), "rust answer")
-                self.layer.turn_off()
-                self.assertEqual(module.probe(), "python answer")
-            finally:
-                self.layer.remove()
+
+        def install(module, content):
+            self.assertEqual(module, "gateway.sample")
+            python, content["probe"].__code__ = content["probe"].__code__, (lambda: "rust answer").__code__
+            return [(content["probe"], python, content["probe"].__code__)]
+
+        self.bridge.rules.install = install
+        self.layer.install()
+        try:
+            module = load("probe_ported", self.alias / "gateway/sample.py")
+            self.assertEqual(module.probe(), "rust answer")
+            self.layer.turn_off()
+            self.assertEqual(module.probe(), "python answer")
+        finally:
+            self.layer.remove()
 
     def test_definition_discovery_follows_symlinked_tests_and_modules(self):
         (self.root / "gateway/sample.py").write_text("VALUE = 42\nclass Record:\n    pass\n")

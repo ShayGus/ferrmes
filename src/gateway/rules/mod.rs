@@ -5,8 +5,7 @@
 //! [`PIECES`] a new body that asks Rust, in the running gateway and in the original tests of Hermes.
 //!
 //! An entry of the list only changes the format of the values. The work is in a normal Rust function next to it, so
-//! that other Rust code can call it too. When only Rust calls a function, the running gateway does not need its entry
-//! any more. Then it goes to the list in `bridge.rs`, which only the tests use.
+//! that other Rust code can call it too.
 
 pub(super) mod live;
 pub(super) mod log;
@@ -535,13 +534,6 @@ impl Rules {
             });
             let work = work.abort_handle();
             running.insert(id, Running { work, cancelled });
-        }
-    }
-
-    /// The Python program ended, so nobody waits for an answer.
-    pub(super) fn end(&self) {
-        for (_, running) in lock(&self.running).drain() {
-            running.work.abort();
         }
     }
 

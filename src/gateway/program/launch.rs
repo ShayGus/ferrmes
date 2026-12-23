@@ -1,60 +1,61 @@
-//! Finds the Python of the installed Hermes, and the way to start a program with it.
+//! Finds the Python of the installed Hermes, and the way to start the `hermes` command with it.
 
 use std::{
-    env, io,
+    env,
+    ffi::OsString,
+    io,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Command,
 };
 
-/// The program that runs the agent of Hermes.
-const HOST: &str = include_str!("host.py");
-/// Names another program that runs an agent and sends the same lines as `host.py`.
-const OTHER_AGENT: &str = "FERRMES_AGENT";
+use serde_json::json;
+
+const START: &str = include_str!("start.py");
 /// What a start command of Hermes does last. The part before it finds the packages of Hermes.
 const LAST_STEP: &str = "runpy.run_module(";
 
 #[derive(Debug, thiserror::Error)]
 pub(in crate::gateway) enum LaunchError {
     #[error(
-        "cannot find the hermes command. Install Hermes v1.0.8, because its agent answers the messages"
+        "cannot find the hermes command. Install Hermes v1.0.8, because ferrmes still needs its Python code"
     )]
     NoHermes,
     #[error("cannot read {path}", path = .path.display())]
     Read { path: PathBuf, source: io::Error },
-    #[error("cannot start the agent")]
-    Start(#[source] io::Error),
+    #[error("cannot start {path}", path = .path.display())]
+    Ask { path: PathBuf, source: io::Error },
     #[error("{path} does not say how it starts Hermes", path = .path.display())]
     NoCommand { path: PathBuf },
 }
 
-/// The command that starts the agent.
-pub(super) fn command() -> Result<Command, LaunchError> {
-    if let Some(agent) = env::var_os(OTHER_AGENT) {
-        return Ok(Command::new(agent));
-    }
+/// How Python starts, and the Python code that then runs the `hermes` command.
+#[derive(Debug)]
+pub(super) struct Launch {
+    pub(super) command: Command,
+    pub(super) start: String,
+}
+
+/// Starts the first `hermes` in `PATH` with these arguments.
+pub(super) fn command(arguments: Vec<OsString>) -> Result<Launch, LaunchError> {
     let hermes = env::var_os("PATH")
         .into_iter()
         .flat_map(|path| env::split_paths(&path).collect::<Vec<_>>())
         .map(|folder| folder.join("hermes"))
         .find(|file| is_program(file))
         .ok_or(LaunchError::NoHermes)?;
-    let start = std::fs::read(&hermes).map_err(|source| LaunchError::Read {
+    let script = std::fs::read(&hermes).map_err(|source| LaunchError::Read {
         path: hermes.clone(),
         source,
     })?;
-    let mut command = if let Some(python) = python_of_script(&start) {
+    let mut launch = match python_of_script(&script) {
         // `pip` and `uv` make a small Python script.
-        let mut command = Command::new(python);
-        command.args(["-c", HOST]);
-        command
-    } else {
+        Some(python) => run_script(python, &hermes),
         // The installer of Hermes makes a shell script, and the script can say how it starts Python.
-        ask_launcher(&hermes)?
+        None => ask_launcher(&hermes)?,
     };
-    // The gateway shows the errors of the agent in its own log.
-    command.env("PYTHONUNBUFFERED", "1");
-    Ok(command)
+    launch.command.args(arguments);
+    Ok(launch)
 }
 
 fn is_program(file: &Path) -> bool {
@@ -70,26 +71,43 @@ fn python_of_script(script: &[u8]) -> Option<&str> {
     name.starts_with("python").then_some(program)
 }
 
-/// Asks the script of the installer for its command, and puts the agent at the place of the `hermes` command.
-fn ask_launcher(hermes: &Path) -> Result<Command, LaunchError> {
+fn run_script(python: &str, script: &Path) -> Launch {
+    let mut command = Command::new(python);
+    // Without `-P`, Python takes modules from the folder in which the person is.
+    command.args(["-P", "-c", START]);
+    let path = json!(script);
+    Launch {
+        command,
+        start: format!("import runpy; runpy.run_path({path}, run_name='__main__')"),
+    }
+}
+
+/// Asks the script of the installer for its command, and puts `start.py` before the last step.
+fn ask_launcher(hermes: &Path) -> Result<Launch, LaunchError> {
     let output = Command::new(hermes)
         .arg("--print-runtime-command")
         .output()
-        .map_err(LaunchError::Start)?;
+        .map_err(|source| LaunchError::Ask {
+            path: hermes.to_owned(),
+            source,
+        })?;
     let words: Vec<String> = serde_json::from_slice(&output.stdout).unwrap_or_default();
-    host_command(&words).ok_or_else(|| LaunchError::NoCommand {
+    in_parts(&words).ok_or_else(|| LaunchError::NoCommand {
         path: hermes.to_owned(),
     })
 }
 
-fn host_command(words: &[String]) -> Option<Command> {
-    let [python, options @ .., start] = words else {
+fn in_parts(words: &[String]) -> Option<Launch> {
+    let [python, options @ .., code] = words else {
         return None;
     };
-    let (preparation, _) = start.rsplit_once(LAST_STEP)?;
+    let (preparation, last) = code.rsplit_once(LAST_STEP)?;
     let mut command = Command::new(python);
-    command.args(options).arg(format!("{preparation}\n{HOST}"));
-    Some(command)
+    command.args(options).arg(format!("{preparation}\n{START}"));
+    Some(Launch {
+        command,
+        start: format!("import runpy; {LAST_STEP}{last}"),
+    })
 }
 
 #[cfg(test)]
@@ -106,7 +124,7 @@ mod tests {
 
     /// The words are from `runtime_command` in `hermes_cli/_launchers.py` of Hermes v1.0.8.
     #[test]
-    fn the_agent_takes_the_place_of_the_hermes_command() {
+    fn the_hermes_command_waits_until_ferrmes_is_ready() {
         let words = [
             "/store/python3",
             "-I",
@@ -114,19 +132,17 @@ mod tests {
             "import os, sys, runpy; import hermes_bootstrap; \
              runpy.run_module('hermes_cli.main', run_name='__main__', alter_sys=True)",
         ];
-        let command = host_command(&words.map(str::to_owned)).unwrap();
+        let Launch { command, start } = in_parts(&words.map(str::to_owned)).unwrap();
         assert_eq!(command.get_program(), "/store/python3");
         let words: Vec<_> = command
             .get_args()
             .map(|word| word.to_str().unwrap())
             .collect();
-        let [first, second, code] = words[..] else {
-            panic!("{words:?}")
-        };
-        assert_eq!([first, second], ["-I", "-c"]);
+        let code = format!("import os, sys, runpy; import hermes_bootstrap; \n{START}");
+        assert_eq!(words, ["-I", "-c", &code]);
         assert_eq!(
-            code,
-            format!("import os, sys, runpy; import hermes_bootstrap; \n{HOST}")
+            start,
+            "import runpy; runpy.run_module('hermes_cli.main', run_name='__main__', alter_sys=True)"
         );
     }
 }

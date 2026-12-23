@@ -4,29 +4,25 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 
 ## In Rust
 
-- The connections of the clients, the tickets and the control socket.
-- The chats and the waiting messages in `state.db`, the start and the end of each turn, and the events of a turn for all clients.
-- `session.create`, `session.resume` and `session.detach` (with Hermes for the settings of a chat), `prompt.submit`, `prompt.receipt` and `prompt.resolve_unknown`.
-- One gateway for a home, its files about its health and its last end, restart, drain, idle end and the signals.
+- The process of the gateway: its name, its number, the signals and the exit code.
 - The functions of Hermes in the lists of `src/gateway/`. The next table counts them.
 
 ## In Python
 
+- All other functions of the gateway. They run in the Python program behind ferrmes, with the original code.
 - The agent with its tools and models. It is the next part of the port, and it is not in the table.
-- All other requests of a client: titles, search, settings, commands and more.
-- The chat apps, the HTTP interface, webhooks, timed jobs, rooms, workers and named profiles.
 
 <!-- test-kit/pieces.py writes this table -->
 | Piece | Hermes files | Lines | Functions | In Rust |
 | --- | ---: | ---: | ---: | ---: |
 | Delivery and live text | 74 | 23,546 | 1,249 | 0 |
-| Queue and turns | 94 | 44,066 | 1,969 | 2 |
+| Queue and turns | 94 | 44,066 | 1,969 | 1 |
 | Who may write, and which chat | 50 | 18,531 | 1,050 | 44 |
 | Commands and chat control | 177 | 60,150 | 2,406 | 43 |
 | Chat apps | 183 | 62,909 | 3,318 | 0 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 43 |
 | Relay | 20 | 6,970 | 320 | 0 |
-| Life of the gateway | 62 | 18,298 | 880 | 12 |
+| Life of the gateway | 62 | 18,298 | 880 | 0 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 0 |
 <!-- end of the table -->
 
@@ -47,7 +43,9 @@ The gateway of Hermes stays whole, and Rust takes over one function after the ot
 5. When all functions that a test needs are in Rust, the test must also pass with `python3 test-kit/rules.py --strict FILE`. Only such a test counts as ported.
 6. When no test of Hermes calls a function, compare it with Hermes in `test-kit/oracle/`.
 
-A module outside the gateway stays in Python for now, for example `agent.i18n:t` for a text in the language of the person. Name it as something that the function needs, and call it. Shared helpers are in `files.rs` (files), `python.rs` (JSON as Python writes it), `text.rs` (text with half of a surrogate pair) and `store/` (the database).
+A module outside the gateway stays in Python for now, for example `agent.i18n:t` for a text in the language of the person. Name it as something that the function needs, and call it. Shared helpers are in `files.rs` (files) and `python.rs` (JSON as Python writes it).
+
+Rust code for some more parts was in the repository until 23 December 2026, for a gateway that had its own connections, queue and database: the control socket, the WebSocket, `session.*` and `prompt.*`, the queue in `state.db`, stop and restart, the health files and the lock of a home. It served only the chats of the `hermes` command, and not the chat apps. It comes back as functions of the lists, where the tests of Hermes check it. Look into the history of Git before you write one of these: `git show c8b3294:src/gateway/session.rs`.
 
 ## The pieces
 
@@ -59,8 +57,8 @@ Each piece has its own folders in `src/gateway/`, so that several people can wor
 | Commands and chat control | `commands/` | `slash_commands*.py`, `session_commands.py`, `session_listing.py`, `session_mutations.py`, `session_transcript*.py` |
 | Delivery and live text | `delivery/` | `response_filters.py`, `stream_consumer*.py`, `delivery*.py`, `run_turn_progress.py`, `platforms/base*.py`, the cards for a permission and for a question, `run_voice.py` |
 | Profiles and HTTP | `profiles/` | `platforms/webhook*.py`, `platforms/api_server*.py`, `session_authorities.py`, `run_profile_*.py` |
-| Queue and turns | `busy/`, `store/`, `agent.rs`, `session.rs`, `rpc.rs` | `run_busy.py`, `session_queue*.py`, `session_ingress*.py`, `session_authority.py` |
-| Life of the gateway | the other files of `src/gateway/` | `run_shutdown.py`, `run_startup.py`, `run_bootstrap.py` |
+| Queue and turns | `busy/` | `run_busy.py`, `session_queue*.py`, `session_ingress*.py`, `session_authority.py` |
+| Life of the gateway | `life/` | `run_shutdown.py`, `run_startup.py`, `run_bootstrap.py` |
 | Chat apps | `apps/` | Telegram, Slack, Discord |
 | Rooms, workers and timed jobs | `automation/` | `session_automation.py`, `cron*.py`, `kanban*.py` |
 | Relay | none yet | |
