@@ -6,23 +6,20 @@ use super::{
     loose::Items,
     step::{Step, except, refusal},
 };
-use crate::gateway::rules::{Answer, HermesError, Rule, live::Live, values::Tuple};
+use crate::gateway::rules::{HermesError, Rule, live::Live, values::Tuple};
 
-pub(super) const RULES: &[Rule] = &[Rule::flow(
+pub(super) const RULES: &[Rule] = &[function!(
     "gateway.session_mutations:retire_live_sessions",
-    &[],
     |call| {
-        Box::pin(async move {
-            let ids: Items<Value> = call.get("session_ids")?;
-            let end = End {
-                authority: Live::argument(&call, "authority"),
-                all: Live::argument(&call, "session_ids"),
-                ids: ids.into_vec(),
-            };
-            let done = end.run(call.get("require_fence")?).await;
-            Some(Answer::result(done.map(|()| Value::Null)))
-        })
-    },
+        let ids: Items<Value> = call.get("session_ids")?;
+        let end = End {
+            authority: Live::argument(&call, "authority"),
+            all: Live::argument(&call, "session_ids"),
+            ids: ids.into_vec(),
+        };
+        let done = end.run(call.get("require_fence")?).await;
+        done.map(|()| Value::Null)
+    }
 )];
 
 /// The chats that end.

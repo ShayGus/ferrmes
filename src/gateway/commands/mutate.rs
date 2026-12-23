@@ -9,53 +9,41 @@ use super::{
     step::{Step, is_a, reason, refusal},
 };
 use crate::gateway::rules::{
-    Answer, Call, HermesError, Rule,
+    Call, HermesError, Rule,
     live::Live,
     values::{Tuple, is_true, to_text},
 };
 
 pub(super) const RULES: &[Rule] = &[
-    Rule::flow("gateway.session_mutations:_authorize_import", &[], |call| {
-        Box::pin(async move {
-            let ids = Change::of(&call)?.authorize_import().await;
-            Some(Answer::result(ids.map(|items| json!(Tuple { items }))))
-        })
+    function!("gateway.session_mutations:_authorize_import", |call| {
+        let ids = Change::of(&call)?.authorize_import().await;
+        ids.map(|items| json!(Tuple { items }))
     }),
-    Rule::flow(
-        "gateway.session_mutations:_authorize_control",
-        &[],
-        |call| {
-            Box::pin(async move {
-                let change = Change::of(&call)?;
-                let owner = Live::optional(&call, "owner");
-                Some(Answer::result(change.authorize_control(owner).await))
-            })
-        },
-    ),
-    Rule::flow("gateway.session_mutations:_owner_ref", &[], |call| {
-        Box::pin(async move {
-            Some(Answer::result(
-                Change::of(&call)?.owner().await.map(|owner| json!(owner)),
-            ))
-        })
+    function!("gateway.session_mutations:_authorize_control", |call| {
+        let change = Change::of(&call)?;
+        let owner = Live::optional(&call, "owner");
+        change.authorize_control(owner).await
     }),
-    Rule::flow("gateway.session_mutations:mutate_session", &[], |call| {
-        Box::pin(async move { Some(Answer::result(Change::of(&call)?.start().await)) })
+    function!("gateway.session_mutations:_owner_ref", |call| Change::of(
+        &call
+    )?
+    .owner()
+    .await
+    .map(|owner| json!(owner))),
+    function!("gateway.session_mutations:mutate_session", |call| {
+        Change::of(&call)?.start().await
     })
     .in_step(),
-    Rule::flow(
+    function!(
         "gateway.session_mutations:_owned_mutation_and_rehome",
-        &[],
-        |call| Box::pin(async move { Some(Answer::result(Change::of(&call)?.run().await)) }),
+        |call| Change::of(&call)?.run().await
     )
     .in_step(),
-    Rule::flow("gateway.session_mutations:_mutate_session", &[], |call| {
-        Box::pin(async move {
-            let change = Change::of(&call)?;
-            let lock = Live::optional(&call, "commit_lock");
-            let owner = Live::optional(&call, "owner");
-            Some(Answer::result(change.make(lock, owner).await))
-        })
+    function!("gateway.session_mutations:_mutate_session", |call| {
+        let change = Change::of(&call)?;
+        let lock = Live::optional(&call, "commit_lock");
+        let owner = Live::optional(&call, "owner");
+        change.make(lock, owner).await
     })
     .in_step(),
 ];

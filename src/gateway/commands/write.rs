@@ -12,35 +12,27 @@ use super::{
 use crate::gateway::rules::{Answer, Call, Rule, live::Live, values::is_true};
 
 pub(super) const RULES: &[Rule] = &[
-    Rule::flow(
+    function!(
         "gateway.session_mutations:_runtime_owns_authority",
-        &[],
         |call| {
-            Box::pin(async move {
-                let authority = Live::argument(&call, "authority");
-                Some(Answer::result(has_both_stores(&authority).await))
-            })
-        },
+            let authority = Live::argument(&call, "authority");
+            has_both_stores(&authority).await
+        }
     ),
-    Rule::flow("gateway.session_mutations:write_mutation", &[], |call| {
-        Box::pin(async move {
-            let work = Write::of(&call, call.get("params")?);
-            let servers = Live::optional(&call, "editor_servers");
-            let lock = Live::optional(&call, "commit_lock");
-            Some(Answer::result(work.run(servers, lock).await))
-        })
+    function!("gateway.session_mutations:write_mutation", |call| {
+        let work = Write::of(&call, call.get("params")?);
+        let servers = Live::optional(&call, "editor_servers");
+        let lock = Live::optional(&call, "commit_lock");
+        work.run(servers, lock).await
     })
     .in_step(),
-    Rule::flow(
+    function!(
         "gateway.session_mutations:write_mutation.<locals>.prepare_only",
-        &[],
         |call| {
-            Box::pin(async move {
-                let work = Write::of(&call, call.get("params")?);
-                let snapshot = work.snapshot(call.get("fields")?).await;
-                Some(Answer::result(snapshot.map(Value::Object)))
-            })
-        },
+            let work = Write::of(&call, call.get("params")?);
+            let snapshot = work.snapshot(call.get("fields")?).await;
+            snapshot.map(Value::Object)
+        }
     )
     .in_step(),
     Rule::flow(
@@ -56,29 +48,21 @@ pub(super) const RULES: &[Rule] = &[
             })
         },
     ),
-    Rule::flow("gateway.session_mutations:_project_result", &[], |call| {
-        Box::pin(async move {
-            let work = Write::of(&call, call.get("params")?);
-            let servers = Live::optional(&call, "editor_servers");
-            let (result, is_new) = (call.get("result")?, call.get("applied")?);
-            let live = Live::optional(&call, "live");
-            let done = work.tell(live, &result, servers, is_new).await;
-            Some(Answer::result(done.map(|()| Value::Null)))
-        })
+    function!("gateway.session_mutations:_project_result", |call| {
+        let work = Write::of(&call, call.get("params")?);
+        let servers = Live::optional(&call, "editor_servers");
+        let (result, is_new) = (call.get("result")?, call.get("applied")?);
+        let live = Live::optional(&call, "live");
+        let done = work.tell(live, &result, servers, is_new).await;
+        done.map(|()| Value::Null)
     })
     .in_step(),
-    Rule::flow(
-        "gateway.session_mutations:_project_committed",
-        &[],
-        |call| {
-            Box::pin(async move {
-                let params = Map::from_iter([("operation".to_owned(), call.get("operation")?)]);
-                let work = Write::of(&call, params);
-                let done = work.publish(&call.get("result")?).await;
-                Some(Answer::result(done.map(|()| Value::Null)))
-            })
-        },
-    ),
+    function!("gateway.session_mutations:_project_committed", |call| {
+        let params = Map::from_iter([("operation".to_owned(), call.get("operation")?)]);
+        let work = Write::of(&call, params);
+        let done = work.publish(&call.get("result")?).await;
+        done.map(|()| Value::Null)
+    }),
 ];
 
 /// These make the model read the whole chat again.

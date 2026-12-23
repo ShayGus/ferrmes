@@ -3,7 +3,7 @@
 use serde_json::{Map, Value, json};
 
 use super::{
-    command::{Place, args},
+    command::Place,
     loose::text,
     origin::{Row, SHARING, Sharing, Source},
     quoting,
@@ -20,9 +20,11 @@ pub(super) const RULES: &[Rule] = &[
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._handle_resume_command",
         SHARING,
         |call| {
-            Box::pin(
-                async move { Some(Answer::result(resume(&call, Place::of_event(&call)?).await)) },
-            )
+            Box::pin(async move {
+                Some(Answer::result(
+                    resume(&call, Place::of_event(&call).await?).await,
+                ))
+            })
         },
     )
     .in_step(),
@@ -33,7 +35,7 @@ pub(super) const RULES: &[Rule] = &[
             Box::pin(async move {
                 let wanted = Wanted::argument(&call)?;
                 let key = call.get("session_key")?;
-                let place = Place::of_source(&call)?;
+                let place = Place::of_source(&call).await?;
                 Some(Answer::result(
                     list(Sharing::of(&call), &place, &key, &wanted).await,
                 ))
@@ -48,7 +50,7 @@ pub(super) const RULES: &[Rule] = &[
             Box::pin(async move {
                 let wanted = Wanted::argument(&call)?;
                 let key = call.get("session_key")?;
-                let place = Place::of_source(&call)?;
+                let place = Place::of_source(&call).await?;
                 match rows(Sharing::of(&call), &place, &key, &wanted).await {
                     Ok(found) => Answer::of(&Tuple {
                         items: (found.rows, found.has_other_places, found.notice),
@@ -70,7 +72,7 @@ pub(super) const RULES: &[Rule] = &[
                     search: None,
                 };
                 let (key, name) = (call.get("session_key")?, call.get("name")?);
-                let place = Place::of_source(&call)?;
+                let place = Place::of_source(&call).await?;
                 match find(Sharing::of(&call), &place, &key, name, &wanted).await {
                     Ok(Ok((id, name))) => Answer::of(&Tuple { items: (id, name) }),
                     Ok(Err(answer)) => Some(answer.into()),
@@ -87,7 +89,7 @@ pub(super) const RULES: &[Rule] = &[
             Box::pin(async move {
                 let (id, name): (Value, String) = (call.get("target_id")?, call.get("name")?);
                 let (all, cross) = (call.get("allow_all")?, call.get("allow_cross_room")?);
-                let place = Place::of_source(&call)?;
+                let place = Place::of_source(&call).await?;
                 let refusal = refusal(Sharing::of(&call), &place, &id, &name, all, cross);
                 Some(Answer::result(refusal.await))
             })
@@ -101,7 +103,7 @@ pub(super) const RULES: &[Rule] = &[
             Box::pin(async move {
                 let id: Value = call.get("target_id")?;
                 let can_override = call.get("allow_override")?;
-                let place = Place::of_source(&call)?;
+                let place = Place::of_source(&call).await?;
                 let allowed = is_allowed(Sharing::of(&call), &place, &id, can_override);
                 Some(Answer::result(allowed.await))
             })
@@ -115,7 +117,7 @@ pub(super) const RULES: &[Rule] = &[
             Box::pin(async move {
                 let row: Map<String, Value> = call.get("row")?;
                 let has_all = call.get("allow_all")?;
-                let place = Place::of_source(&call)?;
+                let place = Place::of_source(&call).await?;
                 let visible = is_visible(Sharing::of(&call), &place, &row, has_all);
                 Some(Answer::result(visible.await))
             })
@@ -125,7 +127,9 @@ pub(super) const RULES: &[Rule] = &[
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._resume_caller_is_admin",
         &[],
-        |call| Box::pin(async move { Some(is_admin(&Place::of_source(&call)?).await.into()) }),
+        |call| {
+            Box::pin(async move { Some(is_admin(&Place::of_source(&call).await?).await.into()) })
+        },
     ),
     Rule::flow(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._gateway_session_origin_for_id",
@@ -257,7 +261,7 @@ async fn resume(call: &Call, place: Place<'_>) -> Step<String> {
     let Some(store) = place.gateway.child("persistence").await? else {
         return place.no_database().await;
     };
-    let request = match Request::read(&args(call).await?) {
+    let request = match Request::read(&place.args().await?) {
         Ok(request) => request,
         Err(error) => {
             return place

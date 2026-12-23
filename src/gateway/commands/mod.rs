@@ -1,5 +1,31 @@
 //! The commands of a person and of a client: they show, change and end the chats.
 
+/// A command that a person writes in a chat app. The function gets the place of the message and gives the answer.
+macro_rules! command {
+    ($name:literal, $work:path) => {
+        $crate::gateway::rules::Rule::flow($name, &[], |call| {
+            Box::pin(async move {
+                let place = $crate::gateway::commands::command::Place::of_event(&call).await?;
+                Some($crate::gateway::rules::Answer::result($work(&place).await))
+            })
+        })
+        .in_step()
+    };
+}
+
+/// Another function of Hermes. The closure reads the arguments, with `?` for a wrong type, and gives the result.
+macro_rules! function {
+    ($name:expr, |$call:ident| $work:expr) => {
+        $crate::gateway::rules::Rule::flow($name, &[], |$call| {
+            Box::pin(async move { Some($crate::gateway::rules::Answer::result($work)) })
+        })
+    };
+}
+
+mod agents;
+mod approval;
+mod background;
+mod billing;
 mod change;
 mod command;
 mod discard;
@@ -8,20 +34,46 @@ mod mutate;
 mod origin;
 mod picker;
 mod quoting;
+mod reload;
+mod report;
+mod restart;
 mod resume;
 mod retire;
+mod rollback;
+mod settings;
+mod status;
 mod step;
+mod stop;
+mod support;
+mod tasks;
+mod usage;
+mod voice;
 mod write;
 
 use super::rules::Rule;
 
 pub(super) const RULES: &[&[Rule]] = &[
+    agents::RULES,
+    approval::RULES,
+    background::RULES,
+    billing::RULES,
     change::RULES,
     discard::RULES,
     mutate::RULES,
     origin::RULES,
     picker::RULES,
+    reload::RULES,
+    report::RULES,
+    restart::RULES,
     resume::RULES,
     retire::RULES,
+    rollback::RULES,
+    settings::RULES,
+    status::RULES,
+    stop::RULES,
+    support::RULES,
+    tasks::RULES,
+    usage::RULES,
+    voice::RULES,
     write::RULES,
 ];

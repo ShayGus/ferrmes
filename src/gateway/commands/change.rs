@@ -4,43 +4,26 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
-    command::{Place, args, text, whole_number},
+    command::{Place, text, whole_number},
     step::{Step, except, is_a},
 };
-use crate::gateway::rules::{Answer, Call, HermesError, Rule, live::Live};
+use crate::gateway::rules::{Call, HermesError, Rule, live::Live};
 
 pub(super) const RULES: &[Rule] = &[
-    Rule::flow(
+    command!(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._handle_undo_command",
-        &[],
-        |call| {
-            Box::pin(
-                async move { Some(Answer::result(undo(&call, &Place::of_event(&call)?).await)) },
-            )
-        },
-    )
-    .in_step(),
-    Rule::flow(
+        undo
+    ),
+    command!(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._handle_title_command",
-        &[],
-        |call| {
-            Box::pin(
-                async move { Some(Answer::result(title(&call, &Place::of_event(&call)?).await)) },
-            )
-        },
-    )
-    .in_step(),
-    Rule::flow(
+        title
+    ),
+    function!(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._reset_titled_header",
-        &[],
         |call| {
-            Box::pin(async move {
-                let (header, id) = (call.get("header")?, call.get("session_id")?);
-                Some(Answer::result(
-                    titled_header(&call, header, id, call.get("title_arg")?).await,
-                ))
-            })
-        },
+            let (header, id) = (call.get("header")?, call.get("session_id")?);
+            titled_header(&call, header, id, call.get("title_arg")?).await
+        }
     )
     .in_step(),
 ];
@@ -49,7 +32,7 @@ pub(super) const RULES: &[Rule] = &[
 const PREVIEW: usize = 200;
 
 /// Takes back the last messages of the person, with their answers.
-async fn undo(call: &Call, place: &Place<'_>) -> Step<String> {
+async fn undo(place: &Place<'_>) -> Step<String> {
     #[derive(Deserialize)]
     struct Undone {
         #[serde(rename = "turns_undone")]
@@ -59,7 +42,7 @@ async fn undo(call: &Call, place: &Place<'_>) -> Step<String> {
         #[serde(default)]
         undo_since: Value,
     }
-    let args = args(call).await?;
+    let args = place.args().await?;
     let turns = match args.split_whitespace().next() {
         None => 1,
         Some(count) => match whole_number(count) {
@@ -132,7 +115,7 @@ async fn changed_files(place: &Place<'_>, since: &Value) -> Step<Option<String>>
 }
 
 /// Shows the title of the chat, or gives it a new one.
-async fn title(call: &Call, place: &Place<'_>) -> Step<String> {
+async fn title(place: &Place<'_>) -> Step<String> {
     let chat = place.chat().await?;
     let Some(store) = place.gateway.child("persistence").await? else {
         return place.no_database().await;
@@ -151,7 +134,7 @@ async fn title(call: &Call, place: &Place<'_>) -> Step<String> {
             except(store.call::<Value>("aio.sessions.create", [&chat]).await)?.ok();
         }
     }
-    let wanted = args(call).await?;
+    let wanted = place.args().await?;
     if wanted.is_empty() {
         let title = read_title().await?;
         let (key, values) = if title.as_str().is_some_and(|title| !title.is_empty()) {

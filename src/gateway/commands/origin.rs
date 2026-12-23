@@ -6,10 +6,14 @@
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::loose::{optional_text, text, truth};
+use super::{
+    loose::{optional_text, text, truth},
+    step::Step,
+};
 use crate::gateway::rules::values::is_true;
 use crate::gateway::rules::{
-    Call, Rule,
+    Call, HermesError, Rule,
+    live::Live,
     values::{Member, Record},
 };
 
@@ -110,8 +114,18 @@ pub(super) struct Source {
     user_id_alt: Option<String>,
     #[serde(deserialize_with = "optional_text")]
     pub(super) thread_id: Option<String>,
+    #[serde(deserialize_with = "optional_text")]
+    pub(super) parent_chat_id: Option<String>,
+    #[serde(deserialize_with = "optional_text")]
+    pub(super) scope_id: Option<String>,
+    #[serde(deserialize_with = "optional_text")]
+    pub(super) message_id: Option<String>,
+    #[serde(deserialize_with = "optional_text")]
+    pub(super) profile: Option<String>,
     #[serde(deserialize_with = "truth")]
     shared_session: bool,
+    #[serde(deserialize_with = "truth")]
+    pub(super) delivered_via_upstream_relay: bool,
 }
 
 /// The kinds of a chat between one person and the bot.
@@ -120,6 +134,34 @@ const DIRECT: [&str; 3] = ["dm", "direct", "private"];
 impl Source {
     pub(super) fn argument(call: &Call, name: &str) -> Option<Self> {
         call.get::<Record<Self>>(name).map(|record| record.fields)
+    }
+
+    /// Reads the fields one by one, from an object that is no `SessionSource`.
+    pub(super) async fn read(source: &Live<'_>) -> Step<Self> {
+        const NAMES: [&str; 13] = [
+            "platform",
+            "chat_id",
+            "chat_name",
+            "chat_type",
+            "user_id",
+            "user_id_alt",
+            "thread_id",
+            "scope_id",
+            "message_id",
+            "profile",
+            "parent_chat_id",
+            "shared_session",
+            "delivered_via_upstream_relay",
+        ];
+        let mut fields = Map::new();
+        for name in NAMES {
+            let value: Option<Value> = source.known_field(name).await?;
+            // An object is no value here.
+            let value = value.filter(|value| value.get("$ref").is_none());
+            fields.insert(name.to_owned(), value.unwrap_or_default());
+        }
+        serde_json::from_value(fields.into())
+            .map_err(|error| HermesError::new("builtins:TypeError", error.to_string()))
     }
 
     /// The arguments of `NewSession` for a chat that is not in the database yet.

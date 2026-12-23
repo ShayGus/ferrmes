@@ -6,7 +6,10 @@ use serde::{
 };
 use serde_json::{Value, json};
 
-use super::{Call, HermesError, next_number, values::Object};
+use super::{
+    Call, HermesError, next_number,
+    values::{Object, Tuple},
+};
 
 /// An object that stays in Python. Rust can read its fields, change them and call its methods.
 #[derive(Clone)]
@@ -128,7 +131,17 @@ impl<'a> Live<'a> {
         method: &str,
         args: impl Serialize,
     ) -> Result<Self, HermesError> {
-        let part = self.make(method, args).await?;
+        self.part_of_named(method, args, json!({})).await
+    }
+
+    /// The same with arguments that have a name.
+    pub(in crate::gateway) async fn part_of_named(
+        &self,
+        method: &str,
+        args: impl Serialize,
+        named: Value,
+    ) -> Result<Self, HermesError> {
+        let part = self.make_named(method, args, named).await?;
         part.ok_or_else(|| {
             HermesError::new("builtins:AttributeError", format!("{method} gave nothing"))
         })
@@ -162,8 +175,18 @@ impl<'a> Live<'a> {
         method: &str,
         args: impl Serialize,
     ) -> Result<Option<Self>, HermesError> {
+        self.later_named(method, args, json!({})).await
+    }
+
+    /// The same with arguments that have a name.
+    pub(in crate::gateway) async fn later_named(
+        &self,
+        method: &str,
+        args: impl Serialize,
+        named: Value,
+    ) -> Result<Option<Self>, HermesError> {
         let request = json!({
-            "on": self.object, "do": method, "args": list(args)?, "named": {}, "as": "later",
+            "on": self.object, "do": method, "args": list(args)?, "named": named, "as": "later",
         });
         self.object(method, request).await
     }
@@ -223,6 +246,26 @@ impl<'a> Live<'a> {
             .await;
         left?;
         done
+    }
+
+    /// Whether both are the same object, as with `is`.
+    pub(in crate::gateway) async fn same(&self, other: &Self) -> Result<bool, HermesError> {
+        self.function("operator:is_", (self, other)).await
+    }
+
+    /// Whether it is an object of one of these classes, such as `builtins:dict`.
+    pub(in crate::gateway) async fn is_one_of(
+        &self,
+        classes: &[&str],
+    ) -> Result<bool, HermesError> {
+        let items: Vec<_> = classes.iter().map(|class| self.other(class)).collect();
+        self.function("builtins:isinstance", (self, Tuple { items }))
+            .await
+    }
+
+    /// Whether Python takes it for true, as in `if value:`.
+    pub(in crate::gateway) async fn is_true(&self) -> Result<bool, HermesError> {
+        self.function("builtins:bool", [self]).await
     }
 
     /// The number of the things in a list.

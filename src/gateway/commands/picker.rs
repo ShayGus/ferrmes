@@ -36,61 +36,43 @@ pub(super) const RULES: &[Rule] = &[
         let cursor: String = call.get("cursor")?;
         Some(Answer::result(offset(&cursor, &binding.items)))
     }),
-    Rule::flow("gateway.session_listing:_native_reader", &[], |call| {
-        Box::pin(async move {
-            let authority = Live::argument(&call, "authority");
-            let actor = Live::argument(&call, "actor");
-            Some(Answer::result(is_native_reader(&authority, &actor).await))
-        })
+    function!("gateway.session_listing:_native_reader", |call| {
+        let authority = Live::argument(&call, "authority");
+        let actor = Live::argument(&call, "actor");
+        is_native_reader(&authority, &actor).await
     }),
-    Rule::flow("gateway.session_listing:legacy_readable", &[], |call| {
-        Box::pin(async move {
-            let list = StoredList {
-                authority: Live::argument(&call, "authority"),
-                actor: Live::argument(&call, "actor"),
-            };
-            Some(Answer::result(
-                list.can_read_old(&call.get::<String>("sid")?).await,
-            ))
-        })
+    function!("gateway.session_listing:legacy_readable", |call| {
+        let list = StoredList {
+            authority: Live::argument(&call, "authority"),
+            actor: Live::argument(&call, "actor"),
+        };
+        list.can_read_old(&call.get::<String>("sid")?).await
     }),
-    Rule::flow(
-        "gateway.session_listing:stored_picker_sessions",
-        &[],
-        |call| {
-            Box::pin(async move {
-                let page = Page {
-                    limit: call.get("limit")?,
-                    include_hidden: call.get("include_hidden")?,
-                    workspace: call.get("workspace")?,
-                    has_picker_fields: call.get("picker")?,
-                    query: call.get("query")?,
-                    cursor: call.get("cursor")?,
-                };
-                let list = StoredList {
-                    authority: Live::argument(&call, "authority"),
-                    actor: Live::argument(&call, "actor"),
-                };
-                Some(Answer::result(list.page(&page).await))
-            })
-        },
-    ),
-    Rule::flow(
-        "gateway.session_picker_fields:live_picker_page",
-        &[],
-        |call| {
-            Box::pin(async move {
-                let authority = Live::argument(&call, "authority");
-                let page = LivePage {
-                    chats: call.get("sessions")?,
-                    limit: call.get("limit")?,
-                    workspace: call.get("workspace")?,
-                    has_picker_fields: call.get("picker")?,
-                };
-                Some(Answer::result(page.finish(&authority).await))
-            })
-        },
-    ),
+    function!("gateway.session_listing:stored_picker_sessions", |call| {
+        let page = Page {
+            limit: call.get("limit")?,
+            include_hidden: call.get("include_hidden")?,
+            workspace: call.get("workspace")?,
+            has_picker_fields: call.get("picker")?,
+            query: call.get("query")?,
+            cursor: call.get("cursor")?,
+        };
+        let list = StoredList {
+            authority: Live::argument(&call, "authority"),
+            actor: Live::argument(&call, "actor"),
+        };
+        list.page(&page).await
+    }),
+    function!("gateway.session_picker_fields:live_picker_page", |call| {
+        let authority = Live::argument(&call, "authority");
+        let page = LivePage {
+            chats: call.get("sessions")?,
+            limit: call.get("limit")?,
+            workspace: call.get("workspace")?,
+            has_picker_fields: call.get("picker")?,
+        };
+        page.finish(&authority).await
+    }),
     Rule::plain(
         "gateway.session_local_close:closed_idle_unviewed",
         &[
@@ -112,18 +94,12 @@ pub(super) const RULES: &[Rule] = &[
             Some((is_free && is_closed).into())
         },
     ),
-    Rule::flow(
-        "gateway.session_local_close:closed_and_unviewed",
-        &[],
-        |call| {
-            Box::pin(async move {
-                let authority = Live::argument(&call, "authority");
-                let handle = Live::argument(&call, "handle");
-                let id: Value = call.get("session_id")?;
-                Some(Answer::result(is_closed(&authority, &id, &handle).await))
-            })
-        },
-    ),
+    function!("gateway.session_local_close:closed_and_unviewed", |call| {
+        let authority = Live::argument(&call, "authority");
+        let handle = Live::argument(&call, "handle");
+        let id: Value = call.get("session_id")?;
+        is_closed(&authority, &id, &handle).await
+    }),
 ];
 
 /// The labels of the chats on this computer. A timed job is one of them.
