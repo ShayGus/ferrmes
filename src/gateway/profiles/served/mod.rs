@@ -65,8 +65,12 @@ pub(super) async fn and_then_always<T>(
 
 /// A field that says yes or no. An object without it says no.
 pub(super) async fn is_set(object: &Live<'_>, field: &str) -> Result<bool, HermesError> {
-    let value = object.known_field::<Truth>(field).await?;
-    Ok(value.is_some_and(|Truth(is_set)| is_set))
+    // Python answers, because only Python knows this for its own objects.
+    let is_true = object.other("operator:truth");
+    match is_true.call("", [part_of(object, field)]).await {
+        Err(error) if error.is("builtins:AttributeError") => Ok(false),
+        is_true => is_true,
+    }
 }
 
 /// The answer of a method that says yes or no.

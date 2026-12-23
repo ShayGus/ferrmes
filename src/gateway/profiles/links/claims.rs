@@ -50,11 +50,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         |call| {
             for place in TOKENS {
                 // Only Python can read a text with half of a surrogate pair.
-                let token: Option<Value> = call.need(place);
-                let token = token.unwrap_or_default();
-                if token["$codes"].is_array() {
-                    return None;
-                }
+                let token: Value = call.maybe(place).ok()?.unwrap_or_default();
                 let token = strip(token.as_str().unwrap_or_default());
                 if !token.is_empty() {
                     let hash = Sha256::digest(format!("hermes-mux:{token}"));

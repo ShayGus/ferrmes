@@ -3,8 +3,8 @@
 use serde_json::{Value, json};
 
 use super::{
-    HEALERS, HELD, OTHERS, app_of, gateway, has, limits::in_scope, module, name_of, of_app, own,
-    profile_of, refusals::is_shared,
+    HEALERS, HELD, OTHERS, Seconds, app_of, gateway, has, limits::in_scope, module, name_of,
+    of_app, own, profile_of, refusals::is_shared,
 };
 use crate::gateway::{
     profiles::{
@@ -76,7 +76,7 @@ async fn slowest(call: &Call) -> Result<Value, HermesError> {
     let mut slowest = (Value::Null, f64::NEG_INFINITY);
     for app in apps {
         let first = json!({"initial": true});
-        let time: f64 = own
+        let Seconds(time) = own
             .call_named("_platform_connect_timeout_secs", [&app], first)
             .await?;
         if slowest.0.is_null() || time > slowest.1 {

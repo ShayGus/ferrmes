@@ -85,15 +85,18 @@ async fn home_of(call: &Call) -> Result<Value, HermesError> {
         found => return found,
     };
     let (place, kind) = (search.place().await?, error.class_name());
-    if let Some(profile) = asked.filter(|_| has_more) {
+    if let Some(profile) = asked.as_deref().filter(|_| has_more) {
         tracing::warn!(
             "Refusing source {place}: profile {} could not be resolved ({kind})",
-            quoted(&profile)
+            quoted(profile)
         );
-        return Err(rejected(&profile)?.because(&error));
+        return Err(rejected(profile)?.because(&error));
     }
+    let server = search.server().await?;
+    let profile = asked.as_deref().unwrap_or("(no profile)");
     tracing::warn!(
-        "Failed to resolve profile directory for source {place}, falling back to global HERMES_HOME ({kind})"
+        "Failed to resolve profile directory for source {place} (guild_id={server}), falling back to global \
+         HERMES_HOME: {profile} ({kind})"
     );
     ask(call, USUAL_HOME, json!([])).await
 }
@@ -119,6 +122,12 @@ impl Search<'_> {
         let chat = json!([part_of(self.source, "chat_id")]);
         let chat: String = ask(self.call, "builtins:str", chat).await?;
         Ok(format!("{app}/{chat}"))
+    }
+
+    /// The Discord server of the message, for the log.
+    async fn server(&self) -> Result<String, HermesError> {
+        let server = made("builtins:getattr", json!([self.source, "guild_id", null]));
+        ask(self.call, "builtins:str", json!([server])).await
     }
 
     /// `asked` is the profile that the message or a rule names. The profile of the gateway is only a guess.
@@ -153,9 +162,9 @@ impl Search<'_> {
             return Err(rejected(asked)?);
         }
         if !exists {
-            let place = self.place().await?;
+            let (place, server) = (self.place().await?, self.server().await?);
             tracing::warn!(
-                "Profile {} does not exist for source {place}, falling back to global HERMES_HOME",
+                "Profile {} does not exist for source {place} (guild_id={server}), falling back to global HERMES_HOME",
                 quoted(asked)
             );
             return ask(call, USUAL_HOME, json!([])).await;

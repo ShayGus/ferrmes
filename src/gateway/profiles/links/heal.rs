@@ -3,8 +3,8 @@
 use serde_json::{Value, json};
 
 use super::{
-    HEALERS, HOME_SCOPE, OTHERS, REGISTRY, app_of, boot::has_shared_listener, gateway, healer,
-    is_ending, is_running, limits::in_scope, module, name_of, of_app, or_else, own, profile_of,
+    HEALERS, HOME_SCOPE, OTHERS, REGISTRY, Seconds, app_of, boot::has_shared_listener, gateway,
+    healer, is_running, limits::in_scope, module, name_of, of_app, or_else, own, profile_of,
     recovery, set_in,
 };
 use crate::gateway::{
@@ -169,7 +169,9 @@ async fn lost(call: &Call) -> Result<Value, HermesError> {
 /// Stops all these tasks before the gateway ends its bots. Otherwise one could bring a new bot after the end.
 async fn cancel_all(call: &Call) -> Result<Value, HermesError> {
     let own = own(call);
-    let all = own.part(HEALERS).await?;
+    let Some(all) = own.child(HEALERS).await? else {
+        return Ok(Value::Null);
+    };
     if !all.is_one_of(&["builtins:dict"]).await? {
         return Ok(Value::Null);
     }
@@ -205,11 +207,11 @@ async fn cancel_all(call: &Call) -> Result<Value, HermesError> {
     for task in &tasks {
         task.call::<Value>("cancel", ()).await?;
     }
-    let timeout: f64 = own.call("_adapter_disconnect_timeout_secs", ()).await?;
+    let Seconds(timeout) = own.call("_adapter_disconnect_timeout_secs", ()).await?;
     if !tasks.is_empty() && timeout > 0.0 {
         let wait = Live::name(call, "asyncio:wait");
         let done = wait
-            .part_of_named("", [&tasks], json!({"timeout": timeout}))
+            .part_of_named("", [&tasks], json!({"timeout": Seconds(timeout)}))
             .await?;
         let rest: Vec<Value> = ask(call, "builtins:list", json!([done.item(1).await?])).await?;
         if !rest.is_empty() {
@@ -962,10 +964,12 @@ async fn schedule_at_start(call: &Call) -> Result<Value, HermesError> {
 async fn bridge(call: &Call) -> Result<Value, HermesError> {
     let own = own(call);
     if !is_running(&own).await? {
-        while !is_running(&own).await? && !is_ending(&own).await? {
+        // A gateway without this event never starts, so the error must end the wait. It also frees the place of the bot.
+        let is_ending = async || says(&own, "_shutdown_event.is_set").await;
+        while !is_running(&own).await? && !is_ending().await? {
             ask::<Value>(call, "asyncio:sleep", json!([0.1])).await?;
         }
-        if !is_running(&own).await? || is_ending(&own).await? {
+        if !is_running(&own).await? || is_ending().await? {
             return Ok(Value::Null);
         }
     }

@@ -16,7 +16,10 @@ pub(super) mod watch;
 pub(super) mod waves;
 pub(super) mod wire;
 
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{
+    Deserialize, Deserializer, Serialize, Serializer,
+    de::{DeserializeOwned, Error as _},
+};
 use serde_json::{Value, json};
 
 use super::{
@@ -116,6 +119,31 @@ async fn is_ending(own: &Live<'_>) -> Result<bool, HermesError> {
 
 async fn is_running(own: &Live<'_>) -> Result<bool, HermesError> {
     is_set(own, "_running").await
+}
+
+/// A time limit in seconds. A person can also set `inf` for no limit, and JSON has no number for that.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Seconds(f64);
+
+impl<'de> Deserialize<'de> for Seconds {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        let given = Value::deserialize(from)?;
+        let limitless = || given["$float"].as_str()?.parse().ok();
+        given
+            .as_f64()
+            .or_else(limitless)
+            .map(Self)
+            .ok_or_else(|| D::Error::custom("this is no time in seconds"))
+    }
+}
+
+impl Serialize for Seconds {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        if self.0.is_finite() {
+            return to.serialize_f64(self.0);
+        }
+        json!({"$float": self.0.to_string()}).serialize(to)
+    }
 }
 
 /// The set in a field. A new one comes into the field when there is none.

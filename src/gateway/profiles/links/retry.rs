@@ -344,5 +344,18 @@ async fn install(call: &Call) -> Result<Value, HermesError> {
         |_| (),
     )
     .await?;
+    if name == "relay" {
+        // The messages that the gateway accepted before it lost the relay wait in its queue.
+        let recover = "gateway.session_native_recovery_routes:recover_after_late_connection";
+        ask::<Value>(call, recover, json!([own])).await?;
+    }
+    // A bot that was away at the start still has the chats that the last stop interrupted.
+    let resume = "_schedule_resume_pending_sessions";
+    let resume = own.call_named::<Value>(resume, (), json!({"platform": app}));
+    quiet(resume, |error| {
+        let kind = error.class_name();
+        tracing::debug!("resume-pending reschedule after {name} reconnect failed ({kind})");
+    })
+    .await?;
     Ok(Value::Null)
 }

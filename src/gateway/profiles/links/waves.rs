@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use super::{HEALERS, HELD, OTHERS, gateway, has, healer, name_of, of_app, own, recovery};
+use super::{HEALERS, HELD, OTHERS, Seconds, gateway, has, healer, name_of, of_app, own, recovery};
 use crate::gateway::{
     profiles::{
         http::{ask, later, made, part_of},
@@ -260,7 +260,7 @@ async fn cancel(call: &Call) -> Result<Value, HermesError> {
             task.call::<Value>("cancel", ()).await?;
         }
     }
-    let timeout: f64 = own.call("_adapter_disconnect_timeout_secs", ()).await?;
+    let Seconds(timeout) = own.call("_adapter_disconnect_timeout_secs", ()).await?;
     if timeout <= 0.0 {
         let gather = Live::name(call, "asyncio:gather");
         gather
@@ -269,7 +269,7 @@ async fn cancel(call: &Call) -> Result<Value, HermesError> {
         return Ok(Value::Null);
     }
     let wait = Live::name(call, "asyncio:wait");
-    wait.call_named::<Value>("", [&list], json!({"timeout": timeout}))
+    wait.call_named::<Value>("", [&list], json!({"timeout": Seconds(timeout)}))
         .await?;
     for task in &tasks {
         if !says(task, "done").await? {

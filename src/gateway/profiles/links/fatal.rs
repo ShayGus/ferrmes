@@ -3,8 +3,8 @@
 use serde_json::{Value, json};
 
 use super::{
-    BOTS, CANCELLED, CLOCK, Fault, WAITING, gateway, has, is_ending, module, name_of, or_else, own,
-    set_in, status,
+    BOTS, CANCELLED, CLOCK, Fault, Seconds, WAITING, gateway, has, is_ending, module, name_of,
+    or_else, own, set_in, status,
 };
 use crate::gateway::{
     profiles::{
@@ -174,7 +174,7 @@ async fn handle_alone(call: &Call) -> Result<Value, HermesError> {
 }
 
 async fn with_limit(own: &Live<'_>, bot: &Live<'_>, app: &Value) -> Result<(), HermesError> {
-    let timeout: f64 = own.call("_adapter_disconnect_timeout_secs", ()).await?;
+    let Seconds(timeout) = own.call("_adapter_disconnect_timeout_secs", ()).await?;
     if timeout <= 0.0 {
         own.call::<Value>("_handle_adapter_fatal_error_impl", [bot])
             .await?;
@@ -188,7 +188,10 @@ async fn with_limit(own: &Live<'_>, bot: &Live<'_>, app: &Value) -> Result<(), H
         json!({}),
     );
     let Truth(is_done) = own
-        .call("_await_adapter_cleanup_with_timeout", json!([work, limit]))
+        .call(
+            "_await_adapter_cleanup_with_timeout",
+            json!([work, Seconds(limit)]),
+        )
         .await?;
     if !is_done {
         tracing::error!(

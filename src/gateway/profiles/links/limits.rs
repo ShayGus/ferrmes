@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 
-use super::{HOME_SCOPE, gateway, module, name_of, own, wait_for};
+use super::{HOME_SCOPE, Seconds, gateway, module, name_of, own, wait_for};
 use crate::gateway::{
     profiles::{
         http::{ask, later, made},
@@ -111,7 +111,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
 
 /// The time limit in the environment, at least 0. The outer `None` is for a number that only Python can read.
 #[allow(clippy::option_option, reason = "both have their own meaning")]
-fn limit(call: &Call, name: &str) -> Option<Option<f64>> {
+fn limit(call: &Call, name: &str) -> Option<Option<Seconds>> {
     let text: Option<String> = call.need(&format!("$env:{name}"));
     let text = text.unwrap_or_default();
     let text = strip(&text);
@@ -121,14 +121,11 @@ fn limit(call: &Call, name: &str) -> Option<Option<f64>> {
     if !text.is_ascii() || text.contains('_') {
         return None;
     }
-    match text.parse::<f64>() {
-        Ok(limit) if limit.is_infinite() => None,
-        Ok(limit) => Some(Some(0.0_f64.max(limit))),
-        Err(_) => {
-            tracing::warn!("Ignoring invalid {name}={}", quoted(text));
-            Some(None)
-        }
-    }
+    let Ok(limit) = text.parse::<f64>() else {
+        tracing::warn!("Ignoring invalid {name}={}", quoted(text));
+        return Some(None);
+    };
+    Some(Some(Seconds(0.0_f64.max(limit))))
 }
 
 /// Waits for a task. After the time limit, or after a cancel, the task ends alone and nobody waits for it: a task can
@@ -324,17 +321,16 @@ async fn ask_for_time(call: &Call) -> Result<Value, HermesError> {
     let own = own(call);
     let args = [Object::argument("platform")];
     let first = json!({"initial": true});
-    let timeout: Value = own
+    let Seconds(timeout) = own
         .call_named("_platform_connect_timeout_secs", args, first)
         .await?;
-    let timeout = timeout.as_f64().unwrap_or(f64::INFINITY);
     if is_set(&own, "_running").await? {
         return Ok(Value::Null);
     }
     let watchdog: f64 = own.field("config.systemd_watchdog_seconds").await?;
     if watchdog > 0.0 && timeout > 0.0 {
         let extend = "gateway.systemd_notify:extend_start_timeout";
-        ask::<Value>(call, extend, json!([timeout + STEP])).await?;
+        ask::<Value>(call, extend, json!([Seconds(timeout + STEP)])).await?;
     }
     Ok(Value::Null)
 }
