@@ -75,14 +75,13 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         &[],
         |call| {
             let Plain(usage) = call.get("usage")?;
-            let names = ["prompt_tokens", "completion_tokens", "total_tokens"];
-            Some(tokens(&usage, names).into())
+            Some(chat_tokens(&usage).into())
         },
     ),
     Rule::plain(
         "gateway.platforms.api_server:_responses_usage_payload",
         &[],
-        |call| Some(tokens(&call.get::<Plain>("usage")?.0, TOKENS).into()),
+        |call| Some(answer_tokens(&call.get::<Plain>("usage")?.0).into()),
     ),
     Rule::plain(
         "gateway.platforms.api_server:_make_request_fingerprint",
@@ -90,12 +89,9 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         |call| {
             let Plain(body) = call.get("body")?;
             let names: Value = call.get("keys")?;
-            let mut part = Map::new();
-            for name in members(&names)? {
-                let name = name.as_str()?;
-                part.insert(name.to_owned(), body.get(name).cloned().unwrap_or_default());
-            }
-            Some(lower::encode_string(&Sha256::digest(repr(&part.into()))).into())
+            let names = members(&names)?.iter().map(Value::as_str);
+            let names: Vec<_> = names.collect::<Option<_>>()?;
+            Some(fingerprint(&body, &names).into())
         },
     ),
     Rule::flow(
@@ -103,22 +99,12 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         &[],
         |call| {
             Box::pin(async move {
-                let start: Option<String> = call.get("system_prompt")?;
-                let first = str_of(&call.get::<Plain>("first_user_message")?.0);
+                let system: Option<String> = call.get("system_prompt")?;
+                let system = system.unwrap_or_default();
+                let Plain(first) = call.get("first_user_message")?;
                 let profile: Option<String> = call.get("profile")?;
-                let mut seed = format!("{}\n{first}", start.unwrap_or_default());
-                // Two profiles must not share a chat because it begins with the same text.
-                if let Some(profile) = profile.filter(|name| !name.is_empty() && name != "default")
-                {
-                    let is_own = "gateway.platforms.api_server:_names_launch_profile";
-                    match ask(&call, is_own, json!([profile])).await {
-                        Ok(true) => {}
-                        Ok(false) => seed = format!("{profile}\0{seed}"),
-                        Err(error) => return Some(Answer::raises(error)),
-                    }
-                }
-                let sum = lower::encode_string(&Sha256::digest(seed));
-                Some(format!("api-{}", &sum[..16]).into())
+                let id = session_of(&call, &system, &first, profile).await;
+                Some(Answer::result(id))
             })
         },
     ),
@@ -163,7 +149,47 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
     ),
 ];
 
+/// The check sum of some fields of a request. The same request has the same sum.
+pub(super) fn fingerprint(body: &Value, names: &[&str]) -> String {
+    let field = |name: &&str| {
+        let value = body.get(*name).cloned().unwrap_or_default();
+        ((*name).to_owned(), value)
+    };
+    let part: Map<_, _> = names.iter().map(field).collect();
+    lower::encode_string(&Sha256::digest(repr(&part.into())))
+}
+
+/// The id of a chat that has no name. Each request of it has the same first message.
+pub(super) async fn session_of(
+    call: &Call,
+    system: &str,
+    first: &Value,
+    profile: Option<String>,
+) -> Result<String, HermesError> {
+    let mut seed = format!("{system}\n{}", str_of(first));
+    // Two profiles must not share a chat because it begins with the same text.
+    if let Some(profile) = profile.filter(|name| !name.is_empty() && name != "default") {
+        let is_own = "gateway.platforms.api_server:_names_launch_profile";
+        if !ask::<bool>(call, is_own, json!([profile])).await? {
+            seed = format!("{profile}\0{seed}");
+        }
+    }
+    let sum = lower::encode_string(&Sha256::digest(seed));
+    Ok(format!("api-{}", &sum[..16]))
+}
+
 const TOKENS: [&str; 3] = ["input_tokens", "output_tokens", "total_tokens"];
+
+/// The tokens of a turn, with the names of a chat.
+pub(super) fn chat_tokens(usage: &Value) -> Value {
+    let names = ["prompt_tokens", "completion_tokens", "total_tokens"];
+    tokens(usage, names)
+}
+
+/// The tokens of a turn, with the names of the Responses API.
+pub(super) fn answer_tokens(usage: &Value) -> Value {
+    tokens(usage, TOKENS)
+}
 
 /// The counts of the agent with other names.
 fn tokens(usage: &Value, names: [&str; 3]) -> Value {
@@ -205,6 +231,11 @@ impl Kind {
     }
 }
 
+/// All texts of a content in one, for a message that can have only text.
+pub(super) fn flat(content: &Value) -> String {
+    as_text(content, 0, MOST_LEVELS)
+}
+
 /// All texts of a content in one. It leaves out each part that is no text.
 fn as_text(content: &Value, level: u32, most_levels: u32) -> String {
     let parts = match content {
@@ -240,7 +271,7 @@ fn as_text(content: &Value, level: u32, most_levels: u32) -> String {
 pub(super) fn checked(content: &Value, with_sound: bool) -> Result<Value, WrongContent> {
     let parts = match content {
         Value::Array(parts) => parts,
-        other => return Ok(as_text(other, 0, MOST_LEVELS).into()),
+        other => return Ok(flat(other).into()),
     };
     let as_part = |text: &str| json!({"type": "text", "text": short(text)});
     let mut result = Vec::new();

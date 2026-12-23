@@ -276,6 +276,45 @@ pub(super) fn capped_tools(mut chat: Vec<Value>, most: i64) -> Vec<Value> {
     chat
 }
 
+/// Cuts the items of tools for the last event. The client had all of them before.
+pub(super) fn short_items(mut items: Vec<Value>) -> Vec<Value> {
+    const LONG: [&str; 5] = ["content", "query", "pattern", "old_string", "new_string"];
+    for item in &mut items {
+        let kind = item.get("type").and_then(Value::as_str).unwrap_or_default();
+        if kind == "function_call" {
+            let wishes = match item.get("arguments") {
+                Some(Value::String(text)) => parse(text).ok(),
+                Some(other) => Some(other.clone()),
+                None => Some(json!({})),
+            };
+            let Some(Value::Object(mut wishes)) = wishes else {
+                continue;
+            };
+            for name in LONG {
+                if let Some(Value::String(text)) = wishes.get_mut(name)
+                    && is_longer(text, 500)
+                {
+                    let count = text.chars().count();
+                    *text = format!("[{count} chars — truncated for response.completed]");
+                }
+            }
+            if let Ok(text) = json_dumps(&wishes) {
+                item["arguments"] = text.into();
+            }
+        } else if kind == "function_call_output"
+            && let Some(Value::Array(parts)) = item.get_mut("output")
+            && let Some(first) = parts.first_mut()
+            && first.get("type").is_some_and(|kind| kind == "input_text")
+            && let Some(Value::String(text)) = first.get_mut("text")
+            && is_longer(text, 1000)
+        {
+            *text = cut(text, 500);
+            parts.truncate(1);
+        }
+    }
+    items
+}
+
 /// The chat without the sounds in it. A sound can be very large, and the model answered it already.
 pub(super) fn without_sounds(mut chat: Vec<Value>) -> Vec<Value> {
     let is_sound = |part: &Value| part.get("type").is_some_and(|kind| kind == SOUND);
@@ -333,6 +372,12 @@ fn thoughts(message: &Value) -> Option<&str> {
     let is_agent = message.get("role").is_some_and(|role| role == "assistant");
     let thoughts = message.get("reasoning").filter(|_| is_agent)?.as_str()?;
     (!strip(thoughts).is_empty()).then_some(thoughts)
+}
+
+/// All thoughts of the model in this turn.
+pub(super) fn all_thoughts(result: &Value, start: usize) -> String {
+    let thoughts = messages(result).iter().skip(start).filter_map(thoughts);
+    thoughts.collect::<Vec<_>>().join("\n\n")
 }
 
 /// The items of a turn: thoughts, calls of tools with their answers, and the text at the end.

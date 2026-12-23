@@ -1,11 +1,15 @@
 //! The HTTP interface: other programs use the agent as they use `OpenAI`. It is `gateway/platforms/api_server*.py` of
 //! Hermes.
 
+mod answer_turn;
 mod database;
+mod repeats;
 
+pub(super) mod answers;
 pub(super) mod chat;
 pub(super) mod choice;
 pub(super) mod completion_stream;
+pub(super) mod completions;
 pub(super) mod content;
 pub(super) mod door;
 pub(super) mod events;
@@ -16,6 +20,8 @@ pub(super) mod messages;
 pub(super) mod options;
 pub(super) mod prefix;
 pub(super) mod reply;
+pub(super) mod requests;
+pub(super) mod response_stream;
 pub(super) mod responses;
 pub(super) mod results;
 pub(super) mod run_keys;

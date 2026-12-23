@@ -227,6 +227,12 @@ class Rules:
                     self.send({"id": number, "cancel": True})  # the second one ends the work at once
                     raise
                 if "cancelled" in message:
+                    # As in Python, the end of a function comes after the end of the ones that it waited for.
+                    for task in tasks.values():
+                        if not task.cancelling():
+                            task.cancel()
+                    if tasks:
+                        await asyncio.wait([*tasks.values()])
                     raise
         finally:
             del self.calls[number]

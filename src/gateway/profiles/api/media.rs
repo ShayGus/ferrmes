@@ -33,7 +33,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
     Rule::plain(
         "gateway.platforms.api_server_media_parts:messages_carry_audio",
         &[],
-        |call| Some(have_sound(&call.get::<Vec<Plain>>("messages")?).into()),
+        |call| Some(have_sound(call.get::<Plain>("messages")?.0.as_array()?).into()),
     ),
 ];
 
@@ -122,9 +122,9 @@ pub(super) fn sound(part: &Map<String, Value>) -> Result<Value, WrongContent> {
     Ok(json!({"type": SOUND, SOUND: {"data": data, "format": format}}))
 }
 
-fn have_sound(messages: &[Plain]) -> bool {
+pub(super) fn have_sound(messages: &[Value]) -> bool {
     let is_sound = |part: &Value| part.get("type").is_some_and(|kind| kind == SOUND);
-    messages.iter().any(|Plain(message)| {
+    messages.iter().any(|message| {
         let parts = message.get("content").and_then(Value::as_array);
         parts.is_some_and(|parts| parts.iter().any(is_sound))
     })

@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 use super::{
     content::{author, message},
     options::wishes,
-    reply::refused,
+    reply::{refused, store_refused},
     sessions::{body, existing, headers, keep, refuse_lock},
 };
 use crate::gateway::{
@@ -21,7 +21,7 @@ use crate::gateway::{
 const PLACE: &str = ".request.match_info";
 const OWN_NAME: &str = "_model_name";
 const NO_RETRY: &str = "bots.failure_reasons:RETRY_NONE";
-const REFUSED: &str = "persistence.core.errors:AuthorityRefusal";
+pub(super) const REFUSED: &str = "persistence.core.errors:AuthorityRefusal";
 
 pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
     Rule::flow(
@@ -236,11 +236,7 @@ async fn turn(call: &Call) -> Result<Answer, Halt> {
     let (result, usage) = match run_twice(call, &id, run_with).await {
         Ok(end) => end,
         Err(error) if is_a(call, &error, Object::name(REFUSED)).await => {
-            let answer = "gateway.platforms.api_server_authority_runs:store_error_response";
-            let envelope = Object::name("gateway.platforms.api_server:_openai_error");
-            return Ok(ask::<Value>(call, answer, json!([envelope, error]))
-                .await?
-                .into());
+            return Ok(store_refused(call, &error).await?.into());
         }
         Err(error) => return Err(error.into()),
     };

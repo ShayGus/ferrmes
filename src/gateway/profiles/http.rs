@@ -70,6 +70,13 @@ impl From<Reply> for Halt {
     }
 }
 
+/// A refusal that Python makes, or that it gave.
+impl From<Value> for Halt {
+    fn from(answer: Value) -> Self {
+        Self::Done(Box::new(answer.into()))
+    }
+}
+
 /// An object of Python as the answer.
 impl From<Object> for Halt {
     fn from(object: Object) -> Self {
@@ -108,6 +115,12 @@ impl<A, N> Made<A, N> {
             named,
         }
     }
+}
+
+/// A field or a method of an object, as an argument for Python.
+pub(super) fn part_of(object: impl Serialize, path: &str) -> Value {
+    let find = Made::by("operator:attrgetter", [path], json!({}));
+    json!(Made::by("operator:call", json!([find, object]), json!({})))
 }
 
 /// Calls a function outside the gateway, such as `os.path:expandvars`.
