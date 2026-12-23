@@ -215,6 +215,7 @@ pub(super) fn repr(value: &Value) -> Option<String> {
                 [one] => format!("({},)", repr(one)?),
                 items => format!("({})", all(items)?),
             },
+            Some((tag, Value::String(number))) if tag == "$float" => number.clone(),
             Some((tag, _)) if tag.starts_with('$') => return None,
             _ => {
                 let row = |(key, value): (&String, &Value)| {
@@ -245,6 +246,48 @@ pub(super) fn number(value: &Value) -> Option<f64> {
             number.filter(|_| is_split_well && is_between_digits)
         }
         _ => None,
+    }
+}
+
+/// `int(value)`. `None` is a value that Python refuses too, or a number that is too large for Rust.
+pub(super) fn whole_number(value: &Value) -> Option<i64> {
+    match value {
+        Value::Bool(value) => Some(i64::from(*value)),
+        Value::Number(number) => number.as_i64().or_else(|| {
+            let number = number.as_f64()?.trunc();
+            // The text of a whole number has no point, so Rust can read it back without a loss.
+            format!("{number:.0}").parse().ok()
+        }),
+        Value::String(text) => {
+            let text = strip(text);
+            let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+            let is_split_well = digits
+                .split('_')
+                .all(|part| !part.is_empty() && part.chars().all(|digit| digit.is_ascii_digit()));
+            let number = text.replace('_', "").parse().ok();
+            number.filter(|_| is_split_well)
+        }
+        _ => None,
+    }
+}
+
+/// The name of the class of a value, as `type(value).__name__`.
+pub(super) fn class_name(value: &Value) -> &str {
+    match value {
+        Value::Null => "NoneType",
+        Value::Bool(_) => "bool",
+        Value::Number(number) if number.is_f64() => "float",
+        Value::Number(_) => "int",
+        Value::String(_) => "str",
+        Value::Array(_) => "list",
+        Value::Object(content) => match content.keys().next().map(String::as_str) {
+            Some("$float") => "float",
+            Some("$tuple") => "tuple",
+            Some("$set") => "set",
+            Some("$time") => "datetime",
+            Some("$path") => "PosixPath",
+            _ => "dict",
+        },
     }
 }
 
@@ -297,6 +340,20 @@ mod tests {
             r#"["a'b", 'a\'"b', '\t\x01\x7f\xa0\u200b\ue000é😀\\', None, True, 1, 2.0, {'k': ['v']}, ('', 'discord'), (1,)]"#
         );
         assert_eq!(repr(&json!({"$ref": 7})), None);
+    }
+
+    #[test]
+    fn a_whole_number_can_be_a_text() {
+        for (text, number) in [(" 12 ", 12), ("-1_000", -1000), ("+5", 5), ("007", 7)] {
+            assert_eq!(whole_number(&json!(text)), Some(number), "{text}");
+        }
+        for text in ["", "-", "1.5", "1__0", "_1", "0x10", "+-5", "1e3", "one"] {
+            assert_eq!(whole_number(&json!(text)), None, "{text}");
+        }
+        assert_eq!(whole_number(&json!(-2.9)), Some(-2));
+        assert_eq!(whole_number(&json!(1e300)), None);
+        assert_eq!(whole_number(&json!(true)), Some(1));
+        assert_eq!(whole_number(&json!(null)), None);
     }
 
     #[test]

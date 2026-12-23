@@ -39,7 +39,7 @@ import itertools
 import os
 import types
 # Some tests replace functions of the standard library. These names keep the real ones.
-from os import getpid
+from os import environ, getpid
 from queue import SimpleQueue
 
 from ferrmes_wire import Codec
@@ -206,7 +206,7 @@ class Rules:
         number = next(self.numbers)
         values.needs = self._needs(name, values)
         coded = {key: values.enc(value) for key, value in args.items()}
-        coded |= {"$HERMES_HOME": os.environ.get("HERMES_HOME"), "$PID": getpid()}
+        coded |= {"$HERMES_HOME": environ.get("HERMES_HOME"), "$PID": getpid()}
         self.calls[number] = put
         self.send({"id": number, "name": name, "args": coded, "needs": values.needs})
         return number
@@ -229,6 +229,8 @@ class Rules:
 
     def _look_up(self, name, args, need):
         module, colon, path = need.removesuffix("()").rpartition(":")
+        if module == "$env":
+            return os.environ[path]
         if not colon:
             value = follow(args, path[1:] if path.startswith(".") else f"self.{path}")
         else:
@@ -246,7 +248,8 @@ class Rules:
     @staticmethod
     def _leave(values, message):
         scope = values.scopes.pop(message["leave"])
-        return (scope.__aexit__ if hasattr(scope, "__aexit__") else scope.__exit__)(None, None, None)
+        error = values.dec_error(message["error"]) if "error" in message else None
+        return (scope.__aexit__ if hasattr(scope, "__aexit__") else scope.__exit__)(error and type(error), error, None)
 
     def _end(self, name, args, values, message):
         if "python" in message:

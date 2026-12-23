@@ -53,7 +53,12 @@ def main():
         return
     rust = collections.Counter()
     for path in (KIT.parent / "src" / "gateway").rglob("*.rs"):
-        for module in re.findall(r"Rule::(?:plain|flow)\(\s*\"([\w.]+):", path.read_text()):
+        text = path.read_text()
+        modules = re.findall(r"Rule::(?:plain|flow)\(\s*\"([\w.]+):", text)
+        # A macro of the file can write the name of the module, and then the list has only the names of the functions.
+        if module := re.search(r"concat!\(\"([\w.]+):\", \$name\)", text):
+            modules += [module[1]] * len(re.findall(r"^    \w+!\(\s*\"[\w.]+\"", text, re.MULTILINE))
+        for module in modules:
             rust[module.replace(".", "/")] += 1
     table = "| Piece | Hermes files | Lines | Functions | In Rust |\n| --- | ---: | ---: | ---: | ---: |\n"
     for piece, modules in pieces.items():

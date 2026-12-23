@@ -126,7 +126,12 @@ pub(in crate::gateway) fn to_text(value: &Value) -> Option<String> {
             _ => number.to_string(),
         },
         Value::String(text) => text.clone(),
-        Value::Array(_) | Value::Object(_) => return None,
+        // Not a number, or without end. JSON has no such numbers.
+        Value::Object(content) => match content.get("$float") {
+            Some(Value::String(number)) => number.clone(),
+            _ => return None,
+        },
+        Value::Array(_) => return None,
     })
 }
 

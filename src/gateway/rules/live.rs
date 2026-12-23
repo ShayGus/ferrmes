@@ -157,4 +157,15 @@ impl Scope<'_> {
             .await;
         left.map(drop)
     }
+
+    /// Leaves the scope with an error, for example so that a transaction takes back its changes. Returns the error
+    /// that comes out.
+    pub(in crate::gateway) async fn fail(self, error: HermesError) -> HermesError {
+        let request = json!({"leave": self.number, "error": error});
+        let (left, _) = self
+            .call
+            .ask::<IgnoredAny>("the end of a scope", request)
+            .await;
+        left.err().unwrap_or(error)
+    }
 }
