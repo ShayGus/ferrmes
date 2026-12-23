@@ -238,21 +238,8 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
         "gateway.session_lifecycle:SessionLifecycleMixin._update_entry_metadata",
         |call, session_key: String| async {
             let this = Live::argument(call, "self");
-            this.call::<Value>("_ensure_loaded", ()).await?;
-            let work = async {
-                match entry_of(&this, &session_key).await? {
-                    Some(entry) => {
-                        let change = Change::Python(this.given("mutate"));
-                        Ok(change.apply(&entry).await?.is_some())
-                    }
-                    None => Ok(false),
-                }
-            };
-            let is_new = this.hold("_lock", work).await?;
-            if is_new {
-                this.call::<Value>("_save_entry", [session_key]).await?;
-            }
-            Ok(is_new)
+            let change = Change::Python(this.given("mutate"));
+            update_metadata(&this, &session_key, &change).await
         }
     ),
     flow!(
@@ -429,7 +416,7 @@ fn unless<T>(result: Step<T>, classes: &[&str]) -> Step<Option<T>> {
 }
 
 /// Changes a route in memory, and writes all routes after that. The change can say that there is nothing to write.
-async fn update<'a>(this: &Live<'a>, key: &str, change: &Change<'a>) -> Step<bool> {
+pub(super) async fn update<'a>(this: &Live<'a>, key: &str, change: &Change<'a>) -> Step<bool> {
     this.call::<Value>("_ensure_loaded", ()).await?;
     let next = async || this.part_of("_routing_save_locked", ()).await;
     let work = async {
@@ -454,6 +441,26 @@ async fn update<'a>(this: &Live<'a>, key: &str, change: &Change<'a>) -> Step<boo
     };
     persist(this, &save).await?;
     Ok(true)
+}
+
+/// Changes a small thing in a route. After that only this route goes to the database.
+pub(super) async fn update_metadata<'a>(
+    this: &Live<'a>,
+    key: &str,
+    change: &Change<'a>,
+) -> Step<bool> {
+    this.call::<Value>("_ensure_loaded", ()).await?;
+    let work = async {
+        match entry_of(this, key).await? {
+            Some(entry) => Ok(change.apply(&entry).await?.is_some()),
+            None => Ok(false),
+        }
+    };
+    let is_new = this.hold("_lock", work).await?;
+    if is_new {
+        this.call::<Value>("_save_entry", [key]).await?;
+    }
+    Ok(is_new)
 }
 
 /// Changes all routes, and writes them once. Each changed route gives its key, when the change counts it.

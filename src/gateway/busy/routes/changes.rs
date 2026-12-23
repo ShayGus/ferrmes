@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::own;
 use crate::gateway::{
     busy::{Step, fields},
-    python::is_true,
+    python::{equal, is_true},
     rules::{live::Live, values::Plain},
 };
 
@@ -21,6 +21,13 @@ pub(super) enum Change<'a> {
     Stop,
     /// The same for more than one chat.
     StopAll(HashSet<String>),
+    /// A small value that belongs to the chat.
+    Metadata {
+        key: String,
+        value: Option<Live<'a>>,
+    },
+    /// Commands run without a question, or the setting of the start counts again.
+    Yolo(Option<bool>),
     /// The turn ended with a restart, and it goes on.
     Resume(String),
     /// A clean stop leaves no running turn.
@@ -56,6 +63,17 @@ impl Change<'_> {
                     return Ok(None);
                 }
                 entry.set("suspended", true).await?;
+                Ok(Some(true))
+            }
+            Self::Metadata { key, value } => {
+                entry.put("metadata", key, value).await?;
+                Ok(Some(true))
+            }
+            Self::Yolo(wanted) => {
+                if entry.field::<Option<bool>>("yolo").await? == *wanted {
+                    return Ok(None);
+                }
+                entry.set("yolo", wanted).await?;
                 Ok(Some(true))
             }
             Self::Resume(reason) => {
@@ -159,6 +177,8 @@ pub(super) enum Candidate<'a> {
     },
     /// The chat went on after a restart.
     Resumed,
+    /// The person chose another model for the chat.
+    Model(Value),
 }
 
 impl<'a> Candidate<'a> {
@@ -211,6 +231,17 @@ impl<'a> Candidate<'a> {
                 row["last_resume_marked_at"] = Value::Null;
                 Ok(Plan::Write(row, None))
             }
+            Self::Model(model) => {
+                if equal(&entry.field("model_override").await?, model) {
+                    return Ok(Plan::Same);
+                }
+                let replace = entry.other("dataclasses:replace");
+                let new = replace
+                    .part_of_named("", [entry], json!({"model_override": model}))
+                    .await?;
+                let Plain(row) = new.call("to_dict", ()).await?;
+                Ok(Plan::Write(row, None))
+            }
         }
     }
 
@@ -239,6 +270,10 @@ impl<'a> Candidate<'a> {
                 entry.set("resume_pending", false).await?;
                 entry.set("resume_reason", Value::Null).await?;
                 entry.set("last_resume_marked_at", Value::Null).await?;
+                Ok(true)
+            }
+            Self::Model(model) => {
+                entry.set("model_override", model).await?;
                 Ok(true)
             }
         }

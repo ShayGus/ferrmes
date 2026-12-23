@@ -9,12 +9,12 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::super::Step;
+use super::super::{Step, fields, made};
 use crate::gateway::rules::{
     Rule,
     live::Live,
-    macros::{flow, plain},
-    values::{Plain, Tuple, is_true},
+    macros::{flow, for_python, plain},
+    values::{Object, Plain, Record, Tuple, is_true},
 };
 
 /// The most chats that a connection remembers, once for its own look and once for the reports.
@@ -52,7 +52,7 @@ fn is_old(known: Option<&Seen>, reported_at: Option<f64>) -> bool {
     known.is_some_and(|known| reported_at.is_some_and(|now| now < known))
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Chat {
     /// The profile whose gateway saw the person. A report does not name a profile.
     profile: Value,
@@ -61,7 +61,7 @@ struct Chat {
 }
 
 /// All that a connection knows about its person. The newest is last.
-#[derive(Debug, Default, Deserialize, Serialize)]
+#[derive(Debug, Default)]
 struct Presence {
     chats: Vec<(Chat, Seen)>,
     client_seen: Option<Seen>,
@@ -80,7 +80,83 @@ struct Report {
     reported_at: Option<f64>,
 }
 
+/// The fields of `ClientPresence`. A report has this object in the place of the profile.
+const FIELDS: [&str; 5] = [
+    "_records",
+    "_client_seen",
+    "_client_report",
+    "_last_reported_at",
+    "_last_away_at",
+];
+const REPORTED: &str = "gateway.session_presence:_REPORTED";
+
+type Kept = Option<Record<Seen>>;
+
+fn kept(seen: Option<&Seen>) -> Kept {
+    let class = "gateway.session_presence:_Record".to_owned();
+    seen.cloned().map(|fields| Record { class, fields })
+}
+
 impl Presence {
+    async fn of(this: &Live<'_>) -> Step<Self> {
+        let (chats, seen, report, last_reported_at, last_away_at): (Value, Kept, Kept, _, _) =
+            fields(this, &FIELDS).await?;
+        let chats = match chats.get("$map") {
+            Some(pairs) => Vec::deserialize(pairs).map_err(|_| for_python())?,
+            None => Vec::new(),
+        };
+        let chat = |(
+            Tuple {
+                items: (profile, id),
+            },
+            seen,
+        ): (Tuple<(Value, String)>, Record<Seen>)| {
+            let is_report = profile.is_object();
+            let profile = if is_report { Value::Null } else { profile };
+            (
+                Chat {
+                    profile,
+                    is_report,
+                    id,
+                },
+                seen.fields,
+            )
+        };
+        Ok(Self {
+            chats: chats.into_iter().map(chat).collect(),
+            client_seen: seen.map(|seen| seen.fields),
+            client_report: report.map(|report| report.fields),
+            last_reported_at,
+            last_away_at,
+        })
+    }
+
+    async fn write(&self, this: &Live<'_>) -> Step<()> {
+        let pair = |(chat, seen): &(Chat, Seen)| {
+            let profile = if chat.is_report {
+                json!(Object::name(REPORTED))
+            } else {
+                chat.profile.clone()
+            };
+            json!([
+                Tuple {
+                    items: (profile, &chat.id)
+                },
+                kept(Some(seen))
+            ])
+        };
+        let pairs: Vec<_> = self.chats.iter().map(pair).collect();
+        let (seen, report) = (
+            kept(self.client_seen.as_ref()),
+            kept(self.client_report.as_ref()),
+        );
+        let new = json!({
+            "_records": made("collections:OrderedDict", &[json!({"$map": pairs})]), "_client_seen": seen,
+            "_client_report": report, "_last_reported_at": self.last_reported_at, "_last_away_at": self.last_away_at,
+        });
+        this.call("__dict__.update", [new]).await
+    }
+
     fn get(&self, chat: &Chat) -> Option<&Seen> {
         self.chats
             .iter()
@@ -285,8 +361,6 @@ fn newest(seen: Option<&Seen>, report: Option<&Seen>, now: f64) -> Option<Idle> 
     })
 }
 
-const STATE: &str = "_state";
-
 pub(in crate::gateway::busy) const RULES: &[Rule] = &[
     flow!(
         "gateway.session_presence:current_receipt_order",
@@ -307,7 +381,7 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
             let id = own(&this, "uuid.uuid4").part_of("", ()).await?;
             this.set("connection_id", id.field::<String>("hex").await?)
                 .await?;
-            this.set(STATE, json!(Presence::default())).await
+            Presence::default().write(&this).await
         }
     ),
     flow!(
@@ -364,24 +438,24 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
             .await
         }
     ),
-    plain!(
+    flow!(
         "gateway.session_presence:ClientPresence.read",
-        &["self._state"],
-        |call, profile_id: Value, session_id: String, now: f64, reported: bool| {
-            let state: Presence = call.need("self._state")?;
-            state.read(profile_id, session_id, now, reported)
+        |call, profile_id: Value, session_id: String, now: f64, reported: bool| async {
+            let this = Live::argument(call, "self");
+            let state = this.hold("_lock", Presence::of(&this)).await?;
+            Ok(state.read(profile_id, session_id, now, reported))
         }
     ),
-    plain!(
+    flow!(
         "gateway.session_presence:ClientPresence.read_client",
-        &["self._state"],
-        |call, now: f64| {
-            let state: Presence = call.need("self._state")?;
-            newest(
+        |call, now: f64| async {
+            let this = Live::argument(call, "self");
+            let state = this.hold("_lock", Presence::of(&this)).await?;
+            Ok(newest(
                 state.client_seen.as_ref(),
                 state.client_report.as_ref(),
                 now,
-            )
+            ))
         }
     ),
     flow!(
@@ -517,9 +591,9 @@ async fn now(any: &Live<'_>) -> Step<f64> {
 /// Changes the state of a connection. No other thread sees half of it.
 async fn change(this: &Live<'_>, change: impl FnOnce(&mut Presence)) -> Step<()> {
     let work = async {
-        let mut state = this.field(STATE).await?;
+        let mut state = Presence::of(this).await?;
         change(&mut state);
-        this.set(STATE, json!(state)).await
+        state.write(this).await
     };
     this.hold("_lock", work).await
 }

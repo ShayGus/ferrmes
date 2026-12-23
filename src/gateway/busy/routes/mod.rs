@@ -8,6 +8,7 @@ pub(super) mod prune;
 pub(super) mod recovery;
 pub(super) mod save;
 pub(super) mod state;
+pub(super) mod store;
 pub(super) mod stores;
 
 use std::collections::BTreeMap;

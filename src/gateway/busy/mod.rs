@@ -93,6 +93,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     routes::recovery::RULES,
     routes::save::RULES,
     routes::state::RULES,
+    routes::store::RULES,
     routes::stores::RULES,
     running::RULES,
     settings::RULES,

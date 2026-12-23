@@ -60,9 +60,9 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
     ),
     Rule::plain(
         "gateway.session_routing_state:RoutingIndexState.next_generation_locked",
-        &["self.routing_generation"],
+        &["routing_generation"],
         |call| {
-            let next = call.need::<i64>("self.routing_generation")? + 1;
+            let next = call.need::<i64>("routing_generation")? + 1;
             Some(Answer::from(json!(next)).changes("self.routing_generation", next))
         },
     ),
