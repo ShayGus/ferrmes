@@ -33,8 +33,10 @@ macro_rules! inner {
 mod address;
 mod approval;
 mod approval_notice;
+mod attachments;
 mod bubbles;
 mod chunks;
+mod claims;
 mod clarify;
 mod dead_targets;
 mod directives;
@@ -42,15 +44,24 @@ mod failures;
 mod fences;
 mod filters;
 mod final_answer;
+mod homes;
 mod last_edit;
 mod ledger;
 mod live;
+mod notices;
 mod objects;
+mod owner;
 mod pattern;
+mod programs;
 mod python_text;
+mod queue_watch;
+mod restart;
+mod results;
 mod secrets;
 mod status;
+mod update;
 mod values;
+mod warnings;
 
 use serde::Serialize;
 
@@ -63,8 +74,10 @@ pub(super) const RULES: &[&[Rule]] = &[
     address::RULES,
     approval::RULES,
     approval_notice::RULES,
+    attachments::RULES,
     bubbles::RULES,
     chunks::RULES,
+    claims::RULES,
     clarify::RULES,
     dead_targets::RULES,
     directives::RULES,
@@ -72,6 +85,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     fences::RULES,
     filters::RULES,
     final_answer::RULES,
+    homes::RULES,
     last_edit::RULES,
     ledger::RULES,
     live::RULES[0],
@@ -79,8 +93,16 @@ pub(super) const RULES: &[&[Rule]] = &[
     live::RULES[2],
     live::RULES[3],
     live::RULES[4],
+    notices::RULES,
+    owner::RULES,
+    programs::RULES,
+    queue_watch::RULES,
+    restart::RULES,
+    results::RULES,
     secrets::RULES,
     status::RULES,
+    update::RULES,
+    warnings::RULES,
 ];
 
 type Result<T, E = HermesError> = std::result::Result<T, E>;
