@@ -10,7 +10,7 @@ use super::{
     input::{field_is, read},
 };
 use crate::gateway::{
-    busy::{Step, admission, made, storage},
+    busy::{NONE, Step, admission, made, storage},
     commands::step::{is_a, refusal},
     delivery::{caught, objects::shown, owner::is_store_failure},
     rules::{
@@ -100,7 +100,7 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
         |call, admission_id: Value| async {
             let owner = Live::argument(call, "authority");
             if owner.child(OWED).await?.is_none() {
-                owner.set(OWED, made("builtins:set", &())).await?;
+                owner.set(OWED, made("builtins:set", &NONE)).await?;
             }
             owner
                 .call::<()>(&format!("{OWED}.add"), [admission_id])
@@ -706,7 +706,7 @@ async fn take_reset<'a>(owner: &Live<'a>, live: &Live<'_>) -> Step<Option<Live<'
 async fn release_media(owner: &Live<'_>, row: &Live<'_>) -> Step<()> {
     let waiting = "_media_release_queue";
     if owner.child(waiting).await?.is_none() {
-        owner.set(waiting, made("builtins:list", &())).await?;
+        owner.set(waiting, made("builtins:list", &NONE)).await?;
     }
     let queue = owner.part(waiting).await?;
     queue.call::<()>("extend", [ids(row).await?]).await?;

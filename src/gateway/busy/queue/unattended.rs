@@ -11,7 +11,7 @@ use super::{
     input::{field_is, row_of},
 };
 use crate::gateway::{
-    busy::{Step, live_chat, made, storage},
+    busy::{NONE, Step, live_chat, made, storage},
     commands::step::{is_a, reason},
     delivery::{caught, objects::shown},
     python::str_of,
@@ -414,7 +414,7 @@ async fn tell(owner: &Live<'_>, near: &Live<'_>, row: &Row, notice: &Value) -> S
 async fn send(owner: &Live<'_>, near: &Live<'_>, row: Row, notice: Value, limit: f64) -> Step<()> {
     let tasks = "lost_turn_notices";
     if owner.child(tasks).await?.is_none() {
-        owner.set(tasks, made("builtins:set", &())).await?;
+        owner.set(tasks, made("builtins:set", &NONE)).await?;
     }
     let tasks = owner.part(tasks).await?;
     let name = format!("lost-turn-notice:{}", id_of(&row));

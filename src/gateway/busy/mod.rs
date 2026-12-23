@@ -57,7 +57,10 @@ async fn values<T: DeserializeOwned>(of: &Live<'_>, keys: &[&str]) -> Step<T> {
         .await
 }
 
-/// The result of a function that Python calls when it gets this value.
+/// The arguments of a function that takes none.
+const NONE: [Value; 0] = [];
+
+/// The result of a function that Python calls when it gets this value. `args` is a list, and [`NONE`] is an empty one.
 fn made(function: &str, args: &impl Serialize) -> Value {
     json!({"$new": function, "args": args, "named": {}})
 }
