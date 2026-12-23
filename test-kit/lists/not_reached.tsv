@@ -1,0 +1,317 @@
+# test-kit/not_reached.py writes this list: functions that run only when the older terminal server is its own program.
+tui_gateway.agent_callbacks:_background_agent_kwargs	Only the older server alone answers preview.restart, prompt.background.
+tui_gateway.agent_callbacks:_ephemeral_preview_agent_kwargs	Only the older server alone answers preview.restart.
+tui_gateway.agent_callbacks:_preview_restart_callbacks	Only the older server alone answers preview.restart.
+tui_gateway.agent_callbacks:_preview_tool_result_preview	Only the older server alone answers preview.restart.
+tui_gateway.agent_callbacks:_prompt_text	Only tests of Hermes call it.
+tui_gateway.agent_callbacks:_restart_status_factory	Only the older server alone answers preview.restart.
+tui_gateway.agent_callbacks:_side_agent_session_db	Only the older server alone answers prompt.background.
+tui_gateway.agent_factory:_row_follows_profile	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.agent_factory:_stored_session_runtime_overrides	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.change_notice_log:read_session_fingerprints	Only tests of Hermes call it.
+tui_gateway.change_watcher:_reset_change_notice_state	Only tests of Hermes call it.
+tui_gateway.checkpoints:undo_hint_fields	Only the older server alone answers session.undo.
+tui_gateway.command_discovery:clear_command_catalog_cache	Only tests of Hermes call it.
+tui_gateway.compute_host_bridge:_compress_via_compute_host	Only the older server alone answers session.compress.
+tui_gateway.compute_host_bridge:_lock_compute_host_clarify	Only the older server alone answers clarify.lock.
+tui_gateway.contracts.registry:assert_complete	Only tests of Hermes call it.
+tui_gateway.event_replay:reset_replay_state	Only tests of Hermes call it.
+tui_gateway.hosted_room_peer_transport:FailoverHostedRoomPeerClient.__init__	Only tests of Hermes call it.
+tui_gateway.hosted_room_peer_transport:FailoverHostedRoomPeerClient._call	Only tests of Hermes call it.
+tui_gateway.hosted_room_peer_transport:FailoverHostedRoomPeerClient.active_link	Only tests of Hermes call it.
+tui_gateway.hosted_room_peer_transport:FailoverHostedRoomPeerClient.bind_room_scope	Only tests of Hermes call it.
+tui_gateway.methods_bot_relay:_.bot_delivery.list	Only the older server alone answers bot_delivery.list.
+tui_gateway.methods_bot_relay:_.bot_relay.deliver	Only the older server alone answers bot_relay.deliver.
+tui_gateway.methods_bot_relay:_.bot_relay.outbox.drain	Only the older server alone answers bot_relay.outbox.drain.
+tui_gateway.methods_bot_relay:_.bot_relay.reply	Only the older server alone answers bot_relay.reply.
+tui_gateway.methods_bot_relay:_.bot_relay.roster.sync	Only the older server alone answers bot_relay.roster.sync.
+tui_gateway.methods_bot_relay:_relay_root	Only the older server alone answers bot_relay.deliver, bot_relay.outbox.drain and more.
+tui_gateway.methods_bot_relay:_roster_root	Only the older server alone answers bot_delivery.list, bot_relay.deliver.
+tui_gateway.methods_complete:_.complete.path	Only the older server alone answers complete.path.
+tui_gateway.methods_complete:_.complete.slash	Only the older server alone answers complete.slash.
+tui_gateway.methods_complete:_.model.options	Only the older server alone answers model.options.
+tui_gateway.methods_config:_.config.get	Only the older server alone answers config.get.
+tui_gateway.methods_config:_.setup.runtime_check	Only the older server alone answers setup.runtime_check.
+tui_gateway.methods_config:_.setup.status	Only the older server alone answers setup.status.
+tui_gateway.methods_config:_readiness_check	Only the older server alone answers setup.runtime_check, setup.status.
+tui_gateway.methods_config:_readiness_cleared	Only the older server alone answers setup.runtime_check, setup.status.
+tui_gateway.methods_config:_readiness_share	Only the older server alone answers setup.runtime_check, setup.status.
+tui_gateway.methods_groups:_.groups.approve	Only the older server alone answers groups.approve.
+tui_gateway.methods_groups:_.groups.attachment.download	Only the older server alone answers groups.attachment.download.
+tui_gateway.methods_groups:_.groups.attachment.upload	Only the older server alone answers groups.attachment.upload.
+tui_gateway.methods_groups:_.groups.capabilities	Only the older server alone answers groups.capabilities.
+tui_gateway.methods_groups:_.groups.continue	Only the older server alone answers groups.continue.
+tui_gateway.methods_groups:_.groups.create	Only the older server alone answers groups.create.
+tui_gateway.methods_groups:_.groups.disband	Only the older server alone answers groups.disband.
+tui_gateway.methods_groups:_.groups.discard	Only the older server alone answers groups.discard.
+tui_gateway.methods_groups:_.groups.list	Only the older server alone answers groups.list.
+tui_gateway.methods_groups:_.groups.list_all	Only the older server alone answers groups.list_all.
+tui_gateway.methods_groups:_.groups.members.update	Only the older server alone answers groups.members.update.
+tui_gateway.methods_groups:_.groups.peer.invite	Only the older server alone answers groups.peer.invite.
+tui_gateway.methods_groups:_.groups.peer.register	Only the older server alone answers groups.peer.register.
+tui_gateway.methods_groups:_.groups.peer.revoke	Only the older server alone answers groups.peer.revoke.
+tui_gateway.methods_groups:_.groups.retry	Only the older server alone answers groups.retry.
+tui_gateway.methods_groups:_.groups.send	Only the older server alone answers groups.send.
+tui_gateway.methods_groups:_.groups.state	Only the older server alone answers groups.state.
+tui_gateway.methods_groups:_.groups.stop	Only the older server alone answers groups.stop.
+tui_gateway.methods_groups:_grant_expiry	Only the older server alone answers groups.peer.invite, groups.peer.revoke.
+tui_gateway.methods_groups:_local_catalog	Only the older server alone answers groups.capabilities, groups.peer.invite.
+tui_gateway.methods_groups:_shared_room_page	Only the older server alone answers groups.list, groups.list_all.
+tui_gateway.methods_groups:start_hosted_room_service	Only tests of Hermes call it.
+tui_gateway.methods_onboarding:_.onboarding.set_run	Only the older server alone answers onboarding.set_run.
+tui_gateway.methods_onboarding:_.onboarding.skip	Only the older server alone answers onboarding.skip.
+tui_gateway.methods_onboarding:_.onboarding.start	Only the older server alone answers onboarding.start.
+tui_gateway.methods_onboarding:_.onboarding.state	Only the older server alone answers onboarding.state.
+tui_gateway.methods_onboarding:_has_conversational_runs	Only the older server alone answers onboarding.set_run, onboarding.state.
+tui_gateway.methods_onboarding:_retire_conversational_runs	Only the older server alone answers onboarding.set_run, onboarding.state.
+tui_gateway.methods_onboarding:_sessionless_state	Only the older server alone answers onboarding.set_run, onboarding.state.
+tui_gateway.methods_profiles:_.profiles.list	Only the older server alone answers profiles.list.
+tui_gateway.methods_profiles:_canonical_session_row	Only the older server alone answers profiles.list.
+tui_gateway.methods_profiles:_display_count_field	Only the older server alone answers profiles.list, session.list.
+tui_gateway.methods_profiles:_latest_message_preview	Only the older server alone answers profiles.list.
+tui_gateway.methods_profiles:_latest_profile_session_rows	Only the older server alone answers profiles.list.
+tui_gateway.methods_profiles:_live_count_field	Only tests of Hermes call it.
+tui_gateway.methods_profiles:_profile_session_fields	Only the older server alone answers profiles.list.
+tui_gateway.methods_profiles:_profile_ui_meta_fields	Only the older server alone answers profiles.list.
+tui_gateway.methods_profiles:_resurrect_recoverable_canonical	Only the older server alone answers profiles.list.
+tui_gateway.methods_prompt:_.approval.pending	Only the older server alone answers approval.pending.
+tui_gateway.methods_prompt:_.approval.received	Only the older server alone answers approval.received.
+tui_gateway.methods_prompt:_.approval.respond	Only the older server alone answers approval.respond.
+tui_gateway.methods_prompt:_.clarify.lock	Only the older server alone answers clarify.lock.
+tui_gateway.methods_prompt:_.file.attach	Only the older server alone answers file.attach.
+tui_gateway.methods_prompt:_.image.attach_bytes	Only the older server alone answers image.attach_bytes.
+tui_gateway.methods_prompt:_.media.attach_bytes	Only the older server alone answers media.attach_bytes.
+tui_gateway.methods_prompt:_.preview.restart	Only the older server alone answers preview.restart.
+tui_gateway.methods_prompt:_.prompt.background	Only the older server alone answers prompt.background.
+tui_gateway.methods_prompt:_.prompt.btw	Only the older server alone answers prompt.btw.
+tui_gateway.methods_prompt:_.prompt.submit	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_approval_reply	Only the older server alone answers approval.pending, approval.received and more.
+tui_gateway.methods_prompt:_approval_respond_session_fallback	Only the older server alone answers approval.respond.
+tui_gateway.methods_prompt:_archived_user_turns	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_attached_image_result	Only the older server alone answers image.attach_bytes.
+tui_gateway.methods_prompt:_claim_submit_turn	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_coerce_truncate_int	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_find_user_turn_by_row_id	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_history_user_indices	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_hosted_submit_error	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_legacy_group_fence_error	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_lock_in_submit_turn	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_mem_db_pair_agrees	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_merge_carrier_holds_target_text	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_owner_approvals	Only the older server alone answers approval.pending, approval.received.
+tui_gateway.methods_prompt:_parse_truncation_params	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_pdf_attach_source	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.methods_prompt:_pdf_page_range	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.methods_prompt:_persist_session_row_for_submit	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_resolve_truncate_row_id	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_resolve_truncation_ordinal	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_row_ids_of	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_run_after_agent_ready	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_side_agent_args	Only the older server alone answers prompt.background, prompt.btw.
+tui_gateway.methods_prompt:_side_agent_files	Only the older server alone answers prompt.background, prompt.btw.
+tui_gateway.methods_prompt:_slot_refusal	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_spawn_side_agent	Only the older server alone answers preview.restart, prompt.background and more.
+tui_gateway.methods_prompt:_storage_error_data	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_submit_to_ledger_owner	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_truncate_history_for_submit	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_typed_stop_phrase_response	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_prompt:_unstage_refused_images	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.methods_session:_.delegation.pause	Only the older server alone answers delegation.pause.
+tui_gateway.methods_session:_.handoff.fail	Only the older server alone answers handoff.fail.
+tui_gateway.methods_session:_.handoff.request	Only the older server alone answers handoff.request.
+tui_gateway.methods_session:_.handoff.state	Only the older server alone answers handoff.state.
+tui_gateway.methods_session:_.llm.oneshot	Only the older server alone answers llm.oneshot.
+tui_gateway.methods_session:_.message.react	Only the older server alone answers message.react.
+tui_gateway.methods_session:_.session.activate	Only the older server alone answers session.activate.
+tui_gateway.methods_session:_.session.active_list	Only the older server alone answers session.active_list.
+tui_gateway.methods_session:_.session.archive	Only the older server alone answers session.archive.
+tui_gateway.methods_session:_.session.branch	Only the older server alone answers session.branch.
+tui_gateway.methods_session:_.session.branch_stored	Only the older server alone answers session.branch_stored.
+tui_gateway.methods_session:_.session.branch_whole	Only the older server alone answers session.branch_whole.
+tui_gateway.methods_session:_.session.close	Only the older server alone answers session.close.
+tui_gateway.methods_session:_.session.compress	Only the older server alone answers session.compress.
+tui_gateway.methods_session:_.session.context_breakdown	Only the older server alone answers session.context_breakdown.
+tui_gateway.methods_session:_.session.create	Only the older server alone answers session.create.
+tui_gateway.methods_session:_.session.cwd.set	Only the older server alone answers session.cwd.set.
+tui_gateway.methods_session:_.session.delete	Only the older server alone answers session.delete.
+tui_gateway.methods_session:_.session.events.since	Only the older server alone answers session.events.since.
+tui_gateway.methods_session:_.session.history	Only the older server alone answers session.history.
+tui_gateway.methods_session:_.session.list	Only the older server alone answers session.list.
+tui_gateway.methods_session:_.session.resume	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_.session.save	Only the older server alone answers session.save.
+tui_gateway.methods_session:_.session.set_hidden	Only the older server alone answers session.set_hidden.
+tui_gateway.methods_session:_.session.title	Only the older server alone answers session.title.
+tui_gateway.methods_session:_.session.undo	Only the older server alone answers session.undo.
+tui_gateway.methods_session:_.session.usage	Only the older server alone answers session.usage.
+tui_gateway.methods_session:_.session.workspace.move	Only the older server alone answers session.workspace.move.
+tui_gateway.methods_session:_.subagent.steer	Only the older server alone answers subagent.steer.
+tui_gateway.methods_session:_Resume.__init__	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_Resume.child_history	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_Resume.claim	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_Resume.info	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_Resume.messages	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_Resume.mint	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_Resume.read_history	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_Resume.record	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_Resume.restore	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_compress_live	Only the older server alone answers session.compress.
+tui_gateway.methods_session:_create_session	Only the older server alone answers session.branch_stored, session.create.
+tui_gateway.methods_session:_cwd_info	Only the older server alone answers session.cwd.set, session.workspace.move.
+tui_gateway.methods_session:_find_live_unpersisted	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_make_agent_in_context	Only the older server alone answers onboarding.start, session.branch and more.
+tui_gateway.methods_session:_new_runtime_ids	Only the older server alone answers onboarding.start, session.branch_stored and more.
+tui_gateway.methods_session:_resume_adopt_stranded	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_resume_cold	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_resume_deferred	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_resume_eager	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_resume_follow_tip	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_resume_guard	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_resume_lazy	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_resume_live_unpersisted	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_resume_locate	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_resume_materialize_minted	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_resume_response	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_resume_reuse_live	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_resume_reuse_live_locked	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.methods_session:_save_via_compute_host	Only the older server alone answers session.save.
+tui_gateway.methods_session:_session_list_by_title	Only the older server alone answers session.list.
+tui_gateway.methods_session:_session_row_summary	Only the older server alone answers session.list.
+tui_gateway.methods_session:_snapshot_sessions	Only the older server alone answers session.active_list, session.delete.
+tui_gateway.methods_session:_unarchive_recoverable	Only the older server alone answers session.list.
+tui_gateway.methods_session_branch:_branch_idempotent_hit	Only the older server alone answers session.branch, session.branch_whole.
+tui_gateway.methods_session_branch:_branch_live	Only the older server alone answers session.branch, session.branch_whole.
+tui_gateway.methods_session_branch:_branch_parent_history	Only the older server alone answers session.branch_stored, session.create.
+tui_gateway.methods_session_branch:_branch_source_history	Only the older server alone answers session.branch, session.branch_whole.
+tui_gateway.methods_session_branch:_branch_title	Only the older server alone answers session.branch, session.branch_stored and more.
+tui_gateway.methods_session_branch:_branch_title_for	Only the older server alone answers session.branch, session.branch_whole.
+tui_gateway.methods_session_branch:_build_branch_agent	Only the older server alone answers session.branch, session.branch_whole.
+tui_gateway.methods_session_branch:_completed_turn	Only the older server alone answers session.branch, session.branch_stored and more.
+tui_gateway.methods_session_branch:_completed_turn_prefix	Only the older server alone answers session.branch, session.branch_stored and more.
+tui_gateway.methods_session_branch:_parent_turn_live	Only the older server alone answers session.branch, session.branch_stored and more.
+tui_gateway.methods_session_branch:_visible_branch_history	Only the older server alone answers session.branch, session.branch_stored and more.
+tui_gateway.methods_session_control:_.session.control	Only the older server alone answers session.control.
+tui_gateway.methods_session_control:_.session.control.read	Only the older server alone answers session.control.read.
+tui_gateway.methods_session_control:_dispatch_command	Only the older server alone answers session.control.
+tui_gateway.methods_session_control:_dispatch_envelope	Only the older server alone answers session.control.
+tui_gateway.methods_session_control:_execute_heartbeat_action	Only the older server alone answers session.control.
+tui_gateway.methods_session_control:_execute_manager_action	Only the older server alone answers session.control.
+tui_gateway.methods_session_control:_execute_subgoal_action	Only the older server alone answers session.control.
+tui_gateway.methods_session_control:_manager_error_message	Only the older server alone answers session.control.
+tui_gateway.methods_session_control:_validate_action_args	Only the older server alone answers session.control.
+tui_gateway.methods_session_interrupt:_.session.interrupt	Only the older server alone answers session.interrupt.
+tui_gateway.methods_session_interrupt:_apply_correction	Only the older server alone answers agents.list, approval.pending and more.
+tui_gateway.methods_session_interrupt:_note_turn_pause	Only the older server alone answers session.interrupt.
+tui_gateway.methods_session_interrupt:_note_user_input	Only the older server alone answers agents.list, approval.pending and more.
+tui_gateway.methods_session_interrupt:_queue_correction	Only the older server alone answers agents.list, approval.pending and more.
+tui_gateway.methods_session_interrupt:_recover_unreachable_compute_host_turn	Only the older server alone answers session.interrupt.
+tui_gateway.methods_session_interrupt:_resume_wake_after_interrupt	Only the older server alone answers session.interrupt.
+tui_gateway.methods_session_model_guard:create_overrides	Only the older server alone answers session.branch_stored, session.create.
+tui_gateway.methods_session_model_guard:model_override_conflict	Only the older server alone answers session.branch_stored, session.create.
+tui_gateway.methods_session_seed:_discard_unadmitted	Only the older server alone answers session.branch, session.branch_stored and more.
+tui_gateway.methods_session_seed:_persist_branch	Only the older server alone answers session.branch, session.branch_stored and more.
+tui_gateway.methods_session_seed:_seed_branch_row	Only the older server alone answers session.branch_stored, session.create.
+tui_gateway.methods_session_seed:_seed_row	Only the older server alone answers session.branch_stored, session.create.
+tui_gateway.methods_slash:_usage_nous_fields	Only the older server alone answers session.usage.
+tui_gateway.methods_subagents:_.subagent.interrupt	Only the older server alone answers subagent.interrupt.
+tui_gateway.methods_subagents:_.subagent.list	Only the older server alone answers subagent.list.
+tui_gateway.methods_subagents:_.subagent.tail	Only the older server alone answers subagent.tail.
+tui_gateway.methods_subagents:_child_session_id	Only the older server alone answers subagent.list.
+tui_gateway.methods_subagents:_failed_delegations	Only the older server alone answers subagent.list.
+tui_gateway.methods_subagents:_owned_subagent_record	Only the older server alone answers subagent.interrupt, subagent.tail.
+tui_gateway.methods_subagents:_visible_subagent_records	Only the older server alone answers subagent.list.
+tui_gateway.methods_tools:_.commands.catalog	Only the older server alone answers commands.catalog.
+tui_gateway.methods_tools:_.list	Only the older server alone answers agents.list.
+tui_gateway.methods_tools:_.process.kill	Only the older server alone answers process.kill.
+tui_gateway.methods_tools:_.rollback.diff	Only the older server alone answers rollback.diff.
+tui_gateway.methods_tools:_.rollback.list	Only the older server alone answers rollback.list.
+tui_gateway.methods_tools:_.rollback.restore	Only the older server alone answers rollback.restore.
+tui_gateway.methods_tools:_.shell.exec	Only the older server alone answers shell.exec.
+tui_gateway.methods_tools:_.skills.reload	Only the older server alone answers skills.reload.
+tui_gateway.methods_tools:_.slash.exec	Only the older server alone answers slash.exec.
+tui_gateway.methods_tools:_.tools.show	Only the older server alone answers tools.show.
+tui_gateway.methods_tools:_cmd_exec_session	Only the older server alone answers slash.exec.
+tui_gateway.methods_tools:_notify_catalog_refreshed	Only the older server alone answers commands.catalog.
+tui_gateway.methods_tools:_profile_skill_command	Only the older server alone answers slash.exec.
+tui_gateway.methods_tools:_skill_dispatch_or_refuse	Only the older server alone answers slash.exec.
+tui_gateway.methods_tools:_slash_worker_for	Only the older server alone answers slash.exec.
+tui_gateway.methods_tools:_worker_refused_skill	Only the older server alone answers slash.exec.
+tui_gateway.methods_voice:_.client.activity	Only the older server alone answers client.activity.
+tui_gateway.methods_voice:_.client.capabilities	Only the older server alone answers client.capabilities.
+tui_gateway.methods_voice:_.ping	Only the older server alone answers ping.
+tui_gateway.model_switch:_lazy_info_route	Only the older server alone answers onboarding.start, session.activate and more.
+tui_gateway.owner_forward:_Relay.__init__	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.owner_forward:_Relay._pending	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.owner_forward:_Relay._relay	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.owner_forward:_Relay._run	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.owner_forward:_Relay._submit	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.owner_forward:_Relay.run	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.owner_forward:_payload_for	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.owner_forward:discover_owner	Only the older server alone answers approval.pending, approval.received and more.
+tui_gateway.owner_forward:forward_prompt	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.owner_forward:forwardable	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.profile_roster_cache:cached_session_fields	Only the older server alone answers profiles.list.
+tui_gateway.profile_roster_cache:cached_ui_meta_fields	Only the older server alone answers profiles.list.
+tui_gateway.profile_roster_cache:profile_yaml_signature	Only the older server alone answers profiles.list.
+tui_gateway.project_tree_paging:clear_snapshots	Only tests of Hermes call it.
+tui_gateway.prompt_attachments:_allowed_image_extensions	Only the older server alone answers image.attach_bytes.
+tui_gateway.prompt_attachments:_decode_attach_payload	Only the older server alone answers image.attach_bytes, media.attach_bytes.
+tui_gateway.prompt_attachments:_queue_attached_image	Only the older server alone answers image.attach_bytes.
+tui_gateway.prompt_attachments:_session_images_dir	Only the older server alone answers image.attach_bytes.
+tui_gateway.rpc_dispatch:_undo_target_error	Only the older server alone answers session.undo.
+tui_gateway.server:_default_session_cwd	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.server:_enable_gateway_prompts	Only the older server alone answers onboarding.start, session.branch_stored and more.
+tui_gateway.server:_image_meta	Only the older server alone answers image.attach_bytes.
+tui_gateway.server:_live_session_identity	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.server:_open_requests	Only the older server alone answers onboarding.start, session.activate and more.
+tui_gateway.server:_pending_connection_request_payload	Only the older server alone answers onboarding.start, session.activate and more.
+tui_gateway.session_auto_continue:_ac_try_correction	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.session_auto_continue:_auto_continue_config	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.session_auto_continue:_auto_continue_note	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.session_auto_continue:_handle_busy_submit	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.session_auto_continue:_interrupt_busy_session	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.session_auto_continue:_maybe_schedule_auto_continue	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.session_auto_continue:_persist_queued_user_row	Only the older server alone answers agents.list, approval.pending and more.
+tui_gateway.session_auto_continue:_session_compression_in_flight	Only the older server alone answers agents.list, approval.pending and more.
+tui_gateway.session_history:_coerce_seed_history	Only the older server alone answers session.branch_stored, session.create.
+tui_gateway.session_history:_expand_skill_invocation_for_replay	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.session_history:_history_text_only_part	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.session_history:_is_text_only_busy_payload	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.session_history:_record_inflight_correction	Only the older server alone answers agents.list, approval.pending and more.
+tui_gateway.session_lifecycle:_close_session_rpc	Only the older server alone answers session.close.
+tui_gateway.session_lifecycle:_reattach_refusal	Only the older server alone answers onboarding.start, prompt.submit and more.
+tui_gateway.session_lifecycle:_ws_session_is_orphaned	Only tests of Hermes call it.
+tui_gateway.session_reaper:_schedule_session_cap_enforcement	Only the older server alone answers onboarding.start, session.branch_stored and more.
+tui_gateway.session_registry:_agent_build_wait_cap	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.session_registry:_any_live_session_claims_key	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.session_registry:_carried_text_anchor	Only the older server alone answers onboarding.start, session.activate and more.
+tui_gateway.session_registry:_carried_text_key	Only the older server alone answers onboarding.start, session.activate and more.
+tui_gateway.session_registry:_claim_or_reuse_live	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.session_registry:_claim_parked_runtimes	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.session_registry:_deferred_session_record	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.session_registry:_durable_ids	Only the older server alone answers onboarding.start, session.activate and more.
+tui_gateway.session_registry:_fallback_session_info	Only the older server alone answers onboarding.start, session.activate and more.
+tui_gateway.session_registry:_finalize_superseded_runtimes	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.session_registry:_history_row_id	Only the older server alone answers onboarding.start, session.activate and more.
+tui_gateway.session_registry:_is_server_minted_key	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.session_registry:_lazy_resume_info	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.session_registry:_legacy_display_anchor	Only the older server alone answers onboarding.start, session.activate and more.
+tui_gateway.session_registry:_live_profile_matches	Only the older server alone answers agents.list, approval.pending and more.
+tui_gateway.session_registry:_live_session_payload	Only the older server alone answers onboarding.start, session.activate and more.
+tui_gateway.session_registry:_live_visible_history	Only the older server alone answers onboarding.start, session.activate and more.
+tui_gateway.session_registry:_load_resume_transcript	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.session_registry:_maybe_notify_auto_prune	Only the older server alone answers onboarding.start, session.branch_stored and more.
+tui_gateway.session_registry:_new_session_key	Only the older server alone answers session.branch, session.branch_stored and more.
+tui_gateway.session_registry:_read_resume_transcript	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.session_registry:_reconcile_display_with_live	Only the older server alone answers onboarding.start, session.activate and more.
+tui_gateway.session_registry:_schedule_agent_build	Only the older server alone answers onboarding.start, session.branch_stored and more.
+tui_gateway.session_registry:_schedule_resume_hydration	Only the older server alone answers onboarding.start, session.resume.
+tui_gateway.session_registry:_wait_agent_for_prompt	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.session_workdir:_resolve_create_cwd	Only the older server alone answers session.branch_stored, session.create.
+tui_gateway.session_workdir:_set_session_cwd	Only the older server alone answers session.cwd.set, session.workspace.move.
+tui_gateway.session_workdir:_terminal_task_cwd	Only the older server alone answers complete.path.
+tui_gateway.session_workdir:_workspace_cwd	Only the older server alone answers session.cwd.set, session.workspace.move.
+tui_gateway.side_attachments:check_session_files	Only the older server alone answers prompt.background, prompt.btw.
+tui_gateway.side_attachments:parse_side_attachments	Only the older server alone answers prompt.background, prompt.btw.
+tui_gateway.store_handles:_profile_session_db	Only the older server alone answers onboarding.start, session.branch and more.
+tui_gateway.store_handles:_release_db	Only the older server alone answers onboarding.start, session.branch and more.
+tui_gateway.tool_progress:_attach_todo_state	Only the older server alone answers onboarding.start, session.activate and more.
