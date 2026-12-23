@@ -51,7 +51,7 @@ class FakeLLM:
                 msg = {"role": "assistant", "content": r["text"]}
                 if r.get("calls"):
                     msg["tool_calls"] = [{"id": f"call_{r['n']}_{i}", "type": "function", "function": {"name": n, "arguments": a}} for i, (n, a) in enumerate(r["calls"])]
-                end = "tool_calls" if r.get("calls") else "stop"
+                end = r.get("finish") or ("tool_calls" if r.get("calls") else "stop")
                 usage = {"prompt_tokens": 100 + r["n"], "completion_tokens": 10, "total_tokens": 110 + r["n"]}
                 base = {"id": f"chatcmpl-{r['n']}", "created": 1700000000, "model": body.get("model", "fake")}
                 if not body.get("stream"):
@@ -69,6 +69,11 @@ class FakeLLM:
                 chunk({"role": "assistant", "content": ""})
                 for word in (r["text"] or "").split(" ") if r["text"] else []:
                     chunk({"content": word if word == r["text"].split(" ")[0] else " " + word})
+                if r.get("pause"):  # the text came, and the end does not come yet
+                    r["pause"]()
+                if r.get("breaks"):  # the connection ends before the answer
+                    self.close_connection = True
+                    return
                 for i, c in enumerate(msg.get("tool_calls", [])):
                     chunk({"tool_calls": [{"index": i, "id": c["id"], "type": "function", "function": {"name": c["function"]["name"], "arguments": ""}}]})
                     a = c["function"]["arguments"]

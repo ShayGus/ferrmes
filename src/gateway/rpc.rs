@@ -1,22 +1,31 @@
 //! The requests of a connected client: JSON-RPC 2.0, with the method names of Hermes.
 
-use std::{borrow::Cow, ops::ControlFlow, sync::Arc};
+use std::{borrow::Cow, ops::ControlFlow, path::Path, sync::Arc};
 
 use axum::extract::ws::Utf8Bytes;
+use rusqlite::Transaction;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{
     Map, Value, json,
     value::{RawValue, to_raw_value},
 };
 use sha2::{Digest, Sha256};
+use tokio::sync::oneshot;
 
 use super::{
-    Gateway,
-    config::Config,
-    ids::{AdmissionId, Generation, ProfileId, SessionId, SubmissionId, SubscriptionId},
-    session::{About, MessageOptions, NewMessage, Outbox, Session},
+    Gateway, Identity,
+    config::{Config, ConfigError},
+    ids::{AdmissionId, Generation, SessionId, SubmissionId, SubscriptionId},
+    policy::{self, Choices},
+    session::{Outbox, Session},
+    store::{
+        StoreError,
+        chats::{self, NewChat},
+        queue::{CliTurn, Input},
+    },
     text::WireText,
-    wire::{AUTHORITY_EPOCH, Source},
+    unix_seconds,
+    wire::Source,
 };
 
 /// The JSON that answers a request, or the reason why there is none.
@@ -48,8 +57,24 @@ pub(super) enum Refusal {
     AdmissionConflict,
     #[error("stale_generation")]
     StaleGeneration,
+    /// As many messages wait as can wait.
+    #[error("queue_full")]
+    QueueFull,
+    /// The gateway ended during the last turn, and the person did not decide about it yet.
+    #[error("unknown_execution")]
+    UnknownExecution,
+    #[error("invalid_params")]
+    WrongFolder(&'static str, &'static str),
+    #[error("storage_unavailable")]
+    Storage(#[from] StoreError),
     #[error("internal_error")]
     NotWritten(#[from] serde_json::Error),
+}
+
+impl From<rusqlite::Error> for Refusal {
+    fn from(error: rusqlite::Error) -> Self {
+        StoreError::from(error).into()
+    }
 }
 
 impl Refusal {
@@ -60,6 +85,8 @@ impl Refusal {
             Self::NotARequest => (-32600, message.as_str()),
             Self::UnknownMethod(_) => (-32601, "unknown_method"),
             Self::NotWritten(_) => (-32603, message.as_str()),
+            Self::Storage(StoreError::StaleEpoch) => (4001, "stale_epoch"),
+            Self::Storage(_) => (5001, message.as_str()),
             _ => (4001, message.as_str()),
         };
         let mut data = json!({"reason": reason});
@@ -82,6 +109,10 @@ impl Refusal {
             Self::AdmissionConflict => {
                 data["field"] = "request_id".into();
                 data["detail"] = "this request id was already admitted with another payload".into();
+            }
+            Self::WrongFolder(field, detail) => {
+                data["field"] = (*field).into();
+                data["detail"] = (*detail).into();
             }
             Self::NotWatching => {
                 data["field"] = "subscription".into();
@@ -131,11 +162,7 @@ struct CreateParams {
     #[serde(default)]
     source: Source,
     cwd: Option<String>,
-    /// The folder for the row in the database. This port has no database.
-    #[expect(
-        dead_code,
-        reason = "`hermes chat` always sends it, so it must not be refused"
-    )]
+    /// The folder of the chat in the list of chats. It is empty if the chat belongs to no folder.
     row_cwd: Option<String>,
     model: Option<String>,
 }
@@ -154,7 +181,7 @@ struct ChatParams {
 struct DetachParams {
     session_id: SessionId,
     subscription_id: SubscriptionId,
-    /// Why the person left. Hermes writes it in the database. This port has no database.
+    /// Why the person left.
     end_reason: Option<String>,
     /// The new chat of the person, if they left for a new one.
     reset_to_session_id: Option<SessionId>,
@@ -179,6 +206,14 @@ impl DetachParams {
 #[serde(deny_unknown_fields)]
 struct InterruptParams {
     session_id: SessionId,
+    execution_generation: Generation,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ResolveParams {
+    session_id: SessionId,
+    admission_id: AdmissionId,
     execution_generation: Generation,
 }
 
@@ -213,12 +248,45 @@ struct SubmitParams {
     queued: Option<bool>,
 }
 
+/// A request that gives a chat something to do.
+enum Work {
+    Message(SubmitParams),
+    LostTurn(ResolveParams),
+}
+
 /// The longest text for the model, in characters, as in Hermes.
 const LONGEST_API_TEXT: usize = 1_000_000;
 /// The longest name of a request for a chat, in characters, as in Hermes.
 const LONGEST_REQUEST_ID: usize = 256;
 
+impl SubmitParams {
+    fn into_input(self) -> Result<Input, Refusal> {
+        let is_finite = self.finite == Some(true);
+        let api_text = self.api_text.filter(|text| !text.readable().is_empty());
+        let api_length = api_text
+            .as_ref()
+            .map_or(0, |text| text.readable().chars().count());
+        if ((self.unattended || self.hermes_launched) && !is_finite)
+            || api_length > LONGEST_API_TEXT
+        {
+            return Err(Refusal::InvalidValues);
+        }
+        let of_command = CliTurn {
+            api_text,
+            clarify_batch: self.clarify_batch,
+        };
+        Ok(Input {
+            cli_turn_v1: (of_command != CliTurn::default()).then_some(of_command),
+            finite: self.finite,
+            hermes_launched: self.hermes_launched,
+            text: self.text,
+            unattended: self.unattended,
+        })
+    }
+}
+
 /// One client that is connected.
+#[derive(Clone)]
 pub(super) struct Client {
     gateway: Arc<Gateway>,
     outbox: Outbox,
@@ -254,25 +322,72 @@ impl Client {
             self.answer(None, Err(Refusal::NotARequest));
             return ControlFlow::Continue(());
         };
-        if request.method == "prompt.submit" {
+        let id = request.id;
+        match &*request.method {
+            "prompt.submit" => match request.params() {
+                Ok(params) => return self.take_work(id, Work::Message(params)).await,
+                Err(refusal) => self.answer(id, Err(refusal)),
+            },
+            "prompt.resolve_unknown" => match request.params() {
+                Ok(params) => return self.take_work(id, Work::LostTurn(params)).await,
+                Err(refusal) => self.answer(id, Err(refusal)),
+            },
+            _ => {
+                let answer = self.read_or_control(&request).await;
+                self.answer(id, answer);
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
+    /// Does a request that gives a chat something to do, and sends the answer. The chat then works without the
+    /// client. Returns `Break` if the gateway stops.
+    async fn take_work(&self, id: Option<&RawValue>, work: Work) -> ControlFlow<()> {
+        let (answered, answer_is_sent) = oneshot::channel();
+        let (client, id) = (self.clone(), id.map(ToOwned::to_owned));
+        let task = async move {
+            let done = client.start_work(work).await;
+            let (session, answer) = match done {
+                Ok((session, answer)) => (Some(session), Ok(answer)),
+                Err(refusal) => (None, Err(refusal)),
+            };
+            client.answer(id.as_deref(), answer);
+            // The client reads its next request after this. If it is gone, nobody waits.
+            answered.send(()).ok();
+            if let Some(session) = session {
+                session.work(Arc::clone(&client.gateway.llm)).await;
+            }
+        };
+        {
             // The gateway cannot stop between the check for that and the start of the work.
             let _door = self.gateway.hold_door();
             if self.gateway.is_closing() {
                 return ControlFlow::Break(());
             }
-            match self.submit(&request) {
-                Ok((session, receipt)) => {
-                    self.answer(request.id, Ok(receipt));
-                    let llm = Arc::clone(&self.gateway.llm);
-                    self.gateway.turns.spawn(session.work(llm));
-                }
-                Err(refusal) => self.answer(request.id, Err(refusal)),
-            }
-        } else {
-            let answer = self.read_or_control(&request).await;
-            self.answer(request.id, answer);
+            self.gateway.turns.spawn(task);
         }
+        // An error says that the task is gone, and then no answer comes.
+        answer_is_sent.await.ok();
         ControlFlow::Continue(())
+    }
+
+    async fn start_work(&self, work: Work) -> Result<(Arc<Session>, Box<RawValue>), Refusal> {
+        match work {
+            Work::Message(params) => {
+                let (id, name) = (params.session_id.clone(), params.submission_id.clone());
+                let input = params.into_input()?;
+                let session = self.gateway.session(&id).await?;
+                let receipt = session.submit(&self.outbox, name, input).await?;
+                Ok((session, receipt))
+            }
+            Work::LostTurn(params) => {
+                let session = self.gateway.session(&params.session_id).await?;
+                let receipt = session
+                    .resolve_lost_turn(params.admission_id, params.execution_generation)
+                    .await?;
+                Ok((session, receipt))
+            }
+        }
     }
 
     fn answer(&self, id: Option<&RawValue>, answer: Answer) {
@@ -303,10 +418,11 @@ impl Client {
                 let NoParams {} = request.params()?;
                 self.describe()
             }
-            "session.create" => self.create(request).await?.watch(&self.outbox),
+            "session.create" => self.create(request).await?.watch(&self.outbox).await,
             "session.resume" => {
                 let ChatParams { session_id } = request.params()?;
-                self.gateway.session(&session_id)?.watch(&self.outbox)
+                let session = self.gateway.session(&session_id).await?;
+                session.watch(&self.outbox).await
             }
             "session.detach" => {
                 let params: DetachParams = request.params()?;
@@ -314,8 +430,8 @@ impl Client {
                     *new != params.session_id
                         && self
                             .gateway
-                            .session(new)
-                            .is_ok_and(|session| session.is_watched_by(&self.outbox))
+                            .known_session(new)
+                            .is_some_and(|session| session.is_watched_by(&self.outbox))
                 });
                 let has_no_name = params.subscription_id == String::new().into();
                 if has_no_name || !params.has_good_reason() || !is_good_new_chat {
@@ -328,24 +444,23 @@ impl Client {
                 } = params;
                 let detached = self
                     .gateway
-                    .session(&session_id)
-                    .is_ok_and(|session| session.leave(&self.outbox, &subscription_id));
+                    .known_session(&session_id)
+                    .is_some_and(|session| session.leave(&self.outbox, &subscription_id));
                 Ok(to_raw_value(&json!({
                     "session_id": session_id, "subscription_id": subscription_id, "detached": detached,
                 }))?)
             }
             "session.stats" => {
                 let ChatParams { session_id } = request.params()?;
-                self.gateway.session(&session_id)?.stats()
+                self.gateway.session(&session_id).await?.stats()
             }
             "session.interrupt" => {
                 let InterruptParams {
                     session_id,
                     execution_generation,
                 } = request.params()?;
-                self.gateway
-                    .session(&session_id)?
-                    .interrupt(execution_generation)
+                let session = self.gateway.session(&session_id).await?;
+                session.interrupt(execution_generation)
             }
             "prompt.receipt" => {
                 let ReceiptParams {
@@ -353,9 +468,8 @@ impl Client {
                     admission_id,
                     include_result,
                 } = request.params()?;
-                self.gateway
-                    .session(&session_id)?
-                    .receipt_of(&admission_id, include_result)
+                let session = self.gateway.session(&session_id).await?;
+                session.receipt_of(admission_id, include_result).await
             }
             method => Err(Refusal::UnknownMethod(method.to_owned())),
         }
@@ -366,7 +480,7 @@ impl Client {
         Ok(to_raw_value(&json!({
             "instance_id": identity.instance_id,
             "profile_id": identity.profile_id,
-            "authority_epoch": AUTHORITY_EPOCH,
+            "authority_epoch": self.gateway.store().epoch(),
             "capabilities": [],
             "session_create": {
                 "sources": [Source::Cli, Source::Oneshot],
@@ -379,14 +493,14 @@ impl Client {
     async fn create(&self, request: &Request<'_>) -> Result<Arc<Session>, Refusal> {
         match self.stage_create(request).await? {
             ControlFlow::Break(session) => Ok(session),
-            ControlFlow::Continue(about) => self.commit_create(about),
+            ControlFlow::Continue(staged) => self.commit_create(staged).await,
         }
     }
 
     async fn stage_create(
         &self,
         request: &Request<'_>,
-    ) -> Result<ControlFlow<Arc<Session>, About>, Refusal> {
+    ) -> Result<ControlFlow<Arc<Session>, StagedChat>, Refusal> {
         let params: CreateParams = request.params()?;
         if !(1..=LONGEST_REQUEST_ID).contains(&params.request_id.chars().count()) {
             return Err(Refusal::InvalidRequestId);
@@ -397,70 +511,117 @@ impl Client {
             .entry("source")
             .or_insert(serde_json::to_value(Source::default())?);
         let identity = &self.gateway.identity;
-        let id = session_id(&identity.profile_id, &params.request_id)?;
-        if let Ok(session) = self.gateway.session(&id) {
-            session.check_request(&request)?;
-            return Ok(ControlFlow::Break(session));
+        let id = session_id(identity, &params.request_id)?;
+        match self.gateway.session(&id).await {
+            Ok(session) => {
+                session.check_request(&request)?;
+                return Ok(ControlFlow::Break(session));
+            }
+            Err(Refusal::NotFound) => {}
+            Err(refusal) => return Err(refusal),
         }
-        // The person sees a problem with the settings as the answer to the first message.
-        let route = match Config::read(self.gateway.home.path()).await {
-            Ok(config) => config
-                .route(params.model.as_deref())
-                .map_err(|error| error.to_string()),
-            Err(error) => Err(crate::with_causes(&error)),
+        let (cwd, folder) = folders(params.cwd, params.row_cwd).await?;
+        let config = Config::read(self.gateway.home.path()).await;
+        let model = params.model.as_deref();
+        let settings = config
+            .as_ref()
+            .map_or_else(|_| json!({}), |config| config.for_a_chat(model));
+        let choices = Choices {
+            chat: &id,
+            profile: &identity.profile_id,
+            request: &request,
+            source: params.source.name(),
+            cwd: &cwd,
+            config: settings,
         };
-        Ok(ControlFlow::Continue(About {
-            id,
+        let policy = policy::policy(choices)?;
+        Ok(ControlFlow::Continue(StagedChat {
+            chat: NewChat {
+                id,
+                principal: identity.principal_id.clone(),
+                profile_id: identity.profile_id.clone(),
+                profile_name: identity.profile_name.clone(),
+                request_id: params.request_id,
+                source: params.source.name(),
+                folder,
+                policy,
+                created_at: unix_seconds(),
+            },
             request,
-            gateway: Arc::clone(identity),
-            source: params.source,
-            cwd: params.cwd,
-            route,
+            config,
         }))
     }
 
-    fn commit_create(&self, about: About) -> Result<Arc<Session>, Refusal> {
+    async fn commit_create(&self, staged: StagedChat) -> Result<Arc<Session>, Refusal> {
+        let StagedChat {
+            chat,
+            request,
+            config,
+        } = staged;
+        let _arrivals = self.gateway.arrivals.lock().await;
         // Another connection can make the chat while this one reads the settings.
-        let request = about.request.clone();
-        let session = self.gateway.add_session(about);
+        let session = if let Some(session) = self.gateway.known_session(&chat.id) {
+            session
+        } else {
+            let job = move |change: &Transaction<'_>| chats::create(change, &chat);
+            let chat = self.gateway.store().write(job).await?;
+            self.gateway.add_session(chat, &config)
+        };
         session.check_request(&request)?;
         Ok(session)
     }
+}
 
-    fn submit(&self, request: &Request<'_>) -> Result<(Arc<Session>, Box<RawValue>), Refusal> {
-        let params: SubmitParams = request.params()?;
-        let is_finite = params.finite == Some(true);
-        let api_text = params.api_text.filter(|text| !text.readable().is_empty());
-        let api_length = api_text
-            .as_ref()
-            .map_or(0, |text| text.readable().chars().count());
-        if ((params.unattended || params.hermes_launched) && !is_finite)
-            || api_length > LONGEST_API_TEXT
-        {
-            return Err(Refusal::InvalidValues);
-        }
-        let session = self.gateway.session(&params.session_id)?;
-        let message = NewMessage {
-            submission_id: params.submission_id,
-            text: params.text,
-            text_for_model: api_text,
-            options: MessageOptions {
-                is_finite: params.finite,
-                is_unattended: params.unattended,
-                is_from_hermes: params.hermes_launched,
-                takes_many_questions: params.clarify_batch,
-            },
-        };
-        let receipt = session.submit(&self.outbox, message)?;
-        Ok((session, receipt))
+/// A chat that is not in the database yet.
+struct StagedChat {
+    chat: NewChat,
+    request: Map<String, Value>,
+    /// The settings that the chat got.
+    config: Result<Config, ConfigError>,
+}
+
+/// Checks the folder in which the chat works, and the folder for the list of chats.
+async fn folders(
+    cwd: Option<String>,
+    row_cwd: Option<String>,
+) -> Result<(String, Option<String>), Refusal> {
+    // The texts are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    const WRONG_CWD: Refusal =
+        Refusal::WrongFolder("cwd", "must be an absolute path to an existing directory");
+    const WRONG_ROW_CWD: Refusal =
+        Refusal::WrongFolder("row_cwd", "must be an absolute path when set");
+    let cwd = match cwd {
+        Some(cwd) => cwd,
+        None => match std::env::current_dir() {
+            Ok(folder) => folder.to_string_lossy().into_owned(),
+            Err(_) => return Err(WRONG_CWD),
+        },
+    };
+    let path = Path::new(&cwd);
+    let is_folder = tokio::fs::metadata(path)
+        .await
+        .is_ok_and(|found| found.is_dir());
+    if !path.is_absolute() || !is_folder {
+        return Err(WRONG_CWD);
     }
+    let folder = match row_cwd {
+        None => Some(cwd.clone()),
+        Some(folder) if folder.is_empty() => None,
+        Some(folder) if Path::new(&folder).is_absolute() => Some(folder),
+        Some(_) => return Err(WRONG_ROW_CWD),
+    };
+    Ok((cwd, folder))
 }
 
 /// Makes the name of a chat from the profile, the user and the request, as Hermes does. A client that
 /// got no answer sends the request again, and then gets the same chat.
-fn session_id(profile_id: &ProfileId, request_id: &str) -> serde_json::Result<SessionId> {
-    let user = format!("uid:{}", rustix::process::getuid().as_raw());
-    let origin = serde_json::to_vec(&(profile_id, user, request_id))?;
+fn session_id(identity: &Identity, request_id: &str) -> serde_json::Result<SessionId> {
+    let Identity {
+        profile_id,
+        principal_id,
+        ..
+    } = identity;
+    let origin = serde_json::to_vec(&(profile_id, principal_id, request_id))?;
     let digest = base16ct::lower::encode_string(&Sha256::digest(origin));
     Ok(SessionId::from(format!("local-{digest}")))
 }
@@ -485,7 +646,7 @@ mod tests {
         rights::Rights,
     };
 
-    fn gateway(path: &Path) -> Arc<Gateway> {
+    async fn gateway(path: &Path) -> Arc<Gateway> {
         let home = ProfileHome::open(HomeSources {
             profile: None,
             hermes_home: Some(path.to_owned()),
@@ -494,7 +655,7 @@ mod tests {
         })
         .unwrap();
         let llm = Arc::new(LlmClient::new().unwrap());
-        Arc::new(Gateway::new(home, String::new(), llm).unwrap())
+        Arc::new(Gateway::new(home, String::new(), llm).await.unwrap())
     }
 
     fn client(gateway: &Arc<Gateway>) -> (Client, mpsc::Receiver<Utf8Bytes>) {
@@ -530,15 +691,12 @@ mod tests {
 
     async fn ask(client: &Client, session: &Session, model: &str) {
         let snapshot: Value =
-            serde_json::from_str(session.watch(&client.outbox).unwrap().get()).unwrap();
+            serde_json::from_str(session.watch(&client.outbox).await.unwrap().get()).unwrap();
         assert_eq!(snapshot["info"]["model"], model);
-        let submit_json = json!({"method": "prompt.submit", "params": {
-            "session_id": snapshot["session_id"], "input_id": "a", "text": "Hello?",
-        }})
-        .to_string();
-        let (session, receipt) = client
-            .submit(&serde_json::from_str(&submit_json).unwrap())
-            .unwrap();
+        let message =
+            json!({"session_id": snapshot["session_id"], "input_id": "a", "text": "Hello?"});
+        let message = Work::Message(serde_json::from_str(&message.to_string()).unwrap());
+        let (session, receipt) = client.start_work(message).await.unwrap();
         let receipt: Value = serde_json::from_str(receipt.get()).unwrap();
         tokio::time::timeout(
             Duration::from_secs(20),
@@ -548,9 +706,10 @@ mod tests {
         .unwrap();
         let receipt = session
             .receipt_of(
-                &serde_json::from_value(receipt["admission_id"].clone()).unwrap(),
+                serde_json::from_value(receipt["admission_id"].clone()).unwrap(),
                 true,
             )
+            .await
             .unwrap();
         let receipt: Value = serde_json::from_str(receipt.get()).unwrap();
         assert_eq!(receipt["outcome"], "completed");
@@ -560,7 +719,7 @@ mod tests {
     async fn overlapping_creates(selected_model: Option<&str>, conflicts: bool, second_wins: bool) {
         let (endpoint, requests, server) = model().await;
         let folder = tempfile::tempdir().unwrap();
-        let gateway = gateway(folder.path());
+        let gateway = gateway(folder.path()).await;
         std::fs::write(folder.path().join("config.yaml"),
             "model: {provider: custom, default: small, base_url: '${OVERLAP_URL}', api_key: '${OVERLAP_KEY}'}\n").unwrap();
         let rotate = |name| {
@@ -611,8 +770,8 @@ mod tests {
         } else {
             selected_model.unwrap_or("small")
         };
-        let session = winner.commit_create(winning_staged).unwrap();
-        let retried = loser.commit_create(losing_staged);
+        let session = winner.commit_create(winning_staged).await.unwrap();
+        let retried = loser.commit_create(losing_staged).await;
         if conflicts {
             let Err(refusal) = retried else {
                 panic!("changed model accepted")

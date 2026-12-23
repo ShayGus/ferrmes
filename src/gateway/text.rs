@@ -2,12 +2,14 @@
 //!
 //! Hermes replaces each half in what it sends to a client or a model, and in the messages of a chat.
 
-use std::fmt;
+use std::fmt::{self, Write};
 
 use serde::{
-    Deserialize, Deserializer, Serialize,
+    Deserialize, Deserializer, Serialize, Serializer,
     de::{self, Visitor},
+    ser,
 };
+use serde_json::value::RawValue;
 
 /// A text from a client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -23,6 +25,74 @@ pub(super) struct WireText {
 impl WireText {
     pub(super) fn readable(&self) -> &str {
         &self.readable
+    }
+
+    /// Writes the text as JSON that keeps each half, as an escape such as `\\ud83d`.
+    pub(super) fn serialize_exactly<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        let Some(bytes) = &self.with_halves else {
+            return self.readable.serialize(to);
+        };
+        let mut json = String::from("\"");
+        let mut rest = &bytes[..];
+        while let Some(chunk) = rest.utf8_chunks().next() {
+            let valid = serde_json::to_string(chunk.valid()).map_err(ser::Error::custom)?;
+            json += &valid[1..valid.len() - 1];
+            rest = &rest[chunk.valid().len()..];
+            if let Some((&[_, middle, last], after)) = rest.split_first_chunk() {
+                let half = 0xD000 | u16::from(middle & 0x3F) << 6 | u16::from(last & 0x3F);
+                write!(json, "\\u{half:04x}").map_err(ser::Error::custom)?;
+                rest = after;
+            }
+        }
+        json.push('"');
+        RawValue::from_string(json)
+            .map_err(ser::Error::custom)?
+            .serialize(to)
+    }
+
+    #[expect(
+        clippy::ref_option,
+        reason = "serde calls it with a reference to the field"
+    )]
+    pub(super) fn serialize_optional_exactly<S: Serializer>(
+        text: &Option<Self>,
+        to: S,
+    ) -> Result<S::Ok, S::Error> {
+        match text {
+            Some(text) => text.serialize_exactly(to),
+            None => to.serialize_none(),
+        }
+    }
+
+    /// The bytes of a JSON text from [`Self::serialize_exactly`], with each half as three bytes and not as an
+    /// escape. Hermes makes its check sums from these bytes.
+    pub(super) fn bytes_of(json: &str) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(json.len());
+        let mut rest = json;
+        while let Some((before, after)) = rest.split_once('\\') {
+            bytes.extend(before.as_bytes());
+            let half = after
+                .strip_prefix("ud")
+                .and_then(|after| u16::from_str_radix(after.get(..3)?, 16).ok())
+                .filter(|half| *half >= 0x800);
+            let length = if let Some(half) = half {
+                let [high, low] = (0xD000 | half).to_be_bytes();
+                bytes.extend([
+                    0xED,
+                    0x80 | (high & 0x0F) << 2 | low >> 6,
+                    0x80 | low & 0x3F,
+                ]);
+                "ud83d".len()
+            } else {
+                // The letter after the sign belongs to it, also if it is the sign itself.
+                bytes.push(b'\\');
+                bytes.extend(after.bytes().take(1));
+                1
+            };
+            rest = after.get(length..).unwrap_or_default();
+        }
+        bytes.extend(rest.as_bytes());
+        bytes
     }
 }
 
@@ -99,6 +169,24 @@ mod tests {
         assert_eq!(text(r#""a\ud83d""#), text(r#""a\uD83D""#));
         assert_ne!(text(r#""a\ud83d""#), text(r#""a\ufffd""#));
         assert_ne!(text(r#""a\ud83d""#), text(r#""a\ud83e""#));
+    }
+
+    /// The check sum of a message keeps each half. The bytes come from `canonical_json(…).encode(errors="surrogatepass")`
+    /// of Hermes.
+    #[test]
+    fn a_half_stays_in_the_file_and_in_the_check_sum() {
+        let sent = r#""a\ud83d \\ud83d \u0001é\ude00😀""#;
+        let text: WireText = serde_json::from_str(sent).unwrap();
+        let mut json = Vec::new();
+        text.serialize_exactly(&mut serde_json::Serializer::new(&mut json))
+            .unwrap();
+        let json = String::from_utf8(json).unwrap();
+        assert_eq!(json, sent);
+        assert_eq!(serde_json::from_str::<WireText>(&json).unwrap(), text);
+        assert_eq!(
+            WireText::bytes_of(&json),
+            b"\"a\xed\xa0\xbd \\\\ud83d \\u0001\xc3\xa9\xed\xb8\x80\xf0\x9f\x98\x80\""
+        );
     }
 
     #[test]

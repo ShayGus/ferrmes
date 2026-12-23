@@ -1,4 +1,1696 @@
 {
+ "a_chat_goes_on_after_a_restart": {
+  "before": {
+   "session_id": "local-<hex>",
+   "stored_session_id": "local-<hex>",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello one",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello one"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 1
+    },
+    {
+     "role": "assistant",
+     "content": "Good morning",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 2
+    },
+    {
+     "role": "user",
+     "content": "Hello two",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello two"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 3
+    },
+    {
+     "role": "assistant",
+     "content": "Good evening",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 4
+    }
+   ],
+   "message_count": 4,
+   "todo_state": null,
+   "running": false,
+   "authority_epoch": 1,
+   "replay_epoch": "<hex>",
+   "last_sequence": 28,
+   "subscription_id": "<hex>",
+   "revision": 2,
+   "execution_generation": 2,
+   "pending": [],
+   "queue_held": false,
+   "prompts": [],
+   "pending_connection": null,
+   "open_requests": []
+  },
+  "after": {
+   "session_id": "local-<hex>",
+   "stored_session_id": "local-<hex>",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello one",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello one"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 1
+    },
+    {
+     "role": "assistant",
+     "content": "Good morning",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 2
+    },
+    {
+     "role": "user",
+     "content": "Hello two",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello two"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 3
+    },
+    {
+     "role": "assistant",
+     "content": "Good evening",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 4
+    }
+   ],
+   "message_count": 4,
+   "todo_state": null,
+   "running": false,
+   "authority_epoch": 2,
+   "replay_epoch": "<hex>",
+   "last_sequence": 0,
+   "subscription_id": "<hex>",
+   "revision": 2,
+   "execution_generation": 2,
+   "pending": [],
+   "queue_held": false,
+   "prompts": [],
+   "pending_connection": null,
+   "open_requests": []
+  },
+  "first": {
+   "admission_id": "<hex>",
+   "ref": {
+    "profile_id": "<home>",
+    "session_id": "local-<hex>"
+   },
+   "sequence": 1,
+   "status": "terminal",
+   "outcome": "completed",
+   "authority_epoch": 1,
+   "execution_generation": 1,
+   "result": {
+    "_messages_are_turn_suffix": true,
+    "agent_persisted": true,
+    "api_calls": 1,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "compacted_in_place": false,
+    "completed": true,
+    "compression_deferred": false,
+    "compression_exhausted": false,
+    "context_length": 200000,
+    "cost_source": "none",
+    "cost_status": "unknown",
+    "error": null,
+    "estimated_cost_usd": 0.0,
+    "failed": false,
+    "failure_reason": null,
+    "final_response": "Good morning",
+    "history_offset": 0,
+    "input_tokens": 101,
+    "interrupt_message": null,
+    "interrupted": false,
+    "last_prompt_tokens": 101,
+    "last_reasoning": null,
+    "local_viewer": true,
+    "messages": [
+     {
+      "_db_persisted": true,
+      "_db_row_snapshot": "<hex>",
+      "_row_id": 2,
+      "content": "Good morning",
+      "finish_reason": "stop",
+      "message_uid": "<hex>",
+      "reasoning": null,
+      "role": "assistant",
+      "timestamp": "<float>"
+     }
+    ],
+    "model": "fake",
+    "output_tokens": 10,
+    "partial": false,
+    "pending_steer": null,
+    "persisted_turn": {
+     "complete": true,
+     "final_assistant_row_id": 2,
+     "row_ids": [
+      1,
+      2
+     ],
+     "user_row_id": 1,
+     "user_row_ids": [
+      1
+     ]
+    },
+    "pre_transform_response": null,
+    "provider": "custom",
+    "reasoning_tokens": 0,
+    "response_previewed": false,
+    "response_reused": false,
+    "response_transformed": false,
+    "service_tier": null,
+    "session_id": "local-<hex>",
+    "silenced": false,
+    "total_tokens": 111,
+    "turn_exit_reason": "text_response(finish_reason=stop)",
+    "usage_limit": null
+   },
+   "usage": {
+    "input_tokens": 101,
+    "output_tokens": 10,
+    "total_tokens": 111
+   }
+  },
+  "second": {
+   "admission_id": "<hex>",
+   "ref": {
+    "profile_id": "<home>",
+    "session_id": "local-<hex>"
+   },
+   "sequence": 2,
+   "status": "terminal",
+   "outcome": "completed",
+   "authority_epoch": 1,
+   "execution_generation": 2,
+   "result": {
+    "_messages_are_turn_suffix": true,
+    "agent_persisted": true,
+    "api_calls": 1,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "compacted_in_place": false,
+    "completed": true,
+    "compression_deferred": false,
+    "compression_exhausted": false,
+    "context_length": 200000,
+    "cost_source": "none",
+    "cost_status": "unknown",
+    "error": null,
+    "estimated_cost_usd": 0.0,
+    "failed": false,
+    "failure_reason": null,
+    "final_response": "Good evening",
+    "history_offset": 2,
+    "input_tokens": 203,
+    "interrupt_message": null,
+    "interrupted": false,
+    "last_prompt_tokens": 102,
+    "last_reasoning": null,
+    "local_viewer": true,
+    "messages": [
+     {
+      "_db_persisted": true,
+      "_db_row_snapshot": "<hex>",
+      "_row_id": 4,
+      "content": "Good evening",
+      "finish_reason": "stop",
+      "message_uid": "<hex>",
+      "reasoning": null,
+      "role": "assistant",
+      "timestamp": "<float>"
+     }
+    ],
+    "model": "fake",
+    "output_tokens": 20,
+    "partial": false,
+    "pending_steer": null,
+    "persisted_turn": {
+     "complete": true,
+     "final_assistant_row_id": 4,
+     "row_ids": [
+      3,
+      4
+     ],
+     "user_row_id": 3,
+     "user_row_ids": [
+      3
+     ]
+    },
+    "pre_transform_response": null,
+    "provider": "custom",
+    "reasoning_tokens": 0,
+    "response_previewed": false,
+    "response_reused": false,
+    "response_transformed": false,
+    "service_tier": null,
+    "session_id": "local-<hex>",
+    "silenced": false,
+    "total_tokens": 223,
+    "turn_exit_reason": "text_response(finish_reason=stop)",
+    "usage_limit": null
+   },
+   "usage": {
+    "input_tokens": 102,
+    "output_tokens": 10,
+    "total_tokens": 112
+   }
+  },
+  "first again": {
+   "admission_id": "<hex>",
+   "ref": {
+    "profile_id": "<home>",
+    "session_id": "local-<hex>"
+   },
+   "sequence": 1,
+   "status": "terminal",
+   "outcome": "completed",
+   "authority_epoch": 1,
+   "execution_generation": 1,
+   "result": {
+    "_messages_are_turn_suffix": true,
+    "agent_persisted": true,
+    "api_calls": 1,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "compacted_in_place": false,
+    "completed": true,
+    "compression_deferred": false,
+    "compression_exhausted": false,
+    "context_length": 200000,
+    "cost_source": "none",
+    "cost_status": "unknown",
+    "error": null,
+    "estimated_cost_usd": 0.0,
+    "failed": false,
+    "failure_reason": null,
+    "final_response": "Good morning",
+    "history_offset": 0,
+    "input_tokens": 101,
+    "interrupt_message": null,
+    "interrupted": false,
+    "last_prompt_tokens": 101,
+    "last_reasoning": null,
+    "local_viewer": true,
+    "messages": [
+     {
+      "_db_persisted": true,
+      "_db_row_snapshot": "<hex>",
+      "_row_id": 2,
+      "content": "Good morning",
+      "finish_reason": "stop",
+      "message_uid": "<hex>",
+      "reasoning": null,
+      "role": "assistant",
+      "timestamp": "<float>"
+     }
+    ],
+    "model": "fake",
+    "output_tokens": 10,
+    "partial": false,
+    "pending_steer": null,
+    "persisted_turn": {
+     "complete": true,
+     "final_assistant_row_id": 2,
+     "row_ids": [
+      1,
+      2
+     ],
+     "user_row_id": 1,
+     "user_row_ids": [
+      1
+     ]
+    },
+    "pre_transform_response": null,
+    "provider": "custom",
+    "reasoning_tokens": 0,
+    "response_previewed": false,
+    "response_reused": false,
+    "response_transformed": false,
+    "service_tier": null,
+    "session_id": "local-<hex>",
+    "silenced": false,
+    "total_tokens": 111,
+    "turn_exit_reason": "text_response(finish_reason=stop)",
+    "usage_limit": null
+   },
+   "usage": {
+    "input_tokens": 101,
+    "output_tokens": 10,
+    "total_tokens": 111
+   }
+  },
+  "third": {
+   "admission_id": "<hex>",
+   "ref": {
+    "profile_id": "<home>",
+    "session_id": "local-<hex>"
+   },
+   "sequence": 3,
+   "status": "terminal",
+   "outcome": "completed",
+   "authority_epoch": 2,
+   "execution_generation": 3,
+   "result": {
+    "_messages_are_turn_suffix": true,
+    "agent_persisted": true,
+    "api_calls": 1,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "compacted_in_place": false,
+    "completed": true,
+    "compression_deferred": false,
+    "compression_exhausted": false,
+    "context_length": 200000,
+    "cost_source": "none",
+    "cost_status": "unknown",
+    "error": null,
+    "estimated_cost_usd": 0.0,
+    "failed": false,
+    "failure_reason": null,
+    "final_response": "Good night",
+    "history_offset": 4,
+    "input_tokens": 103,
+    "interrupt_message": null,
+    "interrupted": false,
+    "last_prompt_tokens": 103,
+    "last_reasoning": null,
+    "local_viewer": true,
+    "messages": [
+     {
+      "_db_persisted": true,
+      "_db_row_snapshot": "<hex>",
+      "_row_id": 6,
+      "content": "Good night",
+      "finish_reason": "stop",
+      "message_uid": "<hex>",
+      "reasoning": null,
+      "role": "assistant",
+      "timestamp": "<float>"
+     }
+    ],
+    "model": "fake",
+    "output_tokens": 10,
+    "partial": false,
+    "pending_steer": null,
+    "persisted_turn": {
+     "complete": true,
+     "final_assistant_row_id": 6,
+     "row_ids": [
+      5,
+      6
+     ],
+     "user_row_id": 5,
+     "user_row_ids": [
+      5
+     ]
+    },
+    "pre_transform_response": null,
+    "provider": "custom",
+    "reasoning_tokens": 0,
+    "response_previewed": false,
+    "response_reused": false,
+    "response_transformed": false,
+    "service_tier": null,
+    "session_id": "local-<hex>",
+    "silenced": false,
+    "total_tokens": 113,
+    "turn_exit_reason": "text_response(finish_reason=stop)",
+    "usage_limit": null
+   },
+   "usage": {
+    "input_tokens": 103,
+    "output_tokens": 10,
+    "total_tokens": 113
+   }
+  },
+  "model gets": [
+   {
+    "role": "user",
+    "content": "Hello one"
+   },
+   {
+    "role": "assistant",
+    "content": "Good morning"
+   },
+   {
+    "role": "user",
+    "content": "Hello two"
+   },
+   {
+    "role": "assistant",
+    "content": "Good evening"
+   },
+   {
+    "role": "user",
+    "content": "Hello three"
+   }
+  ],
+  "end": {
+   "session_id": "local-<hex>",
+   "stored_session_id": "local-<hex>",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello one",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello one"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 1
+    },
+    {
+     "role": "assistant",
+     "content": "Good morning",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 2
+    },
+    {
+     "role": "user",
+     "content": "Hello two",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello two"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 3
+    },
+    {
+     "role": "assistant",
+     "content": "Good evening",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 4
+    },
+    {
+     "role": "user",
+     "content": "Hello three",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello three"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 5
+    },
+    {
+     "role": "assistant",
+     "content": "Good night",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 6
+    }
+   ],
+   "message_count": 6,
+   "todo_state": null,
+   "running": false,
+   "authority_epoch": 2,
+   "replay_epoch": "<hex>",
+   "last_sequence": 13,
+   "subscription_id": "<hex>",
+   "revision": 3,
+   "execution_generation": 3,
+   "pending": [],
+   "queue_held": false,
+   "prompts": [],
+   "pending_connection": null,
+   "open_requests": []
+  }
+ },
+ "a_chat_with_turns_that_went_wrong": {
+  "ends": [
+   {
+    "admission_id": "<hex>",
+    "ref": {
+     "profile_id": "<home>",
+     "session_id": "local-<hex>"
+    },
+    "sequence": 1,
+    "status": "terminal",
+    "outcome": "completed",
+    "authority_epoch": 1,
+    "execution_generation": 1,
+    "result": {
+     "_messages_are_turn_suffix": true,
+     "agent_persisted": true,
+     "api_calls": 1,
+     "cache_read_tokens": 0,
+     "cache_write_tokens": 0,
+     "compacted_in_place": false,
+     "completed": true,
+     "compression_deferred": false,
+     "compression_exhausted": false,
+     "context_length": 200000,
+     "cost_source": "none",
+     "cost_status": "unknown",
+     "error": null,
+     "estimated_cost_usd": 0.0,
+     "failed": false,
+     "failure_reason": null,
+     "final_response": "Good morning",
+     "history_offset": 0,
+     "input_tokens": 101,
+     "interrupt_message": null,
+     "interrupted": false,
+     "last_prompt_tokens": 101,
+     "last_reasoning": null,
+     "local_viewer": true,
+     "messages": [
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 2,
+       "content": "Good morning",
+       "finish_reason": "stop",
+       "message_uid": "<hex>",
+       "reasoning": null,
+       "role": "assistant",
+       "timestamp": "<float>"
+      }
+     ],
+     "model": "fake",
+     "output_tokens": 10,
+     "partial": false,
+     "pending_steer": null,
+     "persisted_turn": {
+      "complete": true,
+      "final_assistant_row_id": 2,
+      "row_ids": [
+       1,
+       2
+      ],
+      "user_row_id": 1,
+      "user_row_ids": [
+       1
+      ]
+     },
+     "pre_transform_response": null,
+     "provider": "custom",
+     "reasoning_tokens": 0,
+     "response_previewed": false,
+     "response_reused": false,
+     "response_transformed": false,
+     "service_tier": null,
+     "session_id": "local-<hex>",
+     "silenced": false,
+     "total_tokens": 111,
+     "turn_exit_reason": "text_response(finish_reason=stop)",
+     "usage_limit": null
+    },
+    "usage": {
+     "input_tokens": 101,
+     "output_tokens": 10,
+     "total_tokens": 111
+    }
+   },
+   {
+    "admission_id": "<hex>",
+    "ref": {
+     "profile_id": "<home>",
+     "session_id": "local-<hex>"
+    },
+    "sequence": 2,
+    "status": "terminal",
+    "outcome": "failed",
+    "authority_epoch": 1,
+    "execution_generation": 2,
+    "result": {
+     "_messages_are_turn_suffix": true,
+     "agent_persisted": true,
+     "api_calls": 1,
+     "auth_kind": "api_key",
+     "compacted_in_place": false,
+     "completed": false,
+     "compression_deferred": false,
+     "compression_exhausted": false,
+     "context_length": 200000,
+     "error": "HTTP 400: this is not a good request",
+     "failed": true,
+     "failure_reason": "format_error",
+     "failure_retryable": false,
+     "final_response": "custom rejected this request as malformed, so the model didn't answer. Start a clean session with /new or switch models with /model; if it keeps happening, run `hermes doctor`.\n\nProvider said: HTTP 400: this is not a good request",
+     "history_offset": 2,
+     "input_tokens": 101,
+     "interrupt_message": null,
+     "interrupted": false,
+     "last_prompt_tokens": 101,
+     "last_reasoning": null,
+     "local_viewer": true,
+     "messages": [
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 4,
+       "content": "Your request was not processed. Send it again if you still want me to carry it out.",
+       "display_kind": "failed_turn",
+       "display_metadata": {
+        "error": "HTTP 400: this is not a good request",
+        "error_surface": {
+         "code": "format_error",
+         "layer": "provider",
+         "model": "fake",
+         "provider": "custom",
+         "provider_label": "custom",
+         "retryable": false
+        }
+       },
+       "message_uid": "<hex>",
+       "role": "assistant",
+       "timestamp": "<float>"
+      }
+     ],
+     "model": "fake",
+     "output_tokens": 10,
+     "partial": false,
+     "pending_steer": null,
+     "persisted_turn": {
+      "complete": false,
+      "row_ids": [
+       3,
+       4
+      ],
+      "user_row_id": 3,
+      "user_row_ids": [
+       3
+      ]
+     },
+     "provider": "custom",
+     "response_previewed": false,
+     "response_reused": false,
+     "response_transformed": false,
+     "session_id": "local-<hex>",
+     "silenced": false,
+     "turn_exit_reason": null,
+     "usage_limit": null
+    },
+    "usage": {
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "total_tokens": 0
+    }
+   },
+   {
+    "admission_id": "<hex>",
+    "ref": {
+     "profile_id": "<home>",
+     "session_id": "local-<hex>"
+    },
+    "sequence": 3,
+    "status": "terminal",
+    "outcome": "completed",
+    "authority_epoch": 1,
+    "execution_generation": 3,
+    "result": {
+     "_messages_are_turn_suffix": true,
+     "agent_persisted": true,
+     "api_calls": 2,
+     "cache_read_tokens": 0,
+     "cache_write_tokens": 0,
+     "compacted_in_place": false,
+     "completed": true,
+     "compression_deferred": false,
+     "compression_exhausted": false,
+     "context_length": 200000,
+     "cost_source": "none",
+     "cost_status": "unknown",
+     "error": null,
+     "estimated_cost_usd": 0.0,
+     "failed": false,
+     "failure_reason": null,
+     "final_response": "The first part and the second part",
+     "history_offset": 4,
+     "input_tokens": 205,
+     "interrupt_message": null,
+     "interrupted": false,
+     "last_prompt_tokens": 104,
+     "last_reasoning": null,
+     "local_viewer": true,
+     "messages": [
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 6,
+       "content": "The first part",
+       "finish_reason": "length",
+       "message_uid": "<hex>",
+       "reasoning": null,
+       "role": "assistant",
+       "timestamp": "<float>"
+      },
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 7,
+       "content": "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]",
+       "message_uid": "<hex>",
+       "role": "user",
+       "timestamp": "<float>"
+      },
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 8,
+       "content": "and the second part",
+       "finish_reason": "stop",
+       "message_uid": "<hex>",
+       "reasoning": null,
+       "role": "assistant",
+       "timestamp": "<float>"
+      }
+     ],
+     "model": "fake",
+     "output_tokens": 20,
+     "partial": false,
+     "pending_steer": null,
+     "persisted_turn": {
+      "complete": false,
+      "row_ids": [
+       5,
+       6,
+       7,
+       8
+      ],
+      "user_row_id": 5,
+      "user_row_ids": [
+       5,
+       7
+      ]
+     },
+     "pre_transform_response": null,
+     "provider": "custom",
+     "reasoning_tokens": 0,
+     "response_previewed": false,
+     "response_reused": false,
+     "response_transformed": false,
+     "service_tier": null,
+     "session_id": "local-<hex>",
+     "silenced": false,
+     "total_tokens": 225,
+     "turn_exit_reason": "text_response(finish_reason=stop)",
+     "usage_limit": null
+    },
+    "usage": {
+     "input_tokens": 104,
+     "output_tokens": 10,
+     "total_tokens": 114
+    }
+   },
+   {
+    "admission_id": "<hex>",
+    "ref": {
+     "profile_id": "<home>",
+     "session_id": "local-<hex>"
+    },
+    "sequence": 4,
+    "status": "terminal",
+    "outcome": "failed",
+    "authority_epoch": 1,
+    "execution_generation": 4,
+    "result": {
+     "_messages_are_turn_suffix": true,
+     "agent_persisted": true,
+     "api_calls": 1,
+     "compacted_in_place": false,
+     "completed": false,
+     "compression_deferred": false,
+     "compression_exhausted": false,
+     "context_length": 200000,
+     "error": "content_policy_blocked: I will not do that",
+     "failed": true,
+     "failure_reason": "content_policy_blocked",
+     "failure_retryable": false,
+     "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I will not do that",
+     "history_offset": 8,
+     "input_tokens": 205,
+     "interrupt_message": null,
+     "interrupted": false,
+     "last_prompt_tokens": 104,
+     "last_reasoning": null,
+     "local_viewer": true,
+     "messages": [],
+     "model": "fake",
+     "output_tokens": 20,
+     "partial": false,
+     "pending_steer": null,
+     "provider": "custom",
+     "response_previewed": false,
+     "response_reused": false,
+     "response_transformed": false,
+     "session_id": "local-<hex>",
+     "silenced": false,
+     "turn_exit_reason": null,
+     "usage_limit": null
+    },
+    "usage": {
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "total_tokens": 0
+    }
+   },
+   {
+    "admission_id": "<hex>",
+    "ref": {
+     "profile_id": "<home>",
+     "session_id": "local-<hex>"
+    },
+    "sequence": 6,
+    "status": "terminal",
+    "outcome": "completed",
+    "authority_epoch": 1,
+    "execution_generation": 6,
+    "result": {
+     "_messages_are_turn_suffix": true,
+     "agent_persisted": true,
+     "api_calls": 1,
+     "cache_read_tokens": 0,
+     "cache_write_tokens": 0,
+     "compacted_in_place": false,
+     "completed": true,
+     "compression_deferred": false,
+     "compression_exhausted": false,
+     "context_length": 200000,
+     "cost_source": "none",
+     "cost_status": "unknown",
+     "error": null,
+     "estimated_cost_usd": 0.0,
+     "failed": false,
+     "failure_reason": null,
+     "final_response": "Good evening",
+     "history_offset": 10,
+     "input_tokens": 107,
+     "interrupt_message": null,
+     "interrupted": false,
+     "last_prompt_tokens": 107,
+     "last_reasoning": null,
+     "local_viewer": true,
+     "messages": [
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 13,
+       "content": "Good evening",
+       "finish_reason": "stop",
+       "message_uid": "<hex>",
+       "reasoning": null,
+       "role": "assistant",
+       "timestamp": "<float>"
+      }
+     ],
+     "model": "fake",
+     "output_tokens": 10,
+     "partial": false,
+     "pending_steer": null,
+     "persisted_turn": {
+      "complete": true,
+      "final_assistant_row_id": 13,
+      "row_ids": [
+       12,
+       13
+      ],
+      "user_row_id": 12,
+      "user_row_ids": [
+       12
+      ]
+     },
+     "pre_transform_response": null,
+     "provider": "custom",
+     "reasoning_tokens": 0,
+     "response_previewed": false,
+     "response_reused": false,
+     "response_transformed": false,
+     "service_tier": null,
+     "session_id": "local-<hex>",
+     "silenced": false,
+     "total_tokens": 117,
+     "turn_exit_reason": "text_response(finish_reason=stop)",
+     "usage_limit": null
+    },
+    "usage": {
+     "input_tokens": 107,
+     "output_tokens": 10,
+     "total_tokens": 117
+    }
+   }
+  ],
+  "model gets": [
+   {
+    "role": "user",
+    "content": "Hello one"
+   },
+   {
+    "role": "assistant",
+    "content": "Good morning"
+   },
+   {
+    "role": "user",
+    "content": "Bad"
+   },
+   {
+    "role": "assistant",
+    "content": "Your request was not processed. Send it again if you still want me to carry it out."
+   },
+   {
+    "role": "user",
+    "content": "Long"
+   },
+   {
+    "role": "assistant",
+    "content": "The first part"
+   },
+   {
+    "role": "user",
+    "content": "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+   },
+   {
+    "role": "assistant",
+    "content": "and the second part"
+   },
+   {
+    "role": "user",
+    "content": "Wait please"
+   },
+   {
+    "role": "assistant",
+    "content": "Your request was not processed. Send it again if you still want me to carry it out."
+   },
+   {
+    "role": "user",
+    "content": "Hello two"
+   }
+  ],
+  "before": {
+   "session_id": "local-<hex>",
+   "stored_session_id": "local-<hex>",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello one",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello one"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 1
+    },
+    {
+     "role": "assistant",
+     "content": "Good morning",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 2
+    },
+    {
+     "role": "user",
+     "content": "Bad",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Bad"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 3
+    },
+    {
+     "role": "assistant",
+     "content": "Your request was not processed. Send it again if you still want me to carry it out.",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_kind": "failed_turn",
+     "display_metadata": {
+      "error": "HTTP 400: this is not a good request",
+      "error_surface": {
+       "layer": "provider",
+       "code": "format_error",
+       "retryable": false,
+       "provider": "custom",
+       "model": "fake",
+       "provider_label": "custom"
+      }
+     },
+     "timestamp": "<float>",
+     "row_id": 4
+    },
+    {
+     "role": "user",
+     "content": "Long",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Long"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 5
+    },
+    {
+     "role": "assistant",
+     "content": "The first part",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "length",
+     "row_id": 6
+    },
+    {
+     "role": "user",
+     "content": "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "row_id": 7
+    },
+    {
+     "role": "assistant",
+     "content": "and the second part",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 8
+    },
+    {
+     "role": "user",
+     "content": "Refuse",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_kind": "content_refused",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Refuse",
+      "content_refused": {
+       "notice": "This message was refused by the model's safety filter — try a different query."
+      }
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "archived": true,
+     "row_id": 9
+    },
+    {
+     "role": "user",
+     "content": "Wait please",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Wait please"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 10
+    },
+    {
+     "role": "assistant",
+     "content": "Your request was not processed. Send it again if you still want me to carry it out.",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_kind": "failed_turn",
+     "timestamp": "<float>",
+     "row_id": 11
+    },
+    {
+     "role": "user",
+     "content": "Hello two",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello two"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 12
+    },
+    {
+     "role": "assistant",
+     "content": "Good evening",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 13
+    }
+   ],
+   "message_count": 13,
+   "todo_state": null,
+   "running": false,
+   "authority_epoch": 1,
+   "replay_epoch": "<hex>",
+   "last_sequence": 96,
+   "subscription_id": "<hex>",
+   "revision": 6,
+   "execution_generation": 6,
+   "pending": [],
+   "queue_held": false,
+   "prompts": [],
+   "pending_connection": null,
+   "open_requests": []
+  },
+  "after": {
+   "session_id": "local-<hex>",
+   "stored_session_id": "local-<hex>",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello one",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello one"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 1
+    },
+    {
+     "role": "assistant",
+     "content": "Good morning",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 2
+    },
+    {
+     "role": "user",
+     "content": "Bad",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Bad"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 3
+    },
+    {
+     "role": "assistant",
+     "content": "Your request was not processed. Send it again if you still want me to carry it out.",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_kind": "failed_turn",
+     "display_metadata": {
+      "error": "HTTP 400: this is not a good request",
+      "error_surface": {
+       "layer": "provider",
+       "code": "format_error",
+       "retryable": false,
+       "provider": "custom",
+       "model": "fake",
+       "provider_label": "custom"
+      }
+     },
+     "timestamp": "<float>",
+     "row_id": 4
+    },
+    {
+     "role": "user",
+     "content": "Long",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Long"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 5
+    },
+    {
+     "role": "assistant",
+     "content": "The first part",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "length",
+     "row_id": 6
+    },
+    {
+     "role": "user",
+     "content": "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "row_id": 7
+    },
+    {
+     "role": "assistant",
+     "content": "and the second part",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 8
+    },
+    {
+     "role": "user",
+     "content": "Refuse",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_kind": "content_refused",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Refuse",
+      "content_refused": {
+       "notice": "This message was refused by the model's safety filter — try a different query."
+      }
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "archived": true,
+     "row_id": 9
+    },
+    {
+     "role": "user",
+     "content": "Wait please",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Wait please"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 10
+    },
+    {
+     "role": "assistant",
+     "content": "Your request was not processed. Send it again if you still want me to carry it out.",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_kind": "failed_turn",
+     "timestamp": "<float>",
+     "row_id": 11
+    },
+    {
+     "role": "user",
+     "content": "Hello two",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello two"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 12
+    },
+    {
+     "role": "assistant",
+     "content": "Good evening",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 13
+    }
+   ],
+   "message_count": 13,
+   "todo_state": null,
+   "running": false,
+   "authority_epoch": 2,
+   "replay_epoch": "<hex>",
+   "last_sequence": 0,
+   "subscription_id": "<hex>",
+   "revision": 6,
+   "execution_generation": 6,
+   "pending": [],
+   "queue_held": false,
+   "prompts": [],
+   "pending_connection": null,
+   "open_requests": []
+  }
+ },
+ "a_chat_without_messages_after_a_restart": {
+  "chat": {
+   "session_id": "local-<hex>",
+   "stored_session_id": "local-<hex>",
+   "messages": [],
+   "message_count": 0,
+   "todo_state": null,
+   "running": false,
+   "authority_epoch": 2,
+   "replay_epoch": "<hex>",
+   "last_sequence": 0,
+   "subscription_id": "<hex>",
+   "revision": 0,
+   "execution_generation": 0,
+   "pending": [],
+   "queue_held": false,
+   "prompts": [],
+   "pending_connection": null,
+   "open_requests": []
+  },
+  "answer": {
+   "admission_id": "<hex>",
+   "ref": {
+    "profile_id": "<home>",
+    "session_id": "local-<hex>"
+   },
+   "sequence": 1,
+   "status": "terminal",
+   "outcome": "completed",
+   "authority_epoch": 2,
+   "execution_generation": 1,
+   "result": {
+    "_messages_are_turn_suffix": true,
+    "agent_persisted": true,
+    "api_calls": 1,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "compacted_in_place": false,
+    "completed": true,
+    "compression_deferred": false,
+    "compression_exhausted": false,
+    "context_length": 200000,
+    "cost_source": "none",
+    "cost_status": "unknown",
+    "error": null,
+    "estimated_cost_usd": 0.0,
+    "failed": false,
+    "failure_reason": null,
+    "final_response": "Good morning",
+    "history_offset": 0,
+    "input_tokens": 101,
+    "interrupt_message": null,
+    "interrupted": false,
+    "last_prompt_tokens": 101,
+    "last_reasoning": null,
+    "local_viewer": true,
+    "messages": [
+     {
+      "_db_persisted": true,
+      "_db_row_snapshot": "<hex>",
+      "_row_id": 2,
+      "content": "Good morning",
+      "finish_reason": "stop",
+      "message_uid": "<hex>",
+      "reasoning": null,
+      "role": "assistant",
+      "timestamp": "<float>"
+     }
+    ],
+    "model": "fake",
+    "output_tokens": 10,
+    "partial": false,
+    "pending_steer": null,
+    "persisted_turn": {
+     "complete": true,
+     "final_assistant_row_id": 2,
+     "row_ids": [
+      1,
+      2
+     ],
+     "user_row_id": 1,
+     "user_row_ids": [
+      1
+     ]
+    },
+    "pre_transform_response": null,
+    "provider": "custom",
+    "reasoning_tokens": 0,
+    "response_previewed": false,
+    "response_reused": false,
+    "response_transformed": false,
+    "service_tier": null,
+    "session_id": "local-<hex>",
+    "silenced": false,
+    "total_tokens": 111,
+    "turn_exit_reason": "text_response(finish_reason=stop)",
+    "usage_limit": null
+   },
+   "usage": {
+    "input_tokens": 101,
+    "output_tokens": 10,
+    "total_tokens": 111
+   }
+  }
+ },
+ "a_crash_in_a_turn": {
+  "found": {
+   "session_id": "local-<hex>",
+   "stored_session_id": "local-<hex>",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Wait please",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Wait please"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 1
+    }
+   ],
+   "message_count": 1,
+   "todo_state": null,
+   "running": false,
+   "authority_epoch": 2,
+   "replay_epoch": "<hex>",
+   "last_sequence": 0,
+   "subscription_id": "<hex>",
+   "revision": 0,
+   "execution_generation": 1,
+   "pending": [
+    {
+     "admission_id": "<hex>",
+     "ref": {
+      "profile_id": "<home>",
+      "session_id": "local-<hex>"
+     },
+     "sequence": 1,
+     "status": "unknown",
+     "outcome": null,
+     "authority_epoch": 1,
+     "execution_generation": 1,
+     "input_id": "i-Wait please",
+     "text": "Wait please",
+     "controls": [],
+     "steering": false,
+     "client": null,
+     "automation": false,
+     "display_kind": null,
+     "detached_hold": null
+    },
+    {
+     "admission_id": "<hex>",
+     "ref": {
+      "profile_id": "<home>",
+      "session_id": "local-<hex>"
+     },
+     "sequence": 2,
+     "status": "queued",
+     "outcome": null,
+     "authority_epoch": 1,
+     "execution_generation": null,
+     "input_id": "i-Hello two",
+     "text": "Hello two",
+     "controls": [
+      "steer",
+      "replace"
+     ],
+     "steering": false,
+     "client": null,
+     "automation": false,
+     "display_kind": null,
+     "detached_hold": null
+    }
+   ],
+   "queue_held": false,
+   "prompts": [],
+   "pending_connection": null,
+   "open_requests": []
+  },
+  "wrong turn": {
+   "error": {
+    "code": 4001,
+    "message": "stale_generation",
+    "data": {
+     "reason": "stale_generation"
+    }
+   }
+  },
+  "waiting message": {
+   "error": {
+    "code": 4001,
+    "message": "stale_generation",
+    "data": {
+     "reason": "stale_generation"
+    }
+   }
+  },
+  "resolved": {
+   "admission_id": "<hex>",
+   "ref": {
+    "profile_id": "<home>",
+    "session_id": "local-<hex>"
+   },
+   "sequence": 1,
+   "status": "terminal",
+   "outcome": "interrupted",
+   "authority_epoch": 1,
+   "execution_generation": 1
+  },
+  "resolved again": {
+   "admission_id": "<hex>",
+   "ref": {
+    "profile_id": "<home>",
+    "session_id": "local-<hex>"
+   },
+   "sequence": 1,
+   "status": "terminal",
+   "outcome": "interrupted",
+   "authority_epoch": 1,
+   "execution_generation": 1
+  },
+  "model gets": [
+   {
+    "role": "user",
+    "content": "Wait please"
+   },
+   {
+    "role": "assistant",
+    "content": "This turn did not complete. Some actions may already have run; verify their effects before resending."
+   },
+   {
+    "role": "user",
+    "content": "Hello two"
+   }
+  ],
+  "end": {
+   "session_id": "local-<hex>",
+   "stored_session_id": "local-<hex>",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Wait please",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Wait please"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 1
+    },
+    {
+     "role": "assistant",
+     "content": "This turn did not complete. Some actions may already have run; verify their effects before resending.",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_kind": "failed_turn",
+     "timestamp": "<float>",
+     "row_id": 2
+    },
+    {
+     "role": "user",
+     "content": "Hello two",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello two"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 3
+    },
+    {
+     "role": "assistant",
+     "content": "Good evening",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 4
+    }
+   ],
+   "message_count": 4,
+   "todo_state": null,
+   "running": false,
+   "authority_epoch": 2,
+   "replay_epoch": "<hex>",
+   "last_sequence": 15,
+   "subscription_id": "<hex>",
+   "revision": 2,
+   "execution_generation": 2,
+   "pending": [],
+   "queue_held": false,
+   "prompts": [],
+   "pending_connection": null,
+   "open_requests": []
+  }
+ },
  "a_gateway_that_the_client_started": {
   "identify": {
    "protocol": 1,
@@ -113,6 +1805,156 @@
  "a_home_that_others_can_read": {
   "rights": "0o700",
   "state": "ready"
+ },
+ "a_message_that_waits_during_a_restart": {
+  "answer": {
+   "admission_id": "<hex>",
+   "ref": {
+    "profile_id": "<home>",
+    "session_id": "local-<hex>"
+   },
+   "sequence": 2,
+   "status": "terminal",
+   "outcome": "completed",
+   "authority_epoch": 2,
+   "execution_generation": 2,
+   "result": {
+    "_messages_are_turn_suffix": true,
+    "agent_persisted": true,
+    "api_calls": 1,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "compacted_in_place": false,
+    "completed": true,
+    "compression_deferred": false,
+    "compression_exhausted": false,
+    "context_length": 200000,
+    "cost_source": "none",
+    "cost_status": "unknown",
+    "error": null,
+    "estimated_cost_usd": 0.0,
+    "failed": false,
+    "failure_reason": null,
+    "final_response": "Good evening",
+    "history_offset": 2,
+    "input_tokens": 102,
+    "interrupt_message": null,
+    "interrupted": false,
+    "last_prompt_tokens": 102,
+    "last_reasoning": null,
+    "local_viewer": true,
+    "messages": [
+     {
+      "_db_persisted": true,
+      "_db_row_snapshot": "<hex>",
+      "_row_id": 4,
+      "content": "Good evening",
+      "finish_reason": "stop",
+      "message_uid": "<hex>",
+      "reasoning": null,
+      "role": "assistant",
+      "timestamp": "<float>"
+     }
+    ],
+    "model": "fake",
+    "output_tokens": 10,
+    "partial": false,
+    "pending_steer": null,
+    "persisted_turn": {
+     "complete": true,
+     "final_assistant_row_id": 4,
+     "row_ids": [
+      3,
+      4
+     ],
+     "user_row_id": 3,
+     "user_row_ids": [
+      3
+     ]
+    },
+    "pre_transform_response": null,
+    "provider": "custom",
+    "reasoning_tokens": 0,
+    "response_previewed": false,
+    "response_reused": false,
+    "response_transformed": false,
+    "service_tier": null,
+    "session_id": "local-<hex>",
+    "silenced": false,
+    "total_tokens": 112,
+    "turn_exit_reason": "text_response(finish_reason=stop)",
+    "usage_limit": null
+   },
+   "usage": {
+    "input_tokens": 102,
+    "output_tokens": 10,
+    "total_tokens": 112
+   }
+  },
+  "chat": {
+   "session_id": "local-<hex>",
+   "stored_session_id": "local-<hex>",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Wait please",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Wait please"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 1
+    },
+    {
+     "role": "assistant",
+     "content": "It is done",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 2
+    },
+    {
+     "role": "user",
+     "content": "Hello two",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello two"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 3
+    },
+    {
+     "role": "assistant",
+     "content": "Good evening",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 4
+    }
+   ],
+   "message_count": 4,
+   "todo_state": null,
+   "running": false,
+   "authority_epoch": 2,
+   "replay_epoch": "<hex>",
+   "last_sequence": 12,
+   "subscription_id": "<hex>",
+   "revision": 2,
+   "execution_generation": 2,
+   "pending": [],
+   "queue_held": false,
+   "prompts": [],
+   "pending_connection": null,
+   "open_requests": []
+  }
  },
  "a_person_started_the_gateway": true,
  "a_ready_gateway_tells_who_it_is": {
@@ -1126,6 +2968,68 @@
    "active_agents": 0
   }
  },
+ "another_text_for_the_model": {
+  "model gets": [
+   {
+    "role": "user",
+    "content": "Hello one, with more"
+   },
+   {
+    "role": "assistant",
+    "content": "Good morning"
+   },
+   {
+    "role": "user",
+    "content": "Hello two"
+   },
+   {
+    "role": "assistant",
+    "content": "Good evening"
+   },
+   {
+    "role": "user",
+    "content": "Hello three"
+   }
+  ],
+  "rows": [
+   {
+    "id": 1,
+    "role": "user",
+    "content": "Hello one",
+    "api_content": " Hello one, with more "
+   },
+   {
+    "id": 2,
+    "role": "assistant",
+    "content": "Good morning",
+    "api_content": null
+   },
+   {
+    "id": 3,
+    "role": "user",
+    "content": " Hello two ",
+    "api_content": "Hello two"
+   },
+   {
+    "id": 4,
+    "role": "assistant",
+    "content": "Good evening",
+    "api_content": null
+   },
+   {
+    "id": 5,
+    "role": "user",
+    "content": "Hello three",
+    "api_content": null
+   },
+   {
+    "id": 6,
+    "role": "assistant",
+    "content": "Good night",
+    "api_content": null
+   }
+  ]
+ },
  "ctrl_c": {
   "exit code": 0,
   "files": [
@@ -1137,6 +3041,86 @@
   "exit_reason": null,
   "restart_requested": false,
   "active_agents": 0
+ },
+ "names_of_chats": {
+  "short name": {
+   "session_id": "local-<hex>",
+   "stored_session_id": "local-<hex>",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello one",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello one"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 1
+    },
+    {
+     "role": "assistant",
+     "content": "Good morning",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 2
+    }
+   ],
+   "message_count": 2,
+   "todo_state": null,
+   "running": false,
+   "authority_epoch": 2,
+   "replay_epoch": "<hex>",
+   "last_sequence": 0,
+   "subscription_id": "<hex>",
+   "revision": 1,
+   "execution_generation": 1,
+   "pending": [],
+   "queue_held": false,
+   "prompts": [],
+   "pending_connection": null,
+   "open_requests": []
+  },
+  "shorter name": {
+   "error": {
+    "code": 4001,
+    "message": "not_found",
+    "data": {
+     "reason": "not_found"
+    }
+   }
+  },
+  "unknown name": {
+   "error": {
+    "code": 4001,
+    "message": "not_found",
+    "data": {
+     "reason": "not_found"
+    }
+   }
+  },
+  "unknown short name": {
+   "error": {
+    "code": 4001,
+    "message": "not_found",
+    "data": {
+     "reason": "not_found"
+    }
+   }
+  },
+  "no name": {
+   "error": {
+    "code": 4001,
+    "message": "not_found",
+    "data": {
+     "reason": "not_found"
+    }
+   }
+  }
  },
  "no_time_without_use": true,
  "nobody_uses_the_gateway": {
@@ -1953,6 +3937,1888 @@
   "gateway_state.json": "0o644",
   "state/gateway.heartbeat": "0o644",
   "state/gateway.lifecycle.json": "0o644"
+ },
+ "the_rows_of_a_chat": {
+  "session": [
+   {
+    "id": "local-<hex>",
+    "source": "local",
+    "created_source": "cli",
+    "user_id": "uid:0",
+    "session_key": "agent:main:local:dm:local-<hex>",
+    "chat_id": "local-<hex>",
+    "chat_type": "dm",
+    "origin_json": {
+     "platform": "local",
+     "chat_id": "local-<hex>",
+     "chat_name": null,
+     "chat_type": "dm",
+     "user_id": "uid:0",
+     "user_name": null,
+     "thread_id": null,
+     "chat_topic": null
+    },
+    "model": "fake",
+    "parent_session_id": null,
+    "ended_at": null,
+    "end_reason": null,
+    "message_count": 4,
+    "tool_call_count": 0,
+    "input_tokens": 203,
+    "output_tokens": 20,
+    "cwd": "<folder>",
+    "billing_provider": "custom",
+    "billing_base_url": "http://127.0.0.1:<port>/v1",
+    "api_call_count": 2,
+    "profile_name": "default",
+    "runtime_generation": 2,
+    "runtime_revision": 2
+   }
+  ],
+  "messages": [
+   {
+    "id": 1,
+    "session_id": "local-<hex>",
+    "role": "user",
+    "content": "Hello one",
+    "finish_reason": null,
+    "platform_message_id": "<hex>",
+    "active": 1,
+    "compacted": 0,
+    "observed": 0,
+    "api_content": null,
+    "display_kind": null,
+    "display_metadata": {
+     "gateway_input_owner": "<uuid>",
+     "submission_id": "i-Hello one"
+    },
+    "display_order": 1,
+    "token_count": null
+   },
+   {
+    "id": 2,
+    "session_id": "local-<hex>",
+    "role": "assistant",
+    "content": "Good morning",
+    "finish_reason": "stop",
+    "platform_message_id": null,
+    "active": 1,
+    "compacted": 0,
+    "observed": 0,
+    "api_content": null,
+    "display_kind": null,
+    "display_metadata": null,
+    "display_order": 2,
+    "token_count": null
+   },
+   {
+    "id": 3,
+    "session_id": "local-<hex>",
+    "role": "user",
+    "content": "Hello two",
+    "finish_reason": null,
+    "platform_message_id": "<hex>",
+    "active": 1,
+    "compacted": 0,
+    "observed": 0,
+    "api_content": "Hello two, with more",
+    "display_kind": null,
+    "display_metadata": {
+     "gateway_input_owner": "<uuid>",
+     "submission_id": "i-Hello two"
+    },
+    "display_order": 3,
+    "token_count": null
+   },
+   {
+    "id": 4,
+    "session_id": "local-<hex>",
+    "role": "assistant",
+    "content": "Good evening",
+    "finish_reason": "stop",
+    "platform_message_id": null,
+    "active": 1,
+    "compacted": 0,
+    "observed": 0,
+    "api_content": null,
+    "display_kind": null,
+    "display_metadata": null,
+    "display_order": 4,
+    "token_count": null
+   }
+  ],
+  "admissions": [
+   {
+    "seq": 1,
+    "request_id": "i-Hello one",
+    "principal_id": "uid:0",
+    "target_session_id": "local-<hex>",
+    "lineage_json": [
+     "local-<hex>"
+    ],
+    "payload_json": {
+     "text": "Hello one"
+    },
+    "intent": "queue",
+    "status": "terminal",
+    "outcome": "completed",
+    "owner_epoch": 1,
+    "generation": 1,
+    "transcript_mark": 0
+   },
+   {
+    "seq": 2,
+    "request_id": "i-Hello two",
+    "principal_id": "uid:0",
+    "target_session_id": "local-<hex>",
+    "lineage_json": [
+     "local-<hex>"
+    ],
+    "payload_json": {
+     "cli_turn_v1": {
+      "api_text": "Hello two, with more"
+     },
+     "text": "Hello two"
+    },
+    "intent": "queue",
+    "status": "terminal",
+    "outcome": "completed",
+    "owner_epoch": 1,
+    "generation": 2,
+    "transcript_mark": 2
+   }
+  ],
+  "routes": [
+   {
+    "scope": "",
+    "session_key": "agent:main:local:dm:local-<hex>",
+    "entry_json": {
+     "active_turn_started_at": null,
+     "active_turn_token": null,
+     "auto_reset_reason": null,
+     "cache_read_tokens": 0,
+     "cache_write_tokens": 0,
+     "chat_type": "dm",
+     "cost_status": "unknown",
+     "created_at": "<str>",
+     "display_name": null,
+     "estimated_cost_usd": 0.0,
+     "expiry_finalized": false,
+     "input_tokens": 0,
+     "is_fresh_reset": false,
+     "last_prompt_tokens": 0,
+     "last_resume_marked_at": null,
+     "metadata": {},
+     "origin": {
+      "chat_id": "local-<hex>",
+      "chat_name": null,
+      "chat_topic": null,
+      "chat_type": "dm",
+      "platform": "local",
+      "thread_id": null,
+      "user_id": "uid:0",
+      "user_name": null
+     },
+     "output_tokens": 0,
+     "platform": "local",
+     "prev_session_id": null,
+     "reset_had_activity": false,
+     "resume_pending": false,
+     "resume_reason": null,
+     "session_id": "local-<hex>",
+     "session_key": "agent:main:local:dm:local-<hex>",
+     "suspended": false,
+     "total_tokens": 0,
+     "updated_at": "<str>",
+     "was_auto_reset": false,
+     "yolo": false,
+     "yolo_toggle": null
+    }
+   },
+   {
+    "scope": "<home>/sessions",
+    "session_key": "agent:main:local:dm:local-<hex>",
+    "entry_json": {
+     "session_key": "agent:main:local:dm:local-<hex>",
+     "session_id": "local-<hex>",
+     "created_at": "<str>",
+     "updated_at": "<str>",
+     "display_name": null,
+     "platform": "local",
+     "chat_type": "dm",
+     "metadata": {},
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "cache_read_tokens": 0,
+     "cache_write_tokens": 0,
+     "total_tokens": 0,
+     "last_prompt_tokens": 102,
+     "estimated_cost_usd": 0.0,
+     "cost_status": "unknown",
+     "expiry_finalized": false,
+     "suspended": false,
+     "resume_pending": false,
+     "resume_reason": null,
+     "yolo": false,
+     "yolo_toggle": null,
+     "last_resume_marked_at": null,
+     "active_turn_token": null,
+     "active_turn_started_at": null,
+     "is_fresh_reset": false,
+     "was_auto_reset": false,
+     "auto_reset_reason": null,
+     "reset_had_activity": false,
+     "prev_session_id": null,
+     "origin": {
+      "platform": "local",
+      "chat_id": "local-<hex>",
+      "chat_name": null,
+      "chat_type": "dm",
+      "user_id": "uid:0",
+      "user_name": null,
+      "thread_id": null,
+      "chat_topic": null
+     }
+    }
+   }
+  ],
+  "receipt": [
+   {
+    "key": "gateway.local_policy.v1:local-<hex>",
+    "value": {
+     "entry": {
+      "active_turn_started_at": null,
+      "active_turn_token": null,
+      "auto_reset_reason": null,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "chat_type": "dm",
+      "cost_status": "unknown",
+      "created_at": "<str>",
+      "display_name": null,
+      "estimated_cost_usd": 0.0,
+      "expiry_finalized": false,
+      "input_tokens": 0,
+      "is_fresh_reset": false,
+      "last_prompt_tokens": 0,
+      "last_resume_marked_at": null,
+      "metadata": {},
+      "origin": {
+       "chat_id": "local-<hex>",
+       "chat_name": null,
+       "chat_topic": null,
+       "chat_type": "dm",
+       "platform": "local",
+       "thread_id": null,
+       "user_id": "uid:0",
+       "user_name": null
+      },
+      "output_tokens": 0,
+      "platform": "local",
+      "prev_session_id": null,
+      "reset_had_activity": false,
+      "resume_pending": false,
+      "resume_reason": null,
+      "session_id": "local-<hex>",
+      "session_key": "agent:main:local:dm:local-<hex>",
+      "suspended": false,
+      "total_tokens": 0,
+      "updated_at": "<str>",
+      "was_auto_reset": false,
+      "yolo": false,
+      "yolo_toggle": null
+     },
+     "policy": {
+      "client_env_json": null,
+      "client_env_remote": false,
+      "client_env_rules_json": null,
+      "coding_posture": false,
+      "config_json": {
+       "model": {
+        "provider": "custom",
+        "base_url": "http://127.0.0.1:<port>/v1",
+        "default": "fake",
+        "api_key": null,
+        "context_length": 200000
+       }
+      },
+      "config_secret_ref": "profile-config-v1:{\"bound\": [[[\"model\", \"api_key\"], \"<hex>\"]], \"entries\": [[[\"model\", \"api_key\"], \"sha256:<hex>\"]], \"home\": \"<home>\", \"policy\": \"<hex>\", \"profile\": \"<home>\", \"session\": \"local-<hex>\"}",
+      "credential_ref": null,
+      "cwd": "<folder>",
+      "edit_approval_policy": "ask",
+      "editor_mcp_json": null,
+      "ignore_user_config": false,
+      "kanban_json": null,
+      "model": "fake",
+      "platform": "cli",
+      "request_json": {
+       "source": "cli"
+      },
+      "safe_mode": false,
+      "skills_prompt": null,
+      "source": "cli",
+      "terminal_json": {
+       "TERMINAL_SSH_HOST": "",
+       "TERMINAL_SSH_USER": "",
+       "TERMINAL_SSH_PORT": "22",
+       "TERMINAL_SSH_KEY": "",
+       "TERMINAL_DOCKER_ORPHAN_REAPER": "True",
+       "TERMINAL_DOCKER_PERSIST_ACROSS_PROCESSES": "True",
+       "TERMINAL_SANDBOX_DIR": "",
+       "TERMINAL_LIFETIME_SECONDS": "300",
+       "TERMINAL_DOCKER_SHARED_CONTAINER_KEY": "",
+       "TERMINAL_HOME_MODE": "auto",
+       "TERMINAL_ENV": "local",
+       "TERMINAL_MODAL_MODE": "auto",
+       "TERMINAL_DEGRADED_MODE": "warn",
+       "TERMINAL_TEMP_DIR": "",
+       "TERMINAL_TIMEOUT": "180",
+       "TERMINAL_DOCKER_IMAGE": "nousresearch/hermes-sandbox:desktop",
+       "TERMINAL_DOCKER_FORWARD_ENV": "[]",
+       "TERMINAL_DOCKER_ENV": "{}",
+       "TERMINAL_MODAL_IMAGE": "nousresearch/hermes-sandbox:desktop",
+       "TERMINAL_DAYTONA_IMAGE": "nousresearch/hermes-sandbox:desktop",
+       "TERMINAL_VERCEL_IMAGE": "vercel/sandbox/universal:latest",
+       "TERMINAL_VERCEL_RUNTIME": "",
+       "TERMINAL_CONTAINER_CPU": "1",
+       "TERMINAL_CONTAINER_MEMORY": "5120",
+       "TERMINAL_CONTAINER_DISK": "51200",
+       "TERMINAL_CONTAINER_PERSISTENT": "True",
+       "TERMINAL_DOCKER_VOLUMES": "[]",
+       "TERMINAL_DOCKER_MOUNT_CWD_TO_WORKSPACE": "False",
+       "TERMINAL_DOCKER_NETWORK": "True",
+       "TERMINAL_DOCKER_EXTRA_ARGS": "[]",
+       "TERMINAL_DOCKER_SHM_SIZE": "1g",
+       "TERMINAL_DOCKER_RUN_AS_HOST_USER": "False",
+       "TERMINAL_DOCKER_SNAP_COMPAT": "False",
+       "TERMINAL_PERSISTENT_SHELL": "True",
+       "TERMINAL_SSH_SYNC_FILES": "True",
+       "TERMINAL_SSH_PASSTHROUGH_ENV": "True",
+       "TERMINAL_DOCKER_IMAGE_PINNED": "0",
+       "TERMINAL_CWD": "<folder>"
+      },
+      "toolsets": [
+       "browser",
+       "clarify",
+       "code_execution",
+       "computer_use",
+       "connections",
+       "cronjob",
+       "delegation",
+       "file",
+       "image_gen",
+       "memory",
+       "session_search",
+       "skills",
+       "terminal",
+       "todo",
+       "tts",
+       "vision",
+       "web"
+      ]
+     },
+     "principal_id": "uid:0",
+     "profile_id": "<home>",
+     "request_id": "chat",
+     "route": "agent:main:local:dm:local-<hex>",
+     "session_id": "local-<hex>"
+    }
+   }
+  ],
+  "model": [
+   {
+    "model": "fake",
+    "billing_provider": "custom",
+    "billing_base_url": "http://127.0.0.1:<port>/v1",
+    "task": "",
+    "api_call_count": 2,
+    "input_tokens": 203,
+    "output_tokens": 20
+   }
+  ],
+  "version": [
+   {
+    "version": 35
+   }
+  ],
+  "epoch": [
+   {
+    "singleton": 1,
+    "epoch": 1
+   }
+  ]
+ },
+ "the_rows_of_answers_that_stay_incomplete": {
+  "ends": [
+   {
+    "admission_id": "<hex>",
+    "ref": {
+     "profile_id": "<home>",
+     "session_id": "local-<hex>"
+    },
+    "sequence": 1,
+    "status": "terminal",
+    "outcome": "failed",
+    "authority_epoch": 1,
+    "execution_generation": 1,
+    "result": {
+     "_messages_are_turn_suffix": true,
+     "agent_persisted": true,
+     "api_calls": 4,
+     "compacted_in_place": false,
+     "completed": false,
+     "compression_deferred": false,
+     "compression_exhausted": false,
+     "context_length": 200000,
+     "error": "Response remained truncated after 4 continuation attempts",
+     "failed": true,
+     "failure_reason": "truncated",
+     "failure_retryable": true,
+     "final_response": "The first part\nanother part\nanother part\nanother part",
+     "history_offset": 0,
+     "input_tokens": 0,
+     "interrupt_message": null,
+     "interrupted": false,
+     "last_prompt_tokens": 0,
+     "last_reasoning": null,
+     "local_viewer": true,
+     "messages": [
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 2,
+       "content": "The first part\nanother part\nanother part\nanother part",
+       "finish_reason": "length",
+       "message_uid": "<hex>",
+       "role": "assistant",
+       "timestamp": "<float>"
+      }
+     ],
+     "model": "fake",
+     "output_tokens": 0,
+     "partial": true,
+     "pending_steer": null,
+     "persisted_turn": {
+      "complete": false,
+      "row_ids": [
+       1,
+       2
+      ],
+      "user_row_id": 1,
+      "user_row_ids": [
+       1
+      ]
+     },
+     "provider": "custom",
+     "response_previewed": false,
+     "response_reused": false,
+     "response_transformed": false,
+     "session_id": "local-<hex>",
+     "silenced": false,
+     "turn_exit_reason": null,
+     "usage_limit": null
+    },
+    "usage": {
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "total_tokens": 0
+    }
+   },
+   {
+    "admission_id": "<hex>",
+    "ref": {
+     "profile_id": "<home>",
+     "session_id": "local-<hex>"
+    },
+    "sequence": 2,
+    "status": "terminal",
+    "outcome": "failed",
+    "authority_epoch": 1,
+    "execution_generation": 2,
+    "result": {
+     "_messages_are_turn_suffix": true,
+     "agent_persisted": true,
+     "api_calls": 2,
+     "auth_kind": "api_key",
+     "compacted_in_place": false,
+     "completed": false,
+     "compression_deferred": false,
+     "compression_exhausted": false,
+     "context_length": 200000,
+     "error": "HTTP 400: this is not a good request",
+     "failed": true,
+     "failure_reason": "format_error",
+     "failure_retryable": false,
+     "final_response": "Half of a\n\ncustom rejected this request as malformed, so the model didn't answer. Start a clean session with /new or switch models with /model; if it keeps happening, run `hermes doctor`.\n\nProvider said: HTTP 400: this is not a good request",
+     "history_offset": 2,
+     "input_tokens": 0,
+     "interrupt_message": null,
+     "interrupted": false,
+     "last_prompt_tokens": 0,
+     "last_reasoning": null,
+     "local_viewer": true,
+     "messages": [
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 4,
+       "content": "Half of a",
+       "finish_reason": "error",
+       "message_uid": "<hex>",
+       "role": "assistant",
+       "timestamp": "<float>"
+      }
+     ],
+     "model": "fake",
+     "output_tokens": 0,
+     "partial": true,
+     "pending_steer": null,
+     "persisted_turn": {
+      "complete": false,
+      "row_ids": [
+       3,
+       4
+      ],
+      "user_row_id": 3,
+      "user_row_ids": [
+       3
+      ]
+     },
+     "provider": "custom",
+     "response_previewed": false,
+     "response_reused": false,
+     "response_transformed": false,
+     "session_id": "local-<hex>",
+     "silenced": false,
+     "turn_exit_reason": null,
+     "usage_limit": null
+    },
+    "usage": {
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "total_tokens": 0
+    }
+   },
+   {
+    "admission_id": "<hex>",
+    "ref": {
+     "profile_id": "<home>",
+     "session_id": "local-<hex>"
+    },
+    "sequence": 3,
+    "status": "terminal",
+    "outcome": "completed",
+    "authority_epoch": 1,
+    "execution_generation": 3,
+    "result": {
+     "_messages_are_turn_suffix": true,
+     "agent_persisted": true,
+     "api_calls": 1,
+     "cache_read_tokens": 0,
+     "cache_write_tokens": 0,
+     "compacted_in_place": false,
+     "completed": true,
+     "compression_deferred": false,
+     "compression_exhausted": false,
+     "context_length": 200000,
+     "cost_source": "none",
+     "cost_status": "unknown",
+     "error": null,
+     "estimated_cost_usd": 0.0,
+     "failed": false,
+     "failure_reason": null,
+     "final_response": "Good evening",
+     "history_offset": 4,
+     "input_tokens": 107,
+     "interrupt_message": null,
+     "interrupted": false,
+     "last_prompt_tokens": 107,
+     "last_reasoning": null,
+     "local_viewer": true,
+     "messages": [
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 6,
+       "content": "Good evening",
+       "finish_reason": "stop",
+       "message_uid": "<hex>",
+       "reasoning": null,
+       "role": "assistant",
+       "timestamp": "<float>"
+      }
+     ],
+     "model": "fake",
+     "output_tokens": 10,
+     "partial": false,
+     "pending_steer": null,
+     "persisted_turn": {
+      "complete": true,
+      "final_assistant_row_id": 6,
+      "row_ids": [
+       5,
+       6
+      ],
+      "user_row_id": 5,
+      "user_row_ids": [
+       5
+      ]
+     },
+     "pre_transform_response": null,
+     "provider": "custom",
+     "reasoning_tokens": 0,
+     "response_previewed": false,
+     "response_reused": false,
+     "response_transformed": false,
+     "service_tier": null,
+     "session_id": "local-<hex>",
+     "silenced": false,
+     "total_tokens": 117,
+     "turn_exit_reason": "text_response(finish_reason=stop)",
+     "usage_limit": null
+    },
+    "usage": {
+     "input_tokens": 107,
+     "output_tokens": 10,
+     "total_tokens": 117
+    }
+   }
+  ],
+  "model gets": [
+   {
+    "role": "user",
+    "content": "Never complete"
+   },
+   {
+    "role": "assistant",
+    "content": "The first part\nanother part\nanother part\nanother part"
+   },
+   {
+    "role": "user",
+    "content": "Break and fail"
+   },
+   {
+    "role": "assistant",
+    "content": "Half of a"
+   },
+   {
+    "role": "user",
+    "content": "Hello two"
+   }
+  ],
+  "chat": {
+   "session_id": "local-<hex>",
+   "stored_session_id": "local-<hex>",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Never complete",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Never complete"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 1
+    },
+    {
+     "role": "assistant",
+     "content": "The first part\nanother part\nanother part\nanother part",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "length",
+     "row_id": 2
+    },
+    {
+     "role": "user",
+     "content": "Break and fail",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Break and fail"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 3
+    },
+    {
+     "role": "assistant",
+     "content": "Half of a",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "error",
+     "row_id": 4
+    },
+    {
+     "role": "user",
+     "content": "Hello two",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello two"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 5
+    },
+    {
+     "role": "assistant",
+     "content": "Good evening",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 6
+    }
+   ],
+   "message_count": 6,
+   "todo_state": null,
+   "running": false,
+   "authority_epoch": 1,
+   "replay_epoch": "<hex>",
+   "last_sequence": 78,
+   "subscription_id": "<hex>",
+   "revision": 3,
+   "execution_generation": 3,
+   "pending": [],
+   "queue_held": false,
+   "prompts": [],
+   "pending_connection": null,
+   "open_requests": []
+  },
+  "rows": [
+   {
+    "id": 1,
+    "role": "user",
+    "content": "Never complete",
+    "finish_reason": null,
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null,
+    "display_metadata": {
+     "gateway_input_owner": "<uuid>",
+     "submission_id": "i-Never complete"
+    }
+   },
+   {
+    "id": 2,
+    "role": "assistant",
+    "content": "The first part\nanother part\nanother part\nanother part",
+    "finish_reason": "length",
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null,
+    "display_metadata": null
+   },
+   {
+    "id": 3,
+    "role": "user",
+    "content": "Break and fail",
+    "finish_reason": null,
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null,
+    "display_metadata": {
+     "gateway_input_owner": "<uuid>",
+     "submission_id": "i-Break and fail"
+    }
+   },
+   {
+    "id": 4,
+    "role": "assistant",
+    "content": "Half of a",
+    "finish_reason": "error",
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null,
+    "display_metadata": null
+   },
+   {
+    "id": 5,
+    "role": "user",
+    "content": "Hello two",
+    "finish_reason": null,
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null,
+    "display_metadata": {
+     "gateway_input_owner": "<uuid>",
+     "submission_id": "i-Hello two"
+    }
+   },
+   {
+    "id": 6,
+    "role": "assistant",
+    "content": "Good evening",
+    "finish_reason": "stop",
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null,
+    "display_metadata": null
+   }
+  ]
+ },
+ "the_rows_of_unusual_answers": {
+  "ends": [
+   {
+    "admission_id": "<hex>",
+    "ref": {
+     "profile_id": "<home>",
+     "session_id": "local-<hex>"
+    },
+    "sequence": 1,
+    "status": "terminal",
+    "outcome": "completed",
+    "authority_epoch": 1,
+    "execution_generation": 1,
+    "result": {
+     "_messages_are_turn_suffix": true,
+     "agent_persisted": true,
+     "api_calls": 2,
+     "cache_read_tokens": 0,
+     "cache_write_tokens": 0,
+     "compacted_in_place": false,
+     "completed": true,
+     "compression_deferred": false,
+     "compression_exhausted": false,
+     "context_length": 200000,
+     "cost_source": "none",
+     "cost_status": "unknown",
+     "error": null,
+     "estimated_cost_usd": 0.0,
+     "failed": false,
+     "failure_reason": null,
+     "final_response": "The rest",
+     "history_offset": 0,
+     "input_tokens": 102,
+     "interrupt_message": null,
+     "interrupted": false,
+     "last_prompt_tokens": 102,
+     "last_reasoning": null,
+     "local_viewer": true,
+     "messages": [
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 2,
+       "content": "The rest",
+       "finish_reason": "stop",
+       "message_uid": "<hex>",
+       "reasoning": null,
+       "role": "assistant",
+       "timestamp": "<float>"
+      }
+     ],
+     "model": "fake",
+     "output_tokens": 10,
+     "partial": false,
+     "pending_steer": null,
+     "persisted_turn": {
+      "complete": true,
+      "final_assistant_row_id": 2,
+      "row_ids": [
+       1,
+       2
+      ],
+      "user_row_id": 1,
+      "user_row_ids": [
+       1
+      ]
+     },
+     "pre_transform_response": null,
+     "provider": "custom",
+     "reasoning_tokens": 0,
+     "response_previewed": false,
+     "response_reused": false,
+     "response_transformed": false,
+     "service_tier": null,
+     "session_id": "local-<hex>",
+     "silenced": false,
+     "total_tokens": 112,
+     "turn_exit_reason": "text_response(finish_reason=stop)",
+     "usage_limit": null
+    },
+    "usage": {
+     "input_tokens": 102,
+     "output_tokens": 10,
+     "total_tokens": 112
+    }
+   },
+   {
+    "admission_id": "<hex>",
+    "ref": {
+     "profile_id": "<home>",
+     "session_id": "local-<hex>"
+    },
+    "sequence": 2,
+    "status": "terminal",
+    "outcome": "completed",
+    "authority_epoch": 1,
+    "execution_generation": 2,
+    "result": {
+     "_messages_are_turn_suffix": true,
+     "agent_persisted": true,
+     "api_calls": 2,
+     "cache_read_tokens": 0,
+     "cache_write_tokens": 0,
+     "compacted_in_place": false,
+     "completed": true,
+     "compression_deferred": false,
+     "compression_exhausted": false,
+     "context_length": 200000,
+     "cost_source": "none",
+     "cost_status": "unknown",
+     "error": null,
+     "estimated_cost_usd": 0.0,
+     "failed": false,
+     "failure_reason": null,
+     "final_response": "Half of a\nsentence",
+     "history_offset": 2,
+     "input_tokens": 206,
+     "interrupt_message": null,
+     "interrupted": false,
+     "last_prompt_tokens": 104,
+     "last_reasoning": null,
+     "local_viewer": true,
+     "messages": [
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 4,
+       "content": "Half of a",
+       "finish_reason": "length",
+       "message_uid": "<hex>",
+       "reasoning": null,
+       "role": "assistant",
+       "timestamp": "<float>"
+      },
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 5,
+       "content": "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
+       "message_uid": "<hex>",
+       "role": "user",
+       "timestamp": "<float>"
+      },
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 6,
+       "content": "sentence",
+       "finish_reason": "stop",
+       "message_uid": "<hex>",
+       "reasoning": null,
+       "role": "assistant",
+       "timestamp": "<float>"
+      }
+     ],
+     "model": "fake",
+     "output_tokens": 20,
+     "partial": false,
+     "pending_steer": null,
+     "persisted_turn": {
+      "complete": false,
+      "row_ids": [
+       3,
+       4,
+       5,
+       6
+      ],
+      "user_row_id": 3,
+      "user_row_ids": [
+       3,
+       5
+      ]
+     },
+     "pre_transform_response": null,
+     "provider": "custom",
+     "reasoning_tokens": 0,
+     "response_previewed": false,
+     "response_reused": false,
+     "response_transformed": false,
+     "service_tier": null,
+     "session_id": "local-<hex>",
+     "silenced": false,
+     "total_tokens": 226,
+     "turn_exit_reason": "text_response(finish_reason=stop)",
+     "usage_limit": null
+    },
+    "usage": {
+     "input_tokens": 104,
+     "output_tokens": 10,
+     "total_tokens": 114
+    }
+   },
+   {
+    "admission_id": "<hex>",
+    "ref": {
+     "profile_id": "<home>",
+     "session_id": "local-<hex>"
+    },
+    "sequence": 3,
+    "status": "terminal",
+    "outcome": "completed",
+    "authority_epoch": 1,
+    "execution_generation": 3,
+    "result": {
+     "_messages_are_turn_suffix": true,
+     "agent_persisted": true,
+     "api_calls": 4,
+     "cache_read_tokens": 0,
+     "cache_write_tokens": 0,
+     "compacted_in_place": false,
+     "completed": true,
+     "compression_deferred": false,
+     "compression_exhausted": false,
+     "context_length": 200000,
+     "cost_source": "none",
+     "cost_status": "unknown",
+     "error": null,
+     "estimated_cost_usd": 0.0,
+     "failed": false,
+     "failure_reason": "empty_response",
+     "failure_retryable": true,
+     "final_response": "⚠️ No reply: fake didn't produce a reply this time, even after retries. Send `continue` to try again, or switch models with /model.",
+     "history_offset": 6,
+     "input_tokens": 632,
+     "interrupt_message": null,
+     "interrupted": false,
+     "last_prompt_tokens": 108,
+     "last_reasoning": null,
+     "local_viewer": true,
+     "messages": [
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 8,
+       "content": "(empty)",
+       "message_uid": "<hex>",
+       "role": "assistant",
+       "timestamp": "<float>"
+      }
+     ],
+     "model": "fake",
+     "output_tokens": 60,
+     "partial": false,
+     "pending_steer": null,
+     "persisted_turn": {
+      "complete": false,
+      "row_ids": [
+       7,
+       8
+      ],
+      "user_row_id": 7,
+      "user_row_ids": [
+       7
+      ]
+     },
+     "pre_transform_response": null,
+     "provider": "custom",
+     "reasoning_tokens": 0,
+     "response_previewed": false,
+     "response_reused": false,
+     "response_transformed": false,
+     "service_tier": null,
+     "session_id": "local-<hex>",
+     "silenced": false,
+     "total_tokens": 692,
+     "turn_exit_reason": "empty_response_exhausted",
+     "usage_limit": null
+    },
+    "usage": {
+     "input_tokens": 426,
+     "output_tokens": 40,
+     "total_tokens": 466
+    }
+   },
+   {
+    "admission_id": "<hex>",
+    "ref": {
+     "profile_id": "<home>",
+     "session_id": "local-<hex>"
+    },
+    "sequence": 4,
+    "status": "terminal",
+    "outcome": "failed",
+    "authority_epoch": 1,
+    "execution_generation": 4,
+    "result": {
+     "_messages_are_turn_suffix": true,
+     "agent_persisted": true,
+     "api_calls": 1,
+     "compacted_in_place": false,
+     "completed": false,
+     "compression_deferred": false,
+     "compression_exhausted": false,
+     "context_length": 200000,
+     "error": "Model output entered a repetition loop and was truncated mid-loop; refusing to continue a degenerate response.",
+     "failed": true,
+     "failure_reason": "truncated",
+     "failure_retryable": true,
+     "final_response": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so continuing would only produce more repeated text. The partial response was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
+     "history_offset": 8,
+     "input_tokens": 632,
+     "interrupt_message": null,
+     "interrupted": false,
+     "last_prompt_tokens": 108,
+     "last_reasoning": null,
+     "local_viewer": true,
+     "messages": [
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 10,
+       "content": "Your request was not processed. Send it again if you still want me to carry it out.",
+       "display_kind": "failed_turn",
+       "display_metadata": {
+        "error": "Model output entered a repetition loop and was truncated mid-loop; refusing to continue a degenerate response.",
+        "error_surface": {
+         "code": "truncated",
+         "layer": "provider",
+         "model": "fake",
+         "provider": "custom",
+         "provider_label": "custom",
+         "retryable": true
+        }
+       },
+       "message_uid": "<hex>",
+       "role": "assistant",
+       "timestamp": "<float>"
+      }
+     ],
+     "model": "fake",
+     "output_tokens": 60,
+     "partial": true,
+     "pending_steer": null,
+     "persisted_turn": {
+      "complete": false,
+      "row_ids": [
+       9,
+       10
+      ],
+      "user_row_id": 9,
+      "user_row_ids": [
+       9
+      ]
+     },
+     "provider": "custom",
+     "response_previewed": false,
+     "response_reused": false,
+     "response_transformed": false,
+     "session_id": "local-<hex>",
+     "silenced": false,
+     "turn_exit_reason": null,
+     "usage_limit": null
+    },
+    "usage": {
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "total_tokens": 0
+    }
+   },
+   {
+    "admission_id": "<hex>",
+    "ref": {
+     "profile_id": "<home>",
+     "session_id": "local-<hex>"
+    },
+    "sequence": 5,
+    "status": "terminal",
+    "outcome": "interrupted",
+    "authority_epoch": 1,
+    "execution_generation": 5,
+    "result": {
+     "_messages_are_turn_suffix": true,
+     "agent_persisted": true,
+     "api_calls": 1,
+     "cache_read_tokens": 0,
+     "cache_write_tokens": 0,
+     "compacted_in_place": false,
+     "completed": false,
+     "compression_deferred": false,
+     "compression_exhausted": false,
+     "context_length": 200000,
+     "cost_source": "none",
+     "cost_status": "unknown",
+     "error": null,
+     "estimated_cost_usd": 0.0,
+     "failed": false,
+     "failure_reason": null,
+     "final_response": "Only the start",
+     "history_offset": 10,
+     "input_tokens": 632,
+     "interrupt_message": null,
+     "interrupted": true,
+     "last_prompt_tokens": 108,
+     "last_reasoning": null,
+     "local_viewer": true,
+     "messages": [
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 12,
+       "content": "Only the start",
+       "display_metadata": {
+        "interrupted": true
+       },
+       "finish_reason": "interrupted",
+       "message_uid": "<hex>",
+       "role": "assistant",
+       "timestamp": "<float>"
+      }
+     ],
+     "model": "fake",
+     "output_tokens": 60,
+     "partial": false,
+     "pending_steer": null,
+     "persisted_turn": {
+      "complete": false,
+      "row_ids": [
+       11,
+       12
+      ],
+      "user_row_id": 11,
+      "user_row_ids": [
+       11
+      ]
+     },
+     "pre_transform_response": null,
+     "provider": "custom",
+     "reasoning_tokens": 0,
+     "response_previewed": false,
+     "response_reused": false,
+     "response_transformed": false,
+     "service_tier": null,
+     "session_id": "local-<hex>",
+     "silenced": false,
+     "total_tokens": 692,
+     "turn_exit_reason": "interrupted_during_api_call",
+     "usage_limit": null
+    },
+    "usage": {
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "total_tokens": 0
+    }
+   },
+   {
+    "admission_id": "<hex>",
+    "ref": {
+     "profile_id": "<home>",
+     "session_id": "local-<hex>"
+    },
+    "sequence": 6,
+    "status": "terminal",
+    "outcome": "completed",
+    "authority_epoch": 1,
+    "execution_generation": 6,
+    "result": {
+     "_messages_are_turn_suffix": true,
+     "agent_persisted": true,
+     "api_calls": 1,
+     "cache_read_tokens": 0,
+     "cache_write_tokens": 0,
+     "compacted_in_place": false,
+     "completed": true,
+     "compression_deferred": false,
+     "compression_exhausted": false,
+     "context_length": 200000,
+     "cost_source": "none",
+     "cost_status": "unknown",
+     "error": null,
+     "estimated_cost_usd": 0.0,
+     "failed": false,
+     "failure_reason": null,
+     "final_response": "Good evening",
+     "history_offset": 12,
+     "input_tokens": 743,
+     "interrupt_message": null,
+     "interrupted": false,
+     "last_prompt_tokens": 111,
+     "last_reasoning": null,
+     "local_viewer": true,
+     "messages": [
+      {
+       "_db_persisted": true,
+       "_db_row_snapshot": "<hex>",
+       "_row_id": 14,
+       "content": "Good evening",
+       "finish_reason": "stop",
+       "message_uid": "<hex>",
+       "reasoning": null,
+       "role": "assistant",
+       "timestamp": "<float>"
+      }
+     ],
+     "model": "fake",
+     "output_tokens": 70,
+     "partial": false,
+     "pending_steer": null,
+     "persisted_turn": {
+      "complete": true,
+      "final_assistant_row_id": 14,
+      "row_ids": [
+       13,
+       14
+      ],
+      "user_row_id": 13,
+      "user_row_ids": [
+       13
+      ]
+     },
+     "pre_transform_response": null,
+     "provider": "custom",
+     "reasoning_tokens": 0,
+     "response_previewed": false,
+     "response_reused": false,
+     "response_transformed": false,
+     "service_tier": null,
+     "session_id": "local-<hex>",
+     "silenced": false,
+     "total_tokens": 813,
+     "turn_exit_reason": "text_response(finish_reason=stop)",
+     "usage_limit": null
+    },
+    "usage": {
+     "input_tokens": 111,
+     "output_tokens": 10,
+     "total_tokens": 121
+    }
+   }
+  ],
+  "model gets": [
+   {
+    "role": "user",
+    "content": "Cut early\n\n[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+   },
+   {
+    "role": "assistant",
+    "content": "The rest"
+   },
+   {
+    "role": "user",
+    "content": "Break off"
+   },
+   {
+    "role": "assistant",
+    "content": "Half of a"
+   },
+   {
+    "role": "user",
+    "content": "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+   },
+   {
+    "role": "assistant",
+    "content": "sentence"
+   },
+   {
+    "role": "user",
+    "content": "Say nothing"
+   },
+   {
+    "role": "assistant",
+    "content": "(empty)"
+   },
+   {
+    "role": "user",
+    "content": "Repeat"
+   },
+   {
+    "role": "assistant",
+    "content": "Your request was not processed. Send it again if you still want me to carry it out."
+   },
+   {
+    "role": "user",
+    "content": "Stall"
+   },
+   {
+    "role": "assistant",
+    "content": "Only the start"
+   },
+   {
+    "role": "user",
+    "content": "Hello two"
+   }
+  ],
+  "chat": {
+   "session_id": "local-<hex>",
+   "stored_session_id": "local-<hex>",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Cut early\n\n[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Cut early"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 1
+    },
+    {
+     "role": "assistant",
+     "content": "The rest",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 2
+    },
+    {
+     "role": "user",
+     "content": "Break off",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Break off"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 3
+    },
+    {
+     "role": "assistant",
+     "content": "Half of a",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "length",
+     "row_id": 4
+    },
+    {
+     "role": "user",
+     "content": "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "row_id": 5
+    },
+    {
+     "role": "assistant",
+     "content": "sentence",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 6
+    },
+    {
+     "role": "user",
+     "content": "Say nothing",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Say nothing"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 7
+    },
+    {
+     "role": "assistant",
+     "content": "(empty)",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "row_id": 8
+    },
+    {
+     "role": "user",
+     "content": "Repeat",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Repeat"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 9
+    },
+    {
+     "role": "assistant",
+     "content": "Your request was not processed. Send it again if you still want me to carry it out.",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_kind": "failed_turn",
+     "display_metadata": {
+      "error": "Model output entered a repetition loop and was truncated mid-loop; refusing to continue a degenerate response.",
+      "error_surface": {
+       "layer": "provider",
+       "code": "truncated",
+       "retryable": true,
+       "provider": "custom",
+       "model": "fake",
+       "provider_label": "custom"
+      }
+     },
+     "timestamp": "<float>",
+     "row_id": 10
+    },
+    {
+     "role": "user",
+     "content": "Stall",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Stall"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 11
+    },
+    {
+     "role": "assistant",
+     "content": "Only the start",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "interrupted": true
+     },
+     "timestamp": "<float>",
+     "finish_reason": "interrupted",
+     "row_id": 12
+    },
+    {
+     "role": "user",
+     "content": "Hello two",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello two"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 13
+    },
+    {
+     "role": "assistant",
+     "content": "Good evening",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 14
+    }
+   ],
+   "message_count": 14,
+   "todo_state": null,
+   "running": false,
+   "authority_epoch": 1,
+   "replay_epoch": "<hex>",
+   "last_sequence": 513,
+   "subscription_id": "<hex>",
+   "revision": 6,
+   "execution_generation": 6,
+   "pending": [],
+   "queue_held": false,
+   "prompts": [],
+   "pending_connection": null,
+   "open_requests": []
+  },
+  "rows": [
+   {
+    "id": 1,
+    "role": "user",
+    "content": "Cut early\n\n[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]",
+    "finish_reason": null,
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null
+   },
+   {
+    "id": 2,
+    "role": "assistant",
+    "content": "The rest",
+    "finish_reason": "stop",
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null
+   },
+   {
+    "id": 3,
+    "role": "user",
+    "content": "Break off",
+    "finish_reason": null,
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null
+   },
+   {
+    "id": 4,
+    "role": "assistant",
+    "content": "Half of a",
+    "finish_reason": "length",
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null
+   },
+   {
+    "id": 5,
+    "role": "user",
+    "content": "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
+    "finish_reason": null,
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null
+   },
+   {
+    "id": 6,
+    "role": "assistant",
+    "content": "sentence",
+    "finish_reason": "stop",
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null
+   },
+   {
+    "id": 7,
+    "role": "user",
+    "content": "Say nothing",
+    "finish_reason": null,
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null
+   },
+   {
+    "id": 8,
+    "role": "assistant",
+    "content": "(empty)",
+    "finish_reason": null,
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null
+   },
+   {
+    "id": 9,
+    "role": "user",
+    "content": "Repeat",
+    "finish_reason": null,
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null
+   },
+   {
+    "id": 10,
+    "role": "assistant",
+    "content": "Your request was not processed. Send it again if you still want me to carry it out.",
+    "finish_reason": null,
+    "active": 1,
+    "compacted": 0,
+    "display_kind": "failed_turn"
+   },
+   {
+    "id": 11,
+    "role": "user",
+    "content": "Stall",
+    "finish_reason": null,
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null
+   },
+   {
+    "id": 12,
+    "role": "assistant",
+    "content": "Only the start",
+    "finish_reason": "interrupted",
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null
+   },
+   {
+    "id": 13,
+    "role": "user",
+    "content": "Hello two",
+    "finish_reason": null,
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null
+   },
+   {
+    "id": 14,
+    "role": "assistant",
+    "content": "Good evening",
+    "finish_reason": "stop",
+    "active": 1,
+    "compacted": 0,
+    "display_kind": null
+   }
+  ]
+ },
+ "the_same_requests_after_a_restart": {
+  "chat again": {
+   "session_id": "local-<hex>",
+   "stored_session_id": "local-<hex>",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello one",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "display_metadata": {
+      "gateway_input_owner": "<uuid>",
+      "submission_id": "i-Hello one"
+     },
+     "timestamp": "<float>",
+     "message_id": "<hex>",
+     "row_id": 1
+    },
+    {
+     "role": "assistant",
+     "content": "Good morning",
+     "_db_persisted": true,
+     "message_uid": "<hex>",
+     "timestamp": "<float>",
+     "finish_reason": "stop",
+     "row_id": 2
+    }
+   ],
+   "message_count": 2,
+   "todo_state": null,
+   "running": false,
+   "authority_epoch": 2,
+   "replay_epoch": "<hex>",
+   "last_sequence": 0,
+   "subscription_id": "<hex>",
+   "revision": 1,
+   "execution_generation": 1,
+   "pending": [],
+   "queue_held": false,
+   "prompts": [],
+   "pending_connection": null,
+   "open_requests": []
+  },
+  "changed chat": {
+   "error": {
+    "code": 4001,
+    "message": "invalid_params",
+    "data": {
+     "reason": "invalid_params",
+     "field": "request_id",
+     "detail": "a resumed request_id must carry the same frozen request; changed: model"
+    }
+   }
+  },
+  "message": {
+   "admission_id": "<hex>",
+   "ref": {
+    "profile_id": "<home>",
+    "session_id": "local-<hex>"
+   },
+   "sequence": 1,
+   "status": "terminal",
+   "outcome": "completed",
+   "authority_epoch": 1,
+   "execution_generation": 1,
+   "result": {
+    "_messages_are_turn_suffix": true,
+    "agent_persisted": true,
+    "api_calls": 1,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "compacted_in_place": false,
+    "completed": true,
+    "compression_deferred": false,
+    "compression_exhausted": false,
+    "context_length": 200000,
+    "cost_source": "none",
+    "cost_status": "unknown",
+    "error": null,
+    "estimated_cost_usd": 0.0,
+    "failed": false,
+    "failure_reason": null,
+    "final_response": "Good morning",
+    "history_offset": 0,
+    "input_tokens": 101,
+    "interrupt_message": null,
+    "interrupted": false,
+    "last_prompt_tokens": 101,
+    "last_reasoning": null,
+    "local_viewer": true,
+    "messages": [
+     {
+      "_db_persisted": true,
+      "_db_row_snapshot": "<hex>",
+      "_row_id": 2,
+      "content": "Good morning",
+      "finish_reason": "stop",
+      "message_uid": "<hex>",
+      "reasoning": null,
+      "role": "assistant",
+      "timestamp": "<float>"
+     }
+    ],
+    "model": "fake",
+    "output_tokens": 10,
+    "partial": false,
+    "pending_steer": null,
+    "persisted_turn": {
+     "complete": true,
+     "final_assistant_row_id": 2,
+     "row_ids": [
+      1,
+      2
+     ],
+     "user_row_id": 1,
+     "user_row_ids": [
+      1
+     ]
+    },
+    "pre_transform_response": null,
+    "provider": "custom",
+    "reasoning_tokens": 0,
+    "response_previewed": false,
+    "response_reused": false,
+    "response_transformed": false,
+    "service_tier": null,
+    "session_id": "local-<hex>",
+    "silenced": false,
+    "total_tokens": 111,
+    "turn_exit_reason": "text_response(finish_reason=stop)",
+    "usage_limit": null
+   },
+   "usage": {
+    "input_tokens": 101,
+    "output_tokens": 10,
+    "total_tokens": 111
+   }
+  },
+  "message again": {
+   "admission_id": "<hex>",
+   "ref": {
+    "profile_id": "<home>",
+    "session_id": "local-<hex>"
+   },
+   "sequence": 1,
+   "status": "terminal",
+   "outcome": "completed",
+   "authority_epoch": 1,
+   "execution_generation": 1
+  },
+  "changed message": {
+   "error": {
+    "code": 4001,
+    "message": "admission_conflict",
+    "data": {
+     "reason": "admission_conflict",
+     "field": "request_id",
+     "detail": "this request id was already admitted with another payload"
+    }
+   }
+  }
  },
  "the_time_without_use_gets_shorter": [
   true,

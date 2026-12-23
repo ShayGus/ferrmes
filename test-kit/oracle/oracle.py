@@ -25,12 +25,14 @@ from world import CASES  # noqa: E402
 GOLDEN = HERE / "golden.json"
 # The differences that are known and still open. `check` names each one that it meets.
 OPEN = {
-    "capabilities": "the Rust gateway cannot save chats or repeat old events yet, so it does not say that it can",
-    "session_store": "the Rust gateway cannot save chats yet",
+    "capabilities": "the Rust gateway names only what it can do, and some of it is missing",
     "sessions_only": "the Rust gateway has no chat apps and no timed jobs yet, so it always says that it serves only chats",
     "code_sha": "the Rust gateway is not made from a commit of Hermes",
-    "state_db_integrity": "the Rust gateway has no database yet, so it cannot check the database after a crash",
+    "state_db_integrity": "the Rust gateway does not check the database after a crash",
     "gateway.pid": "Hermes makes this file executable, and nobody needs that",
+    # Saved chats.
+    "last_sequence": "Hermes sends some more events, such as the state of its tools and the title of the chat",
+    "_db_row_snapshot": "a check sum that only the Python agent reads",
     # Requests to the control socket.
     "supported_verbs": "the verbs of the cases below, `cron-fire`, `cron-run-now`, `relay-link` and the two for the identity of a profile are missing",
     "find another profile": "`resolve-profile` is missing",

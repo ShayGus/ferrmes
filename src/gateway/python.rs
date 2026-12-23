@@ -1,0 +1,97 @@
+//! JSON as `json.dumps` of Python writes it. Hermes makes names and check sums from this text, so another
+//! program must write each byte in the same way.
+
+use std::io;
+
+use serde::Serialize;
+use serde_json::ser::{Formatter, Serializer};
+
+/// The text of `json.dumps(value)`. A `serde_json::Value` has its names in the order of `sort_keys=True`.
+pub(super) fn json_dumps(value: &impl Serialize) -> serde_json::Result<String> {
+    let mut text = Vec::new();
+    value.serialize(&mut Serializer::with_formatter(&mut text, Python))?;
+    String::from_utf8(text).map_err(serde::ser::Error::custom)
+}
+
+struct Python;
+
+impl Formatter for Python {
+    fn begin_array_value<W: ?Sized + io::Write>(
+        &mut self,
+        to: &mut W,
+        is_first: bool,
+    ) -> io::Result<()> {
+        to.write_all(if is_first { b"" } else { b", " })
+    }
+
+    fn begin_object_key<W: ?Sized + io::Write>(
+        &mut self,
+        to: &mut W,
+        is_first: bool,
+    ) -> io::Result<()> {
+        to.write_all(if is_first { b"" } else { b", " })
+    }
+
+    fn begin_object_value<W: ?Sized + io::Write>(&mut self, to: &mut W) -> io::Result<()> {
+        to.write_all(b": ")
+    }
+
+    fn write_f64<W: ?Sized + io::Write>(&mut self, to: &mut W, number: f64) -> io::Result<()> {
+        to.write_all(float(number).as_bytes())
+    }
+
+    fn write_string_fragment<W: ?Sized + io::Write>(
+        &mut self,
+        to: &mut W,
+        text: &str,
+    ) -> io::Result<()> {
+        for letter in text.chars() {
+            if matches!(letter, ' '..='~') {
+                write!(to, "{letter}")?;
+            } else {
+                for half in letter.encode_utf16(&mut [0; 2]) {
+                    write!(to, "\\u{half:04x}")?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The number as Python writes it: `1e-05` and `1e+16`, where Rust writes `1e-5` and `1e16`.
+fn float(number: f64) -> String {
+    let text = format!("{number:e}");
+    let Some((digits, exponent)) = text.split_once('e') else {
+        return text;
+    };
+    match exponent.parse::<i32>() {
+        Ok(-4..16) => format!("{number:?}"),
+        Ok(exponent) => format!(
+            "{digits}e{sign}{size:02}",
+            sign = if exponent < 0 { '-' } else { '+' },
+            size = exponent.abs()
+        ),
+        // Not a number, or without end. JSON has no such numbers.
+        Err(_) => text,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// The texts come from `json.dumps` with the same values.
+    #[test]
+    fn json_is_written_as_in_python() {
+        let value = json!({
+            "b": [1, true, null, "a\"\\/\n\u{1}\u{7f}é😀"], "a": {}, "c": [],
+            "d": [0.5, 1.0, 1e16, 1.5e-5, 123_456.789, 0.0001, -0.0, 1_798_040_474.654_014],
+        });
+        assert_eq!(
+            json_dumps(&value).unwrap(),
+            r#"{"a": {}, "b": [1, true, null, "a\"\\/\n\u0001\u007f\u00e9\ud83d\ude00"], "c": [], "d": [0.5, 1.0, 1e+16, 1.5e-05, 123456.789, 0.0001, -0.0, 1798040474.654014]}"#
+        );
+    }
+}

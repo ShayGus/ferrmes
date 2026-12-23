@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model. It has no tools, no memory and no database. This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
+**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model. It saves the chats in the database of Hermes. It has no tools and no memory yet. This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 
@@ -24,6 +24,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 - `hermes -z "question"`, `hermes chat -q "question"` and a typed `hermes chat`, with the answer as it comes and Ctrl-C to stop it.
 - More than one chat at the same time, and messages that wait for the running one.
+- Chats and waiting messages that stay in `state.db`, in the format of Hermes v1.0.8. A chat goes on after a stop, a restart or a crash. After a crash in the middle of an answer, the chat waits until the person says that it can go on.
 - An answer that comes in parts. When the model reaches its limit for one answer, or the connection breaks, the gateway asks the model to go on, up to three times. It checks cut answers for repetition and discards a repetitive answer instead of continuing.
 - A model that does not want to answer. The person sees the reason, and the model does not get that question again.
 - The numbers of tokens after each step of an answer, which the command reads for its status bar.
@@ -34,7 +35,8 @@ These things work with the `hermes` command of Hermes v1.0.8:
 These things are not ported:
 
 - Tools, skills, plugins, MCP, memory, the system prompt, `SOUL.md`, images, chat apps and timed jobs. The model gets only the text of the chat.
-- The database. Chats live in the memory of the gateway. They end when it stops, and `hermes sessions list` and `hermes --resume` do not find them.
+- The older forms of `state.db`. Start Hermes v1.0.8 one time with the home, and it changes the file.
+- Titles, search, and the commands that rename, delete or undo.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
@@ -42,7 +44,7 @@ These things are not ported:
 
 The same steps run with Hermes and with ferrmes in [`test-kit/oracle/`](test-kit/README.md#the-same-steps-on-both). The output names each difference that is known and still open.
 
-The short check of the test kit passes 0 of 101 gateway tests and 0 of 4 recorded sessions. Almost all of them need tools, the system prompt or the database.
+The short check of the test kit passes 0 of 101 gateway tests and 0 of 4 recorded sessions. Almost all of them need tools or the system prompt.
 
 The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and-the-storage) runs unchanged Hermes tests against Rust. Its saved results and limitations are documented there; the tool does not establish parity with Hermes.
 
@@ -64,7 +66,7 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `model.default`, `model.base_url`, `model.api_key`, `model.key_env` | The model, its server and the key |
 | `model.provider` | `custom`, `auto` or omitted; a server URL is required |
 | `model.context_length` | The size that the command shows. The gateway stops continuations when the server's prompt token count leaves fewer than 512 tokens |
-| `agent.api_max_retries` | The attempt limit for each answer part after retryable errors or empty replies. Default: 3, including the first attempt |
+| `agent.api_max_retries` | The attempt limit for each answer part after errors that can pass. Default: 3, including the first attempt |
 | `gateway.unmanaged_idle_exit_seconds` | When a gateway that the command started stops by itself. Default: 600 |
 
 The older ways to write these settings work too. A model name can be `model: my-model`, or the first non-empty name in `model.default`, `model.model`, `model.name` order. Each of those three fields can also hold an object with `model` (or `default`) and `provider`. Nested providers fill an absent or `auto` section provider, in the same field order; the top-level `provider` fills an absent provider after that.
@@ -88,7 +90,7 @@ Other programs read these files in the home: `gateway_state.json` (what the gate
 
 When a server asks for a pause, the gateway reads it as Hermes does: a number of seconds, or a date in one of the forms of HTTP. It can be in the header `Retry-After` or in the field `retry_after` of the body.
 
-Each continuation's token cap follows Hermes's `boosted_output_cap` rule, using the preceding request's cap or 4096 when it had none. Rate-limit and empty-answer retries carry no cap.
+Each continuation's token cap follows Hermes's `boosted_output_cap` rule, using the preceding request's cap or 4096 when it had none. Rate-limit and empty-answer retries carry no cap. After an empty answer, the gateway asks up to three more times, with pauses of 5, 10 and 20 seconds and up to half of that on top.
 
 A gateway that already runs keeps the home. A second one, in Rust or in Python, does not start.
 

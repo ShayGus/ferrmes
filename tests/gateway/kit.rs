@@ -433,7 +433,7 @@ impl Client {
 
     /// Opens a chat for one kind of `hermes` command and returns its name.
     pub async fn new_chat_of(&mut self, request_id: &str, source: &str) -> String {
-        let params = json!({"request_id": request_id, "source": source, "cwd": "/work"});
+        let params = json!({"request_id": request_id, "source": source, "cwd": "/"});
         let answer = self.call("session.create", params).await;
         answer["result"]["session_id"].as_str().unwrap().to_owned()
     }

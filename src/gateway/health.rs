@@ -103,8 +103,8 @@ impl RuntimeStatus {
             restart_requested: false,
             active_agents: 0,
             active_work: None,
-            // This port saves no chats yet.
-            session_store: SessionStore { status: "unknown" },
+            // A gateway that cannot open the saved chats does not start.
+            session_store: SessionStore { status: "ok" },
             served_profiles: [],
             parked_profiles: Map::new(),
             multiplex_standalone_reason: if has_named_profiles {

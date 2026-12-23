@@ -205,17 +205,21 @@ async fn a_question_goes_to_the_model_and_the_answer_comes_back_in_parts() {
         .receipt(&chat, &accepted["result"]["admission_id"])
         .await;
     assert_eq!(receipt["outcome"], "completed");
-    assert_eq!(receipt["usage"]["input_tokens"], 60);
-    assert_eq!(receipt["usage"]["cache_read_tokens"], 40);
+    // The receipt counts the tokens that the server read from its cache, and the result does not.
+    assert_eq!(receipt["usage"]["input_tokens"], 100);
     let result = &receipt["result"];
     assert_eq!(result["final_response"], "Grün 😀 is a color.");
+    assert_eq!(
+        (&result["input_tokens"], &result["cache_read_tokens"]),
+        (&60.into(), &40.into())
+    );
     assert_eq!(
         (&result["completed"], &result["failed"]),
         (&true.into(), &false.into())
     );
     assert_eq!(
-        result["messages"],
-        json!([{"role": "assistant", "content": "Grün 😀 is a color."}])
+        written(&result["messages"]),
+        [json!({"role": "assistant", "content": "Grün 😀 is a color."})]
     );
 
     let request = &model.requests()[0];
@@ -242,10 +246,10 @@ async fn the_model_gets_the_whole_chat_with_each_question() {
         model.last_chat(),
         [("user".to_owned(), "[voice] First?".to_owned())]
     );
-    // The longer text was only for the turn of the message.
+    // The model gets the same text again, so that it finds the chat in its cache.
     let receipt = client.ask(&chat, "Second?").await;
     let chat_so_far = [
-        ("user", "First?"),
+        ("user", "[voice] First?"),
         ("assistant", "One."),
         ("user", "Second?"),
     ];
@@ -262,10 +266,8 @@ async fn the_model_gets_the_whole_chat_with_each_question() {
         .call("session.resume", json!({"session_id": chat}))
         .await;
     assert_eq!(resumed["result"]["message_count"], 4);
-    assert_eq!(
-        resumed["result"]["messages"][3],
-        json!({"role": "assistant", "content": "Two."})
-    );
+    let two = json!({"role": "assistant", "content": "Two."});
+    assert_eq!(written(&resumed["result"]["messages"])[3], two);
 }
 
 /// Hermes replaces it for the clients too, see `_sanitize_ws_text` in `tui_gateway/ws.py`.
@@ -417,6 +419,14 @@ async fn an_answer_that_is_cut_goes_on_with_the_next_request() {
 const NOT_PROCESSED: &str =
     "Your request was not processed. Send it again if you still want me to carry it out.";
 
+/// Who wrote each message, and its text.
+fn written(messages: &Value) -> Vec<Value> {
+    let messages = messages.as_array().unwrap().iter();
+    messages
+        .map(|message| json!({"role": message["role"], "content": message["content"]}))
+        .collect()
+}
+
 /// The question as Hermes keeps it. Hermes takes the texts that ask to go on out of the chat when a turn ends, but not
 /// those that stand in the question, because no text came before them.
 fn question_after(question: &str, parts: &[&str]) -> String {
@@ -536,7 +546,8 @@ async fn recover_after_continuation_ceiling(
         json!({"role": "user", "content": asked}),
         json!({"role": "assistant", "content": whole.unwrap_or(NOT_PROCESSED)}),
     ];
-    assert_eq!(client.resume(&chat).await["messages"], json!(history));
+    let resumed = client.resume(&chat).await;
+    assert_eq!(written(&resumed["messages"]), history);
 
     let receipt = client.ask(&chat, question).await;
     assert_eq!(receipt["outcome"], "completed");
@@ -579,12 +590,13 @@ async fn a_turn_after_a_full_context_has_the_partial_answer() {
     );
     assert_eq!(model.requests().len(), 2);
     let asked = question_after("write me a long report", &[""]);
+    let resumed = client.resume(&chat).await;
     assert_eq!(
-        client.resume(&chat).await["messages"],
-        json!([
-            {"role": "user", "content": asked},
-            {"role": "assistant", "content": "Partial report."},
-        ])
+        written(&resumed["messages"]),
+        [
+            json!({"role": "user", "content": asked}),
+            json!({"role": "assistant", "content": "Partial report."}),
+        ]
     );
     let receipt = client.ask(&chat, "hi").await;
     assert_eq!(receipt["outcome"], "completed");
@@ -642,11 +654,12 @@ async fn a_failed_continuation_leaves_settled_history_for_the_next_question() {
                 );
             }
             let asked = question_after("write me a report", parts);
-            let history = json!([
-                {"role": "user", "content": asked},
-                {"role": "assistant", "content": settled},
-            ]);
-            assert_eq!(client.resume(&chat).await["messages"], history);
+            let history = [
+                json!({"role": "user", "content": asked}),
+                json!({"role": "assistant", "content": settled}),
+            ];
+            let resumed = client.resume(&chat).await;
+            assert_eq!(written(&resumed["messages"]), history);
             assert_eq!(model.requests().len(), parts.len() + 1);
 
             let receipt = client.ask(&chat, "hello").await;
@@ -1113,7 +1126,7 @@ async fn a_request_for_a_chat_that_is_sent_again_must_be_the_same() {
         (json!({"source": "cli"}), None),
         (json!({"model": "small"}), Some("model")),
         (
-            json!({"source": "oneshot", "cwd": "/work"}),
+            json!({"source": "oneshot", "cwd": "/"}),
             Some("cwd, source"),
         ),
     ] {

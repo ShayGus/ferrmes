@@ -15,7 +15,6 @@ use super::{
     ownership::birth,
     stop::CalledOff,
     tickets,
-    wire::AUTHORITY_EPOCH,
 };
 
 const PROTOCOL: u32 = 1;
@@ -154,7 +153,7 @@ fn identify(gateway: &Gateway) -> Value {
         "sessions_only": true,
         "instance_id": gateway.identity.instance_id,
         "runtime_protocol": PROTOCOL,
-        "authority_epoch": AUTHORITY_EPOCH,
+        "authority_epoch": gateway.store().epoch(),
         "api_origin": gateway.origin(),
         "served_profiles": [{"profile_id": profile_id, "home": profile_id}],
         "parked_profiles": {},

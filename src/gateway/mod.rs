@@ -15,12 +15,16 @@ mod life;
 mod llm;
 mod marker;
 mod ownership;
+mod policy;
+mod python;
+mod record;
 mod repetition;
 mod rights;
 mod rpc;
 mod server;
 mod session;
 mod stop;
+mod store;
 mod text;
 mod tickets;
 mod turn;
@@ -47,14 +51,19 @@ use config::{Config, ConfigError};
 use control::{ControlError, ControlSocket};
 use health::{GatewayState, Health, Work};
 use home::{HomeError, ProfileHome};
-use ids::{InstanceId, ProfileId, SessionId, random_hex};
+use ids::{InstanceId, PrincipalId, ProfileId, SessionId, random_hex};
 use life::Life;
 use llm::LlmClient;
 use marker::Markers;
 use ownership::{Ownership, OwnershipError};
 use rpc::Refusal;
-use session::{About, Host, Session};
+use session::{Host, Session};
 use stop::{Ending, Restart, Signals, forget_clean_end};
+use store::{
+    Store, StoreError,
+    chats::{self, StoredChat},
+    queue,
+};
 use tickets::Tickets;
 
 /// The version of Hermes that this gateway stands in for.
@@ -81,6 +90,8 @@ enum Problem {
     Port(#[source] io::Error),
     #[error("cannot listen for the signals that stop a program")]
     Signals(#[source] io::Error),
+    #[error("cannot open the saved chats")]
+    Store(#[from] StoreError),
     #[error("cannot prepare the connection to model servers")]
     Llm(#[from] reqwest::Error),
 }
@@ -90,6 +101,8 @@ struct Identity {
     instance_id: InstanceId,
     profile_id: ProfileId,
     profile_name: String,
+    /// The user of each client that connects to this computer.
+    principal_id: PrincipalId,
 }
 
 /// What all connections and chats share.
@@ -104,7 +117,11 @@ struct Gateway {
     host: String,
     tickets: Tickets,
     llm: Arc<LlmClient>,
+    /// The chats that a client or a waiting message used since the start. The others are in the database.
     sessions: Mutex<HashMap<SessionId, Arc<Session>>>,
+    /// Whoever adds a chat to `sessions` holds this from the look into the database on. So the first one that
+    /// makes a chat decides its settings.
+    arrivals: tokio::sync::Mutex<()>,
     /// The connections that are open, and the turns that run.
     connections: TaskTracker,
     turns: TaskTracker,
@@ -121,16 +138,19 @@ struct Gateway {
 }
 
 impl Gateway {
-    /// Claims the home. `host` is where the gateway listens.
-    fn new(home: ProfileHome, host: String, llm: Arc<LlmClient>) -> Result<Self, OwnershipError> {
+    /// Claims the home and opens its chats. `host` is where the gateway listens.
+    async fn new(home: ProfileHome, host: String, llm: Arc<LlmClient>) -> Result<Self, Problem> {
         let ownership = Ownership::claim(&home)?;
+        let instance_id = random_hex().into();
+        let store = Store::open(home.path(), &instance_id).await?;
         let process = ownership.process().clone();
         let health = Arc::new(Health::new(&home, process.clone()));
         Ok(Self {
             identity: Arc::new(Identity {
-                instance_id: random_hex().into(),
+                instance_id,
                 profile_id: home.id().clone(),
                 profile_name: home.name().to_owned(),
+                principal_id: format!("uid:{}", rustix::process::getuid().as_raw()).into(),
             }),
             ownership,
             life: Life::new(home.path(), process.clone()),
@@ -140,6 +160,7 @@ impl Gateway {
             tickets: Tickets::default(),
             llm,
             sessions: Mutex::default(),
+            arrivals: tokio::sync::Mutex::default(),
             connections: TaskTracker::new(),
             turns: TaskTracker::new(),
             last_use: Mutex::new(Instant::now()),
@@ -147,6 +168,7 @@ impl Gateway {
             restart: watch::Sender::new(None),
             ending: OnceLock::new(),
             host_of_chats: Host {
+                store: Arc::new(store),
                 health: Arc::clone(&health),
                 closing: CancellationToken::new(),
                 stop: CancellationToken::new(),
@@ -182,7 +204,7 @@ async fn serve(sources: HomeSources, idle_exit: bool) -> Result<ExitCode, Proble
         .await
         .map_err(Problem::Port)?;
     let host = listener.local_addr().map_err(Problem::Port)?.to_string();
-    let gateway = Arc::new(Gateway::new(home, host, llm)?);
+    let gateway = Arc::new(Gateway::new(home, host, llm).await?);
     gateway.life.begin();
     // A crash after this line is then no clean end.
     forget_clean_end(gateway.home.path());
@@ -227,6 +249,7 @@ async fn serve_home(
         .health
         .update(|status| status.gateway_state = GatewayState::Running);
     tracing::info!(home = %gateway.home.path().display(), host = gateway.host, "the gateway is ready");
+    gateway.resume_work().await;
 
     let end = async {
         // Whoever watches this gateway starts it again when it ends, so it must stay.
@@ -248,9 +271,58 @@ impl Gateway {
         format!("http://{}", self.host)
     }
 
-    fn session(&self, id: &SessionId) -> Result<Arc<Session>, Refusal> {
+    fn store(&self) -> &Arc<Store> {
+        &self.host_of_chats.store
+    }
+
+    fn known_session(&self, id: &SessionId) -> Option<Arc<Session>> {
         let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
-        sessions.get(id).cloned().ok_or(Refusal::NotFound)
+        sessions.get(id).cloned()
+    }
+
+    /// Finds a chat, also by its short name, and loads it from the database if no one used it until now.
+    async fn session(&self, name: &SessionId) -> Result<Arc<Session>, Refusal> {
+        if let Some(session) = self.known_session(name) {
+            return Ok(session);
+        }
+        let _arrivals = self.arrivals.lock().await;
+        let name = name.clone();
+        let chat = self
+            .store()
+            .read(move |base| match chats::full_name(base, &name)? {
+                Some(id) => chats::load(base, &id),
+                None => Ok(None),
+            })
+            .await?;
+        let chat = chat.ok_or(Refusal::NotFound)?;
+        match self.known_session(&chat.id) {
+            Some(session) => Ok(session),
+            None => Ok(self.add_session(chat, &Config::read(self.home.path()).await)),
+        }
+    }
+
+    /// Goes on with the messages that waited when the last gateway stopped.
+    async fn resume_work(&self) {
+        let waiting = match self.store().read(|base| queue::chats_with_work(base)).await {
+            Ok(waiting) => waiting,
+            Err(error) => {
+                let error = crate::with_causes(&error);
+                tracing::error!(error, "the waiting messages cannot be read");
+                return;
+            }
+        };
+        for id in waiting {
+            match self.session(&id).await {
+                Ok(session) => {
+                    let _door = self.hold_door();
+                    self.turns.spawn(session.work(Arc::clone(&self.llm)));
+                }
+                Err(refusal) => {
+                    let error = crate::with_causes(&refusal);
+                    tracing::error!(chat = %id, error, "a chat with waiting messages cannot be read");
+                }
+            }
+        }
     }
 
     fn sessions(&self) -> Vec<Arc<Session>> {
@@ -258,13 +330,26 @@ impl Gateway {
         sessions.values().cloned().collect()
     }
 
-    /// Adds a chat, or returns the chat that has the same name.
-    fn add_session(&self, about: About) -> Arc<Session> {
+    /// Adds a chat from the database. The caller holds `arrivals`.
+    fn add_session(&self, chat: StoredChat, config: &Result<Config, ConfigError>) -> Arc<Session> {
+        // The person sees a problem with the settings as the answer to the first message.
+        let route = match config {
+            Ok(config) => config
+                .route_of_chat(&chat.policy)
+                .map_err(|error| error.to_string()),
+            Err(error) => Err(crate::with_causes(error)),
+        };
+        let id = chat.id.clone();
+        let gateway = Arc::clone(&self.identity);
+        let session = Arc::new(Session::new(
+            chat,
+            route,
+            gateway,
+            self.host_of_chats.clone(),
+        ));
         let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
-        let session = sessions
-            .entry(about.id.clone())
-            .or_insert_with(|| Arc::new(Session::new(about, self.host_of_chats.clone())));
-        Arc::clone(session)
+        sessions.insert(id, Arc::clone(&session));
+        session
     }
 
     /// Holds the door. Nobody can add work until the caller drops the value.

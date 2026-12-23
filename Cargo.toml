@@ -2,7 +2,7 @@
 name = "ferrmes"
 version = "0.1.0"
 edition = "2024"
-description = "Rust port of Hermes Agent. Early work: the gateway answers plain questions, without tools or storage."
+description = "Rust port of Hermes Agent. Early work: the gateway answers plain questions and saves the chats, without tools."
 repository = "https://github.com/ShayGus/ferrmes"
 publish = false
 
@@ -43,6 +43,7 @@ clap = { version = "4.6.10", default-features = false, features = ["derive", "st
 dotenvy = "0.15.7"
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "stream"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "param", "time"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde-saphyr = { version = "3.1.0", default-features = false, features = ["deserialize"] }
@@ -52,10 +53,11 @@ sse-stream = "0.3.0"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time", "fs"] }
+tokio-rusqlite = "0.11.0"
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
-uuid = { version = "1.29.3", features = ["v4"] }
+uuid = { version = "1.29.3", features = ["v4", "v5"] }
 
 [dev-dependencies]
 tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["handshake"] }

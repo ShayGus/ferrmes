@@ -9,8 +9,13 @@ use std::{
 };
 
 use reqwest::Url;
-use serde::{Deserialize, Deserializer, de::IgnoredAny};
-use serde_json::Value;
+use serde::{
+    Deserialize, Deserializer,
+    de::{DeserializeOwned, IgnoredAny},
+};
+use serde_json::{Map, Value};
+
+use super::policy;
 
 const DEFAULT_IDLE_EXIT: Duration = Duration::from_mins(10);
 const DEFAULT_RESTART_WARNING: Duration = Duration::from_mins(30);
@@ -39,6 +44,10 @@ pub(super) enum RouteError {
     ApiMode(String),
     #[error("`model.base_url` is not an http or https address: `{0}`")]
     BaseUrl(String),
+    #[error("`model.api_key` changed after the start of this chat. Start a new chat")]
+    OtherKey,
+    #[error("the settings that this chat keeps have a mistake: {0}")]
+    Kept(String),
 }
 
 /// The settings from `config.yaml` and `.env`.
@@ -48,6 +57,8 @@ pub(super) struct Config {
     agent: Agent,
     gateway: GatewaySection,
     env: Environment,
+    /// Each section of the file, also those that only a chat keeps for Hermes.
+    sections: Map<String, Value>,
 }
 
 #[derive(Default, Deserialize)]
@@ -222,6 +233,8 @@ fn text_or_number<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<S
 pub(super) struct Route {
     pub(super) provider: String,
     pub(super) model: String,
+    /// The address of the server as it is in the settings.
+    pub(super) base_url: String,
     pub(super) url: Url,
     pub(super) key: ApiKey,
     pub(super) context_length: Option<u64>,
@@ -255,6 +268,7 @@ impl Route {
         Self {
             provider: "custom".to_owned(),
             model: "small".to_owned(),
+            base_url: "http://127.0.0.1:1/v1".to_owned(),
             url: Url::parse("http://127.0.0.1:1/v1").unwrap(),
             key: ApiKey(NO_KEY.to_owned()),
             context_length: None,
@@ -273,25 +287,57 @@ impl Config {
     /// Reads the files. A file that does not exist is the same as an empty file.
     pub(super) async fn read(home: &Path) -> Result<Self, ConfigError> {
         let path = home.join("config.yaml");
-        let file = match read_if_present(&path).await? {
-            Some(text) => {
-                parse_yaml(&text).map_err(|reason| ConfigError::Invalid { path, reason })?
-            }
-            None => File::default(),
-        };
-        let path = home.join(".env");
-        let env = Environment::parse(&read_if_present(&path).await?.unwrap_or_default());
-        Ok(Self::new(file, env))
+        let text = read_if_present(&path).await?.unwrap_or_default();
+        let env = read_if_present(&home.join(".env")).await?;
+        Self::parse(&text, &env.unwrap_or_default())
+            .map_err(|reason| ConfigError::Invalid { path, reason })
     }
 
-    fn new(file: File, env: Environment) -> Self {
-        let (model, agent, gateway) = ModelSettings::from_file(file);
-        Self {
+    fn parse(yaml: &str, env: &str) -> Result<Self, String> {
+        let (model, agent, gateway) = ModelSettings::from_file(parse_yaml(yaml)?);
+        Ok(Self {
             model,
             agent,
             gateway,
-            env,
+            env: Environment::parse(env),
+            sections: parse_yaml(yaml)?,
+        })
+    }
+
+    /// The settings in the form that a new chat keeps: with the values of the variables, and with one place
+    /// for each setting of the model. `model` is the choice of the client, if it made one.
+    pub(super) fn for_a_chat(&self, model: Option<&str>) -> Value {
+        let mut sections = self.sections.clone();
+        let mut chosen = match sections.remove("model") {
+            Some(Value::Object(section)) => section,
+            _ => Map::new(),
+        };
+        for name in ["provider", "base_url", "api_base", "context_length"] {
+            sections.remove(name);
         }
+        for name in ["default", "model", "name", "api_base"] {
+            chosen.remove(name);
+        }
+        let settings = &self.model;
+        for (name, value) in [
+            ("default", model.or(settings.name.as_deref())),
+            ("provider", settings.provider.as_deref()),
+            ("base_url", settings.base_url.as_deref()),
+        ] {
+            if let Some(value) = value {
+                chosen.insert(name.to_owned(), value.into());
+            }
+        }
+        if let Some(length) = settings.context_length {
+            chosen.insert("context_length".to_owned(), length.into());
+        }
+        if !chosen.is_empty() {
+            sections.insert("model".to_owned(), chosen.into());
+        }
+        sections.retain(|_, section| !section.is_null());
+        let mut sections = Value::Object(sections);
+        self.env.expand_all(&mut sections);
+        sections
     }
 
     /// How long a gateway that a client started stays without work. `None` means that it stays.
@@ -323,9 +369,34 @@ impl Config {
         self.env.get(name).map(Value::String)
     }
 
-    /// Finds the model server for a new chat. `model` is the choice of the client, if it made one.
+    /// Finds the model server of a chat from the settings that the chat keeps.
+    pub(super) fn route_of_chat(&self, kept: &Value) -> Result<Route, RouteError> {
+        let request = &kept["request_json"].as_str().unwrap_or("{}");
+        let request: Value =
+            serde_json::from_str(request).map_err(|error| RouteError::Kept(error.to_string()))?;
+        if request["follow_profile_config"] == true {
+            return self.route(request["model"].as_str());
+        }
+        let settings = policy::settings(kept, &self.for_a_chat(None))
+            .map_err(|error| RouteError::Kept(error.to_string()))?
+            .ok_or(RouteError::OtherKey)?;
+        let file = serde_json::from_value(settings)
+            .map_err(|error| RouteError::Kept(error.to_string()))?;
+        let (model, agent, _) = ModelSettings::from_file(file);
+        self.find_route(&model, &agent, None)
+    }
+
+    /// Finds the model server that the settings name now. `model` is the choice of the client, if it made one.
     pub(super) fn route(&self, model: Option<&str>) -> Result<Route, RouteError> {
-        let settings = &self.model;
+        self.find_route(&self.model, &self.agent, model)
+    }
+
+    fn find_route(
+        &self,
+        settings: &ModelSettings,
+        agent: &Agent,
+        model: Option<&str>,
+    ) -> Result<Route, RouteError> {
         let setting = |value: &Option<String>| {
             value
                 .as_deref()
@@ -354,15 +425,13 @@ impl Config {
         Ok(Route {
             provider: "custom".to_owned(),
             model,
+            base_url,
             url,
             key: ApiKey(key),
             context_length: settings.context_length,
-            attempts: self
-                .agent
-                .api_max_retries
-                .map_or(DEFAULT_ATTEMPTS, |count| {
-                    NonZeroU32::new(count).unwrap_or(NonZeroU32::MIN)
-                }),
+            attempts: agent.api_max_retries.map_or(DEFAULT_ATTEMPTS, |count| {
+                NonZeroU32::new(count).unwrap_or(NonZeroU32::MIN)
+            }),
         })
     }
 }
@@ -395,13 +464,13 @@ async fn read_if_present(path: &Path) -> Result<Option<String>, ConfigError> {
     }
 }
 
-fn parse_yaml(text: &str) -> Result<File, String> {
+fn parse_yaml<T: DeserializeOwned + Default>(text: &str) -> Result<T, String> {
     // The reason must not show the lines of the file, because one of them can hold a key.
     let options = serde_saphyr::options! {
         with_snippet: false,
         duplicate_keys: serde_saphyr::DuplicateKeyPolicy::LastWins,
     };
-    let file: Option<File> =
+    let file: Option<T> =
         serde_saphyr::from_str_with_options(text, options).map_err(|error| error.to_string())?;
     Ok(file.unwrap_or_default())
 }
@@ -464,6 +533,16 @@ impl Environment {
         expanded + rest
     }
 
+    /// Replaces the names of variables in each text of the settings.
+    fn expand_all(&self, settings: &mut Value) {
+        match settings {
+            Value::String(text) => *text = self.expand(text),
+            Value::Array(items) => items.iter_mut().for_each(|item| self.expand_all(item)),
+            Value::Object(fields) => fields.values_mut().for_each(|field| self.expand_all(field)),
+            Value::Null | Value::Bool(_) | Value::Number(_) => {}
+        }
+    }
+
     /// A key that belongs to the host of the address. A key never goes to another host.
     fn key_for(&self, url: &Url, base_url: &str) -> Option<String> {
         let host = url.host_str()?.trim_end_matches('.');
@@ -512,10 +591,12 @@ fn vendor_key(host: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     fn config(yaml: &str, env: &str) -> Config {
-        Config::new(parse_yaml(yaml).unwrap(), Environment::parse(env))
+        Config::parse(yaml, env).unwrap()
     }
 
     fn route(yaml: &str, env: &str) -> Route {
@@ -540,6 +621,7 @@ unknown_section: {a: [1, 2]}
             Route {
                 provider: "custom".to_owned(),
                 model: "small-model".to_owned(),
+                base_url: "http://127.0.0.1:8080/v1/".to_owned(),
                 url: Url::parse("http://127.0.0.1:8080/v1/chat/completions").unwrap(),
                 key: ApiKey("secret-1".to_owned()),
                 context_length: Some(200_000),
@@ -686,6 +768,64 @@ unknown_section: {a: [1, 2]}
     }
 
     #[test]
+    fn a_chat_keeps_all_settings_in_one_form() {
+        let yaml = "
+base_url: 'http://${HOST}/v1'
+context_length: 8000
+model: {name: {provider: custom, model: x/y}, api_key: '${KEY}', timeout: 5}
+empty:
+discord: {prompts: {123: '${HOST} and ${OTHER}'}}
+";
+        assert_eq!(
+            config(yaml, "HOST=a.example\nKEY=key-1\n").for_a_chat(None),
+            json!({
+                "model": {
+                    "default": "x/y", "provider": "custom", "base_url": "http://a.example/v1",
+                    "context_length": 8000, "api_key": "key-1", "timeout": 5,
+                },
+                "discord": {"prompts": {"123": "a.example and ${OTHER}"}},
+            })
+        );
+        assert_eq!(config("", "").for_a_chat(None), json!({}));
+        let chosen = config("model: small", "").for_a_chat(Some("large"));
+        assert_eq!(chosen, json!({"model": {"default": "large"}}));
+    }
+
+    #[test]
+    fn a_chat_stays_with_its_model_server() {
+        let yaml = |url: &str, key: &str| {
+            format!("model: {{provider: custom, default: m, base_url: '{url}', api_key: {key}}}")
+        };
+        let kept = |config: &Config, request: Value| {
+            policy::policy(policy::Choices {
+                chat: &"local-1".to_owned().into(),
+                profile: &"/home".to_owned().into(),
+                request: request.as_object().unwrap(),
+                source: "cli",
+                cwd: "/",
+                config: config.for_a_chat(None),
+            })
+            .unwrap()
+        };
+        let old = config(&yaml("http://old/v1", "key-1"), "");
+        let chat = kept(&old, json!({}));
+        assert_eq!(old.route_of_chat(&chat), old.route(None));
+
+        let new = config(&yaml("http://new/v1", "key-1"), "");
+        let route = new.route_of_chat(&chat).unwrap();
+        assert_eq!(
+            (&*route.base_url, route.key.secret()),
+            ("http://old/v1", "key-1")
+        );
+        let other_key = config(&yaml("http://old/v1", "key-2"), "");
+        assert_eq!(other_key.route_of_chat(&chat), Err(RouteError::OtherKey));
+
+        // A chat of Hermes can follow the settings of the profile.
+        let follows = kept(&old, json!({"follow_profile_config": true}));
+        assert_eq!(new.route_of_chat(&follows), new.route(None));
+    }
+
+    #[test]
     fn the_provider_of_the_section_comes_before_the_older_places() {
         let provider = |yaml: &str| config(yaml, "").model.provider;
         for (yaml, expected) in [
@@ -753,7 +893,7 @@ unknown_section: {a: [1, 2]}
 
     #[test]
     fn no_error_or_debug_text_shows_a_key() {
-        let mistake = parse_yaml("model:\n  api_key: secret-1\n  api_key2: [secret-1")
+        let mistake = parse_yaml::<File>("model:\n  api_key: secret-1\n  api_key2: [secret-1")
             .err()
             .unwrap();
         assert!(!mistake.contains("secret-1"), "{mistake}");

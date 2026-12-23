@@ -1,7 +1,8 @@
 //! One chat: its text, its waiting messages, and the connections that watch it.
 //!
 //! A chat runs one turn at a time. A turn takes the oldest waiting message, asks the model, and
-//! sends each step to all connections that watch the chat. The chat lives only in memory.
+//! sends each step to all connections that watch the chat. The text and the waiting messages are in the
+//! database. The memory has only what nobody needs after a restart.
 
 use std::{
     collections::BTreeSet,
@@ -14,8 +15,9 @@ use std::{
 };
 
 use axum::extract::ws::Utf8Bytes;
+use rusqlite::Transaction;
 use serde::Serialize;
-use serde_json::{Map, Value, value::to_raw_value};
+use serde_json::{Map, Value, json, value::to_raw_value};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
@@ -27,17 +29,22 @@ use super::{
         AdmissionId, Generation, Revision, Sequence, SessionId, SubmissionId, SubscriptionId,
         random_hex,
     },
-    llm::{Answered, Ending, LlmClient, LlmError, Message, Question, Role},
+    llm::{Answered, Ending, LlmClient, LlmError, Question},
+    record::{self, Ended},
     rpc::{Answer, Refusal},
-    text::WireText,
+    store::{
+        Store, StoreError,
+        chats::{self, StoredChat},
+        queue::{self, Admission, Input},
+        transcript::{self, SavedRow},
+    },
     turn::{Keep, Next, Stop, Turn, TurnEnd},
     unix_seconds,
-    usage::{ChatUsage, TokenUsage},
+    usage::ChatUsage,
     wire::{
         self, Event, EventParams, EventSource, ExecutionHandle, Notice, Outcome, PendingMessage,
-        QueueInfo, Receipt, ReceiptWithResult, RefusalNote, SessionRef, SessionUsage, ShownMessage,
-        Snapshot, SnapshotInfo, Source, Status, StatusBar, TextDelta, TurnComplete, TurnResult,
-        TurnStart, UsageUpdate,
+        QueueInfo, Receipt, ReceiptWithResult, SessionRef, Snapshot, SnapshotInfo, Source, Status,
+        StatusBar, TextDelta, TurnComplete, TurnStart, UsageUpdate,
     },
 };
 
@@ -64,11 +71,15 @@ impl Outbox {
 /// What does not change during a chat.
 pub(super) struct About {
     pub(super) id: SessionId,
+    /// The chat of the database that has the messages.
+    pub(super) transcript: SessionId,
     /// What the client asked for. A client that asks again with the same name must ask for the same.
-    pub(super) request: Map<String, Value>,
+    request: Map<String, Value>,
     pub(super) gateway: Arc<Identity>,
-    pub(super) source: Source,
-    pub(super) cwd: Option<String>,
+    source: String,
+    cwd: Option<String>,
+    /// Seconds from 1970.
+    started_at: f64,
     /// The model server, or the reason why this chat cannot ask one.
     pub(super) route: Result<Route, String>,
 }
@@ -76,6 +87,7 @@ pub(super) struct About {
 /// What the gateway gives to each chat.
 #[derive(Clone)]
 pub(super) struct Host {
+    pub(super) store: Arc<Store>,
     /// Knows how many turns run.
     pub(super) health: Arc<Health>,
     /// The gateway takes no more work. A running turn goes on.
@@ -86,49 +98,26 @@ pub(super) struct Host {
     pub(super) runs_dry: Arc<AtomicBool>,
 }
 
-/// A message from a client.
-#[derive(PartialEq)]
-pub(super) struct NewMessage {
-    pub(super) submission_id: SubmissionId,
-    /// What the person wrote.
-    pub(super) text: WireText,
-    /// What the model gets in this turn, if it is not the same. The chat keeps the text of the person.
-    pub(super) text_for_model: Option<WireText>,
-    pub(super) options: MessageOptions,
-}
-
-/// What a client says about a message. A message that is sent again must say the same.
-///
-/// The options change what tools do. This port has no tools.
-#[derive(PartialEq)]
-pub(super) struct MessageOptions {
-    /// Whether the client goes away after the answer.
-    pub(super) is_finite: Option<bool>,
-    pub(super) is_unattended: bool,
-    pub(super) is_from_hermes: bool,
-    pub(super) takes_many_questions: bool,
-}
-
 pub(super) struct Session {
-    about: About,
+    about: Arc<About>,
     replay_epoch: String,
-    /// Seconds from 1970.
-    started_at: f64,
     host: Host,
+    /// Whoever changes or reads the chat in the database holds this until the memory and the watchers know
+    /// the same. So no watcher misses a change, and none sees it twice.
+    ledger: tokio::sync::Mutex<()>,
     state: Mutex<State>,
 }
 
-#[derive(Default)]
 struct State {
     sequence: Sequence,
     generation: Generation,
     revision: Revision,
     watchers: Vec<Watcher>,
-    admissions: Vec<Admission>,
+    /// The messages without a result, as they are in the database.
+    pending: Vec<Admission>,
     running: Option<Running>,
     /// Whether a task works on the waiting messages.
     has_worker: bool,
-    messages: Vec<ShownMessage>,
     usage: ChatUsage,
     /// The model server refused a request that asked for the number of tokens.
     server_counts_no_tokens: bool,
@@ -139,44 +128,17 @@ struct Watcher {
     outbox: Outbox,
 }
 
-struct Admission {
-    id: AdmissionId,
-    message: NewMessage,
-    progress: Progress,
-}
-
-enum Progress {
-    Queued,
-    Started(Generation),
-    /// The last value is the tokens of the chat from its start to the end of this turn.
-    Ended(Generation, Box<TurnEnd>, TokenUsage),
-}
-
 struct Running {
-    /// The place of the message in `State::admissions`.
-    admission: usize,
+    message: Admission,
+    /// The question in the database.
+    question: Option<SavedRow>,
+    /// The number of messages before the question.
+    before: u32,
     turn: Turn,
     cancel: CancellationToken,
     started: Instant,
     /// When the model last sent something.
     last_sign: Instant,
-}
-
-impl Progress {
-    fn status(&self) -> Status {
-        match self {
-            Self::Queued => Status::Queued,
-            Self::Started(_) => Status::Started,
-            Self::Ended(..) => Status::Terminal,
-        }
-    }
-
-    fn generation(&self) -> Option<Generation> {
-        match self {
-            Self::Queued => None,
-            Self::Started(generation) | Self::Ended(generation, ..) => Some(*generation),
-        }
-    }
 }
 
 impl State {
@@ -185,16 +147,46 @@ impl State {
             .iter()
             .find(|watcher| watcher.outbox.frames.same_channel(&outbox.frames))
     }
+
+    fn is_running(&self) -> bool {
+        self.pending
+            .iter()
+            .any(|message| message.status == Status::Started)
+    }
 }
 
 impl Session {
-    pub(super) fn new(about: About, host: Host) -> Self {
+    pub(super) fn new(
+        chat: StoredChat,
+        route: Result<Route, String>,
+        gateway: Arc<Identity>,
+        host: Host,
+    ) -> Self {
         Self {
-            about,
+            about: Arc::new(About {
+                id: chat.id,
+                transcript: chat.transcript,
+                request: chat.request,
+                gateway,
+                source: chat.source,
+                cwd: chat.cwd,
+                started_at: chat.started_at,
+                route,
+            }),
             replay_epoch: random_hex(),
-            started_at: unix_seconds(),
             host,
-            state: Mutex::default(),
+            ledger: tokio::sync::Mutex::default(),
+            state: Mutex::new(State {
+                sequence: Sequence::default(),
+                generation: chat.generation,
+                revision: chat.revision,
+                watchers: Vec::new(),
+                pending: chat.pending,
+                running: None,
+                has_worker: false,
+                usage: ChatUsage::default(),
+                server_counts_no_tokens: false,
+            }),
         }
     }
 
@@ -202,8 +194,19 @@ impl Session {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn route(&self) -> Option<&Route> {
+        self.about.route.as_ref().ok()
+    }
+
     /// Lets a connection watch the chat, and returns all that it needs to show the chat.
-    pub(super) fn watch(&self, outbox: &Outbox) -> Answer {
+    pub(super) async fn watch(&self, outbox: &Outbox) -> Answer {
+        let _ledger = self.ledger.lock().await;
+        let chat = self.about.transcript.clone();
+        let messages = self
+            .host
+            .store
+            .read(move |base| transcript::for_the_person(base, &chat))
+            .await?;
         let mut state = self.state();
         let subscription = if let Some(watcher) = state.watcher(outbox) {
             watcher.subscription.clone()
@@ -215,30 +218,34 @@ impl Session {
             });
             subscription
         };
-        let route = self.about.route.as_ref().ok();
+        let route = self.route();
         Ok(to_raw_value(&Snapshot {
             session_id: &self.about.id,
             stored_session_id: &self.about.id,
             subscription_id: subscription,
-            messages: &state.messages,
-            message_count: state.messages.len(),
-            running: state.running.is_some(),
-            authority_epoch: wire::AUTHORITY_EPOCH,
+            messages: &messages,
+            message_count: messages.len(),
+            running: state.is_running(),
+            authority_epoch: self.host.store.epoch(),
             replay_epoch: &self.replay_epoch,
             last_sequence: state.sequence,
             revision: state.revision,
             execution_generation: state.generation,
             pending: self.pending(&state),
             prompts: [],
+            open_requests: [],
+            pending_connection: None,
+            todo_state: None,
+            queue_held: false,
             info: SnapshotInfo {
                 model: route.map(|route| route.model.as_str()),
                 provider: route.map(|route| route.provider.as_str()),
-                source: self.about.source,
+                source: &self.about.source,
                 profile_id: &self.about.gateway.profile_id,
                 profile_name: &self.about.gateway.profile_name,
                 desktop_protocol: wire::PROTOCOL,
                 cwd: self.about.cwd.as_deref(),
-                started_at: self.started_at,
+                started_at: self.about.started_at,
             },
         })?)
     }
@@ -286,7 +293,7 @@ impl Session {
             .retain(|watcher| !watcher.outbox.frames.same_channel(&outbox.frames));
         if state.watchers.is_empty()
             && before > 0
-            && self.about.source == Source::Oneshot
+            && self.about.source == Source::Oneshot.name()
             && let Some(running) = &state.running
         {
             running.cancel.cancel();
@@ -296,29 +303,59 @@ impl Session {
     /// Accepts a message. The same message a second time gives the same receipt.
     ///
     /// The caller sends the receipt to the client, and then runs [`Session::work`].
-    pub(super) fn submit(&self, outbox: &Outbox, message: NewMessage) -> Answer {
-        let mut state = self.state();
-        if state.watcher(outbox).is_none() {
+    pub(super) async fn submit(
+        &self,
+        outbox: &Outbox,
+        request: SubmissionId,
+        input: Input,
+    ) -> Answer {
+        if !self.is_watched_by(outbox) {
             return Err(Refusal::NotWatching);
         }
-        let known = state
-            .admissions
-            .iter()
-            .position(|admission| admission.message.submission_id == message.submission_id);
-        let place = match known {
-            Some(place) if state.admissions[place].message == message => place,
-            Some(_) => return Err(Refusal::AdmissionConflict),
-            None => {
-                let id = AdmissionId::from(random_hex());
-                state.admissions.push(Admission {
-                    id,
-                    message,
-                    progress: Progress::Queued,
-                });
-                state.admissions.len() - 1
-            }
-        };
-        Ok(to_raw_value(&self.receipt(&state, place))?)
+        let _ledger = self.ledger.lock().await;
+        let epoch = self.host.store.epoch();
+        let about = Arc::clone(&self.about);
+        let (message, is_new) = self
+            .host
+            .store
+            .write(move |change| {
+                let principal = &about.gateway.principal_id;
+                queue::admit(change, epoch, principal, &about.id, &request, &input)
+            })
+            .await?;
+        let receipt = to_raw_value(&self.receipt(&message))?;
+        if is_new {
+            self.state().pending.push(message);
+        }
+        Ok(receipt)
+    }
+
+    /// Lets the chat go on after a turn whose gateway ended too early. The turn stays as it is.
+    ///
+    /// The caller sends the receipt to the client, and then runs [`Session::work`].
+    pub(super) async fn resolve_lost_turn(
+        &self,
+        admission: AdmissionId,
+        generation: Generation,
+    ) -> Answer {
+        let _ledger = self.ledger.lock().await;
+        let about = Arc::clone(&self.about);
+        let now = unix_seconds();
+        let message = self
+            .host
+            .store
+            .write(move |change| {
+                let (chat, transcript) = (&about.id, &about.transcript);
+                queue::resolve_lost_turn(change, chat, transcript, &admission, generation, now)
+            })
+            .await?;
+        let mut state = self.state();
+        let before = state.pending.len();
+        state.pending.retain(|pending| pending.id != message.id);
+        if state.pending.len() < before {
+            state.revision.advance();
+        }
+        Ok(to_raw_value(&self.receipt(&message))?)
     }
 
     /// Tells the watchers about the waiting messages, and answers them until none is left.
@@ -333,17 +370,19 @@ impl Session {
             }
             state.has_worker = true;
         }
-        while let Some(cancel) = self.start_turn() {
-            if self.host.runs_dry.load(Ordering::Relaxed) {
-                self.end_turn(|_, _| TurnEnd::while_the_gateway_runs_dry());
+        while let Some(next) = self.start_turn().await {
+            let Some(cancel) = next else {
+                self.end_turn(|_, _| TurnEnd::while_the_gateway_runs_dry())
+                    .await;
                 continue;
-            }
+            };
             let stop = tokio::select! {
                 biased;
                 () = cancel.cancelled() => Stop::Interrupted,
                 stop = self.ask(&llm) => stop,
             };
-            self.end_turn(|turn, route| turn.end(stop, route, Instant::now()));
+            self.end_turn(|turn, route| turn.end(stop, route, Instant::now()))
+                .await;
         }
     }
 
@@ -357,12 +396,15 @@ impl Session {
             running.cancel.cancel();
         }
         Ok(to_raw_value(&ExecutionHandle {
-            r#ref: self.reference(),
+            r#ref: SessionRef {
+                profile_id: &self.about.gateway.profile_id,
+                session_id: &self.about.id,
+            },
             instance_id: &self.about.gateway.instance_id,
-            authority_epoch: wire::AUTHORITY_EPOCH,
+            authority_epoch: self.host.store.epoch(),
             revision: state.revision,
             execution_generation: state.generation,
-            execution_state: if state.running.is_some() {
+            execution_state: if state.is_running() {
                 "running"
             } else {
                 "idle"
@@ -371,21 +413,30 @@ impl Session {
     }
 
     /// The state of one message and, if asked for, the result of its turn.
-    pub(super) fn receipt_of(&self, admission: &AdmissionId, with_result: bool) -> Answer {
-        let state = self.state();
-        let place = state
-            .admissions
-            .iter()
-            .position(|known| known.id == *admission)
-            .ok_or(Refusal::NotFound)?;
-        let end = match &state.admissions[place].progress {
-            Progress::Ended(_, end, usage) if with_result => Some((end, usage)),
-            _ => None,
-        };
+    pub(super) async fn receipt_of(&self, admission: AdmissionId, with_result: bool) -> Answer {
+        let chat = self.about.id.clone();
+        let (message, result) = self
+            .host
+            .store
+            .read(move |base| -> Result<_, Refusal> {
+                let message = queue::find(base, &chat, &admission)?;
+                let result = if with_result {
+                    queue::result(base, &admission)?
+                } else {
+                    None
+                };
+                Ok((message, result))
+            })
+            .await?;
+        let mut end = Map::new();
+        if let Some(Value::Object(mut result)) = result {
+            for name in ["result", "usage"] {
+                end.extend(result.remove_entry(name));
+            }
+        }
         Ok(to_raw_value(&ReceiptWithResult {
-            receipt: self.receipt(&state, place),
-            result: end.map(|(end, usage)| self.result(end, *usage)),
-            usage: end.map(|(end, _)| end.usage.into()),
+            receipt: self.receipt(&message),
+            end,
         })?)
     }
 
@@ -396,7 +447,7 @@ impl Session {
         let tenths = |since: Instant| (since.elapsed().as_secs_f64() * 10.0).round() / 10.0;
         Some(Work {
             kind: "chat",
-            session: format!("agent:main:local:dm:{}", self.about.id),
+            session: chats::route_name(&self.about.id),
             pid: std::process::id(),
             elapsed_s: tenths(running.started),
             model: self
@@ -411,53 +462,60 @@ impl Session {
     }
 
     pub(super) fn stats(&self) -> Answer {
-        Ok(to_raw_value(
-            &self.state().usage.stats(self.about.route.as_ref().ok()),
-        )?)
+        Ok(to_raw_value(&self.state().usage.stats(self.route()))?)
     }
 
-    /// Takes the oldest waiting message. Returns the way to stop its turn.
-    fn start_turn(&self) -> Option<CancellationToken> {
+    /// Takes the oldest waiting message. Returns the way to stop its turn, or `Some(None)` if the operator
+    /// wants no new turns, or `None` if no message waits.
+    async fn start_turn(&self) -> Option<Option<CancellationToken>> {
+        let _ledger = self.ledger.lock().await;
+        let runs_dry = self.host.runs_dry.load(Ordering::Relaxed);
+        let started = if self.host.closing.is_cancelled() {
+            Ok(None)
+        } else {
+            let about = Arc::clone(&self.about);
+            let (epoch, now) = (self.host.store.epoch(), unix_seconds());
+            let job =
+                move |change: &Transaction<'_>| record::start(change, epoch, &about, runs_dry, now);
+            self.host.store.write(job).await
+        };
+        let started = started.unwrap_or_else(|refusal| {
+            // A lost turn holds the messages after it, until the person decides.
+            if !matches!(refusal, Refusal::UnknownExecution) {
+                let error = crate::with_causes(&refusal);
+                tracing::error!(chat = %self.about.id, error, "a waiting message cannot start");
+            }
+            None
+        });
         let mut state = self.state();
-        let waits = |admission: &Admission| matches!(admission.progress, Progress::Queued);
-        let waiting = state.admissions.iter().position(waits);
-        let Some(place) = waiting.filter(|_| !self.host.closing.is_cancelled()) else {
+        let Some(started) = started else {
             state.has_worker = false;
             return None;
         };
-        let generation = state.generation.advance();
-        state.admissions[place].progress = Progress::Started(generation);
-        // Hermes removes the space around each message.
-        let question = |text: &WireText| Message::new(Role::User, text.readable().trim());
-        let message = &state.admissions[place].message;
-        let written = question(&message.text);
-        let asked = message.text_for_model.as_ref().map(question);
-        let chat = state
-            .messages
-            .iter()
-            .filter(|shown| shown.refusal.is_none())
-            .map(|shown| shown.message.clone())
-            .chain([asked.unwrap_or_else(|| written.clone())]);
-        let turn = Turn::new(chat);
-        state.messages.push(written.into());
+        let message = started.message;
+        state.generation = message.generation.unwrap_or(state.generation);
+        for pending in &mut state.pending {
+            if pending.id == message.id {
+                pending.clone_from(&message);
+            }
+        }
+        let turn = Turn::new(started.chat);
         state.usage.start_turn();
-        self.publish(
-            &mut state,
-            Some(place),
-            "message.start",
-            &TurnStart { turn_id: turn.id() },
-        );
+        let start = TurnStart { turn_id: turn.id() };
+        self.publish(&mut state, Some(&message), "message.start", &start);
         self.host.health.update(|status| status.active_agents += 1);
         let cancel = self.host.stop.child_token();
+        self.publish_queue(&mut state, Some(&message));
         state.running = Some(Running {
-            admission: place,
+            message,
+            question: started.question,
+            before: started.before,
             turn,
             cancel: cancel.clone(),
             started: Instant::now(),
             last_sign: Instant::now(),
         });
-        self.publish_queue(&mut state, Some(place));
-        Some(cancel)
+        Some((!runs_dry).then_some(cancel))
     }
 
     /// Asks the model until the answer is complete, and asks again after a problem that can pass.
@@ -519,7 +577,7 @@ impl Session {
                 segment: 0,
                 offset,
             };
-            self.publish(&mut state, Some(running.admission), "message.delta", &delta);
+            self.publish(&mut state, Some(&running.message), "message.delta", &delta);
         }
         state.running = Some(running);
     }
@@ -543,7 +601,7 @@ impl Session {
         let calls = running.turn.calls();
         let next = running.turn.add_answer(answered, route);
         if running.turn.calls() > calls {
-            self.publish_usage(&mut state, running.admission);
+            self.publish_usage(&mut state, &running.message);
         }
         state.running = Some(running);
         next
@@ -552,42 +610,63 @@ impl Session {
     /// Shows a line about the running turn, for example why it waits.
     fn tell(&self, text: &str) {
         let mut state = self.state();
-        let place = state.running.as_ref().map(|running| running.admission);
-        self.publish(
-            &mut state,
-            place,
-            "status.update",
-            &Notice {
-                kind: "lifecycle",
-                text,
-            },
-        );
+        let running = state.running.take();
+        let message = running.as_ref().map(|running| &running.message);
+        let notice = Notice {
+            kind: "lifecycle",
+            text,
+        };
+        self.publish(&mut state, message, "status.update", &notice);
+        state.running = running;
     }
 
     /// Writes down how the turn ended, and tells the watchers.
-    fn end_turn(&self, end: impl FnOnce(Turn, Option<&Route>) -> TurnEnd) {
-        let mut state = self.state();
-        let Some(Running {
-            admission: place,
-            turn,
-            ..
-        }) = state.running.take()
-        else {
-            return;
+    async fn end_turn(&self, end: impl FnOnce(Turn, Option<&Route>) -> TurnEnd) {
+        let ended = {
+            let mut state = self.state();
+            let Some(running) = state.running.take() else {
+                return;
+            };
+            Arc::new(Ended {
+                about: Arc::clone(&self.about),
+                message: running.message,
+                before: running.before,
+                question: running.question,
+                end: end(running.turn, self.route()),
+                usage: state.usage.clone(),
+                now: unix_seconds(),
+            })
         };
-        let end = end(turn, self.about.route.as_ref().ok());
-        if end.question == Keep::Nothing {
-            state.messages.pop();
-        } else if let Some(question) = state.messages.last_mut() {
-            question.message.append(&end.after_question);
-            let is_refused = end.question == Keep::QuestionForThePerson;
-            question.refusal = is_refused.then(RefusalNote::new);
+        let _ledger = self.ledger.lock().await;
+        let saved = {
+            let ended = Arc::clone(&ended);
+            let job = move |change: &Transaction<'_>| ended.save(change);
+            self.host.store.write(job).await
+        };
+        let Ended { message, end, .. } = &*ended;
+        let is_saved = saved.is_ok();
+        let mut rows = match saved {
+            Ok(rows) => rows,
+            Err(error) => {
+                self.note_lost_result(&error, message).await;
+                None
+            }
+        };
+        if let Some(rows) = &mut rows {
+            rows["submission_id"] = json!(message.request);
         }
-        let added = end.added.iter().cloned().map(ShownMessage::from);
-        state.messages.extend(added);
+        let mut state = self.state();
+        if is_saved {
+            state.pending.retain(|pending| pending.id != message.id);
+        } else {
+            for pending in &mut state.pending {
+                if pending.id == message.id {
+                    pending.status = Status::Unknown;
+                }
+            }
+        }
         state.revision.advance();
-        self.publish_usage(&mut state, place);
-        let id = state.admissions[place].id.clone();
+        self.publish_usage(&mut state, message);
         let text = end.closing_text();
         let (outcome, status) = match end.outcome {
             Outcome::Completed => ("completed", "complete"),
@@ -597,110 +676,97 @@ impl Session {
         let complete = TurnComplete {
             text: &text,
             content: &text,
-            admission_id: &id,
+            admission_id: &message.id,
             outcome,
             status,
             failure_reason: end.failure_reason,
-            usage: StatusBar::from(&self.usage(&state)),
+            usage: StatusBar::from(&state.usage.snapshot(self.route())),
+            persisted_turn: rows,
         };
-        // A client asks for the result as soon as it sees the last event, so the result comes first.
-        let generation = state.generation;
-        let tokens = state.usage.tokens();
-        state.admissions[place].progress = Progress::Ended(generation, Box::new(end), tokens);
-        self.publish(&mut state, Some(place), "message.complete", &complete);
+        self.publish(&mut state, Some(message), "message.complete", &complete);
+        if end.question == Keep::QuestionForThePerson {
+            // Hermes starts a new agent, which counts from zero, so that the model never sees the question again.
+            state.usage = ChatUsage::default();
+        }
         self.host.health.update(|status| status.active_agents -= 1);
-        self.publish_queue(&mut state, Some(place));
+        self.publish_queue(&mut state, Some(message));
     }
 
-    fn reference(&self) -> SessionRef<'_> {
-        SessionRef {
-            profile_id: &self.about.gateway.profile_id,
-            session_id: &self.about.id,
+    /// The answer is not in the database, for example because the disk is full. The person still sees it, and
+    /// decides later about the messages that wait.
+    async fn note_lost_result(&self, error: &StoreError, message: &Admission) {
+        let error = crate::with_causes(error);
+        tracing::error!(chat = %self.about.id, error, "the result of a turn cannot be saved");
+        let message = message.clone();
+        let job = move |change: &Transaction<'_>| queue::lose(change, &message);
+        if let Err(error) = self.host.store.write(job).await {
+            let error = crate::with_causes(&error);
+            tracing::error!(chat = %self.about.id, error, "a lost turn cannot be marked");
         }
     }
 
-    fn receipt<'a>(&'a self, state: &'a State, place: usize) -> Receipt<'a> {
-        let admission = &state.admissions[place];
-        Receipt {
-            admission_id: &admission.id,
-            r#ref: self.reference(),
-            sequence: place + 1,
-            status: admission.progress.status(),
-            outcome: match &admission.progress {
-                Progress::Ended(_, end, _) => Some(end.outcome),
-                Progress::Queued | Progress::Started(_) => None,
-            },
-            authority_epoch: wire::AUTHORITY_EPOCH,
-            execution_generation: admission.progress.generation(),
-        }
+    fn receipt<'a>(&'a self, message: &'a Admission) -> Receipt<'a> {
+        Receipt::new(&self.about.gateway.profile_id, message)
     }
 
-    /// The messages that wait or run.
     fn pending<'a>(&'a self, state: &'a State) -> Vec<PendingMessage<'a>> {
-        state
-            .admissions
-            .iter()
-            .enumerate()
-            .filter(|(_, admission)| !matches!(admission.progress, Progress::Ended(..)))
-            .map(|(place, admission)| PendingMessage {
-                receipt: self.receipt(state, place),
-                input_id: &admission.message.submission_id,
-                text: &admission.message.text,
-            })
+        let profile_id = &self.about.gateway.profile_id;
+        let pending = state.pending.iter();
+        pending
+            .map(|message| PendingMessage::new(profile_id, message))
             .collect()
     }
 
-    fn publish_queue(&self, state: &mut State, place: Option<usize>) {
+    fn publish_queue(&self, state: &mut State, message: Option<&Admission>) {
         let sequence = state.sequence.advance();
         let info = QueueInfo {
             stored_session_id: &self.about.id,
             pending: self.pending(state),
-            authority_epoch: wire::AUTHORITY_EPOCH,
+            authority_epoch: self.host.store.epoch(),
             desktop_protocol: wire::PROTOCOL,
-            running: state.running.is_some(),
+            running: state.is_running(),
+            queue_held: false,
             execution_generation: state.generation,
             revision: state.revision,
         };
-        let frame = self.event(state, place, sequence, "session.info", &info);
+        let frame = self.event(message, sequence, "session.info", &info);
         send_to_watchers(state, frame);
     }
 
-    fn publish_usage(&self, state: &mut State, place: usize) {
-        let numbers = self.usage(state);
+    fn publish_usage(&self, state: &mut State, message: &Admission) {
+        let numbers = state.usage.snapshot(self.route());
         let update = UsageUpdate {
             usage: StatusBar::from(&numbers),
             stats: numbers,
         };
-        self.publish(state, Some(place), "session.usage", &update);
+        self.publish(state, Some(message), "session.usage", &update);
     }
 
-    /// Sends one event to all watchers. `place` is the message that the event is about.
+    /// Sends one event to all watchers. `message` is the message whose turn made the event.
     fn publish(
         &self,
         state: &mut State,
-        place: Option<usize>,
+        message: Option<&Admission>,
         kind: &'static str,
         payload: &impl Serialize,
     ) {
         let sequence = state.sequence.advance();
-        let frame = self.event(state, place, sequence, kind, payload);
+        let frame = self.event(message, sequence, kind, payload);
         send_to_watchers(state, frame);
     }
 
     fn event(
         &self,
-        state: &State,
-        place: Option<usize>,
+        message: Option<&Admission>,
         sequence: Sequence,
         kind: &'static str,
         payload: &impl Serialize,
     ) -> serde_json::Result<String> {
-        let execution = place.and_then(|place| {
-            let admission = &state.admissions[place];
+        let execution = message.and_then(|message| {
             Some(EventSource {
-                authority_epoch: wire::AUTHORITY_EPOCH,
-                execution_generation: admission.progress.generation()?,
-                admission_id: &admission.id,
+                authority_epoch: self.host.store.epoch(),
+                execution_generation: message.generation?,
+                admission_id: &message.id,
             })
         });
         serde_json::to_string(&Event::from(EventParams {
@@ -711,35 +777,6 @@ impl Session {
             replay_epoch: &self.replay_epoch,
             seq: sequence,
         }))
-    }
-
-    fn usage(&self, state: &State) -> SessionUsage<'_> {
-        state.usage.snapshot(self.about.route.as_ref().ok())
-    }
-
-    fn result<'a>(&'a self, end: &'a TurnEnd, usage: TokenUsage) -> TurnResult<'a> {
-        let route = self.about.route.as_ref().ok();
-        TurnResult {
-            final_response: &end.response,
-            completed: end.outcome == Outcome::Completed,
-            failed: end.outcome == Outcome::Failed,
-            partial: end.is_partial,
-            interrupted: end.outcome == Outcome::Interrupted,
-            error: end.error.as_deref(),
-            failure_reason: end.failure_reason,
-            failure_retryable: end.can_retry,
-            turn_exit_reason: end.exit_reason,
-            messages: &end.added,
-            history_offset: 0,
-            session_id: &self.about.id,
-            model: route.map(|route| route.model.as_str()),
-            provider: route.map(|route| route.provider.as_str()),
-            api_calls: end.calls,
-            tokens: usage.into(),
-            estimated_cost_usd: 0.0,
-            cost_status: "unknown",
-            cost_source: "none",
-        }
     }
 }
 

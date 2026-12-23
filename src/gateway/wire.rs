@@ -1,21 +1,20 @@
 //! The JSON that the gateway sends about chats, in the form `hermes-gateway-v1`.
 
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value};
 
 use super::{
     ids::{
-        AdmissionId, Generation, InstanceId, ProfileId, Revision, Sequence, SessionId,
-        SubmissionId, SubscriptionId,
+        AdmissionId, Epoch, Generation, InstanceId, Place, ProfileId, Revision, Sequence,
+        SessionId, SubmissionId, SubscriptionId,
     },
-    llm::Message,
+    store::queue::Admission,
     text::WireText,
     usage::TokenUsage,
 };
 
 pub(super) const PROTOCOL: &str = "hermes-gateway-v1";
-/// Hermes adds one each time that a gateway opens the database. This port has no database.
-pub(super) const AUTHORITY_EPOCH: u32 = 1;
 
 /// What kind of `hermes` command made the chat.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,20 +27,53 @@ pub(super) enum Source {
     Oneshot,
 }
 
+impl Source {
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Cli => "cli",
+            Self::Oneshot => "oneshot",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum Status {
     Queued,
     Started,
+    /// The gateway ended during the turn, so nobody knows what the turn did.
+    Unknown,
     Terminal,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
+impl FromSql for Status {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        match value.as_str()? {
+            "queued" => Ok(Self::Queued),
+            "started" => Ok(Self::Started),
+            "unknown" => Ok(Self::Unknown),
+            "terminal" => Ok(Self::Terminal),
+            _ => Err(FromSqlError::InvalidType),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Outcome {
     Completed,
     Failed,
     Interrupted,
+}
+
+impl Outcome {
+    /// The name in the file and in a receipt.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+            Self::Interrupted => "interrupted",
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -53,69 +85,74 @@ pub(super) struct SessionRef<'a> {
 /// The state of a message that the gateway accepted.
 #[derive(Serialize)]
 pub(super) struct Receipt<'a> {
-    pub(super) admission_id: &'a AdmissionId,
-    pub(super) r#ref: SessionRef<'a>,
-    /// The place of the message in the chat. The first message has 1.
-    pub(super) sequence: usize,
-    pub(super) status: Status,
-    pub(super) outcome: Option<Outcome>,
-    pub(super) authority_epoch: u32,
-    pub(super) execution_generation: Option<Generation>,
+    admission_id: &'a AdmissionId,
+    r#ref: SessionRef<'a>,
+    sequence: Place,
+    status: Status,
+    outcome: Option<&'a str>,
+    /// The gateway that accepted the message or started its turn.
+    authority_epoch: Option<Epoch>,
+    execution_generation: Option<Generation>,
+}
+
+impl<'a> Receipt<'a> {
+    pub(super) fn new(profile_id: &'a ProfileId, message: &'a Admission) -> Self {
+        Self {
+            admission_id: &message.id,
+            r#ref: SessionRef {
+                profile_id,
+                session_id: &message.chat,
+            },
+            sequence: message.place,
+            status: message.status,
+            outcome: message.outcome.as_deref(),
+            authority_epoch: message.epoch,
+            execution_generation: message.generation,
+        }
+    }
 }
 
 #[derive(Serialize)]
 pub(super) struct ReceiptWithResult<'a> {
     #[serde(flatten)]
     pub(super) receipt: Receipt<'a>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) result: Option<TurnResult<'a>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) usage: Option<Usage>,
+    /// The `result` and the `usage` of the turn, if it has ended and the client asked for them.
+    #[serde(flatten)]
+    pub(super) end: Map<String, Value>,
 }
 
-/// A message that waits for its turn or has its turn now.
+/// A message that has no result yet.
 #[derive(Serialize)]
 pub(super) struct PendingMessage<'a> {
     #[serde(flatten)]
-    pub(super) receipt: Receipt<'a>,
-    pub(super) input_id: &'a SubmissionId,
-    pub(super) text: &'a WireText,
+    receipt: Receipt<'a>,
+    input_id: &'a SubmissionId,
+    text: &'a WireText,
+    /// What a client can do with the message.
+    controls: &'static [&'static str],
+    // This port cannot do these things yet.
+    steering: bool,
+    client: Option<()>,
+    automation: bool,
+    display_kind: Option<()>,
+    detached_hold: Option<()>,
 }
 
-/// A message of a chat as the person sees it.
-#[derive(Serialize)]
-pub(super) struct ShownMessage {
-    #[serde(flatten)]
-    pub(super) message: Message,
-    /// The model did not want to answer the message, and it does not get the message again.
-    #[serde(flatten)]
-    pub(super) refusal: Option<RefusalNote>,
-}
-
-impl From<Message> for ShownMessage {
-    fn from(message: Message) -> Self {
+impl<'a> PendingMessage<'a> {
+    pub(super) fn new(profile_id: &'a ProfileId, message: &'a Admission) -> Self {
         Self {
-            message,
-            refusal: None,
-        }
-    }
-}
-
-/// Tells a client how to show a refused message.
-#[derive(Serialize)]
-pub(super) struct RefusalNote {
-    display_kind: &'static str,
-    display_metadata: Value,
-}
-
-impl RefusalNote {
-    pub(super) fn new() -> Self {
-        // The text is from Hermes (MIT, see test-kit/HERMES-LICENSE).
-        let notice =
-            "This message was refused by the model's safety filter — try a different query.";
-        Self {
-            display_kind: "content_refused",
-            display_metadata: json!({"content_refused": {"notice": notice}}),
+            receipt: Receipt::new(profile_id, message),
+            input_id: &message.request,
+            text: &message.input.text,
+            controls: match message.status {
+                Status::Queued => &["steer", "replace"],
+                Status::Started | Status::Unknown | Status::Terminal => &[],
+            },
+            steering: false,
+            client: None,
+            automation: false,
+            display_kind: None,
+            detached_hold: None,
         }
     }
 }
@@ -126,17 +163,21 @@ pub(super) struct Snapshot<'a> {
     pub(super) session_id: &'a SessionId,
     pub(super) stored_session_id: &'a SessionId,
     pub(super) subscription_id: SubscriptionId,
-    pub(super) messages: &'a [ShownMessage],
+    pub(super) messages: &'a [Value],
     pub(super) message_count: usize,
     pub(super) running: bool,
-    pub(super) authority_epoch: u32,
+    pub(super) authority_epoch: Epoch,
     pub(super) replay_epoch: &'a str,
     pub(super) last_sequence: Sequence,
     pub(super) revision: Revision,
     pub(super) execution_generation: Generation,
     pub(super) pending: Vec<PendingMessage<'a>>,
-    /// Questions from tools to the person. This port has no tools.
+    // This port has no tools that ask the person or that make a list, and no way to hold the messages.
     pub(super) prompts: [(); 0],
+    pub(super) open_requests: [(); 0],
+    pub(super) pending_connection: Option<()>,
+    pub(super) todo_state: Option<()>,
+    pub(super) queue_held: bool,
     pub(super) info: SnapshotInfo<'a>,
 }
 
@@ -144,7 +185,7 @@ pub(super) struct Snapshot<'a> {
 pub(super) struct SnapshotInfo<'a> {
     pub(super) model: Option<&'a str>,
     pub(super) provider: Option<&'a str>,
-    pub(super) source: Source,
+    pub(super) source: &'a str,
     pub(super) profile_id: &'a ProfileId,
     pub(super) profile_name: &'a str,
     pub(super) desktop_protocol: &'static str,
@@ -158,7 +199,7 @@ pub(super) struct SnapshotInfo<'a> {
 pub(super) struct ExecutionHandle<'a> {
     pub(super) r#ref: SessionRef<'a>,
     pub(super) instance_id: &'a InstanceId,
-    pub(super) authority_epoch: u32,
+    pub(super) authority_epoch: Epoch,
     pub(super) revision: Revision,
     pub(super) execution_generation: Generation,
     pub(super) execution_state: &'static str,
@@ -195,7 +236,7 @@ impl<'a, P> From<EventParams<'a, P>> for Event<'a, P> {
 
 #[derive(Serialize)]
 pub(super) struct EventSource<'a> {
-    pub(super) authority_epoch: u32,
+    pub(super) authority_epoch: Epoch,
     pub(super) execution_generation: Generation,
     pub(super) admission_id: &'a AdmissionId,
 }
@@ -205,9 +246,10 @@ pub(super) struct EventSource<'a> {
 pub(super) struct QueueInfo<'a> {
     pub(super) stored_session_id: &'a SessionId,
     pub(super) pending: Vec<PendingMessage<'a>>,
-    pub(super) authority_epoch: u32,
+    pub(super) authority_epoch: Epoch,
     pub(super) desktop_protocol: &'static str,
     pub(super) running: bool,
+    pub(super) queue_held: bool,
     pub(super) execution_generation: Generation,
     pub(super) revision: Revision,
 }
@@ -248,6 +290,8 @@ pub(super) struct TurnComplete<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) failure_reason: Option<&'static str>,
     pub(super) usage: StatusBar<'a>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) persisted_turn: Option<Value>,
 }
 
 /// Token counts with the names that Hermes uses.
@@ -271,10 +315,7 @@ pub(super) struct Usage {
 impl From<TokenUsage> for Usage {
     fn from(usage: TokenUsage) -> Self {
         Self {
-            input_tokens: usage
-                .prompt_tokens
-                .saturating_sub(usage.cache_read_tokens)
-                .saturating_sub(usage.cache_write_tokens),
+            input_tokens: usage.input(),
             cache_read_tokens: usage.cache_read_tokens,
             cache_write_tokens: usage.cache_write_tokens,
             prompt_tokens: usage.prompt_tokens,
@@ -357,35 +398,4 @@ pub(super) struct ContextBar {
     pub(super) context_percent: u64,
     pub(super) context_source: &'static str,
     pub(super) context_estimated: bool,
-}
-
-/// The result of one turn. The `hermes` command makes its output and its exit code from it.
-#[derive(Serialize)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "this is the form that Hermes sends"
-)]
-pub(super) struct TurnResult<'a> {
-    pub(super) final_response: &'a str,
-    pub(super) completed: bool,
-    pub(super) failed: bool,
-    pub(super) partial: bool,
-    pub(super) interrupted: bool,
-    pub(super) error: Option<&'a str>,
-    pub(super) failure_reason: Option<&'static str>,
-    pub(super) failure_retryable: bool,
-    pub(super) turn_exit_reason: Option<&'static str>,
-    /// The messages after the question. `history_offset` says that no older ones are in the list.
-    pub(super) messages: &'a [Message],
-    pub(super) history_offset: usize,
-    pub(super) session_id: &'a SessionId,
-    pub(super) model: Option<&'a str>,
-    pub(super) provider: Option<&'a str>,
-    pub(super) api_calls: u64,
-    /// The tokens of the chat from its start to the end of this turn.
-    #[serde(flatten)]
-    pub(super) tokens: Usage,
-    pub(super) estimated_cost_usd: f64,
-    pub(super) cost_status: &'static str,
-    pub(super) cost_source: &'static str,
 }

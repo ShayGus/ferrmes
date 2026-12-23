@@ -26,24 +26,27 @@ ThreadingHTTPServer.handle_error = lambda *_: None  # a gateway that stops close
 
 
 class Model(FakeLLM):
-    """Answers a question with the reply that the script has for it. A reply with `hold` waits for `release()`."""
+    """Answers a question with the reply that the script has for it. A reply with `hold` waits for `release()`,
+    and one with `stalls` waits before its end."""
 
     def __init__(self, replies):
         super().__init__([])
-        self.answers, self.held, self.asked = replies, threading.Event(), []
+        self.answers, self.held, self.asked, self.bodies = replies, threading.Event(), [], []
 
     def reply(self, body):
         users = [m["content"] for m in body["messages"] if m["role"] == "user"]
         question = next((q for q in self.answers if users and q in str(users[-1])), None)
-        if question is None:  # a side job of Hermes, such as a title for the chat
+        if question is None or "response_format" in body:  # a side job of Hermes, such as a title for the chat
             return {"text": "Side answer", "n": 0}
         self.asked.append(question)
+        self.bodies.append(body)
         answer = self.answers[question]
         if type(answer) is list:
             answer = answer[min(self.asked.count(question), len(answer)) - 1]
         if answer.get("hold"):
             self.held.wait(PATIENCE)
-        return {**answer, "n": len(self.asked)}
+        pause = (lambda: self.held.wait(PATIENCE)) if answer.get("stalls") else None
+        return {**answer, "n": len(self.asked), "pause": pause}
 
     def release(self):
         self.held.set()
@@ -264,8 +267,8 @@ class World:
         if type(value) in (list, tuple):
             return [self.clean(item) for item in value]
         if type(value) is str:
-            value = value.replace(str(self.home), "<home>")
-            for new, name in ((r"[0-9a-f]{16,}", "<hex>"), (r"[0-9.]+(?=s elapsed)", "<time>"), (r"(?<=127\.0\.0\.1:)[0-9]+", "<port>")):
+            value = value.replace(str(self.home), "<home>").replace(str(self.home.parent), "<folder>")
+            for new, name in ((r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "<uuid>"), (r"[0-9a-f]{16,}", "<hex>"), (r"[0-9.]+(?=s elapsed)", "<time>"), (r"(?<=127\.0\.0\.1:)[0-9]+", "<port>")):
                 value = re.sub(new, name, value)
             return value
         return value
@@ -293,4 +296,4 @@ FILES = ("gateway.lock", "gateway.pid", "gateway.sock", "gateway.sock.path", ".c
 NEW_IN_EACH_RUN = {"pid", "answering_pid", "start_time", "updated_at", "answered_at", "monotonic", "pidns", "argv",
                    "instance_id", "api_origin", "code_sha", "ticket", "mem", "oom", "elapsed_s", "idle_s",
                    "started_at", "exited_at", "create_time", "ts", "prior_pid", "prior_started_at", "prior_start_time",
-                   "last_heartbeat_at", "last_heartbeat_mem"}
+                   "last_heartbeat_at", "last_heartbeat_mem", "timestamp", "created_at"}

@@ -35,6 +35,13 @@ impl TokenUsage {
     pub(super) fn total(self) -> u64 {
         self.prompt_tokens + self.completion_tokens
     }
+
+    /// The tokens of the question that the model server did not read from or write to its cache.
+    pub(super) fn input(self) -> u64 {
+        self.prompt_tokens
+            .saturating_sub(self.cache_read_tokens)
+            .saturating_sub(self.cache_write_tokens)
+    }
 }
 
 /// Model servers use different names for the same number. The names and their order are those of `normalize_usage` in
@@ -104,8 +111,23 @@ impl AddAssign for TokenUsage {
     }
 }
 
-/// What a chat used from its start. Only answers that the model finished count, as in Hermes.
-#[derive(Default)]
+/// What one turn used. Only answers that the model finished count, as in Hermes.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct TurnUsage {
+    pub(super) answers: u64,
+    pub(super) tokens: TokenUsage,
+}
+
+impl TurnUsage {
+    /// Adds a finished answer. Some model servers do not say how many tokens it has.
+    pub(super) fn add(&mut self, answer: Option<TokenUsage>) {
+        self.answers += 1;
+        self.tokens += answer.unwrap_or_default();
+    }
+}
+
+/// What a chat used since this gateway knows it. Only answers that the model finished count, as in Hermes.
+#[derive(Clone, Default)]
 pub(super) struct ChatUsage {
     tokens: TokenUsage,
     last_answer: TokenUsage,
@@ -117,10 +139,6 @@ pub(super) struct ChatUsage {
 }
 
 impl ChatUsage {
-    pub(super) fn tokens(&self) -> TokenUsage {
-        self.tokens
-    }
-
     pub(super) fn start_turn(&mut self) {
         self.has_run = true;
         self.completion_tokens_before_turn = self.tokens.completion_tokens;
