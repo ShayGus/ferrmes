@@ -1038,8 +1038,20 @@ mod tests {
         };
         let (mut turn, next) = cut(4_000);
         next_part(&mut turn, &next);
-        let (mut turn, next) = cut(32_768 - SPACE_TO_GO_ON);
+        let (mut turn, next) = cut(32_256);
         next_part(&mut turn, &next);
+
+        let (turn, next) = cut(32_257);
+        assert!(matches!(
+            next,
+            ControlFlow::Break(Stop::Incomplete(Incomplete::ContextIsFull {
+                prompt: 32_257,
+                context: 32_768,
+            }))
+        ));
+        let stopped = end(turn, next);
+        assert_eq!((stopped.is_partial, stopped.can_retry), (true, true));
+        assert_eq!(texts(&stopped.added), ["part 0"]);
 
         let (turn, next) = cut(32_638);
         let end = end(turn, next);
