@@ -16,8 +16,6 @@ use std::{
 };
 
 use rustix::io::Errno;
-use serde::Deserialize;
-use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 use tokio::{
@@ -25,18 +23,8 @@ use tokio::{
     net::{UnixListener, UnixStream},
 };
 
-use super::{
-    Gateway, Identity,
-    home::ProfileHome,
-    ids::{InstanceId, ProfileId},
-    ownership::replace_file,
-    tickets,
-    wire::AUTHORITY_EPOCH,
-};
+use super::{Gateway, home::ProfileHome, ownership::replace_file, socket_path_fits, verbs::answer};
 
-const PROTOCOL: u32 = 1;
-/// The system cuts longer paths of sockets. Hermes uses the same limit.
-const LONGEST_PATH: usize = 100;
 const LONGEST_REQUEST: u64 = 64 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(2);
 const ONLY_OWNER: u32 = 0o600;
@@ -72,7 +60,7 @@ impl ControlSocket {
         listen: impl AsyncFn(&Path) -> io::Result<UnixListener>,
     ) -> Result<Self, ControlError> {
         let direct = home.path().join("gateway.sock");
-        if fits(&direct) {
+        if socket_path_fits(&direct) {
             match listen(&direct).await {
                 Ok(listener) => {
                     return Ok(Self {
@@ -115,7 +103,7 @@ impl ControlSocket {
         let path_in = |parent: &Path| parent.join(&name).join("control.sock");
         let parent = short
             .iter()
-            .find(|parent| fits(&path_in(parent)))
+            .find(|parent| socket_path_fits(&path_in(parent)))
             .ok_or(io::ErrorKind::InvalidFilename)?;
         make_private_folder(&parent.join(&name))?;
         // Another user can make a folder with this name first. Then a folder with a new name is used.
@@ -127,7 +115,7 @@ impl ControlSocket {
             Some(folder)
         };
         let path = path_in(new_folder.as_ref().map_or(parent, TempDir::path));
-        if !fits(&path) {
+        if !socket_path_fits(&path) {
             return Err(io::ErrorKind::InvalidFilename.into());
         }
         let mut socket = Self {
@@ -173,10 +161,6 @@ impl Drop for ControlSocket {
             }
         }
     }
-}
-
-fn fits(path: &Path) -> bool {
-    path.as_os_str().len() <= LONGEST_PATH
 }
 
 /// The folders for the socket of a home that cannot hold it, the best one first.
@@ -297,179 +281,16 @@ async fn converse(mut stream: UnixStream, gateway: &Gateway) -> io::Result<()> {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     let mut line = Vec::new();
-    BufReader::new((&mut stream).take(LONGEST_REQUEST))
+    // One byte more than the limit shows that the line is too long.
+    let length = BufReader::new((&mut stream).take(LONGEST_REQUEST + 1))
         .read_until(b'\n', &mut line)
         .await?;
-    let mut reply = answer(gateway, &line).to_string();
+    if !(1..=LONGEST_REQUEST).contains(&(length as u64)) {
+        return Ok(());
+    }
+    let mut reply = answer(gateway, &line).await.to_string();
     reply.push('\n');
     stream.write_all(reply.as_bytes()).await
-}
-
-/// The fields of a request. Only `session-ticket` refuses others.
-type Request = Map<String, Value>;
-const REQUEST_FIELDS: [&str; 4] = ["protocol", "verb", "id", "params"];
-
-/// The parameters of `session-ticket`. A client that asks for more than this gateway has is refused.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct TicketParams {
-    profile_id: ProfileId,
-    instance_id: InstanceId,
-    purpose: String,
-    #[serde(default = "whole_profile")]
-    scope: String,
-    /// What to do when the gateway waits for a restart. This gateway never waits for one.
-    #[serde(default = "no_wait")]
-    restart_wait: String,
-}
-
-fn whole_profile() -> String {
-    "profile".to_owned()
-}
-
-fn no_wait() -> String {
-    "refuse".to_owned()
-}
-
-fn answer(gateway: &Gateway, line: &[u8]) -> Value {
-    let (id, answer) = match serde_json::from_slice::<Request>(line) {
-        Ok(request) => (request.get("id").cloned(), handle(gateway, request)),
-        Err(error) => (None, Err(json!({"error": format!("ValueError: {error}")}))),
-    };
-    let mut reply = match answer {
-        Ok(result) => json!({"ok": true, "result": result}),
-        Err(mut problem) => {
-            problem["ok"] = false.into();
-            problem
-        }
-    };
-    reply["protocol"] = PROTOCOL.into();
-    if let Some(id) = id.filter(|id| !id.is_null()) {
-        reply["id"] = id;
-    }
-    reply
-}
-
-/// Returns the result, or the fields that explain the problem.
-fn handle(gateway: &Gateway, request: Request) -> Result<Value, Value> {
-    let verb = request.get("verb").unwrap_or(&Value::Null);
-    match verb.as_str() {
-        Some("identify") => Ok(identify(gateway)),
-        Some("status") => status(gateway).map_err(|error| json!({"error": error.to_string()})),
-        Some("session-ticket") => ticket(gateway, request)
-            .map_err(|reason| json!({"error": format!("PermissionError: {reason}")})),
-        _ => Err(json!({
-            "error": format!("unknown verb: {verb}"),
-            "supported_verbs": ["identify", "status"],
-        })),
-    }
-}
-
-/// The program that started this gateway and starts it again when it ends. `None` means a person or
-/// a client. The names are those of Hermes.
-pub(super) fn supervisor() -> Option<&'static str> {
-    let variable = |name| env::var(name).ok().filter(|value| !value.is_empty());
-    let is_launchd_job = || {
-        ["XPC_SERVICE_NAME", "HERMES_LAUNCHD_LABEL"]
-            .into_iter()
-            .filter_map(variable)
-            .any(|label| label.trim().starts_with("ai.hermes"))
-            || variable("LAUNCHD_SOCKET").is_some()
-    };
-    // systemd sets this variable for each service that it starts.
-    if variable("INVOCATION_ID").is_some() {
-        Some("systemd")
-    } else if cfg!(target_os = "macos") && is_launchd_job() {
-        Some("launchd")
-    } else if variable("HERMES_DESKTOP_MANAGED").is_some() {
-        Some("desktop")
-    } else {
-        None
-    }
-}
-
-fn identify(gateway: &Gateway) -> Value {
-    let process = gateway.ownership.process();
-    let profile_id = &gateway.identity.profile_id;
-    let supervisor = supervisor();
-    let mut identity = json!({
-        "protocol": PROTOCOL,
-        "kind": process.kind,
-        "pid": process.pid,
-        "start_time": process.start_time,
-        "hermes_home": process.hermes_home,
-        "profile": gateway.identity.profile_name,
-        // Hermes says `none` here for the desktop app too.
-        "supervisor": supervisor.filter(|name| *name != "desktop").unwrap_or("none"),
-        "launch_supervisor": supervisor.unwrap_or("manual"),
-        "code_sha": null,
-        "code_version": super::HERMES_VERSION,
-        "sessions_only": true,
-        "instance_id": gateway.identity.instance_id,
-        "runtime_protocol": PROTOCOL,
-        "authority_epoch": AUTHORITY_EPOCH,
-        "api_origin": gateway.origin(),
-        "served_profiles": [{"profile_id": profile_id, "home": profile_id}],
-        "parked_profiles": {},
-    });
-    match gateway.ending.get() {
-        None => {
-            identity["state"] = "ready".into();
-            identity["capabilities"] = json!(["session-authority-v1"]);
-        }
-        Some(ending) => {
-            identity["state"] = "draining".into();
-            identity["capabilities"] = json!([]);
-            identity["drain_reason"] = ending.drain_reason().into();
-        }
-    }
-    identity
-}
-
-fn status(gateway: &Gateway) -> serde_json::Result<Value> {
-    let mut status = serde_json::to_value(gateway.ownership.status())?;
-    status["protocol"] = PROTOCOL.into();
-    status["answered_at"] = super::unix_seconds().into();
-    status["answering_pid"] = gateway.ownership.process().pid.into();
-    status["sessions_only"] = true.into();
-    Ok(status)
-}
-
-/// The texts of the refusals are those of Hermes, because the `hermes` command compares them.
-fn ticket(gateway: &Gateway, mut request: Request) -> Result<Value, String> {
-    let is_known = |field: &String| REQUEST_FIELDS.contains(&field.as_str());
-    if request.get("protocol") != Some(&PROTOCOL.into()) || !request.keys().all(is_known) {
-        return Err("invalid bootstrap envelope".to_owned());
-    }
-    let params = request
-        .remove("params")
-        .and_then(|params| serde_json::from_value::<TicketParams>(params).ok())
-        .filter(|params| params.restart_wait == no_wait())
-        .ok_or("invalid bootstrap parameters")?;
-    let Identity {
-        instance_id,
-        profile_id,
-        ..
-    } = &*gateway.identity;
-    if params.instance_id != *instance_id {
-        return Err("stale runtime instance".to_owned());
-    }
-    if params.profile_id != *profile_id
-        || params.purpose != "interactive"
-        || params.scope != "profile"
-    {
-        return Err("bootstrap binding rejected".to_owned());
-    }
-    let ticket = gateway.tickets.issue().map_err(|error| error.to_string())?;
-    // The client is here, so the time without work begins again.
-    gateway.used.notify_one();
-    Ok(json!({
-        "ticket": ticket,
-        "expires_in_seconds": tickets::LIFETIME.as_secs(),
-        "instance_id": instance_id,
-        "profile_id": profile_id,
-        "runtime_protocol": PROTOCOL,
-    }))
 }
 
 #[cfg(test)]

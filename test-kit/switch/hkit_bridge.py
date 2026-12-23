@@ -76,7 +76,7 @@ class Bridge:
         if name in NEEDS_ACCOUNTS:
             write_accounts(self.accounts.name, args["node"])
         args = {key: self.codec.enc(value) for key, value in args.items()}
-        answer = self.ask(name, {**args, "$HERMES_HOME": os.environ.get("HERMES_HOME")}, by_test)
+        answer = self.ask(name, {**args, "$HERMES_HOME": os.environ.get("HERMES_HOME"), "$PID": getpid()}, by_test)
         if answer == "not_ported":
             raise NotPorted(name, pytrace=False)
         if "error" in answer:

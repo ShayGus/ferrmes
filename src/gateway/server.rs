@@ -36,6 +36,7 @@ async fn connect(
 ) -> Response {
     // The connection counts from here, so that the gateway does not stop between ticket and chat.
     let connection = gateway.connections.token();
+    gateway.note_use();
     // A browser always sends `Origin`. No web page can use this gateway.
     let is_browser = headers.contains_key(header::ORIGIN);
     let is_for_us = headers
@@ -44,7 +45,12 @@ async fn connect(
     let ticket = upgrade
         .requested_protocols()
         .find_map(|protocol| protocol.to_str().ok()?.strip_prefix(TICKET_PREFIX));
-    if is_browser || !is_for_us || !ticket.is_some_and(|ticket| gateway.tickets.redeem(ticket)) {
+    // A gateway that stops does not even look at the ticket.
+    if gateway.is_closing()
+        || is_browser
+        || !is_for_us
+        || !ticket.is_some_and(|ticket| gateway.tickets.redeem(ticket))
+    {
         return StatusCode::FORBIDDEN.into_response();
     }
     upgrade
@@ -56,8 +62,7 @@ async fn connect(
                 tracing::debug!(%error, "a connection broke");
             }
             drop(connection);
-            // The time without work begins again.
-            gateway.used.notify_one();
+            gateway.note_use();
         })
 }
 
@@ -94,9 +99,13 @@ async fn exchange(
             // The waiting frames come first, so that a client gets all of them before the end.
             biased;
             Some(frame) = waiting.recv() => socket.send(Message::Text(frame)).await?,
-            () = hang_up.cancelled() => break (close_code::AWAY, "the gateway stops"),
+            () = hang_up.cancelled() => break (close_code::RESTART, "the gateway stops"),
             message = socket.recv() => match message.transpose()? {
-                Some(Message::Text(request)) => client.handle(&request).await,
+                Some(Message::Text(request)) => {
+                    if client.handle(&request).await.is_break() {
+                        break (close_code::NORMAL, "the gateway stops");
+                    }
+                }
                 Some(Message::Binary(_)) => break (close_code::UNSUPPORTED, "send text"),
                 Some(Message::Ping(_) | Message::Pong(_)) => {}
                 Some(Message::Close(_)) | None => return Ok(()),

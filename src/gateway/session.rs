@@ -6,7 +6,10 @@
 use std::{
     collections::BTreeSet,
     ops::ControlFlow,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Instant,
 };
 
@@ -19,6 +22,7 @@ use tokio_util::sync::CancellationToken;
 use super::{
     Identity,
     config::Route,
+    health::{Health, Work},
     ids::{
         AdmissionId, Generation, Revision, Sequence, SessionId, SubmissionId, SubscriptionId,
         random_hex,
@@ -26,7 +30,7 @@ use super::{
     llm::{Answered, Ending, LlmClient, LlmError, Message, Question, Role},
     rpc::{Answer, Refusal},
     text::WireText,
-    turn::{Next, Stop, Turn, TurnEnd},
+    turn::{Keep, Next, Stop, Turn, TurnEnd},
     unix_seconds,
     usage::{ChatUsage, TokenUsage},
     wire::{
@@ -69,6 +73,19 @@ pub(super) struct About {
     pub(super) route: Result<Route, String>,
 }
 
+/// What the gateway gives to each chat.
+#[derive(Clone)]
+pub(super) struct Host {
+    /// Knows how many turns run.
+    pub(super) health: Arc<Health>,
+    /// The gateway takes no more work. A running turn goes on.
+    pub(super) closing: CancellationToken,
+    /// The running turns end now.
+    pub(super) stop: CancellationToken,
+    /// The operator wants no new turns for now.
+    pub(super) runs_dry: Arc<AtomicBool>,
+}
+
 /// A message from a client.
 #[derive(PartialEq)]
 pub(super) struct NewMessage {
@@ -97,8 +114,7 @@ pub(super) struct Session {
     replay_epoch: String,
     /// Seconds from 1970.
     started_at: f64,
-    /// Ends the running turn when the gateway stops.
-    stop: CancellationToken,
+    host: Host,
     state: Mutex<State>,
 }
 
@@ -141,6 +157,9 @@ struct Running {
     admission: usize,
     turn: Turn,
     cancel: CancellationToken,
+    started: Instant,
+    /// When the model last sent something.
+    last_sign: Instant,
 }
 
 impl Progress {
@@ -169,12 +188,12 @@ impl State {
 }
 
 impl Session {
-    pub(super) fn new(about: About, stop: CancellationToken) -> Self {
+    pub(super) fn new(about: About, host: Host) -> Self {
         Self {
             about,
             replay_epoch: random_hex(),
             started_at: unix_seconds(),
-            stop,
+            host,
             state: Mutex::default(),
         }
     }
@@ -315,12 +334,16 @@ impl Session {
             state.has_worker = true;
         }
         while let Some(cancel) = self.start_turn() {
+            if self.host.runs_dry.load(Ordering::Relaxed) {
+                self.end_turn(|_, _| TurnEnd::while_the_gateway_runs_dry());
+                continue;
+            }
             let stop = tokio::select! {
                 biased;
                 () = cancel.cancelled() => Stop::Interrupted,
                 stop = self.ask(&llm) => stop,
             };
-            self.end_turn(stop);
+            self.end_turn(|turn, route| turn.end(stop, route, Instant::now()));
         }
     }
 
@@ -366,6 +389,27 @@ impl Session {
         })?)
     }
 
+    /// The turn that runs, for a program that wants to know what the gateway waits for.
+    pub(super) fn running_work(&self) -> Option<Work> {
+        let state = self.state();
+        let running = state.running.as_ref()?;
+        let tenths = |since: Instant| (since.elapsed().as_secs_f64() * 10.0).round() / 10.0;
+        Some(Work {
+            kind: "chat",
+            session: format!("agent:main:local:dm:{}", self.about.id),
+            pid: std::process::id(),
+            elapsed_s: tenths(running.started),
+            model: self
+                .about
+                .route
+                .as_ref()
+                .ok()
+                .map(|route| route.model.clone()),
+            current_tool: None,
+            idle_s: tenths(running.last_sign),
+        })
+    }
+
     pub(super) fn stats(&self) -> Answer {
         Ok(to_raw_value(&self.usage(&self.state()))?)
     }
@@ -374,7 +418,8 @@ impl Session {
     fn start_turn(&self) -> Option<CancellationToken> {
         let mut state = self.state();
         let waits = |admission: &Admission| matches!(admission.progress, Progress::Queued);
-        let Some(place) = state.admissions.iter().position(waits) else {
+        let waiting = state.admissions.iter().position(waits);
+        let Some(place) = waiting.filter(|_| !self.host.closing.is_cancelled()) else {
             state.has_worker = false;
             return None;
         };
@@ -400,11 +445,14 @@ impl Session {
             "message.start",
             &TurnStart { turn_id: turn.id() },
         );
-        let cancel = self.stop.child_token();
+        self.host.health.update(|status| status.active_agents += 1);
+        let cancel = self.host.stop.child_token();
         state.running = Some(Running {
             admission: place,
             turn,
             cancel: cancel.clone(),
+            started: Instant::now(),
+            last_sign: Instant::now(),
         });
         self.publish_queue(&mut state, Some(place));
         Some(cancel)
@@ -461,6 +509,7 @@ impl Session {
         let Some(mut running) = state.running.take() else {
             return;
         };
+        running.last_sign = Instant::now();
         if let Some((text, offset)) = running.turn.add_text(part) {
             let delta = TextDelta {
                 text: &text,
@@ -514,7 +563,7 @@ impl Session {
     }
 
     /// Writes down how the turn ended, and tells the watchers.
-    fn end_turn(&self, stop: Stop) {
+    fn end_turn(&self, end: impl FnOnce(Turn, Option<&Route>) -> TurnEnd) {
         let mut state = self.state();
         let Some(Running {
             admission: place,
@@ -524,10 +573,13 @@ impl Session {
         else {
             return;
         };
-        let end = turn.end(stop, self.about.route.as_ref().ok(), Instant::now());
-        if let Some(question) = state.messages.last_mut() {
+        let end = end(turn, self.about.route.as_ref().ok());
+        if end.question == Keep::Nothing {
+            state.messages.pop();
+        } else if let Some(question) = state.messages.last_mut() {
             question.message.append(&end.after_question);
-            question.refusal = end.is_refused.then(RefusalNote::new);
+            let is_refused = end.question == Keep::QuestionForThePerson;
+            question.refusal = is_refused.then(RefusalNote::new);
         }
         let added = end.added.iter().cloned().map(ShownMessage::from);
         state.messages.extend(added);
@@ -554,6 +606,7 @@ impl Session {
         let tokens = state.usage.tokens();
         state.admissions[place].progress = Progress::Ended(generation, Box::new(end), tokens);
         self.publish(&mut state, Some(place), "message.complete", &complete);
+        self.host.health.update(|status| status.active_agents -= 1);
         self.publish_queue(&mut state, Some(place));
     }
 

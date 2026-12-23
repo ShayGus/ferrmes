@@ -13,6 +13,7 @@ use serde::{Deserialize, Deserializer, de::IgnoredAny};
 use serde_json::Value;
 
 const DEFAULT_IDLE_EXIT: Duration = Duration::from_mins(10);
+const DEFAULT_RESTART_WARNING: Duration = Duration::from_mins(30);
 const DEFAULT_ATTEMPTS: NonZeroU32 = NonZeroU32::new(3).unwrap();
 /// Hermes sends this text to a server that needs no key.
 const NO_KEY: &str = "no-key-required";
@@ -41,6 +42,7 @@ pub(super) enum RouteError {
 }
 
 /// The settings from `config.yaml` and `.env`.
+#[derive(Default)]
 pub(super) struct Config {
     model: ModelSettings,
     agent: Agent,
@@ -128,12 +130,15 @@ struct ModelSettings {
 #[serde(default)]
 struct Agent {
     api_max_retries: Option<u32>,
+    // A mistake in one of these does not stop the gateway. It uses the default, as Hermes does.
+    restart_drain_timeout: Option<Value>,
+    restart_after_turn_timeout: Option<Value>,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct GatewaySection {
-    unmanaged_idle_exit_seconds: Option<f64>,
+    unmanaged_idle_exit_seconds: Option<Value>,
 }
 
 impl ModelSettings {
@@ -291,11 +296,31 @@ impl Config {
 
     /// How long a gateway that a client started stays without work. `None` means that it stays.
     pub(super) fn idle_exit(&self) -> Option<Duration> {
-        match self.gateway.unmanaged_idle_exit_seconds {
-            None => Some(DEFAULT_IDLE_EXIT),
-            Some(seconds) if seconds > 0.0 => Duration::try_from_secs_f64(seconds).ok(),
-            Some(_) => None,
-        }
+        let name = "gateway.unmanaged_idle_exit_seconds";
+        let setting = self.gateway.unmanaged_idle_exit_seconds.as_ref();
+        time(name, setting, DEFAULT_IDLE_EXIT).filter(|time| !time.is_zero())
+    }
+
+    /// How long the running turns can go on after the gateway began to stop. `None` is without end.
+    pub(super) fn drain_time(&self) -> Option<Duration> {
+        let name = "agent.restart_drain_timeout";
+        let setting = self
+            .variable("HERMES_RESTART_DRAIN_TIMEOUT")
+            .or_else(|| self.agent.restart_drain_timeout.clone());
+        time(name, setting.as_ref(), Duration::ZERO)
+    }
+
+    /// How often the log says what holds a restart. `None` means never.
+    pub(super) fn restart_warning(&self) -> Option<Duration> {
+        let name = "agent.restart_after_turn_timeout";
+        let setting = self
+            .variable("HERMES_RESTART_AFTER_TURN_TIMEOUT")
+            .or_else(|| self.agent.restart_after_turn_timeout.clone());
+        time(name, setting.as_ref(), DEFAULT_RESTART_WARNING)
+    }
+
+    fn variable(&self, name: &str) -> Option<Value> {
+        self.env.get(name).map(Value::String)
     }
 
     /// Finds the model server for a new chat. `model` is the choice of the client, if it made one.
@@ -342,6 +367,23 @@ impl Config {
     }
 }
 
+/// Reads a number of seconds as Python does. A negative number is zero. `None` is without end.
+fn time(name: &str, setting: Option<&Value>, default: Duration) -> Option<Duration> {
+    let seconds = match setting {
+        None | Some(Value::Null) => return Some(default),
+        Some(Value::Bool(is_one)) => Some(f64::from(*is_one)),
+        Some(Value::Number(number)) => number.as_f64(),
+        Some(Value::String(text)) if text.trim().is_empty() => return Some(default),
+        Some(Value::String(text)) => text.trim().parse().ok(),
+        Some(Value::Array(_) | Value::Object(_)) => None,
+    };
+    let Some(seconds) = seconds else {
+        tracing::warn!("{name} is not a number, so the gateway uses {default:?}");
+        return Some(default);
+    };
+    Duration::try_from_secs_f64(seconds.max(0.0)).ok()
+}
+
 async fn read_if_present(path: &Path) -> Result<Option<String>, ConfigError> {
     match tokio::fs::read_to_string(path).await {
         Ok(text) => Ok(Some(text)),
@@ -376,6 +418,7 @@ fn chat_completions(base_url: &str) -> Option<Url> {
 }
 
 /// The variables from `.env`, and then those of the process. Hermes uses the same order.
+#[derive(Default)]
 struct Environment {
     file: HashMap<String, String>,
 }

@@ -244,13 +244,22 @@ impl Client {
         }
     }
 
-    /// Does what one request asks for, and sends the answer.
-    pub(super) async fn handle(&self, frame: &str) {
+    /// Does what one request asks for, and sends the answer. Returns `Break` if the gateway stops and
+    /// takes no more requests. The client sends them to the next gateway.
+    pub(super) async fn handle(&self, frame: &str) -> ControlFlow<()> {
+        if self.gateway.is_closing() {
+            return ControlFlow::Break(());
+        }
         let Ok(request) = serde_json::from_str::<Request<'_>>(frame) else {
             self.answer(None, Err(Refusal::NotARequest));
-            return;
+            return ControlFlow::Continue(());
         };
         if request.method == "prompt.submit" {
+            // The gateway cannot stop between the check for that and the start of the work.
+            let _door = self.gateway.hold_door();
+            if self.gateway.is_closing() {
+                return ControlFlow::Break(());
+            }
             match self.submit(&request) {
                 Ok((session, receipt)) => {
                     self.answer(request.id, Ok(receipt));
@@ -263,6 +272,7 @@ impl Client {
             let answer = self.read_or_control(&request).await;
             self.answer(request.id, answer);
         }
+        ControlFlow::Continue(())
     }
 
     fn answer(&self, id: Option<&RawValue>, answer: Answer) {
@@ -457,7 +467,7 @@ fn session_id(profile_id: &ProfileId, request_id: &str) -> serde_json::Result<Se
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::HashMap, path::Path, sync::Mutex, time::Duration};
+    use std::{path::Path, sync::Mutex, time::Duration};
 
     use axum::{
         Router,
@@ -465,20 +475,13 @@ mod tests {
         http::{HeaderMap, Uri},
         routing::post,
     };
-    use tokio::{
-        net::TcpListener,
-        sync::{Notify, mpsc},
-    };
-    use tokio_util::{sync::CancellationToken, task::TaskTracker};
+    use tokio::{net::TcpListener, sync::mpsc};
+    use tokio_util::sync::CancellationToken;
 
     use super::*;
     use crate::gateway::{
-        Identity,
         home::{HomeSources, ProfileHome},
-        ids::random_hex,
         llm::LlmClient,
-        ownership::Ownership,
-        tickets::Tickets,
     };
 
     fn gateway(path: &Path) -> Arc<Gateway> {
@@ -488,25 +491,8 @@ mod tests {
             user_home: None,
         })
         .unwrap();
-        Arc::new(Gateway {
-            identity: Arc::new(Identity {
-                instance_id: random_hex().into(),
-                profile_id: home.id().clone(),
-                profile_name: home.name().to_owned(),
-            }),
-            ownership: Ownership::claim(&home).unwrap(),
-            home,
-            host: String::new(),
-            tickets: Tickets::default(),
-            llm: Arc::new(LlmClient::new().unwrap()),
-            sessions: Mutex::new(HashMap::new()),
-            connections: TaskTracker::new(),
-            turns: TaskTracker::new(),
-            used: Notify::new(),
-            ending: std::sync::OnceLock::new(),
-            stop: CancellationToken::new(),
-            hang_up: CancellationToken::new(),
-        })
+        let llm = Arc::new(LlmClient::new().unwrap());
+        Arc::new(Gateway::new(home, String::new(), llm).unwrap())
     }
 
     fn client(gateway: &Arc<Gateway>) -> (Client, mpsc::Receiver<Utf8Bytes>) {

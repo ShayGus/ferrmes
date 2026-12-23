@@ -1,7 +1,7 @@
 //! The names and numbers that the wire format uses. Each has its own type, so that two of them
 //! cannot be swapped by mistake.
 
-use std::sync::Arc;
+use std::{fmt, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -12,6 +12,12 @@ macro_rules! text_ids {
         #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
         #[serde(transparent)]
         pub(super) struct $name(Arc<str>);
+
+        impl fmt::Display for $name {
+            fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+                to.write_str(&self.0)
+            }
+        }
 
         impl From<String> for $name {
             fn from(text: String) -> Self {

@@ -1,57 +1,63 @@
 //! The gateway: the background program that the `hermes` command talks to.
 //!
 //! One gateway serves one home. [`run`] takes the home, opens the control socket and the WebSocket,
-//! and serves chats until a signal comes or, if a client started it, until nobody uses it.
+//! and serves chats until a signal comes or, if a client started it, until nobody uses it. Its exit
+//! code tells a service manager, such as systemd, if it must start the gateway again.
 
 #[cfg(test)]
 mod bridge;
 mod config;
 mod control;
+mod health;
 mod home;
 mod ids;
+mod life;
 mod llm;
+mod marker;
 mod ownership;
 mod repetition;
 mod rpc;
 mod server;
 mod session;
+mod stop;
 mod text;
 mod tickets;
 mod turn;
 mod usage;
+mod verbs;
 mod wire;
 
 use std::{
     collections::HashMap,
     io,
     net::Ipv4Addr,
-    sync::{Arc, Mutex, OnceLock, PoisonError},
-    time::{Duration, SystemTime},
+    path::Path,
+    process::ExitCode,
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+    time::{Duration, Instant, SystemTime},
 };
 
-use tokio::{
-    net::TcpListener,
-    signal::unix::{SignalKind, signal},
-    sync::Notify,
-};
+use tokio::{net::TcpListener, sync::watch};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub(crate) use home::HomeSources;
 
 use config::{Config, ConfigError};
 use control::{ControlError, ControlSocket};
+use health::{GatewayState, Health, Work};
 use home::{HomeError, ProfileHome};
 use ids::{InstanceId, ProfileId, SessionId, random_hex};
+use life::Life;
 use llm::LlmClient;
+use marker::Markers;
 use ownership::{Ownership, OwnershipError};
 use rpc::Refusal;
-use session::{About, Session};
+use session::{About, Host, Session};
+use stop::{Ending, Restart, Signals, forget_clean_end};
 use tickets::Tickets;
 
 /// The version of Hermes that this gateway stands in for.
 const HERMES_VERSION: &str = "1.0.8";
-/// How long the connections have to send their last events when the gateway stops.
-const TIME_TO_SAY_GOODBYE: Duration = Duration::from_secs(5);
 
 /// The gateway could not start, or it could not write its files at the end.
 #[derive(Debug, thiserror::Error)]
@@ -85,41 +91,14 @@ struct Identity {
     profile_name: String,
 }
 
-/// Why the gateway stops.
-#[derive(Debug)]
-enum Ending {
-    /// Ctrl-C, or another program such as `hermes gateway stop`.
-    Signal,
-    /// Nobody used the gateway for this time.
-    Idle(Duration),
-}
-
-impl Ending {
-    /// The `hermes` command starts a new gateway when it sees `idle_exit`.
-    fn drain_reason(&self) -> Option<&'static str> {
-        match self {
-            Self::Signal => None,
-            Self::Idle(_) => Some("idle_exit"),
-        }
-    }
-
-    /// The text for `gateway_state.json`, as in Hermes.
-    fn exit_reason(&self) -> Option<String> {
-        match self {
-            Self::Signal => None,
-            Self::Idle(window) => Some(format!(
-                "auto-started gateway idle for {:.0}s (gateway.unmanaged_idle_exit_seconds)",
-                window.as_secs_f64()
-            )),
-        }
-    }
-}
-
 /// What all connections and chats share.
 struct Gateway {
     home: ProfileHome,
     identity: Arc<Identity>,
     ownership: Ownership,
+    health: Arc<Health>,
+    markers: Markers,
+    life: Life,
     /// The address of the WebSocket, for example `127.0.0.1:50123`.
     host: String,
     tickets: Tickets,
@@ -128,88 +107,132 @@ struct Gateway {
     /// The connections that are open, and the turns that run.
     connections: TaskTracker,
     turns: TaskTracker,
-    /// Someone came or left. The time without work begins again.
-    used: Notify,
+    /// When the last client came or left.
+    last_use: Mutex<Instant>,
+    /// Whoever adds work or closes the gateway holds this, so that no message comes in between.
+    door: Mutex<()>,
+    /// The restart that waits for the end of the work.
+    restart: watch::Sender<Option<Restart>>,
     ending: OnceLock<Ending>,
-    /// Ends the turns.
-    stop: CancellationToken,
+    host_of_chats: Host,
     /// Ends the connections, after the turns.
     hang_up: CancellationToken,
 }
 
+impl Gateway {
+    /// Claims the home. `host` is where the gateway listens.
+    fn new(home: ProfileHome, host: String, llm: Arc<LlmClient>) -> Result<Self, OwnershipError> {
+        let ownership = Ownership::claim(&home)?;
+        let process = ownership.process().clone();
+        let health = Arc::new(Health::new(&home, process.clone()));
+        Ok(Self {
+            identity: Arc::new(Identity {
+                instance_id: random_hex().into(),
+                profile_id: home.id().clone(),
+                profile_name: home.name().to_owned(),
+            }),
+            ownership,
+            life: Life::new(home.path(), process.clone()),
+            markers: Markers::new(&home, process),
+            home,
+            host,
+            tickets: Tickets::default(),
+            llm,
+            sessions: Mutex::default(),
+            connections: TaskTracker::new(),
+            turns: TaskTracker::new(),
+            last_use: Mutex::new(Instant::now()),
+            door: Mutex::default(),
+            restart: watch::Sender::new(None),
+            ending: OnceLock::new(),
+            host_of_chats: Host {
+                health: Arc::clone(&health),
+                closing: CancellationToken::new(),
+                stop: CancellationToken::new(),
+                runs_dry: Arc::default(),
+            },
+            health,
+            hang_up: CancellationToken::new(),
+        })
+    }
+}
+
 /// Serves one home. Returns when the gateway has stopped.
-pub(crate) async fn run(sources: HomeSources, idle_exit: bool) -> Result<(), GatewayError> {
+pub(crate) async fn run(sources: HomeSources, idle_exit: bool) -> Result<ExitCode, GatewayError> {
     Ok(serve(sources, idle_exit).await?)
 }
 
-async fn serve(sources: HomeSources, idle_exit: bool) -> Result<(), Problem> {
-    let mut terminate = signal(SignalKind::terminate()).map_err(Problem::Signals)?;
-    let mut interrupt = signal(SignalKind::interrupt()).map_err(Problem::Signals)?;
+async fn serve(sources: HomeSources, idle_exit: bool) -> Result<ExitCode, Problem> {
+    let started_at = unix_seconds();
+    let signals = Signals::listen().map_err(Problem::Signals)?;
     let home = tokio::task::spawn_blocking(move || ProfileHome::open(sources))
         .await
         .map_err(Problem::HomeTask)??;
     let config = Config::read(home.path()).await?;
-    // Whoever watches this gateway starts it again when it ends, so it must stay.
-    let window = config
-        .idle_exit()
-        .filter(|_| idle_exit && control::supervisor().is_none());
     let llm = Arc::new(LlmClient::new()?);
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
         .await
         .map_err(Problem::Port)?;
     let host = listener.local_addr().map_err(Problem::Port)?.to_string();
+    let gateway = Arc::new(Gateway::new(home, host, llm)?);
+    gateway.life.begin();
+    // A crash after this line is then no clean end.
+    forget_clean_end(gateway.home.path());
+    let helpers = CancellationToken::new();
+    let writer = Arc::clone(&gateway.health).keep_written();
+    tokio::spawn(helpers.clone().run_until_cancelled_owned(writer));
+    let served = serve_home(&gateway, listener, signals, &config, idle_exit, started_at).await;
+    helpers.cancel();
+    if let Err(problem) = &served {
+        let reason = crate::with_causes(problem);
+        gateway
+            .health
+            .finish(|status| {
+                status.gateway_state = GatewayState::StartupFailed;
+                status.exit_reason = Some(reason);
+            })
+            .await;
+        gateway.life.end(1);
+    }
+    gateway.ownership.release()?;
+    served
+}
 
-    let gateway = Arc::new(Gateway {
-        identity: Arc::new(Identity {
-            instance_id: random_hex().into(),
-            profile_id: home.id().clone(),
-            profile_name: home.name().to_owned(),
-        }),
-        ownership: Ownership::claim(&home)?,
-        home,
-        host,
-        tickets: Tickets::default(),
-        llm,
-        sessions: Mutex::default(),
-        connections: TaskTracker::new(),
-        turns: TaskTracker::new(),
-        used: Notify::new(),
-        ending: OnceLock::new(),
-        stop: CancellationToken::new(),
-        hang_up: CancellationToken::new(),
-    });
-    let control = match ControlSocket::open(&gateway.home).await {
-        Ok(control) => control,
-        Err(error) => {
-            gateway.ownership.release(Some(error.to_string()))?;
-            return Err(error.into());
-        }
-    };
-    let server = axum::serve(listener, server::router(Arc::clone(&gateway)))
+/// Opens the sockets of the home, and serves chats until the gateway has a reason to stop.
+async fn serve_home(
+    gateway: &Arc<Gateway>,
+    listener: TcpListener,
+    signals: Signals,
+    config: &Config,
+    idle_exit: bool,
+    started_at: f64,
+) -> Result<ExitCode, Problem> {
+    let control = ControlSocket::open(&gateway.home).await?;
+    let server = axum::serve(listener, server::router(Arc::clone(gateway)))
         .with_graceful_shutdown(gateway.hang_up.clone().cancelled_owned());
     tokio::spawn(async move {
         if let Err(error) = server.await {
             tracing::error!(%error, "the network port failed");
         }
     });
+    gateway
+        .health
+        .update(|status| status.gateway_state = GatewayState::Running);
     tracing::info!(home = %gateway.home.path().display(), host = gateway.host, "the gateway is ready");
 
     let end = async {
-        let ending = tokio::select! {
-            _ = terminate.recv() => Ending::Signal,
-            _ = interrupt.recv() => Ending::Signal,
-            window = gateway.idle(window) => Ending::Idle(window),
-        };
+        // Whoever watches this gateway starts it again when it ends, so it must stay.
+        let can_be_idle = idle_exit && verbs::supervisor().is_none();
+        let ending = gateway.reason_to_stop(signals, config, can_be_idle).await;
         tracing::info!(?ending, "the gateway stops");
-        gateway.stop(ending).await;
+        gateway.stop(ending, config.drain_time()).await
     };
-    tokio::select! {
-        never = control.serve(&gateway) => never,
-        () = end => {}
-    }
-    drop(control);
-    let exit_reason = gateway.ending.get().and_then(Ending::exit_reason);
-    Ok(gateway.ownership.release(exit_reason)?)
+    let exit_code = tokio::select! {
+        never = control.serve(gateway) => never,
+        never = health::beat(gateway.home.path().to_owned(), started_at) => never,
+        exit_code = end => exit_code,
+    };
+    Ok(exit_code)
 }
 
 impl Gateway {
@@ -232,42 +255,61 @@ impl Gateway {
         let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         let session = sessions
             .entry(about.id.clone())
-            .or_insert_with(|| Arc::new(Session::new(about, self.stop.clone())));
+            .or_insert_with(|| Arc::new(Session::new(about, self.host_of_chats.clone())));
         Arc::clone(session)
     }
 
-    /// Returns when nobody used the gateway for the time `window`. Without a `window`, never returns.
-    async fn idle(&self, window: Option<Duration>) -> Duration {
-        let Some(window) = window else {
-            return std::future::pending().await;
-        };
-        loop {
-            tokio::select! {
-                () = self.used.notified() => {}
-                () = tokio::time::sleep(window) => {
-                    if self.connections.is_empty() && self.turns.is_empty() && !self.tickets.any_open() {
-                        return window;
-                    }
-                }
-            }
-        }
+    /// Holds the door. Nobody can add work until the caller drops the value.
+    fn hold_door(&self) -> MutexGuard<'_, ()> {
+        self.door.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Ends the turns, lets the clients see how they ended, and closes the connections.
-    async fn stop(&self, ending: Ending) {
-        self.ending.get_or_init(|| ending);
-        self.stop.cancel();
-        self.turns.close();
-        self.turns.wait().await;
-        self.hang_up.cancel();
-        self.connections.close();
-        if tokio::time::timeout(TIME_TO_SAY_GOODBYE, self.connections.wait())
-            .await
-            .is_err()
-        {
-            tracing::warn!("a client did not close its connection in time");
-        }
+    /// Takes no more work from now on. The caller holds the door.
+    fn close(&self, _door: &MutexGuard<'_, ()>) {
+        self.host_of_chats.closing.cancel();
     }
+
+    /// Closes the gateway if `is_idle` still holds. No work can come between the two.
+    fn close_if(&self, is_idle: impl FnOnce() -> bool) -> bool {
+        let door = self.hold_door();
+        let is_idle = is_idle();
+        if is_idle {
+            self.close(&door);
+        }
+        is_idle
+    }
+
+    fn is_closing(&self) -> bool {
+        self.host_of_chats.closing.is_cancelled()
+    }
+
+    /// A client came or left. The time without work begins again.
+    fn note_use(&self) {
+        *self.last_use.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
+    }
+
+    fn is_used(&self, window: Duration) -> bool {
+        let last_use = *self.last_use.lock().unwrap_or_else(PoisonError::into_inner);
+        !self.connections.is_empty()
+            || !self.turns.is_empty()
+            || self.tickets.any_open()
+            || last_use.elapsed() < window
+    }
+
+    /// The turns that run.
+    fn work(&self) -> Vec<Work> {
+        let sessions = self.sessions();
+        sessions
+            .iter()
+            .filter_map(|session| session.running_work())
+            .collect()
+    }
+}
+
+/// Whether the system can open a socket with this path. The limit is the one of Hermes.
+fn socket_path_fits(path: &Path) -> bool {
+    const LONGEST_SOCKET_PATH: usize = 100;
+    path.as_os_str().len() <= LONGEST_SOCKET_PATH
 }
 
 fn unix_seconds() -> f64 {

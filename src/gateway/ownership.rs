@@ -13,13 +13,12 @@ use std::{
     process,
 };
 
-use chrono::{DateTime, Utc};
 use rustix::{fs::OFlags, io::Errno, process::Pid};
 use serde::Serialize;
 use serde_json::Value;
 use tempfile::NamedTempFile;
 
-use super::{HERMES_VERSION, home::ProfileHome, ids::ProfileId};
+use super::{health::read_object, home::ProfileHome, ids::ProfileId};
 
 const ONLY_OWNER: u32 = 0o600;
 const FOR_OTHERS: u32 = 0o077;
@@ -50,19 +49,24 @@ pub(super) struct ProcessRecord {
     /// Clock ticks from the start of the computer to the start of the process, on Linux.
     pub(super) start_time: Option<u64>,
     pub(super) hermes_home: ProfileId,
-    pidns: Option<String>,
+    pub(super) pidns: Option<String>,
 }
 
 impl ProcessRecord {
     fn of_this_process(home: &ProfileHome) -> Self {
+        Self::of(process::id(), home.id().clone())
+    }
+
+    /// The gateway of this home has the process number `pid`. The Hermes tests are such a gateway.
+    pub(super) fn of(pid: u32, home: ProfileId) -> Self {
         Self {
-            pid: process::id(),
+            pid,
             kind: "hermes-gateway",
             argv: env::args_os()
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect(),
-            start_time: process_stat("self").map(|(_, start_time)| start_time),
-            hermes_home: home.id().clone(),
+            start_time: process_stat(&pid.to_string()).map(|(_, start_time)| start_time),
+            hermes_home: home,
             pidns: fs::metadata("/proc/self/ns/pid")
                 .ok()
                 .map(|namespace| namespace.ino().to_string()),
@@ -71,7 +75,7 @@ impl ProcessRecord {
 }
 
 /// The state letter and the start time of a process, on Linux.
-fn process_stat(process: &str) -> Option<(String, u64)> {
+pub(super) fn process_stat(process: &str) -> Option<(String, u64)> {
     const FIELDS_BETWEEN: usize = 18;
     let stat = fs::read_to_string(format!("/proc/{process}/stat")).ok()?;
     // The second field is the program name in brackets, and it can hold spaces.
@@ -82,18 +86,16 @@ fn process_stat(process: &str) -> Option<(String, u64)> {
     Some((state, start_time))
 }
 
-/// The content of `gateway_state.json` and the answer to the control verb `status`.
-#[derive(Clone, Debug, Serialize)]
-pub(super) struct RuntimeStatus {
-    #[serde(flatten)]
-    process: ProcessRecord,
-    gateway_state: &'static str,
-    exit_reason: Option<String>,
-    restart_requested: bool,
-    platforms: serde_json::Map<String, serde_json::Value>,
-    updated_at: DateTime<Utc>,
-    code_sha: Option<String>,
-    code_version: &'static str,
+/// When a process began, in seconds from 1970, on Linux. `None` if there is no such process.
+pub(super) fn birth(pid: u32) -> Option<f64> {
+    let (_, ticks) = process_stat(&pid.to_string())?;
+    let computer = fs::read_to_string("/proc/stat").ok()?;
+    let boot = computer
+        .lines()
+        .find_map(|line| line.strip_prefix("btime "))?;
+    #[expect(clippy::cast_precision_loss, reason = "both numbers are small")]
+    let since_boot = ticks as f64 / rustix::param::clock_ticks_per_second() as f64;
+    Some(since_boot + boot.trim().parse::<f64>().ok()?)
 }
 
 /// The right to serve one home. It ends when this value is dropped.
@@ -103,7 +105,6 @@ pub(super) struct Ownership {
     _lock: File,
     process: ProcessRecord,
     pid_path: PathBuf,
-    state_path: PathBuf,
 }
 
 impl Ownership {
@@ -115,10 +116,8 @@ impl Ownership {
             _lock: lock,
             process,
             pid_path: home.path().join("gateway.pid"),
-            state_path: home.path().join("gateway_state.json"),
         };
         write_record(&owner.pid_path, &owner.process)?;
-        write_record(&owner.state_path, &owner.status())?;
         Ok(owner)
     }
 
@@ -126,27 +125,13 @@ impl Ownership {
         &self.process
     }
 
-    pub(super) fn status(&self) -> RuntimeStatus {
-        RuntimeStatus {
-            process: self.process.clone(),
-            gateway_state: "running",
-            exit_reason: None,
-            restart_requested: false,
-            platforms: serde_json::Map::new(),
-            updated_at: Utc::now(),
-            code_sha: None,
-            code_version: HERMES_VERSION,
+    /// Removes the process file. A new gateway that took the place of this one keeps its own file.
+    pub(super) fn release(&self) -> Result<(), OwnershipError> {
+        let is_of_another = read_object(&self.pid_path)
+            .is_some_and(|record| record.get("pid") != Some(&self.process.pid.into()));
+        if is_of_another {
+            return Ok(());
         }
-    }
-
-    /// Writes that the gateway has stopped, and removes the process file.
-    pub(super) fn release(&self, exit_reason: Option<String>) -> Result<(), OwnershipError> {
-        let status = RuntimeStatus {
-            gateway_state: "stopped",
-            exit_reason,
-            ..self.status()
-        };
-        write_record(&self.state_path, &status)?;
         match fs::remove_file(&self.pid_path) {
             // `hermes gateway stop` can remove it first.
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),

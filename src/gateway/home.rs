@@ -161,6 +161,12 @@ impl ProfileHome {
         &self.id
     }
 
+    /// Whether Hermes made other profiles below this home.
+    pub(super) fn has_named_profiles(&self) -> bool {
+        fs::read_dir(self.path.join("profiles"))
+            .is_ok_and(|entries| entries.flatten().any(|entry| entry.path().is_dir()))
+    }
+
     pub(super) fn name(&self) -> &str {
         &self.name
     }

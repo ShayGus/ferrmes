@@ -1319,7 +1319,8 @@ async fn the_control_socket_answers_and_is_private() {
         .control(&json!({"protocol": 1, "verb": "rescan"}))
         .await;
     assert_eq!(unknown["ok"], false);
-    assert_eq!(unknown["supported_verbs"], json!(["identify", "status"]));
+    let verbs = unknown["supported_verbs"].as_array().unwrap();
+    assert!(verbs.contains(&"identify".into()) && verbs.contains(&"status".into()));
 
     for file in [
         "gateway.sock",
@@ -1346,7 +1347,7 @@ async fn a_home_with_a_long_path_has_its_socket_in_another_folder() {
     let mut client = gateway.connect().await;
     let chat = client.new_chat().await;
     assert_eq!(client.ask(&chat, "Hello?").await["outcome"], "completed");
-    gateway.send_signal(Signal::TERM);
+    gateway.send_signal(Signal::INT);
     assert!(gateway.wait().await.success());
     assert!(!socket.exists());
     assert!(!gateway.home().join("gateway.sock.path").exists());
@@ -1396,10 +1397,11 @@ async fn a_signal_ends_the_turn_and_removes_the_files() {
         client.event().await.is_null(),
         "the gateway closes the connection"
     );
-    assert!(gateway.wait().await.success());
+    // Nobody announced the signal, so the service manager must start the gateway again.
+    assert_eq!(gateway.wait().await.code(), Some(1));
     assert!(!gateway.home().join("gateway.sock").exists());
     assert!(!gateway.home().join("gateway.pid").exists());
-    assert_eq!(gateway.state()["gateway_state"], "stopped");
+    assert_eq!(gateway.state()["gateway_state"], "running");
 }
 
 #[tokio::test]

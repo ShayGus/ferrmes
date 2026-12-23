@@ -1,5 +1,7 @@
 //! The command line. It uses the names of the `hermes` commands and options.
 
+use std::process::ExitCode;
+
 use clap::{ArgAction, Args, Parser, Subcommand};
 use tracing::level_filters::LevelFilter;
 
@@ -46,12 +48,12 @@ struct Run {
 }
 
 impl Cli {
-    /// Runs the command. It returns when the command has ended.
+    /// Runs the command. It returns when the command has ended, with the code for the shell.
     ///
     /// # Errors
     ///
     /// Returns a [`GatewayError`] when the gateway cannot start.
-    pub async fn run(self) -> Result<(), GatewayError> {
+    pub async fn run(self) -> Result<ExitCode, GatewayError> {
         let Command::Gateway(Gateway::Run(options)) = self.command;
         let level = match (options.quiet, options.verbose) {
             (true, _) => LevelFilter::WARN,

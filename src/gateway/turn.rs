@@ -23,6 +23,9 @@ use super::{
 /// Ends the text of a failed turn.
 const NOT_PROCESSED: &str =
     "Your request was not processed. Send it again if you still want me to carry it out.";
+/// The answer to a message while the operator wants no new turns.
+const RUNS_DRY: &str = "⏳ This agent is draining for a maintenance action and isn't accepting new turns right now. \
+     It'll be back in a moment — please resend shortly.";
 /// Stands in the chat for an answer without text.
 const EMPTY_ANSWER: &str = "(empty)";
 /// What the model gets for a part that was only white space. Some model servers refuse an empty message.
@@ -123,6 +126,16 @@ pub(super) enum Next {
     Retry { problem: String, after: Duration },
 }
 
+/// What the chat keeps of the question.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Keep {
+    Question,
+    /// The model did not want to answer, so it does not get the question again.
+    QuestionForThePerson,
+    /// The turn never started.
+    Nothing,
+}
+
 /// The end of a turn as the clients see it.
 pub(super) struct TurnEnd {
     pub(super) outcome: Outcome,
@@ -132,8 +145,7 @@ pub(super) struct TurnEnd {
     pub(super) added: Vec<Message>,
     /// The text to put after the question.
     pub(super) after_question: String,
-    /// The model did not want to answer. It does not get the question again.
-    pub(super) is_refused: bool,
+    pub(super) question: Keep,
     pub(super) failure_reason: Option<&'static str>,
     pub(super) can_retry: bool,
     /// Whether the person sees a part of an answer that is not complete.
@@ -373,7 +385,7 @@ impl Turn {
                     response,
                     added: Vec::new(),
                     after_question: String::new(),
-                    is_refused: true,
+                    question: Keep::QuestionForThePerson,
                     failure_reason: Some("content_policy_blocked"),
                     error: Some(error),
                     ..end
@@ -474,7 +486,7 @@ impl TurnEnd {
             response: String::new(),
             added: vec![Message::new(Role::Assistant, one_message)],
             after_question,
-            is_refused: false,
+            question: Keep::Question,
             failure_reason: None,
             can_retry: false,
             is_partial: false,
@@ -482,6 +494,17 @@ impl TurnEnd {
             exit_reason: None,
             calls,
             usage,
+        }
+    }
+
+    /// The operator wants no new turns now, so the message gets this answer and the chat stays as it was.
+    pub(super) fn while_the_gateway_runs_dry() -> Self {
+        Self {
+            outcome: Outcome::Completed,
+            response: RUNS_DRY.to_owned(),
+            added: Vec::new(),
+            question: Keep::Nothing,
+            ..Self::failed("", String::new(), 0, TokenUsage::default())
         }
     }
 
@@ -1143,7 +1166,8 @@ mod tests {
             end.error.as_deref(),
             Some("content_policy_blocked: I won't help with that.")
         );
-        assert!(end.is_refused && end.added.is_empty() && end.after_question.is_empty());
+        assert_eq!(end.question, Keep::QuestionForThePerson);
+        assert!(end.added.is_empty() && end.after_question.is_empty());
     }
 
     #[test]

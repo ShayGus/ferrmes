@@ -8,15 +8,17 @@ use std::{
     env,
     io::{self, BufRead, BufReader, Write},
     os::unix::net::UnixStream,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use serde_json::{Value, value::RawValue};
+use serde_json::{Value, json, value::RawValue};
 
 use super::{
+    health,
     home::{HomeError, HomeSources, ProfileHome},
-    ownership::{Ownership, OwnershipError},
+    life::Life,
+    ownership::{Ownership, OwnershipError, ProcessRecord},
     text,
 };
 
@@ -139,11 +141,61 @@ const PORTED: &[(&str, Ported)] = &[
             Some(Answer::Ok(answer.into()))
         },
     ),
+    (
+        "gateway.lifecycle_ledger:get_lifecycle_sentinel_path",
+        |args, _| Some(Answer::path(&life(args)?.path())),
+    ),
+    (
+        "gateway.shutdown_watchdog:get_loop_heartbeat_path",
+        |args, _| Some(Answer::path(&health::beat_path(&home(args)?))),
+    ),
+    ("gateway.lifecycle_ledger:record_startup", |args, _| {
+        Some(Answer::Ok(life(args)?.begin().into()))
+    }),
+    ("gateway.lifecycle_ledger:detect_unclean_exit", |args, _| {
+        Some(Answer::Ok(life(args)?.last_crash().into()))
+    }),
+    ("gateway.lifecycle_ledger:mark_exited", |args, _| {
+        let reason: String = args.get("reason")?;
+        let None::<String> = args.get("host_memory_pressure")? else {
+            return None;
+        };
+        if reason != "graceful_shutdown" {
+            return None;
+        }
+        life(args)?.end(args.get("exit_code")?);
+        Some(Answer::Ok(Value::Null))
+    }),
+    ("gateway.lifecycle_ledger:sample_memory", |_, _| {
+        Some(Answer::Ok(health::memory().into()))
+    }),
     ("gateway.status:release_gateway_runtime_lock", |_, homes| {
         homes.remove(&THE_GATEWAY);
         Some(Answer::Ok(Value::Null))
     }),
 ];
+
+/// The home that a function gets, or else the home of the gateway.
+fn home(args: &Arguments) -> Option<PathBuf> {
+    match args.get::<Option<HermesPath>>("home")? {
+        Some(HermesPath { path }) => Some(path),
+        None => args.get("$HERMES_HOME"),
+    }
+}
+
+/// The notes of the test, which is the gateway here.
+fn life(args: &Arguments) -> Option<Life> {
+    let home = home(args)?;
+    let id = serde_json::from_value(home.to_str()?.into()).ok()?;
+    let process = ProcessRecord::of(args.get("$PID")?, id);
+    Some(Life::new(&home, process))
+}
+
+impl Answer {
+    fn path(path: &Path) -> Self {
+        Self::Ok(json!({"$path": path}))
+    }
+}
 
 fn open(HermesPath { path }: HermesPath) -> Result<ProfileHome, HomeError> {
     ProfileHome::open(HomeSources {

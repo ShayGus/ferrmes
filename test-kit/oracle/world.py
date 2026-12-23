@@ -1,0 +1,292 @@
+"""A gateway in a new home, with a model server that follows a script, and a client that keeps what the gateway says."""
+import base64
+import contextlib
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from datetime import UTC, datetime, timedelta
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "sessions"))
+from fake_llm import FakeLLM, text  # noqa: E402, F401
+
+PATIENCE = 90
+CASES = {}
+
+
+ThreadingHTTPServer.handle_error = lambda *_: None  # a gateway that stops closes its connections
+
+
+class Model(FakeLLM):
+    """Answers a question with the reply that the script has for it. A reply with `hold` waits for `release()`."""
+
+    def __init__(self, replies):
+        super().__init__([])
+        self.answers, self.held, self.asked = replies, threading.Event(), []
+
+    def reply(self, body):
+        users = [m["content"] for m in body["messages"] if m["role"] == "user"]
+        question = next((q for q in self.answers if users and q in str(users[-1])), None)
+        if question is None:  # a side job of Hermes, such as a title for the chat
+            return {"text": "Side answer", "n": 0}
+        self.asked.append(question)
+        answer = self.answers[question]
+        if type(answer) is list:
+            answer = answer[min(self.asked.count(question), len(answer)) - 1]
+        if answer.get("hold"):
+            self.held.wait(PATIENCE)
+        return {**answer, "n": len(self.asked)}
+
+    def release(self):
+        self.held.set()
+
+
+class Gone(Exception):
+    """The gateway closed the connection. The code is the one of the WebSocket, or None."""
+
+
+class Client:
+    """One WebSocket connection. It has only what these tests need, so that the check needs no packages."""
+
+    def __init__(self, origin, ticket):
+        host, port = origin.removeprefix("http://").split(":")
+        self.socket = socket.create_connection((host, int(port)), timeout=PATIENCE)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.socket.sendall((
+            f"GET /api/ws HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+            f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
+            f"Sec-WebSocket-Protocol: hermes-gateway-v1, hermes-gateway-ticket.{ticket}\r\n\r\n").encode())
+        self.stream = self.socket.makefile("rb")
+        self.status = int(self.stream.readline().split()[1])
+        while self.stream.readline().strip():
+            pass
+        self.last, self.events = 0, []
+        if self.status == 101:
+            assert self.event("gateway.ready")
+
+    def _frame(self):
+        text = b""
+        while True:
+            head = self.stream.read(2)
+            if len(head) < 2:
+                raise Gone(None)
+            size = head[1] & 127
+            if size > 125:
+                size = int.from_bytes(self.stream.read(2 if size == 126 else 8))
+            data, kind = self.stream.read(size), head[0] & 15
+            if kind == 8:
+                raise Gone(int.from_bytes(data[:2]) or None)
+            if kind == 9:
+                self._send(data, 10)
+            elif kind in (0, 1):
+                text += data
+                if head[0] & 128:
+                    return json.loads(text)
+
+    def _send(self, data, kind=1):
+        size = bytes([len(data) | 128]) if len(data) < 126 else (
+            b"\xfe" + len(data).to_bytes(2) if len(data) < 65536 else b"\xff" + len(data).to_bytes(8))
+        self.socket.sendall(bytes([kind | 128]) + size + b"\0\0\0\0" + data)  # a mask of zeros changes nothing
+
+    def raw(self, text):
+        """Sends a text and returns the next answer that is not an event."""
+        self._send(text.encode())
+        while (frame := self._frame()).get("method") == "event":
+            self.events.append(frame["params"])
+        return frame
+
+    def call(self, method, **params):
+        self.last += 1
+        answer = self.raw(json.dumps({"jsonrpc": "2.0", "id": self.last, "method": method, "params": params}))
+        assert answer["id"] == self.last, answer
+        return answer.get("result") if "error" not in answer else {"error": answer["error"]}
+
+    def code_after(self, method, **params):
+        """Sends a request that ends the connection. Returns the code of the WebSocket."""
+        try:
+            return self.call(method, **params)
+        except Gone as end:
+            return end.args[0]
+
+    def event(self, kind):
+        """The next event of this type. The events before it stay in `events`."""
+        for place, event in enumerate(self.events):
+            if event["type"] == kind:
+                return self.events.pop(place)
+        while True:
+            event = self._frame()["params"]
+            if event["type"] == kind:
+                return event
+            self.events.append(event)
+
+    def rest(self):
+        """Reads until the gateway closes the connection. Returns the code."""
+        try:
+            while True:
+                self._frame()
+        except Gone as end:
+            return end.args[0]
+
+    def chat(self, name="chat"):
+        made = self.call("session.create", request_id=name, source="cli")
+        assert "session_id" in made, made
+        return made["session_id"]
+
+    def ask(self, chat, text, **more):
+        return self.call("prompt.submit", session_id=chat, input_id=f"i-{text}", text=text, **more)
+
+    def close(self):
+        with contextlib.suppress(OSError):
+            self.socket.shutdown(socket.SHUT_RDWR)
+        self.stream.close()
+        self.socket.close()
+
+
+class World:
+    """The gateway under test. `command` starts it, for example `venv/bin/hermes`."""
+
+    def __init__(self, command, replies=(), config="", options=(), env=()):
+        self.top = tempfile.TemporaryDirectory(prefix="hko.", ignore_cleanup_errors=True)
+        self.home = Path(self.top.name).resolve() / "home"
+        self.home.mkdir(mode=0o700)
+        self.model = Model(dict(replies))
+        self.config(config)
+        self.command, self.options, self.more_env, self.process = command, list(options), dict(env), None
+
+    def config(self, more):
+        (self.home / "config.yaml").write_text(
+            f"model:\n  provider: custom\n  base_url: {self.model.url}\n  default: fake\n  api_key: key-1\n"
+            f"  context_length: 200000\n{more}")
+
+    def start(self, wait=True):
+        env = {"PATH": os.environ["PATH"], "HOME": self.top.name, "HERMES_HOME": str(self.home), "TZ": "UTC",
+               "LANG": "C.UTF-8", "TMPDIR": self.top.name, "HERMES_DISABLE_LAZY_INSTALLS": "1", **self.more_env}
+        self.log = open(f"{self.top.name}/log", "ab")
+        self.process = subprocess.Popen([*self.command, "gateway", "run", "--quiet", *self.options], cwd=self.top.name,
+                                        env=env, stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log,
+                                        start_new_session=True)
+        if wait:
+            self.until(lambda: self.ask("identify").get("state") == "ready")
+        return self
+
+    def until(self, check, seconds=PATIENCE):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            with contextlib.suppress(OSError, ValueError, KeyError):
+                if found := check():
+                    return found
+            assert self.process is None or self.process.poll() is None or check(), \
+                f"the gateway ended with {self.process.returncode}: {self.logged()}"
+            time.sleep(0.02)
+        raise AssertionError(f"this did not come: {self.logged()}")
+
+    def logged(self):
+        return Path(f"{self.top.name}/log").read_text()[-2000:]
+
+    def raw(self, data):
+        """Sends bytes to the control socket and returns the bytes of the answer."""
+        path = self.home / "gateway.sock"
+        with socket.socket(socket.AF_UNIX) as connection:
+            connection.settimeout(PATIENCE)
+            connection.connect(str(path))
+            with contextlib.suppress(BrokenPipeError):
+                connection.sendall(data)
+            got = b""
+            with contextlib.suppress(ConnectionResetError):
+                while part := connection.recv(65536):
+                    got += part
+            return got
+
+    def control(self, verb, params=None, **more):
+        request = {"protocol": 1, "verb": verb, **({"params": params} if params is not None else {}), **more}
+        return json.loads(self.raw(json.dumps(request).encode() + b"\n"))
+
+    def ask(self, verb, params=None):
+        """The result of a verb, or the whole answer if it is a problem."""
+        answer = self.control(verb, params)
+        return answer["result"] if answer.get("ok") else answer
+
+    def ticket(self):
+        who = self.ask("identify")
+        return self.ask("session-ticket", {"profile_id": who["served_profiles"][0]["profile_id"],
+                                           "instance_id": who["instance_id"], "purpose": "interactive"})
+
+    def connect(self):
+        return Client(self.ask("identify")["api_origin"], self.ticket()["ticket"])
+
+    def state(self):
+        return json.loads((self.home / "gateway_state.json").read_text())
+
+    def start_time(self, pid=None):
+        return int(Path(f"/proc/{pid or self.process.pid}/stat").read_text().rsplit(")", 1)[1].split()[19])
+
+    def birth(self):
+        """The time when the gateway began, in seconds from 1970."""
+        boot = next(int(line.split()[1]) for line in open("/proc/stat") if line.startswith("btime"))
+        return self.start_time() / os.sysconf("SC_CLK_TCK") + boot
+
+    def marker(self, name, age=0, **fields):
+        """Writes the file that another program leaves to say what its signal means."""
+        record = {"target_pid": self.process.pid, "target_start_time": self.start_time(), "stopper_pid": os.getpid(),
+                  "written_at": (datetime.now(UTC) - timedelta(seconds=age)).isoformat(), **fields}
+        new = self.home / f"{name}.new"
+        new.write_text(json.dumps(record))
+        new.replace(self.home / name)
+
+    def signal(self, name):
+        self.process.send_signal(getattr(signal, name))
+
+    def ended(self, seconds=PATIENCE):
+        """What the gateway leaves behind."""
+        code = self.process.wait(seconds)
+        files = [name for name in FILES if (self.home / name).exists()]
+        state = self.state()
+        return {"exit code": code, "files": files,
+                **{key: state.get(key) for key in ("gateway_state", "exit_reason", "restart_requested", "active_agents")}}
+
+    def clean(self, value):
+        """The value without the parts that are new in each run."""
+        if type(value) is dict:
+            return {key: f"<{type(item).__name__}>" if key in NEW_IN_EACH_RUN and item is not None else self.clean(item)
+                    for key, item in value.items()}
+        if type(value) in (list, tuple):
+            return [self.clean(item) for item in value]
+        if type(value) is str:
+            value = value.replace(str(self.home), "<home>")
+            for new, name in ((r"[0-9a-f]{16,}", "<hex>"), (r"[0-9.]+(?=s elapsed)", "<time>"), (r"(?<=127\.0\.0\.1:)[0-9]+", "<port>")):
+                value = re.sub(new, name, value)
+            return value
+        return value
+
+    def end_helpers(self):
+        """Hermes starts helpers in sessions of their own, and they would fill the disk after the case."""
+        for environ in Path("/proc").glob("[0-9]*/environ"):
+            with contextlib.suppress(OSError):  # it ended, or it belongs to another person
+                if f"HERMES_HOME={self.home}\0".encode() in environ.read_bytes():
+                    os.kill(int(environ.parent.name), signal.SIGKILL)
+
+    def close(self):
+        self.model.release()
+        if self.process:
+            self.process.kill()
+            self.process.wait()
+            self.end_helpers()
+        self.log.close()
+        self.model.close()
+        self.top.cleanup()
+
+
+FILES = ("gateway.lock", "gateway.pid", "gateway.sock", "gateway.sock.path", ".clean_shutdown",
+         ".gateway-planned-stop.json", ".gateway-takeover.json", ".restart_pending.json", "state/gateway.heartbeat")
+NEW_IN_EACH_RUN = {"pid", "answering_pid", "start_time", "updated_at", "answered_at", "monotonic", "pidns", "argv",
+                   "instance_id", "api_origin", "code_sha", "ticket", "mem", "oom", "elapsed_s", "idle_s",
+                   "started_at", "exited_at", "create_time", "ts", "prior_pid", "prior_started_at", "prior_start_time",
+                   "last_heartbeat_at", "last_heartbeat_mem"}
