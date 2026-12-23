@@ -1,14 +1,15 @@
 //! One message in the queue of the database.
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::gateway::{
     busy::Step,
+    commands::step::refusal,
     python::str_of,
     rules::{
-        Rule,
+        Call, Rule,
         live::Live,
-        macros::plain,
+        macros::{flow, plain},
         values::{Dict, Tuple, is_true, is_word},
     },
 };
@@ -23,6 +24,10 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
         "gateway.session_operator:is_viewer_input",
         &[],
         |call, row: Dict| Input::of(&row.0)?.is_from_viewer()?
+    ),
+    flow!(
+        "gateway.session_operator:check_local_input",
+        |call, row: Dict| async { check_local(call, &row.0).await }
     ),
     plain!(
         "gateway.session_queue_hold:queue_order",
@@ -225,5 +230,43 @@ pub(in crate::gateway::busy) async fn read(
     match row_of(record.field("").await?) {
         Value::Object(row) => Ok(Some(row)),
         _ => Ok(None),
+    }
+}
+
+/// Checks who wrote a message of a local client, before its turn starts.
+async fn check_local(call: &Call, row: &Map<String, Value>) -> Step<()> {
+    const MARK: &str = "local_operator_v1";
+    let refused = || refusal("permission_denied");
+    let owner = Live::argument(call, "authority");
+    let payload = row.get("payload").and_then(Value::as_object);
+    let payload = payload.ok_or_else(refused)?;
+    let person = row.get("principal_id").unwrap_or(&Value::Null);
+    let chat: Value = Live::argument(call, "ref").field("session_id").await?;
+    if let Some(mark) = payload.get(MARK) {
+        let profile: Value = owner.field("profile_id").await?;
+        let expected = json!({"profile_id": profile, "session_id": chat, "principal_id": person});
+        if *mark != expected {
+            return Err(refused());
+        }
+    } else {
+        let mut source = Live::optional(call, "source");
+        if source.is_none() {
+            let live = owner.part_of("sessions.__getitem__", [chat]).await?;
+            source = live.child("source").await?;
+        }
+        let user: Value = match source {
+            Some(source) => source.field("user_id").await?,
+            None => Value::Null,
+        };
+        let is_same = owner.other("gateway.session_operator:same_owner");
+        if !is_same.call::<bool>("", (user, person)).await? {
+            return Err(refused());
+        }
+    }
+    let is_known = |name: &String| LOCAL_FIELDS.contains(&name.as_str()) || name == MARK;
+    if payload.contains_key("text") && payload.keys().all(is_known) {
+        Ok(())
+    } else {
+        Err(refused())
     }
 }

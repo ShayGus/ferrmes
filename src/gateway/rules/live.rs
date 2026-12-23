@@ -47,6 +47,11 @@ impl<'a> Live<'a> {
         Self::argument(self.call, name)
     }
 
+    /// The same for an argument that can be `None`.
+    pub(in crate::gateway) fn given_or_none(&self, name: &str) -> Option<Self> {
+        Self::optional(self.call, name)
+    }
+
     /// Calls a function of a module, such as `agent.i18n:t`.
     pub(in crate::gateway) async fn function<T: DeserializeOwned>(
         &self,
@@ -96,12 +101,19 @@ impl<'a> Live<'a> {
         })
     }
 
+    /// `object.path = value`.
     pub(in crate::gateway) async fn set(
         &self,
-        field: &str,
+        path: &str,
         value: impl Serialize,
     ) -> Result<(), HermesError> {
-        self.call("__setattr__", (field, value)).await
+        let (object, field) = path.rsplit_once('.').unwrap_or(("", path));
+        let set = if object.is_empty() {
+            "__setattr__"
+        } else {
+            &format!("{object}.__setattr__")
+        };
+        self.call(set, (field, value)).await
     }
 
     /// `object.path[key] = value`. An empty path is the object itself.

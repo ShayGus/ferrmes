@@ -33,7 +33,20 @@ macro_rules! flow {
     };
 }
 
-pub(in crate::gateway) use {flow, plain};
+/// A function of Rust that a function of Python calls without `await`, such as the end of a write or of a task.
+macro_rules! inner {
+    ($name:expr, |$call:ident $(, $param:ident: $type:ty)* $(,)?| $work:expr) => {
+        $crate::gateway::rules::Rule::flow($name, &[], |call| {
+            Box::pin(async move {
+                let $call = &call;
+                $(let $param: $type = $call.get(stringify!($param))?;)*
+                $crate::gateway::rules::macros::answer($work.await)
+            })
+        })
+    };
+}
+
+pub(in crate::gateway) use {flow, inner, plain};
 
 use serde::Serialize;
 
