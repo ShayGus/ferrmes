@@ -297,6 +297,17 @@ impl Call {
         serde_json::from_str(self.args.get(name)?.get()).ok()
     }
 
+    /// The arguments that have other names than these, as with `**values`.
+    pub(super) fn others(&self, names: &[&str]) -> Map<String, Value> {
+        let others = self.args.iter();
+        others
+            .filter(|(name, _)| !name.starts_with('$') && !names.contains(&name.as_str()))
+            .filter_map(|(name, value)| {
+                Some((name.clone(), serde_json::from_str(value.get()).ok()?))
+            })
+            .collect()
+    }
+
     /// Something that the function reads besides its parameters. `None` means that it has another type, or that
     /// Python does not have it.
     pub(super) fn need<T: DeserializeOwned>(&self, name: &str) -> Option<T> {

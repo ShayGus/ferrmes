@@ -33,6 +33,8 @@ mod compress;
 mod discard;
 mod effort;
 mod fresh;
+mod goals;
+mod login;
 mod loose;
 mod model;
 mod mutate;
@@ -74,6 +76,8 @@ pub(super) const RULES: &[&[Rule]] = &[
     discard::RULES,
     effort::RULES,
     fresh::RULES,
+    goals::RULES,
+    login::RULES,
     model::RULES,
     mutate::RULES,
     offer::RULES,
