@@ -120,13 +120,13 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
         &[":time.monotonic()", ":ROUTING_DB_RETRY_INTERVAL_S"],
         |call| {
             let failed: bool = call.get("failed")?;
-            let answer = Answer::from(Value::Null).changes("routing_db_sync_pending", failed);
+            let answer = Answer::from(Value::Null).changes("self.routing_db_sync_pending", failed);
             if !failed {
                 return Some(answer);
             }
             let now: f64 = call.need(":time.monotonic()")?;
             let wait: f64 = call.need(":ROUTING_DB_RETRY_INTERVAL_S")?;
-            Some(answer.changes("routing_db_retry_at", now + wait))
+            Some(answer.changes("self.routing_db_retry_at", now + wait))
         },
     ),
     plain!(
