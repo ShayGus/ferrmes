@@ -12,6 +12,7 @@ use std::{
     sync::{LazyLock, Mutex, MutexGuard, PoisonError},
 };
 
+use futures_util::FutureExt;
 use serde_json::{Value, json, value::RawValue};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -22,7 +23,9 @@ use super::{
     ownership::{Ownership, OwnershipError, ProcessRecord},
     rights::{Rights, others_can_change},
     rules::{
-        Answer, Call, HermesError, PIECES, Rule, Rules, log,
+        Answer, Call, HermesError, PIECES, Rule, Rules,
+        live::Live,
+        log,
         values::{HermesPath, Object},
     },
     text::WireText,
@@ -54,13 +57,10 @@ const OWN: &[Rule] = &[
             Some(others_can_change(&path, &folder).into())
         },
     ),
-    Rule::plain(
+    Rule::flow(
         "gateway.runtime_ownership:ProfileOwnership.__init__",
-        &[],
-        |call| {
-            homes().remove(&call.get("self")?);
-            Some(Value::Null.into())
-        },
+        &["threading:RLock"],
+        |call| async move { Some(Answer::result(new_ownership(&call).await)) }.boxed(),
     ),
     Rule::plain(
         "gateway.runtime_ownership:ProfileOwnership.reserve",
@@ -152,6 +152,21 @@ const OWN: &[Rule] = &[
         Some(Value::Null.into())
     }),
 ];
+
+/// Rust has the lock of the first home. Python still has the fields for the others.
+async fn new_ownership(call: &Call) -> Result<Value, HermesError> {
+    let owner = Live::argument(call, "self");
+    if let Some(owner) = call.get("self") {
+        homes().remove(&owner);
+    }
+    owner.set("_handles", json!({})).await?;
+    owner.set("_writers", json!([])).await?;
+    let lock = Live::name(call, "threading:RLock");
+    owner
+        .set("_mutex", lock.make("", json!([]), json!({})).await?)
+        .await?;
+    Ok(Value::Null)
+}
 
 /// The home that a function gets, or else the home of the gateway.
 fn home(call: &Call) -> Option<PathBuf> {
