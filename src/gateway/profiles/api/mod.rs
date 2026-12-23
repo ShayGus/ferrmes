@@ -29,6 +29,7 @@ pub(super) mod run_control;
 pub(super) mod run_events;
 pub(super) mod run_keys;
 pub(super) mod run_state;
+pub(super) mod runs;
 pub(super) mod sessions;
 pub(super) mod status;
 pub(super) mod turn;

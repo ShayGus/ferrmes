@@ -34,6 +34,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     api::run_events::RULES,
     api::run_keys::RULES,
     api::run_state::RULES,
+    api::runs::RULES,
     api::sessions::RULES,
     api::status::RULES,
     api::turn::RULES,
