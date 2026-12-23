@@ -9,6 +9,18 @@ use signal_hook::low_level::emulate_default_handler;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if let Some(answer) = cli.swap() {
+        return match answer {
+            Ok(text) => {
+                println!("{text}");
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("ferrmes: {}", with_causes(&error));
+                ExitCode::FAILURE
+            }
+        };
+    }
     if let Err(error) = cli.take_the_name_of_a_gateway() {
         eprintln!("ferrmes: Hermes does not see this gateway in the list of processes: {error}");
     }

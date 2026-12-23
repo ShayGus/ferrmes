@@ -129,10 +129,10 @@ class TestRules(Rules):
             BRIDGE.write_log("=" if mode == "mixed" else "-", name)
         return True
 
-    def _start(self, name, args, values, put):
+    def _start(self, name, args, values, way):
         if name in NEEDS_ACCOUNTS:
             write_accounts(BRIDGE.accounts.name, args["node"])
-        return super()._start(name, args, values, put)
+        return super()._start(name, args, values, way)
 
     def _end(self, name, args, values, message):
         if not is_preparation(sys._getframe(1)):

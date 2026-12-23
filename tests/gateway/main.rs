@@ -2,6 +2,7 @@
 //! `hermes.py` takes the place of Hermes. The comparison with the real one is in `test-kit/oracle/`.
 
 use std::{
+    ffi::OsStr,
     fs,
     io::{BufRead, BufReader},
     os::unix::{fs::PermissionsExt, process::ExitStatusExt},
@@ -13,46 +14,51 @@ use std::{
 use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 use tempfile::TempDir;
 
-/// A Hermes that says `python` where Rust should answer.
-const TARGETS: &str = "
-def is_known_platform(name):
-    return 'python'
+/// A module of Hermes v1.0.8.
+const TARGETS: &str = include_str!("webhook_targets.py");
 
-def is_dispatchable_target(target):
-    return 'python'
-";
-
-/// Makes a folder with a `hermes` command, as `pip` makes it.
+/// Makes an environment of Python with a `hermes` command, as `pip` makes it.
 fn install() -> TempDir {
     let folder = tempfile::tempdir().unwrap();
+    let made = Command::new("python3")
+        .args(["-m", "venv", "--without-pip"])
+        .arg(folder.path())
+        .status()
+        .unwrap();
+    assert!(made.success());
     let write = |name: &str, content: &str| {
         let file = folder.path().join(name);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, content).unwrap();
     };
-    let python = Command::new("python3")
-        .args(["-c", "import sys; print(sys.executable, end='')"])
-        .output()
-        .unwrap();
-    let python = String::from_utf8(python.stdout).unwrap();
+    let python = folder.path().join("bin/python3");
     write(
         "bin/hermes",
-        &format!("#!{python}\n{}", include_str!("hermes.py")),
+        &format!("#!{}\n{}", python.display(), include_str!("hermes.py")),
     );
     let program = folder.path().join("bin/hermes");
     fs::set_permissions(program, fs::Permissions::from_mode(0o755)).unwrap();
     write("lib/hermes_bootstrap.py", "");
     write("lib/gateway/webhook_targets.py", TARGETS);
     write("lib/hermes_cli/left_core_migration.py", "LEFT_CORE = ()");
+    write(
+        "lib/hermes_cli/gateway.py",
+        "def run_gateway(*_, **named): print('Hermes got', named)",
+    );
     folder
 }
 
-fn gateway(hermes: &Path, work: &str) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_ferrmes"));
+fn command(program: impl AsRef<OsStr>, hermes: &Path) -> Command {
+    let mut command = Command::new(program);
     command
-        .args(["--profile", "default", "gateway", "run", work])
         .env("PATH", hermes.join("bin"))
         .env("PYTHONPATH", hermes.join("lib"));
+    command
+}
+
+fn gateway(hermes: &Path, work: &str) -> Command {
+    let mut command = command(env!("CARGO_BIN_EXE_ferrmes"), hermes);
+    command.args(["--profile", "default", "gateway", "run", work]);
     command
 }
 
@@ -93,7 +99,62 @@ fn the_end_of_hermes_is_the_end_of_the_gateway() {
 fn rust_answers_its_functions() {
     let output = run("ask");
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    assert_eq!(output.stdout, b"True True\n");
+    assert_eq!(output.stdout, b"Rust\n");
+}
+
+#[test]
+fn python_answers_the_functions_of_another_version() {
+    let hermes = install();
+    let module = hermes.path().join("lib/gateway/webhook_targets.py");
+    fs::write(module, format!("{TARGETS}# changed\n")).unwrap();
+    let output = gateway(hermes.path(), "ask").output().unwrap();
+    assert_eq!(output.stdout, b"Python\n");
+    let text = String::from_utf8(output.stderr).unwrap();
+    assert!(text.contains("This Hermes is not v1.0.8"), "{text}");
+}
+
+/// The answer of a command of the installed Hermes.
+fn ask_hermes(hermes: &Path, verb: &str, work: &str) -> String {
+    let mut command = command(hermes.join("bin/hermes"), hermes);
+    let output = command
+        .args(["--profile", "default", "gateway", verb, work])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+fn swap(hermes: &Path, action: &str) -> String {
+    let mut command = command(env!("CARGO_BIN_EXE_ferrmes"), hermes);
+    let output = command.args(["swap", action]).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert!(output.status.success());
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn hermes_starts_ferrmes_until_the_swap_is_off() {
+    let hermes = install();
+    let hermes = hermes.path();
+    let own = |verb, work| ask_hermes(hermes, verb, work);
+    let before = own("run", "parent");
+    assert!(swap(hermes, "status").contains("the gateway of Hermes"));
+    assert!(swap(hermes, "on").contains("ferrmes swap off"));
+    assert!(swap(hermes, "status").contains("the gateway of ferrmes"));
+    // The second one is the gateway that ferrmes runs, and the first one is ferrmes.
+    assert_eq!(own("run", "parent"), "ferrmes\n");
+    assert_eq!(
+        own("--quiet", "start"),
+        "ferrmes got --profile default gateway run -v -v --force --no-supervise\n"
+    );
+    swap(hermes, "off");
+    assert_eq!(own("run", "parent"), before);
+    assert_eq!(
+        own("--quiet", "start"),
+        "Hermes got {'verbose': 2, 'force': True}\n"
+    );
+    // A second time changes nothing.
+    swap(hermes, "off");
 }
 
 #[test]

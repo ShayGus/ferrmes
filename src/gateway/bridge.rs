@@ -10,12 +10,12 @@ use std::{
     sync::Mutex,
 };
 
-use serde_json::{Value, json, value::RawValue};
+use serde_json::{Value, json};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use super::{
     delivery,
-    rules::{PIECES, Rules, log},
+    rules::{PIECES, Rules, Which, log},
 };
 
 #[test]
@@ -34,8 +34,8 @@ fn answer_the_calls_of_a_hermes_test() {
     let _inside = runtime.enter();
     runtime.spawn_blocking(delivery::prepare);
     let rules = Rules::new(PIECES, send);
-    (rules.send)(&json!({"table": rules.table()}));
+    (rules.send)(&json!({"table": rules.table(Which::All)}));
     for line in BufReader::new(calls).lines() {
-        rules.receive(&serde_json::from_str::<Box<RawValue>>(&line.unwrap()).unwrap());
+        rules.receive(&line.unwrap());
     }
 }

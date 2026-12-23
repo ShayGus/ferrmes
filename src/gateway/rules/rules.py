@@ -40,7 +40,9 @@ import functools
 import importlib
 import inspect
 import itertools
+import json
 import os
+import socket
 import sys
 import types
 # Some tests replace functions of the standard library. These names keep the real ones.
@@ -92,11 +94,59 @@ class Values(Codec):
         return super().dec(value)
 
 
+class Channel:
+    """A connection for one call at a time. A thread of Rust does its work, see `channel.rs`, and the thread of Python
+    that calls gets the answer itself."""
+
+    def __init__(self, free, number):
+        os.set_inheritable(number, False)
+        self.free, self.socket, self.is_used = free, socket.socket(fileno=number), False
+        self.lines = self.socket.makefile("rb")
+
+    def begin(self, number):
+        self.is_used = True
+
+    def send(self, message):
+        self.socket.sendall(json.dumps(message).encode() + b"\n")
+
+    def get(self):
+        if line := self.lines.readline():
+            return json.loads(line)
+        raise SystemExit("ferrmes ended")  # `receive` of `host.py` ends the process
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, error, *_):
+        if error is None or not self.is_used:  # else an answer can still come, so no other call can use the connection
+            self.is_used = False
+            self.free.append(self)
+
+
+class Shared:
+    """The connection for all other calls. One thread of Python gets all answers, and gives each one to its `put`."""
+
+    def __init__(self, rules, put=None):
+        self.send, self.calls, box = rules.send, rules.calls, SimpleQueue()
+        self.put, self.get, self.number = put or box.put, box.get, None
+
+    def begin(self, number):
+        self.number = number
+        self.calls[number] = self.put
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.calls.pop(self.number, None)
+
+
 class Rules:
-    def __init__(self, table, send):
+    def __init__(self, table, send, channels=()):
         """`table` has the functions of Rust, each with its `needs` and with `in_step`, see `Rule` in `mod.rs`. `send`
-        takes a message for Rust."""
-        self.table, self.send = table, send
+        takes a message for Rust. `channels` are the numbers of the connections for `Channel`."""
+        self.table, self.send, self.free = table, send, []
+        self.free += [Channel(self.free, number) for number in channels]
         self.calls, self.numbers = {}, itertools.count(1)
         self.python = {}  # the functions with their own code
 
@@ -149,42 +199,45 @@ class Rules:
         if put := self.calls.get(message["id"]):
             put(message)
 
+    def way(self):
+        """The way for a call that waits with its whole thread."""
+        try:
+            return self.free.pop()
+        except IndexError:
+            return Shared(self)
+
     def ask(self, name, args):
         """The call of a plain function."""
-        box, values = SimpleQueue(), Values(args)
-        number = self._start(name, args, values, box.put)
-        try:
-            while "call" in (message := box.get()):
+        values = Values(args)
+        with self.way() as way:
+            number = self._start(name, args, values, way)
+            while "call" in (message := way.get()):
                 try:
                     answer = {"ok": values.result(message, self._do(name, values, message))}
                 except BaseException as error:  # Rust ends the function with it, also when it is a `SystemExit`
                     answer = {"error": values.enc_error(error)}
-                self._answer(number, name, values, message, answer)
+                self._answer(way, number, name, values, message, answer)
             for scope in reversed([*values.scopes]):
                 self._leave(values, {**message, "leave": scope})
-        finally:
-            del self.calls[number]
         return self._end(name, args, values, message)
 
     async def ask_in_step(self, name, args):
         """The call of an `async` function that works in step with the event loop: other code runs only while Rust waits
         for something of Python that waits too."""
-        box, values = SimpleQueue(), Values(args)
-        number = self._start(name, args, values, box.put)
-        try:
-            while "call" in (message := box.get()):
+        values = Values(args)
+        with self.way() as way:
+            number = self._start(name, args, values, way)
+            while "call" in (message := way.get()):
                 try:
                     value = self._do(name, values, message)
                     answer = {"ok": values.result(message, await value if waits(message, value) else value)}
                 except BaseException as error:  # Rust ends the function with it, also when it is a cancel
                     answer = {"error": values.enc_error(error)}
-                self._answer(number, name, values, message, answer)
+                self._answer(way, number, name, values, message, answer)
             for scope in reversed([*values.scopes]):
                 value = self._leave(values, {**message, "leave": scope})
                 if inspect.isawaitable(value):
                     await value
-        finally:
-            del self.calls[number]
         value = self._end(name, args, values, message)
         return await value if "python" in message else value
 
@@ -192,7 +245,8 @@ class Rules:
         """The call of an `async` function. Rust can have more than one Python function at work at the same time."""
         box, loop, tasks, values = asyncio.Queue(), asyncio.get_running_loop(), {}, Values(args)
         message = {"error": {"$": "asyncio:CancelledError", "args": []}}
-        number = self._start(name, args, values, lambda message: loop.call_soon_threadsafe(box.put_nowait, message))
+        way = Shared(self, lambda message: loop.call_soon_threadsafe(box.put_nowait, message))
+        number = self._start(name, args, values, way)
 
         async def do(message):
             try:
@@ -200,7 +254,7 @@ class Rules:
                 answer = {"ok": values.result(message, await value if waits(message, value) else value)}
             except (Exception, SystemExit, asyncio.CancelledError) as error:  # Hermes also catches a `SystemExit`
                 answer = {"error": values.enc_error(error)}
-            self._answer(number, name, values, message, answer)
+            self._answer(way, number, name, values, message, answer)
 
         async def last_message():
             while not {"call", "stop"}.isdisjoint(message := await box.get()):
@@ -245,13 +299,13 @@ class Rules:
         value = self._end(name, args, values, message)
         return await value if inspect.isawaitable(value) else value
 
-    def _start(self, name, args, values, put):
+    def _start(self, name, args, values, way):
         number = next(self.numbers)
         values.needs = self._needs(name, values)
         coded = {key: values.enc(value) for key, value in args.items()}
         coded |= {"$HERMES_HOME": environ.get("HERMES_HOME"), "$PID": getpid(), "$HERE": here()}
-        self.calls[number] = put
-        self.send({"id": number, "name": name, "args": coded, "needs": values.needs})
+        way.begin(number)
+        way.send({"id": number, "name": name, "args": coded, "needs": values.needs})
         return number
 
     def _needs(self, name, values):
@@ -264,11 +318,11 @@ class Rules:
                 pass  # an object of a test does not always have all fields
         return needs
 
-    def _answer(self, number, name, values, message, answer):
+    def _answer(self, way, number, name, values, message, answer):
         if "set" in message:
             old, values.needs = values.needs, self._needs(name, values)
             answer["needs"] = {need: value for need, value in values.needs.items() if need not in old or old[need] != value}
-        self.send({"id": number, "result": message["call"], **answer})
+        way.send({"id": number, "result": message["call"], **answer})
 
     def _look_up(self, name, args, need):
         module, colon, path = need.removesuffix("()").rpartition(":")
