@@ -12,9 +12,14 @@ to Python   {"id": 1, "ok": value, "set": {...}}   the answer. `set` has new val
                                           "event" is the content of a dictionary or of a list.
             {"id": 1, "error": {"$": "builtins:OSError", "args": ["text"]}, "set": {...}}   the function raises it
             {"id": 1, "python": true}     Rust does not have the function for these arguments, so Python runs it
-            {"id": 1, "call": 7, "on": {"$ref": 5}, "do": "send", "args": [...], "named": {...}}
-                                          Rust calls a method of an argument, or the argument itself
-to Rust     {"id": 1, "result": 7, "ok": value}   or   {"id": 1, "result": 7, "error": {...}}
+            {"id": 1, "call": 7, "on": {"$ref": 5}, "do": "send", "args": [...], "named": {...}, "set": {...}}
+                                          Rust calls a method of an argument, or the argument itself. `set` comes
+                                          first, as in an answer.
+            {"id": 1, "stop": 7}          Rust does not wait for this call any more, so it is cancelled
+            {"id": 1, "cancelled": true}  the end of a call that Python cancelled
+to Rust     {"id": 1, "result": 7, "ok": value, "needs": {...}}   or   "error": {...} in place of "ok"
+                                          `needs` has the things that changed since the last message, if Rust sent
+                                          a `set`.
 
 The values have the format of `wire.py`, but a text with half of a surrogate pair stays plain JSON. An object that is
 no plain value is `{"$ref": number}`. Rust can write `{"$arg": "event.source"}` for a field of an argument. `needs` has the other
@@ -105,62 +110,88 @@ class Rules:
                     answer = {"ok": values.enc(self._do(values, message))}
                 except Exception as error:
                     answer = {"error": values.enc_error(error)}
-                self.send({"id": number, "result": message["call"], **answer})
+                self._answer(number, name, values, message, answer)
         finally:
             del self.calls[number]
         return self._end(name, args, values, message)
 
     async def ask_async(self, name, args):
         """The call of an `async` function. Rust can have more than one Python function at work at the same time."""
-        box, loop, tasks, values = asyncio.Queue(), asyncio.get_running_loop(), set(), Values(args)
+        box, loop, tasks, values = asyncio.Queue(), asyncio.get_running_loop(), {}, Values(args)
         number = self._start(name, args, values, lambda message: loop.call_soon_threadsafe(box.put_nowait, message))
 
         async def do(message):
             try:
                 value = self._do(values, message)
                 answer = {"ok": values.enc(await value if inspect.isawaitable(value) else value)}
-            except Exception as error:
+            except (Exception, asyncio.CancelledError) as error:
                 answer = {"error": values.enc_error(error)}
-            self.send({"id": number, "result": message["call"], **answer})
+            self._answer(number, name, values, message, answer)
+
+        async def last_message():
+            while not {"call", "stop"}.isdisjoint(message := await box.get()):
+                if "stop" in message:
+                    if task := tasks.get(message["stop"]):
+                        task.cancel()
+                    continue
+                tasks[message["call"]] = task = loop.create_task(do(message))
+                task.add_done_callback(lambda _, call=message["call"]: tasks.pop(call))
+            return message
 
         try:
-            while "call" in (message := await box.get()):
-                task = loop.create_task(do(message))
-                tasks.add(task)
-                task.add_done_callback(tasks.discard)
-        except asyncio.CancelledError:
-            self.send({"id": number, "cancel": True})
-            raise
+            try:
+                message = await last_message()
+            except asyncio.CancelledError:
+                # Rust can end its work first, for example with a last edit of a message.
+                self.send({"id": number, "cancel": True})
+                try:
+                    message = await last_message()
+                except asyncio.CancelledError:
+                    self.send({"id": number, "cancel": True})  # the second one ends the work at once
+                    raise
+                if "cancelled" in message:
+                    raise
         finally:
             del self.calls[number]
-            for task in tasks:
+            for task in tasks.values():
                 task.cancel()
         value = self._end(name, args, values, message)
         return await value if inspect.isawaitable(value) else value
 
     def _start(self, name, args, values, put):
-        number, needs = next(self.numbers), {}
-        for need in self.table[name]:
-            try:
-                needs[need] = values.enc(self._look_up(name, args, need))
-            except (AttributeError, KeyError):
-                pass  # an object of a test does not always have all fields
+        number = next(self.numbers)
+        values.needs = self._needs(name, values)
         coded = {key: values.enc(value) for key, value in args.items()}
         coded |= {"$HERMES_HOME": os.environ.get("HERMES_HOME"), "$PID": getpid()}
         self.calls[number] = put
-        self.send({"id": number, "name": name, "args": coded, "needs": needs})
+        self.send({"id": number, "name": name, "args": coded, "needs": values.needs})
         return number
+
+    def _needs(self, name, values):
+        needs = {}
+        for need in self.table[name]:
+            try:
+                needs[need] = values.enc(self._look_up(name, values.args, need))
+            except (AttributeError, KeyError):
+                pass  # an object of a test does not always have all fields
+        return needs
+
+    def _answer(self, number, name, values, message, answer):
+        if "set" in message:
+            old, values.needs = values.needs, self._needs(name, values)
+            answer["needs"] = {need: value for need, value in values.needs.items() if need not in old or old[need] != value}
+        self.send({"id": number, "result": message["call"], **answer})
 
     def _look_up(self, name, args, need):
         module, colon, path = need.removesuffix("()").rpartition(":")
         if not colon:
-            value = follow(args, f"self.{path}")
+            value = follow(args, path[1:] if path.startswith(".") else f"self.{path}")
         else:
             value = follow(vars(importlib.import_module(module)) if module else self.python[name][2], path)
         return value() if need.endswith("()") else value
 
-    @staticmethod
-    def _do(values, message):
+    def _do(self, values, message):
+        self._change(values, message)
         on = values.dec(message["on"])
         function = functools.reduce(getattr, filter(None, message["do"].split(".")), on)
         return function(*map(values.dec, message["args"]), **{key: values.dec(v) for key, v in message["named"].items()})
@@ -168,9 +199,16 @@ class Rules:
     def _end(self, name, args, values, message):
         if "python" in message:
             return self.not_in_rust(name, args)
-        for what, value in message["set"].items():
+        self._change(values, message)
+        if "error" in message:
+            raise values.dec_error(message["error"])
+        return values.dec(message["ok"])
+
+    @staticmethod
+    def _change(values, message):
+        for what, value in message.get("set", {}).items():
             owner, *fields = what.split(".")
-            owner, value = args[owner], values.dec(value)
+            owner, value = values.args[owner], values.dec(value)
             if fields:
                 object.__setattr__(functools.reduce(getattr, fields[:-1], owner), fields[-1], value)
             elif isinstance(owner, list):
@@ -178,9 +216,6 @@ class Rules:
             else:
                 owner.clear()
                 owner.update(value)
-        if "error" in message:
-            raise values.dec_error(message["error"])
-        return values.dec(message["ok"])
 
     def not_in_rust(self, name, args):
         """Runs the function with its own Python code."""
