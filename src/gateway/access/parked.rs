@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::{adapters::text, dictionary::is_dictionary};
 use crate::gateway::{
-    python::repr,
+    python::known_repr,
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
@@ -168,9 +168,7 @@ impl<'a> Event<'a> {
             Some(adapter) => {
                 let runner = adapter.child("gateway_runner").await?;
                 let check = adapter.other("gateway.run_runtime:profile_parked");
-                let Truth(is_parked) = check
-                    .call("", json!([runner, self.profile]))
-                    .await?;
+                let Truth(is_parked) = check.call("", json!([runner, self.profile])).await?;
                 is_parked
             }
             None => false,
@@ -196,7 +194,7 @@ impl<'a> Event<'a> {
             .as_deref()
             .filter(|app| !app.is_empty())
             .unwrap_or("?");
-        let profile = if let Some(profile) = repr(&self.profile) {
+        let profile = if let Some(profile) = known_repr(&self.profile) {
             profile
         } else {
             let write = self.adapter.other("builtins:repr");
@@ -266,19 +264,14 @@ impl<'a> Event<'a> {
         };
         let send = near.other("gateway.parked_route_refusal:_send_refusal");
         let work = send
-            .make(
-                "",
-                json!([self.adapter, Object::argument("source"), reply]))
+            .make("", json!([self.adapter, Object::argument("source"), reply]))
             .await?;
         let task = clock.make("create_task", json!([work])).await?;
         let args = json!([
             near.child("_background_tasks").await?,
             Object::name("builtins:set")
         ]);
-        if near
-            .other("builtins:isinstance")
-            .call("", args)
-            .await?
+        if near.other("builtins:isinstance").call("", args).await?
             && let (Some(task), Some(tasks)) = (task, near.child("_background_tasks").await?)
         {
             tasks.make("add", json!([task])).await?;

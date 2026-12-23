@@ -13,7 +13,7 @@ use super::{
     source::{App, Source, source_needs},
 };
 use crate::gateway::{
-    python::{quoted, strip},
+    python::{repr, strip},
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
@@ -199,17 +199,11 @@ async fn shares(
     };
     if mode != "shared" {
         let warned = near.other(NOT_READ);
-        if mode != "per_thread"
-            && !warned
-                .call("__contains__", json!([mode]))
-                .await?
-        {
-            warned
-                .call::<Value>("add", json!([mode]))
-                .await?;
+        if mode != "per_thread" && !warned.call("__contains__", json!([mode])).await? {
+            warned.call::<Value>("add", json!([mode])).await?;
             tracing::warn!(
                 "platforms.telegram.extra.dm_threads={} is not one of per_thread, shared; keeping per_thread",
-                quoted(&mode)
+                repr(&mode.into())
             );
         }
         return Ok(false);
@@ -234,7 +228,9 @@ async fn shares(
 async fn without_thread(call: &Call) -> Result<Value, HermesError> {
     let replace = Live::name(call, "gateway.session_identity:replace_source");
     let args = json!([Object::argument("source")]);
-    let source = replace.make_named("", args, json!({"thread_id": null})).await?;
+    let source = replace
+        .make_named("", args, json!({"thread_id": null}))
+        .await?;
     Ok(json!(source))
 }
 

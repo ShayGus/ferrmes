@@ -9,44 +9,29 @@ use super::{
     step::Step,
 };
 use crate::gateway::rules::{
-    Answer, HermesError, Rule,
+    HermesError, Rule,
     live::Live,
     values::{Member, Record, is_true},
 };
 
 pub(super) const RULES: &[Rule] = &[
-    Rule::flow(
+    command!(
         "gateway.slash_commands_session:GatewaySessionCommandsMixin._handle_discard_command",
-        &[],
-        |call| {
-            Box::pin(async move { Some(Answer::result(discard(&Place::of_event(&call)?).await)) })
-        },
-    )
-    .in_step(),
-    Rule::flow(
+        discard
+    ),
+    function!(
         "gateway.slash_commands_session:discard_lost_turns",
-        &[],
         |call| {
-            Box::pin(async move {
-                let id = call.get("session_id")?;
-                Some(Answer::result(
-                    drop_lost(&Live::argument(&call, "authority"), &id).await,
-                ))
-            })
-        },
+            let id = call.get("session_id")?;
+            drop_lost(&Live::argument(&call, "authority"), &id).await
+        }
     )
     .in_step(),
-    Rule::flow(
-        "gateway.slash_commands_session:paused_followers",
-        &[],
-        |call| {
-            Box::pin(async move {
-                let id = call.get("session_id")?;
-                let gateway = Live::argument(&call, "runner");
-                Some(Answer::result(waiting_messages(&gateway, &id).await))
-            })
-        },
-    )
+    function!("gateway.slash_commands_session:paused_followers", |call| {
+        let id = call.get("session_id")?;
+        let gateway = Live::argument(&call, "runner");
+        waiting_messages(&gateway, &id).await
+    })
     .in_step(),
     Rule::plain(
         "gateway.slash_commands_session:discard_command_for",

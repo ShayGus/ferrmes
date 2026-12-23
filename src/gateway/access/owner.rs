@@ -123,7 +123,5 @@ async fn are_same(call: &Call, stored: &Value, subject: &Value) -> Result<bool, 
     let rule = Live::name(call, "gateway.session_persistence:owner_rule");
     let rule = rule.make("", json!([])).await?;
     let compare = Live::name(call, "session_rules.legacy_local:same_owner");
-    compare
-        .call("", json!([stored, subject, rule]))
-        .await
+    compare.call("", json!([stored, subject, rule])).await
 }

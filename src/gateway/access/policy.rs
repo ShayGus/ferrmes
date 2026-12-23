@@ -133,9 +133,7 @@ async fn is_open(bot: &Live<'_>) -> Result<bool, HermesError> {
 
 /// Whether the list for private messages has the person. The bot knows how its app writes an id.
 async fn listed(bot: &Live<'_>, sender: &Value) -> Result<Value, HermesError> {
-    let list = bot
-        .make("_live_dm_allow_from", json!([]))
-        .await?;
+    let list = bot.make("_live_dm_allow_from", json!([])).await?;
     let args = json!([list, sender]);
     bot.call("_entry_matches", args).await
 }

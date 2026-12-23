@@ -70,9 +70,7 @@ pub(super) const RULES: &[Rule] = &[
             };
             let read = Live::name(&call, "gateway.slash_access:policy_for_runner_source");
             let args = json!([runner, Object::argument("source")]);
-            Some(Answer::result(
-                read.call::<Value>("", args).await,
-            ))
+            Some(Answer::result(read.call::<Value>("", args).await))
         })
     }),
     Rule::flow(

@@ -164,7 +164,9 @@ async fn publish(
     let note = "_write_runtime_status_safe";
     if let Some(write) = super::adapters::method(Some(adapter), note).await? {
         let named = json!({"ingress_url": url});
-        write.make_named("", json!(["shared_ingress"]), named).await?;
+        write
+            .make_named("", json!(["shared_ingress"]), named)
+            .await?;
     }
     Ok(())
 }

@@ -157,7 +157,7 @@ class Rules:
             while "call" in (message := box.get()):
                 try:
                     answer = {"ok": values.result(message, self._do(name, values, message))}
-                except Exception as error:
+                except BaseException as error:  # Rust ends the function with it, also when it is a `SystemExit`
                     answer = {"error": values.enc_error(error)}
                 self._answer(number, name, values, message, answer)
             for scope in reversed([*values.scopes]):
@@ -185,7 +185,8 @@ class Rules:
                     await value
         finally:
             del self.calls[number]
-        return self._end(name, args, values, message)
+        value = self._end(name, args, values, message)
+        return await value if "python" in message else value
 
     async def ask_async(self, name, args):
         """The call of an `async` function. Rust can have more than one Python function at work at the same time."""

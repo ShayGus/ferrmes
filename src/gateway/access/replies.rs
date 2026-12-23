@@ -75,9 +75,7 @@ pub(super) const RULES: &[Rule] = &[
                 };
                 // Python waits for the thing in this list.
                 let send = Live::name(&call, "operator:getitem");
-                let send = send
-                    .make("", json!([[Object::argument("send")], 0]))
-                    .await;
+                let send = send.make("", json!([[Object::argument("send")], 0])).await;
                 let (sent, error) = match send {
                     Ok(sent) => (json!(sent), None),
                     Err(error) if error.is("asyncio:CancelledError") => {
@@ -158,19 +156,16 @@ async fn mark_repeated(call: &Call, row: &Value) -> Result<(), HermesError> {
     let home = near.other(find).make("", args).await?;
     let scope = near.other("gateway.run:_profile_runtime_scope");
     let named = json!({"hydrate_secrets": false});
-    let scope = scope.enter("", json!([home]), named).await?;
-    let mut parts = Vec::new();
-    for name in ["platform", "chat_id", "content"] {
-        parts.push(
-            near.call::<Value>("__getitem__", json!([name]))
-                .await?,
-        );
-    }
-    parts[2] = strip(&text(&near, &parts[2]).await?).into();
-    parts.push(json!(Object::argument("result")));
-    let record = near.other(RECORD);
-    record.call::<Value>("", json!(parts)).await?;
-    scope.leave().await
+    let work = async {
+        let mut parts = Vec::new();
+        for name in ["platform", "chat_id", "content"] {
+            parts.push(near.call::<Value>("__getitem__", [name]).await?);
+        }
+        parts[2] = strip(&text(&near, &parts[2]).await?).into();
+        parts.push(json!(Object::argument("result")));
+        near.other(RECORD).call::<Value>("", parts).await.map(drop)
+    };
+    scope.within_named("", [home], named, work).await
 }
 
 async fn line(

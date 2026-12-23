@@ -78,9 +78,7 @@ pub(super) const RULES: &[Rule] = &[
         Box::pin(async move {
             let write = Live::name(&call, "agent.prompt_builder:hud_surface_note");
             let args = json!([Object::argument("valid_tool_names")]);
-            Some(Answer::result(
-                write.call::<Value>("", args).await,
-            ))
+            Some(Answer::result(write.call::<Value>("", args).await))
         })
     }),
     Rule::flow("gateway.session_surface:_voice_live_note", &[], |call| {
@@ -89,9 +87,7 @@ pub(super) const RULES: &[Rule] = &[
             let write = Live::name(&call, "speech.voice.live_policy:voice_live_turn_note");
             let talk = field(&saved, "voice_context").filter(|talk| is_true(talk));
             let args = json!([talk.unwrap_or(&json!(""))]);
-            Some(Answer::result(
-                write.call::<Value>("", args).await,
-            ))
+            Some(Answer::result(write.call::<Value>("", args).await))
         })
     }),
     Rule::flow(NOTE, &[], |call| {
@@ -256,9 +252,7 @@ async fn note(call: &Call, saved: &Value) -> Refused {
 async fn own_form(call: &Call) -> Refused {
     let row = Live::argument(call, "row");
     let unchanged = json!(Object::argument("row"));
-    let payload: Value = row
-        .call("__getitem__", json!(["payload"]))
-        .await?;
+    let payload: Value = row.call("__getitem__", json!(["payload"])).await?;
     let saved = field(&payload, "surface_v1").filter(|saved| is_true(saved));
     let Some((saved, form)) = saved.and_then(|saved| Some((saved, field(saved, "surface")?)))
     else {
@@ -297,9 +291,7 @@ async fn own_form(call: &Call) -> Refused {
     let mut saved = saved.clone();
     saved["surface"] = launch;
     let copy = row.other("builtins:dict");
-    let content = row
-        .make("__getitem__", json!(["payload"]))
-        .await?;
+    let content = row.make("__getitem__", json!(["payload"])).await?;
     let content = copy
         .make_named("", json!([content]), json!({"surface_v1": saved}))
         .await?;

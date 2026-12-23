@@ -1,10 +1,13 @@
 //! What each command of a chat app gets: the gateway, the message and the place where it came from.
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::{origin::Source, step::Step};
-use crate::gateway::rules::{Call, HermesError, live::Live, values::Record};
+use crate::gateway::{
+    python::strip,
+    rules::{Call, HermesError, live::Live, values::Record},
+};
 
 /// Where a person wrote a command: the gateway, and the source of the message.
 #[derive(Clone)]
@@ -17,26 +20,36 @@ pub(super) struct Place<'a> {
 }
 
 impl<'a> Place<'a> {
-    /// The place of the message in `event`. It is `None` when the event is not a normal message.
-    pub(super) fn of_event(call: &'a Call) -> Option<Self> {
+    /// The place of the message in `event`.
+    pub(super) async fn of_event(call: &'a Call) -> Option<Self> {
         #[derive(Deserialize)]
         struct Event {
             source: Record<Source>,
         }
-        let event: Record<Event> = call.get("event")?;
+        let source = Live::argument(call, "event.source");
+        let from = match call.get::<Record<Event>>("event") {
+            Some(event) => event.fields.source.fields,
+            // Some tests of Hermes have only an object with the same fields.
+            None => Source::read(&source).await.ok()?,
+        };
         Some(Self {
             gateway: Live::argument(call, "self"),
-            source: Live::argument(call, "event.source"),
-            from: event.fields.source.fields,
+            source,
+            from,
         })
     }
 
     /// The place for a function that gets only the source of the message.
-    pub(super) fn of_source(call: &'a Call) -> Option<Self> {
+    pub(super) async fn of_source(call: &'a Call) -> Option<Self> {
+        let source = Live::argument(call, "source");
+        let from = match Source::argument(call, "source") {
+            Some(from) => from,
+            None => Source::read(&source).await.ok()?,
+        };
         Some(Self {
             gateway: Live::argument(call, "self"),
-            source: Live::argument(call, "source"),
-            from: Source::argument(call, "source")?,
+            source,
+            from,
         })
     }
 
@@ -60,6 +73,44 @@ impl<'a> Place<'a> {
         })
     }
 
+    /// The message, as the object of Python.
+    pub(super) fn event(&self) -> Live<'a> {
+        self.gateway.given("event")
+    }
+
+    /// What the person wrote after the name of the command.
+    pub(super) async fn args(&self) -> Step<String> {
+        let args: Value = self.event().call("get_command_args", ()).await?;
+        Ok(strip(args.as_str().unwrap_or_default()).to_owned())
+    }
+
+    /// The bot that got the message and that answers it.
+    pub(super) async fn app(&self) -> Step<Option<Live<'a>>> {
+        self.gateway
+            .make("_delivery_adapter_for", [&self.source])
+            .await
+    }
+
+    /// Who can use which commands here.
+    pub(super) async fn policy(&self) -> Step<Live<'a>> {
+        let policy = self
+            .gateway
+            .other("gateway.slash_access:policy_for_runner_source");
+        policy.part_of("", (&self.gateway, &self.source)).await
+    }
+
+    /// An answer that the app deletes after a while.
+    pub(super) async fn brief(&self, text: impl Serialize) -> Step<Value> {
+        let class = "gateway.platforms.base:EphemeralReply";
+        let reply = self.gateway.made_by(class, [text]).await?;
+        Ok(json!(reply))
+    }
+
+    /// The same for the text of a key.
+    pub(super) async fn brief_text(&self, key: &str, values: Value) -> Step<Value> {
+        self.brief(self.text(key, values).await?).await
+    }
+
     /// The chat of the person. A new person gets a new one.
     pub(super) async fn chat(&self) -> Step<Chat<'a>> {
         let entry = self
@@ -68,7 +119,8 @@ impl<'a> Place<'a> {
             .await?;
         let entry = entry
             .ok_or_else(|| HermesError::new("builtins:RuntimeError", "the message has no chat"))?;
-        let id = entry.field("session_id").await?;
+        let id = entry.known_field("session_id").await?;
+        let id = id.unwrap_or_default();
         Ok(Chat { entry, id })
     }
 
@@ -102,6 +154,13 @@ impl<'a> Place<'a> {
         self.function("asyncio:to_thread", args).await
     }
 
+    /// Does the work with the settings and the files of the profile that this chat belongs to.
+    pub(super) async fn in_profile<T>(&self, work: impl Future<Output = Step<T>>) -> Step<T> {
+        self.gateway
+            .within("_profile_scope_for_source", [&self.source], work)
+            .await
+    }
+
     /// The text of a key in the language of the person. `values` has what stands in its gaps.
     pub(super) async fn text(&self, key: &str, values: Value) -> Step<String> {
         text(&self.gateway, key, values).await
@@ -113,18 +172,32 @@ impl<'a> Place<'a> {
     }
 }
 
-/// What the person wrote after the name of the command in `event`.
-pub(super) async fn args(call: &Call) -> Step<String> {
-    let event = Live::argument(call, "event");
-    let args: String = event.call("get_command_args", ()).await?;
-    Ok(args.trim().to_owned())
-}
-
 /// The text of a key in the language of the person. `values` has what stands in its gaps.
 pub(super) async fn text(any: &Live<'_>, key: &str, values: Value) -> Step<String> {
     any.other("agent.i18n:t")
         .call_named("", [&key], values)
         .await
+}
+
+/// Runs a command that the terminal has too, such as `/version`. The reply has `text` and `data`.
+pub(super) async fn execute<'a>(any: &Live<'a>, command: &str, mut with: Value) -> Step<Live<'a>> {
+    with["surface"] = "gateway".into();
+    let context = any
+        .other("hermes_cli.slash_exec:CommandContext")
+        .make_named("", (), with)
+        .await?;
+    any.other("hermes_cli.slash_exec:execute_command")
+        .part_of("", (command, &context))
+        .await
+}
+
+/// The start of a text, for the answer.
+pub(super) fn preview(text: &str) -> String {
+    const LONGEST: usize = 60;
+    match text.char_indices().nth(LONGEST) {
+        Some((end, _)) => format!("{}...", &text[..end]),
+        None => text.to_owned(),
+    }
 }
 
 /// A chat, as the list of the running chats has it.

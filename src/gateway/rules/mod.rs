@@ -159,6 +159,21 @@ impl<T: Into<Value>> From<T> for Answer {
     }
 }
 
+/// The errors of Python and of Hermes that are a `BaseException` and no `Exception`.
+const BASE_EXCEPTIONS: [&str; 11] = [
+    "CancelledError",
+    "GeneratorExit",
+    "KeyboardInterrupt",
+    "SystemExit",
+    "AuxiliaryExplicitCancellation",
+    "ConfigBackendUnavailable",
+    "DashboardAuthRefusal",
+    "ManagedWorkerHandedOff",
+    "RelaunchExit",
+    "_BatchAbandoned",
+    "_SetupControlFlow",
+];
+
 /// An error of Python.
 #[derive(Clone, Debug, Deserialize, Serialize, thiserror::Error)]
 #[error("{}: {:?}", .0.class, .0.args)]
@@ -200,13 +215,7 @@ impl HermesError {
 
     /// Whether it ends the work of Python, so that `except Exception` does not take it.
     pub(super) fn is_cancel(&self) -> bool {
-        let ends = [
-            "CancelledError",
-            "SystemExit",
-            "KeyboardInterrupt",
-            "GeneratorExit",
-        ];
-        ends.contains(&self.class_name())
+        BASE_EXCEPTIONS.contains(&self.class_name())
     }
 
     /// The error that this one comes from, as with `raise ... from error`.
