@@ -5,8 +5,10 @@ mod database;
 
 pub(super) mod chat;
 pub(super) mod choice;
+pub(super) mod completion_stream;
 pub(super) mod content;
 pub(super) mod door;
+pub(super) mod events;
 pub(super) mod identity;
 pub(super) mod jobs;
 pub(super) mod media;
@@ -15,6 +17,7 @@ pub(super) mod options;
 pub(super) mod prefix;
 pub(super) mod reply;
 pub(super) mod responses;
+pub(super) mod results;
 pub(super) mod run_keys;
 pub(super) mod sessions;
 pub(super) mod status;

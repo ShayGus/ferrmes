@@ -290,6 +290,17 @@ class Rules:
         return function(*bound.args, **bound.kwargs)
 
 
+class Callback:
+    """A function that Rust gives to the agent. It puts its arguments into a queue of the event loop, from any thread.
+    Rust reads `(name, arguments, arguments with a name)` there. Make it on the event loop."""
+
+    def __init__(self, queue, name):
+        self.queue, self.name, self.loop = queue, name, asyncio.get_running_loop()
+
+    def __call__(self, *args, **named):
+        self.loop.call_soon_threadsafe(self.queue.put_nowait, (self.name, args, named))
+
+
 def http_objects():
     # Not from `aiohttp.web`, where a test can put another class.
     request, response = map(sys.modules.get, ("aiohttp.web_request", "aiohttp.web_response"))

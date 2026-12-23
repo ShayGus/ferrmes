@@ -3,10 +3,10 @@
 use serde_json::{Map, Value, json};
 
 use crate::gateway::{
-    profiles::http::{Halt, ask, finish, or_python},
+    profiles::http::ask,
     python::{equal, is_true},
     rules::{
-        Call, Rule,
+        Answer, Call, HermesError, Rule,
         values::{Object, Plain, Tuple},
     },
 };
@@ -24,7 +24,16 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
     Rule::flow(
         "gateway.platforms.api_server_turn_boundary:response_turn_start_index",
         &[],
-        |call| Box::pin(async move { finish(turn_start(&call).await) }),
+        |call| {
+            Box::pin(async move {
+                let Plain(result) = call.get("result")?;
+                let Plain(message) = call.get("user_message")?;
+                let before = values(call.get("conversation_history")?);
+                let whole = json!(Object::argument("result"));
+                let start = turn_start(&call, &result, &whole, &message, &before);
+                Some(Answer::result(start.await))
+            })
+        },
     ),
 ];
 
@@ -49,9 +58,14 @@ fn starts_with(messages: &[Value], start: &[Value]) -> bool {
     messages.len() >= start.len() && messages.iter().zip(start).all(is_same)
 }
 
-/// The place of the first message after the user message of this turn.
-async fn turn_start(call: &Call) -> Result<usize, Halt> {
-    let Plain(result) = or_python(call.get("result"))?;
+/// The place of the first message after the user message of this turn. `whole` is the result as Python has it.
+pub(super) async fn turn_start(
+    call: &Call,
+    result: &Value,
+    whole: &Value,
+    message: &Value,
+    before: &[Value],
+) -> Result<usize, HermesError> {
     let messages = match result.get("messages") {
         Some(Value::Array(messages)) if !messages.is_empty() => messages,
         _ => return Ok(0),
@@ -61,24 +75,19 @@ async fn turn_start(call: &Call) -> Result<usize, Halt> {
         return Ok(0);
     }
     // The agent knows its own message best.
-    let [whole, message] = ["result", "user_message"].map(Object::argument);
     let find = "session_rules.results:result_turn_start";
     let Tuple {
         items: (start, user),
-    } = ask::<Tuple<(usize, Option<usize>)>>(call, find, json!([whole, message])).await?;
+    } = ask::<Tuple<(usize, Option<usize>)>>(call, find, json!([whole, Plain(message.clone())]))
+        .await?;
     if user.is_some() || get("current_turn_message_uid") {
         return Ok(start);
     }
-    let mut before = values(or_python(call.get("conversation_history"))?);
-    let Plain(message) = or_python(call.get("user_message"))?;
-    let length = before.len();
-    if length > 0 && !starts_with(messages, &before) {
+    if !before.is_empty() && !starts_with(messages, before) {
         return Ok(0);
     }
-    before.push(json!({"role": "user", "content": message}));
-    Ok(if starts_with(messages, &before) {
-        length + 1
-    } else {
-        length
-    })
+    let message = json!({"role": "user", "content": message});
+    let next = messages.get(before.len()..).unwrap_or_default();
+    let is_there = starts_with(next, &[message]);
+    Ok(before.len() + usize::from(is_there))
 }

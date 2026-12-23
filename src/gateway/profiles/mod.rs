@@ -12,8 +12,10 @@ use super::rules::Rule;
 pub(super) const RULES: &[&[Rule]] = &[
     api::chat::RULES,
     api::choice::RULES,
+    api::completion_stream::RULES,
     api::content::RULES,
     api::door::RULES,
+    api::events::RULES,
     api::identity::RULES,
     api::jobs::RULES,
     api::media::RULES,
@@ -22,6 +24,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     api::prefix::RULES,
     api::reply::RULES,
     api::responses::RULES,
+    api::results::RULES,
     api::run_keys::RULES,
     api::sessions::RULES,
     api::status::RULES,

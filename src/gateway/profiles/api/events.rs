@@ -1,0 +1,300 @@
+//! Answers that come in parts (server-sent events), and what the agent sends while it works.
+
+use std::time::Duration;
+
+use serde::Serialize;
+use serde_json::{Map, Value, json, value::RawValue};
+use tokio::time::Instant;
+
+use crate::gateway::{
+    profiles::http::{Halt, Made, ask, finish, or_python, tell},
+    python::{json_dumps, write_json_line},
+    rules::{
+        Answer, Call, HermesError, Rule,
+        live::Live,
+        values::{Bytes, Object, Tuple},
+    },
+    text::WireText,
+};
+
+pub(super) const PAUSE: &str =
+    "gateway.platforms.api_server:CHAT_COMPLETIONS_SSE_KEEPALIVE_SECONDS";
+
+pub(in crate::gateway::profiles) const RULES: &[Rule] = &[Rule::flow(
+    "gateway.platforms.api_server_openai_routes:OpenAICompatRoutesMixin._prepare_sse_response",
+    &[],
+    |call| Box::pin(async move { finish(open(&call).await) }),
+)];
+
+/// Starts an answer with events. The headers go out first, so all of them must be there now.
+async fn open(call: &Call) -> Result<Answer, Halt> {
+    let request = Object::argument("request");
+    let headers: Value = tell(call, "self", "_sse_headers", json!([request])).await?;
+    let Value::Object(mut headers) = headers else {
+        return Err(Halt::ForPython);
+    };
+    for (name, value) in [
+        ("X-Hermes-Session-Id", "session_id"),
+        ("X-Hermes-Session-Key", "gateway_session_key"),
+    ] {
+        let value: Option<String> = or_python(call.get(value))?;
+        if let Some(value) = value.filter(|value| !value.is_empty()) {
+            headers.insert(name.to_owned(), value.into());
+        }
+    }
+    let answer = Live::name(call, "aiohttp.web:StreamResponse");
+    let named = json!({"status": 200, "headers": headers});
+    let answer = or_python(answer.make("", json!([]), named).await?)?;
+    let request = json!([Object::argument("request")]);
+    answer.call::<Value>("prepare", request, json!({})).await?;
+    Ok(json!(answer).into())
+}
+
+/// One event. An empty name is the usual kind. `is_ascii` writes other letters as escapes.
+pub(super) fn frame(name: &str, data: &impl Serialize, is_ascii: bool) -> Option<Vec<u8>> {
+    let mut frame = Vec::new();
+    if !name.is_empty() {
+        frame.extend(format!("event: {name}\n").into_bytes());
+    }
+    frame.extend(b"data: ");
+    if is_ascii {
+        frame.extend(json_dumps(data).ok()?.into_bytes());
+    } else {
+        write_json_line(&mut frame, data).ok()?;
+    }
+    frame.extend(b"\n\n");
+    Some(frame)
+}
+
+/// The open connection to a client that reads events.
+pub(super) struct Events<'a> {
+    response: Live<'a>,
+    is_ascii: bool,
+}
+
+impl<'a> Events<'a> {
+    pub(super) async fn open(
+        call: &'a Call,
+        session: &Value,
+        key: &Value,
+        is_ascii: bool,
+    ) -> Result<Self, HermesError> {
+        let own = Live::argument(call, "self");
+        let args = json!([Object::argument("request"), session, key]);
+        let response = own
+            .make("_prepare_sse_response", args, json!({}))
+            .await?
+            .ok_or_else(|| HermesError::new("builtins:TypeError", "there is no answer"))?;
+        Ok(Self { response, is_ascii })
+    }
+
+    pub(super) fn response(&self) -> &Live<'a> {
+        &self.response
+    }
+
+    pub(super) async fn write(&self, bytes: Vec<u8>) -> Result<(), HermesError> {
+        let bytes = json!([Bytes(bytes)]);
+        self.response
+            .call::<Value>("write", bytes, json!({}))
+            .await?;
+        Ok(())
+    }
+
+    pub(super) async fn send(&self, name: &str, data: &impl Serialize) -> Result<(), HermesError> {
+        let frame = frame(name, data, self.is_ascii);
+        let wrong = || HermesError::new("builtins:TypeError", "an event is no JSON");
+        self.write(frame.ok_or_else(wrong)?).await
+    }
+
+    /// A proxy closes a connection that says nothing for some time.
+    pub(super) async fn keep_alive(&self) -> Result<(), HermesError> {
+        self.write(b": keepalive\n\n".to_vec()).await
+    }
+}
+
+/// Something that the agent sent.
+#[derive(Debug)]
+pub(super) enum Part {
+    Text(WireText),
+    /// Something with a name. The value is one thing, or the arguments of a function that the agent called.
+    Named(String, Value),
+}
+
+/// The values of a [`callback`]: the ones without a name, and the ones with a name.
+pub(super) type Arguments = Tuple<(Tuple<Vec<Value>>, Map<String, Value>)>;
+
+/// The queue in which the agent puts the parts of its answer.
+pub(super) struct Parts<'a> {
+    call: &'a Call,
+    events: &'a Events<'a>,
+    queue: Live<'a>,
+    /// The work of the agent.
+    task: Live<'a>,
+    /// The longest time in which the client hears nothing.
+    pause: Duration,
+    last: Instant,
+    is_over: bool,
+}
+
+impl<'a> Parts<'a> {
+    pub(super) fn new(
+        call: &'a Call,
+        events: &'a Events<'a>,
+        [queue, task]: [Live<'a>; 2],
+    ) -> Option<Self> {
+        Some(Self {
+            call,
+            events,
+            queue,
+            task,
+            pause: Duration::try_from_secs_f64(call.need(PAUSE)?).ok()?,
+            last: Instant::now(),
+            is_over: false,
+        })
+    }
+
+    /// The next part. `None` is the end of the turn.
+    pub(super) async fn next(&mut self) -> Result<Option<Part>, HermesError> {
+        const TICK: f64 = 0.5;
+        loop {
+            let item = if self.is_over {
+                let get = json!([]);
+                match self.queue.call("get_nowait", get, json!({})).await {
+                    Err(error) if error.is("asyncio.queues:QueueEmpty") => return Ok(None),
+                    item => item?,
+                }
+            } else {
+                let get = Made::by("operator:methodcaller", ["get"], json!({}));
+                let get = Made::by("operator:call", json!([get, self.queue]), json!({}));
+                match ask::<Box<RawValue>>(self.call, "asyncio:wait_for", json!([get, TICK])).await
+                {
+                    Err(error) if error.is("builtins:TimeoutError") => {
+                        // The agent can end without a last word.
+                        self.is_over = self.task.call("done", json!([]), json!({})).await?;
+                        if self.last.elapsed() >= self.pause {
+                            self.events.keep_alive().await?;
+                            self.last = Instant::now();
+                        }
+                        continue;
+                    }
+                    item => item?,
+                }
+            };
+            self.last = Instant::now();
+            match read(item.get()) {
+                Item::End => return Ok(None),
+                Item::Part(part) => return Ok(Some(part)),
+                Item::Unknown => {}
+            }
+        }
+    }
+}
+
+enum Item {
+    End,
+    Part(Part),
+    Unknown,
+}
+
+fn read(json: &str) -> Item {
+    if json == "null" {
+        return Item::End;
+    }
+    if let Ok(text) = serde_json::from_str(json) {
+        return Item::Part(Part::Text(text));
+    }
+    let clean = without_halves(json);
+    let two: Result<Tuple<(String, Value)>, _> = serde_json::from_str(&clean);
+    if let Ok(Tuple {
+        items: (name, value),
+    }) = two
+    {
+        return Item::Part(Part::Named(name, value));
+    }
+    let three: Result<Tuple<(String, Value, Value)>, _> = serde_json::from_str(&clean);
+    match three {
+        Ok(Tuple {
+            items: (name, args, named),
+        }) => Item::Part(Part::Named(
+            name,
+            json!(Tuple {
+                items: (args, named)
+            }),
+        )),
+        Err(_) => Item::Unknown,
+    }
+}
+
+/// The JSON text with U+FFFD in place of each half of a surrogate pair, because no text of Rust can hold a half.
+pub(super) fn without_halves(json: &str) -> String {
+    let unit = |text: &str| {
+        let digits = text.strip_prefix("\\u")?.get(..4)?;
+        u16::from_str_radix(digits, 16).ok()
+    };
+    let mut clean = String::with_capacity(json.len());
+    let mut rest = json;
+    while let Some(place) = rest.find('\\') {
+        clean.push_str(&rest[..place]);
+        rest = &rest[place..];
+        let length = match unit(rest) {
+            None => rest.chars().take(2).map(char::len_utf8).sum(),
+            Some(0xD800..=0xDBFF) => match rest.get(6..).and_then(unit) {
+                Some(0xDC00..=0xDFFF) => 12,
+                _ => 0,
+            },
+            Some(0xDC00..=0xDFFF) => 0,
+            Some(_) => 6,
+        };
+        if length == 0 {
+            clean.push(char::REPLACEMENT_CHARACTER);
+            rest = &rest[6..];
+        } else {
+            clean.push_str(&rest[..length]);
+            rest = &rest[length..];
+        }
+    }
+    clean + rest
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn half_a_letter_is_replaced_and_a_whole_one_stays() {
+        assert_eq!(
+            without_halves(r#""a\ud83d\ude00\n""#),
+            r#""a\ud83d\ude00\n""#
+        );
+        assert_eq!(without_halves(r#""a\ud83d b""#), "\"a\u{fffd} b\"");
+        assert_eq!(
+            without_halves(r#""\ude00\ud83d\\""#),
+            "\"\u{fffd}\u{fffd}\\\\\""
+        );
+        assert_eq!(without_halves(r#""\\ud83d é""#), r#""\\ud83d é""#);
+    }
+
+    #[test]
+    fn the_agent_sends_texts_and_named_things() {
+        assert!(matches!(read("null"), Item::End));
+        assert!(matches!(read("\"a\""), Item::Part(Part::Text(text)) if text.readable() == "a"));
+        let named = r#"{"$tuple": ["__status__", {"text": "a\ud83d"}]}"#;
+        let Item::Part(Part::Named(name, value)) = read(named) else {
+            panic!("it has a name");
+        };
+        assert_eq!(
+            (name.as_str(), &value["text"]),
+            ("__status__", &"a\u{fffd}".into())
+        );
+        assert!(matches!(read("[1]"), Item::Unknown));
+    }
+
+    #[test]
+    fn an_event_can_have_a_name() {
+        let event = |name, is_ascii| {
+            String::from_utf8(frame(name, &json!({"a": "é"}), is_ascii).unwrap()).unwrap()
+        };
+        assert_eq!(event("", true), "data: {\"a\": \"\\u00e9\"}\n\n");
+        assert_eq!(event("x", false), "event: x\ndata: {\"a\": \"é\"}\n\n");
+    }
+}
