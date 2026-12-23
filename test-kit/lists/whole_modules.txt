@@ -1,3 +1,5 @@
 gateway/slash_commands.py
 gateway/slash_commands_status.py
 gateway/slash_commands_model.py
+gateway/slash_commands_branch_thread.py
+gateway/slash_commands_session.py
