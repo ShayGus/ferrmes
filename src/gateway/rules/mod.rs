@@ -34,6 +34,7 @@ use tokio_util::sync::CancellationToken;
 use super::{
     access, apps, automation, busy, commands, delivery, life, profiles,
     python::{repr, str_of},
+    turn,
 };
 use often::OFTEN;
 use values::Object;
@@ -48,6 +49,7 @@ pub(super) const PIECES: &[&[&[Rule]]] = &[
     delivery::RULES,
     life::RULES,
     profiles::RULES,
+    turn::RULES,
 ];
 
 /// The Python code that asks Rust: the names of the modules and their text. The second one needs the first one.

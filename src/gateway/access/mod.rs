@@ -12,21 +12,21 @@ macro_rules! function {
 }
 
 mod activation;
-mod adapters;
+pub(super) mod adapters;
 mod admit;
 mod allowed;
 mod app_list;
 mod app_text;
 mod app_work;
 mod approvals;
-mod ask;
+pub(super) mod ask;
 mod attachments;
 mod bots;
 mod busy;
 mod chat_list;
 mod command_rights;
 mod credentials;
-mod dictionary;
+pub(super) mod dictionary;
 mod display;
 mod entry;
 mod environment;
@@ -62,7 +62,7 @@ mod settings;
 mod settings_files;
 mod shared;
 mod source;
-mod steps;
+pub(super) mod steps;
 mod strangers;
 mod surface;
 mod thread_titles;

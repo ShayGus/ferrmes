@@ -252,7 +252,7 @@ pub(super) fn safe_name(name: &str) -> String {
 }
 
 /// `str.title()`: each word begins with a big letter.
-fn title(text: &str) -> String {
+pub(in crate::gateway) fn title(text: &str) -> String {
     let mut is_inside = false;
     let mut title = String::new();
     for letter in text.chars() {

@@ -50,7 +50,7 @@ pub(super) const RULES: &[&[Rule]] = &[
 type Step<T> = Result<T, HermesError>;
 
 /// The values for these keys of a dictionary, with one look at Python. A key that is not there gives a null.
-async fn values<T: DeserializeOwned>(of: &Live<'_>, keys: &[&str]) -> Step<T> {
+pub(super) async fn values<T: DeserializeOwned>(of: &Live<'_>, keys: &[&str]) -> Step<T> {
     let get = made("operator:attrgetter", &["get"]);
     let get = made("operator:call", &(get, of));
     of.function("builtins:list", [made("builtins:map", &(get, keys))])
@@ -58,10 +58,10 @@ async fn values<T: DeserializeOwned>(of: &Live<'_>, keys: &[&str]) -> Step<T> {
 }
 
 /// The arguments of a function that takes none.
-const NONE: [Value; 0] = [];
+pub(super) const NONE: [Value; 0] = [];
 
 /// The result of a function that Python calls when it gets this value. `args` is a list, and [`NONE`] is an empty one.
-fn made(function: &str, args: &impl Serialize) -> Value {
+pub(super) fn made(function: &str, args: &impl Serialize) -> Value {
     json!({"$new": function, "args": args, "named": {}})
 }
 
@@ -88,7 +88,11 @@ async fn admission<'a>(store: &Live<'a>, id: &Value) -> Step<Option<Live<'a>>> {
 }
 
 /// `functools.partial(function, *args, **named)`.
-async fn partial<'a>(any: &Live<'a>, args: impl Serialize, named: Value) -> Step<Live<'a>> {
+pub(super) async fn partial<'a>(
+    any: &Live<'a>,
+    args: impl Serialize,
+    named: Value,
+) -> Step<Live<'a>> {
     let partial = any.other("functools:partial");
     partial.part_of_named("", args, named).await
 }
@@ -111,7 +115,7 @@ async fn add_to(object: &Live<'_>, field: &str) -> Step<()> {
 }
 
 /// More than one field of an object, with one look at Python. `T` is a Rust tuple or a `Vec`.
-async fn fields<T: DeserializeOwned>(of: &Live<'_>, names: &[&str]) -> Step<T> {
+pub(super) async fn fields<T: DeserializeOwned>(of: &Live<'_>, names: &[&str]) -> Step<T> {
     let getter = of.other("operator:attrgetter").part_of("", names).await?;
     let values: Tuple<T> = getter.call("", [of]).await?;
     Ok(values.items)
