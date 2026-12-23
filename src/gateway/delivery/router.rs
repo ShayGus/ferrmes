@@ -393,9 +393,18 @@ async fn parse<'a>(class: &Live<'a>, target: &str) -> Result<Option<Live<'a>>> {
     new(json!({"platform": app, "chat_id": chat, "thread_id": topic, "is_explicit": true})).await
 }
 
+/// The answer of an adapter. Some adapters give a plain dictionary.
+async fn answer(call: &Call, result: Option<Live<'_>>) -> Result<Sent> {
+    let mut sent = Sent::of(call, result.clone()).await?;
+    if let Some(result) = result.filter(|_| sent.class == "builtins:dict") {
+        Dict(sent.fields) = result.call("copy", ()).await?;
+    }
+    Ok(sent)
+}
+
 /// The error of a message that did not go out, or `None` if it did.
 async fn problem(call: &Call, result: Option<Live<'_>>) -> Result<Option<String>> {
-    let result = Sent::of(call, result).await?;
+    let result = answer(call, result).await?;
     if result.get("success") != &Value::Bool(false) {
         return Ok(None);
     }
@@ -660,7 +669,7 @@ impl Target<'_, '_> {
         } else {
             error
         };
-        let result = Sent::of(call, result).await?;
+        let result = answer(call, result).await?;
         let may_retry = result.get("retryable") == &Value::Bool(true);
         let error = HermesError::new("gateway.delivery:DeliverySendError", error);
         Err(error.with("send_retryable", may_retry))

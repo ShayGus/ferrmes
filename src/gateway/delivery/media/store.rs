@@ -36,6 +36,7 @@ const TOO_SLOW: [&str; 5] = [
 ];
 
 /// The two functions for the folder of one kind of files: one gives the folder, the other one deletes old files in it.
+/// It is `gateway.platforms.base:_cache_dir_accessors` of Hermes.
 macro_rules! folder {
     ($get:literal, $clean:literal, $constant:literal, $folder:literal, $old:literal) => {
         [

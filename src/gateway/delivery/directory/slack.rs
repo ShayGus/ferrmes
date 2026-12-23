@@ -152,7 +152,8 @@ fn code_of(error: &HermesError) -> Option<String> {
     Some(shown(code))
 }
 
-/// A right that the bot does not have is normal: then the saved chats are the list. `_report_slack_failure` of Hermes.
+/// A right that the bot does not have is normal: then the saved chats are the list.
+/// It is `gateway.channel_directory:_report_slack_failure` of Hermes.
 fn report(team: &str, code: Option<&str>, text: &str) {
     if code == Some("missing_scope") {
         tracing::debug!(

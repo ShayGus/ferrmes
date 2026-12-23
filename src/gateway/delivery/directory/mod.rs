@@ -193,7 +193,7 @@ async fn saved(any: &Live<'_>) -> Result<Map<String, Value>> {
     Ok(list)
 }
 
-/// The list in the file, if its chats are in order.
+/// The list in the file, if its chats are in order. `read_object` is `gateway.channel_directory:_read_json` of Hermes.
 fn read_list(path: &Path) -> Option<Map<String, Value>> {
     let list = read_object(path)?;
     let is_good = list.get("platforms").is_none_or(Value::is_object);

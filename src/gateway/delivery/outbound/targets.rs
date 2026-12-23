@@ -21,6 +21,18 @@ static DIGITS: Pattern = Pattern::new(
 type Place = Tuple<(Value, Value, Option<String>)>;
 
 pub(super) const RULES: &[Rule] = &[
+    // The topics of ntfy and the numbers of WeCom can have any form.
+    plain!(
+        "gateway.platforms.send_targets:parse_nonempty",
+        &[],
+        |call| {
+            let text: String = call.get("ref")?;
+            let text = strip(&text);
+            (!text.is_empty()).then(|| Tuple {
+                items: (text.to_owned(), None::<Value>),
+            })
+        }
+    ),
     flow!(
         "gateway.outbound.targets:_target_syntax_fn",
         &[],

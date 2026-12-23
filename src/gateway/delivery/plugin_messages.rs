@@ -89,7 +89,7 @@ pub(super) const RULES: &[Rule] = &[
     ),
 ];
 
-/// `gateway.plugin_messages:_err` and `gateway.plugin_cards:_err` of Hermes.
+/// `gateway.plugin_messages:_err` of Hermes, and `gateway.plugin_cards:_err` of Hermes.
 pub(super) fn refusal(code: &str, detail: &str) -> Value {
     let detail = first_letters(detail, MOST_IN_ERROR);
     if detail.is_empty() {

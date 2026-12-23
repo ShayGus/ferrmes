@@ -395,7 +395,7 @@ fn path_in<'t>(found: &Captures<'t>) -> &'t str {
     group(found, 1).unwrap_or_default()
 }
 
-/// The tags with a known kind of file.
+/// The tags with a known kind of file. It is `gateway.platforms.base:_media_tag_matches` of Hermes.
 async fn known_tags<'t>(any: &Live<'_>, masked: &'t str) -> Result<Vec<Captures<'t>>> {
     let mut tags = Vec::new();
     for mut found in TAG.all(masked) {
@@ -419,6 +419,7 @@ async fn known_tags<'t>(any: &Live<'_>, masked: &'t str) -> Result<Vec<Captures<
 }
 
 /// The tags with another kind of file, with the real path and the end of the tag.
+/// It is `gateway.platforms.base:_extensionless_media_matches` of Hermes.
 async fn other_tags(
     any: &Live<'_>,
     masked: &str,

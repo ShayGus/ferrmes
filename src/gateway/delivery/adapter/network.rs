@@ -7,7 +7,12 @@ use serde_json::{Value, json};
 
 use super::{Result, caught};
 use crate::gateway::{
-    delivery::{media::is_missing_module, objects::shown, python_text::strip, values::is_true},
+    delivery::{
+        media::is_missing_module,
+        objects::shown,
+        python_text::strip,
+        values::{dictionary, is_true},
+    },
     python::yes_or_no,
     rules::{
         Rule,
@@ -23,6 +28,17 @@ const SYSTEM: &str = ":sys.platform";
 const SECONDS: &str = ":_MACOS_PROXY_TTL_SECONDS";
 
 pub(super) const RULES: &[Rule] = &[
+    flow!(
+        "gateway.platforms.base:_config_section",
+        &[],
+        |call, name: Value| async {
+            let read = Live::name(call, "hermes_cli.config:load_config_readonly");
+            // Settings that nobody can read count as no settings.
+            let part = async { read.part_of("", ()).await?.call("get", [name]).await };
+            let part = caught(part.await)?.unwrap_or_default();
+            Ok(dictionary(&part).cloned().unwrap_or_default())
+        }
+    ),
     flow!(
         "gateway.platforms.base:is_network_accessible",
         &[],

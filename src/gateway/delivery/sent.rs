@@ -175,6 +175,8 @@ impl Sent {
             };
             let to_text = Object::name("builtins:str");
             text = call.python(&to_text, "", json!([on]), json!({})).await?;
+        } else if dictionary(&object).is_some() {
+            "builtins:dict".clone_into(&mut class); // `getattr` does not read its content
         }
         Ok(Self {
             object,

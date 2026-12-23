@@ -254,6 +254,7 @@ fn is_plain(place: &str) -> bool {
 }
 
 /// The host and the port for the log. `None` when a part of a password could be in it.
+/// It is `gateway.platforms.base_log_safety:_authority_for_log` of Hermes.
 fn host_for_log(raw: &str, address: &Address) -> Option<String> {
     let count = |text: &str| text.matches('@').count();
     let host = address.host()?;
