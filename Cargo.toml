@@ -12,6 +12,13 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# Without this, a test build needs 0.6 seconds to make the patterns that find secrets, and not 0.1.
+[profile.dev.package.regex-automata]
+opt-level = 3
+
+[profile.dev.package.regex-syntax]
+opt-level = 3
+
 [profile.debug]
 debug = true
 
@@ -57,4 +64,5 @@ tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process",
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
+unicode-normalization = "0.1.26"
 uuid = { version = "1.29.3", features = ["v4", "v5"] }

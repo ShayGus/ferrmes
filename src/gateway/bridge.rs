@@ -13,7 +13,10 @@ use std::{
 use serde_json::{Value, json, value::RawValue};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
-use super::rules::{PIECES, Rules, log};
+use super::{
+    delivery,
+    rules::{PIECES, Rules, log},
+};
 
 #[test]
 #[ignore = "only the test kit can use it"]
@@ -29,6 +32,7 @@ fn answer_the_calls_of_a_hermes_test() {
     tracing_subscriber::registry().with(log::layer()).init();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let _inside = runtime.enter();
+    runtime.spawn_blocking(delivery::prepare);
     let rules = Rules::new(PIECES, send);
     (rules.send)(&json!({"table": rules.table()}));
     for line in BufReader::new(calls).lines() {

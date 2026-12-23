@@ -404,6 +404,10 @@ impl Call {
     pub(super) async fn cancelled(&self) {
         self.cancelled.cancelled().await;
     }
+
+    pub(super) fn is_cancelled(&self) -> bool {
+        self.cancelled.is_cancelled()
+    }
 }
 
 fn next_number() -> u64 {
