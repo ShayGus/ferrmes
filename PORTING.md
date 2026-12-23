@@ -26,7 +26,7 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Chat apps | 183 | 62,909 | 3,318 | 0 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 0 |
 | Relay | 20 | 6,970 | 320 | 0 |
-| Life of the gateway | 62 | 18,298 | 880 | 11 |
+| Life of the gateway | 62 | 18,298 | 880 | 12 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 0 |
 <!-- end of the table -->
 
