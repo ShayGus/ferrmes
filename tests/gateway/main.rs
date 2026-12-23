@@ -1179,6 +1179,7 @@ async fn a_client_that_does_not_read_is_dropped_and_the_others_go_on() {
     drop(slow);
 }
 
+/// Different from Hermes on purpose, see `README.md`: Hermes takes the slow client off the chat and goes on.
 #[tokio::test]
 async fn the_turn_of_one_question_stops_when_its_client_does_not_read() {
     let model = Model::start([Reply::Long(8_000)]).await;

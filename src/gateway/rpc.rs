@@ -580,7 +580,7 @@ mod tests {
                 folder.path().join(".env"),
                 format!("OVERLAP_URL={endpoint}/{name}/v1\nOVERLAP_KEY=synthetic-{name}\n"),
             )
-            .unwrap()
+            .unwrap();
         };
         let (first, _first_frames) = client(&gateway);
         let (second, _second_frames) = client(&gateway);

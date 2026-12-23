@@ -471,7 +471,7 @@ mod tests {
             ),
             (
                 json!({"error": {"retry_after": 86400}, "retry_after": 19}),
-                Some(600000),
+                Some(600_000),
             ),
             (json!({"retry_after": null}), None),
             (json!({"retry_after": true}), None),

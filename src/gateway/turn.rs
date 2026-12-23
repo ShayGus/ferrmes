@@ -340,7 +340,7 @@ impl Turn {
             messages
         };
         let after_question = mem::take(&mut self.after_question);
-        let mut end = TurnEnd::failed(&text, after_question, self.calls, self.usage);
+        let end = TurnEnd::failed(&text, after_question, self.calls, self.usage);
         match stop {
             Stop::Answered(last) => TurnEnd {
                 outcome: Outcome::Completed,
@@ -351,19 +351,15 @@ impl Turn {
             },
             Stop::Incomplete(why) => {
                 let (response, error) = why.explain(&text);
+                let (added, after_question) = match why {
+                    Incomplete::RepeatsItself => (all_and(NOT_PROCESSED), end.after_question),
+                    _ if text.is_empty() => (Vec::new(), String::new()),
+                    _ => (end.added, String::new()),
+                };
                 TurnEnd {
                     response,
-                    added: match why {
-                        Incomplete::RepeatsItself => all_and(NOT_PROCESSED),
-                        Incomplete::TooManyParts | Incomplete::ContextIsFull { .. } => {
-                            end.after_question.clear();
-                            if text.is_empty() {
-                                Vec::new()
-                            } else {
-                                end.added
-                            }
-                        }
-                    },
+                    added,
+                    after_question,
                     failure_reason: Some(CUT),
                     can_retry: true,
                     is_partial: true,
@@ -760,12 +756,12 @@ mod tests {
             usage.start_turn();
             usage.add(Some(tokens), elapsed);
             let stats = usage.stats(None);
-            let status = serde_json::to_value(StatusBar::from(&stats)).unwrap();
+            let bar = serde_json::to_value(StatusBar::from(&stats)).unwrap();
             let stats = serde_json::to_value(stats).unwrap();
             assert_eq!(stats["avg_latency_s"], 61.0);
             assert_eq!(stats["tokens_per_s"], 10.0);
-            assert_eq!(status["avg_latency_s"], 61.0);
-            assert_eq!(status["avg_tps"], 10.0);
+            assert_eq!(bar["avg_latency_s"], 61.0);
+            assert_eq!(bar["avg_tps"], 10.0);
             let stop = turn.add_answer(
                 Ok(Answered {
                     text: "Ready.".to_owned(),
@@ -995,8 +991,8 @@ mod tests {
         let next = answer(&mut turn, "", Ending::CutAtLimit);
         let end = end(turn, next);
         assert_eq!(end.response, NO_TEXT_BEFORE_LIMIT);
-        assert!(end.added.is_empty());
-        assert!(end.after_question.is_empty());
+        assert_eq!(texts(&end.added), [""; 0]);
+        assert_eq!(end.after_question, "");
     }
 
     #[test]

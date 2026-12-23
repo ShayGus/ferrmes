@@ -64,6 +64,8 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 
 The older ways to write these settings work too, in the order of Hermes: `model: my-model`, `model.model` and `model.name` for the model, `api_base` for `base_url`, and `provider`, `base_url` and `context_length` outside the `model` section. Without `model.api_key` and `model.key_env`, the key comes from the variable that belongs to the host of the server. For example, `api.deepseek.com` gets `DEEPSEEK_API_KEY`. Without one, the server gets no real key.
 
+The work for a single question (`hermes -z`) stops when its last client goes away, as in Hermes. One case is different on purpose: when the client does not read and 4096 events wait for it, ferrmes closes the connection and stops the work too. Hermes v1.0.8 goes on with the work.
+
 A gateway that a supervisor started, such as systemd, does not stop by itself when nobody uses it.
 
 When a server asks for a pause, the gateway reads it as Hermes does: a number of seconds, or a date in one of the forms of HTTP. It can be in the header `Retry-After` or in the field `retry_after` of the body.
