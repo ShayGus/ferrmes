@@ -29,9 +29,13 @@ mod billing;
 mod change;
 mod command;
 mod discard;
+mod effort;
 mod loose;
+mod model;
 mod mutate;
+mod offer;
 mod origin;
+mod persona;
 mod picker;
 mod quoting;
 mod reload;
@@ -45,6 +49,7 @@ mod status;
 mod step;
 mod stop;
 mod support;
+mod switch;
 mod tasks;
 mod usage;
 mod voice;
@@ -59,8 +64,12 @@ pub(super) const RULES: &[&[Rule]] = &[
     billing::RULES,
     change::RULES,
     discard::RULES,
+    effort::RULES,
+    model::RULES,
     mutate::RULES,
+    offer::RULES,
     origin::RULES,
+    persona::RULES,
     picker::RULES,
     reload::RULES,
     report::RULES,
@@ -72,6 +81,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     status::RULES,
     stop::RULES,
     support::RULES,
+    switch::RULES,
     tasks::RULES,
     usage::RULES,
     voice::RULES,

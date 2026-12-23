@@ -1,7 +1,7 @@
 //! Values as Python reads them where Hermes does not check their type.
 
 use serde::{Deserialize, Deserializer};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::command::whole_number;
 use crate::gateway::{
@@ -77,6 +77,17 @@ pub(super) fn optional_text<'de, D: Deserializer<'de>>(
 /// A field that counts as `true` or as `false`.
 pub(super) fn truth<'de, D: Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
     Value::deserialize(from).map(|value| is_true(&value))
+}
+
+/// The pairs of a plain dictionary. Another kind of value has none.
+pub(super) fn dict(value: &Value) -> Option<&Map<String, Value>> {
+    let has_tag = |pairs: &Map<_, _>| {
+        pairs
+            .keys()
+            .next()
+            .is_some_and(|key: &String| key.starts_with('$'))
+    };
+    value.as_object().filter(|pairs| !has_tag(pairs))
 }
 
 /// The members of a list, a tuple or a set, where it does not matter which one it is.
