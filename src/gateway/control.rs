@@ -23,7 +23,9 @@ use tokio::{
     net::{UnixListener, UnixStream},
 };
 
-use super::{Gateway, home::ProfileHome, ownership::replace_file, socket_path_fits, verbs::answer};
+use super::{
+    Gateway, home::ProfileHome, ownership::replace_private_file, socket_path_fits, verbs::answer,
+};
 
 const LONGEST_REQUEST: u64 = 64 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(2);
@@ -123,7 +125,7 @@ impl ControlSocket {
             files: vec![path.clone()],
             _folder: new_folder,
         };
-        replace_file(pointer, |file| file.write_all(path.as_os_str().as_bytes()))?;
+        replace_private_file(pointer, |file| file.write_all(path.as_os_str().as_bytes()))?;
         socket.files.push(pointer.to_owned());
         Ok(socket)
     }
@@ -296,7 +298,7 @@ async fn converse(mut stream: UnixStream, gateway: &Gateway) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gateway::home::HomeSources;
+    use crate::gateway::{home::HomeSources, rights::Rights};
     use std::{cell::Cell, os::unix::fs::symlink};
 
     fn home_in(folder: &Path) -> ProfileHome {
@@ -304,6 +306,7 @@ mod tests {
             profile: None,
             hermes_home: Some(folder.join("home")),
             user_home: None,
+            rights: Rights::default(),
         })
         .unwrap()
     }

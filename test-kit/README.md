@@ -54,6 +54,20 @@ One file: `python3 run_files.py hermes venv-rust/bin/python out.json tests/gatew
 - The test's own SQL checks stay in Python and read the same `state.db`. So the Rust store must use the same tables.
 - A Rust `String` cannot hold half of a surrogate pair (a broken Unicode character), but Hermes makes different hashes for such texts. Two storage tests check this. Keep such text as raw data, not as `String`.
 
+## The same steps on both
+
+Many behaviors of the gateway have no test in Hermes that can reach a Rust program, for example how it stops, what it writes into its files, and what its control socket answers.
+`oracle/` has these as cases. Each case starts a real gateway in a new home with a fake LLM, does its steps from outside, and returns what it saw. The results of Python Hermes are saved in `oracle/golden.json`.
+
+```
+python3 oracle/oracle.py check ../target/debug/ferrmes              # compare Rust with the saved results
+python3 oracle/oracle.py check ../target/debug/ferrmes -k restart   # only the cases with this text in the name
+python3 oracle/oracle.py record venv/bin/hermes                     # run new cases on Hermes, and save them
+```
+
+`record` runs each case two times and saves it only if both results are the same. It never changes a saved result. To record a case again, first remove it from the file.
+`check` prints each known difference that it meets as `still open`, with the reason. The list is `OPEN` in `oracle.py`. A difference that is not in the list fails the check. `cargo test` runs the check too (`tests/oracle.rs`).
+
 ## Parity of the gateway and the storage
 
 This is a test tool; parity with Hermes is still the goal. The same Hermes tests run on Hermes and on Rust, and the test files stay as they are.

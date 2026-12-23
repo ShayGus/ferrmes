@@ -153,10 +153,11 @@ class Client:
 class World:
     """The gateway under test. `command` starts it, for example `venv/bin/hermes`."""
 
-    def __init__(self, command, replies=(), config="", options=(), env=()):
+    def __init__(self, command, replies=(), config="", options=(), env=(), home_mode=0o700):
         self.top = tempfile.TemporaryDirectory(prefix="hko.", ignore_cleanup_errors=True)
         self.home = Path(self.top.name).resolve() / "home"
-        self.home.mkdir(mode=0o700)
+        self.home.mkdir()
+        self.home.chmod(home_mode)
         self.model = Model(dict(replies))
         self.config(config)
         self.command, self.options, self.more_env, self.process = command, list(options), dict(env), None
@@ -167,15 +168,18 @@ class World:
             f"  context_length: 200000\n{more}")
 
     def start(self, wait=True):
-        env = {"PATH": os.environ["PATH"], "HOME": self.top.name, "HERMES_HOME": str(self.home), "TZ": "UTC",
-               "LANG": "C.UTF-8", "TMPDIR": self.top.name, "HERMES_DISABLE_LAZY_INSTALLS": "1", **self.more_env}
         self.log = open(f"{self.top.name}/log", "ab")
-        self.process = subprocess.Popen([*self.command, "gateway", "run", "--quiet", *self.options], cwd=self.top.name,
-                                        env=env, stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log,
-                                        start_new_session=True)
+        self.process = self.run_again()
         if wait:
             self.until(lambda: self.ask("identify").get("state") == "ready")
         return self
+
+    def run_again(self):
+        """Starts one more gateway for this home."""
+        env = {"PATH": os.environ["PATH"], "HOME": self.top.name, "HERMES_HOME": str(self.home), "TZ": "UTC",
+               "LANG": "C.UTF-8", "TMPDIR": self.top.name, "HERMES_DISABLE_LAZY_INSTALLS": "1", **self.more_env}
+        return subprocess.Popen([*self.command, "gateway", "run", "--quiet", *self.options], cwd=self.top.name, env=env,
+                                stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log, start_new_session=True)
 
     def until(self, check, seconds=PATIENCE):
         end = time.monotonic() + seconds

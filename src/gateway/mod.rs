@@ -16,6 +16,7 @@ mod llm;
 mod marker;
 mod ownership;
 mod repetition;
+mod rights;
 mod rpc;
 mod server;
 mod session;
@@ -159,7 +160,14 @@ impl Gateway {
 
 /// Serves one home. Returns when the gateway has stopped.
 pub(crate) async fn run(sources: HomeSources, idle_exit: bool) -> Result<ExitCode, GatewayError> {
-    Ok(serve(sources, idle_exit).await?)
+    match serve(sources, idle_exit).await {
+        // The home is served. A service manager that sees an error would start this program again and again.
+        Err(Problem::Ownership(error @ OwnershipError::AlreadyRunning(_))) => {
+            eprintln!("ferrmes: {error}");
+            Ok(ExitCode::SUCCESS)
+        }
+        served => Ok(served?),
+    }
 }
 
 async fn serve(sources: HomeSources, idle_exit: bool) -> Result<ExitCode, Problem> {

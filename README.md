@@ -29,6 +29,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 - The numbers of tokens after each step of an answer, which the command reads for its status bar.
 - `hermes gateway status` and `hermes gateway stop`, if ferrmes was started under the name `hermes-gateway`. Hermes knows a gateway by the name of its program.
 - The same exit codes as Hermes for an answer, an error and a stop.
+- A restart that waits for the running answers, the notes about the health of the gateway and about a crash, and the requests of a program that updates Hermes.
 
 These things are not ported:
 
@@ -38,6 +39,8 @@ These things are not ported:
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
 - Windows. ferrmes is tested only on Linux, not on macOS.
+
+The same steps run with Hermes and with ferrmes in [`test-kit/oracle/`](test-kit/README.md#the-same-steps-on-both). The output names each difference that is known and still open.
 
 The short check of the test kit passes 0 of 101 gateway tests and 0 of 4 recorded sessions. Almost all of them need tools, the system prompt or the database.
 
@@ -49,8 +52,9 @@ The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | The gateway ran and stopped as asked |
-| 1 | It could not start. The reason is on stderr |
+| 0 | The gateway ran and stopped as asked, or another gateway serves the home already |
+| 1 | It could not start, and the reason is on stderr. Or SIGTERM came and nobody had announced it, so a service manager must start the gateway again |
+| 75 | It stopped for a restart. A service manager starts it again |
 | 2 | The arguments are wrong, or the command is not ported |
 
 The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The path can have a `~` or a `$NAME`. The gateway uses these settings from `config.yaml`, and takes keys from `.env` and the environment:
@@ -73,6 +77,15 @@ The work for a single question (`hermes -z`) stops when its last client goes awa
 
 A gateway that a supervisor started, such as systemd, does not stop by itself when nobody uses it.
 
+The gateway stops as Hermes does:
+
+- `hermes gateway stop` and a new gateway that takes over first write `.gateway-planned-stop.json` or `.gateway-takeover.json`. SIGTERM ends the gateway with code 0 only after such a file. Ctrl-C needs no file.
+- SIGUSR1 asks for a restart. The gateway waits until no answer runs, and ends with code 75. A program that updates Hermes asks for the same through the control socket, and can call it off.
+- `agent.restart_drain_timeout` is the time in seconds that a stop gives to the running answers. While the gateway ends, a new connection gets the HTTP status 403, a request ends its connection with the code 1000, and all other clients get the code 1012.
+- `.drain_request.json` in the home stops new answers until the file is gone. The operator of a hosted gateway uses it.
+
+Other programs read these files in the home: `gateway_state.json` (what the gateway does), `state/gateway.heartbeat` (written each 30 seconds, with the memory and the socket that proves that the gateway answers), `state/gateway.lifecycle.json` (how the last gateway ended) and `logs/gateway-exit-diag.log` (one line for each gateway that was killed).
+
 When a server asks for a pause, the gateway reads it as Hermes does: a number of seconds, or a date in one of the forms of HTTP. It can be in the header `Retry-After` or in the field `retry_after` of the body.
 
 Each continuation's token cap follows Hermes's `boosted_output_cap` rule, using the preceding request's cap or 4096 when it had none. Rate-limit and empty-answer retries carry no cap.
@@ -81,7 +94,7 @@ A gateway that already runs keeps the home. A second one, in Rust or in Python, 
 
 The control socket is `gateway.sock` in the home. If the path is too long for a socket, or the file system cannot have a private one, the socket is in a private folder with a short path, and `gateway.sock.path` in the home names it. The usual fallback folder has a fixed name for each home and remains after shutdown; the socket and pointer file are removed.
 
-The home must belong to the gateway user and must not be writable by others. Read and search permissions for others are allowed. Group write is allowed only for the owner's private group: the owner's primary group, with the same name and no other explicit or primary members, and no POSIX access ACL. On Linux, this exception requires `getent` to query the system account databases; missing, failed or invalid queries reject group write. The ACL check uses the existing `rustix` filesystem feature, with no new crate dependency.
+The gateway makes the home private (rights 0700), as Hermes does. `HERMES_HOME_MODE` can name other rights. In a container and with a package manager (`HERMES_MANAGED` or `.managed`), the rights stay as they are. After that, the home must belong to the gateway user and must not be writable by others. Read and search permissions for others are allowed. Group write is allowed only for the owner's private group: the owner's primary group, with the same name and no other explicit or primary members, and no POSIX access ACL. On Linux, this exception requires `getent` to query the system account databases; missing, failed or invalid queries reject group write. The ACL check uses the existing `rustix` filesystem feature, with no new crate dependency.
 
 ## Try it
 

@@ -5,7 +5,7 @@
 
 use std::{
     collections::HashMap,
-    env,
+    env, fs,
     io::{self, BufRead, BufReader, Write},
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
@@ -19,6 +19,7 @@ use super::{
     home::{HomeError, HomeSources, ProfileHome},
     life::Life,
     ownership::{Ownership, OwnershipError, ProcessRecord},
+    rights::{Rights, others_can_change},
     text,
 };
 
@@ -86,10 +87,10 @@ const PORTED: &[(&str, Ported)] = &[
     }),
     (
         "hermes_cli.gateway_runtime_discovery:home_mode_unsafe",
-        |args, _| match open(args.get("path")?) {
-            Ok(_) => Some(Answer::Ok(false.into())),
-            Err(HomeError::NotPrivate(_)) => Some(Answer::Ok(true.into())),
-            Err(error) => panic!("{error}"),
+        |args, _| {
+            let HermesPath { path } = args.get("path")?;
+            let folder = fs::metadata(&path).unwrap();
+            Some(Answer::Ok(others_can_change(&path, &folder).into()))
         },
     ),
     (
@@ -202,6 +203,7 @@ fn open(HermesPath { path }: HermesPath) -> Result<ProfileHome, HomeError> {
         profile: None,
         hermes_home: Some(path),
         user_home: None,
+        rights: Rights::default(),
     })
 }
 

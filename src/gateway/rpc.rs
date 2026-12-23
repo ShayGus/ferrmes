@@ -482,6 +482,7 @@ mod tests {
     use crate::gateway::{
         home::{HomeSources, ProfileHome},
         llm::LlmClient,
+        rights::Rights,
     };
 
     fn gateway(path: &Path) -> Arc<Gateway> {
@@ -489,6 +490,7 @@ mod tests {
             profile: None,
             hermes_home: Some(path.to_owned()),
             user_home: None,
+            rights: Rights::default(),
         })
         .unwrap();
         let llm = Arc::new(LlmClient::new().unwrap());

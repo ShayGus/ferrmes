@@ -106,6 +106,14 @@
    "active_agents": 0
   }
  },
+ "a_home_that_others_can_change": {
+  "rights": "0o700",
+  "state": "ready"
+ },
+ "a_home_that_others_can_read": {
+  "rights": "0o700",
+  "state": "ready"
+ },
  "a_person_started_the_gateway": true,
  "a_ready_gateway_tells_who_it_is": {
   "identify": {
@@ -300,6 +308,10 @@
   "exit_reason": "Gateway restart requested",
   "restart_requested": true,
   "active_agents": 0
+ },
+ "a_second_gateway": {
+  "code": 0,
+  "the first one answers": true
  },
  "a_service_manager_started_the_gateway": true,
  "a_signal_during_a_turn": {
@@ -1931,6 +1943,16 @@
    "error": "PermissionError: invalid resolve parameters",
    "protocol": 1
   }
+ },
+ "the_rights_of_the_files": {
+  ".": "0o700",
+  "state": "0o755",
+  "gateway.lock": "0o600",
+  "gateway.pid": "0o755",
+  "gateway.sock": "0o600",
+  "gateway_state.json": "0o644",
+  "state/gateway.heartbeat": "0o644",
+  "state/gateway.lifecycle.json": "0o644"
  },
  "the_time_without_use_gets_shorter": [
   true,

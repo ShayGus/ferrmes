@@ -30,6 +30,7 @@ OPEN = {
     "sessions_only": "the Rust gateway has no chat apps and no timed jobs yet, so it always says that it serves only chats",
     "code_sha": "the Rust gateway is not made from a commit of Hermes",
     "state_db_integrity": "the Rust gateway has no database yet, so it cannot check the database after a crash",
+    "gateway.pid": "Hermes makes this file executable, and nobody needs that",
     # Requests to the control socket.
     "supported_verbs": "the verbs of the cases below, `cron-fire`, `cron-run-now`, `relay-link` and the two for the identity of a profile are missing",
     "find another profile": "`resolve-profile` is missing",

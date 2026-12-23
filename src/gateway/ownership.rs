@@ -279,13 +279,38 @@ fn is_alive(pid_file: &Path) -> bool {
             .is_none_or(|recorded| recorded == start_time)
 }
 
-/// Replaces a file in one step, so that a reader never sees a part of it. Only the user can read it.
+/// Replaces a file in one step, so that a reader never sees a part of it.
+///
+/// The file keeps its rights. The folder and the settings of the user give the rights of a new one.
 pub(super) fn replace_file(
     path: &Path,
     write: impl FnOnce(&mut NamedTempFile) -> io::Result<()>,
 ) -> io::Result<()> {
+    replace_file_with(path, 0o666, |file| {
+        if let Ok(old) = fs::metadata(path) {
+            file.as_file().set_permissions(old.permissions())?;
+        }
+        write(file)
+    })
+}
+
+/// The same for a file that only this user can read.
+pub(super) fn replace_private_file(
+    path: &Path,
+    write: impl FnOnce(&mut NamedTempFile) -> io::Result<()>,
+) -> io::Result<()> {
+    replace_file_with(path, ONLY_OWNER, write)
+}
+
+fn replace_file_with(
+    path: &Path,
+    mode: u32,
+    write: impl FnOnce(&mut NamedTempFile) -> io::Result<()>,
+) -> io::Result<()> {
     let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    let mut file = NamedTempFile::new_in(folder)?;
+    let mut file = tempfile::Builder::new()
+        .permissions(Permissions::from_mode(mode))
+        .tempfile_in(folder)?;
     write(&mut file)?;
     file.flush()?;
     file.persist(path)?;

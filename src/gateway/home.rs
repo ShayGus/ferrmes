@@ -6,15 +6,14 @@ use std::{
     io,
     os::unix::fs::{DirBuilderExt, MetadataExt},
     path::{Path, PathBuf},
-    process::Command,
 };
 
-use super::ids::ProfileId;
+use super::{
+    ids::ProfileId,
+    rights::{ONLY_OWNER, Rights, getent, others_can_change},
+};
 
 const DEFAULT_PROFILE: &str = "default";
-const ONLY_OWNER: u32 = 0o700;
-const WRITABLE_BY_OTHERS: u32 = 0o002;
-const WRITABLE_BY_GROUP: u32 = 0o020;
 
 /// Where the command line and the environment say that the profile is.
 pub(crate) struct HomeSources {
@@ -24,6 +23,7 @@ pub(crate) struct HomeSources {
     pub(super) hermes_home: Option<PathBuf>,
     /// The home folder of the user.
     pub(super) user_home: Option<PathBuf>,
+    pub(super) rights: Rights,
 }
 
 impl HomeSources {
@@ -42,6 +42,7 @@ impl HomeSources {
             profile,
             hermes_home,
             user_home,
+            rights: Rights::from_env(),
         }
     }
 }
@@ -120,6 +121,7 @@ pub(super) struct ProfileHome {
 impl ProfileHome {
     /// Finds the home in the same order as Hermes, and makes it when it does not exist.
     pub(super) fn open(sources: HomeSources) -> Result<Self, HomeError> {
+        let rights = sources.rights.clone();
         let (path, name) = locate(sources)?;
         let unusable = |source| HomeError::Unusable {
             path: path.clone(),
@@ -131,16 +133,9 @@ impl ProfileHome {
             .create(&path)
             .map_err(unusable)?;
         let path = path.canonicalize().map_err(unusable)?;
+        rights.give_to(&path);
         let folder = fs::metadata(&path).map_err(unusable)?;
-        if folder.uid() != rustix::process::getuid().as_raw()
-            || folder.mode() & WRITABLE_BY_OTHERS != 0
-            || (folder.mode() & WRITABLE_BY_GROUP != 0
-                && (may_have_access_acl(&path)
-                    || !matches!(
-                        owner_has_private_group(folder.uid(), folder.gid()),
-                        Ok(true)
-                    )))
-        {
+        if folder.uid() != rustix::process::getuid().as_raw() || others_can_change(&path, &folder) {
             return Err(HomeError::NotPrivate(path));
         }
         let Some(id) = path.to_str() else {
@@ -170,78 +165,6 @@ impl ProfileHome {
     pub(super) fn name(&self) -> &str {
         &self.name
     }
-}
-
-#[cfg(target_os = "linux")]
-fn may_have_access_acl(path: &Path) -> bool {
-    !matches!(
-        rustix::fs::getxattr(path, "system.posix_acl_access", &mut [0_u8; 0]),
-        Err(rustix::io::Errno::NODATA | rustix::io::Errno::NOTSUP)
-    )
-}
-
-#[cfg(not(target_os = "linux"))]
-fn may_have_access_acl(_: &Path) -> bool {
-    false
-}
-
-fn owner_has_private_group(uid: u32, gid: u32) -> io::Result<bool> {
-    Ok(private_group_from_records(
-        uid,
-        gid,
-        &getent("passwd", Some(&uid.to_string()))?,
-        &getent("group", Some(&gid.to_string()))?,
-        &getent("passwd", None)?,
-    ))
-}
-
-fn getent(database: &str, key: Option<&str>) -> io::Result<String> {
-    let mut command = Command::new("getent");
-    command.arg(database);
-    command.args(key);
-    let output = command.output()?;
-    if !output.status.success() {
-        return Err(io::Error::other("cannot query the system account database"));
-    }
-    String::from_utf8(output.stdout)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-}
-
-fn passwd_record(record: &str) -> Option<(&str, u32, u32)> {
-    let fields: Vec<_> = record.split(':').collect();
-    let [name, _, uid, gid, _, _, _] = fields.as_slice() else {
-        return None;
-    };
-    if name.is_empty() {
-        return None;
-    }
-    Some((name, uid.parse().ok()?, gid.parse().ok()?))
-}
-
-fn private_group_from_records(
-    uid: u32,
-    gid: u32,
-    owner: &str,
-    group: &str,
-    accounts: &str,
-) -> bool {
-    let Some((name, owner_uid, primary_gid)) = passwd_record(owner.trim_end_matches('\n')) else {
-        return false;
-    };
-    let fields: Vec<_> = group.trim_end_matches('\n').split(':').collect();
-    let [group_name, _, group_gid, members] = fields.as_slice() else {
-        return false;
-    };
-    owner_uid == uid
-        && primary_gid == gid
-        && group_gid.parse::<u32>() == Ok(gid)
-        && *group_name == name
-        && (members.is_empty() || members.split(',').all(|member| member == name))
-        && !accounts.is_empty()
-        && accounts.lines().all(|record| {
-            matches!(passwd_record(record), Some((_, member_uid, primary_group))
-                if primary_group != gid || member_uid == uid)
-        })
 }
 
 /// Returns the path of the home and the name of its profile.
@@ -295,6 +218,7 @@ mod tests {
             profile: profile.map(str::to_owned),
             hermes_home: hermes_home.map(Path::to_owned),
             user_home: Some(PathBuf::from("/home/user")),
+            rights: Rights::default(),
         }
     }
 
@@ -364,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_home_is_private_and_a_home_that_others_can_change_is_refused() {
+    fn a_home_is_private_unless_the_settings_leave_it_open() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("new/home");
         let home = ProfileHome::open(sources(Some("default"), Some(&path))).unwrap();
@@ -373,7 +297,16 @@ mod tests {
             ONLY_OWNER
         );
 
-        fs::set_permissions(&path, Permissions::from_mode(0o777)).unwrap();
+        let open_to_all = || fs::set_permissions(&path, Permissions::from_mode(0o777)).unwrap();
+        open_to_all();
+        let home = ProfileHome::open(sources(Some("default"), Some(&path))).unwrap();
+        assert_eq!(
+            fs::metadata(home.path()).unwrap().mode() & 0o777,
+            ONLY_OWNER
+        );
+
+        open_to_all();
+        fs::write(path.join(".managed"), "").unwrap();
         let open = ProfileHome::open(sources(Some("default"), Some(&path)));
         assert!(matches!(open, Err(HomeError::NotPrivate(_))));
     }

@@ -255,3 +255,29 @@ def an_operator_lets_the_gateway_run_dry(world):
     world.until(lambda: world.state()["gateway_state"] == "running")
     found["turn after"] = asks()
     return found
+
+
+@case()
+def a_second_gateway(world):
+    """What the second one says is a page of advice about the commands of Hermes, so only its code counts."""
+    pid = world.process.pid
+    second = world.run_again()
+    return {"code": second.wait(60), "the first one answers": world.ask("identify")["pid"] == pid}
+
+
+@case()
+def the_rights_of_the_files(world):
+    world.until((world.home / "state/gateway.heartbeat").exists)
+    return {name: oct((world.home / name).stat().st_mode & 0o7777) for name in (
+        ".", "state", "gateway.lock", "gateway.pid", "gateway.sock", "gateway_state.json", "state/gateway.heartbeat",
+        "state/gateway.lifecycle.json")}
+
+
+@case(home_mode=0o777)
+def a_home_that_others_can_change(world):
+    return {"rights": oct(world.home.stat().st_mode & 0o7777), "state": world.ask("identify")["state"]}
+
+
+@case(home_mode=0o755)
+def a_home_that_others_can_read(world):
+    return {"rights": oct(world.home.stat().st_mode & 0o7777), "state": world.ask("identify")["state"]}
