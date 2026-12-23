@@ -78,7 +78,7 @@ pub(super) const RULES: &[Rule] = &[
                 let send = send.make("", json!([[Object::argument("send")], 0])).await;
                 let (sent, error) = match send {
                     Ok(sent) => (json!(sent), None),
-                    Err(error) if error.is("asyncio:CancelledError") => {
+                    Err(error) if error.is_cancel() => {
                         return Some(Answer::raises(error));
                     }
                     Err(error) => (error.field("result").clone(), Some(error)),
@@ -156,16 +156,17 @@ async fn mark_repeated(call: &Call, row: &Value) -> Result<(), HermesError> {
     let home = near.other(find).make("", args).await?;
     let scope = near.other("gateway.run:_profile_runtime_scope");
     let named = json!({"hydrate_secrets": false});
-    let work = async {
+    let write = async {
         let mut parts = Vec::new();
         for name in ["platform", "chat_id", "content"] {
-            parts.push(near.call::<Value>("__getitem__", [name]).await?);
+            parts.push(near.call::<Value>("__getitem__", json!([name])).await?);
         }
         parts[2] = strip(&text(&near, &parts[2]).await?).into();
         parts.push(json!(Object::argument("result")));
-        near.other(RECORD).call::<Value>("", parts).await.map(drop)
+        let record = near.other(RECORD);
+        record.call::<Value>("", parts).await
     };
-    scope.within_named("", [home], named, work).await
+    scope.within_named("", [home], named, write).await.map(drop)
 }
 
 async fn line(

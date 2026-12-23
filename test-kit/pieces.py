@@ -71,6 +71,8 @@ def main():
         code = path.read_text()
         names |= set(re.findall(r"(?:Rule::\w+|\w+!)\(\s*\"([\w.]+:[\w.]+)\"", code))
         names |= set(re.findall(r"`([\w.]+:[\w.]+)` of Hermes", code))
+        constants = dict(re.findall(r"^const (\w+): &str = \"([\w.]+:[\w.]+)\";", code, re.MULTILINE))
+        names |= {constants.get(name, "") for name in re.findall(r"(?:Rule::\w+|\w+!)\(\s*([A-Z_]+),", code)}
         # A macro of the file can write the name of the module, and then the list has only the names of the functions.
         if module := re.search(r"concat!\(\"([\w.]+):\", \$name\)", code):
             names |= {f"{module[1]}:{name}" for name in re.findall(r"^    \w+!\(\s*\"([\w.]+)\"", code, re.MULTILINE)}
@@ -85,7 +87,7 @@ def main():
                 names.add(firsts.get(macro, "") + text)
     whole = set((KIT / "lists" / "whole_modules.txt").read_text().split())
     rust = collections.defaultdict(set)
-    for name in names:
+    for name in names - {""}:
         module, _, function = name.partition(":")
         rust[module.replace(".", "/")].add(function)
     table = "| Piece | Hermes files | Lines | Functions | In Rust |\n| --- | ---: | ---: | ---: | ---: |\n"

@@ -10,6 +10,7 @@
 pub(super) mod channel;
 pub(super) mod live;
 pub(super) mod log;
+pub(super) mod macros;
 mod often;
 pub(super) mod values;
 
@@ -71,6 +72,8 @@ pub(super) struct Rule {
     in_step: bool,
     /// Whether the function does the work of all functions that the original calls, see [`Rule::alone`].
     is_alone: bool,
+    /// The parameters that stay in Python, see [`Rule::keeps`].
+    kept: &'static [&'static str],
 }
 
 /// `None` means that Rust cannot do it for these arguments. Then Python does it.
@@ -93,6 +96,7 @@ impl Rule {
             has_end: false,
             in_step: false,
             is_alone: false,
+            kept: &[],
         }
     }
 
@@ -109,6 +113,7 @@ impl Rule {
             has_end: false,
             in_step: false,
             is_alone: false,
+            kept: &[],
         }
     }
 
@@ -127,6 +132,13 @@ impl Rule {
     /// A cancel is an error of the call that waits, see [`HermesError::is_cancel`].
     pub(super) const fn in_step(mut self) -> Self {
         self.in_step = true;
+        self
+    }
+
+    /// These arguments stay in Python as [`values::Object`], also a list or a dictionary. So a long conversation does
+    /// not travel to a function that reads only a part of it with [`live::Live`].
+    pub(super) const fn keeps(mut self, kept: &'static [&'static str]) -> Self {
+        self.kept = kept;
         self
     }
 
@@ -457,7 +469,13 @@ impl Call {
             );
         };
         let value = result.and_then(|value| {
-            serde_json::from_str(value.get())
+            // A step that wants no value takes each one. A test double gives an object where Hermes gives nothing.
+            let value = if size_of::<T>() == 0 {
+                "null"
+            } else {
+                value.get()
+            };
+            serde_json::from_str(value)
                 .map_err(|error| problem(format!("{method} gave another kind of value: {error}")))
         });
         (value, needs)
@@ -578,8 +596,9 @@ impl Rules {
             .iter()
             .filter(|(name, _)| which == Which::All || !OFTEN.contains(name))
             .map(|(name, rule)| {
-                let rule =
-                    json!({"needs": rule.needs, "in_step": rule.in_step, "alone": rule.is_alone});
+                let rule = json!({
+                    "needs": rule.needs, "in_step": rule.in_step, "alone": rule.is_alone, "kept": rule.kept,
+                });
                 ((*name).to_owned(), rule)
             })
             .collect::<Map<_, _>>()

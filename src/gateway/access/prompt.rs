@@ -123,18 +123,18 @@ async fn ask<T: DeserializeOwned>(call: &Call, function: &str) -> Result<T, Herm
 }
 
 /// A short name that always stands for the same id, and that nobody can turn back into it.
-fn hash(id: &str) -> String {
+pub(in crate::gateway) fn hash(id: &str) -> String {
     let mut sum = base16ct::lower::encode_string(&Sha256::digest(id));
     sum.truncate(12);
     sum
 }
 
-fn hidden_person(id: &str) -> String {
+pub(in crate::gateway) fn hidden_person(id: &str) -> String {
     format!("user_{}", hash(id))
 }
 
 /// The name of the app in front of the id stays.
-fn hidden_chat(id: &str) -> String {
+pub(in crate::gateway) fn hidden_chat(id: &str) -> String {
     match id.split_once(':') {
         Some((app, id)) if !app.is_empty() => format!("{app}:{}", hash(id)),
         _ => hash(id),

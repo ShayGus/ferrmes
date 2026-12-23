@@ -3,9 +3,27 @@
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::gateway::rules::{HermesError, live::Live};
+use crate::gateway::rules::{HermesError, live::Live, values::Tuple};
 
 pub(super) type Done<T> = Result<T, HermesError>;
+
+/// Takes the errors that `except Exception` takes. A cancel goes on.
+pub(super) fn except<T>(result: Done<T>) -> Done<Done<T>> {
+    match result {
+        Err(error) if error.is_cancel() => Err(error),
+        result => Ok(result),
+    }
+}
+
+/// Whether `except classes:` takes the error, such as `builtins:ValueError`.
+pub(super) async fn is_a(near: &Live<'_>, error: &HermesError, classes: &[&str]) -> Done<bool> {
+    if classes.iter().any(|class| error.is(class)) {
+        return Ok(true);
+    }
+    let items: Vec<_> = classes.iter().map(|class| near.other(class)).collect();
+    near.function("builtins:isinstance", (error, Tuple { items }))
+        .await
+}
 
 /// The value of a function, such as `os:getenv`. `args` is a list.
 pub(super) async fn ask<T: DeserializeOwned>(near: &Live<'_>, name: &str, args: Value) -> Done<T> {

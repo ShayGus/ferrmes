@@ -16,7 +16,7 @@ pub(super) fn is_blank(text: &str) -> bool {
 }
 
 /// `text.splitlines()`.
-pub(super) fn lines(text: &str) -> Vec<&str> {
+pub(in crate::gateway) fn lines(text: &str) -> Vec<&str> {
     let (mut lines, mut rest) = (Vec::new(), text);
     while let Some(end) = rest.find(is_line_end) {
         lines.push(&rest[..end]);

@@ -35,24 +35,24 @@ mod approval;
 mod approval_notice;
 mod attachments;
 mod bubbles;
-mod chunks;
+pub(super) mod chunks;
 mod claims;
 mod clarify;
 mod dead_targets;
 mod directives;
 mod failures;
 mod fences;
-mod filters;
+pub(super) mod filters;
 mod final_answer;
 mod homes;
 mod last_edit;
 mod ledger;
 mod live;
 mod notices;
-mod objects;
-mod owner;
+pub(super) mod objects;
+pub(super) mod owner;
 mod programs;
-mod python_text;
+pub(super) mod python_text;
 mod queue_watch;
 mod restart;
 mod results;
@@ -118,7 +118,7 @@ fn answer(result: Result<impl Serialize>) -> Option<Answer> {
 }
 
 /// `except Exception`: the inner result has the error, but a cancel goes on.
-fn caught<T>(result: Result<T>) -> Result<Result<T>> {
+pub(super) fn caught<T>(result: Result<T>) -> Result<Result<T>> {
     match result {
         Err(error) if error.is_cancel() => Err(error),
         result => Ok(result),

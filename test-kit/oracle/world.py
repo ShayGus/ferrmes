@@ -327,6 +327,7 @@ class World:
             return [self.clean(item) for item in value]
         if type(value) is str:
             value = value.replace(str(self.home), "<home>").replace(str(self.home.parent), "<folder>")
+            value = re.sub(rf"\buid:{os.getuid()}\b", "uid:0", value)  # the saved results are from user 0
             for new, name in ((r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "<uuid>"), (r"[0-9a-f]{16,}", "<hex>"), (r"[0-9.]+(?=s elapsed)", "<time>"), (r"(?<=127\.0\.0\.1:)[0-9]+", "<port>")):
                 value = re.sub(new, name, value)
             return value
