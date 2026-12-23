@@ -14,7 +14,7 @@ use super::{
     source::{App, Source, source_needs},
 };
 use crate::gateway::{
-    python::{first_letters, strip, words},
+    python::{first_letters, strip, title, words},
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
@@ -249,21 +249,6 @@ const LIMIT: usize = 240;
 pub(super) fn safe_name(name: &str) -> String {
     let name = one_line(name, LIMIT).replace(['[', ']', '|'], "");
     words(&name).collect::<Vec<_>>().join(" ")
-}
-
-/// `str.title()`: each word begins with a big letter.
-fn title(text: &str) -> String {
-    let mut is_inside = false;
-    let mut title = String::new();
-    for letter in text.chars() {
-        if is_inside {
-            title.extend(letter.to_lowercase());
-        } else {
-            title.extend(letter.to_uppercase());
-        }
-        is_inside = letter.is_alphabetic();
-    }
-    title
 }
 
 const SLACK: &str = "**Platform notes:** You are running inside Slack and have access to Slack-specific tools this \

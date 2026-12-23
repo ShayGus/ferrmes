@@ -1,6 +1,9 @@
 //! Short ways to use the objects of Python.
 
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{
+    Serialize,
+    de::{DeserializeOwned, IgnoredAny},
+};
 use serde_json::{Map, Value, json};
 
 use super::{Result, live::text_of, values::is_true};
@@ -21,6 +24,22 @@ impl Live<'_> {
     pub(super) async fn is_on(&self, path: &str) -> Result<bool> {
         let value: Option<Value> = self.known_field(path).await?;
         Ok(value.is_some_and(|value| is_true(&value)))
+    }
+
+    /// Calls a method, or the object itself, and does not look at its answer.
+    pub(super) async fn run(&self, method: &str, args: impl Serialize) -> Result<()> {
+        self.run_named(method, args, json!({})).await
+    }
+
+    /// The same with arguments that have a name.
+    pub(super) async fn run_named(
+        &self,
+        method: &str,
+        args: impl Serialize,
+        named: Value,
+    ) -> Result<()> {
+        let answer = self.call_named::<IgnoredAny>(method, args, named);
+        answer.await.map(drop)
     }
 
     /// Whether the answer of a method, or of the object itself, counts as true.

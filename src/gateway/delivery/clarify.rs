@@ -164,9 +164,10 @@ pub(super) const RULES: &[Rule] = &[
         "gateway.run_turn_runner_clarify_delivery:deliver_clarify",
         &[],
         |call| async {
-            // Python waits for the message when Rust asks for its result.
-            let result = Live::argument(call, "send").part("").await?;
             let runner = Live::argument(call, "runner");
+            // Without a limit it only waits for the end of the work.
+            let wait = runner.other("asyncio:wait_for");
+            let result = wait.part_of("", (runner.given("send"), ())).await?;
             let owner: Option<Tuple<(Object, Value, Value)>> =
                 runner.field("_approval_owner").await?;
             let (Some(owner), true) = (owner, is_true(&result.field("success").await?)) else {

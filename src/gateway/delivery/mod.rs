@@ -30,6 +30,7 @@ macro_rules! inner {
     };
 }
 
+mod adapter;
 mod address;
 mod approval;
 mod approval_notice;
@@ -52,11 +53,13 @@ mod notices;
 mod objects;
 mod owner;
 mod programs;
+mod progress;
 mod python_text;
 mod queue_watch;
 mod restart;
 mod results;
 mod secrets;
+mod sent;
 mod status;
 mod update;
 mod values;
@@ -73,6 +76,15 @@ use super::{
 pub(super) use secrets::prepare;
 
 pub(super) const RULES: &[&[Rule]] = &[
+    adapter::RULES[0],
+    adapter::RULES[1],
+    adapter::RULES[2],
+    adapter::RULES[3],
+    adapter::RULES[4],
+    adapter::RULES[5],
+    adapter::RULES[6],
+    adapter::RULES[7],
+    adapter::RULES[8],
     address::RULES,
     approval::RULES,
     approval_notice::RULES,
@@ -98,6 +110,10 @@ pub(super) const RULES: &[&[Rule]] = &[
     notices::RULES,
     owner::RULES,
     programs::RULES,
+    progress::RULES[0],
+    progress::RULES[1],
+    progress::RULES[2],
+    progress::RULES[3],
     queue_watch::RULES,
     restart::RULES,
     results::RULES,
