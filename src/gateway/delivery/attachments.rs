@@ -4,11 +4,13 @@
 
 use serde_json::{Value, json};
 
-use super::{Result, caught, objects::shown, values::is_true};
+use super::{
+    Result, caught,
+    media::{PICTURES, VIDEOS, file_address},
+    objects::shown,
+    values::is_true,
+};
 use crate::gateway::rules::{Rule, live::Live, values::Tuple};
-
-const PICTURES: [&str; 5] = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
-const VIDEOS: [&str; 6] = [".mp4", ".mov", ".avi", ".mkv", ".webm", ".3gp"];
 
 pub(super) const RULES: &[Rule] = &[
     flow!(
@@ -197,7 +199,7 @@ impl<'a> Files<'a> {
         if !photos.is_empty() || !pictures.is_empty() {
             let mut all: Vec<Value> = Vec::new();
             for (_, path, _) in &photos {
-                let items = (format!("file://{}", quoted(path)), "");
+                let items = (file_address(path), "");
                 all.push(json!(Tuple { items }));
             }
             all.extend(pictures);
@@ -280,18 +282,6 @@ fn end_of(path: &str) -> String {
     let name = name.unwrap_or_default().trim_start_matches('.');
     let end = name.rfind('.').map(|dot| &name[dot..]);
     end.unwrap_or_default().to_lowercase()
-}
-
-/// `urllib.parse.quote(path)`.
-fn quoted(path: &str) -> String {
-    let letters = path.bytes().map(|byte| {
-        if byte.is_ascii_alphanumeric() || b"_.-~/".contains(&byte) {
-            char::from(byte).to_string()
-        } else {
-            format!("%{byte:02X}")
-        }
-    });
-    letters.collect()
 }
 
 /// The answer of a turn when the next message of the person already waits.
@@ -419,7 +409,7 @@ impl Answer<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{end_of, quoted};
+    use super::{end_of, file_address};
 
     #[test]
     fn finds_the_end_of_a_name() {
@@ -436,6 +426,9 @@ mod tests {
 
     #[test]
     fn writes_a_path_as_in_an_address() {
-        assert_eq!(quoted("/tmp/a b/é~1.png"), "/tmp/a%20b/%C3%A9~1.png");
+        assert_eq!(
+            file_address("/tmp/a b/é~1.png"),
+            "file:///tmp/a%20b/%C3%A9~1.png"
+        );
     }
 }

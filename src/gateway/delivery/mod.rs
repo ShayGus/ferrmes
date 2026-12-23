@@ -7,6 +7,7 @@ macro_rules! plain {
             $(let $param: $type = $call.get(stringify!($param))?;)*
             $crate::gateway::rules::Answer::of(&$work)
         })
+        .in_step()
     };
 }
 
@@ -30,36 +31,55 @@ macro_rules! inner {
     };
 }
 
+mod adapter;
 mod address;
 mod approval;
 mod approval_notice;
 mod attachments;
+mod background_task;
 mod bubbles;
 pub(super) mod chunks;
 mod claims;
 mod clarify;
+mod dashboard_restart;
 mod dead_targets;
 mod directives;
+mod directory;
 mod failures;
 mod fences;
 pub(super) mod filters;
 mod final_answer;
+mod footer;
+mod handoff;
 mod homes;
 mod last_edit;
 mod ledger;
 mod live;
+mod media;
+mod message_times;
+mod mirror;
 mod notices;
 pub(super) mod objects;
+mod outbound;
 pub(super) mod owner;
+mod plugin_cards;
+mod plugin_messages;
 mod programs;
+mod progress;
 pub(super) mod python_text;
 mod queue_watch;
+mod quiet_reply;
 mod restart;
 mod results;
+mod router;
 mod secrets;
+mod sent;
+mod sent_texts;
 mod status;
+mod stickers;
 mod update;
 mod values;
+mod voice;
 mod warnings;
 
 use serde::Serialize;
@@ -73,20 +93,45 @@ use super::{
 pub(super) use secrets::prepare;
 
 pub(super) const RULES: &[&[Rule]] = &[
+    adapter::RULES[0],
+    adapter::RULES[1],
+    adapter::RULES[2],
+    adapter::RULES[3],
+    adapter::RULES[4],
+    adapter::RULES[5],
+    adapter::RULES[6],
+    adapter::RULES[7],
+    adapter::RULES[8],
+    adapter::RULES[9],
+    adapter::RULES[10],
+    adapter::RULES[11],
+    adapter::RULES[12],
+    adapter::RULES[13],
+    adapter::RULES[14],
+    adapter::RULES[15],
+    adapter::RULES[16],
+    adapter::RULES[17],
     address::RULES,
     approval::RULES,
     approval_notice::RULES,
     attachments::RULES,
+    background_task::RULES,
     bubbles::RULES,
     chunks::RULES,
     claims::RULES,
     clarify::RULES,
+    dashboard_restart::RULES,
     dead_targets::RULES,
     directives::RULES,
+    directory::RULES[0],
+    directory::RULES[1],
+    directory::RULES[2],
     failures::RULES,
     fences::RULES,
     filters::RULES,
     final_answer::RULES,
+    footer::RULES,
+    handoff::RULES,
     homes::RULES,
     last_edit::RULES,
     ledger::RULES,
@@ -96,14 +141,56 @@ pub(super) const RULES: &[&[Rule]] = &[
     live::RULES[3],
     live::RULES[4],
     notices::RULES,
+    outbound::RULES[0],
+    outbound::RULES[1],
+    outbound::RULES[2],
+    outbound::RULES[3],
+    outbound::RULES[4],
+    outbound::RULES[5],
     owner::RULES,
+    plugin_cards::RULES,
+    plugin_messages::RULES,
     programs::RULES,
+    media::RULES[0],
+    media::RULES[1],
+    media::RULES[2],
+    media::RULES[3],
+    media::RULES[4],
+    media::RULES[5],
+    media::RULES[6],
+    media::RULES[7],
+    media::RULES[8],
+    media::RULES[9],
+    media::RULES[10],
+    media::RULES[11],
+    media::RULES[12],
+    media::RULES[13],
+    message_times::RULES,
+    mirror::RULES,
+    progress::RULES[0],
+    progress::RULES[1],
+    progress::RULES[2],
+    progress::RULES[3],
     queue_watch::RULES,
+    quiet_reply::RULES,
     restart::RULES,
     results::RULES,
+    router::RULES,
+    sent_texts::RULES,
     secrets::RULES,
     status::RULES,
+    stickers::RULES,
     update::RULES,
+    voice::RULES[0],
+    voice::RULES[1],
+    voice::RULES[2],
+    voice::RULES[3],
+    voice::RULES[4],
+    voice::RULES[5],
+    voice::RULES[6],
+    voice::RULES[7],
+    voice::RULES[8],
+    voice::RULES[9],
     warnings::RULES,
 ];
 

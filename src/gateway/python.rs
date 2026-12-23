@@ -318,6 +318,21 @@ pub(super) fn first_letters(text: &str, count: usize) -> &str {
     end.map_or(text, |(end, _)| &text[..end])
 }
 
+/// `str.title()`: each word begins with a big letter.
+pub(super) fn title(text: &str) -> String {
+    let mut is_inside = false;
+    let mut title = String::new();
+    for letter in text.chars() {
+        if is_inside {
+            title.extend(letter.to_lowercase());
+        } else {
+            title.extend(letter.to_uppercase());
+        }
+        is_inside = letter.is_alphabetic();
+    }
+    title
+}
+
 /// The number of `int(text)`. `None` if it is no number, or if it needs more than 64 bits.
 pub(super) fn integer(text: &str) -> Option<i64> {
     let text = strip(text);

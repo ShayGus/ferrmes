@@ -249,6 +249,8 @@ class Rules:
                     value = self._do(name, values, message)
                     answer = {"ok": values.result(message, await value if waits(message, value) else value)}
                 except BaseException as error:  # Rust ends the function with it, also when it is a cancel
+                    if sys.is_finalizing():  # Python has ended, and nothing reads the answers of Rust any more
+                        raise
                     answer = {"error": values.enc_error(error)}
                 self._answer(way, number, name, values, message, answer)
             for scope in reversed([*values.scopes]):
