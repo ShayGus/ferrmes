@@ -1,7 +1,12 @@
 //! A very long answer goes out as one file, because an app blocks a bot that sends hundreds of messages. It is the
 //! part of `gateway/platforms/helpers.py` of Hermes about files, with the time that a file needs for its way.
 
-use std::{fs, io};
+use std::{
+    fs::{self, Permissions},
+    io,
+    os::unix::fs::PermissionsExt,
+    path::Path,
+};
 
 use rustix::rand::{GetRandomFlags, getrandom};
 use serde_json::{Map, Value, json};
@@ -301,8 +306,7 @@ impl<'a> Reply<'a> {
         let parts = parts(self.text.as_bytes(), usize::try_from(most).unwrap_or(1));
         let name = random_name().map_err(|error| HermesError::os(&error))?;
         let folder: String = self.near.function("tempfile:gettempdir", ()).await?;
-        let folder = Builder::new().prefix("hermes-reply-").tempdir_in(folder);
-        let folder: TempDir = folder.map_err(|error| HermesError::os(&error))?;
+        let folder = private_folder(folder.as_ref()).map_err(|error| HermesError::os(&error))?;
         let mut ids = Vec::new();
         for (index, part) in parts.iter().enumerate() {
             let is_first = index == 0;
@@ -402,9 +406,30 @@ impl<'a> Reply<'a> {
     }
 }
 
+/// A folder that only the user of the gateway can open, because an answer can be private.
+fn private_folder(place: &Path) -> io::Result<TempDir> {
+    Builder::new()
+        .prefix("hermes-reply-")
+        .permissions(Permissions::from_mode(0o700))
+        .tempdir_in(place)
+}
+
 /// Four random bytes as text.
 fn random_name() -> io::Result<String> {
     let mut bytes = [0; 4];
     getrandom(&mut bytes, GetRandomFlags::empty())?;
     Ok(base16ct::lower::encode_string(&bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nobody_else_can_open_the_folder_of_an_answer() {
+        let place = TempDir::new().unwrap();
+        let folder = private_folder(place.path()).unwrap();
+        let mode = fs::metadata(folder.path()).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
 }
