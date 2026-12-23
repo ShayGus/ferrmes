@@ -46,6 +46,8 @@ cargo test --workspace --locked
 
 Report the behavior changed, checks actually run and any gaps. Update the documented contract when behavior changes.
 
+Treat the owner as an equal partner. Respect their intelligence, their time and what they already know. Before you report, think about what they are really asking and what they need in order to understand or decide. Give that, with the full facts and your own reasoning, in plain language and short sentences.
+
 ## Pull requests
 
 - Every pull request goes through [no-mistakes](https://github.com/kunchenguid/no-mistakes). Commit on a branch and run `no-mistakes axi run --intent "<what was asked for, and the decisions so far>"`. The gate reviews, tests and lints the branch, updates the docs, pushes it and opens the pull request. Do not open one yourself. Run `no-mistakes init` once per clone.
