@@ -206,46 +206,77 @@ impl<'a> Live<'a> {
 
     /// Does the work while a scope in a field is entered, as `with self.lock:` does in Python. An empty path is the
     /// object itself.
-    pub(in crate::gateway) async fn hold<T>(
-        &self,
-        path: &str,
-        work: impl Future<Output = Result<T, HermesError>>,
-    ) -> Result<T, HermesError> {
+    pub(in crate::gateway) fn hold<'b, T: 'b>(
+        &'b self,
+        path: &'b str,
+        work: impl Future<Output = Result<T, HermesError>> + 'b,
+    ) -> impl Future<Output = Result<T, HermesError>> + 'b {
         let request = json!({"on": self.object, "do": path, "as": "scope"});
-        self.enter(path, request, work).await
+        self.scoped(path, request, Box::pin(work))
     }
 
     /// Does the work in a scope, as `with self.method(args):` does in Python. An error of the work goes to the scope
     /// too.
-    pub(in crate::gateway) async fn within<T>(
-        &self,
-        method: &str,
-        args: impl Serialize,
-        work: impl Future<Output = Result<T, HermesError>>,
-    ) -> Result<T, HermesError> {
-        let request = json!({
-            "on": self.object, "do": method, "args": list(args)?, "named": {}, "as": "scope",
-        });
-        self.enter(method, request, work).await
+    pub(in crate::gateway) fn within<'b, T: 'b>(
+        &'b self,
+        method: &'b str,
+        args: impl Serialize + 'b,
+        work: impl Future<Output = Result<T, HermesError>> + 'b,
+    ) -> impl Future<Output = Result<T, HermesError>> + 'b {
+        self.within_named(method, args, json!({}), work)
     }
 
-    async fn enter<T>(
+    /// The same with arguments that have a name.
+    pub(in crate::gateway) fn within_named<'b, T: 'b>(
+        &'b self,
+        method: &'b str,
+        args: impl Serialize + 'b,
+        named: Value,
+        work: impl Future<Output = Result<T, HermesError>> + 'b,
+    ) -> impl Future<Output = Result<T, HermesError>> + 'b {
+        // The work can be large, and this way each scope around it stays small.
+        let work = Box::pin(work);
+        async move {
+            let request = json!({
+                "on": self.object, "do": method, "args": list(args)?, "named": named, "as": "scope",
+            });
+            self.scoped(method, request, work).await
+        }
+    }
+
+    async fn scoped<T>(
         &self,
         what: &str,
         request: Value,
         work: impl Future<Output = Result<T, HermesError>>,
     ) -> Result<T, HermesError> {
-        let number = next_number();
-        let (entered, _) = self.call.ask_as::<IgnoredAny>(number, what, request).await;
-        entered?;
-        let done = work.await;
-        let request = json!({"leave": number, "error": done.as_ref().err()});
-        let (left, _) = self
-            .call
-            .ask::<IgnoredAny>("the end of a scope", request)
-            .await;
-        left?;
-        done
+        let scope = self.enter(what, request).await?;
+        scope.leave(work.await).await
+    }
+
+    /// Enters a scope that gives an object, as `with self.method(args) as object:` does in Python. The work with
+    /// [`Scope::object`] ends with [`Scope::leave`].
+    pub(in crate::gateway) async fn open(
+        &self,
+        method: &str,
+        args: impl Serialize,
+        named: Value,
+    ) -> Result<Scope<'a>, HermesError> {
+        let request = json!({
+            "on": self.object, "do": method, "args": list(args)?, "named": named, "as": "scope",
+        });
+        self.enter(method, request).await
+    }
+
+    async fn enter(&self, what: &str, request: Value) -> Result<Scope<'a>, HermesError> {
+        let (call, number) = (self.call, next_number());
+        let (object, _) = call.ask_as::<Option<Object>>(number, what, request).await;
+        let object = object?;
+        Ok(Scope {
+            call,
+            number,
+            object,
+        })
     }
 
     /// Whether both are the same object, as with `is`.
@@ -290,6 +321,35 @@ impl<'a> Live<'a> {
         let call = self.call;
         let object: Option<Object> = call.ask(what, request).await.0?;
         Ok(object.map(|object| Self { call, object }))
+    }
+}
+
+/// An open scope of Python. It ends with [`Scope::leave`], or when the function ends.
+pub(in crate::gateway) struct Scope<'a> {
+    call: &'a Call,
+    number: u64,
+    object: Option<Object>,
+}
+
+impl<'a> Scope<'a> {
+    /// What Python has after the word `as`.
+    pub(in crate::gateway) fn object(&self) -> Result<Live<'a>, HermesError> {
+        let call = self.call;
+        let object = self.object.clone();
+        let object = object.map(|object| Live { call, object });
+        object.ok_or_else(|| HermesError::new("builtins:AttributeError", "the scope gave nothing"))
+    }
+
+    /// Ends the scope with the result of the work. An error of the work goes to the scope too.
+    pub(in crate::gateway) async fn leave<T>(
+        self,
+        done: Result<T, HermesError>,
+    ) -> Result<T, HermesError> {
+        let request = json!({"leave": self.number, "error": done.as_ref().err()});
+        let what = "the end of a scope";
+        let (left, _) = self.call.ask::<IgnoredAny>(what, request).await;
+        left?;
+        done
     }
 }
 

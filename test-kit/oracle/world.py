@@ -166,8 +166,8 @@ class World:
         self.config(config)
         self.command, self.options, self.more_env, self.process = command, list(options), dict(env), None
 
-    def config(self, more):
-        (self.home / "config.yaml").write_text(
+    def config(self, more, home=None):
+        ((home or self.home) / "config.yaml").write_text(
             f"model:\n  provider: custom\n  base_url: {self.model.url}\n  default: fake\n  api_key: key-1\n"
             f"  context_length: 200000\n{more}")
 
@@ -178,12 +178,21 @@ class World:
             self.until(lambda: self.ask("identify").get("state") == "ready")
         return self
 
+    def env(self):
+        return {"PATH": f"{HERMES}:{os.environ['PATH']}", "HOME": self.top.name, "HERMES_HOME": str(self.home), "TZ": "UTC",
+                "LANG": "C.UTF-8", "TMPDIR": self.top.name, "HERMES_DISABLE_LAZY_INSTALLS": "1", **self.more_env}
+
     def run_again(self):
         """Starts one more gateway for this home."""
-        env = {"PATH": f"{HERMES}:{os.environ['PATH']}", "HOME": self.top.name, "HERMES_HOME": str(self.home), "TZ": "UTC",
-               "LANG": "C.UTF-8", "TMPDIR": self.top.name, "HERMES_DISABLE_LAZY_INSTALLS": "1", **self.more_env}
-        return subprocess.Popen([*self.command, "gateway", "run", "--quiet", *self.options], cwd=self.top.name, env=env,
-                                stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log, start_new_session=True)
+        return subprocess.Popen([*self.command, "gateway", "run", "--quiet", *self.options], cwd=self.top.name,
+                                env=self.env(), stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log,
+                                start_new_session=True)
+
+    def hermes(self, *arguments):
+        """Runs a command of the installed Hermes. Returns its exit code and what it prints."""
+        done = subprocess.run([HERMES / "hermes", *arguments], cwd=self.top.name, env=self.env(), text=True,
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=PATIENCE)
+        return [done.returncode, done.stdout, done.stderr]
 
     def until(self, check, seconds=PATIENCE):
         end = time.monotonic() + seconds
@@ -248,6 +257,19 @@ class World:
         new = self.home / f"{name}.new"
         new.write_text(json.dumps(record))
         new.replace(self.home / name)
+
+    def jobs(self):
+        """The timed jobs."""
+        return json.loads((self.home / "cron/jobs.json").read_text())["jobs"]
+
+    def make_due(self, name):
+        """The job with this name should have run some seconds ago. No gateway may run."""
+        file = self.home / "cron/jobs.json"
+        content = json.loads(file.read_text())
+        for job in content["jobs"]:
+            if job["name"] == name:
+                job["next_run_at"] = (datetime.now(UTC) - timedelta(seconds=10)).isoformat()
+        file.write_text(json.dumps(content))
 
     def signal(self, name):
         self.process.send_signal(getattr(signal, name))

@@ -26,20 +26,6 @@ pub(super) async fn is_a(any: &Live<'_>, error: &HermesError, classes: &[&str]) 
         .await
 }
 
-/// Ends a scope that Rust entered with `__enter__`, as Python does at the end of `with scope as object:`. `done` is the
-/// result of the work.
-pub(super) async fn leave<T>(scope: &Live<'_>, done: Step<T>) -> Step<T> {
-    let error = done.as_ref().err();
-    let class = match error {
-        Some(error) => scope.made_by("builtins:type", [error]).await?,
-        None => None,
-    };
-    let none = Value::Null;
-    let left = scope.call::<Value>("__exit__", (class, error, none));
-    left.await?;
-    done
-}
-
 /// What a function gives for each of the things, in one step: `[function(thing) for thing in things]`.
 pub(super) async fn each<'a>(function: &Live<'a>, things: impl Serialize) -> Step<Live<'a>> {
     let all = function.made_by("builtins:map", (function, things)).await?;

@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 use self::cursor::{Cursor, Key, Order, Reader};
 use super::{
     discard::storage,
-    step::{Step, is_a, leave, reason, refusal, wrong},
+    step::{Step, is_a, reason, refusal, wrong},
 };
 use crate::gateway::rules::{
     HermesError, Rule,
@@ -303,8 +303,9 @@ impl<'a> Read<'a> {
         let mut is_whole: bool = complete.call("", args).await?;
         let mut last = None;
         for attempt in 0..TRIES {
-            let snapshot = self.store.part_of("messages.read_snapshot", ()).await?;
-            let check = snapshot.part_of("__enter__", ()).await?;
+            let snapshot = self.store.open("messages.read_snapshot", (), json!({}));
+            let snapshot = snapshot.await?;
+            let check = snapshot.object()?;
             let read = async {
                 let Some(whole) = scope(&self.store, &self.target, &self.parts).await? else {
                     return Ok(Tried::HasNoIndex);
@@ -319,7 +320,7 @@ impl<'a> Read<'a> {
                 }
                 Ok(Tried::Changed)
             };
-            match leave(&snapshot, read.await).await? {
+            match snapshot.leave(read.await).await? {
                 Tried::Found(found) => return Ok(*found),
                 Tried::Changed => last = None,
                 Tried::HasNoIndex => {

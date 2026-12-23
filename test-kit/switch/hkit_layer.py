@@ -21,6 +21,7 @@ from signal import SIGRTMAX, pthread_kill, signal
 from threading import Timer, main_thread
 
 from ferrmes_rules import Rules
+import hkit_replaced
 from hkit_bridge import BRIDGE, NEEDS_ACCOUNTS, NotPorted, write_accounts
 from hkit_source import ROOT, source_path
 
@@ -62,6 +63,9 @@ def turn_on(log):
     if mode != new:
         mode = new
         MONITOR.restart_events()
+    for name, (function, *_) in BRIDGE.rules.python.items():
+        if BRIDGE.rules.table[name]["alone"]:
+            hkit_replaced.parts(function)  # now, because the test can change them
     BRIDGE.log = log
     for function, _, rust in ported:
         function.__code__ = rust
@@ -95,12 +99,36 @@ def on_import(code, _offset, _value):
     """Finds the functions of the new module that Rust has. While the layer is on, they only call Rust."""
     new = BRIDGE.rules.install(module_of(code), sys._getframe(1).f_globals)
     ported.extend(new)
+    hkit_replaced.originals.update((function, python) for function, python, _ in new)
+    if module := sys.modules.get(module_of(code)):
+        hkit_replaced.remember(module)
     if not BRIDGE.log:
         for function, python, _ in new:
             function.__code__ = python
 
 
 class TestRules(Rules):
+    def ask(self, name, args):
+        return self.not_in_rust(name, args) if self.is_replaced(name) else super().ask(name, args)
+
+    async def ask_async(self, name, args):
+        return await (self.not_in_rust(name, args) if self.is_replaced(name) else super().ask_async(name, args))
+
+    async def ask_in_step(self, name, args):
+        return await (self.not_in_rust(name, args) if self.is_replaced(name) else super().ask_in_step(name, args))
+
+    def is_replaced(self, name):
+        """Whether the test put something else in the place of a part of this function. Rust does not see that."""
+        if not self.table[name]["alone"]:
+            return False
+        module = name.partition(":")[0]
+        needs = {module * need.startswith(":") + need.removesuffix("()") for need in self.table[name]["needs"]}
+        if not hkit_replaced.is_replaced(self.python[name][0], needs):
+            return False
+        if not is_preparation(sys._getframe(1)):
+            BRIDGE.write_log("=" if mode == "mixed" else "-", name)
+        return True
+
     def _start(self, name, args, values, put):
         if name in NEEDS_ACCOUNTS:
             write_accounts(BRIDGE.accounts.name, args["node"])

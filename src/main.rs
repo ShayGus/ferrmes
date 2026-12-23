@@ -1,7 +1,11 @@
-use std::process::ExitCode;
+use std::{
+    os::unix::process::ExitStatusExt,
+    process::{ExitCode, ExitStatus},
+};
 
 use clap::Parser;
 use ferrmes::{Cli, with_causes};
+use signal_hook::low_level::emulate_default_handler;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -15,11 +19,26 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let exit_code = runtime.block_on(cli.run()).unwrap_or_else(|error| {
-        eprintln!("ferrmes: {}", with_causes(&error));
-        ExitCode::FAILURE
-    });
+    let end = runtime.block_on(cli.run());
     // A disk that hangs in the last write must not hold the end of the program.
     runtime.shutdown_background();
-    exit_code
+    match end {
+        Ok(end) => end_like(end),
+        Err(error) => {
+            eprintln!("ferrmes: {}", with_causes(&error));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Ends with the same exit code, or with the same signal.
+fn end_like(end: ExitStatus) -> ExitCode {
+    if let Some(signal) = end.signal()
+        && let Err(error) = emulate_default_handler(signal)
+    {
+        eprintln!("ferrmes: cannot end with the signal {signal}: {error}");
+    }
+    end.code()
+        .and_then(|code| u8::try_from(code).ok())
+        .map_or(ExitCode::FAILURE, ExitCode::from)
 }

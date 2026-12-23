@@ -6,7 +6,7 @@ use super::{
     command::{Place, text},
     loose::text as text_of,
     status::{UNREADABLE, unreadable},
-    step::{Step, except, is_a, leave},
+    step::{Step, except, is_a},
 };
 use crate::gateway::{
     python::strip,
@@ -619,9 +619,10 @@ async fn start_review(gateway: &Live<'_>) -> Step<Value> {
         }
         let source = gateway.given("event").child("source").await?;
         let make = gateway.other("gateway.session_cold_review:cold_review_parent");
-        let scope = make.part_of("", (gateway, source, &key, id)).await?;
-        let agent = scope.part_of("__enter__", ()).await?;
-        leave(&scope, start(&agent).await).await
+        let args = (gateway, source, &key, id);
+        let scope = make.open("", args, json!({})).await?;
+        let done = start(&scope.object()?).await;
+        scope.leave(done).await
     };
     let done = work.await;
     let reset = "approval.context:reset_current_session_key";
