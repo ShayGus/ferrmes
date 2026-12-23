@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use super::ask::{Done, except, must};
 use crate::gateway::{
     python::{known_repr, number, strip, words, yes_or_no},
     rules::{
@@ -45,7 +46,12 @@ pub(super) const RULES: &[Rule] = &[
         |call| is_known_bot(call).map(Answer::from),
     ),
     Rule::flow("gateway.bot_loop_guard:load_settings", &[], |call| {
-        Box::pin(async move { load(&call).await?.answer() })
+        Box::pin(async move {
+            match load(&call).await {
+                Ok(settings) => settings?.answer(),
+                Err(error) => Some(Answer::raises(error)),
+            }
+        })
     }),
     Rule::plain("gateway.bot_loop_guard:BotLoopGuard.__init__", &[], |_| {
         let field = |name| serde_json::to_value(Object::argument(name)).ok();
@@ -187,10 +193,12 @@ impl Settings {
             return Some(normal);
         }
         let word = |name, default| Some(yes_or_no(&to_text(&block[name])?, default));
+        // It is `gateway.bot_loop_guard:_as_positive` of Hermes.
         let positive = |name: &str| {
             let value = &block[name];
             number(value).filter(|number| !value.is_boolean() && *number > 0.0)
         };
+        // It is `gateway.bot_loop_guard:_as_positive_int` of Hermes.
         let count = |name, default: usize| match positive(name) {
             // Python cannot make a whole number of it, and says so with an error.
             Some(number) if number.is_infinite() => None,
@@ -221,17 +229,17 @@ impl Settings {
 }
 
 /// The settings in the file of now. The normal ones count if nobody can read the file.
-async fn load(call: &Call) -> Option<Settings> {
+async fn load(call: &Call) -> Done<Option<Settings>> {
     let config = Live::name(call, "hermes_cli.config:load_config_readonly");
     let block = async {
-        let config = config.make("", json!([])).await.ok()??;
-        let block = config.call::<Value>("get", json!(["gateway"]));
-        Some(block.await.ok()?["bot_loop_guard"].take())
+        let config = must(config.make("", json!([])).await?)?;
+        let mut block: Value = config.call("get", json!(["gateway"])).await?;
+        Ok(block["bot_loop_guard"].take())
     };
-    match block.await {
-        Some(block) => Settings::of(&block),
-        None => Some(Settings::default()),
-    }
+    Ok(match except(block.await)? {
+        Ok(block) => Settings::of(&block),
+        Err(_) => Some(Settings::default()),
+    })
 }
 
 /// Some chat apps do not say who is a bot. Then the owner can name the bots in `bot_users`.
@@ -354,6 +362,7 @@ struct Guard {
 }
 
 /// The messages of bots since a person wrote.
+/// It is `gateway.bot_loop_guard:_Chain.__init__` of Hermes.
 #[derive(Default)]
 struct Chain {
     hold: Option<Hold>,
@@ -464,6 +473,7 @@ impl Guard {
     }
 
     /// Forgets the quiet chats, but not more often than the time of the window.
+    /// It is `gateway.bot_loop_guard:BotLoopGuard._sweep` of Hermes.
     fn sweep(&mut self, now: f64, settings: &Settings) {
         if now - self.last_sweep < settings.window_seconds {
             return;

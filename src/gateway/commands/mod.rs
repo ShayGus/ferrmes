@@ -33,6 +33,8 @@ mod compress;
 mod discard;
 mod effort;
 mod fresh;
+mod goals;
+mod login;
 mod loose;
 mod model;
 mod mutate;
@@ -51,12 +53,14 @@ mod rollback;
 mod save;
 mod settings;
 mod status;
-mod step;
+pub(super) mod step;
 mod stop;
+mod stored;
 mod support;
 mod switch;
 mod tasks;
 mod topic;
+mod transcript;
 mod usage;
 mod voice;
 mod write;
@@ -74,6 +78,8 @@ pub(super) const RULES: &[&[Rule]] = &[
     discard::RULES,
     effort::RULES,
     fresh::RULES,
+    goals::RULES,
+    login::RULES,
     model::RULES,
     mutate::RULES,
     offer::RULES,
@@ -91,10 +97,14 @@ pub(super) const RULES: &[&[Rule]] = &[
     settings::RULES,
     status::RULES,
     stop::RULES,
+    stored::OF_HELPERS,
+    stored::OF_PAGES,
+    stored::RULES,
     support::RULES,
     switch::RULES,
     tasks::RULES,
     topic::RULES,
+    transcript::RULES,
     usage::RULES,
     voice::RULES,
     write::RULES,

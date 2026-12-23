@@ -179,6 +179,8 @@ impl<'a> Place<'a> {
     }
 
     /// The private chat of a person in `WhatsApp` has the same names as the person.
+    /// It is `gateway.profile_routing:_is_whatsapp_non_user_chat` of Hermes and
+    /// `gateway.profile_routing:_whatsapp_user_chat_ids_match` of Hermes.
     fn is_same_person(&self, one: Option<&str>, other: Option<&str>) -> bool {
         let is_person = |chat: &&str| {
             let chat = strip(chat).to_lowercase();
@@ -196,6 +198,7 @@ impl<'a> Place<'a> {
 }
 
 /// `None` is the bot of the default profile.
+/// It is `gateway.profile_routing:_bot_profile_key` of Hermes.
 fn bot_name(profile: Option<&str>) -> Option<&str> {
     let profile = strip(profile.unwrap_or_default());
     (!profile.is_empty() && profile != "default").then_some(profile)
@@ -317,6 +320,7 @@ async fn profile_name(call: &Call, name: &Value) -> Result<Option<String>, Herme
 }
 
 /// The ids of a message are texts, and YAML reads an id without quotes as a number.
+/// It is `gateway.profile_routing:_coerce_route_id` of Hermes.
 fn id(value: Option<Value>) -> Option<String> {
     let value = value?;
     match &value {

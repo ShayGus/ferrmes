@@ -361,7 +361,10 @@ async fn is_running(call: &Call, pid: &Value, started: &Value) -> Result<bool> {
     let now = Live::name(call, "gateway.delivery_ledger:_start_time");
     let now: Value = now.call("", json!([pid])).await?;
     if now.is_null() {
-        let exists = Live::name(call, "gateway.status:_pid_exists");
+        let mut exists = Live::name(call, "gateway.status:_pid_exists");
+        if exists.part("").await.is_err() {
+            exists = Live::name(call, "hermes_cli._subprocess_compat:pid_exists_stdlib");
+        }
         let exists = exists.call("", json!([pid])).await;
         return Ok(exists.is_ok_and(|exists: Value| is_true(&exists)));
     }

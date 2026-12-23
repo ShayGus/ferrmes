@@ -38,7 +38,7 @@ mod approval_notice;
 mod attachments;
 mod background_task;
 mod bubbles;
-mod chunks;
+pub(super) mod chunks;
 mod claims;
 mod clarify;
 mod dashboard_restart;
@@ -47,7 +47,7 @@ mod directives;
 mod directory;
 mod failures;
 mod fences;
-mod filters;
+pub(super) mod filters;
 mod final_answer;
 mod footer;
 mod handoff;
@@ -59,14 +59,14 @@ mod media;
 mod message_times;
 mod mirror;
 mod notices;
-mod objects;
+pub(super) mod objects;
 mod outbound;
-mod owner;
+pub(super) mod owner;
 mod plugin_cards;
 mod plugin_messages;
 mod programs;
 mod progress;
-mod python_text;
+pub(super) mod python_text;
 mod queue_watch;
 mod quiet_reply;
 mod restart;
@@ -205,7 +205,7 @@ fn answer(result: Result<impl Serialize>) -> Option<Answer> {
 }
 
 /// `except Exception`: the inner result has the error, but a cancel goes on.
-fn caught<T>(result: Result<T>) -> Result<Result<T>> {
+pub(super) fn caught<T>(result: Result<T>) -> Result<Result<T>> {
     match result {
         Err(error) if error.is_cancel() => Err(error),
         result => Ok(result),

@@ -19,6 +19,7 @@ mod profiles;
 mod program;
 mod python;
 mod rules;
+mod swap;
 mod text;
 mod time;
 
@@ -30,6 +31,32 @@ pub(crate) use rules::log::{is_in_a_call, layer as lines_for_hermes};
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
 pub struct GatewayError(#[from] program::ProgramError);
+
+/// The gateway of the installed Hermes could not change.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct SwapError(#[from] swap::SwapError);
+
+/// What to do with the gateway of the installed Hermes.
+#[derive(Clone, Copy, Debug, clap::Subcommand)]
+pub(crate) enum Swap {
+    /// Let ferrmes run as the gateway of the installed Hermes.
+    On,
+    /// Let Hermes run its own gateway again.
+    Off,
+    /// Say which gateway the installed Hermes starts.
+    Status,
+}
+
+/// Changes the gateway of the installed Hermes. Returns what to tell the person.
+pub(crate) fn swap(action: Swap) -> Result<String, SwapError> {
+    let swap = swap::Swap::find()?;
+    Ok(match action {
+        Swap::On => swap.on()?,
+        Swap::Off => swap.off()?,
+        Swap::Status => swap.status(),
+    })
+}
 
 /// Runs the gateway until it ends. `arguments` are those of the `hermes` command.
 pub(crate) async fn run(arguments: Vec<OsString>) -> Result<ExitStatus, GatewayError> {

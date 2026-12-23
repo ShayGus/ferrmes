@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use super::{
     adapters::text,
-    ask::{Done, variable},
+    ask::{Done, except, variable},
     dictionary::{Dictionary, is_dictionary},
     settings::{KNOWN_KEYS, TO_STRANGERS, choice},
     source::App,
@@ -344,8 +344,7 @@ pub(super) const RULES: &[Rule] = &[
         let scope = near.other("gateway.platforms._shared:yaml_env_refresh");
         let read = near.other("gateway.config_loader:_load_yaml_layer");
         let args = json!([near, Object::argument("gw_data")]);
-        let read = read.call::<Value>("", args);
-        scope.within("", (), read).await.map(drop)
+        scope.within("", (), read.call::<Value>("", args)).await
     }),
     Rule::flow("gateway.config_loader:_load_yaml_layer", &[], |call| {
         Box::pin(async move {
@@ -981,7 +980,7 @@ async fn ask_plugins(
         };
         let mut effective = own_wins(&given.own.part(&app), &block, &app, is_top, told);
         effective.update(given.pins.part(&app));
-        let more: Value = match hook.call("", json!([given.settings, effective])).await {
+        let more: Value = match except(hook.call("", json!([given.settings, effective])).await)? {
             Ok(more) => more,
             Err(error) => {
                 keep_old_variables(near).await?;
@@ -1308,7 +1307,7 @@ async fn registry<'a>(near: &Live<'a>) -> Done<Option<Live<'a>>> {
         let registry = near.other("gateway.platform_registry:platform_registry");
         registry.child("").await
     };
-    match find.await {
+    match except(find.await)? {
         Ok(registry) => Ok(registry),
         Err(error) => {
             keep_old_variables(near).await?;
@@ -1365,7 +1364,7 @@ async fn app_blocks(call: &Call) -> Done<Value> {
     let read = home.other("gateway.config_loader:_yaml_platform_blocks");
     let also = home.other("builtins:frozenset");
     let also = also.make("", json!([Object::argument("also")])).await?;
-    let blocks = match read.call("", json!([home, also, old().await?])).await {
+    let blocks = match except(read.call("", json!([home, also, old().await?])).await)? {
         Ok(blocks) => Dictionary::or_empty(Some(&blocks)),
         Err(error) => {
             let folder: HermesPath = home.field("").await?;
@@ -1511,7 +1510,7 @@ async fn watchdog(call: &Call) -> Done<Value> {
             None => Ok(Value::Null),
         }
     };
-    let settings = match overlay.await {
+    let settings = match except(overlay.await)? {
         Ok(settings) => settings,
         Err(error) => {
             let folder: HermesPath = home.field("").await?;

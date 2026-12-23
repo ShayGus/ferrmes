@@ -11,7 +11,7 @@ use crate::gateway::rules::{Call, live::Live, values::Tuple};
 
 impl Live<'_> {
     /// The method of the object, or `None` when it has no such method.
-    pub(super) async fn method(&self, name: &str) -> Result<Option<Self>> {
+    pub(in crate::gateway) async fn method(&self, name: &str) -> Result<Option<Self>> {
         let Some(method) = self.child(name).await? else {
             return Ok(None);
         };
@@ -21,7 +21,7 @@ impl Live<'_> {
     }
 
     /// `bool(getattr(self, path, None))`.
-    pub(super) async fn is_on(&self, path: &str) -> Result<bool> {
+    pub(in crate::gateway) async fn is_on(&self, path: &str) -> Result<bool> {
         let value: Option<Value> = self.known_field(path).await?;
         Ok(value.is_some_and(|value| is_true(&value)))
     }
@@ -43,12 +43,16 @@ impl Live<'_> {
     }
 
     /// Whether the answer of a method, or of the object itself, counts as true.
-    pub(super) async fn says(&self, method: &str, args: impl Serialize) -> Result<bool> {
+    pub(in crate::gateway) async fn says(
+        &self,
+        method: &str,
+        args: impl Serialize,
+    ) -> Result<bool> {
         Ok(is_true(&self.call(method, args).await?))
     }
 
     /// The things of a list, or of anything else that a `for` takes.
-    pub(super) async fn items(&self) -> Result<Vec<Self>> {
+    pub(in crate::gateway) async fn items(&self) -> Result<Vec<Self>> {
         let mut items = Vec::new();
         if let Some(list) = self.made_by("builtins:list", [self]).await? {
             for index in 0..list.length().await? {
@@ -60,7 +64,7 @@ impl Live<'_> {
 }
 
 /// The same fields of all things in a list, with only one look at Python.
-pub(super) async fn fields_of<T: DeserializeOwned>(
+pub(in crate::gateway) async fn fields_of<T: DeserializeOwned>(
     list: &Live<'_>,
     names: &[&str],
 ) -> Result<Vec<T>> {
@@ -86,7 +90,7 @@ pub(super) async fn error_of(result: &Live<'_>) -> Result<String> {
 }
 
 /// Calls a Python function in another thread, because it works with files or with the database.
-pub(super) async fn in_thread<T: DeserializeOwned>(
+pub(in crate::gateway) async fn in_thread<T: DeserializeOwned>(
     call: &Call,
     function: &str,
     args: Value,
@@ -94,7 +98,7 @@ pub(super) async fn in_thread<T: DeserializeOwned>(
     in_thread_named(call, function, args, json!({})).await
 }
 
-pub(super) async fn in_thread_named<T: DeserializeOwned>(
+pub(in crate::gateway) async fn in_thread_named<T: DeserializeOwned>(
     call: &Call,
     function: &str,
     args: Value,
@@ -109,18 +113,22 @@ pub(super) async fn in_thread_named<T: DeserializeOwned>(
 }
 
 /// A text in the language of the person.
-pub(super) async fn translated(any: &Live<'_>, key: &str, values: Value) -> Result<String> {
+pub(in crate::gateway) async fn translated(
+    any: &Live<'_>,
+    key: &str,
+    values: Value,
+) -> Result<String> {
     let translate = any.other("agent.i18n:t");
     translate.call_named("", [key], values).await
 }
 
 /// How a value looks in a line of the log.
-pub(super) fn shown(value: &Value) -> String {
+pub(in crate::gateway) fn shown(value: &Value) -> String {
     text_of(value)
 }
 
 /// `await asyncio.to_thread(object.method, args)`.
-pub(super) async fn method_in_thread<'a>(
+pub(in crate::gateway) async fn method_in_thread<'a>(
     object: &Live<'a>,
     method: &str,
     args: Value,
@@ -139,7 +147,7 @@ pub(super) fn said(content: &Map<String, Value>, name: &str) -> String {
 }
 
 /// `repr(value)`.
-pub(super) async fn quoted(any: &Live<'_>, value: impl Serialize) -> Result<String> {
+pub(in crate::gateway) async fn quoted(any: &Live<'_>, value: impl Serialize) -> Result<String> {
     any.function("builtins:repr", [json!(value)]).await
 }
 

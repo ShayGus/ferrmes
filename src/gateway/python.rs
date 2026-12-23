@@ -88,6 +88,18 @@ pub(super) fn json_dumps_compact(value: &impl Serialize) -> serde_json::Result<S
     dumps(value, layout)
 }
 
+/// The bytes of `json.dumps(value, separators=(",", ":"), ensure_ascii=False)`.
+pub(super) fn json_compact_line(value: &impl Serialize) -> serde_json::Result<Vec<u8>> {
+    let layout = OneLine {
+        comma: b",",
+        colon: b":",
+        is_ascii: false,
+    };
+    let mut line = Vec::new();
+    value.serialize(&mut Serializer::with_formatter(&mut line, layout))?;
+    Ok(line)
+}
+
 /// Writes `json.dumps(value, ensure_ascii=False)`.
 pub(super) fn write_json_line(to: impl io::Write, value: &impl Serialize) -> io::Result<()> {
     let layout = OneLine {

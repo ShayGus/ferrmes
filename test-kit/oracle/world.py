@@ -1,9 +1,12 @@
 """A gateway in a new home, with a model server that follows a script, and a client that keeps what the gateway says."""
+import atexit
 import base64
 import contextlib
+import functools
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -19,8 +22,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "sessions"))
 from fake_llm import FakeLLM, text  # noqa: E402, F401
 
 PATIENCE = 90
-HERMES = Path(__file__).resolve().parent.parent / "venv/bin"  # ferrmes finds the installed Hermes there
-CASES = {}
+HERMES = Path(__file__).resolve().parent.parent / "venv/bin"  # the installed Hermes
+CASES, LOCK = {}, threading.Lock()
+
+
+@functools.cache
+def swapped(ferrmes):
+    """Makes a second Hermes with the packages of the first one, and lets ferrmes be its gateway. Returns its folder."""
+    folder = Path(tempfile.mkdtemp(prefix="hko.")).resolve()
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    subprocess.run([HERMES / "python3", "-m", "venv", "--without-pip", folder], check=True)
+    paths = [subprocess.check_output([bin / "python3", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+                                     text=True).strip() for bin in (HERMES, folder / "bin")]
+    Path(paths[1], "hermes.pth").write_text(f"import site; site.addsitedir({paths[0]!r})\n")
+    hermes = folder / "bin/hermes"
+    hermes.write_text(f"#!{folder}/bin/python3\n{(HERMES / 'hermes').read_text().partition(chr(10))[2]}")
+    hermes.chmod(0o755)
+    subprocess.run([ferrmes, "swap", "on"], env={"PATH": str(hermes.parent)}, check=True, stdout=subprocess.DEVNULL)
+    return hermes.parent
 
 
 ThreadingHTTPServer.handle_error = lambda *_: None  # a gateway that stops closes its connections
@@ -155,7 +174,7 @@ class Client:
 
 
 class World:
-    """The gateway under test. `command` starts it, for example `venv/bin/hermes`."""
+    """The gateway under test. `command` is the `hermes` command, or ferrmes for a Hermes that has it as its gateway."""
 
     def __init__(self, command, replies=(), config="", options=(), env=(), home_mode=0o700):
         self.top = tempfile.TemporaryDirectory(prefix="hko.", ignore_cleanup_errors=True)
@@ -164,7 +183,12 @@ class World:
         self.home.chmod(home_mode)
         self.model = Model(dict(replies))
         self.config(config)
-        self.command, self.options, self.more_env, self.process = command, list(options), dict(env), None
+        self.options, self.more_env, self.process = list(options), dict(env), None
+        self.bin, self.ferrmes = HERMES, None
+        if command != [str(HERMES / "hermes")]:
+            self.ferrmes, = command
+            with LOCK:
+                self.bin = swapped(self.ferrmes)
 
     def config(self, more, home=None):
         ((home or self.home) / "config.yaml").write_text(
@@ -175,22 +199,34 @@ class World:
         self.log = open(f"{self.top.name}/log", "ab")
         self.process = self.run_again()
         if wait:
-            self.until(lambda: self.ask("identify").get("state") == "ready")
+            self.ready()
         return self
 
+    def ready(self, old=None):
+        """Waits for a gateway that is not the old one. Returns its number."""
+        def pid():
+            who = self.ask("identify")
+            return who["pid"] if who.get("state") == "ready" and who["pid"] != old else None
+        pid = self.until(pid)
+        assert not self.ferrmes or os.path.samefile(f"/proc/{pid}/exe", self.ferrmes), "Hermes runs its own gateway"
+        return pid
+
     def env(self):
-        return {"PATH": f"{HERMES}:{os.environ['PATH']}", "HOME": self.top.name, "HERMES_HOME": str(self.home), "TZ": "UTC",
+        return {"PATH": f"{self.bin}:{os.environ['PATH']}", "HOME": self.top.name, "HERMES_HOME": str(self.home), "TZ": "UTC",
                 "LANG": "C.UTF-8", "TMPDIR": self.top.name, "HERMES_DISABLE_LAZY_INSTALLS": "1", **self.more_env}
 
     def run_again(self):
         """Starts one more gateway for this home."""
-        return subprocess.Popen([*self.command, "gateway", "run", "--quiet", *self.options], cwd=self.top.name,
-                                env=self.env(), stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log,
-                                start_new_session=True)
+        return self.begin("gateway", "run", "--quiet", *self.options)
+
+    def begin(self, *arguments):
+        """Starts a command of the installed Hermes that does not end, or that takes some time."""
+        return subprocess.Popen([self.bin / "hermes", *arguments], cwd=self.top.name, env=self.env(),
+                                stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log, start_new_session=True)
 
     def hermes(self, *arguments):
         """Runs a command of the installed Hermes. Returns its exit code and what it prints."""
-        done = subprocess.run([HERMES / "hermes", *arguments], cwd=self.top.name, env=self.env(), text=True,
+        done = subprocess.run([self.bin / "hermes", *arguments], cwd=self.top.name, env=self.env(), text=True,
                               stdin=subprocess.DEVNULL, capture_output=True, timeout=PATIENCE)
         return [done.returncode, done.stdout, done.stderr]
 
@@ -291,6 +327,7 @@ class World:
             return [self.clean(item) for item in value]
         if type(value) is str:
             value = value.replace(str(self.home), "<home>").replace(str(self.home.parent), "<folder>")
+            value = re.sub(rf"\buid:{os.getuid()}\b", "uid:0", value)  # the saved results are from user 0
             for new, name in ((r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "<uuid>"), (r"[0-9a-f]{16,}", "<hex>"), (r"[0-9.]+(?=s elapsed)", "<time>"), (r"(?<=127\.0\.0\.1:)[0-9]+", "<port>")):
                 value = re.sub(new, name, value)
             return value
@@ -308,7 +345,7 @@ class World:
         if self.process:
             self.process.kill()
             self.process.wait()
-            self.end_helpers()
+        self.end_helpers()
         self.log.close()
         self.model.close()
         self.top.cleanup()

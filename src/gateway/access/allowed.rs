@@ -102,6 +102,7 @@ struct List {
 }
 
 /// `None` is a chat app without a list.
+/// It is `gateway.pairing:_configured_allowlist` of Hermes.
 async fn list_of(call: &Call, platform: &str) -> Result<Option<List>, HermesError> {
     let Some(name) = name_of_list(call, platform).await else {
         return Ok(None);
@@ -111,6 +112,7 @@ async fn list_of(call: &Call, platform: &str) -> Result<Option<List>, HermesErro
     Ok((!list.is_empty()).then_some(List { name, ids }))
 }
 
+/// It is `gateway.pairing:_write_allowlist_env` of Hermes.
 async fn write(call: &Call, List { name, ids }: List) {
     let written = if ids.is_empty() {
         call.function::<Value>(FORGET, json!([name])).await
@@ -161,6 +163,7 @@ fn stays(people: &People, entry: &str, id: &str) -> bool {
 }
 
 /// The adapters of the gateway in this program, those of the other profiles too. An error means that there is none.
+/// It is `gateway.pairing:_iter_live_gateway_adapters` of Hermes.
 async fn live_adapters(call: &Call) -> Result<Vec<Object>, HermesError> {
     let module: Object = call.function(IMPORT, json!(["gateway.run"])).await?;
     let runner: Option<Object> = call
@@ -190,6 +193,7 @@ fn values(dictionary: &Value) -> Vec<&Value> {
 }
 
 /// An adapter has its own copies of the list. Without this step, the person has the right until the next start.
+/// It is `gateway.pairing:_sync_live_adapter_allowlist_remove` of Hermes.
 async fn forget(
     call: &Call,
     adapter: &Object,
@@ -227,6 +231,7 @@ async fn forget(
 }
 
 /// The list, the set or the text without this person. `None` is something else, and it stays as it is.
+/// It is `gateway.pairing:_purge_allowlist_entries` of Hermes.
 fn without(list: &Value, people: &People, id: &str) -> Option<Value> {
     if let Value::String(text) = list {
         let kept: Vec<_> = split(text)

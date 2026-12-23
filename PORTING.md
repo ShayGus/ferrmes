@@ -16,17 +16,28 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Piece | Hermes files | Lines | Functions | In Rust |
 | --- | ---: | ---: | ---: | ---: |
 | Delivery and live text | 74 | 23,546 | 1,249 | 448 |
-| Queue and turns | 94 | 44,066 | 1,969 | 1 |
-| Who may write, and which chat | 50 | 18,531 | 1,050 | 430 |
-| Commands and chat control | 177 | 60,150 | 2,406 | 228 |
+| Queue and turns | 94 | 44,066 | 1,969 | 192 |
+| Who may write, and which chat | 50 | 18,531 | 1,050 | 885 |
+| Commands and chat control | 177 | 60,150 | 2,406 | 322 |
 | Chat apps | 183 | 62,909 | 3,318 | 0 |
-| Profiles and HTTP | 58 | 26,041 | 1,330 | 220 |
+| Profiles and HTTP | 58 | 26,041 | 1,330 | 244 |
 | Relay | 20 | 6,970 | 320 | 0 |
-| Life of the gateway | 62 | 18,298 | 880 | 37 |
+| Life of the gateway | 62 | 18,298 | 880 | 39 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 0 |
 <!-- end of the table -->
 
 `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
+
+## What it costs today, and how Python goes away
+
+Function by function, the gateway does not get smaller or faster. Python loads the module of a function also when Rust has the function, because other Python code uses the module. And each message between the two programs takes about 0.2 milliseconds, which is more than most of these functions need. `test-kit/measure.py` compares a ferrmes with the Python gateway: the memory, the start, and the time for one answer.
+
+So a small function that Python calls many times for one answer stays in Python while the gateway runs, also when Rust has it and the tests of Hermes check it there. `src/gateway/rules/often.rs` has the list. The gain comes in these steps:
+
+1. **A piece is complete.** All its functions are in Rust, and its Rust functions call each other without Python. Its Python code is still loaded.
+2. **Rust runs the gateway.** This needs the pieces "Life of the gateway", "Who may write", "Queue and turns", "Delivery" and "Profiles and HTTP", because they are the way of a message through the gateway. Then ferrmes itself starts the gateway, listens on the control socket and on HTTP, keeps the queue and sends the answers. Python does not run `hermes gateway run` any more. It starts with the first message, and has only the agent and the chat apps that are not in Rust. This is the first step that makes the gateway start faster and use less memory while nobody writes. With a chat app in Python, or while an agent works, Python is still there.
+3. **The chat apps are in Rust.** Each one leaves the Python program when its adapter is in Rust. A gateway with only such apps needs Python only while an agent works, and can end it after some quiet time.
+4. **The agent is in Rust.** It is the next part of the port. Then no Python program is left.
 
 ## How a function moves to Rust
 
@@ -40,8 +51,9 @@ The gateway of Hermes stays whole, and Rust takes over one function after the ot
    - The second argument names what the function reads besides its parameters: a field of `self`, a name of a module, or the value of a call such as `time:time()`. Many tests of Hermes replace these.
    - `None` means that Rust cannot do it for these arguments. Then Python does it, and the check below counts that.
 4. Run the tests of Hermes that name the module, with Rust and Python mixed as in the running gateway: `python3 test-kit/rules.py gateway.chat_mute`. Each test must end as on Hermes. The list at the end must show the new functions, with no call that Python had to answer.
-5. When all functions that a test needs are in Rust, the test must also pass with `python3 test-kit/rules.py --strict FILE`. Only such a test counts as ported.
-6. When no test of Hermes calls a function, compare it with Hermes in `test-kit/oracle/`.
+5. If Python calls the function many times for one answer, put it into `src/gateway/rules/often.rs`. `python3 test-kit/measure.py --calls target/debug/ferrmes` counts the messages for one answer. With the variable `FERRMES_ALL_FUNCTIONS=1`, ferrmes uses these functions too.
+6. When all functions that a test needs are in Rust, the test must also pass with `python3 test-kit/rules.py --strict FILE`. Only such a test counts as ported.
+7. When no test of Hermes calls a function, compare it with Hermes in `test-kit/oracle/`.
 
 A module outside the gateway stays in Python for now, for example `agent.i18n:t` for a text in the language of the person. Name it as something that the function needs, and call it. Shared helpers are in `files.rs` (files) and `python.rs` (JSON as Python writes it).
 

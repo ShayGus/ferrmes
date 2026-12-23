@@ -60,7 +60,7 @@ pub(super) const RULES: &[Rule] = &[
         |call, chat_id: Value, message_id: Value, text: Option<String>| async {
             let text = text.filter(|text| !text.is_empty());
             let Some(text) = text.filter(|_| !chat_id.is_null() && !message_id.is_null()) else {
-                return Ok(true);
+                return Ok(Value::Bool(true));
             };
             let fields = json!({"t": first_letters(&text, MOST_LETTERS)});
             let update = Live::name(call, UPDATE);

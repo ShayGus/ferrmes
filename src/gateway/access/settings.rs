@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 
 use super::{
     adapters::text,
+    ask::{except, is_a},
     dictionary::{Dictionary, is_dictionary},
     source::App,
 };
@@ -808,7 +809,7 @@ pub(super) async fn is_strong(near: &Live<'_>, key: &Value) -> Done<bool> {
     let check = near.other("hermes_cli.auth:has_usable_secret");
     let named = json!({"min_length": 16});
     match check.call_named("", json!([key]), named).await {
-        Err(error) if error.is("builtins:ImportError") => {
+        Err(error) if is_a(near, &error, &["builtins:ImportError"]).await? => {
             Ok(strip(&text(near, key).await?).chars().count() >= 16)
         }
         answer => answer,
@@ -1161,22 +1162,18 @@ impl Whole<'_> {
 /// `gateway.json`. When it fails, the variables that it already changed get their old values.
 async fn load(call: &Call) -> Done<Value> {
     let near = Live::name(call, HOME);
-    let none = || (json!([]), json!({}));
-    let run = async |name: &str| {
-        let (args, named) = none();
-        near.other(name).make_named("", args, named).await
-    };
-    let (args, named) = none();
-    let home = near.make_named("", args, named).await?;
+    let home = near.make("", ()).await?;
     // The version comes before the reading, so a change in between counts as a new one.
-    let version = run("gateway.platforms._shared:gate_config_version").await?;
+    let version = "gateway.platforms._shared:gate_config_version";
+    let version = near.made_by(version, ()).await?;
     let old = near.other("gateway.config_loader:load_legacy_gateway_json");
     let old = old.make("", json!([home])).await?;
     let scope = near.other("gateway.platforms._shared:yaml_env_transaction");
     let read = near.other("gateway.config:_load_gateway_config_layers");
     let strict: Value = call.get("strict").unwrap_or_default();
-    let read = read.make("", json!([home, old, strict]));
-    let Some(settings) = scope.within("", (), read).await? else {
+    let settings = read.make("", (home, old, strict));
+    let settings = scope.within("", (), settings).await?;
+    let Some(settings) = settings else {
         return Ok(Value::Null);
     };
     if let Some(apps) = settings.child("platforms").await? {
@@ -1202,7 +1199,7 @@ async fn load_layers(call: &Call) -> Done<Value> {
     let copy = near.other("copy:deepcopy");
     let layered = copy.make("", json!([old])).await?;
     let read = near.other("gateway.config_loader:load_yaml_layer");
-    let done = read.call::<Value>("", json!([near, layered])).await;
+    let done = except(read.call::<Value>("", json!([near, layered])).await)?;
     let strict = call.get("strict").as_ref().is_some_and(is_true);
     let content = match done {
         Ok(_) => json!(layered),

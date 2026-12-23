@@ -79,7 +79,7 @@ pub(super) const RULES: &[Rule] = &[
     ),
     flow!(
         "gateway.platforms.media_cache:cache_media_bytes",
-        &["&data"],
+        &[],
         |call,
          mime: Option<String>,
          filename_hint: Option<String>,
@@ -117,7 +117,8 @@ pub(super) const RULES: &[Rule] = &[
             };
             data.function::<Value>(keep, json!([data, more])).await
         }
-    ),
+    )
+    .keeps(&["data"]),
 ];
 
 /// The kind without what comes after `;`.

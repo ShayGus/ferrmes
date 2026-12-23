@@ -4,13 +4,16 @@ ferrmes is the process that the rest of the computer knows: it has the name, the
 gateway, and it gets the signals. This program is behind it. It runs the unchanged `hermes gateway run`, and it changes
 two things in each module of Hermes right after its import:
 
-- The functions that Rust has get a new body that asks Rust, see `rules/rules.py`.
+- The functions that Rust has get a new body that asks Rust, see `rules/rules.py`. A module that is not the one of
+  Hermes v1.0.8 stays as it is, so an update of Hermes takes work away from Rust, but it does not break the gateway.
 - The modules that tell other programs who the gateway is get the number of the process of ferrmes.
 
 The two processes are one gateway. When ferrmes dies, this program dies too. When this program ends, ferrmes ends with
 the same exit code.
 """
+import hashlib
 import json
+import logging
 import os
 import sys
 import threading
@@ -68,8 +71,8 @@ class GatewayOs(types.ModuleType):
 class Changes:
     """Changes the modules of Hermes at their import. It is a finder of `sys.meta_path`."""
 
-    def __init__(self, rules, gateway_os):
-        self.rules, self.os = rules, gateway_os
+    def __init__(self, rules, gateway_os, sums):
+        self.rules, self.os, self.sums, self.warned = rules, gateway_os, sums, False
         self.with_rules = {name.partition(":")[0] for name in rules.table}
         self.others = {
             "gateway.host_rendezvous": self._birth_of_the_gateway,
@@ -97,12 +100,23 @@ class Changes:
 
     def change(self, module):
         name = module.__name__
-        if name in self.with_rules:
+        if name in self.with_rules and self._is_known(module):
             self.rules.install(name, vars(module))
         if name in WITH_THE_PID_OF_THE_GATEWAY and "os" in vars(module):
             module.os = self.os
         if name in self.others:
             self.others[name](module)
+
+    def _is_known(self, module):
+        with open(module.__spec__.origin, "rb") as file:
+            if hashlib.sha256(file.read()).hexdigest()[:16] == self.sums[module.__name__]:
+                return True
+        log = logging.getLogger("ferrmes")
+        if not self.warned:
+            log.warning("This Hermes is not v1.0.8. Python does the work of each module that is different.")
+        self.warned = True
+        log.info("%s is different from Hermes v1.0.8", module.__name__)
+        return False
 
     def _birth_of_the_gateway(self, module):
         birth = module.process_create_time
@@ -121,8 +135,10 @@ class Changes:
         module.uncounted_runtime_work_units = with_the_pid_of_the_gateway
 
 
-def main(pipe, lines, *, pid, parent, table, start):
-    """`table` has the functions of Rust, and `start` is the Python code that runs the `hermes` command."""
+def main(pipe, lines, *, pid, parent, table, sums, start, channels):
+    """`table` has the functions of Rust, `sums` has a check sum for each module of Hermes v1.0.8, and `start` is the
+    Python code that runs the `hermes` command. `channels` are the numbers of the connections for `Channel`."""
+    os.environ.pop("FERRMES_GATEWAY", None)  # a gateway that this one starts can be ferrmes again
     nothing = os.open(os.devnull, os.O_RDONLY)
     os.dup2(nothing, 0)
     os.close(nothing)
@@ -138,11 +154,11 @@ def main(pipe, lines, *, pid, parent, table, start):
             rules.receive(json.loads(line))
         os._exit(1)  # ferrmes is dead, and a gateway that dies has no time for more
 
-    rules = ferrmes_rules.RULES = ferrmes_rules.Rules(table, send)
+    rules = ferrmes_rules.RULES = ferrmes_rules.Rules(table, send, channels)
     gateway_os = GatewayOs(pid, parent)
     ferrmes_rules.getpid = gateway_os.getpid
     # A child that a `fork` makes has no thread that receives, so it does everything in Python.
     os.register_at_fork(after_in_child=rules.leave)
     threading.Thread(target=receive, name="ferrmes", daemon=True).start()
-    Changes(rules, gateway_os).install()
+    Changes(rules, gateway_os, sums).install()
     exec(start, {"__name__": "__main__"})

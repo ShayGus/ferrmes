@@ -22,8 +22,6 @@ use crate::gateway::{
 };
 
 const BASE: &str = "gateway.platforms.base";
-/// The content of this argument stays in Python.
-const DATA: &str = "&data";
 const SIZE: &str = ".data.__len__()";
 /// 128 MiB, when the user set no other limit.
 const MOST_BYTES: i64 = 128 * 1024 * 1024;
@@ -127,7 +125,7 @@ pub(super) const RULES: &[Rule] = &[
     ),
     flow!(
         "gateway.platforms.base:read_httpx_body_with_limit",
-        &["&body"],
+        &[],
         |call, media_type: String| async {
             read(
                 &Live::argument(call, "response"),
@@ -136,7 +134,8 @@ pub(super) const RULES: &[Rule] = &[
             )
             .await
         }
-    ),
+    )
+    .keeps(&["body"]),
     flow!(
         "gateway.platforms.base:_secure_media_cache_dir",
         &[],
@@ -146,23 +145,25 @@ pub(super) const RULES: &[Rule] = &[
     ),
     flow!(
         "gateway.platforms.base:_write_cache_file",
-        &[DATA],
+        &[],
         |call, cache_dir: HermesPath, prefix: String, ext: String| async {
             write(&Live::argument(call, "data"), &cache_dir, &prefix, &ext).await
         }
-    ),
+    )
+    .keeps(&["data"]),
     flow!(
         "gateway.platforms.base_image_sniff:_looks_like_image",
-        &[DATA, SIZE],
+        &[SIZE],
         |call| async {
             let data = Live::argument(call, "data");
             let start = first_bytes(&data).await?;
             is_image(&data, &start, call.need(SIZE).unwrap_or_default()).await
         }
-    ),
+    )
+    .keeps(&["data"]),
     flow!(
         "gateway.platforms.base:cache_image_from_bytes",
-        &[DATA, SIZE],
+        &[SIZE],
         |call, ext: String| async {
             let data = Live::argument(call, "data");
             let size: i64 = call.need(SIZE).unwrap_or_default();
@@ -177,10 +178,11 @@ pub(super) const RULES: &[Rule] = &[
             let folder = folder(&data, "image");
             write(&data, &folder.await?, "img", &ext).await
         }
-    ),
+    )
+    .keeps(&["data"]),
     flow!(
         "gateway.platforms.base:cache_audio_from_bytes",
-        &[DATA, SIZE],
+        &[SIZE],
         |call| async {
             let data = Live::argument(call, "data");
             check_size(&data, call.need(SIZE).unwrap_or_default(), "audio", None).await?;
@@ -193,20 +195,22 @@ pub(super) const RULES: &[Rule] = &[
             let ext: String = ext.await?;
             write(&data, &folder, "audio", &ext).await
         }
-    ),
+    )
+    .keeps(&["data"]),
     flow!(
         "gateway.platforms.base:cache_video_from_bytes",
-        &[DATA, SIZE],
+        &[SIZE],
         |call, ext: String| async {
             let data = Live::argument(call, "data");
             check_size(&data, call.need(SIZE).unwrap_or_default(), "video", None).await?;
             let folder = folder(&data, "video");
             write(&data, &folder.await?, "video", &ext).await
         }
-    ),
+    )
+    .keeps(&["data"]),
     flow!(
         "gateway.platforms.base:cache_document_from_bytes",
-        &[DATA],
+        &[],
         |call, filename: Option<String>| async {
             let data = Live::argument(call, "data");
             let folder = folder(&data, "document");
@@ -219,29 +223,34 @@ pub(super) const RULES: &[Rule] = &[
             }
             fill(&data, &path).await
         }
-    ),
+    )
+    .keeps(&["data"]),
     flow!(
         "gateway.platforms.base:cache_image_from_bytes_async",
-        &[DATA],
+        &[],
         |call, ext: Value| async { cache_in_thread(call, "cache_image_from_bytes", ext).await }
-    ),
+    )
+    .keeps(&["data"]),
     flow!(
         "gateway.platforms.base:cache_audio_from_bytes_async",
-        &[DATA],
+        &[],
         |call, ext: Value| async { cache_in_thread(call, "cache_audio_from_bytes", ext).await }
-    ),
+    )
+    .keeps(&["data"]),
     flow!(
         "gateway.platforms.base:cache_video_from_bytes_async",
-        &[DATA],
+        &[],
         |call, ext: Value| async { cache_in_thread(call, "cache_video_from_bytes", ext).await }
-    ),
+    )
+    .keeps(&["data"]),
     flow!(
         "gateway.platforms.base:cache_document_from_bytes_async",
-        &[DATA],
+        &[],
         |call, filename: Value| async {
             cache_in_thread(call, "cache_document_from_bytes", filename).await
         }
-    ),
+    )
+    .keeps(&["data"]),
     flow!(
         "gateway.platforms.base:_cache_media_from_url",
         &[],
@@ -326,7 +335,7 @@ pub(super) const RULES: &[Rule] = &[
     ),
     flow!(
         "gateway.platforms.base:cache_media_bytes",
-        &[DATA],
+        &[],
         |call,
          filename: Option<String>,
          mime_type: Option<String>,
@@ -335,10 +344,11 @@ pub(super) const RULES: &[Rule] = &[
             let (name, kind) = (filename.unwrap_or_default(), mime_type.unwrap_or_default());
             keep(&data, &name, &kind, default_kind.as_deref()).await
         }
-    ),
+    )
+    .keeps(&["data"]),
     flow!(
         "gateway.platforms.base:cache_media_bytes_async",
-        &[DATA],
+        &[],
         |call| async {
             let any = Live::name(call, "asyncio:to_thread");
             let names = ["filename", "mime_type", "default_kind"];
@@ -347,7 +357,8 @@ pub(super) const RULES: &[Rule] = &[
             let named = Value::Object(named.into_iter().collect());
             any.make_named("", (work, any.given("data")), named).await
         }
-    ),
+    )
+    .keeps(&["data"]),
 ];
 
 /// The folder for one kind of files.

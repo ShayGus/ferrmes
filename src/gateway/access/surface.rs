@@ -6,7 +6,10 @@
 
 use serde_json::{Map, Value, json};
 
-use super::dictionary::{field, is_dictionary};
+use super::{
+    ask::is_a,
+    dictionary::{field, is_dictionary},
+};
 use crate::gateway::{
     python::first_letters,
     rules::{
@@ -191,7 +194,7 @@ async fn admit(call: &Call, params: &Value) -> Refused {
     let read = Live::name(call, "agent.voice_turn_route:parse_voice_aside");
     let aside = json!([given("voice_aside")]);
     let mode: Value = match read.call("", aside).await {
-        Err(error) if error.is("builtins:ValueError") => return Err(refusal()),
+        Err(error) if is_a(&read, &error, &["builtins:ValueError"]).await? => return Err(refusal()),
         mode => mode?,
     };
     let mut saved = Map::new();

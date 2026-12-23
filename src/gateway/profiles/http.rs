@@ -123,6 +123,21 @@ pub(super) fn part_of(object: impl Serialize, path: &str) -> Value {
     json!(Made::by("operator:call", json!([find, object]), json!({})))
 }
 
+/// The result of a method that Python calls when it gets this value. `args` is a list.
+pub(super) fn later(object: impl Serialize, method: &str, args: Value, named: Value) -> Value {
+    let mut all = vec![part_of(object, method)];
+    if let Value::Array(args) = args {
+        all.extend(args);
+    }
+    json!(Made::by("operator:call", all, named))
+}
+
+/// Makes all these calls, see [`later`]. Nothing else can happen in the event loop between them.
+pub(super) async fn together(call: &Call, calls: Vec<Value>) -> Result<(), HermesError> {
+    ask::<usize>(call, "builtins:len", json!([calls])).await?;
+    Ok(())
+}
+
 /// Calls a function outside the gateway, such as `os.path:expandvars`.
 pub(super) async fn ask<T: DeserializeOwned>(
     call: &Call,

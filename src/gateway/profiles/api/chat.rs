@@ -236,7 +236,7 @@ async fn turn(call: &Call) -> Result<Answer, Halt> {
     let (result, usage) = match run_twice(call, &id, run_with).await {
         Ok(end) => end,
         Err(error) if is_a(call, &error, Object::name(REFUSED)).await => {
-            return Ok(store_refused(call, &error).await?.into());
+            return Ok(store_refused(call, &error).await.into());
         }
         Err(error) => return Err(error.into()),
     };

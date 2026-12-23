@@ -27,7 +27,7 @@ pub(super) const RULES: &[Rule] = &[
     ),
     flow!(
         "gateway.outbound.send:send_message_tool",
-        &["&args"],
+        &[],
         |call| async {
             let args = Live::argument(call, "args");
             let action: Value = args.call("get", ("action", "send")).await?;
@@ -41,7 +41,7 @@ pub(super) const RULES: &[Rule] = &[
             args.function("gateway.outbound.send:_handle_send", [&args])
                 .await
         }
-    ),
+    ).keeps(&["args"]),
     flow!(
         "gateway.outbound.send:_resolve_tool_target",
         &[],
@@ -75,9 +75,9 @@ pub(super) const RULES: &[Rule] = &[
     ),
     flow!(
         "gateway.outbound.send:_handle_send",
-        &["&args"],
+        &[],
         |call| async { handle(&Live::argument(call, "args")).await }
-    ),
+    ).keeps(&["args"]),
     flow!(
         "gateway.outbound.send:_platform_enum",
         &[],

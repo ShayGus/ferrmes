@@ -7,6 +7,7 @@ mod memory;
 mod pause;
 mod process;
 mod state;
+mod systemd;
 
 use super::rules::Rule;
 
@@ -17,4 +18,5 @@ pub(super) const RULES: &[&[Rule]] = &[
     pause::RULES,
     process::RULES,
     state::RULES,
+    systemd::RULES,
 ];

@@ -1,7 +1,118 @@
 //! What happens to a message while the chat has a turn.
 
+mod ack;
+mod answer;
+mod carry;
+mod chats;
+mod confirm;
+mod dispatch;
+mod entry;
+mod fifo;
+mod lease;
+mod queue;
 mod reply;
+mod resume;
+mod running;
+mod slots;
+mod turns;
 
-use super::rules::Rule;
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::{Value, json};
 
-pub(super) const RULES: &[&[Rule]] = &[reply::RULES];
+use super::rules::{HermesError, Rule, live::Live, values::Tuple};
+
+pub(super) const RULES: &[&[Rule]] = &[
+    ack::RULES,
+    answer::RULES,
+    carry::RULES,
+    chats::RULES,
+    confirm::RULES,
+    dispatch::RULES,
+    entry::RULES,
+    fifo::RULES,
+    lease::RULES,
+    queue::batch::RULES,
+    queue::complete::RULES,
+    queue::hold::RULES,
+    queue::input::RULES,
+    queue::results::RULES,
+    queue::settle::RULES,
+    queue::steer::RULES,
+    queue::unattended::RULES,
+    reply::RULES,
+    resume::RULES,
+    running::RULES,
+    slots::RULES,
+    turns::RULES,
+];
+
+/// The result of a step that Python can break.
+type Step<T> = Result<T, HermesError>;
+
+/// The values for these keys of a dictionary, with one look at Python. A key that is not there gives a null.
+async fn values<T: DeserializeOwned>(of: &Live<'_>, keys: &[&str]) -> Step<T> {
+    let get = made("operator:attrgetter", &["get"]);
+    let get = made("operator:call", &(get, of));
+    of.function("builtins:list", [made("builtins:map", &(get, keys))])
+        .await
+}
+
+/// The arguments of a function that takes none.
+const NONE: [Value; 0] = [];
+
+/// The result of a function that Python calls when it gets this value. `args` is a list, and [`NONE`] is an empty one.
+fn made(function: &str, args: &impl Serialize) -> Value {
+    json!({"$new": function, "args": args, "named": {}})
+}
+
+/// The id of the chat in a `SessionRef`.
+async fn session_of(near: &Live<'_>) -> Step<Value> {
+    near.field("session_id").await
+}
+
+/// The state of a chat that is open in this gateway.
+async fn live_chat<'a>(owner: &Live<'a>, near: &Live<'_>) -> Step<Option<Live<'a>>> {
+    owner.make("sessions.get", [session_of(near).await?]).await
+}
+
+/// The database of the profile that this `SessionAuthority` serves.
+async fn storage<'a>(owner: &Live<'a>) -> Step<Live<'a>> {
+    let find = "gateway.session_persistence:authority_persistence";
+    owner.other(find).part_of("", [owner]).await
+}
+
+/// One row of the queue in the database.
+async fn admission<'a>(store: &Live<'a>, id: &Value) -> Step<Option<Live<'a>>> {
+    let named = json!({"admission_id": id});
+    store.make_named("admissions.get", (), named).await
+}
+
+/// `functools.partial(function, *args, **named)`.
+async fn partial<'a>(any: &Live<'a>, args: impl Serialize, named: Value) -> Step<Live<'a>> {
+    let partial = any.other("functools:partial");
+    partial.part_of_named("", args, named).await
+}
+
+/// Writes to the database in another thread, in a task that ends also when the caller goes away. `named` says what
+/// follows.
+async fn tracked_write<T: DeserializeOwned>(
+    owner: &Live<'_>,
+    write: impl Serialize,
+    named: Value,
+) -> Step<T> {
+    let run = owner.other("gateway.session_runtime_workers:tracked_write");
+    run.call_named("", (owner, write), named).await
+}
+
+/// Counts one more in a field.
+async fn add_to(object: &Live<'_>, field: &str) -> Step<()> {
+    let number: i64 = object.field(field).await?;
+    object.set(field, number + 1).await
+}
+
+/// More than one field of an object, with one look at Python. `T` is a Rust tuple or a `Vec`.
+async fn fields<T: DeserializeOwned>(of: &Live<'_>, names: &[&str]) -> Step<T> {
+    let getter = of.other("operator:attrgetter").part_of("", names).await?;
+    let values: Tuple<T> = getter.call("", [of]).await?;
+    Ok(values.items)
+}

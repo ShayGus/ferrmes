@@ -367,6 +367,16 @@ pub(super) async fn text(near: &Live<'_>, value: &Value) -> Result<String, Herme
     write.call("", json!([value])).await
 }
 
+/// `str(object.field or "")`.
+pub(super) async fn own_text(object: &Live<'_>, field: &str) -> Result<String, HermesError> {
+    let value: Value = object.field(field).await?;
+    if is_true(&value) {
+        text(object, &value).await
+    } else {
+        Ok(String::new())
+    }
+}
+
 /// The bot with the message, for the routes to the profiles.
 fn place<'a>(call: &'a Call, source: &Source) -> Place<'a> {
     Place {

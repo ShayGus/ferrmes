@@ -583,7 +583,7 @@ impl Target<'_, '_> {
         let Some(chat) = chat.filter(is_true) else {
             return Err(refuse(format!("No chat ID for {app} delivery")));
         };
-        let adapter = transport.part("adapter").await?;
+        let adapter = transport.child("adapter").await?;
         let job = metadata.get("job_id");
         let known = job.cloned().unwrap_or_else(|| "unknown".into());
         let content: String = this
@@ -619,6 +619,7 @@ impl Target<'_, '_> {
             }
         }
         let place = Place {
+            open: this.other("gateway.delivery:_ensure_named_dm_topic"),
             adapter,
             app: &app,
             chat: &chat,
@@ -668,7 +669,9 @@ impl Target<'_, '_> {
 
 /// A chat of an app.
 struct Place<'a, 'b> {
-    adapter: Live<'a>,
+    /// Finds or makes a topic.
+    open: Live<'a>,
+    adapter: Option<Live<'a>>,
     app: &'b str,
     chat: &'b Value,
 }
@@ -704,11 +707,9 @@ impl Place<'_, '_> {
     }
 
     async fn open(&self, name: &Value, is_new: bool, about: &mut Map<String, Value>) -> Result<()> {
-        let open = self
-            .adapter
-            .other("gateway.delivery:_ensure_named_dm_topic");
         let args = (&self.adapter, self.chat, name);
-        let number: Value = open
+        let number: Value = self
+            .open
             .call_named("", args, json!({ "refresh": is_new }))
             .await?;
         about.insert("thread_id".to_owned(), number);
