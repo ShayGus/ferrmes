@@ -22,6 +22,12 @@ impl<'a> Live<'a> {
         Self { call, object }
     }
 
+    /// The same for an argument that can be `None`.
+    pub(in crate::gateway) fn optional(call: &'a Call, name: &str) -> Option<Self> {
+        let value: Value = call.get(name)?;
+        (!value.is_null()).then(|| Self::argument(call, name))
+    }
+
     /// A name of a module, such as `agent.i18n:t`. A test of Hermes can replace it.
     pub(in crate::gateway) fn name(call: &'a Call, name: &str) -> Self {
         let object = Object::name(name);
@@ -31,6 +37,11 @@ impl<'a> Live<'a> {
     /// Another name of a module, for the same call.
     pub(in crate::gateway) fn other(&self, name: &str) -> Self {
         Self::name(self.call, name)
+    }
+
+    /// Another argument of the same call.
+    pub(in crate::gateway) fn given(&self, name: &str) -> Self {
+        Self::argument(self.call, name)
     }
 
     /// Calls a function of a module, such as `agent.i18n:t`.
@@ -111,6 +122,18 @@ impl<'a> Live<'a> {
         self.call.ask(method, request).await.0
     }
 
+    /// The object that a method makes and that must be there.
+    pub(in crate::gateway) async fn part_of(
+        &self,
+        method: &str,
+        args: impl Serialize,
+    ) -> Result<Self, HermesError> {
+        let part = self.make(method, args).await?;
+        part.ok_or_else(|| {
+            HermesError::new("builtins:AttributeError", format!("{method} gave nothing"))
+        })
+    }
+
     /// Calls a method that makes an object, and leaves the object in Python.
     pub(in crate::gateway) async fn make(
         &self,
@@ -133,6 +156,42 @@ impl<'a> Live<'a> {
         self.object(method, request).await
     }
 
+    /// Starts an `async` method and leaves its work in Python, as `self.method(args)` without `await`.
+    pub(in crate::gateway) async fn later(
+        &self,
+        method: &str,
+        args: impl Serialize,
+    ) -> Result<Option<Self>, HermesError> {
+        let request = json!({
+            "on": self.object, "do": method, "args": list(args)?, "named": {}, "as": "later",
+        });
+        self.object(method, request).await
+    }
+
+    /// A function of Rust that Python can call, for example at the end of a commit. `name` is the name of the function
+    /// in a function of Hermes, such as `gateway.session_mutations:write_mutation.<locals>.commit`. `known` has the
+    /// arguments that Rust gives it now, and `parameters` has the names of those that Python gives it.
+    pub(in crate::gateway) async fn callback(
+        &self,
+        name: &str,
+        known: Value,
+        parameters: &[&str],
+    ) -> Result<Option<Self>, HermesError> {
+        self.made_by("ferrmes_rules:RULES.inner", (name, known, parameters))
+            .await
+    }
+
+    /// Does the work while a scope in a field is entered, as `with self.lock:` does in Python. An empty path is the
+    /// object itself.
+    pub(in crate::gateway) async fn hold<T>(
+        &self,
+        path: &str,
+        work: impl Future<Output = Result<T, HermesError>>,
+    ) -> Result<T, HermesError> {
+        let request = json!({"on": self.object, "do": path, "as": "scope"});
+        self.enter(path, request, work).await
+    }
+
     /// Does the work in a scope, as `with self.method(args):` does in Python. An error of the work goes to the scope
     /// too.
     pub(in crate::gateway) async fn within<T>(
@@ -141,14 +200,20 @@ impl<'a> Live<'a> {
         args: impl Serialize,
         work: impl Future<Output = Result<T, HermesError>>,
     ) -> Result<T, HermesError> {
-        let number = next_number();
         let request = json!({
             "on": self.object, "do": method, "args": list(args)?, "named": {}, "as": "scope",
         });
-        let (entered, _) = self
-            .call
-            .ask_as::<IgnoredAny>(number, method, request)
-            .await;
+        self.enter(method, request, work).await
+    }
+
+    async fn enter<T>(
+        &self,
+        what: &str,
+        request: Value,
+        work: impl Future<Output = Result<T, HermesError>>,
+    ) -> Result<T, HermesError> {
+        let number = next_number();
+        let (entered, _) = self.call.ask_as::<IgnoredAny>(number, what, request).await;
         entered?;
         let done = work.await;
         let request = json!({"leave": number, "error": done.as_ref().err()});

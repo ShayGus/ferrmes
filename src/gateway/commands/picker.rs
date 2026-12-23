@@ -622,19 +622,31 @@ impl Look<'_> {
 }
 
 /// Whether the client has this right.
-async fn has(actor: &Live<'_>, right: &str) -> Step<bool> {
+pub(super) async fn has(actor: &Live<'_>, right: &str) -> Step<bool> {
     actor.call("capabilities.__contains__", [right]).await
 }
 
 /// Whether the client is the program on this computer that may open old chats, and so take them over.
 async fn is_native_reader(authority: &Live<'_>, actor: &Live<'_>) -> Step<bool> {
+    Ok(is_native(authority, actor).await?
+        && has(actor, "session:read").await?
+        && has(actor, "session:create").await?)
+}
+
+/// Whether the client is a program on this computer with a connection of the owner.
+pub(super) async fn is_native(authority: &Live<'_>, actor: &Live<'_>) -> Step<bool> {
     let Some(natives) = authority.child("_native_legacy_transports").await? else {
         return Ok(false);
     };
     let connection: Value = actor.field("transport_id").await?;
     let native = natives.make("get", [connection]).await?;
-    let is_same: bool = authority.function("operator:eq", (native, actor)).await?;
-    Ok(is_same && has(actor, "session:read").await? && has(actor, "session:create").await?)
+    authority.function("operator:eq", (native, actor)).await
+}
+
+/// Whether a chat is only open for reading, because no gateway can continue it.
+pub(super) async fn is_history(live: &Live<'_>) -> Step<bool> {
+    let is_free = live.child("source").await?.is_none();
+    Ok(is_free && live.field::<String>("route").await?.starts_with(HISTORY))
 }
 
 /// Whether a chat that runs is closed: its last client left it, it has no work, and nobody looks at it.
@@ -650,9 +662,7 @@ async fn is_closed(authority: &Live<'_>, id: &Value, handle: &Live<'_>) -> Step<
     if is_true(&live.field("detached").await?) {
         return Ok(true);
     }
-    if live.child("source").await?.is_none()
-        && live.field::<String>("route").await?.starts_with(HISTORY)
-    {
+    if is_history(&live).await? {
         return Ok(true);
     }
     let store = authority.part("persistence").await?;

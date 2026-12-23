@@ -31,6 +31,7 @@ class Counter:
     def count(self): ...
     async def last(self): ...
     async def dotted(self, event): ...
+    async def steps(self): ...
 
     def show(self):
         self.number += 1
@@ -44,6 +45,20 @@ class Counter:
 
     async def fail(self):
         raise asyncio.CancelledError
+
+    def scope(self):
+        return Scope(self)
+
+
+class Scope:
+    def __init__(self, counter):
+        self.counter = counter
+
+    async def __aenter__(self):
+        self.counter.number = "in"
+
+    async def __aexit__(self, kind, error, trace):
+        self.counter.number = str(error)
 '''
 
 
@@ -52,8 +67,8 @@ class RulesTest(unittest.TestCase):
         self.hermes = types.ModuleType("hermes_part")
         exec(HERMES, vars(self.hermes))
         self.sent = []
-        table = {"hermes_part:Counter.count": ["number"], "hermes_part:Counter.last": [],
-                 "hermes_part:Counter.dotted": [".event.internal", ".event.missing"]}
+        needs = {"count": ["number"], "last": [], "dotted": [".event.internal", ".event.missing"], "steps": []}
+        table = {f"hermes_part:Counter.{name}": {"needs": needs[name], "in_step": name == "steps"} for name in needs}
         rules.RULES = self.rules = rules.Rules(table, self.take)
         self.rules.install("hermes_part", vars(self.hermes))
         self.counter = self.hermes.Counter()
@@ -150,6 +165,45 @@ class RulesTest(unittest.TestCase):
 
         self.rust = rust
         self.assertIn("CancelledError", asyncio.run(self.counter.last()))
+
+    def test_a_function_in_step_lets_nothing_else_run_between_its_calls(self):
+        def rust(message):
+            if "name" in message:
+                yield self.call("show")
+            elif message["result"] == 1:
+                self.assertFalse(other_ran)
+                yield self.call("work", 2)
+            else:
+                self.assertTrue(other_ran)
+                yield {"error": message["error"], "set": {}}
+
+        other_ran = []
+
+        async def run():
+            task = asyncio.create_task(self.counter.steps())
+            asyncio.get_running_loop().call_soon(asyncio.get_running_loop().call_soon, other_ran.append, 1)
+            await asyncio.sleep(0.01)
+            task.cancel()
+            await task
+
+        self.rust = rust
+        with self.assertRaises(asyncio.CancelledError):
+            asyncio.run(run())
+        self.assertTrue(self.counter.stopped)
+
+    def test_a_scope_hears_of_the_error_that_ends_it(self):
+        for name in "steps", "last":
+            def rust(message):
+                if "name" in message:
+                    yield self.call("scope", **{"as": "scope"})
+                else:
+                    self.assertEqual(self.counter.number, "in")
+                    yield {"error": {"$": "builtins:ValueError", "args": ["bad"]}, "set": {}}
+
+            self.rust = rust
+            with self.subTest(name), self.assertRaises(ValueError):
+                asyncio.run(getattr(self.counter, name)())
+            self.assertEqual(self.counter.number, "bad")
 
 
 if __name__ == "__main__":

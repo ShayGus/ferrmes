@@ -207,6 +207,13 @@ impl HermesError {
         self
     }
 
+    /// The error that this one comes from, as with `raise ... from error`.
+    pub(super) fn because(mut self, error: &Self) -> Self {
+        let args = [error.text()];
+        self.0.cause = Some(json!({"$": error.0.class, "args": args, "attrs": {}}));
+        self
+    }
+
     /// The name of the class without its module.
     #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn class_name(&self) -> &str {

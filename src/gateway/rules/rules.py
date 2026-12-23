@@ -18,6 +18,7 @@ to Python   {"id": 1, "ok": value, "set": {...}}   the answer. `set` has new val
                                           Rust calls a method of an object, or the object itself. `set` comes
                                           first, and `log`, as in an answer. Without `args` it reads a field.
                                           `"as": "ref"` leaves the result in Python, and Rust gets only its number.
+                                          `"as": "later"` does so before the result of an `async` function is there.
                                           `"as": "scope"` enters the result as `with` does, until the call with
                                           `"leave": number` comes, with the `error` that ends it, or until the
                                           function ends.
@@ -66,7 +67,7 @@ class Values(Codec):
         if message.get("as") == "scope":
             self.scopes[message["call"]] = self.entering
             return None
-        return self._keep(value) if message.get("as") == "ref" and value is not None else self.enc(value)
+        return self._keep(value) if message.get("as") in ("ref", "later") and value is not None else self.enc(value)
 
     def _load(self):
         self._name(object)  # the name of a class has its module here, so there is nothing to look up
@@ -100,6 +101,9 @@ class Rules:
             home, _, path = name.partition(":")
             if home != module:
                 continue
+            if "<locals>" in path:  # a function in a function, see `inner`
+                self.python[name] = None, None, content
+                continue
             function = follow(content, path)
             function = function.fget if isinstance(function, property) else function
             function = inspect.unwrap(getattr(function, "__func__", function))
@@ -114,6 +118,17 @@ class Rules:
     def install_all(self):
         for module in sorted({name.partition(":")[0] for name in self.table}):
             self.install(module, vars(importlib.import_module(module)))
+
+    def inner(self, name, known, parameters):
+        """A function of Rust that Rust gives to a function of Python. `known` has the names that it takes from the
+        function around it, and `parameters` has the names of its own arguments."""
+        def args(given, named):
+            return {**known, **dict(zip(parameters, given)), **named}
+
+        async def wait(*given, **named):
+            return await self.ask_in_step(name, args(given, named))
+
+        return wait if self.table[name]["in_step"] else lambda *given, **named: self.ask(name, args(given, named))
 
     # The calls.
 
@@ -148,7 +163,7 @@ class Rules:
             while "call" in (message := box.get()):
                 try:
                     value = self._do(name, values, message)
-                    answer = {"ok": values.result(message, await value if inspect.isawaitable(value) else value)}
+                    answer = {"ok": values.result(message, await value if waits(message, value) else value)}
                 except BaseException as error:  # Rust ends the function with it, also when it is a cancel
                     answer = {"error": values.enc_error(error)}
                 self._answer(number, name, values, message, answer)
@@ -169,7 +184,7 @@ class Rules:
         async def do(message):
             try:
                 value = self._do(name, values, message)
-                answer = {"ok": values.result(message, await value if inspect.isawaitable(value) else value)}
+                answer = {"ok": values.result(message, await value if waits(message, value) else value)}
             except (Exception, asyncio.CancelledError) as error:
                 answer = {"error": values.enc_error(error)}
             self._answer(number, name, values, message, answer)
@@ -291,6 +306,11 @@ class Rules:
         function, signature, _ = self.python[name]
         bound = inspect.BoundArguments(signature, args)
         return function(*bound.args, **bound.kwargs)
+
+
+def waits(message, value):
+    """Whether Rust wants the result of an `async` function, and not the function that works."""
+    return inspect.isawaitable(value) and message.get("as") != "later"
 
 
 def follow(content, path):
