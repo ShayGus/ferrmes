@@ -202,12 +202,24 @@ async fn log_storage(
         let start = first_letters(&shown, 48);
         shown = format!("{start}… ({length} chars)");
     }
-    let profile = label(any, profile).await?;
-    tracing::warn!(
-        "{} storage failure for profile={} session_id={shown}: {}",
-        to_text(method),
-        to_text(&profile),
-        error.text()
+    // A client tries again and again, so the log has the lines of the Python code only one time.
+    let traced = any.other("gateway.session_controls:_STORAGE_TRACEBACKS");
+    let kind = json!(Tuple {
+        items: (method, error.class_name())
+    });
+    let is_first = !traced.call::<bool>("__contains__", [&kind]).await?;
+    traced.call::<Value>("add", [kind]).await?;
+    let text = "%s storage failure for profile=%s session_id=%s: %s";
+    let args = (
+        text,
+        method,
+        label(any, profile).await?,
+        shown,
+        error.text(),
     );
-    Ok(())
+    let trace = if is_first { json!(error) } else { false.into() };
+    let log = any.other("gateway.session_controls:logger");
+    log.call_named::<Value>("warning", args, json!({"exc_info": trace}))
+        .await
+        .map(drop)
 }

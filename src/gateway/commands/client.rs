@@ -507,6 +507,24 @@ async fn handler<'a>(client: &Live<'a>, method: &str, route: Route) -> Step<Live
     }
 }
 
+/// The function of a subclass, which can answer more requests.
+async fn of_subclass<'a>(client: &Live<'a>, method: &str) -> Step<Option<Live<'a>>> {
+    let known = client.other("gateway.session_controls:AuthorityConnection.handlers");
+    if client
+        .part("__class__.handlers")
+        .await?
+        .same(&known)
+        .await?
+    {
+        return Ok(None);
+    }
+    client
+        .part_of("handlers", ())
+        .await?
+        .make("get", [method])
+        .await
+}
+
 /// All requests that a client can send, each with its function.
 async fn handlers(client: &Live<'_>) -> Step<Value> {
     let mut all = Map::new();
@@ -1037,14 +1055,18 @@ impl<'a> Dispatch<'a> {
             }
             _ => false,
         };
-        let Some(route) = route.filter(|_| !is_foreign) else {
+        let handler = match route {
+            Some(route) if !is_foreign => Some(handler(client, method, route).await?),
+            Some(_) => None,
+            None => of_subclass(client, method).await?,
+        };
+        let Some(handler) = handler else {
             let text = "tui_gateway.contracts.registry:unknown_method_message";
             let text: Value = client.function(text, [&self.method]).await?;
             let data = json!({"reason": "unknown_method"});
             let reply = failed(&self.id, -32601, text, data);
             return Ok(Answer::Whole(reply));
         };
-        let handler = handler(client, method, route).await?;
         let result = handler.make("", (chat, params)).await?;
         if let Some(later) = &result
             && later

@@ -72,10 +72,11 @@ pub(super) const RULES: &[Rule] = &[
     .in_step(),
 ];
 
-const BIND: &str = "gateway.session_mutation_policy:_rebind";
+/// It puts the new settings into the prepared change of a chat.
+pub(in crate::gateway::commands) const BIND: &str = "gateway.session_mutation_policy:_rebind";
 const PROBE: &str = "gateway.session_mutation_policy:prepare_workspace.<locals>.probe";
 
-pub(super) fn of_policy<'a>(any: &Live<'a>, name: &str) -> Live<'a> {
+pub(in crate::gateway::commands) fn of_policy<'a>(any: &Live<'a>, name: &str) -> Live<'a> {
     any.other(&format!("gateway.session_policy:{name}"))
 }
 

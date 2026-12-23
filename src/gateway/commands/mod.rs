@@ -35,6 +35,7 @@ mod client;
 mod command;
 mod compress;
 mod discard;
+mod editor;
 mod effort;
 mod feed;
 mod fresh;
@@ -97,6 +98,10 @@ pub(super) const RULES: &[&[Rule]] = &[
     client::RULES,
     compress::RULES,
     discard::RULES,
+    editor::OF_CHECK,
+    editor::OF_CONSENT,
+    editor::OF_HELD,
+    editor::OF_TOOLS,
     effort::RULES,
     feed::RULES,
     fresh::RULES,

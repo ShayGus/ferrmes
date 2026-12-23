@@ -32,11 +32,18 @@ def functions(path):
     while todo:
         owner, node = todo.pop()
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            names.append(owner + node.name)
+            names.append(owner + (node.name if node.name != "_" else method(node)))
         elif isinstance(node, (ast.ClassDef, ast.If, ast.Try)):
             owner += f"{node.name}." if isinstance(node, ast.ClassDef) else ""
             todo += [(owner, part) for part in node.body]
     return names
+
+
+def method(node):
+    """The name of a function `_` of the terminal server: with the method that it answers, as in a rule."""
+    calls = (line.args[0] for line in node.decorator_list if isinstance(line, ast.Call) and line.args)
+    names = [name.value for name in calls if isinstance(name, ast.Constant) and isinstance(name.value, str)]
+    return ".".join(["_", *names[:1]])
 
 
 def main():

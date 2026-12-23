@@ -8,6 +8,8 @@ mod later;
 mod model;
 mod policy;
 
+pub(super) use policy::{BIND, of_policy};
+
 use crate::gateway::rules::Rule;
 
 pub(super) const OF_CHAT: &[Rule] = chat::RULES;
