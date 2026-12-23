@@ -96,10 +96,10 @@ Run the focused checks from the repository root: `python3 -m unittest discover -
 
 | Mark | Meaning | Saved tests |
 |---|---|---|
-| passes | It passes on Hermes and on Rust. Rust answered each call, or was the gateway of the test | 7 |
-| fails | It reached Rust code, and Rust did something else than Hermes | 218 |
-| not ported | It asks for a part of Hermes that Rust does not have. It proves nothing yet | 23,744 |
-| no rust part | It judges a thing that no Rust program has: a Python import, the test suite itself, a shell script | 36 |
+| passes | It passes on Hermes and on Rust. Rust answered each call, or was the gateway of the test | 8 |
+| fails | It reached Rust code, and Rust did something else than Hermes | 217 |
+| not ported | It asks for a part of Hermes that Rust does not have. It proves nothing yet | 23,745 |
+| no rust part | It judges a thing that no Rust program has: a Python import, the test suite itself, a shell script | 35 |
 | needs oracle | The layer cannot send to Rust what this test judges. It needs an oracle test: the same input on Hermes and on Rust, and the same result | 3 |
 | not judged | It does not pass on Hermes on this computer, for example because it is only for Windows | 193 |
 
@@ -117,7 +117,7 @@ These things do not work yet. The first function that needs one of them must add
 - 15,992 of the tests in the five folders replace Python parts inside Hermes (`rewrite` in `results/tests.json.gz`). Rust does not see such a replacement. A test like this can fail on Rust although Rust is correct, or can judge less than it does on Hermes. So look at each new pass, and write an oracle test where the replacement matters.
 - A text with both halves of a surrogate pair as two separate characters reaches Rust as one whole character, because JSON writes both the same way.
 - Rust cannot call back into Python, so a function that takes a Python function as an argument cannot be connected.
-- The saved pass for `test_sanitize_ws_text_makes_utf8_encodable` cannot detect a Rust regression for half of a surrogate pair: a Rust `String` cannot hold that input.
+- The saved pass for `test_sanitize_ws_text_makes_utf8_encodable` checks UTF-8 encodability and removal of the lone surrogate, but not the exact replacement text. The gateway's `half_a_surrogate_pair_is_replaced_for_the_clients_and_the_model` regression test in [`tests/gateway/main.rs`](../tests/gateway/main.rs) checks that text too.
 
 ## All 72,747 original test functions
 

@@ -3,6 +3,7 @@
 use std::{
     collections::VecDeque,
     convert::Infallible,
+    fmt::Display,
     path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
     sync::{Arc, Mutex},
@@ -34,9 +35,6 @@ use tokio_tungstenite::{
 
 /// Much more than each step needs. A test that waits so long has failed.
 const PATIENCE: Duration = Duration::from_secs(20);
-/// Half of a surrogate pair in JSON, and what the client puts in its place.
-pub const HALF_A_PAIR: &str = r"\ud83d";
-pub const INSTEAD_OF_HALF_A_PAIR: &str = "[half]";
 /// The time between two looks at something that gives no signal.
 pub const A_MOMENT: Duration = Duration::from_millis(5);
 
@@ -52,12 +50,20 @@ pub enum Reply {
     Long(usize),
     /// The start of an answer. Then the server closes the connection.
     CutOff(&'static str),
+    /// The start of an answer, followed by a transport error.
+    Disconnected(&'static str),
+    /// An answer stopped by the output token limit.
+    Truncated(&'static str),
     /// The start of an answer. Then nothing more comes.
     Stuck(&'static str),
-    /// No answer, but an HTTP status and a reason.
+    /// These chunks of a stream. Then the server closes the connection.
+    Chunks(&'static [&'static str]),
+    /// No answer, but an HTTP status and a reason. The server asks for a short pause.
     Refused(StatusCode, &'static str),
 }
 
+/// The chunk that says that the answer is complete.
+const COMPLETE: &str = "data: {\"choices\": [{\"delta\": {}, \"finish_reason\": \"stop\"}]}\n\n";
 const DONE: &str = "data: [DONE]\n\n";
 
 #[derive(Clone)]
@@ -91,6 +97,10 @@ impl Model {
         self.script.requests.lock().unwrap().clone()
     }
 
+    pub fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
     /// The messages of the last request as pairs of role and text.
     pub fn last_chat(&self) -> Vec<(String, String)> {
         let requests = self.requests();
@@ -107,16 +117,42 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
     let request = serde_json::from_slice(&request).unwrap();
     script.requests.lock().unwrap().push(request);
     let reply = script.replies.lock().unwrap().pop_front();
-    let part = |text: &str| chunk(&json!({"choices": [{"index": 0, "delta": {"content": text}}]}));
+    let part = |text: &str| chunk(json!({"choices": [{"index": 0, "delta": {"content": text}}]}));
     let (parts, is_stuck) = match reply.expect("the model gets more requests than the test wants") {
         Reply::Refused(status, reason) => {
             let body = json!({"error": {"message": reason}}).to_string();
-            return (status, [(header::RETRY_AFTER, "0")], body).into_response();
+            return (status, [(header::RETRY_AFTER, "0.05")], body).into_response();
         }
+        Reply::Disconnected(text) => {
+            let parts = stream::iter([
+                Ok(part(text)),
+                Err(std::io::Error::from(std::io::ErrorKind::ConnectionReset)),
+            ])
+            .then(async |part| {
+                tokio::task::yield_now().await;
+                part
+            });
+            return (
+                [(header::CONTENT_TYPE, "text/event-stream")],
+                Body::from_stream(parts),
+            )
+                .into_response();
+        }
+        Reply::Chunks(chunks) => (chunks.iter().copied().map(chunk).collect(), false),
         Reply::CutOff(text) => (vec![part(text)], false),
+        Reply::Truncated(text) => (
+            vec![
+                chunk(
+                    json!({"choices": [{"delta": {"content": text}, "finish_reason": "length"}]}),
+                ),
+                DONE.to_owned(),
+            ],
+            false,
+        ),
         Reply::Stuck(text) => (vec![part(text)], true),
         Reply::Long(count) => {
             let mut parts = vec![part(&"a".repeat(4096)).repeat(10); count / 10];
+            parts.push(COMPLETE.to_owned());
             parts.push(DONE.to_owned());
             (parts, false)
         }
@@ -124,10 +160,8 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
             let usage = json!({"prompt_tokens": 100, "completion_tokens": 10,
                 "prompt_tokens_details": {"cached_tokens": 40}});
             let mut parts: Vec<_> = texts.iter().copied().map(part).collect();
-            parts.push(chunk(
-                &json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}),
-            ));
-            parts.push(chunk(&json!({"choices": [], "usage": usage})));
+            parts.push(COMPLETE.to_owned());
+            parts.push(chunk(json!({"choices": [], "usage": usage})));
             parts.push(DONE.to_owned());
             (parts, false)
         }
@@ -145,7 +179,7 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
     ([(header::CONTENT_TYPE, "text/event-stream")], body).into_response()
 }
 
-fn chunk(data: &Value) -> String {
+fn chunk(data: impl Display) -> String {
     format!("data: {data}\n\n")
 }
 
@@ -183,13 +217,18 @@ impl Gateway {
             home,
             process,
         };
+        gateway.wait_for_the_socket().await;
+        gateway
+    }
+
+    /// Waits until the program takes connections. The file of the socket exists a moment before that.
+    pub async fn wait_for_the_socket(&self) {
         soon(async {
-            while !gateway.socket_path().exists() {
+            while UnixStream::connect(self.socket_path()).await.is_err() {
                 tokio::time::sleep(A_MOMENT).await;
             }
         })
         .await;
-        gateway
     }
 
     pub fn home(&self) -> &Path {
@@ -225,18 +264,20 @@ impl Gateway {
             .take()
     }
 
+    /// The request for a ticket, as `hermes` sends it.
+    pub async fn ticket_request(&self) -> Value {
+        let identity = self.identity().await;
+        json!({"protocol": 1, "id": 1, "verb": "session-ticket", "params": {
+            "profile_id": identity["served_profiles"][0]["profile_id"],
+            "instance_id": identity["instance_id"],
+            "purpose": "interactive",
+        }})
+    }
+
     /// Asks for a ticket and opens the WebSocket with it.
     pub async fn connect(&self) -> Client {
         let identity = self.identity().await;
-        let mut reply = self
-            .control(
-                &json!({"protocol": 1, "id": 1, "verb": "session-ticket", "params": {
-                    "profile_id": identity["served_profiles"][0]["profile_id"],
-                    "instance_id": identity["instance_id"],
-                    "purpose": "interactive",
-                }}),
-            )
-            .await;
+        let mut reply = self.control(&self.ticket_request().await).await;
         let ticket = reply["result"]["ticket"].take();
         let origin = identity["api_origin"].as_str().unwrap();
         let mut client = Client::open(origin, ticket.as_str(), &[]).await.unwrap();
@@ -285,6 +326,8 @@ pub fn command(home: &Path) -> Command {
         .args(["--profile", "default", "gateway", "run", "--quiet"])
         .env_clear()
         .env("HERMES_HOME", home)
+        // A home with a long path has its socket there. The folder goes away with the home.
+        .env("TMPDIR", home.parent().unwrap())
         .stdin(Stdio::null());
     command
 }
@@ -332,11 +375,7 @@ impl Client {
     /// The next frame, or `null` when the gateway closed the connection.
     async fn next(&mut self) -> Value {
         match soon(self.socket.next()).await {
-            Some(Ok(Message::Text(text))) => {
-                // A `Value` cannot hold half of a surrogate pair.
-                let text = text.replace(HALF_A_PAIR, INSTEAD_OF_HALF_A_PAIR);
-                serde_json::from_str(&text).unwrap()
-            }
+            Some(Ok(Message::Text(text))) => serde_json::from_str(&text).unwrap(),
             Some(Ok(Message::Close(_)) | Err(_)) | None => Value::Null,
             Some(Ok(other)) => panic!("not a text frame: {other:?}"),
         }
@@ -389,9 +428,20 @@ impl Client {
 
     /// Opens a chat and returns its name.
     pub async fn new_chat(&mut self) -> String {
-        let params = json!({"request_id": "request-1", "source": "cli", "cwd": "/work"});
+        self.new_chat_of("request-1", "cli").await
+    }
+
+    /// Opens a chat for one kind of `hermes` command and returns its name.
+    pub async fn new_chat_of(&mut self, request_id: &str, source: &str) -> String {
+        let params = json!({"request_id": request_id, "source": source, "cwd": "/work"});
         let answer = self.call("session.create", params).await;
         answer["result"]["session_id"].as_str().unwrap().to_owned()
+    }
+
+    /// Watches a chat that exists. Returns all that the client needs to show it.
+    pub async fn resume(&mut self, chat: &str) -> Value {
+        let params = json!({"session_id": chat});
+        self.call("session.resume", params).await["result"].take()
     }
 
     /// Sends a message, waits for the end of its turn, and returns the receipt with the result.
@@ -402,6 +452,20 @@ impl Client {
         let done = self.event_of_type("message.complete").await;
         assert_eq!(done["admission_id"], accepted["result"]["admission_id"]);
         self.receipt(chat, &done["admission_id"]).await
+    }
+
+    /// Waits for the end of a turn without watching the chat, and returns the receipt.
+    pub async fn receipt_at_the_end(&mut self, chat: &str, admission_id: &Value) -> Value {
+        soon(async {
+            loop {
+                let receipt = self.receipt(chat, admission_id).await;
+                if receipt["status"] == "terminal" {
+                    return receipt;
+                }
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        })
+        .await
     }
 
     pub async fn receipt(&mut self, chat: &str, admission_id: &Value) -> Value {

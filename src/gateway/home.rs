@@ -1,6 +1,7 @@
 //! Finds the profile home: the folder with the settings of one Hermes profile.
 
 use std::{
+    env,
     fs::{self, DirBuilder},
     io,
     os::unix::fs::{DirBuilderExt, MetadataExt},
@@ -18,11 +19,78 @@ const WRITABLE_BY_GROUP: u32 = 0o020;
 /// Where the command line and the environment say that the profile is.
 pub(crate) struct HomeSources {
     /// The value of `--profile`.
-    pub(crate) profile: Option<String>,
+    pub(super) profile: Option<String>,
     /// The value of `HERMES_HOME`.
-    pub(crate) hermes_home: Option<PathBuf>,
+    pub(super) hermes_home: Option<PathBuf>,
     /// The home folder of the user.
-    pub(crate) user_home: Option<PathBuf>,
+    pub(super) user_home: Option<PathBuf>,
+}
+
+impl HomeSources {
+    /// Reads the environment. A `HERMES_HOME` with only space in it is the same as none.
+    pub(crate) fn from_env(profile: Option<String>) -> Self {
+        let user_home = env::home_dir();
+        let hermes_home = env::var_os("HERMES_HOME").and_then(|home| {
+            let Some(text) = home.to_str() else {
+                return Some(home.into());
+            };
+            let text = Some(text.trim()).filter(|text| !text.is_empty())?;
+            let variable = |name: &str| env::var(name).ok();
+            Some(expand(text, user_home.as_deref(), variable))
+        });
+        Self {
+            profile,
+            hermes_home,
+            user_home,
+        }
+    }
+}
+
+/// Replaces `$NAME` and `${NAME}`, and then a `~` or `~user` at the start.
+///
+/// Not every shell does this, for example when the value has quotes. As in Python, a name that
+/// nobody knows stays as it is.
+fn expand(
+    path: &str,
+    user_home: Option<&Path>,
+    variable: impl Fn(&str) -> Option<String>,
+) -> PathBuf {
+    let mut expanded = String::with_capacity(path.len());
+    let mut rest = path;
+    while let Some(start) = rest.find('$') {
+        let (before, found) = rest.split_at(start);
+        let in_braces = found
+            .strip_prefix("${")
+            .and_then(|name| name.split_once('}'));
+        let (name, after) = in_braces.unwrap_or_else(|| {
+            let name = &found[1..];
+            let is_end = |sign: char| !sign.is_ascii_alphanumeric() && sign != '_';
+            name.split_at(name.find(is_end).unwrap_or(name.len()))
+        });
+        expanded.push_str(before);
+        match variable(name) {
+            Some(value) => expanded.push_str(&value),
+            None => expanded.push_str(&found[..found.len() - after.len()]),
+        }
+        rest = after;
+    }
+    expanded.push_str(rest);
+
+    let home = expanded.strip_prefix('~').and_then(|after| {
+        let (user, folder) = after.split_at(after.find('/').unwrap_or(after.len()));
+        let home = if user.is_empty() {
+            user_home?.to_owned()
+        } else {
+            home_of(user)?
+        };
+        Some(home.join(folder.trim_start_matches('/')))
+    });
+    home.unwrap_or_else(|| expanded.into())
+}
+
+fn home_of(user: &str) -> Option<PathBuf> {
+    let record = getent("passwd", Some(user)).ok()?;
+    record.trim_end().split(':').nth(5).map(PathBuf::from)
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -115,18 +183,16 @@ fn owner_has_private_group(uid: u32, gid: u32) -> io::Result<bool> {
     Ok(private_group_from_records(
         uid,
         gid,
-        &getent("passwd", Some(uid))?,
-        &getent("group", Some(gid))?,
+        &getent("passwd", Some(&uid.to_string()))?,
+        &getent("group", Some(&gid.to_string()))?,
         &getent("passwd", None)?,
     ))
 }
 
-fn getent(database: &str, id: Option<u32>) -> io::Result<String> {
+fn getent(database: &str, key: Option<&str>) -> io::Result<String> {
     let mut command = Command::new("getent");
     command.arg(database);
-    if let Some(id) = id {
-        command.arg(id.to_string());
-    }
+    command.args(key);
     let output = command.output()?;
     if !output.status.success() {
         return Err(io::Error::other("cannot query the system account database"));
@@ -239,6 +305,32 @@ mod tests {
             (path.as_path(), name.as_str()),
             (Path::new("/home/user/.hermes"), "default")
         );
+    }
+
+    #[test]
+    fn a_home_with_a_tilde_or_a_variable_is_expanded_as_in_python() {
+        let variable = |name: &str| match name {
+            "DATA" => Some("/data".to_owned()),
+            "TILDE" => Some("~/x".to_owned()),
+            _ => None,
+        };
+        for (path, expected) in [
+            // The cases of `test_startup_fast_guards.py` and `test_process_hermes_home_expansion.py`.
+            ("~/.x", "/home/user/.x"),
+            ("/abs", "/abs"),
+            ("~", "/home/user"),
+            ("$DATA/hermes", "/data/hermes"),
+            ("${DATA}/hermes", "/data/hermes"),
+            ("$TILDE", "/home/user/x"),
+            ("/a/~", "/a/~"),
+            ("$UNKNOWN/${UNKNOWN}/$", "$UNKNOWN/${UNKNOWN}/$"),
+            ("~no-such-user/x", "~no-such-user/x"),
+        ] {
+            let expanded = expand(path, Some(Path::new("/home/user")), variable);
+            assert_eq!(expanded, Path::new(expected), "{path}");
+        }
+        #[cfg(target_os = "linux")]
+        assert_eq!(expand("~root", None, variable), Path::new("/root"));
     }
 
     #[test]

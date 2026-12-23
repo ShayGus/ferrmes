@@ -1,7 +1,5 @@
 //! The command line. It uses the names of the `hermes` commands and options.
 
-use std::{env, path::PathBuf};
-
 use clap::{ArgAction, Args, Parser, Subcommand};
 use tracing::level_filters::LevelFilter;
 
@@ -65,13 +63,6 @@ impl Cli {
             .with_writer(std::io::stderr)
             .with_ansi(false)
             .init();
-        let sources = HomeSources {
-            profile: self.profile,
-            hermes_home: env::var_os("HERMES_HOME")
-                .filter(|home| !home.is_empty())
-                .map(PathBuf::from),
-            user_home: env::home_dir(),
-        };
-        gateway::run(sources, options.idle_exit).await
+        gateway::run(HomeSources::from_env(self.profile), options.idle_exit).await
     }
 }

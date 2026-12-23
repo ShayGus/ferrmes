@@ -70,14 +70,16 @@ async fn converse(mut socket: WebSocket, gateway: &Arc<Gateway>) -> Result<(), a
         Outbox::new(frames, is_too_slow.clone()),
     );
     client.greet();
-    tokio::select! {
+    let result = tokio::select! {
         result = exchange(&mut socket, &client, waiting, &gateway.hang_up) => result,
         // The client does not read, so it cannot get a last message. The connection is dropped.
         () = is_too_slow.cancelled() => {
             tracing::warn!("a client reads too slowly, so its connection is closed");
             Ok(())
         }
-    }
+    };
+    client.leave_all();
+    result
 }
 
 /// Reads requests and sends answers and events.

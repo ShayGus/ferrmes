@@ -9,7 +9,8 @@ use std::{
 };
 
 use reqwest::Url;
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer, de::IgnoredAny};
+use serde_json::Value;
 
 const DEFAULT_IDLE_EXIT: Duration = Duration::from_mins(10);
 const DEFAULT_ATTEMPTS: NonZeroU32 = NonZeroU32::new(3).unwrap();
@@ -41,7 +42,9 @@ pub(super) enum RouteError {
 
 /// The settings from `config.yaml` and `.env`.
 pub(super) struct Config {
-    file: File,
+    model: ModelSettings,
+    agent: Agent,
+    gateway: GatewaySection,
     env: Environment,
 }
 
@@ -51,24 +54,71 @@ struct File {
     model: Option<Model>,
     agent: Option<Agent>,
     gateway: Option<GatewaySection>,
+    // Older files have these settings of the model here.
+    #[serde(deserialize_with = "text_or_number")]
+    provider: Option<String>,
+    base_url: Option<String>,
+    api_base: Option<String>,
+    context_length: Option<u64>,
 }
 
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Model {
     Name(String),
-    Details(Box<ModelDetails>),
+    Section(Box<ModelSection>),
 }
 
-#[derive(Clone, Default, Deserialize)]
+/// The `model` section as it can be in the file. The first of the three names that has a text counts.
+#[derive(Default, Deserialize)]
 #[serde(default)]
-struct ModelDetails {
-    default: Option<String>,
+struct ModelSection {
+    default: Option<ModelName>,
+    model: Option<ModelName>,
+    name: Option<ModelName>,
+    #[serde(deserialize_with = "text_or_number")]
+    provider: Option<String>,
+    base_url: Option<String>,
+    /// The name of `base_url` in other programs.
+    api_base: Option<String>,
+    api_key: Option<String>,
+    #[serde(alias = "api_key_env")]
+    key_env: Option<String>,
+    api_mode: Option<String>,
+    context_length: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ModelName {
+    Plain(String),
+    WithProvider(Box<ModelWithProvider>),
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ModelWithProvider {
+    #[serde(deserialize_with = "text_or_number")]
     model: Option<String>,
+    #[serde(deserialize_with = "text_or_number")]
+    default: Option<String>,
+    #[serde(deserialize_with = "text_or_number")]
+    provider: Option<String>,
+    #[serde(flatten)]
+    #[expect(
+        clippy::zero_sized_map_values,
+        reason = "`flatten` needs a map, and only the names are used"
+    )]
+    not_used: HashMap<String, IgnoredAny>,
+}
+
+/// The settings of the model, after each one has only one place.
+#[derive(Default)]
+struct ModelSettings {
+    name: Option<String>,
     provider: Option<String>,
     base_url: Option<String>,
     api_key: Option<String>,
-    #[serde(alias = "api_key_env")]
     key_env: Option<String>,
     api_mode: Option<String>,
     context_length: Option<u64>,
@@ -84,6 +134,82 @@ struct Agent {
 #[serde(default)]
 struct GatewaySection {
     unmanaged_idle_exit_seconds: Option<f64>,
+}
+
+impl ModelSettings {
+    /// Reads the older and the other ways to write the settings, with the order of Hermes.
+    fn from_file(file: File) -> (Self, Agent, GatewaySection) {
+        let section = match file.model {
+            None => ModelSection::default(),
+            Some(Model::Name(name)) => ModelSection {
+                default: Some(ModelName::Plain(name)),
+                ..ModelSection::default()
+            },
+            Some(Model::Section(section)) => *section,
+        };
+        let mut provider = filled(section.provider);
+        let mut chosen = None;
+        for (place, name) in [
+            ("default", section.default),
+            ("model", section.model),
+            ("name", section.name),
+        ] {
+            let name = match name {
+                None => None,
+                Some(ModelName::Plain(name)) => filled(Some(name)),
+                Some(ModelName::WithProvider(nested)) => {
+                    let nested = *nested;
+                    for key in nested.not_used.keys() {
+                        // The value can be a key for a server, so only its name goes to the log.
+                        tracing::warn!("config.yaml: model.{place}.{key} is not used");
+                    }
+                    if provider
+                        .as_deref()
+                        .is_none_or(|provider| provider == "auto")
+                    {
+                        provider = filled(nested.provider).or(provider);
+                    }
+                    filled(nested.model).or_else(|| filled(nested.default))
+                }
+            };
+            chosen = chosen.or(name);
+        }
+        let settings = Self {
+            name: chosen,
+            provider: provider.or_else(|| filled(file.provider)),
+            base_url: filled(section.base_url)
+                .or_else(|| filled(file.base_url))
+                .or_else(|| filled(file.api_base))
+                .or_else(|| filled(section.api_base)),
+            api_key: section.api_key,
+            key_env: section.key_env,
+            api_mode: section.api_mode,
+            context_length: [section.context_length, file.context_length]
+                .into_iter()
+                .flatten()
+                .find(|length| *length > 0),
+        };
+        (
+            settings,
+            file.agent.unwrap_or_default(),
+            file.gateway.unwrap_or_default(),
+        )
+    }
+}
+
+/// The text without the space around it, if it has something.
+fn filled(text: Option<String>) -> Option<String> {
+    Some(text?.trim().to_owned()).filter(|text| !text.is_empty())
+}
+
+/// Reads a name. A name of digits, such as `provider: 2`, is a number in YAML.
+fn text_or_number<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    match Value::deserialize(deserializer)? {
+        Value::Null => Ok(None),
+        Value::String(text) => Ok(Some(text)),
+        Value::Number(number) => Ok(Some(number.to_string())),
+        _ => Err(serde::de::Error::custom("this must be a text")),
+    }
 }
 
 /// Where a chat sends its messages. It does not change during the chat.
@@ -117,6 +243,21 @@ impl ApiKey {
     }
 }
 
+#[cfg(test)]
+impl Route {
+    /// For tests that send nothing.
+    pub(super) fn example() -> Self {
+        Self {
+            provider: "custom".to_owned(),
+            model: "small".to_owned(),
+            url: Url::parse("http://127.0.0.1:1/v1").unwrap(),
+            key: ApiKey(NO_KEY.to_owned()),
+            context_length: None,
+            attempts: DEFAULT_ATTEMPTS,
+        }
+    }
+}
+
 impl fmt::Debug for ApiKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("ApiKey(..)")
@@ -135,13 +276,22 @@ impl Config {
         };
         let path = home.join(".env");
         let env = Environment::parse(&read_if_present(&path).await?.unwrap_or_default());
-        Ok(Self { file, env })
+        Ok(Self::new(file, env))
+    }
+
+    fn new(file: File, env: Environment) -> Self {
+        let (model, agent, gateway) = ModelSettings::from_file(file);
+        Self {
+            model,
+            agent,
+            gateway,
+            env,
+        }
     }
 
     /// How long a gateway that a client started stays without work. `None` means that it stays.
     pub(super) fn idle_exit(&self) -> Option<Duration> {
-        let section = self.file.gateway.as_ref();
-        match section.and_then(|section| section.unmanaged_idle_exit_seconds) {
+        match self.gateway.unmanaged_idle_exit_seconds {
             None => Some(DEFAULT_IDLE_EXIT),
             Some(seconds) if seconds > 0.0 => Duration::try_from_secs_f64(seconds).ok(),
             Some(_) => None,
@@ -150,14 +300,7 @@ impl Config {
 
     /// Finds the model server for a new chat. `model` is the choice of the client, if it made one.
     pub(super) fn route(&self, model: Option<&str>) -> Result<Route, RouteError> {
-        let details = match &self.file.model {
-            None => ModelDetails::default(),
-            Some(Model::Name(name)) => ModelDetails {
-                default: Some(name.clone()),
-                ..ModelDetails::default()
-            },
-            Some(Model::Details(details)) => details.as_ref().clone(),
-        };
+        let settings = &self.model;
         let setting = |value: &Option<String>| {
             value
                 .as_deref()
@@ -166,38 +309,35 @@ impl Config {
         };
         let model = model
             .map(str::to_owned)
-            .or_else(|| setting(&details.default))
-            .or_else(|| setting(&details.model))
+            .or_else(|| setting(&settings.name))
             .ok_or(RouteError::NoModel)?;
-        let provider = setting(&details.provider).unwrap_or_else(|| "auto".to_owned());
-        let ("custom" | "auto", Some(base_url)) = (provider.as_str(), setting(&details.base_url))
+        let provider = setting(&settings.provider).unwrap_or_else(|| "auto".to_owned());
+        let ("custom" | "auto", Some(base_url)) = (provider.as_str(), setting(&settings.base_url))
         else {
             return Err(RouteError::Provider(provider));
         };
-        if let Some(mode) = setting(&details.api_mode).filter(|mode| mode != "chat_completions") {
+        if let Some(mode) = setting(&settings.api_mode).filter(|mode| mode != "chat_completions") {
             return Err(RouteError::ApiMode(mode));
         }
         let url =
             chat_completions(&base_url).ok_or_else(|| RouteError::BaseUrl(base_url.clone()))?;
-        let key = setting(&details.api_key)
+        let key = setting(&settings.api_key)
             .filter(|key| !key.contains("${"))
-            .or_else(|| self.env.get(&setting(&details.key_env)?))
+            .or_else(|| self.env.get(&setting(&settings.key_env)?))
             .or_else(|| self.env.key_for(&url, &base_url))
             .unwrap_or_else(|| NO_KEY.to_owned());
-        let attempts = self
-            .file
-            .agent
-            .as_ref()
-            .and_then(|agent| agent.api_max_retries);
         Ok(Route {
             provider: "custom".to_owned(),
             model,
             url,
             key: ApiKey(key),
-            context_length: details.context_length,
-            attempts: attempts.map_or(DEFAULT_ATTEMPTS, |count| {
-                NonZeroU32::new(count).unwrap_or(NonZeroU32::MIN)
-            }),
+            context_length: settings.context_length,
+            attempts: self
+                .agent
+                .api_max_retries
+                .map_or(DEFAULT_ATTEMPTS, |count| {
+                    NonZeroU32::new(count).unwrap_or(NonZeroU32::MIN)
+                }),
         })
     }
 }
@@ -283,22 +423,48 @@ impl Environment {
 
     /// A key that belongs to the host of the address. A key never goes to another host.
     fn key_for(&self, url: &Url, base_url: &str) -> Option<String> {
+        let host = url.host_str()?.trim_end_matches('.');
         let is_host = |domain: &str| {
-            url.host_str()
-                .and_then(|host| host.strip_suffix(domain))
+            host.strip_suffix(domain)
                 .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
         };
         let own_server = self
             .get("OPENAI_BASE_URL")
             .is_some_and(|own| own.trim_end_matches('/') == base_url.trim_end_matches('/'));
-        if is_host("openai.com") || is_host("openai.azure.com") || own_server {
-            self.get("OPENAI_API_KEY")
-        } else if is_host("openrouter.ai") {
-            self.get("OPENROUTER_API_KEY")
-        } else {
-            None
-        }
+        let is_openai = is_host("openai.com") || is_host("openai.azure.com") || own_server;
+        [
+            (is_host("ollama.com"), "OLLAMA_API_KEY"),
+            (is_openai, "OPENAI_API_KEY"),
+            (is_host("openrouter.ai"), "OPENROUTER_API_KEY"),
+        ]
+        .into_iter()
+        .filter(|(belongs, _)| *belongs)
+        .find_map(|(_, name)| self.get(name))
+        .or_else(|| self.get(&vendor_key(host)?))
     }
+}
+
+/// The variable for the key of a host: `api.deepseek.com` gives `DEEPSEEK_API_KEY`.
+///
+/// The name comes from the last part but one. So `api.deepseek.com.example.org` gives
+/// `EXAMPLE_API_KEY`, and the other key stays here.
+fn vendor_key(host: &str) -> Option<String> {
+    let parts: Vec<_> = host
+        .split('.')
+        .filter(|part| !part.is_empty())
+        .skip_while(|part| ["api", "www"].contains(part))
+        .collect();
+    let [.., vendor, last] = parts[..] else {
+        return None;
+    };
+    let is_address = host.contains(':') || last.contains(|sign: char| sign.is_ascii_digit());
+    let vendor = vendor
+        .replace(|sign: char| !sign.is_alphanumeric(), "_")
+        .to_uppercase();
+    // These three have their own rules in `key_for`.
+    let has_own_rule = ["OPENAI", "OPENROUTER", "OLLAMA"].contains(&vendor.as_str());
+    let is_name = vendor.starts_with(char::is_alphabetic);
+    (is_name && !is_address && !has_own_rule).then(|| format!("{vendor}_API_KEY"))
 }
 
 #[cfg(test)]
@@ -306,10 +472,7 @@ mod tests {
     use super::*;
 
     fn config(yaml: &str, env: &str) -> Config {
-        Config {
-            file: parse_yaml(yaml).unwrap(),
-            env: Environment::parse(env),
-        }
+        Config::new(parse_yaml(yaml).unwrap(), Environment::parse(env))
     }
 
     fn route(yaml: &str, env: &str) -> Route {
@@ -378,6 +541,135 @@ unknown_section: {a: [1, 2]}
         }
         let missing = format!("model: {{{model}, api_key: '${{FERRMES_TEST_NOT_SET}}'}}");
         assert_eq!(route(&missing, env).key.secret(), NO_KEY);
+    }
+
+    #[test]
+    fn a_key_for_the_vendor_of_the_host_goes_only_to_that_host() {
+        // The cases of `test_model_probe_credentials.py` and `test_runtime_provider_resolution.py`.
+        let env = "DEEPSEEK_API_KEY=deepseek-1\nOLLAMA_API_KEY=ollama-1\nOPENAI_API_KEY=openai-1\n\
+                   MY_LAB_API_KEY=lab-1\nEXAMPLE_API_KEY=\n";
+        for (base_url, key) in [
+            ("https://api.deepseek.com/v1", "deepseek-1"),
+            ("https://API.DeepSeek.com./v1", "deepseek-1"),
+            ("https://www.api.my-lab.io/v1", "lab-1"),
+            ("https://ollama.com/v1", "ollama-1"),
+            ("https://api.deepseek.com.attacker.test/v1", NO_KEY),
+            ("https://ollama.example/v1", NO_KEY),
+            ("https://api.openai.example/v1", NO_KEY),
+            ("https://api.example.com/v1", NO_KEY),
+            ("https://deepseek/v1", NO_KEY),
+            ("http://localhost:1/v1", NO_KEY),
+            ("http://[::1]:1/v1", NO_KEY),
+        ] {
+            let yaml = format!("model: {{provider: custom, default: m, base_url: '{base_url}'}}");
+            assert_eq!(route(&yaml, env).key.secret(), key, "{base_url}");
+        }
+        assert_eq!(vendor_key("10.0.0.7"), None);
+        assert_eq!(vendor_key("api.1host.com"), None);
+    }
+
+    #[test]
+    fn older_ways_to_write_the_model_work() {
+        // The cases of `test_cli_init.py`, from line 587.
+        let url = "https://example.com/v1";
+        for (yaml, model) in [
+            // Settings at the top fill only what the section does not have.
+            (format!("base_url: {url}\nmodel: some-model"), "some-model"),
+            (format!("base_url: {url}\nmodel: {{default: m}}"), "m"),
+            (
+                format!("base_url: https://old.example\nmodel: {{default: m, base_url: '{url}'}}"),
+                "m",
+            ),
+            (format!("model: {{default: m, api_base: '{url}'}}"), "m"),
+            (
+                format!("api_base: {url}\nmodel: {{default: m, api_base: 'https://a.example'}}"),
+                "m",
+            ),
+            (
+                format!("api_base: https://a.example\nmodel: {{default: m, base_url: '{url}'}}"),
+                "m",
+            ),
+            // `default`, then `model`, then `name`.
+            (
+                format!("model: {{model: m-key, base_url: '{url}'}}"),
+                "m-key",
+            ),
+            (
+                format!("model: {{name: n-key, base_url: '{url}'}}"),
+                "n-key",
+            ),
+            (
+                format!("model: {{name: n-key, model: m-key, base_url: '{url}'}}"),
+                "m-key",
+            ),
+            (
+                format!("model: {{default: '', name: n-key, base_url: '{url}'}}"),
+                "n-key",
+            ),
+            // A name with its provider. The server and the protocol come only from the section, as in
+            // `test_nested_extras_do_not_change_endpoint_precedence` of Hermes.
+            (
+                format!(
+                    "model: {{default: {{provider: custom, model: x/y, base_url: 'https://nested.example/v1', \
+                    api_mode: anthropic_messages}}, base_url: '{url}'}}"
+                ),
+                "x/y",
+            ),
+            (
+                format!("model: {{name: {{default: ' x/y '}}, base_url: '{url}'}}"),
+                "x/y",
+            ),
+        ] {
+            let route = route(&yaml, "");
+            assert_eq!(route.model, model, "{yaml}");
+            assert_eq!(
+                route.url.as_str(),
+                "https://example.com/v1/chat/completions",
+                "{yaml}"
+            );
+        }
+        let length = |yaml: &str| route(yaml, "").context_length;
+        let model = format!("default: m, base_url: '{url}'");
+        assert_eq!(
+            length(&format!("context_length: 8000\nmodel: {{{model}}}")),
+            Some(8000)
+        );
+        assert_eq!(
+            length(&format!(
+                "context_length: 8000\nmodel: {{{model}, context_length: 9000}}"
+            )),
+            Some(9000)
+        );
+    }
+
+    #[test]
+    fn the_provider_of_the_section_comes_before_the_older_places() {
+        let provider = |yaml: &str| config(yaml, "").model.provider;
+        for (yaml, expected) in [
+            ("provider: opencode-go\nmodel: {default: m}", "opencode-go"),
+            (
+                "provider: stale\nmodel: {default: m, provider: right}",
+                "right",
+            ),
+            ("model: {default: {provider: nous, model: m}}", "nous"),
+            (
+                "model: {default: {provider: nous, model: m}, provider: auto}",
+                "nous",
+            ),
+            (
+                "model: {default: {provider: nous, model: m}, provider: anthropic}",
+                "anthropic",
+            ),
+            ("model: {model: {provider: openai, model: m}}", "openai"),
+            (
+                "provider: stale\nmodel: {name: {provider: openai, model: m}}",
+                "openai",
+            ),
+            ("model: {default: m, provider: 2}", "2"),
+        ] {
+            assert_eq!(provider(yaml).as_deref(), Some(expected), "{yaml}");
+        }
+        assert_eq!(provider("model: {default: m}"), None);
     }
 
     #[test]

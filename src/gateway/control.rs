@@ -8,15 +8,16 @@ use std::{
     io::{self, Write},
     os::unix::{
         ffi::OsStrExt,
-        fs::{DirBuilderExt, FileTypeExt, PermissionsExt},
+        fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt},
     },
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
 
+use rustix::io::Errno;
 use serde::Deserialize;
-use serde_json::{Value, json, value::RawValue};
+use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 use tokio::{
@@ -40,6 +41,7 @@ const LONGEST_REQUEST: u64 = 64 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(2);
 const ONLY_OWNER: u32 = 0o600;
 const ONLY_OWNER_FOLDER: u32 = 0o700;
+const FOR_OTHERS: u32 = 0o077;
 
 #[derive(Debug, thiserror::Error)]
 #[error("cannot open the control socket {path}", path = .path.display())]
@@ -58,48 +60,84 @@ pub(super) struct ControlSocket {
 
 impl ControlSocket {
     /// Opens the socket. The caller must own the home, because an old socket is replaced.
-    pub(super) fn open(home: &ProfileHome) -> Result<Self, ControlError> {
-        let direct = home.path().join("gateway.sock");
-        if fits(&direct) {
-            let listener = bind(&direct).map_err(|source| ControlError {
-                path: direct.clone(),
-                source,
-            })?;
-            return Ok(Self {
-                listener,
-                files: vec![direct],
-                _folder: None,
-            });
-        }
-        let pointer = home.path().join("gateway.sock.path");
-        Self::open_elsewhere(home, &pointer).map_err(|source| ControlError {
-            path: pointer,
-            source,
-        })
+    pub(super) async fn open(home: &ProfileHome) -> Result<Self, ControlError> {
+        Self::open_with(home, &short_folders(), listen).await
     }
 
-    /// Opens the socket in a new folder with a short path, and writes the path in the home.
-    fn open_elsewhere(home: &ProfileHome, pointer: &Path) -> io::Result<Self> {
+    /// Opens the socket in the home, or in one of the folders `short` if the home cannot hold it:
+    /// its path is too long, or its file system has no private sockets.
+    async fn open_with(
+        home: &ProfileHome,
+        short: &[PathBuf],
+        listen: impl AsyncFn(&Path) -> io::Result<UnixListener>,
+    ) -> Result<Self, ControlError> {
+        let direct = home.path().join("gateway.sock");
+        if fits(&direct) {
+            match listen(&direct).await {
+                Ok(listener) => {
+                    return Ok(Self {
+                        listener,
+                        files: vec![direct],
+                        _folder: None,
+                    });
+                }
+                Err(error) if is_not_supported(&error) => {
+                    tracing::warn!(%error, "the home cannot hold the control socket, so a short folder gets it");
+                }
+                Err(source) => {
+                    return Err(ControlError {
+                        path: direct,
+                        source,
+                    });
+                }
+            }
+        }
+        let pointer = home.path().join("gateway.sock.path");
+        Self::open_elsewhere(home, short, &pointer, listen)
+            .await
+            .map_err(|source| ControlError {
+                path: pointer,
+                source,
+            })
+    }
+
+    /// Opens the socket in a folder with a short path, and writes the path in the home.
+    async fn open_elsewhere(
+        home: &ProfileHome,
+        short: &[PathBuf],
+        pointer: &Path,
+        listen: impl AsyncFn(&Path) -> io::Result<UnixListener>,
+    ) -> io::Result<Self> {
         // The client finds the socket only if the folder and the socket have these names.
         let digest =
             base16ct::lower::encode_string(&Sha256::digest(home.path().as_os_str().as_bytes()));
-        let name = format!("hermes-gw-{}/control.sock", &digest[..16]);
-        let new_folder = |parent: &Path| tempfile::Builder::new().prefix("hgw-").tempdir_in(parent);
-        let mut folder = new_folder(&env::temp_dir())?;
-        if !fits(&folder.path().join(&name)) {
-            folder = new_folder(Path::new("/tmp"))?;
+        let name = format!("hermes-gw-{}", &digest[..16]);
+        let path_in = |parent: &Path| parent.join(&name).join("control.sock");
+        let parent = short
+            .iter()
+            .find(|parent| fits(&path_in(parent)))
+            .ok_or(io::ErrorKind::InvalidFilename)?;
+        make_private_folder(&parent.join(&name))?;
+        // Another user can make a folder with this name first. Then a folder with a new name is used.
+        let new_folder = if is_private_folder(&parent.join(&name))? {
+            None
+        } else {
+            let folder = tempfile::Builder::new().prefix("hgw-").tempdir_in(parent)?;
+            make_private_folder(&folder.path().join(&name))?;
+            Some(folder)
+        };
+        let path = path_in(new_folder.as_ref().map_or(parent, TempDir::path));
+        if !fits(&path) {
+            return Err(io::ErrorKind::InvalidFilename.into());
         }
-        let path = folder.path().join(&name);
-        if let Some(parent) = path.parent() {
-            DirBuilder::new().mode(ONLY_OWNER_FOLDER).create(parent)?;
-        }
-        let listener = bind(&path)?;
+        let mut socket = Self {
+            listener: listen(&path).await?,
+            files: vec![path.clone()],
+            _folder: new_folder,
+        };
         replace_file(pointer, |file| file.write_all(path.as_os_str().as_bytes()))?;
-        Ok(Self {
-            listener,
-            files: vec![pointer.to_owned(), path],
-            _folder: Some(folder),
-        })
+        socket.files.push(pointer.to_owned());
+        Ok(socket)
     }
 
     /// Answers requests until the future is dropped.
@@ -141,18 +179,117 @@ fn fits(path: &Path) -> bool {
     path.as_os_str().len() <= LONGEST_PATH
 }
 
-fn bind(path: &Path) -> io::Result<UnixListener> {
-    match fs::symlink_metadata(path) {
+/// The folders for the socket of a home that cannot hold it, the best one first.
+fn short_folders() -> Vec<PathBuf> {
+    short_folders_with(
+        env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
+        env::temp_dir(),
+    )
+}
+
+fn short_folders_with(of_user: Option<PathBuf>, temporary: PathBuf) -> Vec<PathBuf> {
+    let of_user =
+        of_user.filter(|folder| folder.is_absolute() && is_private_folder(folder).unwrap_or(false));
+    of_user
+        .into_iter()
+        .chain([temporary, "/tmp".into()])
+        .collect()
+}
+
+fn make_private_folder(path: &Path) -> io::Result<()> {
+    match DirBuilder::new().mode(ONLY_OWNER_FOLDER).create(path) {
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        made => made,
+    }
+}
+
+fn is_private_folder(path: &Path) -> io::Result<bool> {
+    let found = fs::symlink_metadata(path)?;
+    Ok(found.is_dir() && is_mine(&found) && found.mode() & FOR_OTHERS == 0)
+}
+
+/// Whether the file system cannot have the socket. Some systems have two numbers for this.
+fn is_not_supported(error: &io::Error) -> bool {
+    Errno::from_io_error(error)
+        .is_some_and(|number| [Errno::OPNOTSUPP, Errno::NOTSUP].contains(&number))
+}
+
+fn is_mine(found: &fs::Metadata) -> bool {
+    found.uid() == rustix::process::getuid().as_raw()
+}
+
+/// Opens a socket that only this user can use, in the place of an old one.
+async fn listen(path: &Path) -> io::Result<UnixListener> {
+    listen_with(
+        path,
+        |path| fs::symlink_metadata(path),
+        |path| fs::set_permissions(path, Permissions::from_mode(ONLY_OWNER)),
+        |path| fs::remove_file(path),
+    )
+    .await
+}
+
+async fn listen_with(
+    path: &Path,
+    metadata: impl Fn(&Path) -> io::Result<fs::Metadata>,
+    chmod: impl Fn(&Path) -> io::Result<()>,
+    remove: impl Fn(&Path) -> io::Result<()>,
+) -> io::Result<UnixListener> {
+    match metadata(path) {
+        Ok(old) if old.is_symlink() || !is_mine(&old) => {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         // A gateway that was killed left it.
-        Ok(old) if old.file_type().is_socket() => fs::remove_file(path)?,
-        Ok(_) => return Err(io::ErrorKind::AlreadyExists.into()),
+        Ok(old) => remove(path).map_err(|error| match Errno::from_io_error(&error) {
+            Some(Errno::INVAL) if old.file_type().is_socket() => Errno::OPNOTSUPP.into(),
+            _ => error,
+        })?,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error),
     }
-    let listener = UnixListener::bind(path)?;
-    // `converse` checks the user too, so nobody can use the moment before this line.
-    fs::set_permissions(path, Permissions::from_mode(ONLY_OWNER))?;
+    let listener = match UnixListener::bind(path) {
+        // Some shared folders do not show an old socket.
+        Err(error) if error.kind() == io::ErrorKind::AddrInUse && nobody_listens(path).await => {
+            remove(path)?;
+            UnixListener::bind(path)?
+        }
+        listener => listener?,
+    };
+    // `converse` checks the user too, so nobody can use the moment before this line. Some file
+    // systems refuse this or ignore it. `check_private` finds both.
+    if let Err(error) = chmod(path) {
+        tracing::debug!(%error, "cannot set the permissions of the control socket");
+    }
+    if let Err(problem) = check_private(path) {
+        drop(listener);
+        if let Err(error) = remove(path) {
+            tracing::warn!(%error, path = %path.display(), "cannot remove a file");
+        }
+        return Err(problem);
+    }
     Ok(listener)
+}
+
+async fn nobody_listens(path: &Path) -> bool {
+    match UnixStream::connect(path).await {
+        Ok(_) => false,
+        Err(error) => matches!(
+            error.kind(),
+            io::ErrorKind::ConnectionRefused | io::ErrorKind::NotFound
+        ),
+    }
+}
+
+/// Checks that the file system keeps the socket private.
+fn check_private(path: &Path) -> io::Result<()> {
+    let found = fs::symlink_metadata(path)?;
+    if !found.file_type().is_socket() || !is_mine(&found) {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    if found.mode() & FOR_OTHERS != 0 {
+        return Err(Errno::OPNOTSUPP.into());
+    }
+    Ok(())
 }
 
 async fn converse(mut stream: UnixStream, gateway: &Gateway) -> io::Result<()> {
@@ -168,14 +305,9 @@ async fn converse(mut stream: UnixStream, gateway: &Gateway) -> io::Result<()> {
     stream.write_all(reply.as_bytes()).await
 }
 
-#[derive(Deserialize)]
-struct Request<'a> {
-    protocol: Option<Value>,
-    verb: Value,
-    id: Option<Value>,
-    #[serde(borrow)]
-    params: Option<&'a RawValue>,
-}
+/// The fields of a request. Only `session-ticket` refuses others.
+type Request = Map<String, Value>;
+const REQUEST_FIELDS: [&str; 4] = ["protocol", "verb", "id", "params"];
 
 /// The parameters of `session-ticket`. A client that asks for more than this gateway has is refused.
 #[derive(Deserialize)]
@@ -186,21 +318,22 @@ struct TicketParams {
     purpose: String,
     #[serde(default = "whole_profile")]
     scope: String,
-    /// What to do when the gateway waits for a restart. This gateway never does that.
-    #[expect(
-        dead_code,
-        reason = "the client can send it, so it must not be refused"
-    )]
-    restart_wait: Option<String>,
+    /// What to do when the gateway waits for a restart. This gateway never waits for one.
+    #[serde(default = "no_wait")]
+    restart_wait: String,
 }
 
 fn whole_profile() -> String {
     "profile".to_owned()
 }
 
+fn no_wait() -> String {
+    "refuse".to_owned()
+}
+
 fn answer(gateway: &Gateway, line: &[u8]) -> Value {
-    let (id, answer) = match serde_json::from_slice::<Request<'_>>(line) {
-        Ok(mut request) => (request.id.take(), handle(gateway, &request)),
+    let (id, answer) = match serde_json::from_slice::<Request>(line) {
+        Ok(request) => (request.get("id").cloned(), handle(gateway, request)),
         Err(error) => (None, Err(json!({"error": format!("ValueError: {error}")}))),
     };
     let mut reply = match answer {
@@ -211,31 +344,54 @@ fn answer(gateway: &Gateway, line: &[u8]) -> Value {
         }
     };
     reply["protocol"] = PROTOCOL.into();
-    if let Some(id) = id {
+    if let Some(id) = id.filter(|id| !id.is_null()) {
         reply["id"] = id;
     }
     reply
 }
 
 /// Returns the result, or the fields that explain the problem.
-fn handle(gateway: &Gateway, request: &Request<'_>) -> Result<Value, Value> {
-    match request.verb.as_str() {
+fn handle(gateway: &Gateway, request: Request) -> Result<Value, Value> {
+    let verb = request.get("verb").unwrap_or(&Value::Null);
+    match verb.as_str() {
         Some("identify") => Ok(identify(gateway)),
         Some("status") => status(gateway).map_err(|error| json!({"error": error.to_string()})),
         Some("session-ticket") => ticket(gateway, request)
             .map_err(|reason| json!({"error": format!("PermissionError: {reason}")})),
         _ => Err(json!({
-            "error": format!("unknown verb: {}", request.verb),
+            "error": format!("unknown verb: {verb}"),
             "supported_verbs": ["identify", "status"],
         })),
+    }
+}
+
+/// The program that started this gateway and starts it again when it ends. `None` means a person or
+/// a client. The names are those of Hermes.
+pub(super) fn supervisor() -> Option<&'static str> {
+    let variable = |name| env::var(name).ok().filter(|value| !value.is_empty());
+    let is_launchd_job = || {
+        ["XPC_SERVICE_NAME", "HERMES_LAUNCHD_LABEL"]
+            .into_iter()
+            .filter_map(variable)
+            .any(|label| label.trim().starts_with("ai.hermes"))
+            || variable("LAUNCHD_SOCKET").is_some()
+    };
+    // systemd sets this variable for each service that it starts.
+    if variable("INVOCATION_ID").is_some() {
+        Some("systemd")
+    } else if cfg!(target_os = "macos") && is_launchd_job() {
+        Some("launchd")
+    } else if variable("HERMES_DESKTOP_MANAGED").is_some() {
+        Some("desktop")
+    } else {
+        None
     }
 }
 
 fn identify(gateway: &Gateway) -> Value {
     let process = gateway.ownership.process();
     let profile_id = &gateway.identity.profile_id;
-    // systemd sets this variable for each service that it starts.
-    let has_systemd = env::var_os("INVOCATION_ID").is_some_and(|id| !id.is_empty());
+    let supervisor = supervisor();
     let mut identity = json!({
         "protocol": PROTOCOL,
         "kind": process.kind,
@@ -243,8 +399,9 @@ fn identify(gateway: &Gateway) -> Value {
         "start_time": process.start_time,
         "hermes_home": process.hermes_home,
         "profile": gateway.identity.profile_name,
-        "supervisor": if has_systemd { "systemd" } else { "none" },
-        "launch_supervisor": if has_systemd { "systemd" } else { "manual" },
+        // Hermes says `none` here for the desktop app too.
+        "supervisor": supervisor.filter(|name| *name != "desktop").unwrap_or("none"),
+        "launch_supervisor": supervisor.unwrap_or("manual"),
         "code_sha": null,
         "code_version": super::HERMES_VERSION,
         "sessions_only": true,
@@ -279,13 +436,16 @@ fn status(gateway: &Gateway) -> serde_json::Result<Value> {
 }
 
 /// The texts of the refusals are those of Hermes, because the `hermes` command compares them.
-fn ticket(gateway: &Gateway, request: &Request<'_>) -> Result<Value, String> {
-    if request.protocol != Some(PROTOCOL.into()) {
+fn ticket(gateway: &Gateway, mut request: Request) -> Result<Value, String> {
+    let is_known = |field: &String| REQUEST_FIELDS.contains(&field.as_str());
+    if request.get("protocol") != Some(&PROTOCOL.into()) || !request.keys().all(is_known) {
         return Err("invalid bootstrap envelope".to_owned());
     }
-    let params = request.params.map_or("null", RawValue::get);
-    let params: TicketParams =
-        serde_json::from_str(params).map_err(|_| "invalid bootstrap parameters".to_owned())?;
+    let params = request
+        .remove("params")
+        .and_then(|params| serde_json::from_value::<TicketParams>(params).ok())
+        .filter(|params| params.restart_wait == no_wait())
+        .ok_or("invalid bootstrap parameters")?;
     let Identity {
         instance_id,
         profile_id,
@@ -310,4 +470,294 @@ fn ticket(gateway: &Gateway, request: &Request<'_>) -> Result<Value, String> {
         "profile_id": profile_id,
         "runtime_protocol": PROTOCOL,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gateway::home::HomeSources;
+    use std::{cell::Cell, os::unix::fs::symlink};
+
+    fn home_in(folder: &Path) -> ProfileHome {
+        ProfileHome::open(HomeSources {
+            profile: None,
+            hermes_home: Some(folder.join("home")),
+            user_home: None,
+        })
+        .unwrap()
+    }
+
+    fn mode(path: &Path) -> u32 {
+        fs::symlink_metadata(path).unwrap().mode() & 0o777
+    }
+
+    /// Opens sockets, but not in this home. Such a file system is hard to have in a test.
+    fn except_in(home: &ProfileHome) -> impl AsyncFn(&Path) -> io::Result<UnixListener> + Copy {
+        async |path| {
+            if path.starts_with(home.path()) {
+                Err(Errno::OPNOTSUPP.into())
+            } else {
+                listen(path).await
+            }
+        }
+    }
+
+    /// The case of `test_home_refusing_sockets_listens_on_private_fallback_both_clients_reach` in
+    /// Hermes.
+    #[tokio::test]
+    async fn a_home_without_sockets_has_its_socket_in_a_private_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = home_in(folder.path());
+        let short = [folder.path().to_owned()];
+        let pointer = home.path().join("gateway.sock.path");
+        for _ in 0..2 {
+            let socket = ControlSocket::open_with(&home, &short, except_in(&home))
+                .await
+                .unwrap();
+            let path = PathBuf::from(fs::read_to_string(&pointer).unwrap());
+            assert!(path.ends_with("control.sock") && !path.starts_with(home.path()));
+            assert_eq!(mode(&path), ONLY_OWNER);
+            assert_eq!(mode(path.parent().unwrap()), ONLY_OWNER_FOLDER);
+            assert_eq!(mode(&pointer), ONLY_OWNER);
+            UnixStream::connect(&path).await.unwrap();
+            drop(socket);
+            assert!(!path.exists() && !pointer.exists());
+        }
+
+        let other = async |_: &Path| Err(io::ErrorKind::PermissionDenied.into());
+        let refused = ControlSocket::open_with(&home, &short, other).await.err();
+        assert!(refused.unwrap().path.ends_with("gateway.sock"));
+    }
+
+    #[tokio::test]
+    async fn a_folder_that_others_can_use_does_not_get_the_socket() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = home_in(folder.path());
+        let short = [folder.path().to_owned()];
+        let pointer = home.path().join("gateway.sock.path");
+
+        drop(
+            ControlSocket::open_with(&home, &short, except_in(&home))
+                .await
+                .unwrap(),
+        );
+        let known = fs::read_dir(folder.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path != home.path())
+            .unwrap();
+        fs::set_permissions(&known, Permissions::from_mode(0o755)).unwrap();
+        let socket = ControlSocket::open_with(&home, &short, except_in(&home))
+            .await
+            .unwrap();
+        let path = PathBuf::from(fs::read_to_string(&pointer).unwrap());
+        assert!(!path.starts_with(&known), "{}", path.display());
+        assert_eq!(
+            path.parent().unwrap().file_name(),
+            known.file_name(),
+            "the client needs this name"
+        );
+        assert_eq!(mode(path.parent().unwrap()), ONLY_OWNER_FOLDER);
+        drop(socket);
+        assert!(!path.parent().unwrap().parent().unwrap().exists());
+    }
+
+    /// The case of `test_unprivate_socket_falls_back_and_recovers_on_restart` in Hermes.
+    #[test]
+    fn a_socket_that_others_can_use_is_a_file_system_without_sockets() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("socket");
+        let _listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        fs::set_permissions(&path, Permissions::from_mode(0o755)).unwrap();
+        let problem = check_private(&path).unwrap_err();
+        assert!(is_not_supported(&problem));
+        fs::set_permissions(&path, Permissions::from_mode(ONLY_OWNER)).unwrap();
+        check_private(&path).unwrap();
+        let file = folder.path().join("file");
+        fs::write(&file, "").unwrap();
+        assert!(check_private(&file).is_err());
+    }
+
+    /// The case of `test_unprivate_socket_falls_back_and_recovers_on_restart` in Hermes.
+    #[tokio::test]
+    async fn unprivate_sockets_close_and_fall_back_even_when_the_inode_stays() {
+        for refuses_chmod in [false, true] {
+            for retained_inode in [false, true] {
+                let folder = tempfile::tempdir().unwrap();
+                let home = home_in(folder.path());
+                let direct = home.path().join("gateway.sock");
+                let pointer = home.path().join("gateway.sock.path");
+                let chmod_attempts = Cell::new(0);
+                let mut retained_identity = None;
+                let listen = async |path: &Path| {
+                    listen_with(
+                        path,
+                        |path| fs::symlink_metadata(path),
+                        |path| {
+                            if path == direct {
+                                chmod_attempts.set(chmod_attempts.get() + 1);
+                                fs::set_permissions(path, Permissions::from_mode(0o755))?;
+                                if refuses_chmod {
+                                    return Err(Errno::INVAL.into());
+                                }
+                                Ok(())
+                            } else {
+                                fs::set_permissions(path, Permissions::from_mode(ONLY_OWNER))
+                            }
+                        },
+                        |path| {
+                            if path == direct && retained_inode && chmod_attempts.get() > 0 {
+                                Err(Errno::INVAL.into())
+                            } else {
+                                fs::remove_file(path)
+                            }
+                        },
+                    )
+                    .await
+                };
+                for _ in 0..2 {
+                    let socket =
+                        ControlSocket::open_with(&home, &[folder.path().to_owned()], &listen)
+                            .await
+                            .unwrap();
+                    let path = PathBuf::from(fs::read_to_string(&pointer).unwrap());
+                    assert_ne!(path, direct);
+                    assert_eq!(mode(&path), ONLY_OWNER);
+                    assert_eq!(mode(path.parent().unwrap()), ONLY_OWNER_FOLDER);
+                    assert_eq!(mode(&pointer), ONLY_OWNER);
+                    let mut client = UnixStream::connect(&path).await.unwrap();
+                    let (mut accepted, _) = socket.listener.accept().await.unwrap();
+                    client.write_all(b"private").await.unwrap();
+                    let mut message = [0; 7];
+                    accepted.read_exact(&mut message).await.unwrap();
+                    assert_eq!(&message, b"private");
+                    tokio::time::timeout(TIMEOUT, async {
+                        while !nobody_listens(&direct).await {
+                            tokio::task::yield_now().await;
+                        }
+                    })
+                    .await
+                    .unwrap();
+                    if retained_inode {
+                        let found = fs::symlink_metadata(&direct).unwrap();
+                        let identity = (found.dev(), found.ino());
+                        assert_eq!(*retained_identity.get_or_insert(identity), identity);
+                    }
+                    drop(socket);
+                    assert!(!path.exists() && !pointer.exists());
+                    assert_eq!(direct.exists(), retained_inode);
+                }
+                assert_eq!(chmod_attempts.get(), if retained_inode { 1 } else { 2 });
+            }
+        }
+    }
+
+    /// The case of `test_unstatable_socket_in_home_is_replaced_only_when_stale` in Hermes.
+    #[tokio::test]
+    async fn a_hidden_socket_is_replaced_only_when_nobody_listens() {
+        for live in [false, true] {
+            let folder = tempfile::tempdir().unwrap();
+            let home = home_in(folder.path());
+            let direct = home.path().join("gateway.sock");
+            let old = UnixListener::bind(&direct).unwrap();
+            let inode = fs::symlink_metadata(&direct).unwrap().ino();
+            let old = if live {
+                Some(old)
+            } else {
+                drop(old);
+                None
+            };
+            let hidden = Cell::new(true);
+            let listen = async |path: &Path| {
+                listen_with(
+                    path,
+                    |path| {
+                        if path == direct && hidden.get() {
+                            Err(io::ErrorKind::NotFound.into())
+                        } else {
+                            fs::symlink_metadata(path)
+                        }
+                    },
+                    |path| fs::set_permissions(path, Permissions::from_mode(ONLY_OWNER)),
+                    |path| {
+                        fs::remove_file(path)?;
+                        hidden.set(false);
+                        Ok(())
+                    },
+                )
+                .await
+            };
+            let opened = ControlSocket::open_with(&home, &[folder.path().to_owned()], listen).await;
+            if live {
+                let error = opened.err().unwrap();
+                assert_eq!(error.path, direct);
+                assert_eq!(error.source.kind(), io::ErrorKind::AddrInUse);
+                assert_eq!(fs::symlink_metadata(&direct).unwrap().ino(), inode);
+                UnixStream::connect(&direct).await.unwrap();
+            } else {
+                let socket = opened.unwrap();
+                assert_eq!(mode(&direct), ONLY_OWNER);
+                UnixStream::connect(&direct).await.unwrap();
+                drop(socket);
+                assert!(!direct.exists());
+            }
+            assert_eq!(hidden.get(), live);
+            assert!(!home.path().join("gateway.sock.path").exists());
+            drop(old);
+        }
+    }
+
+    /// The case of `test_long_home_prefers_the_private_runtime_dir` in Hermes.
+    #[tokio::test]
+    async fn only_a_private_runtime_directory_is_preferred_for_a_long_home() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = home_in(&folder.path().join("long".repeat(40)));
+        let runtime = folder.path().join("runtime");
+        let temporary = folder.path().join("temp");
+        fs::create_dir(&runtime).unwrap();
+        fs::create_dir(&temporary).unwrap();
+        for (permissions, expected) in [(0o700, &runtime), (0o755, &temporary)] {
+            fs::set_permissions(&runtime, Permissions::from_mode(permissions)).unwrap();
+            let short = short_folders_with(Some(runtime.clone()), temporary.clone());
+            let socket = ControlSocket::open_with(&home, &short, listen)
+                .await
+                .unwrap();
+            let pointer = home.path().join("gateway.sock.path");
+            let path = PathBuf::from(fs::read_to_string(&pointer).unwrap());
+            assert_eq!(path.parent().unwrap().parent().unwrap(), expected);
+            assert_eq!(mode(&path), ONLY_OWNER);
+            UnixStream::connect(&path).await.unwrap();
+            drop(socket);
+            assert!(!path.exists() && !pointer.exists());
+        }
+    }
+
+    /// The case of `test_stale_socket_file_is_replaced_on_bind` in Hermes, and the checks before it.
+    #[tokio::test]
+    async fn an_old_file_is_replaced_and_a_link_is_not() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("gateway.sock");
+        fs::write(&path, "").unwrap();
+        drop(listen(&path).await.unwrap());
+        assert!(path.exists(), "a killed gateway leaves its socket");
+        let listener = listen(&path).await.unwrap();
+        assert_eq!(mode(&path), ONLY_OWNER);
+        assert!(!nobody_listens(&path).await);
+        drop(listener);
+        // A program that another test starts can hold a copy of the socket for a moment.
+        let closed = async {
+            while !nobody_listens(&path).await {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::time::timeout(TIMEOUT, closed).await.unwrap();
+
+        let link = folder.path().join("link");
+        symlink(folder.path().join("target"), &link).unwrap();
+        assert_eq!(
+            listen(&link).await.unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+        assert!(link.is_symlink());
+    }
 }

@@ -4,14 +4,15 @@
 //! sends each step to all connections that watch the chat. The chat lives only in memory.
 
 use std::{
+    collections::BTreeSet,
     ops::ControlFlow,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::Duration,
+    time::Instant,
 };
 
 use axum::extract::ws::Utf8Bytes;
 use serde::Serialize;
-use serde_json::value::to_raw_value;
+use serde_json::{Map, Value, value::to_raw_value};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
@@ -22,20 +23,19 @@ use super::{
         AdmissionId, Generation, Revision, Sequence, SessionId, SubmissionId, SubscriptionId,
         random_hex,
     },
-    llm::{Ending, LlmClient, LlmError, Message, Role, TokenUsage},
+    llm::{Answered, Ending, LlmClient, LlmError, Message, Question, Role},
     rpc::{Answer, Refusal},
     text::WireText,
-    turn::{Retry, Stop, Turn, TurnEnd},
+    turn::{Next, Stop, Turn, TurnEnd},
     unix_seconds,
+    usage::{ChatUsage, TokenUsage},
     wire::{
         self, Event, EventParams, EventSource, ExecutionHandle, Notice, Outcome, PendingMessage,
-        QueueInfo, Receipt, ReceiptWithResult, SessionRef, SessionUsage, Snapshot, SnapshotInfo,
-        Source, Status, TextDelta, TurnComplete, TurnResult, TurnStart,
+        QueueInfo, Receipt, ReceiptWithResult, RefusalNote, SessionRef, SessionUsage, ShownMessage,
+        Snapshot, SnapshotInfo, Source, Status, StatusBar, TextDelta, TurnComplete, TurnResult,
+        TurnStart, UsageUpdate,
     },
 };
-
-const FIRST_PAUSE: Duration = Duration::from_secs(2);
-const LONGEST_PAUSE: Duration = Duration::from_mins(1);
 
 /// Sends text to one connection. A connection that does not read in time is closed.
 #[derive(Clone)]
@@ -49,19 +49,19 @@ impl Outbox {
         Self { frames, close }
     }
 
-    /// Adds the text to the queue of the connection. Returns whether the connection still works.
-    pub(super) fn send(&self, frame: Utf8Bytes) -> bool {
-        let sent = self.frames.try_send(frame).is_ok();
-        if !sent {
+    /// Adds the text to the queue of the connection.
+    pub(super) fn send(&self, frame: Utf8Bytes) {
+        if self.frames.try_send(frame).is_err() {
             self.close.cancel();
         }
-        sent
     }
 }
 
 /// What does not change during a chat.
 pub(super) struct About {
     pub(super) id: SessionId,
+    /// What the client asked for. A client that asks again with the same name must ask for the same.
+    pub(super) request: Map<String, Value>,
     pub(super) gateway: Arc<Identity>,
     pub(super) source: Source,
     pub(super) cwd: Option<String>,
@@ -70,12 +70,26 @@ pub(super) struct About {
 }
 
 /// A message from a client.
+#[derive(PartialEq)]
 pub(super) struct NewMessage {
     pub(super) submission_id: SubmissionId,
     /// What the person wrote.
     pub(super) text: WireText,
     /// What the model gets in this turn, if it is not the same. The chat keeps the text of the person.
     pub(super) text_for_model: Option<WireText>,
+    pub(super) options: MessageOptions,
+}
+
+/// What a client says about a message. A message that is sent again must say the same.
+///
+/// The options change what tools do. This port has no tools.
+#[derive(PartialEq)]
+pub(super) struct MessageOptions {
+    /// Whether the client goes away after the answer.
+    pub(super) is_finite: Option<bool>,
+    pub(super) is_unattended: bool,
+    pub(super) is_from_hermes: bool,
+    pub(super) takes_many_questions: bool,
 }
 
 pub(super) struct Session {
@@ -98,10 +112,10 @@ struct State {
     running: Option<Running>,
     /// Whether a task works on the waiting messages.
     has_worker: bool,
-    messages: Vec<Message>,
-    usage: TokenUsage,
-    last_usage: TokenUsage,
-    calls: u64,
+    messages: Vec<ShownMessage>,
+    usage: ChatUsage,
+    /// The model server refused a request that asked for the number of tokens.
+    server_counts_no_tokens: bool,
 }
 
 struct Watcher {
@@ -172,9 +186,6 @@ impl Session {
     /// Lets a connection watch the chat, and returns all that it needs to show the chat.
     pub(super) fn watch(&self, outbox: &Outbox) -> Answer {
         let mut state = self.state();
-        state
-            .watchers
-            .retain(|watcher| !watcher.outbox.frames.is_closed());
         let subscription = if let Some(watcher) = state.watcher(outbox) {
             watcher.subscription.clone()
         } else {
@@ -213,14 +224,54 @@ impl Session {
         })?)
     }
 
-    /// Ends a subscription. Returns whether it existed.
-    pub(super) fn leave(&self, subscription: &SubscriptionId) -> bool {
+    /// Checks that a client which asks for this chat again asks for the same.
+    pub(super) fn check_request(&self, request: &Map<String, Value>) -> Result<(), Refusal> {
+        let first = &self.about.request;
+        let names = first.keys().chain(request.keys());
+        let changed: BTreeSet<_> = names
+            .filter(|&name| first.get(name) != request.get(name))
+            .map(String::as_str)
+            .collect();
+        if changed.is_empty() {
+            Ok(())
+        } else {
+            Err(Refusal::ChangedRequest(Vec::from_iter(changed).join(", ")))
+        }
+    }
+
+    pub(super) fn is_watched_by(&self, outbox: &Outbox) -> bool {
+        self.state().watcher(outbox).is_some()
+    }
+
+    /// Ends the subscription of this connection. Returns whether the connection had it.
+    pub(super) fn leave(&self, outbox: &Outbox, subscription: &SubscriptionId) -> bool {
+        let mut state = self.state();
+        let is_its_own = |watcher: &Watcher| {
+            watcher.subscription == *subscription
+                && watcher.outbox.frames.same_channel(&outbox.frames)
+        };
+        let before = state.watchers.len();
+        state.watchers.retain(|watcher| !is_its_own(watcher));
+        state.watchers.len() < before
+    }
+
+    /// The connection has ended.
+    ///
+    /// Nobody can come back for the answer to a single question from the command line, so its turn stops when
+    /// the last client is gone.
+    pub(super) fn forget(&self, outbox: &Outbox) {
         let mut state = self.state();
         let before = state.watchers.len();
         state
             .watchers
-            .retain(|watcher| watcher.subscription != *subscription);
-        state.watchers.len() < before
+            .retain(|watcher| !watcher.outbox.frames.same_channel(&outbox.frames));
+        if state.watchers.is_empty()
+            && before > 0
+            && self.about.source == Source::Oneshot
+            && let Some(running) = &state.running
+        {
+            running.cancel.cancel();
+        }
     }
 
     /// Accepts a message. The same message a second time gives the same receipt.
@@ -236,7 +287,7 @@ impl Session {
             .iter()
             .position(|admission| admission.message.submission_id == message.submission_id);
         let place = match known {
-            Some(place) if state.admissions[place].message.text == message.text => place,
+            Some(place) if state.admissions[place].message == message => place,
             Some(_) => return Err(Refusal::AdmissionConflict),
             None => {
                 let id = AdmissionId::from(random_hex());
@@ -263,11 +314,11 @@ impl Session {
             }
             state.has_worker = true;
         }
-        while let Some((messages, cancel)) = self.start_turn() {
+        while let Some(cancel) = self.start_turn() {
             let stop = tokio::select! {
                 biased;
                 () = cancel.cancelled() => Stop::Interrupted,
-                stop = self.ask(&llm, &messages) => stop,
+                stop = self.ask(&llm) => stop,
             };
             self.end_turn(stop);
         }
@@ -316,11 +367,13 @@ impl Session {
     }
 
     pub(super) fn stats(&self) -> Answer {
-        Ok(to_raw_value(&self.usage(&self.state()))?)
+        Ok(to_raw_value(
+            &self.state().usage.stats(self.about.route.as_ref().ok()),
+        )?)
     }
 
-    /// Takes the oldest waiting message. Returns the chat for the model, and the way to stop the turn.
-    fn start_turn(&self) -> Option<(Vec<Message>, CancellationToken)> {
+    /// Takes the oldest waiting message. Returns the way to stop its turn.
+    fn start_turn(&self) -> Option<CancellationToken> {
         let mut state = self.state();
         let waits = |admission: &Admission| matches!(admission.progress, Progress::Queued);
         let Some(place) = state.admissions.iter().position(waits) else {
@@ -329,7 +382,20 @@ impl Session {
         };
         let generation = state.generation.advance();
         state.admissions[place].progress = Progress::Started(generation);
-        let turn = Turn::new();
+        // Hermes removes the space around each message.
+        let question = |text: &WireText| Message::new(Role::User, text.readable().trim());
+        let message = &state.admissions[place].message;
+        let written = question(&message.text);
+        let asked = message.text_for_model.as_ref().map(question);
+        let chat = state
+            .messages
+            .iter()
+            .filter(|shown| shown.refusal.is_none())
+            .map(|shown| shown.message.clone())
+            .chain([asked.unwrap_or_else(|| written.clone())]);
+        let turn = Turn::new(chat);
+        state.messages.push(written.into());
+        state.usage.start_turn();
         self.publish(
             &mut state,
             Some(place),
@@ -343,48 +409,53 @@ impl Session {
             cancel: cancel.clone(),
         });
         self.publish_queue(&mut state, Some(place));
-        let question = |text: &WireText| Message {
-            role: Role::User,
-            content: text.readable().into(),
-        };
-        let NewMessage {
-            text,
-            text_for_model,
-            ..
-        } = &state.admissions[place].message;
-        let asked = question(text_for_model.as_ref().unwrap_or(text));
-        let written = question(text);
-        let for_model = state.messages.iter().cloned().chain([asked]).collect();
-        state.messages.push(written);
-        Some((for_model, cancel))
+        Some(cancel)
     }
 
-    /// Asks the model, and asks again after a problem that can pass.
-    async fn ask(&self, llm: &LlmClient, messages: &[Message]) -> Stop {
+    /// Asks the model until the answer is complete, and asks again after a problem that can pass.
+    async fn ask(&self, llm: &LlmClient) -> Stop {
         let route = match &self.about.route {
             Ok(route) => route,
             Err(problem) => return Stop::NoRoute(problem.clone()),
         };
-        let mut pause = FIRST_PAUSE;
-        let mut call = 1;
-        loop {
-            let answered = llm
-                .answer(route, messages, |part| self.add_text(part))
-                .await;
-            let retry = match self.add_call(answered, call >= route.attempts.get()) {
-                ControlFlow::Break(stop) => return stop,
-                ControlFlow::Continue(retry) => retry,
-            };
-            let after = retry.after.unwrap_or(pause);
-            self.tell(&format!(
-                "⏳ {}. Next try in {} s",
-                retry.problem,
-                after.as_secs()
-            ));
-            tokio::time::sleep(after).await;
-            pause = (pause * 2).min(LONGEST_PAUSE);
-            call += 1;
+        while let Some(mut question) = self.next_question() {
+            let on_text = |part: &str| self.add_text(part);
+            let mut answered = llm.answer(route, &question, on_text).await;
+            if question.with_usage && answered.as_ref().is_err_and(LlmError::rejects_usage) {
+                self.state().server_counts_no_tokens = true;
+                question.with_usage = false;
+                answered = llm.answer(route, &question, on_text).await;
+            }
+            match self.add_answer(answered, route) {
+                ControlFlow::Break(stop) => {
+                    if matches!(stop, Stop::Refused(_)) {
+                        // The text is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+                        self.tell(
+                            "⚠️ The model declined to respond to this request (safety refusal).",
+                        );
+                    }
+                    return stop;
+                }
+                ControlFlow::Continue(Next::GoOn) => {}
+                ControlFlow::Continue(Next::Retry { problem, after }) => {
+                    self.tell(&format!("⏳ {problem}. Next try in {} s", after.as_secs()));
+                    tokio::time::sleep(after).await;
+                }
+            }
         }
+        Stop::Interrupted
+    }
+
+    /// Starts a request of the running turn.
+    fn next_question(&self) -> Option<Question> {
+        let mut state = self.state();
+        let with_usage = !state.server_counts_no_tokens;
+        let (messages, max_tokens) = state.running.as_mut()?.turn.ask(Instant::now());
+        Some(Question {
+            messages,
+            max_tokens,
+            with_usage,
+        })
     }
 
     fn add_text(&self, part: &str) {
@@ -392,32 +463,41 @@ impl Session {
         let Some(mut running) = state.running.take() else {
             return;
         };
-        let offset = running.turn.add_text(part);
-        let delta = TextDelta {
-            text: part,
-            turn_id: running.turn.id(),
-            segment: 0,
-            offset,
-        };
-        self.publish(&mut state, Some(running.admission), "message.delta", &delta);
+        if let Some((text, offset)) = running.turn.add_text(part) {
+            let delta = TextDelta {
+                text: &text,
+                turn_id: running.turn.id(),
+                segment: 0,
+                offset,
+            };
+            self.publish(&mut state, Some(running.admission), "message.delta", &delta);
+        }
         state.running = Some(running);
     }
 
-    fn add_call(
+    fn add_answer(
         &self,
-        answered: Result<(Ending, TokenUsage), LlmError>,
-        is_last: bool,
-    ) -> ControlFlow<Stop, Retry> {
+        answered: Result<Answered, LlmError>,
+        route: &Route,
+    ) -> ControlFlow<Stop, Next> {
         let mut state = self.state();
-        state.calls += 1;
-        if let Ok((_, usage)) = &answered {
-            state.usage += *usage;
-            state.last_usage = *usage;
+        let Some(mut running) = state.running.take() else {
+            return ControlFlow::Break(Stop::Interrupted);
+        };
+        if let Ok(answer) = &answered
+            && answer.ending == Ending::Finished
+        {
+            state
+                .usage
+                .add(answer.usage, running.turn.waited(Instant::now()));
         }
-        match &mut state.running {
-            Some(running) => running.turn.add_call(answered, is_last),
-            None => ControlFlow::Break(Stop::Interrupted),
+        let calls = running.turn.calls();
+        let next = running.turn.add_answer(answered, route);
+        if running.turn.calls() > calls {
+            self.publish_usage(&mut state, running.admission);
         }
+        state.running = Some(running);
+        next
     }
 
     /// Shows a line about the running turn, for example why it waits.
@@ -446,28 +526,35 @@ impl Session {
         else {
             return;
         };
-        let end = turn.end(stop, self.about.route.as_ref().ok());
-        state.messages.push(end.added.clone());
+        let end = turn.end(stop, self.about.route.as_ref().ok(), Instant::now());
+        if let Some(question) = state.messages.last_mut() {
+            question.message.append(&end.after_question);
+            question.refusal = end.is_refused.then(RefusalNote::new);
+        }
+        let added = end.added.iter().cloned().map(ShownMessage::from);
+        state.messages.extend(added);
         state.revision.advance();
-        let usage = self.usage(&state);
-        self.publish(&mut state, Some(place), "session.usage", &usage);
+        self.publish_usage(&mut state, place);
         let id = state.admissions[place].id.clone();
         let text = end.closing_text();
+        let (outcome, status) = match end.outcome {
+            Outcome::Completed => ("completed", "complete"),
+            Outcome::Failed => ("failed", "error"),
+            Outcome::Interrupted => ("cancelled", "interrupted"),
+        };
         let complete = TurnComplete {
             text: &text,
             content: &text,
             admission_id: &id,
-            outcome: end.outcome,
-            status: match end.outcome {
-                Outcome::Completed => "complete",
-                Outcome::Failed => "error",
-                Outcome::Cancelled => "interrupted",
-            },
+            outcome,
+            status,
             failure_reason: end.failure_reason,
+            usage: StatusBar::from(&self.usage(&state)),
         };
         // A client asks for the result as soon as it sees the last event, so the result comes first.
         let generation = state.generation;
-        state.admissions[place].progress = Progress::Ended(generation, Box::new(end), state.usage);
+        let tokens = state.usage.tokens();
+        state.admissions[place].progress = Progress::Ended(generation, Box::new(end), tokens);
         self.publish(&mut state, Some(place), "message.complete", &complete);
         self.publish_queue(&mut state, Some(place));
     }
@@ -525,6 +612,15 @@ impl Session {
         send_to_watchers(state, frame);
     }
 
+    fn publish_usage(&self, state: &mut State, place: usize) {
+        let numbers = self.usage(state);
+        let update = UsageUpdate {
+            usage: StatusBar::from(&numbers),
+            stats: numbers,
+        };
+        self.publish(state, Some(place), "session.usage", &update);
+    }
+
     /// Sends one event to all watchers. `place` is the message that the event is about.
     fn publish(
         &self,
@@ -564,17 +660,8 @@ impl Session {
         }))
     }
 
-    fn usage<'a>(&'a self, state: &State) -> SessionUsage<'a> {
-        let route = self.about.route.as_ref().ok();
-        SessionUsage {
-            tokens: state.usage.into(),
-            api_calls: state.calls,
-            last_prompt_tokens: state.last_usage.prompt_tokens,
-            context_tokens: state.last_usage.total(),
-            context_length: route.and_then(|route| route.context_length),
-            model: route.map(|route| route.model.as_str()),
-            provider: route.map(|route| route.provider.as_str()),
-        }
+    fn usage(&self, state: &State) -> SessionUsage<'_> {
+        state.usage.snapshot(self.about.route.as_ref().ok())
     }
 
     fn result<'a>(&'a self, end: &'a TurnEnd, usage: TokenUsage) -> TurnResult<'a> {
@@ -584,12 +671,12 @@ impl Session {
             completed: end.outcome == Outcome::Completed,
             failed: end.outcome == Outcome::Failed,
             partial: end.is_partial,
-            interrupted: end.outcome == Outcome::Cancelled,
+            interrupted: end.outcome == Outcome::Interrupted,
             error: end.error.as_deref(),
             failure_reason: end.failure_reason,
             failure_retryable: end.can_retry,
             turn_exit_reason: end.exit_reason,
-            messages: [&end.added],
+            messages: &end.added,
             history_offset: 0,
             session_id: &self.about.id,
             model: route.map(|route| route.model.as_str()),
@@ -603,11 +690,14 @@ impl Session {
     }
 }
 
-fn send_to_watchers(state: &mut State, frame: serde_json::Result<String>) {
+fn send_to_watchers(state: &State, frame: serde_json::Result<String>) {
     match frame.map(Utf8Bytes::from) {
-        Ok(frame) => state
-            .watchers
-            .retain(|watcher| watcher.outbox.send(frame.clone())),
+        Ok(frame) => {
+            // A connection that ends leaves the chat itself, see `Session::forget`.
+            for watcher in &state.watchers {
+                watcher.outbox.send(frame.clone());
+            }
+        }
         Err(error) => tracing::error!(%error, "an event could not be written as JSON"),
     }
 }

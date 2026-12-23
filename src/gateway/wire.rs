@@ -1,14 +1,16 @@
 //! The JSON that the gateway sends about chats, in the form `hermes-gateway-v1`.
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use super::{
     ids::{
         AdmissionId, Generation, InstanceId, ProfileId, Revision, Sequence, SessionId,
         SubmissionId, SubscriptionId,
     },
-    llm::{Message, TokenUsage},
+    llm::Message,
     text::WireText,
+    usage::TokenUsage,
 };
 
 pub(super) const PROTOCOL: &str = "hermes-gateway-v1";
@@ -16,10 +18,11 @@ pub(super) const PROTOCOL: &str = "hermes-gateway-v1";
 pub(super) const AUTHORITY_EPOCH: u32 = 1;
 
 /// What kind of `hermes` command made the chat.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum Source {
     /// A chat that a person types in.
+    #[default]
     Cli,
     /// One question from the command line.
     Oneshot,
@@ -38,7 +41,7 @@ pub(super) enum Status {
 pub(super) enum Outcome {
     Completed,
     Failed,
-    Cancelled,
+    Interrupted,
 }
 
 #[derive(Serialize)]
@@ -79,13 +82,51 @@ pub(super) struct PendingMessage<'a> {
     pub(super) text: &'a WireText,
 }
 
+/// A message of a chat as the person sees it.
+#[derive(Serialize)]
+pub(super) struct ShownMessage {
+    #[serde(flatten)]
+    pub(super) message: Message,
+    /// The model did not want to answer the message, and it does not get the message again.
+    #[serde(flatten)]
+    pub(super) refusal: Option<RefusalNote>,
+}
+
+impl From<Message> for ShownMessage {
+    fn from(message: Message) -> Self {
+        Self {
+            message,
+            refusal: None,
+        }
+    }
+}
+
+/// Tells a client how to show a refused message.
+#[derive(Serialize)]
+pub(super) struct RefusalNote {
+    display_kind: &'static str,
+    display_metadata: Value,
+}
+
+impl RefusalNote {
+    pub(super) fn new() -> Self {
+        // The text is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+        let notice =
+            "This message was refused by the model's safety filter — try a different query.";
+        Self {
+            display_kind: "content_refused",
+            display_metadata: json!({"content_refused": {"notice": notice}}),
+        }
+    }
+}
+
 /// All that a client needs to show a chat.
 #[derive(Serialize)]
 pub(super) struct Snapshot<'a> {
     pub(super) session_id: &'a SessionId,
     pub(super) stored_session_id: &'a SessionId,
     pub(super) subscription_id: SubscriptionId,
-    pub(super) messages: &'a [Message],
+    pub(super) messages: &'a [ShownMessage],
     pub(super) message_count: usize,
     pub(super) running: bool,
     pub(super) authority_epoch: u32,
@@ -201,10 +242,12 @@ pub(super) struct TurnComplete<'a> {
     pub(super) text: &'a str,
     pub(super) content: &'a str,
     pub(super) admission_id: &'a AdmissionId,
-    pub(super) outcome: Outcome,
+    /// The text of [`Outcome`], but Hermes says `cancelled` here for a turn that was interrupted.
+    pub(super) outcome: &'static str,
     pub(super) status: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) failure_reason: Option<&'static str>,
+    pub(super) usage: StatusBar<'a>,
 }
 
 /// Token counts with the names that Hermes uses.
@@ -214,32 +257,36 @@ pub(super) struct TurnComplete<'a> {
     reason = "these are the names that Hermes uses"
 )]
 pub(super) struct Usage {
-    /// The tokens of the question that the model server did not find in its cache.
-    input_tokens: u64,
-    cache_read_tokens: u64,
-    prompt_tokens: u64,
-    output_tokens: u64,
-    completion_tokens: u64,
-    reasoning_tokens: u64,
-    total_tokens: u64,
+    /// The tokens of the question that the model server did not read from or write to its cache.
+    pub(super) input_tokens: u64,
+    pub(super) cache_read_tokens: u64,
+    pub(super) cache_write_tokens: u64,
+    pub(super) prompt_tokens: u64,
+    pub(super) output_tokens: u64,
+    pub(super) completion_tokens: u64,
+    pub(super) reasoning_tokens: u64,
+    pub(super) total_tokens: u64,
 }
 
 impl From<TokenUsage> for Usage {
     fn from(usage: TokenUsage) -> Self {
-        let cached = usage.prompt_tokens_details.cached_tokens;
         Self {
-            input_tokens: usage.prompt_tokens.saturating_sub(cached),
-            cache_read_tokens: cached,
+            input_tokens: usage
+                .prompt_tokens
+                .saturating_sub(usage.cache_read_tokens)
+                .saturating_sub(usage.cache_write_tokens),
+            cache_read_tokens: usage.cache_read_tokens,
+            cache_write_tokens: usage.cache_write_tokens,
             prompt_tokens: usage.prompt_tokens,
             output_tokens: usage.completion_tokens,
             completion_tokens: usage.completion_tokens,
-            reasoning_tokens: usage.completion_tokens_details.reasoning_tokens,
+            reasoning_tokens: usage.reasoning_tokens,
             total_tokens: usage.total(),
         }
     }
 }
 
-/// The tokens of a chat from its start: the payload of `session.usage` and the answer to `session.stats`.
+/// What a chat used from its start: the answer to `session.stats`.
 #[derive(Serialize)]
 pub(super) struct SessionUsage<'a> {
     #[serde(flatten)]
@@ -248,8 +295,68 @@ pub(super) struct SessionUsage<'a> {
     pub(super) last_prompt_tokens: u64,
     pub(super) context_tokens: u64,
     pub(super) context_length: Option<u64>,
-    pub(super) model: Option<&'a str>,
-    pub(super) provider: Option<&'a str>,
+    pub(super) config_context_length: Option<u64>,
+    pub(super) context_source: Option<&'static str>,
+    /// This port does not make a long chat shorter.
+    pub(super) compression_count: u32,
+    pub(super) avg_latency_s: Option<f64>,
+    pub(super) tokens_per_s: Option<f64>,
+    pub(super) last_turn_tokens: u64,
+    /// This port does not read the limits that a model server sends with its answers.
+    pub(super) rate_limit: Option<()>,
+    /// This port has no other agents.
+    pub(super) active_subagents: u32,
+    pub(super) model: &'a str,
+    pub(super) provider: &'a str,
+    /// This port has no second model for a model that does not work.
+    pub(super) fallback_model: Option<&'a str>,
+}
+
+/// The payload of `session.usage`. Hermes sends the numbers in two forms, because its clients read
+/// different ones.
+#[derive(Serialize)]
+pub(super) struct UsageUpdate<'a> {
+    pub(super) usage: StatusBar<'a>,
+    #[serde(flatten)]
+    pub(super) stats: SessionUsage<'a>,
+}
+
+/// The numbers for the status bar of a client.
+#[derive(Serialize)]
+pub(super) struct StatusBar<'a> {
+    pub(super) model: &'a str,
+    pub(super) input: u64,
+    pub(super) output: u64,
+    pub(super) reasoning: u64,
+    pub(super) prompt: u64,
+    pub(super) completion: u64,
+    pub(super) total: u64,
+    pub(super) calls: u64,
+    #[serde(flatten)]
+    pub(super) context: Option<ContextBar>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) compressions: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) cache_hit_pct: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) avg_latency_s: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) avg_tps: Option<f64>,
+    pub(super) active_subagents: u32,
+}
+
+/// How full the chat is.
+#[derive(Serialize)]
+#[expect(
+    clippy::struct_field_names,
+    reason = "these are the names that Hermes uses"
+)]
+pub(super) struct ContextBar {
+    pub(super) context_used: u64,
+    pub(super) context_max: u64,
+    pub(super) context_percent: u64,
+    pub(super) context_source: &'static str,
+    pub(super) context_estimated: bool,
 }
 
 /// The result of one turn. The `hermes` command makes its output and its exit code from it.
@@ -267,9 +374,9 @@ pub(super) struct TurnResult<'a> {
     pub(super) error: Option<&'a str>,
     pub(super) failure_reason: Option<&'static str>,
     pub(super) failure_retryable: bool,
-    pub(super) turn_exit_reason: &'static str,
+    pub(super) turn_exit_reason: Option<&'static str>,
     /// The messages after the question. `history_offset` says that no older ones are in the list.
-    pub(super) messages: [&'a Message; 1],
+    pub(super) messages: &'a [Message],
     pub(super) history_offset: usize,
     pub(super) session_id: &'a SessionId,
     pub(super) model: Option<&'a str>,

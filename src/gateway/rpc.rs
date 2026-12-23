@@ -1,11 +1,11 @@
 //! The requests of a connected client: JSON-RPC 2.0, with the method names of Hermes.
 
-use std::{borrow::Cow, sync::Arc};
+use std::{borrow::Cow, ops::ControlFlow, sync::Arc};
 
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{
-    Value, json,
+    Map, Value, json,
     value::{RawValue, to_raw_value},
 };
 use sha2::{Digest, Sha256};
@@ -14,7 +14,7 @@ use super::{
     Gateway,
     config::Config,
     ids::{AdmissionId, Generation, ProfileId, SessionId, SubmissionId, SubscriptionId},
-    session::{About, NewMessage, Outbox, Session},
+    session::{About, MessageOptions, NewMessage, Outbox, Session},
     text::WireText,
     wire::{AUTHORITY_EPOCH, Source},
 };
@@ -30,6 +30,14 @@ pub(super) enum Refusal {
     UnknownMethod(String),
     #[error("invalid_params")]
     InvalidParams(String),
+    /// Each parameter has the right type, but the values do not go together.
+    #[error("invalid_params")]
+    InvalidValues,
+    #[error("invalid_params")]
+    InvalidRequestId,
+    /// A second request for a chat has the name of another request. The text names what is not the same.
+    #[error("invalid_params")]
+    ChangedRequest(String),
     #[error("not_found")]
     NotFound,
     /// The client must first create or resume the chat on this connection.
@@ -59,6 +67,21 @@ impl Refusal {
             Self::InvalidParams(detail) => {
                 data["field"] = "parameters".into();
                 data["detail"] = detail.as_str().into();
+            }
+            Self::InvalidRequestId => {
+                data["field"] = "request_id".into();
+                data["detail"] = "must be a non-empty string of at most 256 characters".into();
+            }
+            Self::ChangedRequest(changed) => {
+                data["field"] = "request_id".into();
+                data["detail"] = format!(
+                    "a resumed request_id must carry the same frozen request; changed: {changed}"
+                )
+                .into();
+            }
+            Self::AdmissionConflict => {
+                data["field"] = "request_id".into();
+                data["detail"] = "this request id was already admitted with another payload".into();
             }
             Self::NotWatching => {
                 data["field"] = "subscription".into();
@@ -105,6 +128,7 @@ struct NoParams {}
 #[serde(deny_unknown_fields)]
 struct CreateParams {
     request_id: String,
+    #[serde(default)]
     source: Source,
     cwd: Option<String>,
     /// The folder for the row in the database. This port has no database.
@@ -131,8 +155,24 @@ struct DetachParams {
     session_id: SessionId,
     subscription_id: SubscriptionId,
     /// Why the person left. Hermes writes it in the database. This port has no database.
-    #[expect(dead_code, reason = "the client sends it, so it must not be refused")]
     end_reason: Option<String>,
+    /// The new chat of the person, if they left for a new one.
+    reset_to_session_id: Option<SessionId>,
+}
+
+impl DetachParams {
+    /// Whether the reason has the form that Hermes accepts, and stands with a new chat.
+    fn has_good_reason(&self) -> bool {
+        const LONGEST_REASON: usize = 32;
+        let Some(reason) = &self.end_reason else {
+            return self.reset_to_session_id.is_none();
+        };
+        reason.len() <= LONGEST_REASON
+            && reason.starts_with(|letter: char| letter.is_ascii_lowercase())
+            && reason
+                .chars()
+                .all(|letter| letter.is_ascii_lowercase() || letter == '_')
+    }
 }
 
 #[derive(Deserialize)]
@@ -151,14 +191,8 @@ struct ReceiptParams {
     include_result: bool,
 }
 
-/// The last five options are about tools and about a turn that already runs. This port has no tools,
-/// and a new message always waits for the running turn.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-#[expect(
-    dead_code,
-    reason = "the client sends these options, so they must not be refused"
-)]
 struct SubmitParams {
     session_id: SessionId,
     /// The two clients of Hermes use different names for it.
@@ -168,11 +202,21 @@ struct SubmitParams {
     /// The text for the model, if it is not the text of the person.
     api_text: Option<WireText>,
     finite: Option<bool>,
-    unattended: Option<bool>,
-    hermes_launched: Option<bool>,
-    clarify_batch: Option<bool>,
+    #[serde(default)]
+    unattended: bool,
+    #[serde(default)]
+    hermes_launched: bool,
+    #[serde(default)]
+    clarify_batch: bool,
+    /// Whether the message waits for the running turn. In this port, each message waits.
+    #[expect(dead_code, reason = "the client sends it, so it must not be refused")]
     queued: Option<bool>,
 }
+
+/// The longest text for the model, in characters, as in Hermes.
+const LONGEST_API_TEXT: usize = 1_000_000;
+/// The longest name of a request for a chat, in characters, as in Hermes.
+const LONGEST_REQUEST_ID: usize = 256;
 
 /// One client that is connected.
 pub(super) struct Client {
@@ -191,6 +235,13 @@ impl Client {
             "type": "gateway.ready", "payload": {"session_authority": true},
         }});
         self.outbox.send(ready.to_string().into());
+    }
+
+    /// The connection has ended, so the client watches no chat.
+    pub(super) fn leave_all(&self) {
+        for session in self.gateway.sessions() {
+            session.forget(&self.outbox);
+        }
     }
 
     /// Does what one request asks for, and sends the answer.
@@ -242,18 +293,33 @@ impl Client {
                 let NoParams {} = request.params()?;
                 self.describe()
             }
-            "session.create" => self.create(request.params()?).await?.watch(&self.outbox),
+            "session.create" => self.create(request).await?.watch(&self.outbox),
             "session.resume" => {
                 let ChatParams { session_id } = request.params()?;
                 self.gateway.session(&session_id)?.watch(&self.outbox)
             }
             "session.detach" => {
+                let params: DetachParams = request.params()?;
+                let is_good_new_chat = params.reset_to_session_id.as_ref().is_none_or(|new| {
+                    *new != params.session_id
+                        && self
+                            .gateway
+                            .session(new)
+                            .is_ok_and(|session| session.is_watched_by(&self.outbox))
+                });
+                let has_no_name = params.subscription_id == String::new().into();
+                if has_no_name || !params.has_good_reason() || !is_good_new_chat {
+                    return Err(Refusal::InvalidValues);
+                }
                 let DetachParams {
                     session_id,
                     subscription_id,
                     ..
-                } = request.params()?;
-                let detached = self.gateway.session(&session_id)?.leave(&subscription_id);
+                } = params;
+                let detached = self
+                    .gateway
+                    .session(&session_id)
+                    .is_ok_and(|session| session.leave(&self.outbox, &subscription_id));
                 Ok(to_raw_value(&json!({
                     "session_id": session_id, "subscription_id": subscription_id, "detached": detached,
                 }))?)
@@ -300,11 +366,31 @@ impl Client {
     }
 
     /// Makes a chat. The same request a second time gives the same chat.
-    async fn create(&self, params: CreateParams) -> Result<Arc<Session>, Refusal> {
+    async fn create(&self, request: &Request<'_>) -> Result<Arc<Session>, Refusal> {
+        match self.stage_create(request).await? {
+            ControlFlow::Break(session) => Ok(session),
+            ControlFlow::Continue(about) => self.commit_create(about),
+        }
+    }
+
+    async fn stage_create(
+        &self,
+        request: &Request<'_>,
+    ) -> Result<ControlFlow<Arc<Session>, About>, Refusal> {
+        let params: CreateParams = request.params()?;
+        if !(1..=LONGEST_REQUEST_ID).contains(&params.request_id.chars().count()) {
+            return Err(Refusal::InvalidRequestId);
+        }
+        let mut request: Map<String, Value> = request.params()?;
+        request.remove("request_id");
+        request
+            .entry("source")
+            .or_insert(serde_json::to_value(Source::default())?);
         let identity = &self.gateway.identity;
         let id = session_id(&identity.profile_id, &params.request_id)?;
         if let Ok(session) = self.gateway.session(&id) {
-            return Ok(session);
+            session.check_request(&request)?;
+            return Ok(ControlFlow::Break(session));
         }
         // The person sees a problem with the settings as the answer to the first message.
         let route = match Config::read(self.gateway.home.path()).await {
@@ -313,23 +399,47 @@ impl Client {
                 .map_err(|error| error.to_string()),
             Err(error) => Err(crate::with_causes(&error)),
         };
-        let about = About {
+        Ok(ControlFlow::Continue(About {
             id,
+            request,
             gateway: Arc::clone(identity),
             source: params.source,
             cwd: params.cwd,
             route,
-        };
-        Ok(self.gateway.add_session(about))
+        }))
+    }
+
+    fn commit_create(&self, about: About) -> Result<Arc<Session>, Refusal> {
+        // Another connection can make the chat while this one reads the settings.
+        let request = about.request.clone();
+        let session = self.gateway.add_session(about);
+        session.check_request(&request)?;
+        Ok(session)
     }
 
     fn submit(&self, request: &Request<'_>) -> Result<(Arc<Session>, Box<RawValue>), Refusal> {
         let params: SubmitParams = request.params()?;
+        let is_finite = params.finite == Some(true);
+        let api_text = params.api_text.filter(|text| !text.readable().is_empty());
+        let api_length = api_text
+            .as_ref()
+            .map_or(0, |text| text.readable().chars().count());
+        if ((params.unattended || params.hermes_launched) && !is_finite)
+            || api_length > LONGEST_API_TEXT
+        {
+            return Err(Refusal::InvalidValues);
+        }
         let session = self.gateway.session(&params.session_id)?;
         let message = NewMessage {
             submission_id: params.submission_id,
             text: params.text,
-            text_for_model: params.api_text,
+            text_for_model: api_text,
+            options: MessageOptions {
+                is_finite: params.finite,
+                is_unattended: params.unattended,
+                is_from_hermes: params.hermes_launched,
+                takes_many_questions: params.clarify_batch,
+            },
         };
         let receipt = session.submit(&self.outbox, message)?;
         Ok((session, receipt))
@@ -343,4 +453,219 @@ fn session_id(profile_id: &ProfileId, request_id: &str) -> serde_json::Result<Se
     let origin = serde_json::to_vec(&(profile_id, user, request_id))?;
     let digest = base16ct::lower::encode_string(&Sha256::digest(origin));
     Ok(SessionId::from(format!("local-{digest}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{collections::HashMap, path::Path, sync::Mutex, time::Duration};
+
+    use axum::{
+        Router,
+        body::Bytes,
+        http::{HeaderMap, Uri},
+        routing::post,
+    };
+    use tokio::{
+        net::TcpListener,
+        sync::{Notify, mpsc},
+    };
+    use tokio_util::{sync::CancellationToken, task::TaskTracker};
+
+    use super::*;
+    use crate::gateway::{
+        Identity,
+        home::{HomeSources, ProfileHome},
+        ids::random_hex,
+        llm::LlmClient,
+        ownership::Ownership,
+        tickets::Tickets,
+    };
+
+    fn gateway(path: &Path) -> Arc<Gateway> {
+        let home = ProfileHome::open(HomeSources {
+            profile: None,
+            hermes_home: Some(path.to_owned()),
+            user_home: None,
+        })
+        .unwrap();
+        Arc::new(Gateway {
+            identity: Arc::new(Identity {
+                instance_id: random_hex().into(),
+                profile_id: home.id().clone(),
+                profile_name: home.name().to_owned(),
+            }),
+            ownership: Ownership::claim(&home).unwrap(),
+            home,
+            host: String::new(),
+            tickets: Tickets::default(),
+            llm: Arc::new(LlmClient::new().unwrap()),
+            sessions: Mutex::new(HashMap::new()),
+            connections: TaskTracker::new(),
+            turns: TaskTracker::new(),
+            used: Notify::new(),
+            ending: std::sync::OnceLock::new(),
+            stop: CancellationToken::new(),
+            hang_up: CancellationToken::new(),
+        })
+    }
+
+    fn client(gateway: &Arc<Gateway>) -> (Client, mpsc::Receiver<Utf8Bytes>) {
+        let (frames, receiver) = mpsc::channel(64);
+        (
+            Client::new(
+                Arc::clone(gateway),
+                Outbox::new(frames, CancellationToken::new()),
+            ),
+            receiver,
+        )
+    }
+
+    async fn model() -> (String, Arc<Mutex<Vec<Value>>>, tokio::task::JoinHandle<()>) {
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let received = Arc::clone(&requests);
+        let router = Router::new().route("/{route}/v1/chat/completions", post(
+            move |uri: Uri, headers: HeaderMap, body: Bytes| {
+                let body: Value = serde_json::from_slice(&body).unwrap();
+                received.lock().unwrap().push(json!({
+                    "path": uri.path(), "authorization": headers["authorization"].to_str().unwrap(),
+                    "body": body,
+                }));
+                async { ([(axum::http::header::CONTENT_TYPE, "text/event-stream")],
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"Winner.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n") }
+            },
+        ));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        (endpoint, requests, server)
+    }
+
+    async fn ask(client: &Client, session: &Session, model: &str) {
+        let snapshot: Value =
+            serde_json::from_str(session.watch(&client.outbox).unwrap().get()).unwrap();
+        assert_eq!(snapshot["info"]["model"], model);
+        let submit_json = json!({"method": "prompt.submit", "params": {
+            "session_id": snapshot["session_id"], "input_id": "a", "text": "Hello?",
+        }})
+        .to_string();
+        let (session, receipt) = client
+            .submit(&serde_json::from_str(&submit_json).unwrap())
+            .unwrap();
+        let receipt: Value = serde_json::from_str(receipt.get()).unwrap();
+        tokio::time::timeout(
+            Duration::from_secs(20),
+            Arc::clone(&session).work(Arc::clone(&client.gateway.llm)),
+        )
+        .await
+        .unwrap();
+        let receipt = session
+            .receipt_of(
+                &serde_json::from_value(receipt["admission_id"].clone()).unwrap(),
+                true,
+            )
+            .unwrap();
+        let receipt: Value = serde_json::from_str(receipt.get()).unwrap();
+        assert_eq!(receipt["outcome"], "completed");
+        assert_eq!(receipt["result"]["final_response"], "Winner.");
+    }
+
+    async fn overlapping_creates(selected_model: Option<&str>, conflicts: bool, second_wins: bool) {
+        let (endpoint, requests, server) = model().await;
+        let folder = tempfile::tempdir().unwrap();
+        let gateway = gateway(folder.path());
+        std::fs::write(folder.path().join("config.yaml"),
+            "model: {provider: custom, default: small, base_url: '${OVERLAP_URL}', api_key: '${OVERLAP_KEY}'}\n").unwrap();
+        let rotate = |name| {
+            std::fs::write(
+                folder.path().join(".env"),
+                format!("OVERLAP_URL={endpoint}/{name}/v1\nOVERLAP_KEY=synthetic-{name}\n"),
+            )
+            .unwrap();
+        };
+        let (first, _first_frames) = client(&gateway);
+        let (second, _second_frames) = client(&gateway);
+        let mut params = json!({"request_id": "overlap", "source": "cli"});
+        if let Some(model) = selected_model {
+            params["model"] = model.into();
+        }
+        let first_json = json!({"method": "session.create", "params": params}).to_string();
+        if conflicts {
+            params["model"] = "other".into();
+        }
+        let second_json = json!({"method": "session.create", "params": params}).to_string();
+        let first_request = serde_json::from_str(&first_json).unwrap();
+        let second_request = serde_json::from_str(&second_json).unwrap();
+        rotate("old");
+        let ControlFlow::Continue(first_staged) = first.stage_create(&first_request).await.unwrap()
+        else {
+            panic!("not staged")
+        };
+        rotate("new");
+        let ControlFlow::Continue(second_staged) =
+            second.stage_create(&second_request).await.unwrap()
+        else {
+            panic!("not staged")
+        };
+        let mut staged = [
+            (&first, &first_request, first_staged),
+            (&second, &second_request, second_staged),
+        ];
+        if second_wins {
+            staged.swap(0, 1);
+        }
+        let [
+            (winner, winning_request, winning_staged),
+            (loser, _, losing_staged),
+        ] = staged;
+        let route = if second_wins { "new" } else { "old" };
+        let model = if second_wins && conflicts {
+            "other"
+        } else {
+            selected_model.unwrap_or("small")
+        };
+        let session = winner.commit_create(winning_staged).unwrap();
+        let retried = loser.commit_create(losing_staged);
+        if conflicts {
+            let Err(refusal) = retried else {
+                panic!("changed model accepted")
+            };
+            assert_eq!(
+                refusal.to_json(),
+                json!({"code": 4001, "message": "invalid_params", "data": {
+                    "reason": "invalid_params", "field": "request_id",
+                    "detail": "a resumed request_id must carry the same frozen request; changed: model",
+                }})
+            );
+        } else {
+            assert!(Arc::ptr_eq(&session, &retried.unwrap()));
+        }
+        assert_eq!(gateway.sessions().len(), 1);
+        assert!(Arc::ptr_eq(
+            &session,
+            &loser.create(winning_request).await.unwrap()
+        ));
+        ask(winner, &session, model).await;
+        let requests = requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0]["path"], format!("/{route}/v1/chat/completions"));
+        assert_eq!(
+            requests[0]["authorization"],
+            format!("Bearer synthetic-{route}")
+        );
+        assert_eq!(requests[0]["body"]["model"], model);
+        server.abort();
+    }
+
+    /// Hermes `test_exact_alias_retry_after_an_endpoint_rotation_returns_the_original` and
+    /// `test_a_different_alias_or_model_under_one_request_id_is_refused` in `test_local_create_alias_retry.py`.
+    #[tokio::test]
+    async fn overlapping_chat_creates_keep_the_winning_route_and_request() {
+        for selected_model in [None, Some("large")] {
+            for conflicts in [false, true] {
+                for second_wins in [false, true] {
+                    overlapping_creates(selected_model, conflicts, second_wins).await;
+                }
+            }
+        }
+    }
 }
