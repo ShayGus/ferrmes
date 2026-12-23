@@ -66,7 +66,7 @@ python3 oracle/oracle.py record venv/bin/hermes                     # run new ca
 ```
 
 `record` runs each case two times and saves it only if both results are the same. It never changes a saved result. To record a case again, first remove it from the file.
-ferrmes takes its agent from the Hermes in `venv`, so `check` needs the setup from above. `check` prints each known difference that it meets as `still open`, with the reason. The list is `OPEN` in `oracle.py`. A difference that is not in the list fails the check. `cargo test` runs the check too (`tests/oracle.rs`).
+ferrmes runs the Python program of the Hermes in `venv` behind it, so `check` needs the setup from above. `telegram.py` is a false Telegram for the cases with chat apps. `cargo test` runs the check too (`tests/oracle.rs`).
 
 ## Parity of the gateway and the storage
 
@@ -125,14 +125,9 @@ Run the focused checks from the repository root: `python3 -m unittest discover -
 
 ### Add a Rust function
 
-Add its Hermes name to `PORTED` in `src/gateway/bridge.rs`. The bridge only changes the format of the values. It must not add behavior.
+[`PORTING.md`](../PORTING.md) says how. `python3 rules.py gateway.chat_mute` runs the tests that name a module, with Rust and Python mixed as in the running gateway. `python3 rules.py --strict FILE` runs them with Rust only, as `parity.sh` does.
 
-These things do not work yet. The first function that needs one of them must add it:
-
-- 15,992 of the tests in the five folders replace Python parts inside Hermes (`rewrite` in `results/tests.json.gz`). Rust does not see such a replacement. A test like this can fail on Rust although Rust is correct, or can judge less than it does on Hermes. So look at each new pass, and write an oracle test where the replacement matters.
-- A text with both halves of a surrogate pair as two separate characters reaches Rust as one whole character, because JSON writes both the same way.
-- Rust cannot call back into Python, so a function that takes a Python function as an argument cannot be connected.
-- The saved pass for `test_sanitize_ws_text_makes_utf8_encodable` checks UTF-8 encodability and removal of the lone surrogate, but not the exact replacement text. The gateway's `half_a_surrogate_pair_is_replaced_for_the_clients_and_the_model` regression test in [`tests/gateway/main.rs`](../tests/gateway/main.rs) checks that text too.
+A text with both halves of a surrogate pair as two separate characters reaches Rust as one whole character, because JSON writes both the same way.
 
 ## All 72,747 original test functions
 

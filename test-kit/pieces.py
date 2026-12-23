@@ -22,15 +22,16 @@ BEGIN, END = "<!-- test-kit/pieces.py writes this table -->\n", "<!-- end of the
 
 
 def functions(path):
-    """The functions and methods of a module. A function in a function is a part of the outer one."""
-    todo, count = list(ast.parse(path.read_text()).body), 0
+    """The names of the functions and methods of a module. A function in a function is a part of the outer one."""
+    todo, names = [("", node) for node in ast.parse(path.read_text()).body], []
     while todo:
-        node = todo.pop()
+        owner, node = todo.pop()
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            count += 1
+            names.append(owner + node.name)
         elif isinstance(node, (ast.ClassDef, ast.If, ast.Try)):
-            todo += node.body
-    return count
+            owner += f"{node.name}." if isinstance(node, ast.ClassDef) else ""
+            todo += [(owner, part) for part in node.body]
+    return names
 
 
 def main():
@@ -49,21 +50,28 @@ def main():
                 sys.exit(f"{name} has no piece in lists/pieces.tsv")
             pieces[piece].append((name, len(path.read_text().splitlines()), functions(path)))
     if options.files:
-        for name, size, count in pieces[options.files]:
-            print(f"{size:6} lines {count:4} functions  {name}")
+        for name, size, functions_of_it in pieces[options.files]:
+            print(f"{size:6} lines {len(functions_of_it):4} functions  {name}")
         return
-    code = "\n".join(path.read_text() for path in (KIT.parent / "src" / "gateway").rglob("*.rs"))
-    names = set(re.findall(r"(?:Rule::\w+|\w+!)\(\s*\"([\w.]+:[\w.]+)\"", code))
-    names |= set(re.findall(r"`([\w.]+:[\w.]+)` of Hermes", code))
-    rust = collections.Counter(name.partition(":")[0].replace(".", "/") for name in names)
+    names = set()
+    for path in (KIT.parent / "src" / "gateway").rglob("*.rs"):
+        code = path.read_text()
+        names |= set(re.findall(r"(?:Rule::\w+|\w+!)\(\s*\"([\w.]+:[\w.]+)\"", code))
+        names |= set(re.findall(r"`([\w.]+:[\w.]+)` of Hermes", code))
+        # A macro of the file can write the name of the module, and then the list has only the names of the functions.
+        if module := re.search(r"concat!\(\"([\w.]+):\", \$name\)", code):
+            names |= {f"{module[1]}:{name}" for name in re.findall(r"^    \w+!\(\s*\"([\w.]+)\"", code, re.MULTILINE)}
     whole = set((KIT / "lists" / "whole_modules.txt").read_text().split())
+    rust = collections.defaultdict(set)
+    for name in names:
+        module, _, function = name.partition(":")
+        rust[module.replace(".", "/")].add(function)
     table = "| Piece | Hermes files | Lines | Functions | In Rust |\n| --- | ---: | ---: | ---: | ---: |\n"
     for piece, modules in pieces.items():
-        done = sum(
-            count if name in whole else rust[name.removesuffix(".py").removesuffix("/__init__")]
-            for name, _, count in modules
-        )
-        table += f"| {piece} | {len(modules)} | {sum(m[1] for m in modules):,} | {sum(m[2] for m in modules):,} | {done} |\n"
+        count = sum(len(m[2]) for m in modules)
+        done = sum(name in whole or function in rust[name.removesuffix(".py").removesuffix("/__init__")]
+                   for name, _, functions_of_it in modules for function in functions_of_it)
+        table += f"| {piece} | {len(modules)} | {sum(m[1] for m in modules):,} | {count:,} | {done} |\n"
     print(table, end="")
     if options.write:
         before, _, rest = PORTING.read_text().partition(BEGIN)

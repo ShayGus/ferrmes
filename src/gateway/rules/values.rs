@@ -2,10 +2,15 @@
 
 use std::path::PathBuf;
 
-use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
+use base64::{Engine, prelude::BASE64_STANDARD};
+use serde::{
+    Deserialize, Deserializer, Serialize, Serializer,
+    de::Error,
+    ser::{SerializeMap, SerializeSeq},
+};
 use serde_json::{Map, Value};
 
-use crate::gateway::python::float_text;
+use crate::gateway::python::{self, is_exact, str_of};
 
 /// An object that stays in Python. Rust can call its methods with [`super::Call::python`].
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
@@ -49,6 +54,13 @@ impl Object {
     }
 }
 
+impl From<Object> for Value {
+    fn from(object: Object) -> Self {
+        // To write a name or a number as JSON cannot fail.
+        serde_json::to_value(object).unwrap_or_default()
+    }
+}
+
 /// A `Path`.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -58,7 +70,7 @@ pub(in crate::gateway) struct HermesPath {
 }
 
 /// A `tuple`. `T` is a Rust tuple or a `Vec`.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(deny_unknown_fields)]
 pub(in crate::gateway) struct Tuple<T> {
     #[serde(rename = "$tuple")]
@@ -97,14 +109,124 @@ pub(in crate::gateway) struct Record<T> {
     pub(in crate::gateway) fields: T,
 }
 
+/// The `bytes` of Python.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::gateway) struct Bytes(pub(in crate::gateway) Vec<u8>);
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct WireBytes {
+    #[serde(rename = "$bytes")]
+    text: String,
+}
+
+impl<'de> Deserialize<'de> for Bytes {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        let WireBytes { text } = WireBytes::deserialize(from)?;
+        BASE64_STANDARD
+            .decode(text)
+            .map(Self)
+            .map_err(Error::custom)
+    }
+}
+
+impl Serialize for Bytes {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        let text = BASE64_STANDARD.encode(&self.0);
+        WireBytes { text }.serialize(to)
+    }
+}
+
+/// A value that came from a JSON text or from a config file, for example the body of a request.
+///
+/// The names in it can begin with `$`, as those of the wire do. A number that needs more than 64 bits is refused,
+/// because `serde_json` would round it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(in crate::gateway) struct Plain(pub(in crate::gateway) Value);
+
+impl<'de> Deserialize<'de> for Plain {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        plain(Value::deserialize(from)?)
+            .map(Self)
+            .ok_or_else(|| D::Error::custom("this is no value of JSON"))
+    }
+}
+
+fn plain(value: Value) -> Option<Value> {
+    match value {
+        Value::Array(items) => items.into_iter().map(plain).collect(),
+        Value::Object(mut map) if map.contains_key("$map") => {
+            let Value::Array(pairs) = map.remove("$map")? else {
+                return None;
+            };
+            let pairs = pairs.into_iter().map(|pair| {
+                let (name, value) = serde_json::from_value(pair).ok()?;
+                Some((name, plain(value)?))
+            });
+            pairs.collect::<Option<Map<_, _>>>().map(Value::Object)
+        }
+        Value::Object(map) if map.keys().any(|name| name.starts_with('$')) => None,
+        Value::Object(map) => map
+            .into_iter()
+            .map(|(name, value)| Some((name, plain(value)?)))
+            .collect::<Option<Map<_, _>>>()
+            .map(Value::Object),
+        Value::Number(_) if !is_exact(&value) => None,
+        other => Some(other),
+    }
+}
+
+impl Serialize for Plain {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        PlainRef(&self.0).serialize(to)
+    }
+}
+
+/// The JSON of the wire, for an answer to Python.
+impl From<Plain> for Value {
+    fn from(value: Plain) -> Self {
+        // To write a value of JSON as JSON cannot fail.
+        serde_json::to_value(value).unwrap_or_default()
+    }
+}
+
+/// A [`Plain`] value that something else owns.
+pub(in crate::gateway) struct PlainRef<'a>(pub(in crate::gateway) &'a Value);
+
+impl Serialize for PlainRef<'_> {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        match self.0 {
+            Value::Array(items) => {
+                let mut list = to.serialize_seq(Some(items.len()))?;
+                for item in items {
+                    list.serialize_element(&PlainRef(item))?;
+                }
+                list.end()
+            }
+            Value::Object(map) if map.keys().any(|name| name.starts_with('$')) => {
+                let pairs: Vec<_> = map
+                    .iter()
+                    .map(|(name, value)| (name, PlainRef(value)))
+                    .collect();
+                let mut tagged = to.serialize_map(Some(1))?;
+                tagged.serialize_entry("$map", &pairs)?;
+                tagged.end()
+            }
+            Value::Object(map) => {
+                let mut object = to.serialize_map(Some(map.len()))?;
+                for (name, value) in map {
+                    object.serialize_entry(name, &PlainRef(value))?;
+                }
+                object.end()
+            }
+            other => other.serialize(to),
+        }
+    }
+}
+
 /// Whether Python takes the value for true, as in `if value:`.
 pub(in crate::gateway) fn is_true(value: &Value) -> bool {
     match value {
-        Value::Null => false,
-        Value::Bool(value) => *value,
-        Value::Number(number) => number.as_f64() != Some(0.0),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(items) => !items.is_empty(),
         Value::Object(content) => match content.iter().next() {
             None => false,
             Some((tag, items)) if ["$tuple", "$set", "$map", "$bytes"].contains(&tag.as_str()) => {
@@ -112,22 +234,17 @@ pub(in crate::gateway) fn is_true(value: &Value) -> bool {
             }
             Some(_) => true,
         },
+        plain => python::is_true(plain),
     }
 }
 
 /// The text of `str(value)`. `None` is a value with many parts or an object, which only Python can write.
 pub(in crate::gateway) fn to_text(value: &Value) -> Option<String> {
-    Some(match value {
-        Value::Null => "None".to_owned(),
-        Value::Bool(true) => "True".to_owned(),
-        Value::Bool(false) => "False".to_owned(),
-        Value::Number(number) => match number.as_f64() {
-            Some(number_with_point) if number.is_f64() => float_text(number_with_point),
-            _ => number.to_string(),
-        },
-        Value::String(text) => text.clone(),
-        Value::Array(_) | Value::Object(_) => return None,
-    })
+    let has_parts = match value {
+        Value::Object(content) => !content.contains_key("$float"),
+        value => value.is_array(),
+    };
+    (!has_parts).then(|| str_of(value))
 }
 
 /// A dictionary with texts as keys. Another dictionary has the form `{"$map": ...}`, and this type refuses it.
@@ -184,5 +301,32 @@ pub(in crate::gateway) struct Truth(pub(in crate::gateway) bool);
 impl<'de> Deserialize<'de> for Truth {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Ok(Self(is_true(&Value::deserialize(deserializer)?)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_plain_value_keeps_the_names_with_a_dollar() {
+        let wire = json!({"a": [{"$map": [["$ref", {"b": 1}], ["c", 0.1]]}]});
+        let value: Plain = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(value.0, json!({"a": [{"$ref": {"b": 1}, "c": 0.1}]}));
+        assert_eq!(serde_json::to_value(&value).unwrap(), wire);
+    }
+
+    #[test]
+    fn a_plain_value_is_never_an_object_of_python_or_a_rounded_number() {
+        for other in [
+            r#"{"$ref": 7}"#,
+            r#"[{"$tuple": []}]"#,
+            r#"{"$map": [[1, 2]]}"#,
+            "100000000000000000000",
+        ] {
+            assert!(serde_json::from_str::<Plain>(other).is_err(), "{other}");
+        }
     }
 }

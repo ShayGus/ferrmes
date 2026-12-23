@@ -30,9 +30,10 @@ to Rust     {"id": 1, "result": 7, "ok": value, "needs": {...}}   or   "error": 
                                           a `set`.
 
 The values have the format of `wire.py`, but a text with half of a surrogate pair stays plain JSON. An object that is
-no plain value is `{"$ref": number}`. Rust can write `{"$arg": "event.source"}` for a field of an argument, and
-`{"$class": "agent.i18n:t"}` for a name of a module. `needs` has the other things that the function reads, see `Rule`
-in `mod.rs`. Rust can write `{"$need": name}` for the object itself.
+no plain value is `{"$ref": number}`. Rust can write `{"$arg": "event.source"}` for a field of an argument,
+`{"$class": "agent.i18n:t"}` for a name of a module, and
+`{"$new": "aiohttp.web:Response", "args": [...], "named": {...}}` for the result of a call. `needs` has the other
+things that the function reads, see `Rule` in `mod.rs`. Rust can write `{"$need": name}` for the object itself.
 """
 import asyncio
 import functools
@@ -40,9 +41,10 @@ import importlib
 import inspect
 import itertools
 import os
+import sys
 import types
 # Some tests replace functions of the standard library. These names keep the real ones.
-from os import getpid
+from os import environ, getpid, getpid as here
 from queue import SimpleQueue
 
 from ferrmes_wire import Codec
@@ -73,7 +75,10 @@ class Values(Codec):
         self._name(object)  # the name of a class has its module here, so there is nothing to look up
 
     def enc(self, value):
-        return value if type(value) is str else super().enc(value)
+        if type(value) is str:
+            return value
+        # `aiohttp` counts a request and a response as a dictionary, but they are objects with methods.
+        return self._keep(value) if isinstance(value, http_objects()) else super().enc(value)
 
     def dec(self, value):
         if type(value) is dict:
@@ -81,6 +86,9 @@ class Values(Codec):
                 return follow(self.args, value["$arg"])
             if "$need" in value:
                 return self.found[value["$need"]]
+            if "$new" in value:
+                named = {key: self.dec(item) for key, item in value["named"].items()}
+                return self.cls(value["$new"])(*map(self.dec, value["args"]), **named)
         return super().dec(value)
 
 
@@ -129,6 +137,10 @@ class Rules:
             return await self.ask_in_step(name, args(given, named))
 
         return wait if self.table[name]["in_step"] else lambda *given, **named: self.ask(name, args(given, named))
+
+    def leave(self):
+        """From now on, the functions run their own Python code."""
+        self.ask = self.ask_in_step = self.ask_async = self.not_in_rust
 
     # The calls.
 
@@ -186,7 +198,7 @@ class Rules:
             try:
                 value = self._do(name, values, message)
                 answer = {"ok": values.result(message, await value if waits(message, value) else value)}
-            except (Exception, asyncio.CancelledError) as error:
+            except (Exception, SystemExit, asyncio.CancelledError) as error:  # Hermes also catches a `SystemExit`
                 answer = {"error": values.enc_error(error)}
             self._answer(number, name, values, message, answer)
 
@@ -215,6 +227,12 @@ class Rules:
                     self.send({"id": number, "cancel": True})  # the second one ends the work at once
                     raise
                 if "cancelled" in message:
+                    # As in Python, the end of a function comes after the end of the ones that it waited for.
+                    for task in tasks.values():
+                        if not task.cancelling():
+                            task.cancel()
+                    if tasks:
+                        await asyncio.wait([*tasks.values()])
                     raise
         finally:
             del self.calls[number]
@@ -231,7 +249,7 @@ class Rules:
         number = next(self.numbers)
         values.needs = self._needs(name, values)
         coded = {key: values.enc(value) for key, value in args.items()}
-        coded |= {"$HERMES_HOME": os.environ.get("HERMES_HOME"), "$PID": getpid()}
+        coded |= {"$HERMES_HOME": environ.get("HERMES_HOME"), "$PID": getpid(), "$HERE": here()}
         self.calls[number] = put
         self.send({"id": number, "name": name, "args": coded, "needs": values.needs})
         return number
@@ -254,6 +272,8 @@ class Rules:
 
     def _look_up(self, name, args, need):
         module, colon, path = need.removesuffix("()").rpartition(":")
+        if module == "$env":
+            return os.environ[path]
         if not colon:
             value = follow(args, path[1:] if path.startswith(".") else f"self.{path}")
         else:
@@ -307,6 +327,23 @@ class Rules:
         function, signature, _ = self.python[name]
         bound = inspect.BoundArguments(signature, args)
         return function(*bound.args, **bound.kwargs)
+
+
+class Callback:
+    """A function that Rust gives to the agent. It puts its arguments into a queue of the event loop, from any thread.
+    Rust reads `(name, arguments, arguments with a name)` there. Make it on the event loop."""
+
+    def __init__(self, queue, name):
+        self.queue, self.name, self.loop = queue, name, asyncio.get_running_loop()
+
+    def __call__(self, *args, **named):
+        self.loop.call_soon_threadsafe(self.queue.put_nowait, (self.name, args, named))
+
+
+def http_objects():
+    # Not from `aiohttp.web`, where a test can put another class.
+    request, response = map(sys.modules.get, ("aiohttp.web_request", "aiohttp.web_response"))
+    return (request.BaseRequest, response.StreamResponse) if request and response else ()
 
 
 def waits(message, value):

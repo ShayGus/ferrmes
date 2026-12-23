@@ -51,7 +51,6 @@ mod live;
 mod notices;
 mod objects;
 mod owner;
-mod pattern;
 mod programs;
 mod python_text;
 mod queue_watch;
@@ -65,7 +64,10 @@ mod warnings;
 
 use serde::Serialize;
 
-use super::rules::{Answer, HermesError, Rule};
+use super::{
+    pattern,
+    rules::{Answer, HermesError, Rule},
+};
 
 #[cfg(test)]
 pub(super) use secrets::prepare;
