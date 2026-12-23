@@ -179,7 +179,7 @@ class Rules:
             if "<locals>" in path:  # a function in a function, see `inner`
                 self.python[name] = None, None, content
                 continue
-            function = follow(content, path)
+            function = handler(content, path[2:]) if path.startswith("_.") else follow(content, path)
             function = function.fget if isinstance(function, property) else function
             function = inspect.unwrap(getattr(function, "__func__", function))
             old, new = function.__code__, new_code(function, name, self.table[name]["in_step"])
@@ -438,6 +438,19 @@ def follow(content, path):
     """The object at the end of `path`. The first name is a key of `content`, and the others are fields."""
     first, *rest = path.split(".")
     return functools.reduce(getattr, rest, content[first])
+
+
+def handler(content, method):
+    """The function that answers a method of the terminal server. Most of these functions have the name `_`, so a rule
+    has the name of the method too: `tui_gateway.methods_tools:_.skills.manage`."""
+    def inner(function):
+        if function.__name__ in ("_", "body"):
+            return function
+        # A decorator of the module made a function around it.
+        parts = [cell.cell_contents for cell in function.__closure__ or ()]
+        return next(filter(None, (inner(part) for part in parts if isinstance(part, types.FunctionType))), None)
+
+    return inner(dict(content["_registry"]._pending)[method])
 
 
 def new_code(function, name, in_step):

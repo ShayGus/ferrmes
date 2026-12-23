@@ -415,7 +415,7 @@ pub(super) fn quoted(text: &str) -> String {
 }
 
 /// `letter.isprintable()`.
-fn is_printable(letter: char) -> bool {
+pub(super) fn is_printable(letter: char) -> bool {
     static OTHERS: LazyLock<Regex> = LazyLock::new(|| pattern(r"[\p{C}\p{Z}&&[^ ]]"));
     letter.is_ascii_graphic() || !OTHERS.is_match(letter.encode_utf8(&mut [0; 4]))
 }

@@ -23,6 +23,14 @@ pub(super) fn to_text(value: &Value) -> String {
     values::to_text(value).unwrap_or_else(|| value.to_string())
 }
 
+/// The value itself, and for a member of an enumeration its value. In Python a `StrEnum` member is equal to its text.
+pub(super) fn plain(value: &Value) -> &Value {
+    match value.get("$enum") {
+        Some(_) => &value["v"],
+        None => value,
+    }
+}
+
 /// Whether it is a text of Python, also one that Rust cannot hold.
 pub(super) fn is_text(value: &Value) -> bool {
     value.is_string() || value.get("$codes").is_some()
@@ -158,6 +166,11 @@ pub(super) fn split_lines(text: &str) -> Vec<&str> {
         rest = if is_pair { &after[1..] } else { after };
     }
     lines
+}
+
+/// Whether the value of a field `platform` means a client of this computer, such as the terminal, and no chat app.
+pub(super) fn is_local(app: &Value) -> bool {
+    app["$enum"] == "gateway.config:Platform" && app["v"] == "local"
 }
 
 #[cfg(test)]

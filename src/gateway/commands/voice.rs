@@ -3,7 +3,11 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{command::Place, loose::text, step::Step};
+use super::{
+    command::Place,
+    loose::{is_local, text},
+    step::Step,
+};
 use crate::gateway::rules::{HermesError, Rule, live::Live, values::is_true};
 
 pub(super) const RULES: &[Rule] = &[
@@ -148,8 +152,7 @@ async fn status(place: &Place<'_>, app: Option<&Live<'_>>, mode: &str) -> Step<S
 /// The microphones and speakers of this computer. The people of a chat app are not here, so they do not get them.
 async fn devices(source: &Live<'_>) -> Step<Vec<String>> {
     let app: Option<Value> = source.known_field("platform").await?;
-    let app = app.unwrap_or_default();
-    if app["$enum"] != "gateway.config:Platform" || app["v"] != "local" {
+    if !app.is_some_and(|app| is_local(&app)) {
         return Ok(Vec::new());
     }
     let find = "speech.voice.mode:_describe_audio_devices";

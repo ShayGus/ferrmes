@@ -105,7 +105,7 @@ pub(super) const RULES: &[Rule] = &[
 /// The labels of the chats on this computer. A timed job is one of them.
 const LOCAL: [&str; 6] = ["cli", "tui", "gui", "desktop", "local", "cron"];
 /// The start of the route of a chat that is only open for reading.
-const HISTORY: &str = "history:";
+pub(super) const HISTORY: &str = "history:";
 /// The first part of a cursor, which is the place where the next page begins.
 const CURSOR: &str = "l1";
 pub(super) const MAX_CURSOR: usize = 1024;
@@ -135,7 +135,7 @@ fn check_page(params: &Map<String, Value>) -> Result<(), HermesError> {
     Ok(())
 }
 
-/// The filters of the pages, in a short form.
+/// The filters of the pages, in a short form. It is `gateway.session_listing:_binding_digest` of Hermes.
 fn digest(binding: &[Value]) -> String {
     let text = json_dumps(&binding).unwrap_or_default();
     base16ct::lower::encode_string(&Sha256::digest(text)[..16])
@@ -239,6 +239,8 @@ struct Line {
 }
 
 /// `first` is the first part of the chat, and `last` is the one that it uses now.
+///
+/// It is `gateway.session_listing:_picker_row` of Hermes.
 fn line(id: &str, first: &Stored, last: &Stored, target: &str) -> Map<String, Value> {
     Map::from_iter(
         [
@@ -283,6 +285,7 @@ impl<'a> StoredList<'a> {
         self.authority.made_by(rule, ()).await
     }
 
+    /// It is `gateway.session_listing:_own_profile` of Hermes.
     async fn own_profile(&self, store: &Live<'a>) -> Step<String> {
         let folder = store.child("scope.profile_dir").await?;
         let name: Option<String> = store
@@ -416,6 +419,8 @@ impl<'a> StoredList<'a> {
     }
 
     /// What the database must list: all sources but the inner ones. The HTTP interface shows its own chats.
+    ///
+    /// It has `gateway.session_listing:_excluded_sources` of Hermes in it.
     async fn query(&self, page: &Page) -> Step<Option<Live<'a>>> {
         let inner: Tuple<Vec<String>> = self
             .authority
@@ -517,6 +522,8 @@ impl Look<'_> {
 
     /// The name of a chat of this computer that its last client closed. It is `None` for another chat, and for one
     /// that belongs to someone else.
+    ///
+    /// It is `gateway.session_listing:_closed_local_session` of Hermes.
     async fn closed<'c>(&self, last: &'c Stored) -> Step<Option<&'c str>> {
         let StoredList { authority, actor } = self.list;
         let Some(owner) = last.chat_id.as_deref().filter(|owner| !owner.is_empty()) else {
@@ -548,6 +555,8 @@ impl Look<'_> {
     }
 
     /// The same for a chat that ended before the gateway started, so that it is only in the database.
+    ///
+    /// It is `gateway.session_listing:_stored_closed` of Hermes.
     async fn is_stored_closed(&self, owner: &str) -> Step<bool> {
         let StoredList { authority, actor } = self.list;
         let store = self.store;
@@ -643,6 +652,7 @@ async fn is_closed(authority: &Live<'_>, id: &Value, handle: &Live<'_>) -> Step<
         return Ok(true);
     }
     let store = authority.part("persistence").await?;
+    // It is `gateway.session_local_close:_local_target` of Hermes.
     let target = async {
         let receipt = store.make("bindings.receipt", [id]).await?;
         let receipt = receipt.ok_or_else(|| refusal("not_found"))?;
@@ -686,6 +696,7 @@ impl LivePage {
         };
         let mut chats = self.chats;
         if let Some(folder) = &self.workspace {
+            // It is `gateway.session_picker_fields:workspace_members` of Hermes.
             let members: Items<Value> = store
                 .call("sessions.sessions_in_workspace", (ids(&chats), folder))
                 .await?;
@@ -694,6 +705,7 @@ impl LivePage {
         }
         chats.truncate(self.limit);
         if self.has_picker_fields && !chats.is_empty() {
+            // It is `gateway.session_picker_fields:current_segments` of Hermes.
             let segments: Map<String, Value> = store
                 .call("lineage.current_segments", [ids(&chats)])
                 .await?;
@@ -721,6 +733,8 @@ impl LivePage {
 
 /// Adds the fields that a picker shows. The folder is that of the first part of a chat, because the list filters by
 /// it. The other fields are those of the part that the chat uses now.
+///
+/// It is `gateway.session_picker_fields:fill_picker_fields` of Hermes.
 async fn fill(store: &Live<'_>, lines: &mut [Line]) -> Step<()> {
     #[derive(Deserialize)]
     struct Folder {

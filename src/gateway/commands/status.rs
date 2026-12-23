@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use super::{
     agents::is_starting,
     command::{Place, text},
-    loose::{Items, clean, grouped, whole},
+    loose::{Items, clean, grouped, plain, whole},
     step::{Step, except, is_a},
 };
 use crate::gateway::rules::{
@@ -637,7 +637,7 @@ async fn wait_lines(gateway: &Live<'_>, chat: Value) -> Step<Vec<String>> {
         }
     };
     let since = stamp("first_observed_at").await?;
-    let line = if wait.field::<Value>("claim_status").await? == "started" {
+    let line = if plain(&wait.field("claim_status").await?) == "started" {
         let values = json!({"since": since, "deadline": stamp("deadline_at").await?});
         text(gateway, "gateway.status.network_wait", values).await?
     } else {
@@ -669,7 +669,8 @@ async fn recorded_wait<'a>(authority: &Live<'a>, chat: Value) -> Step<Option<Liv
             status: record.field("status").await?,
             admission_id: record.field("admission_id").await?,
         };
-        if record.status != "started" && record.status != "unknown" {
+        let status = plain(&record.status);
+        if status != "started" && status != "unknown" {
             continue;
         }
         let named = json!({"admission_id": record.admission_id});

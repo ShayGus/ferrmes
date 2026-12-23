@@ -23,17 +23,26 @@ macro_rules! function {
 }
 
 mod agents;
+mod app_model;
 mod approval;
 mod background;
 mod billing;
 mod branch;
+mod cards;
 mod change;
+mod choices;
+mod client;
 mod command;
 mod compress;
 mod discard;
+mod editor;
 mod effort;
+mod feed;
 mod fresh;
 mod goals;
+mod history;
+mod hold;
+mod local;
 mod login;
 mod loose;
 mod model;
@@ -42,6 +51,8 @@ mod offer;
 mod origin;
 mod persona;
 mod picker;
+mod picks;
+mod prompts;
 mod quoting;
 mod reload;
 mod report;
@@ -59,8 +70,11 @@ mod stored;
 mod support;
 mod switch;
 mod tasks;
+mod terminal;
 mod topic;
 mod transcript;
+mod tui;
+mod typed;
 mod usage;
 mod voice;
 mod write;
@@ -69,16 +83,45 @@ use super::rules::Rule;
 
 pub(super) const RULES: &[&[Rule]] = &[
     agents::RULES,
+    app_model::RULES,
     approval::RULES,
     background::RULES,
     billing::RULES,
     branch::RULES,
+    cards::RULES,
     change::RULES,
+    choices::RULES,
+    client::OF_CLOSE,
+    client::OF_OPEN,
+    client::OF_REFUSALS,
+    client::OF_TURNS,
+    client::RULES,
     compress::RULES,
     discard::RULES,
+    editor::OF_CHECK,
+    editor::OF_CONSENT,
+    editor::OF_HELD,
+    editor::OF_TOOLS,
     effort::RULES,
+    feed::RULES,
     fresh::RULES,
     goals::RULES,
+    history::RULES,
+    hold::RULES,
+    local::OF_ADAPTER,
+    local::OF_ADOPTION,
+    local::OF_CREATE,
+    local::OF_INFO,
+    local::OF_MESSAGES,
+    local::OF_OLD,
+    local::OF_OPEN,
+    local::OF_PRUNE,
+    local::OF_RESTORE,
+    local::OF_ROUTE,
+    local::OF_STARTUP,
+    local::OF_SUGGESTION,
+    local::OF_TITLE,
+    local::RULES,
     login::RULES,
     model::RULES,
     mutate::RULES,
@@ -86,6 +129,18 @@ pub(super) const RULES: &[&[Rule]] = &[
     origin::RULES,
     persona::RULES,
     picker::RULES,
+    picks::OF_CHAT,
+    picks::OF_CHAT_COMPRESS,
+    picks::OF_COMPACT,
+    picks::OF_ENGINE,
+    picks::OF_LATER,
+    picks::OF_MODEL,
+    picks::OF_POLICY,
+    picks::OF_PROVIDER,
+    prompts::OF_ANSWERS,
+    prompts::OF_LEDGER,
+    prompts::OF_OBSERVERS,
+    prompts::OF_PIN,
     reload::RULES,
     report::RULES,
     restart::RULES,
@@ -103,8 +158,45 @@ pub(super) const RULES: &[&[Rule]] = &[
     support::RULES,
     switch::RULES,
     tasks::RULES,
+    terminal::OF_APPROVAL,
+    terminal::OF_CHANGE,
+    terminal::OF_CHECKPOINTS,
+    terminal::OF_CONTEXT,
+    terminal::OF_DISCOVERY,
+    terminal::OF_DISPLAY,
+    terminal::OF_FOLDERS,
+    terminal::OF_HANDOFF,
+    terminal::OF_IMAGES,
+    terminal::OF_INVENTORY,
+    terminal::OF_INVENTORY_KEPT,
+    terminal::OF_INVENTORY_POLICY,
+    terminal::OF_KEEP,
+    terminal::OF_METER,
+    terminal::OF_PLACE,
+    terminal::OF_PLUGINS,
+    terminal::OF_PROMPTS,
+    terminal::OF_REACTIONS,
+    terminal::OF_REFINE,
+    terminal::OF_SECRETS,
+    terminal::OF_SETTINGS,
+    terminal::OF_SETUP,
+    terminal::OF_SHELL,
+    terminal::OF_SIDE,
+    terminal::OF_SPENT,
+    terminal::OF_WINDOW,
+    tui::OF_BOUNDS,
+    tui::OF_COMMANDS,
+    tui::OF_CONTROLS,
+    tui::OF_FILES,
+    tui::OF_PICTURES,
+    tui::OF_REPO,
+    tui::OF_SHOWN,
+    tui::OF_SLASH,
+    tui::OF_TODO,
     topic::RULES,
     transcript::RULES,
+    typed::OF_OBSERVERS,
+    typed::RULES,
     usage::RULES,
     voice::RULES,
     write::RULES,
