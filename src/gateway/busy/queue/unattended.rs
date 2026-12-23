@@ -18,7 +18,7 @@ use crate::gateway::{
     rules::{
         Rule,
         live::Live,
-        macros::{flow, plain},
+        macros::{flow, inner, plain},
         values::{Dict, Items, Tuple, is_true},
     },
 };
@@ -101,7 +101,7 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
             send(&owner, &near, row.0, notice, limit).await
         }
     ),
-    flow!(FINISHED, |call, row: Dict, limit: f64| async {
+    inner!(FINISHED, |call, row: Dict, limit: f64| async {
         let done = Live::argument(call, "done");
         Live::argument(call, "tasks")
             .call::<()>("discard", [&done])
@@ -491,6 +491,11 @@ async fn settle(owner: &Live<'_>, near: &Live<'_>, notices: &Notices) -> Step<bo
     let mut is_settled = false;
     for Lost { row, notice } in notices.of_lost(&rows) {
         let is_chat = !is_unattended(row);
+        // Hermes asks this function, and a test of Hermes replaces it.
+        let ask = "gateway.session_unattended_unknown:is_chat_message";
+        if is_chat && !owner.function::<bool>(ask, [row]).await? {
+            continue;
+        }
         // The text belongs to the write. Then it also goes out when this task ends.
         let tell = if is_chat {
             let notify = owner.other("gateway.session_unattended_unknown:_notify_committed");

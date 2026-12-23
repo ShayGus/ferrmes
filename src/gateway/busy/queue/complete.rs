@@ -14,7 +14,7 @@ use crate::gateway::{
         Call, HermesError, Rule,
         live::Live,
         macros::{flow, plain},
-        values::{Dict, Tuple, is_true},
+        values::{Dict, Object, Tuple, is_true},
     },
 };
 
@@ -45,9 +45,15 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
             let outcome = outcome.call("__getitem__", ["outcome"]).await?;
             let unsaved = unsaved.as_str().filter(|text| !text.is_empty());
             let captured = Live::optional(call, "captured");
-            Claim::of(call)
-                .publish(&outcome, response, captured, unsaved)
-                .await
+            let claim = Claim::of(call);
+            let mut end = claim.end(&outcome, &response, captured, unsaved).await?;
+            for name in ["text", "content"] {
+                // A refusal is a text with a reason, and Python keeps both.
+                if end.get(name) == Some(&response) {
+                    end.insert(name.to_owned(), json!(Object::argument("response")));
+                }
+            }
+            claim.send(end).await
         }
     )
     .keeps(&["row", "settled", "captured"]),
@@ -399,6 +405,23 @@ impl<'a> Claim<'a> {
         captured: Option<Live<'a>>,
         unsaved: Option<&str>,
     ) -> Step<()> {
+        let end = self.end(outcome, &response, captured, unsaved).await?;
+        self.send(end).await
+    }
+
+    async fn send(&self, end: Map<String, Value>) -> Step<()> {
+        let session: Value = self.near.field("session_id").await?;
+        self.live.call("event_stream.publish", (session, end)).await
+    }
+
+    /// Closes the open questions of the turn, and gives the content of its last event.
+    async fn end(
+        &self,
+        outcome: &Value,
+        response: &Value,
+        captured: Option<Live<'a>>,
+        unsaved: Option<&str>,
+    ) -> Step<Map<String, Value>> {
         let session: Value = self.near.field("session_id").await?;
         let clean = self
             .live
@@ -408,7 +431,7 @@ impl<'a> Claim<'a> {
             tracing::error!("Terminal control cleanup failed for admission {id}");
         }
         let ended = Ended::of(captured).await?;
-        let mut end = ended.payload(&self.row, outcome, response).await?;
+        let mut end = ended.payload(&self.row, outcome, response.clone()).await?;
         if let Some(unsaved) = unsaved {
             end.insert("warning".to_owned(), unsaved.into());
             end.insert("failure_reason".to_owned(), "disk_full".into());
@@ -420,7 +443,7 @@ impl<'a> Claim<'a> {
                 end.insert("warning".to_owned(), notice);
             }
         }
-        self.live.call("event_stream.publish", (session, end)).await
+        Ok(end)
     }
 
     pub(super) async fn id(&self) -> Step<String> {
@@ -569,9 +592,12 @@ async fn publish_end(
     claim.owner.call("_publish_pending", [&claim.near]).await
 }
 
+/// The Hermes module of the end of a turn.
+pub(super) const MODULE: &str = "gateway.session_settlement_recovery";
+
 /// The work of `asyncio.to_thread(function, *args)`, that Python does when it gets this value.
 pub(super) fn in_a_thread(function: &str, args: &[Value]) -> Value {
-    let mut all = vec![json!(crate::gateway::rules::values::Object::name(function))];
+    let mut all = vec![json!(Object::name(function))];
     all.extend_from_slice(args);
-    made("asyncio:to_thread", &all)
+    made(&format!("{MODULE}:asyncio.to_thread"), &all)
 }

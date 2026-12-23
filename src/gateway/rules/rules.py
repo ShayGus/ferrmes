@@ -29,8 +29,9 @@ to Rust     {"id": 1, "result": 7, "ok": value, "needs": {...}}   or   "error": 
                                           `needs` has the things that changed since the last message, if Rust sent
                                           a `set`.
 
-The values have the format of `wire.py`, but a text with half of a surrogate pair stays plain JSON. An object that is
-no plain value is `{"$ref": number}`. Rust can write `{"$arg": "event.source"}` for a field of an argument,
+The values have the format of `wire.py`, but a text with half of a surrogate pair is plain JSON in the arguments, so Rust
+cannot read them and Python does the work. An object that is no plain value is `{"$ref": number}`, and also such a text in
+the answer to a call. Rust can write `{"$arg": "event.source"}` for a field of an argument,
 `{"$class": "agent.i18n:t"}` for a name of a module, and
 `{"$new": "aiohttp.web:Response", "args": [...], "named": {...}}` for the result of a call. `needs` has the other
 things that the function reads, see `Rule` in `mod.rs`. Rust can write `{"$need": name}` for the object itself.
@@ -41,6 +42,7 @@ import importlib
 import inspect
 import itertools
 import json
+import logging
 import os
 import socket
 import sys
@@ -61,6 +63,7 @@ class Values(Codec):
         self.args, self.objects, self.found = args, {}, {}
         self.scopes = {}  # the open ones, by the number of the call that entered them
         self.entering = None
+        self.is_answer = False
         super().__init__(self.keep, lambda value: self.objects[value["$ref"]])
 
     def keep(self, value):
@@ -78,6 +81,7 @@ class Values(Codec):
         """What Rust gets for one of its calls."""
         if message.get("as") == "scope":
             self.scopes[message["call"]] = self.entering
+        self.is_answer = True
         return self.keep(value) if message.get("as") and value is not None else self.enc(value)
 
     def _load(self):
@@ -85,9 +89,8 @@ class Values(Codec):
 
     def enc(self, value):
         if type(value) is str:
-            return value
-        # `aiohttp` counts a request and a response as a dictionary, but they are objects with methods.
-        return self.keep(value) if isinstance(value, http_objects()) else super().enc(value)
+            return self.keep(value) if self.is_answer and not value.isascii() and not is_whole(value) else value
+        return self.keep(value) if isinstance(value, only_objects()) else super().enc(value)
 
     def dec(self, value):
         if type(value) is dict:
@@ -99,6 +102,13 @@ class Values(Codec):
                 named = {key: self.dec(item) for key, item in value["named"].items()}
                 return self.cls(value["$new"])(*map(self.dec, value["args"]), **named)
         return super().dec(value)
+
+
+def is_whole(text):
+    try:
+        return bool(text.encode())
+    except UnicodeEncodeError:
+        return False
 
 
 class Channel:
@@ -386,7 +396,9 @@ class Rules:
                 owner.clear()
                 owner.update(value)
         for level, text in message.get("log", ()):
-            getattr(self.python[name][2]["logger"], level)("%s", text)
+            module = self.python[name][2]
+            logger = module.get("logger") or logging.getLogger(module["__name__"])
+            getattr(logger, level)("%s", text)
 
     def not_in_rust(self, name, args):
         """Runs the function with its own Python code."""
@@ -406,10 +418,13 @@ class Callback:
         self.loop.call_soon_threadsafe(self.queue.put_nowait, (self.name, args, named))
 
 
-def http_objects():
-    # Not from `aiohttp.web`, where a test can put another class.
+def only_objects():
+    """The classes that look like plain values, but their objects have methods or a state that changes."""
+    # `aiohttp` counts these two as a dictionary. Not from `aiohttp.web`, where a test can put another class.
     request, response = map(sys.modules.get, ("aiohttp.web_request", "aiohttp.web_response"))
-    return (request.BaseRequest, response.StreamResponse) if request and response else ()
+    chats = sys.modules.get("gateway.session_authority")
+    http = (request.BaseRequest, response.StreamResponse) if request and response else ()
+    return http + ((chats.LiveSession,) if hasattr(chats, "LiveSession") else ())
 
 
 def waits(message, value):

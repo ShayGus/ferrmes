@@ -243,6 +243,13 @@ impl HermesError {
         }))
     }
 
+    /// An error object that Python made.
+    pub(super) fn made(class: &str, object: &live::Live<'_>) -> Self {
+        let mut error = Self::new(class, Value::Null);
+        error.0.object = serde_json::to_value(object).ok();
+        error
+    }
+
     /// Gives the error object a field.
     pub(super) fn with(mut self, name: &str, value: impl Into<Value>) -> Self {
         self.0.object = None;
