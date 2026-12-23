@@ -3,6 +3,7 @@
 
 mod database;
 
+pub(super) mod choice;
 pub(super) mod content;
 pub(super) mod door;
 pub(super) mod identity;
@@ -12,4 +13,5 @@ pub(super) mod prefix;
 pub(super) mod reply;
 pub(super) mod responses;
 pub(super) mod run_keys;
+pub(super) mod status;
 pub(super) mod turn;

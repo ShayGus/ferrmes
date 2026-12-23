@@ -10,6 +10,7 @@ mod webhook;
 use super::rules::Rule;
 
 pub(super) const RULES: &[&[Rule]] = &[
+    api::choice::RULES,
     api::content::RULES,
     api::door::RULES,
     api::identity::RULES,
@@ -19,6 +20,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     api::reply::RULES,
     api::responses::RULES,
     api::run_keys::RULES,
+    api::status::RULES,
     api::turn::RULES,
     webhook::batch::RULES,
     webhook::coalesce::RULES,
