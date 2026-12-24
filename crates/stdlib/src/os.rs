@@ -549,7 +549,8 @@ pub(crate) fn send_signal(pid: i64, signal: i64) -> Result<()> {
         .checked_neg()
         .filter(|group| *group > 1)
         .and_then(Pid::from_raw);
-    let done = match (Pid::from_raw(pid).filter(|_| pid > 0), group, signal) {
+    let process = Some(pid).filter(|pid| *pid > 0).and_then(Pid::from_raw);
+    let done = match (process, group, signal) {
         (Some(pid), _, Some(signal)) => rustix::process::kill_process(pid, signal),
         (Some(pid), _, None) if number == 0 => rustix::process::test_kill_process(pid),
         (_, Some(group), Some(signal)) => rustix::process::kill_process_group(group, signal),

@@ -102,7 +102,7 @@ impl Agent {
         work: Work,
         world: &World,
     ) -> std::result::Result<Arc<Line>, ProgramError> {
-        let program = program::start((self.launch)()?, work).await?;
+        let program = program::start((self.launch)()?, work, world).await?;
         Ok(self.serve(program, world))
     }
 

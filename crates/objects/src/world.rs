@@ -188,6 +188,20 @@ const OF_A_CLASS: &[&str] = &[
     "__setitem__",
 ];
 
+/// A member of an enumeration of a library, such as `signal.SIGTERM`.
+fn member_of_library(value: &Val) -> Option<Record> {
+    let Val::Object(object) = value else {
+        return None;
+    };
+    let field = |name: &str| Some((name.to_owned(), object.get(name)?));
+    Some(Record {
+        kind: RecordKind::Member,
+        class: object.class().to_owned(),
+        is_frozen: true,
+        fields: vec![field("_name_")?, field("_value_")?],
+    })
+}
+
 impl World {
     /// A store with the names of these packages, and without the functions of Hermes.
     pub fn new(names: impl IntoIterator<Item = Names>) -> Self {
@@ -1119,7 +1133,9 @@ impl World {
 
     /// The class and the fields of a value that Hermes treats as plain data.
     pub fn record(&self, value: &Val) -> Option<Record> {
-        let object = value.as_object::<Instance>()?;
+        let Some(object) = value.as_object::<Instance>() else {
+            return member_of_library(value);
+        };
         let class = &object.class;
         let (kind, fields) = if class.is_enumeration() {
             let field = |name: &str| Some((name.to_owned(), object.field(name)?));

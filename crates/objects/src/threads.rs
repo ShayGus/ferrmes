@@ -4,7 +4,7 @@
 
 use std::{
     collections::{HashMap, VecDeque},
-    mem,
+    future, mem,
     sync::{
         Arc, LazyLock, Mutex, Weak,
         atomic::{AtomicBool, Ordering},
@@ -162,7 +162,18 @@ pub(crate) fn start(
 /// or for another program. On a thread that has other tasks too, this can stop the clock and the network of all.
 pub fn on_a_thread(work: impl Future<Output = ()> + Send + 'static) {
     let runtime = Handle::current();
-    tokio::task::spawn_blocking(move || runtime.block_on(work));
+    // The runtime waits at its end for such a thread. It drops this task before, so the thread ends too.
+    let life = tokio::spawn(future::pending::<()>());
+    tokio::task::spawn_blocking(move || {
+        let end = life.abort_handle();
+        runtime.block_on(async {
+            tokio::select! {
+                () = work => {}
+                _ = life => {}
+            }
+        });
+        end.abort();
+    });
 }
 
 /// Runs a function on a thread of the event loop, with these values of context variables.
