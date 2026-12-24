@@ -252,19 +252,19 @@ pub(super) const RULES: &[Rule] = &[
 ];
 
 /// The arguments for a message with buttons, and its buttons.
-struct Card<'a> {
+pub(super) struct Card<'a> {
     named: Value,
     view: Option<Live<'a>>,
 }
 
 impl<'a> Card<'a> {
-    fn new(named: Value, view: Option<Live<'a>>) -> Self {
+    pub(super) fn new(named: Value, view: Option<Live<'a>>) -> Self {
         Self { named, view }
     }
 }
 
 /// The title of a card. Some programs of Discord do not show it, so the text of the message has everything too.
-fn head(title: &str, color: &str, text: Value) -> Value {
+pub(super) fn head(title: &str, color: &str, text: Value) -> Value {
     const MOST: usize = 256;
     let color = new(&format!("{HERE}discord.Color.{color}"), (), json!({}));
     let mut named = json!({"title": label(title, MOST), "color": color});
@@ -332,7 +332,7 @@ async fn post_live<'a>(
 }
 
 /// Sends a card. The buttons keep the message, so that they can change it when someone presses one.
-async fn post<'a>(
+pub(super) async fn post<'a>(
     me: &Live<'a>,
     build: impl AsyncFnOnce(Option<Live<'a>>) -> Step<Card<'a>>,
     problem: Option<&str>,

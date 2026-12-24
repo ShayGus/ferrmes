@@ -417,7 +417,18 @@ impl World {
             names.remove(0);
             return Some(names);
         }
-        function::parameters(function.as_object::<Function>()?.as_ref(), self)
+        if let Some(function) = function.as_object::<Function>() {
+            return function::parameters(&function, self);
+        }
+        // A function of another place, such as a plugin of the user, gives the names itself.
+        let Val::Object(function) = function else {
+            return None;
+        };
+        let Val::Tuple(names) = function.get("__parameters__")? else {
+            return None;
+        };
+        let names = names.iter().map(|name| Some(name.text()?.to_owned()));
+        names.collect()
     }
 
     pub(crate) fn function_text(&self, name: &str) -> Option<Arc<FunctionText>> {

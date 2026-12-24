@@ -74,7 +74,7 @@ impl Wish<'_, '_> {
             Some(client) => other.same(client).await?,
             None => false,
         };
-        Ok(Some(surface).filter(|_| !is_own))
+        Ok((!is_own).then_some(surface))
     }
 
     /// Starts the engine. An answer means that it refused.
@@ -104,9 +104,9 @@ impl Wish<'_, '_> {
             "owner": self.client, "config": settings, "external_audio": self.mode == "client",
         });
         let start = engine(self.server, "start_listening").await?;
-        let error = match except(start.call_named::<Value>("", [heard], named).await)? {
-            Ok(_) => return Ok(Ok(())),
-            Err(error) => error,
+        let started = except(start.call_named::<Value>("", [heard], named).await)?;
+        let Err(error) = started else {
+            return Ok(Ok(()));
         };
         if is_a(any, &error, &["speech.wake_word.listener:WakeWordInUse"]).await? {
             let surface = owner(self.server).await?;
@@ -230,20 +230,19 @@ pub(super) async fn start(
     if let Err(answer) = wish.listen(&settings_now).await? {
         return Ok(answer);
     }
-    armed(&wish, switches.then_some(saved.as_ref())).await
+    armed(&wish, switches, saved.as_ref()).await
 }
 
-/// The engine listens now. `saved` is the setting that was in the file before, when the client wants to change it.
-async fn armed(wish: &Wish<'_, '_>, saved: Option<Option<&Live<'_>>>) -> Step<Value> {
+/// The engine listens now. `saved` is the setting that was in the file before. It counts when the client `switches` it.
+async fn armed(wish: &Wish<'_, '_>, switches: bool, saved: Option<&Live<'_>>) -> Step<Value> {
     let server = wish.server;
     let new = json!({"_wake_owner_transport": wish.client, "_wake_owner_surface": wish.surface});
     server.name(WAKE_LOCK).hold("", server.set(new)).await?;
-    let settled = match saved {
-        Some(saved) => {
-            let settle = server.name("_settle_enabling_gesture");
-            settle.call("", (&wish.client, saved)).await?
-        }
-        None => json!({"enabled_persisted": false}),
+    let settled = if switches {
+        let settle = server.name("_settle_enabling_gesture");
+        settle.call("", (&wish.client, saved)).await?
+    } else {
+        json!({"enabled_persisted": false})
     };
     let Value::Object(settled) = settled else {
         // Another client switched the detector off in the meantime.
@@ -297,8 +296,8 @@ pub(super) async fn status(
     );
     let (owner, owner_surface) = owner(server).await?;
     let client = server.name("_caller_transport").make("", ()).await?;
-    let owned = ask("owns_listener", json!([client])).await?;
-    let is_owned = is_true(&owned);
+    let is_mine = ask("owns_listener", json!([client])).await?;
+    let is_owned = is_true(&is_mine);
     let and = async |name: &str, first: &Value| {
         if is_true(first) {
             ask(name, json!([])).await
@@ -306,7 +305,7 @@ pub(super) async fn status(
             Ok(first.clone())
         }
     };
-    let listening = and("is_listening", &owned).await?;
+    let listening = and("is_listening", &is_mine).await?;
     let silent = and("audio_is_silent", &listening).await?;
     let device = engine(server, "get_input_device_status")
         .await?
@@ -361,7 +360,7 @@ pub(super) async fn status(
         ["phrase", "provider", "available"].map(|name| needs.call::<Value>("__getitem__", [name]));
     let [phrase, provider, available] = names;
     let mut answer = json!({
-        "listening": listening, "owned_by_caller": owned,
+        "listening": listening, "owned_by_caller": is_mine,
         "owner_surface": owner.map(|_| owner_surface),
         "phrase": phrase.await?, "provider": provider.await?,
         "configured_surface": or_auto(get(&settings, "surface").await?),

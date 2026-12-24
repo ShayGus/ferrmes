@@ -249,7 +249,7 @@ pub(super) const RULES: &[Rule] = &[
     flow!("gateway.status:_try_acquire_file_lock", |call| async {
         let file = Live::argument(call, "handle");
         let how = FlockOperation::NonBlockingLockExclusive as u32;
-        Ok(is_os_free(&file, flock(&file, how).await).await?)
+        is_os_free(&file, flock(&file, how).await).await
     }),
     flow!("gateway.status:_release_file_lock", |call| async {
         let file = Live::argument(call, "handle");
