@@ -594,7 +594,22 @@ pub(crate) async fn equal(a: &Val, b: &Val, world: &World) -> Result<bool> {
             }
         }
     }
-    Ok(a.is_equal(b))
+    let is_equal = a.is_equal(b);
+    let (a, b) = match (a, b) {
+        (Val::List(a), Val::List(b)) => (a.items().clone(), b.items().clone()),
+        (Val::Tuple(a), Val::Tuple(b)) => (a.to_vec(), b.to_vec()),
+        _ => return Ok(is_equal),
+    };
+    if is_equal || a.len() != b.len() {
+        return Ok(is_equal);
+    }
+    // The things in it can have their own `__eq__` too.
+    for (a, b) in a.iter().zip(&b) {
+        if !Box::pin(equal(a, b, world)).await? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// `a < b` for sets is about their content.
