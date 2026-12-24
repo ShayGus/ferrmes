@@ -424,6 +424,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "either"
+version = "1.19.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
+
+[[package]]
 name = "elliptic-curve"
 version = "0.14.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -518,6 +524,7 @@ dependencies = [
  "ferrmes-objects",
  "ferrmes-profiles",
  "ferrmes-relay",
+ "ferrmes-stdlib",
  "ferrmes-turn",
  "ferrmes-web",
  "ferrmes-web-objects",
@@ -826,6 +833,33 @@ dependencies = [
  "sha2",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "ferrmes-stdlib"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "base64 0.22.1",
+ "chrono",
+ "fancy-regex",
+ "ferrmes-base",
+ "ferrmes-objects",
+ "futures-util",
+ "indexmap",
+ "itertools",
+ "percent-encoding",
+ "rand",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "unicode-normalization",
+ "uuid",
+ "uzers",
+ "which",
 ]
 
 [[package]]
@@ -1281,6 +1315,15 @@ name = "ipnet"
 version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
+
+[[package]]
+name = "itertools"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "de7aab33a5f321dcd218eee5771b2b5fab21fcc09c39b40b7e2adb8fd882bfe8"
+dependencies = [
+ "either",
+]
 
 [[package]]
 name = "itoa"
@@ -2187,6 +2230,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "uzers"
+version = "0.12.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b8275fb1afee25b4111d2dc8b5c505dbbc4afd0b990cb96deb2d88bff8be18d"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "vcpkg"
 version = "0.2.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2255,6 +2307,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "which"
+version = "8.0.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02dcfab1bfc27ac683a5d3575510a6790986484b7ff56ccfc0aece0ec490f7db"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

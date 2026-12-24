@@ -20,6 +20,8 @@ pub struct ErrorObject {
     args: Mutex<Vec<Val>>,
     fields: Mutex<Vec<(String, Val)>>,
     cause: Mutex<Option<Error>>,
+    /// `str(error)` of a class that makes it from its fields.
+    text: Option<String>,
 }
 
 impl ErrorObject {
@@ -67,13 +69,14 @@ impl Error {
             args: Mutex::default(),
             fields: Mutex::default(),
             cause: Mutex::default(),
+            text: None,
         };
         object.start(args);
         Self(Arc::new(object))
     }
 
     /// The error of `raise value`. A class makes a new error.
-    pub(crate) async fn from_value(value: &Val, world: &World) -> Result<Self> {
+    pub async fn from_value(value: &Val, world: &World) -> Result<Self> {
         let made = if is_class_value(value) {
             world.call(value, "__call__", Args::default()).await?
         } else {
@@ -95,8 +98,33 @@ impl Error {
         self
     }
 
-    pub(crate) fn no_field(class: &str, name: &str) -> Self {
-        let class = class.rsplit([':', '.']).next().unwrap_or(class);
+    /// Gives the error its own `str(error)`, for a class that makes it from its fields.
+    #[must_use]
+    pub fn with_text(mut self, text: impl Into<String>) -> Self {
+        if let Some(error) = Arc::get_mut(&mut self.0) {
+            error.text = Some(text.into());
+        }
+        self
+    }
+
+    /// The error for a field or a method that an object of this class does not have.
+    pub fn no_field(class: &str, name: &str) -> Self {
+        let whole = class.replace(':', ".");
+        // Python shows the module only for a class that is written in C.
+        let is_c = [
+            "collections.deque",
+            "datetime.",
+            "functools.",
+            "itertools.",
+            "operator.",
+            "re.",
+            "types.",
+        ];
+        let class = if is_c.iter().any(|module| whole.starts_with(module)) {
+            &whole
+        } else {
+            class.rsplit([':', '.']).next().unwrap_or(class)
+        };
         Self::new(
             "builtins:AttributeError",
             format!("'{class}' object has no attribute '{name}'"),
@@ -157,6 +185,9 @@ impl Object for ErrorObject {
     }
 
     fn text(&self) -> Option<String> {
+        if let Some(text) = &self.text {
+            return Some(text.clone());
+        }
         if let (Some(number), Some(text)) = (self.get("errno"), self.get("strerror"))
             && self.class.starts_with("builtins:")
         {
