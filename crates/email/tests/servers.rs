@@ -57,8 +57,8 @@ async fn make(world: &World, class: &str, port: u16) -> Result<Val, Error> {
 async fn a_mail_comes_out_of_a_mailbox() -> Result<(), Box<dyn std::error::Error>> {
     let (port, heard) = server(&[
         "* OK hello\r\n",
-        "{tag} OK in\r\n",
         "* CAPABILITY IMAP4rev1 ID\r\n{tag} OK done\r\n",
+        "{tag} OK in\r\n",
         "* 1 EXISTS\r\n{tag} OK [READ-WRITE] there\r\n",
         "* 1 FETCH (UID 7 RFC822 {5}\r\nhello)\r\n{tag} OK done\r\n",
         "* BYE out\r\n{tag} OK done\r\n",
@@ -92,8 +92,8 @@ async fn a_mail_comes_out_of_a_mailbox() -> Result<(), Box<dyn std::error::Error
     assert_eq!(
         heard,
         [
-            r#"LOGIN "me" "a\"b""#,
             "CAPABILITY",
+            r#"LOGIN "me" "a\"b""#,
             "SELECT INBOX",
             "UID FETCH 7 (RFC822)",
             "LOGOUT"
@@ -107,8 +107,8 @@ async fn a_mail_comes_out_of_a_mailbox() -> Result<(), Box<dyn std::error::Error
 async fn a_lost_connection_is_no_empty_mailbox() -> Result<(), Box<dyn std::error::Error>> {
     let (port, _) = server(&[
         "* OK hello\r\n",
-        "{tag} OK in\r\n",
         "* CAPABILITY IMAP4rev1\r\n{tag} OK done\r\n",
+        "{tag} OK in\r\n",
         "* 1 EXISTS\r\n{tag} OK there\r\n",
         "{tag} NO later\r\n",
     ])
