@@ -54,6 +54,7 @@ mod sqlite3;
 mod stat;
 mod streams;
 mod structs;
+pub mod streams;
 mod subprocess;
 pub mod sys;
 mod system;

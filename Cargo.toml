@@ -244,6 +244,7 @@ ferrmes-teams.workspace = true
 clap.workspace = true
 rustix.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 signal-hook.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true

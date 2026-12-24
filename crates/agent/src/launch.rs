@@ -58,6 +58,16 @@ pub fn command(arguments: Vec<OsString>) -> Result<Launch, LaunchError> {
     Ok(launch)
 }
 
+/// Starts `hermes` with these arguments and with its own gateway.
+pub fn own_gateway(arguments: Vec<OsString>) -> Result<Command, LaunchError> {
+    let mut command = Command::new(hermes()?);
+    command
+        .args(arguments)
+        .env_remove(HERMES)
+        .env(BEHIND_FERRMES, "1");
+    Ok(command)
+}
+
 /// The path of the `hermes` command: the one that `ferrmes swap on` found, or the first one in `PATH`.
 pub fn hermes() -> Result<PathBuf, LaunchError> {
     if let Some(hermes) = env::var_os(HERMES) {
