@@ -64,9 +64,16 @@ impl<'a> Request<'a> {
     }
 
     /// `params.get(name, other)`.
-    pub(in crate::gateway) fn given(&self, name: &str, other: impl Into<Value>) -> Value {
+    pub(in crate::gateway) fn field_or(&self, name: &str, other: impl Into<Value>) -> Value {
         let value = self.params.get(name).cloned();
         value.unwrap_or_else(|| other.into())
+    }
+
+    /// The field in the form for Python.
+    pub(in crate::gateway) fn given(&self, name: &str) -> Option<Value> {
+        self.params
+            .get(name)
+            .map(|value| Plain(value.clone()).into())
     }
 
     /// The text without the space around it, and an empty one where there is none.

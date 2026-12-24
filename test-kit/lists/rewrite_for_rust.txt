@@ -1,37 +1,36 @@
-tests/agent/test_private_credential_writers.py  test_every_credential_writer_creates_its_temp_file_at_0600
-tests/contracts/conversation/test_batch_append_progress_contract.py  test_a_later_chunk_failing_returns_the_committed_chunk_with_the_error[sqlite]
-tests/contracts/conversation/test_batch_append_progress_contract.py  test_a_retry_after_stamping_the_progress_appends_nothing_twice[sqlite]
-tests/contracts/conversation/test_batch_append_progress_contract.py  test_a_row_that_cannot_be_stored_undoes_its_whole_transaction[sqlite]
-tests/contracts/conversation/test_batch_append_progress_contract.py  test_a_single_transaction_failing_commits_nothing[sqlite]
-tests/contracts/conversation/test_batch_append_progress_contract.py  test_the_tool_call_uids_stamped_before_chunking_come_back_on_the_failed_chunk[sqlite]
-tests/contracts/conversation/test_rewind_refusal_text_contract.py  test_a_carrier_rewind_without_its_handoff_carries_the_handoff_text[sqlite]
-tests/contracts/conversation/test_rewind_refusal_text_contract.py  test_a_target_edited_before_the_write_carries_the_target_text[sqlite]
-tests/contracts/conversation/test_rewind_refusal_text_contract.py  test_a_target_missing_from_the_stored_read_carries_the_history_text[sqlite]
-tests/contracts/conversation/test_rewind_refusal_text_contract.py  test_a_target_without_row_identity_carries_the_identity_text[sqlite]
-tests/contracts/conversation/test_rewind_refusal_text_contract.py  test_an_active_set_changed_before_the_write_carries_the_active_transcript_text[sqlite]
-tests/contracts/conversation/test_usage_read_barrier_contract.py  test_reads_on_an_event_loop_never_wait_for_queued_usage[sqlite]
-tests/contracts/gateway/test_routing.py  test_prune_leaves_the_route_of_a_candidate_gone_meanwhile_to_the_sweep[sqlite]
-tests/gateway/relay/test_relay_discord_interaction_labels.py  test_slash_between_messages_keeps_one_pinned_prompt[read-unavailable]
-tests/gateway/test_agent_cache_pressure.py  test_same_cgroup_child_anon_counts_against_the_budget
-tests/gateway/test_agent_cache_pressure.py  test_same_cgroup_child_anon_counts_against_the_budget
-tests/gateway/test_exec_quick_command_tree.py  test_exec_command_cancelled_twice_as_its_shell_starts_still_stops_the_group
-tests/gateway/test_exec_quick_command_tree.py  test_exec_command_running_when_its_event_loop_shuts_down_stops_the_group
-tests/gateway/test_log_user_content.py  test_hash_for_log_salt_without_hard_links_reads_the_first_creators_salt
-tests/gateway/test_loopback_peer_uid.py  test_owner_comes_only_from_a_record_a_process_owns[live-root]
-tests/gateway/test_loopback_peer_uid.py  test_owner_comes_only_from_a_record_a_process_owns[live-user]
-tests/gateway/test_loopback_peer_uid.py  test_owner_comes_only_from_a_record_a_process_owns[orphan-fin-wait2]
-tests/gateway/test_loopback_peer_uid.py  test_owner_comes_only_from_a_record_a_process_owns[ownerless-then-live]
-tests/gateway/test_loopback_peer_uid.py  test_owner_comes_only_from_a_record_a_process_owns[time-wait]
-tests/gateway/test_native_redelivery_after_restart.py  test_a_drain_refused_by_a_turn_boot_already_settled_runs_the_follower
-tests/gateway/test_pairing.py  TestRevoke::test_failed_pending_write_leaves_revoke_retryable
-tests/gateway/test_pairing.py  TestRevoke::test_revoke_from_other_store_is_not_undone_by_inflight_approval
-tests/gateway/test_pairing.py  TestUnreadablePairingFile::test_permission_error_logs_warning_and_returns_empty
-tests/gateway/test_pairing.py  test_approval_cache_isolated_and_unreadable_files_fail_closed
-tests/gateway/test_pairing.py  test_approval_cache_reuses_parse_and_observes_replacement
-tests/gateway/test_project_plugins_warning.py  test_an_unlistable_plugins_folder_never_blocks_the_session
-tests/gateway/test_rpc_scope_off_loop.py  test_subagent_tail_reads_transcript_outside_event_stream_lock
-tests/gateway/test_run_busy_steer_subagents.py  test_failed_subagent_steer_logs_the_childs_subagent_id
-tests/gateway/test_sessiondb_loop_guard.py  test_cron_run_and_inbound_turn_touch_sessiondb_on_the_loop_only_where_named
-tests/persistence_sqlite/conversation_store/test_cron_run_sessions.py  test_an_execution_id_admitted_with_a_colon_before_the_upgrade_keeps_its_admission
-tests/tui_gateway/test_fanout_send_membership.py  test_publish_encodes_once_for_replay_and_all_viewers[1]
-tests/tui_gateway/test_fanout_send_membership.py  test_publish_encodes_once_for_replay_and_all_viewers[3]
+tests/agent/test_private_credential_writers.py  test_every_credential_writer_creates_its_temp_file_at_0600  The test watches `os.open` of Python, and Rust makes the file itself
+tests/contracts/conversation/test_batch_append_progress_contract.py  test_a_later_chunk_failing_returns_the_committed_chunk_with_the_error[sqlite]  The test replaces a function inside the Python store, or a method of its object, in the middle of a transaction. A store program has no such place
+tests/contracts/conversation/test_batch_append_progress_contract.py  test_a_retry_after_stamping_the_progress_appends_nothing_twice[sqlite]  The test replaces a function inside the Python store, or a method of its object, in the middle of a transaction. A store program has no such place
+tests/contracts/conversation/test_batch_append_progress_contract.py  test_a_row_that_cannot_be_stored_undoes_its_whole_transaction[sqlite]  The test replaces a function inside the Python store, or a method of its object, in the middle of a transaction. A store program has no such place
+tests/contracts/conversation/test_batch_append_progress_contract.py  test_a_single_transaction_failing_commits_nothing[sqlite]  The test replaces a function inside the Python store, or a method of its object, in the middle of a transaction. A store program has no such place
+tests/contracts/conversation/test_batch_append_progress_contract.py  test_the_tool_call_uids_stamped_before_chunking_come_back_on_the_failed_chunk[sqlite]  The test replaces a function inside the Python store, or a method of its object, in the middle of a transaction. A store program has no such place
+tests/contracts/conversation/test_rewind_refusal_text_contract.py  test_a_carrier_rewind_without_its_handoff_carries_the_handoff_text[sqlite]  The test replaces a function inside the Python store, or a method of its object, in the middle of a transaction. A store program has no such place
+tests/contracts/conversation/test_rewind_refusal_text_contract.py  test_a_target_edited_before_the_write_carries_the_target_text[sqlite]  The test replaces a function inside the Python store, or a method of its object, in the middle of a transaction. A store program has no such place
+tests/contracts/conversation/test_rewind_refusal_text_contract.py  test_a_target_missing_from_the_stored_read_carries_the_history_text[sqlite]  The test replaces a function inside the Python store, or a method of its object, in the middle of a transaction. A store program has no such place
+tests/contracts/conversation/test_rewind_refusal_text_contract.py  test_a_target_without_row_identity_carries_the_identity_text[sqlite]  The test replaces a function inside the Python store, or a method of its object, in the middle of a transaction. A store program has no such place
+tests/contracts/conversation/test_rewind_refusal_text_contract.py  test_an_active_set_changed_before_the_write_carries_the_active_transcript_text[sqlite]  The test replaces a function inside the Python store, or a method of its object, in the middle of a transaction. A store program has no such place
+tests/contracts/conversation/test_usage_read_barrier_contract.py  test_reads_on_an_event_loop_never_wait_for_queued_usage[sqlite]  The test replaces a function inside the Python store, or a method of its object, in the middle of a transaction. A store program has no such place
+tests/contracts/gateway/test_routing.py  test_prune_leaves_the_route_of_a_candidate_gone_meanwhile_to_the_sweep[sqlite]  The test replaces a function inside the Python store, or a method of its object, in the middle of a transaction. A store program has no such place
+tests/gateway/relay/test_relay_discord_interaction_labels.py  test_slash_between_messages_keeps_one_pinned_prompt[read-unavailable]  The test breaks the database for one Python function, which it finds by its name on the call stack
+tests/gateway/test_agent_cache_pressure.py  test_same_cgroup_child_anon_counts_against_the_budget  The test replaces `Path.read_text` of Python, and Rust does this step itself (it reads `/sys/fs/cgroup`)
+tests/gateway/test_exec_quick_command_tree.py  test_exec_command_cancelled_twice_as_its_shell_starts_still_stops_the_group  The test looks for a child of the Python process, and the shell is a child of Rust. A copy of the file that looks for it in another way passes
+tests/gateway/test_exec_quick_command_tree.py  test_exec_command_running_when_its_event_loop_shuts_down_stops_the_group  The test looks for a child of the Python process, and the shell is a child of Rust. A copy of the file that looks for it in another way passes
+tests/gateway/test_log_user_content.py  test_hash_for_log_salt_without_hard_links_reads_the_first_creators_salt  The test replaces `os.link` of Python, and Rust does this step itself
+tests/gateway/test_loopback_peer_uid.py  test_owner_comes_only_from_a_record_a_process_owns[live-root]  The test replaces `open` of Python, and Rust does this step itself (it reads `/proc/net/tcp`)
+tests/gateway/test_loopback_peer_uid.py  test_owner_comes_only_from_a_record_a_process_owns[live-user]  The test replaces `open` of Python, and Rust does this step itself (it reads `/proc/net/tcp`)
+tests/gateway/test_loopback_peer_uid.py  test_owner_comes_only_from_a_record_a_process_owns[orphan-fin-wait2]  The test replaces `open` of Python, and Rust does this step itself (it reads `/proc/net/tcp`)
+tests/gateway/test_loopback_peer_uid.py  test_owner_comes_only_from_a_record_a_process_owns[ownerless-then-live]  The test replaces `open` of Python, and Rust does this step itself (it reads `/proc/net/tcp`)
+tests/gateway/test_loopback_peer_uid.py  test_owner_comes_only_from_a_record_a_process_owns[time-wait]  The test replaces `open` of Python, and Rust does this step itself (it reads `/proc/net/tcp`)
+tests/gateway/test_native_redelivery_after_restart.py  test_a_drain_refused_by_a_turn_boot_already_settled_runs_the_follower  The test stops one step that it finds by the names of the Python functions on the call stack
+tests/gateway/test_pairing.py  TestRevoke::test_failed_pending_write_leaves_revoke_retryable  The test replaces the Python method `_save_json`, and Rust writes the file itself
+tests/gateway/test_pairing.py  TestRevoke::test_revoke_from_other_store_is_not_undone_by_inflight_approval  The test replaces the Python method `_load_json`, and Rust reads the file itself
+tests/gateway/test_pairing.py  TestUnreadablePairingFile::test_permission_error_logs_warning_and_returns_empty  The test replaces `Path.read_text` of Python, and Rust does this step itself
+tests/gateway/test_pairing.py  test_approval_cache_isolated_and_unreadable_files_fail_closed  The test replaces `Path.open` of Python, and Rust does this step itself
+tests/gateway/test_pairing.py  test_approval_cache_reuses_parse_and_observes_replacement  The test counts the calls of `json.load` of Python, and Rust reads the file itself
+tests/gateway/test_project_plugins_warning.py  test_an_unlistable_plugins_folder_never_blocks_the_session  The test replaces `Path.iterdir` of Python, and Rust does this step itself
+tests/gateway/test_rpc_scope_off_loop.py  test_subagent_tail_reads_transcript_outside_event_stream_lock  The test replaces `open` of Python, and Rust does this step itself
+tests/gateway/test_run_busy_steer_subagents.py  test_failed_subagent_steer_logs_the_childs_subagent_id  The test reads the arguments of the log line, and Rust gives the finished text
+tests/gateway/test_sessiondb_loop_guard.py  test_cron_run_and_inbound_turn_touch_sessiondb_on_the_loop_only_where_named  The test looks at which Python functions use the database, by their names on the call stack
+tests/persistence_sqlite/conversation_store/test_cron_run_sessions.py  test_an_execution_id_admitted_with_a_colon_before_the_upgrade_keeps_its_admission  The test uses a text of its own Python class, which answers a question about its letters in a false way. It is a plain text in Rust
+tests/tui_gateway/test_fanout_send_membership.py  test_publish_encodes_once_for_replay_and_all_viewers[1]  The test counts the calls of `json.dumps` of Python, and Rust writes the text itself
+tests/tui_gateway/test_fanout_send_membership.py  test_publish_encodes_once_for_replay_and_all_viewers[3]  The test counts the calls of `json.dumps` of Python, and Rust writes the text itself

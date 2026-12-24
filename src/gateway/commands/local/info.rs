@@ -14,7 +14,7 @@ use crate::gateway::{
     rules::{
         HermesError, Rule,
         live::Live,
-        values::{Tuple, is_true},
+        values::{Plain, Tuple, is_true},
     },
 };
 
@@ -571,7 +571,7 @@ impl<'a> Info<'a> {
         let request: Value = serde_json::from_str(&request)
             .map_err(|error| HermesError::new("builtins:ValueError", error.to_string()))?;
         let wanted = request.get("model").cloned().unwrap_or_default();
-        info.insert("launch_request".to_owned(), request);
+        info.insert("launch_request".to_owned(), Plain(request).into());
         let client = "gateway.session_client:policy_client";
         let client: Value = policy.function(client, [policy]).await?;
         if !client.is_null() {

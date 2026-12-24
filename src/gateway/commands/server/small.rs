@@ -20,7 +20,7 @@ use crate::gateway::{
         HermesError, Rule,
         live::Live,
         log::blocking,
-        values::{HermesPath, Items, Plain, Record, Tuple, is_true},
+        values::{HermesPath, Items, Record, Tuple, is_true},
     },
 };
 
@@ -78,7 +78,7 @@ const PLUGINS: &str = "hermes_cli.plugins:discover_plugins";
 
 /// The width of the terminal has changed.
 async fn resize(request: &Request<'_>, session: &Live<'_>) -> Step<Value> {
-    let width = request.params.get("cols").cloned().unwrap_or(80.into());
+    let width = request.given("cols").unwrap_or(80.into());
     let width: Value = session.function("builtins:int", [width]).await?;
     session.put("", "cols", &width).await?;
     Ok(request.ok(json!({"cols": width})))
@@ -175,7 +175,7 @@ async fn picture(request: &Request<'_>) -> Step<Value> {
         .call_named("", [wish], named)
         .await?;
     let path: Value = of("local_image_path")
-        .call("", [request.get("path")])
+        .call("", [request.given("path")])
         .await?;
     let (Ok(columns), Ok(rows)) = (request.number("cols", 0), request.number("rows", 0)) else {
         return Ok(request.no(4072, "cols and rows must be integers"));
@@ -275,11 +275,7 @@ async fn catalog(request: &Request<'_>) -> Step<Value> {
             .server("_load_language_packs")
             .call::<Value>("", ())
             .await?;
-        let wish = request
-            .params
-            .get("lang")
-            .cloned()
-            .unwrap_or_else(|| "".into());
+        let wish = request.given("lang").unwrap_or_else(|| "".into());
         let language: Option<String> = request
             .any
             .function("agent.i18n:resolve_language_id", [wish])
@@ -359,7 +355,7 @@ async fn count_command(request: &Request<'_>) -> Step<Value> {
 
 async fn count_start(request: &Request<'_>) -> Step<Value> {
     let place = if request.is_set("surface") {
-        request.get("surface").clone()
+        request.given("surface").unwrap_or_default()
     } else {
         request
             .server("_resolve_session_platform")
@@ -367,8 +363,7 @@ async fn count_start(request: &Request<'_>) -> Step<Value> {
             .await?
     };
     let named = json!({
-        "client_surface": Plain(place), "elapsed_ms": Plain(request.get("elapsed_ms").clone()),
-        "launch_id": Plain(request.get("launch_id").clone()),
+        "client_surface": place, "elapsed_ms": request.given("elapsed_ms"), "launch_id": request.given("launch_id"),
     });
     let count = "hermes_cli.observability.shared_metrics_startup:record_rpc_startup_latency";
     request

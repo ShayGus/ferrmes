@@ -15,14 +15,47 @@ use crate::gateway::{
     rules::{
         Call, Rule,
         live::Live,
-        values::{Dict, Tuple, members},
+        values::{Dict, Object, Tuple, members},
     },
 };
 
 const FOOTER: &str = "runtime_footer";
 const FIELDS: [&str; 3] = ["model", "context_pct", "cwd"];
 
+/// What is between the answer and the line.
+const GAP: &str = "\n\n";
+
 pub(super) const RULES: &[Rule] = &[
+    // An answer that knows where its line begins. When some code changes the text, the line is a part of the text.
+    flow!(
+        "gateway.runtime_footer:FooteredReply.__new__",
+        &[],
+        |call, text: String, footer: String| async {
+            let text_class = Live::name(call, "builtins:str");
+            let whole = (Object::argument("cls"), format!("{text}{GAP}{footer}"));
+            let reply = text_class.part_of("__new__", whole).await?;
+            reply.set("runtime_footer", footer).await?;
+            reply.set("_text_len", text.chars().count()).await?;
+            Ok(reply)
+        }
+    ),
+    // `runtime_footer` can have another value now, so the two parts come from the text itself.
+    flow!(
+        "gateway.runtime_footer:FooteredReply.__getnewargs_ex__",
+        &[],
+        |call| async {
+            let this = Live::argument(call, "self");
+            let end: usize = this.field("_text_len").await?;
+            let part = async |from: Option<usize>, to: Option<usize>| {
+                let part = this.other("builtins:slice").part_of("", (from, to)).await?;
+                this.call::<String>("__getitem__", [part]).await
+            };
+            let parts = (part(None, Some(end)).await?, part(Some(end + GAP.len()), None).await?);
+            Ok(Tuple {
+                items: (Tuple { items: parts }, json!({})),
+            })
+        }
+    ),
     flow!(
         "gateway.runtime_footer:_home_relative_cwd",
         &[],

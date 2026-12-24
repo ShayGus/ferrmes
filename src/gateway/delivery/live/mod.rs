@@ -8,6 +8,7 @@
 mod ceiling;
 mod fallback;
 mod queue;
+mod start;
 mod state;
 mod think;
 mod transport;
@@ -75,6 +76,7 @@ use method;
 
 pub(super) const RULES: &[&[Rule]] = &[
     fallback::RULES,
+    start::RULES,
     think::RULES,
     transport::RULES,
     turn::RULES,

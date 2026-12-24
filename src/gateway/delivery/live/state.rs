@@ -40,6 +40,15 @@ impl Ids {
 /// The number and the start time of the last finished message, its text, and all messages that it replaced.
 pub(super) type LastSegment = Tuple<(Value, Option<f64>, String, Ids)>;
 
+/// The names of the state that a new object does not have.
+const NOT_OF_A_NEW_OBJECT: [&str; 5] = [
+    "_MAX_FLOOD_STRIKES",
+    "_MIN_NEW_MSG_CHARS",
+    "_draft_id_counter",
+    "_len_fn",
+    "_safe_limit",
+];
+
 macro_rules! state {
     ($($(#[$comment:meta])* $name:ident: $type:ty = $python:literal,)*) => {
         #[derive(Clone, Debug, Default, PartialEq)]
@@ -88,6 +97,15 @@ macro_rules! state {
                     changes.insert(concat!("self.", $python).to_owned(), json!(self.$name));
                 })*
                 changes
+            }
+
+            /// The fields of the object itself. The others belong to its class or to its settings, or come later.
+            pub(super) fn fields(&self) -> Map<String, Value> {
+                let mut fields = Map::new();
+                $(if !NOT_OF_A_NEW_OBJECT.contains(&$python) && !$python.starts_with("cfg.") {
+                    fields.insert($python.to_owned(), json!(self.$name));
+                })*
+                fields
             }
 
             /// Takes the fields that Python changed.

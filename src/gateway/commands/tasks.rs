@@ -148,7 +148,7 @@ async fn agents(place: &Place<'_>) -> Step<Vec<Agent>> {
             }
             _ => Ok(String::new()),
         };
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             reason = "Python cuts the number too"
         )]

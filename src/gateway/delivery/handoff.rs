@@ -5,6 +5,17 @@ use crate::gateway::rules::{HermesError, Rule, live::Live};
 
 pub(super) const RULES: &[Rule] = &[
     flow!(
+        "gateway.handoff_target:HandoffTargetError.__init__",
+        &[],
+        |call| async {
+            let this = Live::argument(call, "self");
+            let start = this.other("builtins:ValueError.__init__");
+            start.run("", (&this, this.given("reason"))).await?;
+            this.set("reason", this.given("reason")).await?;
+            this.set("platform", this.given("platform")).await
+        }
+    ),
+    flow!(
         "gateway.handoff_target:_relay_fronts",
         &[],
         |call, platform_name: String| async {

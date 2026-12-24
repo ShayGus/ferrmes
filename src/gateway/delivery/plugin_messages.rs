@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use super::{Result, caught, objects::shown, python_text::len, sent::Sent, values::is_true};
 use crate::gateway::{
+    commands::step::bound,
     python::first_letters,
     rules::{
         Call, HermesError, Rule,
@@ -15,7 +16,18 @@ use crate::gateway::{
 
 const MOST_IN_ERROR: usize = 512;
 
+/// The chat that a plugin works for now. Each task has its own.
+const LIVE_SOURCE: &str = "gateway.plugin_messages:_LIVE_SOURCE";
+
 pub(super) const RULES: &[Rule] = &[
+    flow!("gateway.plugin_messages:bound_route", &[], |call| async {
+        Live::name(call, LIVE_SOURCE).make("get", ()).await
+    }),
+    flow!(
+        "gateway.plugin_messages:bind_live_source",
+        &[],
+        |call| async { bound(call, LIVE_SOURCE, Live::argument(call, "source")).await }
+    ),
     flow!(
         "gateway.plugin_messages:_fit",
         &[],

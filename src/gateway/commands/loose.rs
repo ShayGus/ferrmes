@@ -63,7 +63,7 @@ pub(in crate::gateway) fn clean(value: &Value) -> String {
 pub(in crate::gateway) fn whole(value: &Value) -> i64 {
     match value {
         Value::Bool(is_one) => i64::from(*is_one),
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             reason = "Python cuts the number in the same way"
         )]

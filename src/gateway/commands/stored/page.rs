@@ -15,7 +15,7 @@ use crate::gateway::{
     rules::{
         Rule,
         live::Live,
-        values::{Set, Tuple, is_true, members},
+        values::{Plain, Set, Tuple, is_true, members},
     },
 };
 
@@ -588,7 +588,7 @@ async fn load_calls(
             return Ok(None);
         };
         match parse(text) {
-            Ok(value) => Ok(Some(value)),
+            Ok(value) => Ok(Some(Plain(value).into())),
             Err(NoValue::Broken) => Ok(None),
             Err(NoValue::OnlyPython) => any.function("json:loads", [text]).await.map(Some),
         }

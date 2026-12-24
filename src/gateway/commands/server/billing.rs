@@ -640,7 +640,7 @@ fn param(request: &Request<'_>, name: &str) -> Plain {
 /// A payment has a key. A terminal that tries again sends the same key, and the person pays only once.
 async fn key(request: &Request<'_>) -> Step<Value> {
     if request.is_set("idempotency_key") {
-        return Ok(request.get("idempotency_key").clone());
+        return Ok(json!(param(request, "idempotency_key")));
     }
     request
         .any
@@ -768,12 +768,8 @@ async fn go_on(request: &Request<'_>) -> Step<Value> {
 
 /// The person allows on a page of the website that this program pays.
 async fn allow(request: &Request<'_>) -> Step<Value> {
-    let chat = request.get("session_id");
-    let chat = if is_true(chat) {
-        chat.clone()
-    } else {
-        "".into()
-    };
+    let chat = request.given("session_id").filter(is_true);
+    let chat = chat.unwrap_or_else(|| "".into());
     let work = async {
         let show = request
             .any

@@ -1,13 +1,16 @@
 //! The steps of a function that calls Python: their errors, and how a request is refused.
 
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{
+    Serialize,
+    de::{DeserializeOwned, IgnoredAny},
+};
 use serde_json::{Value, json};
 
 use super::loose::to_text;
 use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     python::{first_letters, is_printable, words},
-    rules::{HermesError, live::Live, values::Tuple},
+    rules::{Call, HermesError, live::Live, values::Tuple},
 };
 
 /// The result of a step that Python can break.
@@ -88,6 +91,19 @@ pub(in crate::gateway) fn new(class: &str, args: impl Serialize, named: impl Ser
         args => args,
     };
     json!({(NEW.as_str()): class, "args": args, "named": named})
+}
+
+/// The whole work of a scope that gives a context variable another value for its time.
+pub(in crate::gateway) async fn bound(
+    call: &Call,
+    variable: &str,
+    value: impl Serialize,
+) -> Step<()> {
+    let variable = Live::name(call, variable);
+    let token = variable.part_of("set", [value]).await?;
+    let done = call.give::<IgnoredAny>(Value::Null).await;
+    variable.call::<IgnoredAny>("reset", [token]).await?;
+    done.map(drop)
 }
 
 /// The lock in this field of the owner. The first one who asks for it makes it.

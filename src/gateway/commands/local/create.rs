@@ -13,7 +13,7 @@ use crate::gateway::{
     rules::{
         HermesError, Rule,
         live::Live,
-        values::{Tuple, is_true, members},
+        values::{Plain, Tuple, is_true, members},
     },
 };
 
@@ -101,7 +101,7 @@ pub(in crate::gateway::commands) fn parse(text: &str) -> Step<Value> {
         .map_err(|error| HermesError::new("builtins:ValueError", error.to_string()))
 }
 
-/// The settings with these changes, as JSON.
+/// The settings with these changes, as JSON. The changes are plain JSON too.
 pub(super) async fn with_changes(
     any: &Live<'_>,
     json: &str,
@@ -114,7 +114,7 @@ pub(super) async fn with_changes(
     }
     let write = any.other("json:dumps");
     write
-        .call_named("", [all], json!({"sort_keys": is_sorted}))
+        .call_named("", [Plain(all)], json!({"sort_keys": is_sorted}))
         .await
 }
 
@@ -670,7 +670,6 @@ async fn show_policy(authority: &Live<'_>, id: Value, evict: bool) -> Step<()> {
     Ok(())
 }
 
-/// Hermes has a test for this too, but it replaces a function of Python, and Rust does not see that.
 #[cfg(test)]
 mod tests {
     use std::{
@@ -679,9 +678,31 @@ mod tests {
     };
 
     use rustix::process::geteuid;
+    use tokio::sync::mpsc::unbounded_channel;
 
     use super::*;
+    use crate::gateway::rules::Rules;
 
+    const RULES: &[Rule] = &[function!("m:change", |call| {
+        let settings = r##"{"form": {"$ref": "#/a"}, "old": 1}"##;
+        let any = Live::argument(&call, "any");
+        with_changes(&any, settings, json!({"new": 2}), true).await
+    })];
+
+    /// The description of a form in the settings can have a name such as `$ref`.
+    #[tokio::test]
+    async fn python_gets_the_names_of_the_settings_as_they_are() {
+        let (sender, mut messages) = unbounded_channel();
+        let rules = Rules::new(&[&[RULES]], move |message| {
+            sender.send(message.clone()).unwrap();
+        });
+        rules.receive(&json!({"id": 1, "name": "m:change", "args": {}}).to_string());
+        let call = messages.recv().await.unwrap();
+        let all = json!({"form": {"$map": [["$ref", "#/a"]]}, "old": 1, "new": 2});
+        assert_eq!(call["args"], json!([all]));
+    }
+
+    /// Hermes has a test for this too, but it replaces a function of Python, and Rust does not see that.
     #[test]
     fn a_folder_that_nobody_can_list_has_no_files() {
         let folder = tempfile::tempdir().unwrap();

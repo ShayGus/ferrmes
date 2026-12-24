@@ -13,7 +13,7 @@ use super::super::{
 use crate::gateway::rules::{
     HermesError, Rule,
     live::Live,
-    values::{Tuple, is_true},
+    values::{Plain, Tuple, is_true},
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -195,7 +195,8 @@ async fn folder(authority: &Live<'_>, path: &Value, prepared: &Value) -> Step<Va
     let terminal: String = old.field("terminal_json").await?;
     let mut terminal: Value = parse(&terminal)?;
     terminal["TERMINAL_CWD"] = folder.clone().into();
-    let fields = json!({"cwd": folder, "terminal_json": new("json:dumps", [terminal], json!({}))});
+    let fields =
+        json!({"cwd": folder, "terminal_json": new("json:dumps", [Plain(terminal)], json!({}))});
     let git = json!({"git": {"branch": branch, "root": root}});
     with_fields(authority, &old, fields, git).await
 }

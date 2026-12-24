@@ -32,12 +32,12 @@ ferrmes needs an installed Hermes v1.0.8. `swap on` and `gateway run` take the f
 
 So the settings, files, tools, skills, plugins, models and chat apps are those of Hermes. An existing home works without a change, and Hermes can take it back at any time.
 
-The same steps run with Hermes and with ferrmes in [`test-kit/oracle/`](test-kit/README.md#the-same-steps-on-both), and each one has the same result: the chats of the `hermes` command, start, stop, restart, sleep and crash, the commands of `hermes gateway`, the control socket, Telegram, Slack, Discord, new people with a code, webhooks, timed jobs, two profiles and the HTTP interface. The other chat apps are not compared yet.
+The same steps run with Hermes and with ferrmes in [`test-kit/oracle/`](test-kit/README.md#the-same-steps-on-both), and each one has the same result: the chats of the `hermes` command, start, stop, restart, sleep and crash, the commands of `hermes gateway`, the control socket, new people with a code, webhooks, timed jobs, two profiles, the HTTP interface, and twelve chat apps with a false server: Telegram, Slack, Discord, Matrix, IRC, ntfy, LINE, SMS, BlueBubbles, SimpleX, Photon and Raft. For the other chat apps, only the tests of Hermes run on the Rust functions.
 
 These things do not work:
 
 - Windows. ferrmes is tested only on Linux, not on macOS.
-- Less memory and more speed. Today the gateway needs about a quarter more memory than the one of Hermes and 10 to 20 milliseconds more for one answer, because the Python program is still there. [`PORTING.md`](PORTING.md#what-it-costs-today-and-how-python-goes-away) says what must happen first.
+- Less memory and more speed. Today the gateway needs about a quarter more memory than the one of Hermes, and 10 to 20 milliseconds more for one answer, because the Python program is still there. [`PORTING.md`](PORTING.md#what-it-costs-today-and-how-python-goes-away) says what must happen first.
 
 The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and-the-storage) runs unchanged Hermes tests against Rust. Its saved results and limitations are documented there; the tool does not establish parity with Hermes.
 

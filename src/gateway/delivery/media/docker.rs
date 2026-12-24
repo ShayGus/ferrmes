@@ -31,6 +31,13 @@ const WORK: &str = "/workspace";
 type Place = Tuple<(HermesPath, HermesPath)>;
 
 pub(super) const RULES: &[Rule] = &[
+    // Tests replace these two in the module of the adapters.
+    plain!("gateway.platforms.docker_media_paths:_scope", &[], |_call| {
+        let base = |name: &str| Object::name(&format!("gateway.platforms.base:{name}"));
+        Tuple {
+            items: (base("_tenv"), base("_docker_persistent_active")),
+        }
+    }),
     flow!(
         "gateway.platforms.base:_tenv",
         &[],

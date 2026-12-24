@@ -11,10 +11,12 @@ use super::{
     dictionary::{field, is_dictionary},
 };
 use crate::gateway::{
+    commands::step::bound,
     python::first_letters,
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
+        macros::flow,
         values::{Object, Set, is_true, members},
     },
 };
@@ -147,6 +149,11 @@ pub(super) const RULES: &[Rule] = &[
             })
         },
     ),
+    flow!("gateway.session_surface:surface_turn_scope", |call| bound(
+        call,
+        "gateway.session_surface:_surface_turn",
+        Object::argument("committed")
+    )),
 ];
 
 fn refusal() -> HermesError {

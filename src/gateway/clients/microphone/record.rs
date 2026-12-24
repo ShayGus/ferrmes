@@ -115,7 +115,7 @@ async fn while_current<'a>(server: &Server<'a>, work: &Value, number: i64) -> St
 }
 
 async fn record(server: &Server<'_>, request: &Request<'_>) -> Step<Value> {
-    let action = request.given("action", "start");
+    let action = request.field_or("action", "start");
     let is_start = action == "start";
     if !is_start && action != "stop" {
         return Ok(request.no(4019, format!("unknown voice action: {}", str_of(&action))));

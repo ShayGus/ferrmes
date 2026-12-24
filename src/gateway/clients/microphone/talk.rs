@@ -186,7 +186,7 @@ pub(super) const RULES: &[Rule] = &[
     flow!("tui_gateway.methods_voice:_.voice.toggle", |call| async {
         let request = read(call)?;
         let server = Server::of(call);
-        let action = request.given("action", "status");
+        let action = request.field_or("action", "status");
         let work = match &action {
             Value::String(action) => {
                 let all = server.name("_VOICE_TOGGLE_ACTIONS");
@@ -206,7 +206,7 @@ pub(super) const RULES: &[Rule] = &[
             server.stop_speaking().await?;
             return Ok(request.ok(json!({"status": "stopped"})));
         }
-        if !is_true(&request.given("text", "")) {
+        if !is_true(&request.field_or("text", "")) {
             return Ok(request.no(4020, "text required"));
         }
         let engine = server.0.other("importlib:import_module").part_of("", ["hermes_cli.voice"]);
