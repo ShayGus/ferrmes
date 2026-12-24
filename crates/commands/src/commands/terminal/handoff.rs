@@ -15,6 +15,7 @@ use crate::{
     rules::{
         HermesError, Rule,
         live::Live,
+        macros::inner,
         values::{Tuple, is_true},
     },
 };
@@ -29,6 +30,17 @@ pub(super) const RULES: &[Rule] = &[
         ];
         Ok(bound(&client, &all))
     }),
+    inner!(
+        "gateway.session_handoff:HandoffRefusal.__init__",
+        |call| async {
+            let me = Live::argument(call, "self");
+            let init = me.other("persistence.core.errors:AuthorityRefusal.__init__");
+            let named = json!({"field": Live::argument(call, "field"), "detail": Live::argument(call, "detail")});
+            init.call_named::<()>("", (&me, Live::argument(call, "reason")), named)
+                .await?;
+            me.set("wire_message", me.child("detail").await?).await
+        }
+    ),
     function!("gateway.session_handoff:check_settled", |call| {
         let checked = async {
             if let Some(store) = Live::optional(&call, "store") {

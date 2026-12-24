@@ -1,12 +1,14 @@
 //! The requests of a terminal that only the older server answers: `/skills`, `/plugins`, `/tools`, `/browser`, the
 //! bill, the pet, the connected apps and some small ones. They do not belong to a chat.
 
+mod around;
 mod billing;
 mod browser;
 mod connector_rules;
 mod connectors;
 mod facts;
 mod first_run;
+mod foreign;
 mod install;
 mod keys;
 mod manage;
@@ -15,9 +17,13 @@ mod numbers;
 mod oauth;
 mod pet_making;
 mod pets;
+mod picture_making;
 mod plugins;
+mod program;
 mod recent;
+mod roster;
 mod screen;
+mod share;
 mod small;
 mod trees;
 mod vault;
@@ -35,12 +41,14 @@ use crate::{
     },
 };
 
+pub(super) const OF_AROUND: &[Rule] = around::RULES;
 pub(super) const OF_BILLING: &[Rule] = billing::RULES;
 pub(super) const OF_BROWSER: &[Rule] = browser::RULES;
 pub(super) const OF_CONNECTOR_RULES: &[Rule] = connector_rules::RULES;
 pub(super) const OF_CONNECTORS: &[Rule] = connectors::RULES;
 pub(super) const OF_FACTS: &[Rule] = facts::RULES;
 pub(super) const OF_FIRST_RUN: &[Rule] = first_run::RULES;
+pub(super) const OF_FOREIGN: &[Rule] = foreign::RULES;
 pub(super) const OF_KEYS: &[Rule] = keys::RULES;
 pub(super) const OF_MANAGE: &[Rule] = manage::RULES;
 pub(super) const OF_MCP: &[Rule] = mcp::RULES;
@@ -48,9 +56,13 @@ pub(super) const OF_NUMBERS: &[Rule] = numbers::RULES;
 pub(super) const OF_OAUTH: &[Rule] = oauth::RULES;
 pub(super) const OF_PET_MAKING: &[Rule] = pet_making::RULES;
 pub(super) const OF_PETS: &[Rule] = pets::RULES;
+pub(super) const OF_PICTURE_MAKING: &[Rule] = picture_making::RULES;
 pub(super) const OF_PLUGINS: &[Rule] = plugins::RULES;
+pub(super) const OF_PROGRAM: &[Rule] = program::RULES;
 pub(super) const OF_RECENT: &[Rule] = recent::RULES;
+pub(super) const OF_ROSTER: &[Rule] = roster::RULES;
 pub(super) const OF_SCREEN: &[Rule] = screen::RULES;
+pub(super) const OF_SHARE: &[Rule] = share::RULES;
 pub(super) const OF_SMALL: &[Rule] = small::RULES;
 pub(super) const OF_TREES: &[Rule] = trees::RULES;
 pub(super) const OF_VAULT: &[Rule] = vault::RULES;

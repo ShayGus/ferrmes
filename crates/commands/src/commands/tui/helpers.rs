@@ -7,7 +7,7 @@ use super::{
     super::{
         loose::{dict, split_lines, text, to_text},
         quoting::quote,
-        step::{Step, each, except, is_a, new},
+        step::{Step, bound_with, each, except, is_a, new},
     },
     todo::end_of,
 };
@@ -16,6 +16,7 @@ use crate::{
     rules::{
         HermesError, Rule,
         live::Live,
+        macros::inner,
         values::{HermesPath, Tuple, is_true},
     },
 };
@@ -136,6 +137,11 @@ pub(super) const RULES: &[Rule] = &[
             without_secrets(&words).await
         };
         words.await
+    }),
+    inner!("gateway.session_command_sink:capture", |call| async {
+        let sink = Live::name(call, "gateway.session_command_sink:CommandSink");
+        let sink = sink.part_of("", ()).await?;
+        bound_with(call, "gateway.session_command_sink:_SINK", &sink, &sink).await
     }),
     function!("gateway.session_command_sink:active_sink", |call| {
         let now = Live::name(&call, "gateway.session_command_sink:_SINK");
