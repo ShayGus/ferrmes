@@ -1,5 +1,6 @@
 //! Work without a person: timed jobs, workers and rooms.
 
+mod boards;
 mod cron;
 mod detached;
 mod goals;
@@ -11,6 +12,15 @@ mod workers;
 use super::rules::Rule;
 
 pub(super) const RULES: &[&[Rule]] = &[
+    boards::claims::RULES,
+    boards::collect::RULES,
+    boards::common::RULES,
+    boards::deliver::RULES,
+    boards::dispatch::RULES,
+    boards::route::RULES,
+    boards::settings::RULES,
+    boards::watch::RULES,
+    boards::words::RULES,
     cron::fire::RULES,
     cron::notices::RULES,
     cron::owner::RULES,

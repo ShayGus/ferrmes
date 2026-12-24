@@ -23,7 +23,7 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 244 |
 | Relay | 20 | 6,970 | 320 | 0 |
 | Life of the gateway | 62 | 18,298 | 880 | 39 |
-| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 0 |
+| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 285 |
 <!-- end of the table -->
 
 `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
