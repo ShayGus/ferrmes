@@ -13,6 +13,7 @@ workspace = true
 ferrmes-base.workspace = true
 ferrmes-net.workspace = true
 ferrmes-objects.workspace = true
+ferrmes-stdlib.workspace = true
 ferrmes-web-objects.workspace = true
 async-imap.workspace = true
 base16ct.workspace = true

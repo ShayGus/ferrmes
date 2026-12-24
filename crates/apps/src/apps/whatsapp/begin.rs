@@ -401,7 +401,10 @@ async fn begin_adapter(bot: &Live<'_>) -> Step<()> {
         None => {
             let find = "gateway.platforms.whatsapp_common:resolve_whatsapp_bridge_dir";
             let folder: HermesPath = bot.function(find, ()).await?;
-            class.set("_DEFAULT_BRIDGE_DIR", &folder).await?;
+            // The `__setattr__` of a class is for its objects.
+            let given = (&class, "_DEFAULT_BRIDGE_DIR", &folder);
+            bot.function::<IgnoredAny>("builtins:setattr", given)
+                .await?;
             folder
         }
     };

@@ -124,7 +124,7 @@ impl Sender {
         let (people, text) = (mail.envelope(), mail.formatted());
         let mut about = Vec::new();
         let mut addresses = people.from().into_iter().chain(people.to());
-        if !addresses.all(|address| address.as_ref().is_ascii()) {
+        if !addresses.all(|address| AsRef::<str>::as_ref(address).is_ascii()) {
             if !smtp.server_info().supports_feature(Extension::SmtpUtfEight) {
                 let text = "One or more source or delivery addresses require internationalized email support, but the \
                             server does not advertise the required SMTPUTF8 capability";
@@ -141,7 +141,10 @@ impl Sender {
             let sender = people.from().map(ToString::to_string).unwrap_or_default();
             let error = match refusal(&why) {
                 Some([number, text]) => with_answer(
-                    Error::with_args(error.class(), vec![number.clone(), text.clone(), sender.into()]),
+                    Error::with_args(
+                        error.class(),
+                        vec![number.clone(), text.clone(), sender.into()],
+                    ),
                     [number, text],
                 ),
                 None => error,

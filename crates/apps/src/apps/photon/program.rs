@@ -446,7 +446,7 @@ async fn stop(bot: &Live<'_>) -> Step<()> {
     if let Some(log) = bot.child("_sidecar_supervisor_task").await? {
         // This work can run inside of that task, when the helper program broke. A task that cancels itself would also
         // stop the gateway before it can connect again.
-        let this = own(bot, "asyncio.current_task").make("", ()).await?;
+        let this = own(bot, "asyncio.current_task").later("", ()).await?;
         let is_same = match &this {
             Some(this) => log.same(this).await?,
             None => false,

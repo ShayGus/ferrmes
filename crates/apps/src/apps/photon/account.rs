@@ -2,7 +2,6 @@
 
 use serde_json::Value;
 
-use super::record::own;
 use crate::{
     apps::kit::read_text,
     python::is_true,
@@ -14,13 +13,19 @@ use crate::{
     },
 };
 
+const HERE: &str = "plugins.platforms.photon.auth:";
+
+fn own<'a>(near: &Live<'a>, name: &str) -> Live<'a> {
+    near.other(&format!("{HERE}{name}"))
+}
+
 /// A function of the module.
 macro_rules! file {
     ($name:literal, |$near:ident| $work:expr) => {
         flow!(
             concat!("plugins.platforms.photon.auth:", $name),
             |call| async move {
-                let $near = &Live::name(call, "plugins.platforms.photon.auth:");
+                let $near = &Live::name(call, HERE);
                 $work.await
             }
         )

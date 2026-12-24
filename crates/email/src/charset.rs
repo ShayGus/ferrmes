@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 
+use ferrmes_stdlib::codec::Codec;
 use mail_parser::Charset;
 use oem_cp::{
     code_table::DECODING_TABLE_CP_MAP,
@@ -10,6 +11,10 @@ use oem_cp::{
 
 /// The text of these bytes, as `bytes.decode(charset, "replace")`. An unknown charset means UTF-8.
 pub fn decode<'a>(bytes: &'a [u8], charset: &str) -> Cow<'a, str> {
+    // `mail-parser` takes ASCII and Latin-1 for the charset of Windows, as a browser does.
+    if let Ok(text) = Codec::named(charset).and_then(|codec| codec.decode(bytes, "replace")) {
+        return text.into();
+    }
     match Charset::from_label(charset.as_bytes()) {
         Some(charset) => charset.decode(bytes),
         None => of_dos(bytes, charset).unwrap_or_else(|| String::from_utf8_lossy(bytes)),
@@ -50,6 +55,8 @@ mod tests {
             ("CP437", "é≥"),
             ("ibm850", "é‗"),
             ("iso-8859-1", "\u{82}ò"),
+            ("US-ASCII", "\u{fffd}\u{fffd}"),
+            ("iso-8859-2", "\u{82}ň"),
             ("nobody-knows", "\u{fffd}\u{fffd}"),
         ] {
             assert_eq!(decode(b"\x82\xf2", charset), text, "{charset}");

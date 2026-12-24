@@ -1051,6 +1051,7 @@ dependencies = [
  "ferrmes-base",
  "ferrmes-net",
  "ferrmes-objects",
+ "ferrmes-stdlib",
  "ferrmes-web-objects",
  "futures-util",
  "hmac",
