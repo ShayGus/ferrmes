@@ -239,6 +239,7 @@ fn check(
 }
 
 /// The time must be close to now.
+/// `gateway.platforms.webhook:_timestamp_fresh` of Hermes.
 fn check_time(time: &HeaderText, now: f64, family: Family) -> Result<(), Refusal> {
     let time = time.text().and_then(integer).ok_or(Refusal::Wrong)?;
     #[expect(
@@ -252,6 +253,7 @@ fn check_time(time: &HeaderText, now: f64, family: Family) -> Result<(), Refusal
 }
 
 /// Standard Webhooks and Svix: a signature of `id.time.body`. While a secret changes, there is one for each secret.
+/// `gateway.platforms.webhook:_validate_svix_signature` of Hermes.
 fn check_standard(
     [id, time, signatures]: [Option<&HeaderText>; 3],
     body: &[u8],

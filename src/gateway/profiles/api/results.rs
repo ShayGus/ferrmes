@@ -154,6 +154,7 @@ impl End {
     }
 
     /// More about a turn that did not end well.
+    /// `gateway.platforms.api_server_openai_routes:_hermes_extras` of Hermes.
     pub(super) fn details(&self, error: &Value, reason: &str, is_out_of_steps: bool) -> Value {
         let code = match reason {
             "length" if is_out_of_steps => "iteration_budget_exhausted",
@@ -168,6 +169,7 @@ impl End {
 }
 
 /// Whether the agent used all steps that it may take.
+/// `gateway.platforms.api_server_openai_routes:_budget_exhausted` of Hermes.
 pub(super) fn is_out_of_steps(result: &Value) -> bool {
     let reason = result
         .get("turn_exit_reason")
@@ -201,6 +203,7 @@ pub(super) enum Change<'a> {
     Other(&'a str),
 }
 
+/// `gateway.platforms.api_server_openai_routes:_post_stream_transform` of Hermes.
 pub(super) fn change(result: &Value) -> Change<'_> {
     if !result.get("response_transformed").is_some_and(is_true) {
         return Change::Nothing;
@@ -214,6 +217,7 @@ pub(super) fn change(result: &Value) -> Change<'_> {
     }
 }
 
+/// `gateway.platforms.api_server_openai_routes:_message_item` of Hermes.
 pub(super) fn message_item(text: impl Into<Value>) -> Map<String, Value> {
     let part = json!({"type": "output_text", "text": text.into()});
     let item = json!({"type": "message", "role": "assistant", "content": [part]});
@@ -228,6 +232,7 @@ pub(super) fn fields(value: Value) -> Map<String, Value> {
 }
 
 /// `text[:most]`, and how much is missing.
+/// `gateway.platforms.api_server_openai_routes:_cap_text` of Hermes.
 fn cut(text: &str, most: usize) -> String {
     let start: String = text.chars().take(most).collect();
     format!("{start}...[{} more chars]", text.chars().count() - most)
@@ -238,6 +243,7 @@ fn is_longer(text: &str, most: usize) -> bool {
 }
 
 /// Cuts the long answers of tools in a chat to save. `most` is 0 for a chat with all of it.
+/// `gateway.platforms.api_server_openai_routes:_cap_history_tool_outputs` of Hermes.
 pub(super) fn capped_tools(mut chat: Vec<Value>, most: i64) -> Vec<Value> {
     let Some(most) = usize::try_from(most).ok().filter(|most| *most > 0) else {
         return chat;
@@ -277,6 +283,7 @@ pub(super) fn capped_tools(mut chat: Vec<Value>, most: i64) -> Vec<Value> {
 }
 
 /// Cuts the items of tools for the last event. The client had all of them before.
+/// `gateway.platforms.api_server_openai_routes:_trim_tool_items` of Hermes.
 pub(super) fn short_items(mut items: Vec<Value>) -> Vec<Value> {
     const LONG: [&str; 5] = ["content", "query", "pattern", "old_string", "new_string"];
     for item in &mut items {

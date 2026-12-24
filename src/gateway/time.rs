@@ -1,6 +1,6 @@
 //! Times as Python reads and writes them.
 
-use std::fmt::Write;
+use std::{fmt::Write, fs::Metadata, os::unix::fs::MetadataExt};
 
 use chrono::{
     DateTime, Datelike, Days, NaiveDate, NaiveDateTime, TimeDelta, Timelike, Utc, Weekday,
@@ -115,6 +115,16 @@ pub(super) fn seconds() -> f64 {
 )]
 pub(super) fn seconds_of(time: DateTime<Utc>) -> f64 {
     time.timestamp_micros() as f64 / 1e6
+}
+
+/// `st_mtime`: when a file changed last. It has nanoseconds, so it can differ from a time in microseconds.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "`st_mtime` of Python is a float too"
+)]
+pub(super) fn changed_at(file: &Metadata) -> f64 {
+    let (seconds, parts) = (file.mtime() as f64, file.mtime_nsec() as f64);
+    parts.mul_add(1e-9, seconds)
 }
 
 /// Where the date ends. Python finds that from the length and the place of the signs, and any letter can come after it.

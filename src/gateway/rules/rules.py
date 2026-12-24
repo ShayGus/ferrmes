@@ -38,6 +38,7 @@ things that the function reads, see `Rule` in `mod.rs`. Rust can write `{"$need"
 names `$arg`, `$name`, `$need` and `$new` end with a secret of the process, see `Rules.trust`.
 """
 import asyncio
+import collections
 import contextlib
 import functools
 import gc
@@ -139,6 +140,11 @@ class Values(Codec):
             if self.new in value:
                 named = {key: self.dec(item) for key, item in value["named"].items()}
                 return self.cls(value[self.new])(*map(self.dec, value["args"]), **named)
+            if "$" in value and type(kept := value.get("object")) is dict:
+                number = kept.get("$ref")
+                # The class of an error can be inside a function, and then no name finds it.
+                if type(number) is int and isinstance(self.objects.get(number), BaseException):
+                    return self.dec_error(value)
         return super().dec(value)
 
 
@@ -243,29 +249,35 @@ class Rules:
 
     # The functions get a new body.
 
+    @functools.cached_property
+    def of_modules(self):
+        """The names in the table, for each module."""
+        names = collections.defaultdict(list)
+        for name in self.table:
+            names[name.partition(":")[0]].append(name)
+        return names
+
     def install(self, module, content):
         """Gives the functions of a module to Rust. Returns each function with its own code and the new one."""
         changed = []
-        for name in self.table:
-            home, _, path = name.partition(":")
-            if home != module:
-                continue
+        for name in self.of_modules.get(module, ()):
+            path = name.partition(":")[2]
             if "<locals>" in path:  # a function in a function, see `inner`
-                self.python[name] = None, None, content
+                self.python[name] = None, content
                 continue
             function = handler(content, path[2:]) if path.startswith("_.") else follow(content, path)
             function = function.fget if isinstance(function, property) else function
             function = function.func if isinstance(function, functools.cached_property) else function
             function = inspect.unwrap(getattr(function, "__func__", function))
-            old, new = function.__code__, new_code(function, name, self.table[name]["in_step"])
-            self.python[name] = with_names(function, function.__globals__), inspect.signature(function), function.__globals__
+            old, new = function.__code__, new_code(self, function, name, self.table[name]["in_step"])
+            self.python[name] = with_names(function, function.__globals__), function.__globals__
             self.copies[content.get("__name__"), name] = self.python[name]
             function.__code__ = new
             changed.append((function, old, new))
         return changed
 
     def install_all(self):
-        for module in sorted({name.partition(":")[0] for name in self.table}):
+        for module in sorted(self.of_modules):
             self.install(module, vars(importlib.import_module(module)))
 
     def inner(self, caller, name, known, parameters):
@@ -274,7 +286,7 @@ class Rules:
         def args(given, named):
             return {**known, **dict(zip(parameters, given)), **named}
 
-        home = caller if plain_name(caller) == name.partition(":")[0] else self.python[name][2]
+        home = caller if plain_name(caller) == name.partition(":")[0] else self.python[name][1]
 
         async def wait(*given, **named):
             return await self.ask_in_step(name, args(given, named), home)
@@ -523,8 +535,8 @@ class Rules:
 
     def not_in_rust(self, name, args, home):
         """Runs the function with its own Python code."""
-        function, signature, _ = self.copies.get((home.get("__name__"), name)) or self.python[name]
-        bound = inspect.BoundArguments(signature, args)
+        function, _ = self.copies.get((home.get("__name__"), name)) or self.python[name]
+        bound = inspect.BoundArguments(inspect.signature(function), args)
         return with_names(function, home)(*bound.args, **bound.kwargs)
 
 
@@ -601,21 +613,32 @@ def with_names(function, names):
     return copy
 
 
-def new_code(function, name, in_step):
-    """The code of a function with the same parameters that only asks Rust."""
-    signature = inspect.signature(function)
-    # The defaults stay with the function. The code needs only the names.
-    plain = [p.replace(default=p.empty, annotation=p.empty) for p in signature.parameters.values()]
-    wait, ask = ("", "ask")
+def ask_rust():
+    return "ferrmes".ask("name", locals(), globals())
+
+
+async def ask_rust_async():
+    return await "ferrmes".ask_async("name", locals(), globals())
+
+
+async def ask_rust_in_step():
+    return await "ferrmes".ask_in_step("name", locals(), globals())
+
+
+def new_code(rules, function, name, in_step):
+    """The code of a function with the same parameters that only asks Rust. It is one of the three functions above, and
+    a compiler for each of the thousands of functions would make the start of the gateway longer."""
+    old = function.__code__
+    ask = ask_rust
     if inspect.iscoroutinefunction(function):
-        wait, ask = "async ", "ask_in_step" if in_step else "ask_async"
-    source = f"""
-{wait}def body{signature.replace(parameters=plain, return_annotation=signature.empty)}:
-    ferrmes_args = locals()
-    import ferrmes_rules
-    return {"await " if wait else ""}ferrmes_rules.RULES.{ask}({name!r}, ferrmes_args, globals())
-"""
-    names = {}
-    exec(compile(source, "<ferrmes>", "exec"), names)
-    # Python wants the same free variables, for example for a method that uses `super()`.
-    return names["body"].__code__.replace(co_freevars=function.__code__.co_freevars)
+        ask = ask_rust_in_step if in_step else ask_rust_async
+    code, parts = ask.__code__, {"ferrmes": rules, "name": name}
+    of_parameters = old.co_flags & (inspect.CO_VARARGS | inspect.CO_VARKEYWORDS)
+    names = old.co_varnames[:old.co_argcount + old.co_kwonlyargcount + of_parameters.bit_count()]
+    return code.replace(
+        co_filename="<ferrmes>", co_name=old.co_name, co_qualname=old.co_qualname,
+        co_flags=code.co_flags | of_parameters, co_argcount=old.co_argcount,
+        co_posonlyargcount=old.co_posonlyargcount, co_kwonlyargcount=old.co_kwonlyargcount,
+        co_varnames=names, co_nlocals=len(names), co_consts=tuple(parts.get(part, part) for part in code.co_consts),
+        # Python wants the same free variables, for example for a method that uses `super()`.
+        co_freevars=old.co_freevars)

@@ -35,7 +35,7 @@ use tokio_util::sync::CancellationToken;
 use super::{
     access, apps, automation, busy, clients, commands, delivery, life, profiles,
     python::{repr, str_of},
-    relay, turn,
+    relay, turn, web,
 };
 use often::OFTEN;
 use values::Object;
@@ -44,7 +44,9 @@ use values::Object;
 /// compiler makes the code of all closures again in each place that names a `const`.
 pub(super) static PIECES: &[&[&[Rule]]] = &[
     access::RULES,
+    apps::a2a::RULES,
     apps::bluebubbles::RULES,
+    apps::buzz::RULES,
     apps::discord::RULES,
     apps::email::RULES,
     apps::google_chat::RULES,
@@ -73,6 +75,7 @@ pub(super) static PIECES: &[&[&[Rule]]] = &[
     relay::RULES,
     relay::OF_ADAPTER,
     turn::RULES,
+    web::RULES,
 ];
 
 /// The Python code that asks Rust: the names of the modules and their text. The second one needs the first one.

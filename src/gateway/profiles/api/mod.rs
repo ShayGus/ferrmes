@@ -8,6 +8,7 @@ mod repeats;
 pub(super) mod admission;
 pub(super) mod agent_setup;
 pub(super) mod agent_turn;
+pub(super) mod agents;
 pub(super) mod answers;
 pub(super) mod binding;
 pub(super) mod bot_chat;

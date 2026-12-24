@@ -24,6 +24,7 @@ use super::{
 };
 use crate::gateway::{
     access::ask::is_a,
+    commands::step::new,
     delivery::{
         PICTURES, VIDEOS, caption_of, caught, chunks::Measure, ending, file_address,
         objects::shown, without_passwords,
@@ -34,7 +35,7 @@ use crate::gateway::{
         Call, HermesError, Rule,
         live::Live,
         macros::{flow, for_python},
-        values::{Dict, NEW, Object, Tuple, members, to_text},
+        values::{Dict, Object, Tuple, members, to_text},
     },
 };
 
@@ -614,7 +615,7 @@ impl<'a> Wish<'a> {
             json!([])
         };
         let more = json!({"disable_link_previews": self.without_previews});
-        let extra = json!({(NEW.as_str()): "builtins:dict", "args": own, "named": more});
+        let extra = new("builtins:dict", own, more);
         let named = json!({"thread_id": self.topic, "notify": self.rings});
         let send = self.near.other(&outbound("send_rich_standalone"));
         let args = (bot, extra, Object::argument("chat_id"), &self.text);

@@ -3,6 +3,7 @@ import asyncio
 import fractions
 import gc
 import importlib.util
+import re
 import socket
 import sys
 import types
@@ -152,6 +153,22 @@ class RulesTest(unittest.TestCase):
         self.rust = lambda message: [{"ok": half, "set": {}}]
         self.assertEqual(self.counter.count(), fractions.Fraction(1, 2))
 
+    def test_an_error_whose_class_has_no_name_stays_the_same_error(self):
+        class Flood(Exception):
+            wait = 30
+
+        self.counter.number = Flood("slow down")
+
+        def rust(message):
+            if "name" in message:
+                yield {"call": 1, "on": {"$name": "builtins:getattr"}, "do": "__call__",
+                       "args": [message["needs"]["number"], "wait", None], "named": {}}
+            else:
+                yield {"ok": message["ok"], "set": {}}
+
+        self.rust = rust
+        self.assertEqual(self.counter.count(), 30)
+
     def test_a_text_from_outside_cannot_make_python_do_something(self):
         """JSON from a chat app can look like a value of the wire."""
         self.rules.trust(" secret")
@@ -170,6 +187,11 @@ class RulesTest(unittest.TestCase):
         self.rust = lambda message: [{"ok": {"$new secret": "hermes_part:run", **call}, "set": {}}]
         self.counter.count()
         self.assertEqual(seen, ["x"])
+
+    def test_rust_writes_the_secret_names_only_with_the_secret(self):
+        """Python takes a value with the plain name for a text from outside, so a function that writes one is wrong."""
+        source = SOURCE.parent
+        self.assertEqual([str(path) for path in source.rglob("*.rs") if re.search(r'"\$(new|need|arg|name)"', path.read_text())], [])
 
     def cancel(self, rust):
         async def run():

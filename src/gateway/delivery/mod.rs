@@ -90,7 +90,7 @@ use super::{
 };
 
 pub(super) use adapter::with_caption;
-pub(super) use media::{Address, PICTURES, VIDEOS, ending, file_address};
+pub(super) use media::{PICTURES, VIDEOS, ending, file_address};
 pub(super) use outbound::{caption as caption_of, without_passwords};
 #[cfg(test)]
 pub(super) use secrets::prepare;
@@ -168,6 +168,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     media::RULES[11],
     media::RULES[12],
     media::RULES[13],
+    media::RULES[14],
     message_times::RULES,
     mirror::RULES,
     progress::RULES[0],

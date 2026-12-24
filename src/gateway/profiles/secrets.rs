@@ -6,7 +6,7 @@ use sha2::Sha256;
 use subtle::ConstantTimeEq;
 
 /// Whether the secret from outside is the expected one. An expected secret that is not set never matches.
-pub(in crate::gateway) fn secrets_match(given: &[u8], expected: &[u8]) -> bool {
+pub(super) fn secrets_match(given: &[u8], expected: &[u8]) -> bool {
     !expected.is_empty() && is_same(given, expected)
 }
 
@@ -27,6 +27,7 @@ pub(in crate::gateway) fn hmac_sha256(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
 }
 
 /// The same as lower case hexadecimal text.
+/// `gateway.platforms.webhook:_hex_hmac` of Hermes.
 pub(in crate::gateway) fn hex_hmac(key: &[u8], parts: &[&[u8]]) -> String {
     lower::encode_string(&hmac_sha256(key, parts))
 }

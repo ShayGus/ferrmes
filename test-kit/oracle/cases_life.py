@@ -3,6 +3,7 @@ import contextlib
 import json
 import os
 import socket
+import struct
 import time
 
 from world import CASES, World, text
@@ -53,6 +54,34 @@ def the_loop_answers_a_ping(world):
     world.signal("SIGINT")
     world.process.wait(20)
     return {"answer": answer, "socket stays": path.exists()}
+
+
+def a_service_of_systemd_with_a_watchdog(command):
+    """systemd takes only messages from the main process of the service, so the case looks who sends each one."""
+    with contextlib.closing(World(command, config="gateway:\n  systemd_watchdog_seconds: 2\n")) as world, \
+            socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as systemd:
+        path = f"{world.top.name}/notify"
+        systemd.bind(path)
+        systemd.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+        systemd.settimeout(30)
+        world.more_env |= {"NOTIFY_SOCKET": path, "WATCHDOG_USEC": "2000000"}
+        world.start(wait=False)
+        got = []
+
+        def until(end):
+            while not got or not got[-1][0].startswith(end):
+                message, [(_, _, sender)], _, _ = systemd.recvmsg(4096, socket.CMSG_SPACE(12))
+                is_main = struct.unpack("3i", sender)[0] == world.process.pid
+                if got[-1:] != [(message.decode(), is_main)]:
+                    got.append((message.decode(), is_main))
+
+        until("WATCHDOG=1")
+        world.signal("SIGTERM")
+        until("STOPPING=1")
+        return world.clean({"messages, and whether the main process sent them": got, "end": world.ended()})
+
+
+CASES["a_service_of_systemd_with_a_watchdog"] = a_service_of_systemd_with_a_watchdog
 
 
 @case()

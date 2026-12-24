@@ -18,8 +18,10 @@ use crate::gateway::{
 };
 
 /// The most signs of a text.
+/// `gateway.platforms.api_server:_cap_text` of Hermes.
 const LONGEST: usize = 65_536;
 /// The most parts of a list.
+/// `gateway.platforms.api_server:_cap_list` of Hermes.
 const MOST_PARTS: usize = 1_000;
 const MOST_LEVELS: u32 = 10;
 

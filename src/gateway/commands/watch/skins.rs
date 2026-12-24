@@ -20,6 +20,7 @@ use crate::gateway::{
         live::Live,
         values::{HermesPath, Plain, Tuple, is_true, to_text},
     },
+    time::changed_at,
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -241,7 +242,7 @@ async fn sign(load: &Live<'_>) -> Step<Value> {
     let name: String = load.function(name, [config]).await?;
     let file = home(load).await?.join(format!("skins/{name}.yaml"));
     let time = std::fs::metadata(file).ok();
-    let time = time.map(|about| super::files::seconds(&about));
+    let time = time.map(|about| changed_at(&about));
     Ok(json!(Tuple {
         items: (name, time)
     }))
