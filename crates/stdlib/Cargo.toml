@@ -21,9 +21,11 @@ indexmap.workspace = true
 itertools.workspace = true
 jiff.workspace = true
 percent-encoding.workspace = true
+process-wrap.workspace = true
 rand.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["pipe", "stdio", "system", "termios"] }
+signal-hook.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
 tracing.workspace = true

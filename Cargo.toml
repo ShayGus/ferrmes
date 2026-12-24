@@ -118,6 +118,7 @@ matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwar
 matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
 ipnet = "2.12.3"
 percent-encoding = "2.3.2"
+process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
 rand = "0.10.5"
 procfs = { version = "0.18.0", default-features = false }
 regex = "1.13.2"

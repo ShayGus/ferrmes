@@ -8,6 +8,7 @@ mod contexts;
 mod environ;
 pub mod launch;
 mod line;
+mod modules;
 mod names;
 mod objects;
 mod program;
@@ -23,6 +24,7 @@ use launch::{Launch, LaunchError};
 use line::Line;
 use program::{Program, Work};
 
+pub use modules::NAMES;
 pub use program::ProgramError;
 
 type Launcher = Box<dyn Fn() -> std::result::Result<Launch, LaunchError> + Send + Sync>;
@@ -143,6 +145,9 @@ impl Outside for Agent {
         world: &'a World,
     ) -> BoxFuture<'a, Result> {
         Box::pin(async move {
+            if path == modules::FIND && self.line.get().is_none() {
+                return Ok(Val::None);
+            }
             self.line(world)
                 .await?
                 .ask(on, path, args, form, world)
