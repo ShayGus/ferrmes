@@ -39,11 +39,7 @@ fn worker_log_rotation_config(mut locals: Locals) -> BoxFuture<'static, Result> 
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         kanban_cfg = {
             let first_4 = kanban_cfg.clone();
@@ -191,11 +187,7 @@ fn rotate_worker_log(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             let mut each_4 = Each::of(
                 world,
                 &call(
@@ -250,12 +242,7 @@ fn rotate_worker_log(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_6, done_7).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                leave(world, &scope_6, done_7).await?;
             }
             let rotated = call(
                 world,
@@ -294,9 +281,8 @@ fn rotate_worker_log(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -390,11 +376,7 @@ fn open_worker_log(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         call(world, "os:fdopen", Args::new([fd.clone(), text("ab")])).await
     })
 }

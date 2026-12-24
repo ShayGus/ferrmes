@@ -122,9 +122,8 @@ fn decode_notify_delivery_metadata(mut locals: Locals) -> BoxFuture<'static, Res
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !(world
             .is_instance(&data, &world.name("builtins:dict")?)
@@ -270,11 +269,7 @@ all_13 })])).await?;
 }
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_2, done_3).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_2, done_3).await?;
         Ok(Val::None)
     })
 }
@@ -681,9 +676,8 @@ fn count_notify_subs(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_9? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             return Ok(Flow::Return(if world.is_true(&row).await? {
                 call(
@@ -697,20 +691,14 @@ fn count_notify_subs(mut locals: Locals) -> BoxFuture<'static, Result> {
             }));
         })
         .await;
-        let end_11 = block(async {
+        block(async {
             world.call(&conn, "close", Args::default()).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_11 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_8? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -766,11 +754,7 @@ fn remove_notify_sub(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::Bool(
             ordered(
                 world,
@@ -849,11 +833,7 @@ all_12 })])).await?;
 }
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_4, done_5).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_4, done_5).await?;
         Ok(moved.clone())
     })
 }
@@ -889,11 +869,7 @@ fn purge_stale_done_notify_subs(mut locals: Locals) -> BoxFuture<'static, Result
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if ordered(world, &days, &Val::Int(0), std::cmp::Ordering::is_le).await? {
             return Ok(Val::Int(0));
         }
@@ -922,11 +898,7 @@ fn purge_stale_done_notify_subs(mut locals: Locals) -> BoxFuture<'static, Result
 cur = world.call(&conn, "execute", Args::new([text("DELETE FROM kanban_notify_subs WHERE task_id IN ( SELECT t.id FROM tasks t WHERE t.status IN ('done', 'blocked') AND COALESCE(  (SELECT MAX(e.created_at) FROM task_events e   WHERE e.task_id = t.id),  t.completed_at, t.created_at, 0 ) < ?)"), Val::tuple([cutoff.clone()])])).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         call(
             world,
             "builtins:int",
@@ -1241,9 +1213,8 @@ fn claim_unseen_events_for_sub(mut locals: Locals) -> BoxFuture<'static, Result>
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1358,11 +1329,7 @@ fn advance_notify_cursor(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -1392,11 +1359,7 @@ all_3.extend(world.items(&call(world, "hermes_cli.kanban_db_notify:_sub_key", Ar
 all_3 })])).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -1446,11 +1409,7 @@ fn rewind_notify_cursor(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::Bool(
             ordered(
                 world,

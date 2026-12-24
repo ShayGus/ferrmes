@@ -10,7 +10,10 @@
 )]
 mod compare;
 #[path = "../../../crates/stdlib/tests/python/run.rs"]
-#[expect(dead_code, reason = "`tests/hermes` of ferrmes-stdlib uses the other functions")]
+#[expect(
+    dead_code,
+    reason = "`tests/hermes` of ferrmes-stdlib uses the other functions"
+)]
 #[expect(
     clippy::unwrap_used,
     clippy::panic,
@@ -45,5 +48,7 @@ fn each_result_is_the_one_of_hermes() {
         compare::compare(&results).await;
         Ok(Val::None)
     };
-    super::world().block_on(&Runtime::new().unwrap(), work).unwrap();
+    super::world()
+        .block_on(&Runtime::new().unwrap(), work)
+        .unwrap();
 }

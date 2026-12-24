@@ -2371,11 +2371,7 @@ fn help_formatter_format_args(mut locals: Locals) -> BoxFuture<'static, Result> 
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
             result = op(
                 world,
                 Op::Mod,
@@ -2508,11 +2504,7 @@ fn help_formatter_iter_indented_subactions(mut locals: Locals) -> BoxFuture<'sta
             })
             .await;
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -4089,11 +4081,7 @@ fn sub_parsers_action_call(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if contains(world, &world.get(&this, "_deprecated").await?, &parser_name).await? {
             world
                 .call(
@@ -4369,9 +4357,8 @@ fn file_type_call(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5046,11 +5033,7 @@ fn actions_container_add_argument(mut locals: Locals) -> BoxFuture<'static, Resu
                     .await;
                 }
             }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_5?;
         }
         world
             .call(&this, "_check_help", Args::new([action.clone()]))
@@ -5549,9 +5532,8 @@ fn actions_container_get_handler(mut locals: Locals) -> BoxFuture<'static, Resul
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5759,11 +5741,7 @@ fn actions_container_check_help(mut locals: Locals) -> BoxFuture<'static, Result
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         Ok(Val::None)
     })
@@ -6124,11 +6102,7 @@ fn prog_name(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if modspec.is_none() {
             return call(world, "posixpath:basename", Args::new([arg0.clone()])).await;
         }
@@ -6812,11 +6786,7 @@ fn argument_parser_parse_known_args2(mut locals: Locals) -> BoxFuture<'static, R
                     .await;
                 }
             }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_5?;
         } else {
             let [part_9, part_10] = unpack(
                 world,
@@ -8238,11 +8208,7 @@ fn argument_parser_read_args_from_files(mut locals: Locals) -> BoxFuture<'static
                         Ok(Flow::Next)
                     })
                     .await;
-                    match leave(world, &scope_4, done_5).await? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    leave(world, &scope_4, done_5).await?;
                     Ok(Flow::Next)
                 })
                 .await;
@@ -8269,12 +8235,7 @@ fn argument_parser_read_args_from_files(mut locals: Locals) -> BoxFuture<'static
                         .await;
                     }
                 }
-                match done_3? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_3?;
             }
         }
         Ok(new_arg_strings.clone())
@@ -9294,11 +9255,7 @@ fn argument_parser_get_value(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         Ok(result.clone())
     })
 }
@@ -9635,11 +9592,7 @@ fn argument_parser_print_message(mut locals: Locals) -> BoxFuture<'static, Resul
                     done_2 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_2? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_2?;
         }
         Ok(Val::None)
     })

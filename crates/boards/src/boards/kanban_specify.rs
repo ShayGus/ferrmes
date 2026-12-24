@@ -108,9 +108,8 @@ fn extract_json_blob(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if world
@@ -229,11 +228,7 @@ fn load_triage_task(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if task.is_none() {
             return Ok(Val::tuple([Val::None, text("unknown task id")]));
         }
@@ -345,9 +340,8 @@ fn call_aux(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let get_affinity_scope = world
             .look_up("agent.portal_tags:get_affinity_scope")
@@ -458,7 +452,7 @@ fn call_aux(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        let end_9 = block(async {
+        block(async {
             if !affinity_token.is_none() {
                 world
                     .call(
@@ -471,15 +465,9 @@ fn call_aux(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_9 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_4? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_10 = block(async {
             return Ok(Flow::Return(Val::tuple([
@@ -510,9 +498,8 @@ fn call_aux(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_10? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -695,11 +682,7 @@ fn specify_task(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_10, done_11).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_10, done_11).await?;
         if !world.is_true(&ok_).await? {
             return call(
                 world,
@@ -751,11 +734,7 @@ fn list_triage_ids(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(list({
             let mut all_4 = Vec::new();
             let mut each_5 = Each::of(world, &tasks).await?;

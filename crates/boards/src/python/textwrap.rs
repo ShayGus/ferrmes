@@ -877,11 +877,7 @@ fn dedent(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let non_blank_lines = list({
             let mut all_4 = Vec::new();
             let mut each_5 = Each::of(world, &lines).await?;

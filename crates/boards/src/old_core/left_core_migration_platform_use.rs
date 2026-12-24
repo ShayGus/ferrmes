@@ -82,9 +82,8 @@ fn homeassistant_in_use(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_2? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         if world
@@ -474,9 +473,8 @@ fn weixin_saved_token(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if world
@@ -950,11 +948,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         call(world, "builtins:tuple", Args::new([call(world, "builtins:sorted", Args::new([op(world, Op::Sub, &set(world, { let mut all_6 = Vec::new();
 all_6.extend(world.items(&platforms).await?);
 all_6.extend(world.items(&bundled).await?);

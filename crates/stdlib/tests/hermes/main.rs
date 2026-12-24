@@ -16,7 +16,8 @@ mod pytest;
 
 use std::{collections::HashMap, env, fs, panic::AssertUnwindSafe, sync::Arc, time::Duration};
 
-use ferrmes_objects::{Args, Error, Names, Result, Val};
+use ferrmes_base::rules::Rule;
+use ferrmes_objects::{Args, Error, Names, Result, Val, World};
 use ferrmes_stdlib::environ;
 use futures_util::FutureExt;
 use serde::Deserialize;
@@ -24,7 +25,34 @@ use serde_json::Value;
 
 use run::{Scope, WORLD};
 
-const OWN: Names = pytest::NAMES;
+/// The helpers that Rust has by hand.
+static RULES: &[&&[&[Rule]]] = &[
+    &ferrmes_access::access::RULES,
+    &ferrmes_background::cron::RULES,
+    &ferrmes_conversation::RULES,
+    &ferrmes_helpers::helpers::RULES,
+    &ferrmes_helpers::redact::RULES,
+    &ferrmes_helpers::secrets::RULES,
+    &ferrmes_helpers::settings::RULES,
+    &ferrmes_helpers::start::RULES,
+    &ferrmes_pm::RULES,
+];
+
+fn world(names: impl Iterator<Item = Names>) -> World {
+    let rules = RULES.iter().copied().flat_map(|part| part.iter());
+    let rules = rules.copied().flatten();
+    World::with_rules(names, rules, environ::get)
+}
+
+/// The names that `port.py` wrote, and the ones of pytest.
+fn names() -> impl Iterator<Item = Names> {
+    ferrmes_shared::names()
+        .chain(ferrmes_background::NAMES.iter().copied().flatten().copied())
+        .chain(ferrmes_boards::NAMES.iter().copied().flatten().copied())
+        .chain(ferrmes_storage::names())
+        .chain(ferrmes_talk::NAMES.iter().copied())
+        .chain([pytest::NAMES])
+}
 
 #[derive(Deserialize)]
 struct Tests {

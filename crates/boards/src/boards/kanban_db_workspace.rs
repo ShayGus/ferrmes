@@ -249,10 +249,8 @@ fn conn_uses_path(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if equal(world, &other_key, &key).await? {
                 return Ok(Val::Bool(true));
@@ -399,20 +397,14 @@ fn other_board_uses_path(mut locals: Locals) -> BoxFuture<'static, Result> {
             ));
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             world.call(&other, "close", Args::default()).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -482,9 +474,8 @@ fn workspace_in_use_by_other(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&key).await? {
             return Ok(Val::None);
@@ -533,9 +524,8 @@ fn workspace_in_use_by_other(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut siblings = Val::None;
         let mut done_5 = block(async {
@@ -575,9 +565,8 @@ fn workspace_in_use_by_other(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut each_7 = Each::of(world, &siblings).await?;
         while let Some(thing_8) = each_7.next(world).await? {
@@ -638,10 +627,8 @@ fn workspace_in_use_by_other(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_9? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         Ok(Val::None)
@@ -699,11 +686,7 @@ fn defer_shared_workspace_cleanup(mut locals: Locals) -> BoxFuture<'static, Resu
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::Bool(true))
     })
 }
@@ -801,9 +784,8 @@ fn managed_scratch_path_info(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let p_lex = call(
             world,
@@ -895,11 +877,7 @@ fn managed_scratch_path_info(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_3, done_4).await?;
         }
         let mut home = Val::None;
         let mut home_real = Val::None;
@@ -931,11 +909,7 @@ fn managed_scratch_path_info(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_5? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_5?;
         if !home.is_none() {
             world
                 .call(
@@ -990,11 +964,7 @@ fn managed_scratch_path_info(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_7, done_8).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_7, done_8).await?;
             let mut each_9 = Each::of(world, &entries).await?;
             while let Some(thing_10) = each_9.next(world).await? {
                 let entry = thing_10;
@@ -1031,12 +1001,7 @@ fn managed_scratch_path_info(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_11, done_12).await? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                leave(world, &scope_11, done_12).await?;
             }
         }
         let mut each_13 = Each::of(world, &roots.get()).await?;
@@ -1096,10 +1061,9 @@ fn managed_scratch_path_info(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_18? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Break => {}
             }
         }
         Ok(Val::tuple([Val::Bool(false), Val::None]))
@@ -1169,11 +1133,7 @@ fn managed_scratch_path_info_add_root(mut locals: Locals) -> BoxFuture<'static, 
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -1300,9 +1260,8 @@ Ok(Flow::Next)
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1337,9 +1296,8 @@ fn cleanup_worktree_workspace(mut locals: Locals) -> BoxFuture<'static, Result> 
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_3 = block(async {
 let wp = world.call(&call(world, "hermes_cli.kanban_db_workspace:Path", Args::new([path.clone()])).await?, "expanduser", Args::default()).await?;
@@ -1373,11 +1331,7 @@ Ok(Flow::Next)
 }).await;
 }
 }
-match done_4? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_4?;
 if cwd.is_none() || (equal(world, &cwd, &worktree_path).await?) || world.is_true(&world.call(&cwd, "is_relative_to", Args::new([worktree_path.clone()])).await?).await? {
 let mut done_6 = block(async {
 call(world, "os:chdir", Args::new([repo_root.clone()])).await?;
@@ -1395,9 +1349,8 @@ return Ok(Flow::Return(Val::None));
 }
 }
 match done_6? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 }
 call(world, "hermes_cli.kanban_db_workspace:release_lsp_clients", Args::new([call(world, "builtins:str", Args::new([worktree_path.clone()])).await?])).await?;
@@ -1431,9 +1384,8 @@ Ok(Flow::Next)
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1629,11 +1581,7 @@ fn try_cleanup_parent_workspaces(mut locals: Locals) -> BoxFuture<'static, Resul
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1740,9 +1688,8 @@ fn cleanup_worker_tmux(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1801,9 +1748,8 @@ fn scratch_tip_shown(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1845,11 +1791,7 @@ fn mark_scratch_tip_shown(locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1941,11 +1883,7 @@ fn maybe_emit_scratch_tip(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_3, done_4).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -1955,7 +1893,7 @@ fn maybe_emit_scratch_tip(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_2 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        let end_7 = block(async {
+        block(async {
             call(
                 world,
                 "hermes_cli.kanban_db_workspace:_mark_scratch_tip_shown",
@@ -1965,16 +1903,7 @@ fn maybe_emit_scratch_tip(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_7 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         Ok(Val::None)
     })
 }
@@ -2040,9 +1969,8 @@ fn git_toplevel(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2081,9 +2009,8 @@ fn git_branch_exists(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(
             equal(
@@ -3018,11 +2945,7 @@ fn set_task_column(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }

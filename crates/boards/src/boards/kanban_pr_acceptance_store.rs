@@ -127,9 +127,8 @@ fn prepare_acceptance(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_4, done_5).await? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             snapshot = Val::tuple([run_id.clone(), status.clone(), published_pr.clone()]);
             contract = published_pr.clone();

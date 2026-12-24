@@ -81,21 +81,13 @@ fn sqlite_connect(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    match leave(world, &scope_4, done_5).await? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    leave(world, &scope_4, done_5).await?;
                     return Err(error_3.clone());
                 })
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(conn.clone())
     })
 }
@@ -163,9 +155,8 @@ fn try_lock_nb(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         Ok(Val::Bool(true))
@@ -262,7 +253,7 @@ world.call(&world.get(&world.look_up("hermes_cli.kanban_db_connect:_kb").await?,
 locals.give(Val::None).await?;
 Ok(Flow::Next)
 }).await;
-        let end_2 = block(async {
+        block(async {
             let done_3 = block(async {
                 if world.is_true(&acquired).await? {
                     call(
@@ -275,34 +266,16 @@ Ok(Flow::Next)
                 Ok(Flow::Next)
             })
             .await;
-            let end_4 = block(async {
+            block(async {
                 world.call(&handle.get(), "close", Args::default()).await?;
                 Ok(Flow::Next)
             })
             .await?;
-            match end_4 {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
-            match done_3? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_3?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -333,9 +306,8 @@ fn cross_process_init_lock_try_lock(mut locals: Locals) -> BoxFuture<'static, Re
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -403,11 +375,7 @@ fn dispatch_tick_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_2? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_2?;
             Ok(Flow::Next)
         })
         .await;
@@ -422,17 +390,13 @@ fn dispatch_tick_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let done_5 = block(async {
             locals.give(acquired.clone()).await?;
             Ok(Flow::Next)
         })
         .await;
-        let end_6 = block(async {
+        block(async {
             if !handle.is_none() {
                 let mut done_7 = block(async {
                     if world.is_true(&acquired).await? {
@@ -461,35 +425,17 @@ fn dispatch_tick_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                         done_7 = block(async { Ok(Flow::Next) }).await;
                     }
                 }
-                let end_9 = block(async {
+                block(async {
                     world.call(&handle, "close", Args::default()).await?;
                     Ok(Flow::Next)
                 })
                 .await?;
-                match end_9 {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
-                match done_7? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                done_7?;
             }
             Ok(Flow::Next)
         })
         .await?;
-        match end_6 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_5? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_5?;
         Ok(Val::None)
     })
 }
@@ -521,11 +467,7 @@ fn maybe_checkpoint_wal(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let now = call(world, "time:monotonic", Args::default()).await?;
         let scope_3 = world
             .look_up("hermes_cli.kanban_db_connect:_WAL_CHECKPOINT_LOCK")
@@ -568,9 +510,8 @@ fn maybe_checkpoint_wal(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_6 = block(async {
 let row = world.call(&world.call(&conn, "execute", Args::new([text("PRAGMA wal_checkpoint(PASSIVE)")])).await?, "fetchone", Args::default()).await?;
@@ -603,11 +544,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        match done_6? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_6?;
         Ok(Val::None)
     })
 }
@@ -748,9 +685,8 @@ fn validate_sqlite_header(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let read_header_bytes_preopen = world
             .look_up("hermes_cli.sqlite_safe_read:read_header_bytes_preopen")
@@ -971,9 +907,8 @@ fn prune_corrupt_backups(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let budget = call(
             world,
@@ -1092,12 +1027,7 @@ fn prune_corrupt_backups(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_11, done_12).await? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                leave(world, &scope_11, done_12).await?;
             }
         }
         Ok(Val::None)
@@ -1130,9 +1060,8 @@ fn prune_corrupt_backups_mtime(mut locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1200,11 +1129,7 @@ fn backup_corrupt_db(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -1218,9 +1143,8 @@ fn backup_corrupt_db(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let candidate = op(world, Op::Div, &parent, &{
             let mut shown_8 = String::new();
@@ -1269,9 +1193,8 @@ fn backup_corrupt_db(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_9? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             call(
                 world,
@@ -1335,12 +1258,7 @@ fn backup_corrupt_db(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_13, done_14).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            leave(world, &scope_13, done_14).await?;
         }
         Ok(candidate.clone())
     })
@@ -1457,20 +1375,14 @@ fn probe_integrity(mut locals: Locals) -> BoxFuture<'static, Result> {
             ));
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             world.call(&probe, "close", Args::default()).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1589,9 +1501,8 @@ fn attempt_index_reindex_repair(mut locals: Locals) -> BoxFuture<'static, Result
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut messages = Val::None;
         let mut done_4 = block(async {
@@ -1631,11 +1542,7 @@ fn attempt_index_reindex_repair(mut locals: Locals) -> BoxFuture<'static, Result
                     .await;
                 }
             }
-            match done_5? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_5?;
             messages = call(
                 world,
                 "hermes_cli.kanban_db_connect:_run_integrity_check",
@@ -1663,20 +1570,14 @@ fn attempt_index_reindex_repair(mut locals: Locals) -> BoxFuture<'static, Result
                 .await;
             }
         }
-        let end_12 = block(async {
+        block(async {
             world.call(&conn, "close", Args::default()).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_12 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_4? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::tuple([
             call(
@@ -1724,9 +1625,8 @@ fn missing_or_empty(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1781,9 +1681,8 @@ fn probe_for_corruption(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world
             .is_true(
@@ -1838,9 +1737,8 @@ fn guard_existing_db_is_healthy(mut locals: Locals) -> BoxFuture<'static, Result
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world
             .is_true(
@@ -1981,11 +1879,7 @@ fn repair_db(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if world
             .is_true(
                 &call(
@@ -2124,11 +2018,7 @@ fn repair_db(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_9, done_10).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_9, done_10).await?;
             return Ok(Flow::Return(
                 call(
                     world,
@@ -2153,9 +2043,8 @@ fn repair_db(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2187,9 +2076,8 @@ Ok(Flow::Next)
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(!row.is_none()))
     })
@@ -2241,9 +2129,8 @@ fn file_identity(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::tuple([
             world.get(&st, "st_dev").await?,
@@ -2403,11 +2290,7 @@ fn open_configured(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -2421,11 +2304,7 @@ fn open_configured(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::tuple([conn.clone(), out.clone()]))
     })
 }
@@ -2492,9 +2371,8 @@ fn refuse_dead_board_resurrection(mut locals: Locals) -> BoxFuture<'static, Resu
                     }
                 }
                 match done_1? {
-                    Flow::Next => {}
                     Flow::Return(value) => return Ok(value),
-                    Flow::Break | Flow::Continue => {}
+                    Flow::Next | Flow::Break | Flow::Continue => {}
                 }
                 if world
                     .is_instance(&raw, &world.name("builtins:dict")?)
@@ -2551,9 +2429,8 @@ fn refuse_dead_board_resurrection(mut locals: Locals) -> BoxFuture<'static, Resu
             }
         }
         match done_4? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&slug).await?
             || (equal(
@@ -2802,11 +2679,7 @@ fn connect(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_3, done_4).await?;
             world.call(&world.get(&world.look_up("hermes_cli.kanban_db_connect:_kb").await?, "_log").await?, "warning", Args::new([text("kanban DB %s changed after this process initialized it (deleted, replaced or migrated externally); re-initializing."), path.get()])).await?;
         }
         let scope_5 = call(
@@ -2880,11 +2753,7 @@ fn connect(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_5, done_6).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_5, done_6).await?;
         Ok(conn.clone())
     })
 }
@@ -2990,7 +2859,7 @@ fn connect_closing(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             let scope_3 = call(
                 world,
                 "contextlib:suppress",
@@ -3003,24 +2872,11 @@ fn connect_closing(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_3, done_4).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -3079,11 +2935,7 @@ fn init_db(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let scope_3 = call(
             world,
             "contextlib:closing",
@@ -3097,11 +2949,7 @@ fn init_db(mut locals: Locals) -> BoxFuture<'static, Result> {
         .await?;
         enter(world, &scope_3).await?;
         let done_4 = block(async { Ok(Flow::Next) }).await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         Ok(path.clone())
     })
 }
@@ -3155,13 +3003,13 @@ fn table_exists(mut locals: Locals) -> BoxFuture<'static, Result> {
                             &conn,
                             "execute",
                             Args::new([{
-                                let mut shown_2 = String::new();
-                                shown_2.push_str(
+                                let mut shown_1 = String::new();
+                                shown_1.push_str(
                                     "SELECT name FROM sqlite_master WHERE type='table' AND name='",
                                 );
-                                shown_2 += &shown(world, &table, ' ', "").await?;
-                                shown_2.push_str("'");
-                                Val::from(shown_2)
+                                shown_1 += &shown(world, &table, ' ', "").await?;
+                                shown_1.push_str("'");
+                                Val::from(shown_1)
                             }]),
                         )
                         .await?,
@@ -3495,11 +3343,7 @@ world.call(&conn, "execute", Args::new([text("UPDATE task_runs SET status = 'rec
 }
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -3703,21 +3547,13 @@ fn add_scheduled_until(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    match leave(world, &scope_3, done_4).await? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    leave(world, &scope_3, done_4).await?;
                     return Err(error_2.clone());
                 })
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         world
             .call(
                 &conn,
@@ -3956,21 +3792,13 @@ fn rebuild_drifted_tables(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    match leave(world, &scope_27, done_28).await? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    leave(world, &scope_27, done_28).await?;
                     return Err(error_26.clone());
                 })
                 .await;
             }
         }
-        match done_4? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_4?;
         Ok(Val::None)
     })
 }
@@ -4025,9 +3853,8 @@ fn check_file_length_invariant(mut locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if equal(world, &journal_mode, &text("wal")).await? {
             return Ok(Val::None);
@@ -4183,10 +4010,8 @@ fn execute_boundary_with_retry(mut locals: Locals) -> BoxFuture<'static, Result>
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         Ok(Val::None)
@@ -4246,9 +4071,8 @@ fn main_db_file(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4354,11 +4178,7 @@ fn write_txn(mut locals: Locals) -> BoxFuture<'static, Result> {
                             Ok(Flow::Next)
                         })
                         .await;
-                        match leave(world, &scope_5, done_6).await? {
-                            Flow::Next => {}
-                            flow @ Flow::Return(_) => return Ok(flow),
-                            flow => return Ok(flow),
-                        }
+                        leave(world, &scope_5, done_6).await?;
                         return Err(error_4.clone());
                     })
                     .await;
@@ -4381,11 +4201,7 @@ fn write_txn(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_3?;
             return Ok(Val::None);
         }
         call(
@@ -4417,11 +4233,7 @@ fn write_txn(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    match leave(world, &scope_12, done_13).await? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    leave(world, &scope_12, done_13).await?;
                     return Err(error_11.clone());
                 })
                 .await;
@@ -4456,21 +4268,13 @@ fn write_txn(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 Ok(Flow::Next)
                             })
                             .await;
-                            match leave(world, &scope_16, done_17).await? {
-                                Flow::Next => {}
-                                flow @ Flow::Return(_) => return Ok(flow),
-                                flow => return Ok(flow),
-                            }
+                            leave(world, &scope_16, done_17).await?;
                             return Err(error_15.clone());
                         })
                         .await;
                     }
                 }
-                match done_14? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                done_14?;
                 call(
                     world,
                     "hermes_cli.kanban_db_connect:_check_file_length_invariant",
@@ -4481,11 +4285,7 @@ fn write_txn(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
         }
-        match done_10? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_10?;
         Ok(Val::None)
     })
 }

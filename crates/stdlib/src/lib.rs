@@ -63,7 +63,6 @@ mod time;
 mod traceback;
 mod types;
 mod unicodedata;
-mod urllib_parse;
 pub mod urllib_parse;
 mod weakref;
 

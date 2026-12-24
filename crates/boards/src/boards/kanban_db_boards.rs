@@ -174,11 +174,7 @@ fn read_board_metadata(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_2 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         put_item(
             world,
             &meta,
@@ -588,10 +584,8 @@ fn list_boards(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_3? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
                     Flow::Continue => continue,
+                    Flow::Next | Flow::Return(_) | Flow::Break => {}
                 }
                 if !world.is_true(&normed).await?
                     || (contains(world, &seen, &normed).await?)

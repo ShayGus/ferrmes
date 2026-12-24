@@ -9,7 +9,10 @@
 
 #[path = "../../../stdlib/tests/python/compare.rs"]
 mod compare;
-#[expect(dead_code, reason = "`tests/hermes` of ferrmes-stdlib uses the other functions")]
+#[expect(
+    dead_code,
+    reason = "`tests/hermes` of ferrmes-stdlib uses the other functions"
+)]
 #[path = "../../../stdlib/tests/python/run.rs"]
 mod run;
 

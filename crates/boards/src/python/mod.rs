@@ -1,7 +1,11 @@
 //! Functions of Hermes that `test-kit/port.py` wrote. Change the script and not these files.
+//!
+//! From: argparse _colorize textwrap
 
 #![allow(
     unused_assignments,
+    unused_parens,
+    unused_variables,
     reason = "a script writes these files, line by line from Python"
 )]
 

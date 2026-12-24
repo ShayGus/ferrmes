@@ -9,7 +9,10 @@
 
 #[path = "../../../stdlib/tests/python/compare.rs"]
 mod compare;
-#[expect(dead_code, reason = "`tests/hermes` of ferrmes-stdlib uses the other functions")]
+#[expect(
+    dead_code,
+    reason = "`tests/hermes` of ferrmes-stdlib uses the other functions"
+)]
 #[path = "../../../stdlib/tests/python/run.rs"]
 mod run;
 
@@ -24,7 +27,12 @@ fn world(names: impl Iterator<Item = Names>) -> World {
 
 /// The names of this package.
 fn names() -> impl Iterator<Item = Names> {
-    ferrmes_background::NAMES.iter().copied().flatten().copied().chain([compare::fixed::NAMES])
+    ferrmes_background::NAMES
+        .iter()
+        .copied()
+        .flatten()
+        .copied()
+        .chain([compare::fixed::NAMES])
 }
 
 #[tokio::test(flavor = "multi_thread")]

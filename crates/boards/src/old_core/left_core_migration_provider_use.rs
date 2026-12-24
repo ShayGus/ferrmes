@@ -54,11 +54,7 @@ fn route_slots(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         cfg = if world
             .is_instance(&cfg, &world.name("builtins:dict")?)
             .await?
@@ -356,11 +352,7 @@ fn route_slots(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_15? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_15?;
         op(
             world,
             Op::Add,
@@ -621,9 +613,8 @@ fn at_host(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -808,9 +799,8 @@ fn names_custom_endpoint(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -888,11 +878,7 @@ fn main_model_cfg(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let model_cfg = if world
             .is_instance(&cfg, &world.name("builtins:dict")?)
             .await?

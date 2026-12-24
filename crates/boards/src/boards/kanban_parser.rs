@@ -158,11 +158,7 @@ fn nonnegative_int(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if ordered(world, &parsed, &Val::Int(0), std::cmp::Ordering::is_lt).await? {
             return Err(raised(
                 world,

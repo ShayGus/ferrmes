@@ -230,6 +230,7 @@ ferrmes-slack.workspace = true
 ferrmes-pm.workspace = true
 ferrmes-web-objects.workspace = true
 ferrmes-stdlib.workspace = true
+ferrmes-boards.workspace = true
 ferrmes-storage.workspace = true
 ferrmes-talk.workspace = true
 ferrmes-telegram.workspace = true

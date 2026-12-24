@@ -634,9 +634,8 @@ fn predates_split(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1634,10 +1633,8 @@ return Ok(Flow::Continue);
                 }
             }
             match done_9? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if world.is_true(&converting).await?
                 && world
@@ -1929,9 +1926,8 @@ fn say_once(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .call(&say, "__call__", Args::new([message.clone()]))
@@ -1979,11 +1975,7 @@ fn say_once(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         Ok(Val::None)
     })
 }
@@ -2175,13 +2167,12 @@ let done_3 = block(async {
 return Ok(Flow::Return(world.call(&dashboard_install_plugin, "__call__", Args::new([text("")]).with("force", Val::Bool(false)).with("enable", Val::Bool(true)).with("catalog_name", name.clone()).with("unattended", Val::Bool(true)).with("assume_deps_consent", if consent.get().is_none() { call(world, "hermes_cli.left_core_migration.migrate:_unattended_consent", Args::default()).await? } else { consent.get() }).with("on_step", on_step.clone())).await?));
 }).await;
 match leave(world, &scope_2, done_3).await? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 Ok(Flow::Next)
 }).await;
-        let end_4 = block(async {
+        block(async {
             world
                 .call(
                     &reset_hermes_home_override,
@@ -2192,15 +2183,9 @@ Ok(Flow::Next)
             Ok(Flow::Next)
         })
         .await?;
-        match end_4 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2375,11 +2360,7 @@ fn record_installed(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -2415,9 +2396,8 @@ return Ok(Flow::Return(Val::Bool(false)));
 return Ok(Flow::Return(call(world, "hermes_cli.left_core_migration.migrate:_install_locked", Args::new([home.clone(), feature.clone()]).with("install", install.clone()).with("say", say.clone()).with("process_env", process_env.clone())).await?));
 }).await;
 match leave(world, &scope_2, done_3).await? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 Ok(Flow::Next)
 }).await;
@@ -2453,9 +2433,8 @@ return Ok(Flow::Return(Val::Bool(false)));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2517,11 +2496,7 @@ fn install_locked(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !(world
             .is_true(&world.call(&result, "get", Args::new([text("ok")])).await?)
             .await?)
@@ -2955,10 +2930,8 @@ fn migrate_all_homes(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             let mut each_6 = Each::of(world, &features).await?;
             while let Some(thing_7) = each_6.next(world).await? {
@@ -3060,12 +3033,7 @@ break;
 }
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_17, done_18).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-Flow::Break => break,
-Flow::Continue => continue,
-}
+leave(world, &scope_17, done_18).await?;
 }
 Ok(Flow::Next)
 }).await;
@@ -3078,11 +3046,7 @@ Ok(Flow::Next)
 }).await;
             }
         }
-        match done_8? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_8?;
         Ok(installed.clone())
     })
 }
@@ -3211,9 +3175,8 @@ fn gateway_serves(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3277,11 +3240,7 @@ fn settings_fingerprint(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         world.call(&digest, "hexdigest", Args::default()).await
     })
 }
@@ -3635,11 +3594,7 @@ fn recover_at_startup_deliver(mut locals: Locals) -> BoxFuture<'static, Result> 
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -3731,9 +3686,8 @@ return Ok(Flow::Return(installed.clone()));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3904,11 +3858,7 @@ fn recover_for_platform(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         Ok(Val::None)
     })
 }
@@ -3984,11 +3934,7 @@ fn recover_platform_plugin(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await?;
                 enter(world, &scope_2).await?;
                 let done_3 = block(async { Ok(Flow::Next) }).await;
-                match leave(world, &scope_2, done_3).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_2, done_3).await?;
                 Ok(Flow::Next)
             })
             .await;
@@ -4002,9 +3948,8 @@ return Ok(Flow::Return(Val::None));
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         if !(world

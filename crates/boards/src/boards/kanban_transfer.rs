@@ -61,19 +61,11 @@ fn snapshot_db(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_4, done_5).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_4, done_5).await?;
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -402,11 +394,7 @@ fn export_board(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_7, done_8).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_7, done_8).await?;
             let meta = world
                 .call(
                     &world.look_up("hermes_cli.kanban_transfer:kb").await?,
@@ -556,11 +544,7 @@ fn export_board(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_4, done_5).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_4, done_5).await?;
         Ok({
             let new_14 = NewDict::default();
             new_14.put(text("board"), slug.clone());
@@ -757,11 +741,7 @@ fn read_manifest(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !(world
             .is_instance(&manifest, &world.name("builtins:dict")?)
             .await?)
@@ -896,9 +876,8 @@ fn read_board_metadata(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if world
@@ -1103,11 +1082,7 @@ new_15.done() }]).with("ensure_ascii", Val::Bool(false))).await?, now.clone()])]
 }
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::tuple([
             {
                 let new_16 = NewDict::default();
@@ -1249,35 +1224,18 @@ stats = part_18;
 warnings = part_19;
 Ok(Flow::Next)
 }).await;
-let end_20 = block(async {
+block(async {
 world.call(&conn, "execute", Args::new([text("DETACH DATABASE archive")])).await?;
 Ok(Flow::Next)
 }).await?;
-match end_20 {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
-match done_17? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_17?;
 counts = call(world, "hermes_cli.kanban_transfer:_count_rows", Args::new([conn.clone()])).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_14, done_15).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_14, done_15).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_2, done_3).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_2, done_3).await?;
         if world.is_true(&activate).await? {
             world
                 .call(

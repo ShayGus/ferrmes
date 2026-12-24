@@ -1,13 +1,16 @@
 //! Functions of Hermes that `test-kit/port.py` wrote. Change the script and not these files.
+//!
+//! From: hermes_cli.kanban hermes_cli.kanban_boards hermes_cli.kanban_constants hermes_cli.kanban_db hermes_cli.kanban_db_boards hermes_cli.kanban_db_connect hermes_cli.kanban_db_context hermes_cli.kanban_db_default_assignee hermes_cli.kanban_db_dispatch hermes_cli.kanban_db_graph hermes_cli.kanban_db_notify hermes_cli.kanban_db_project_link hermes_cli.kanban_db_respawn_guard hermes_cli.kanban_db_schedule hermes_cli.kanban_db_workspace hermes_cli.kanban_decompose hermes_cli.kanban_diagnostics hermes_cli.kanban_notify_thread hermes_cli.kanban_ops hermes_cli.kanban_output hermes_cli.kanban_owner_recovery hermes_cli.kanban_parser hermes_cli.kanban_pr_acceptance hermes_cli.kanban_pr_acceptance_store hermes_cli.kanban_resume_guard hermes_cli.kanban_specify hermes_cli.kanban_swarm hermes_cli.kanban_transfer hermes_cli.kanban_worker_env hermes_cli.kanban_worker_log hermes_cli.kanban_worker_preflight hermes_cli.kanban_workflow
 
 #![allow(
     unused_assignments,
+    unused_parens,
+    unused_variables,
     reason = "a script writes these files, line by line from Python"
 )]
 
 mod kanban;
 mod kanban_boards;
-mod kanban_constants;
 mod kanban_db;
 mod kanban_db_boards;
 mod kanban_db_connect;
@@ -44,7 +47,6 @@ use ferrmes_objects::Names;
 pub static NAMES: &[Names] = &[
     kanban::NAMES,
     kanban_boards::NAMES,
-    kanban_constants::NAMES,
     kanban_db::NAMES,
     kanban_db_boards::NAMES,
     kanban_db_connect::NAMES,

@@ -44,9 +44,8 @@ fn kanban_config(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -86,9 +85,8 @@ fn poll_loop(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -156,11 +154,7 @@ fn cmd_tail_tick(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let mut pl = Val::None;
         let mut each_4 = Each::of(world, &events).await?;
         while let Some(thing_5) = each_4.next(world).await? {
@@ -275,11 +269,7 @@ fn cmd_dispatch(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if world
             .is_true(
                 &call(
@@ -901,11 +891,7 @@ fn cmd_daemon(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         let verbose = Shared::of(
             call(
@@ -989,7 +975,7 @@ Val::from(shown_4) }]).with("file", world.look_up("sys:stderr").await?)).await?;
             Ok(Flow::Next)
         })
         .await;
-        let end_7 = block(async {
+        block(async {
             if world.is_true(&pidfile).await? {
                 let mut done_8 = block(async {
                     world
@@ -1013,25 +999,12 @@ Val::from(shown_4) }]).with("file", world.look_up("sys:stderr").await?)).await?;
                         done_8 = block(async { Ok(Flow::Next) }).await;
                     }
                 }
-                match done_8? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                done_8?;
             }
             Ok(Flow::Next)
         })
         .await?;
-        match end_7 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_6? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_6?;
         call(
             world,
             "builtins:print",
@@ -1069,9 +1042,8 @@ fn cmd_daemon_ready_queue_nonempty(locals: Locals) -> BoxFuture<'static, Result>
             })
             .await;
             match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
@@ -1086,9 +1058,8 @@ fn cmd_daemon_ready_queue_nonempty(locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1451,11 +1422,7 @@ fn cmd_watch(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_5, done_6).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_5, done_6).await?;
         let tick = world.closure(
             "hermes_cli.kanban_ops:_cmd_watch.<locals>.tick",
             &[],
@@ -1493,11 +1460,7 @@ let conn = entered_3;
 rows = world.call(&world.call(&conn, "execute", Args::new([text("SELECT e.id, e.task_id, e.kind, e.payload, e.created_at,        t.assignee, t.tenant FROM task_events e LEFT JOIN tasks t ON t.id = e.task_id WHERE e.id > ? ORDER BY e.id ASC LIMIT 200"), Val::tuple([cursor.get()])])).await?, "fetchall", Args::default()).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let mut payload = Val::None;
         let mut each_4 = Each::of(world, &rows).await?;
         while let Some(thing_5) = each_4.next(world).await? {
@@ -1568,12 +1531,7 @@ Ok(Flow::Next)
                     .await;
                 }
             }
-            match done_6? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_6?;
             let pl = if world.is_true(&payload).await? {
                 {
                     let mut shown_8 = String::new();
@@ -1727,11 +1685,7 @@ removed_ws = change(world, Op::Add, &removed_ws, &Val::Int(1)).await?;
 }
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let mut removed_events = Val::Int(0);
         if world.is_true(&event_days).await? {
             let scope_7 = world
@@ -1763,11 +1717,7 @@ Ok(Flow::Next)
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_7, done_8).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_7, done_8).await?;
         }
         let removed_logs = if world.is_true(&log_days).await? {
             world
@@ -1849,9 +1799,8 @@ fn cmd_repair(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world
             .is_true(

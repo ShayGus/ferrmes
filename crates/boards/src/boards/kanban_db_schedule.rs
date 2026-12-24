@@ -65,9 +65,8 @@ fn parse_until_iso(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -440,10 +439,8 @@ fn backfill_scheduled_deadlines(mut locals: Locals) -> BoxFuture<'static, Result
                 }
             }
             match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             let [part_9, part_10] = unpack(
                 world,
@@ -575,9 +572,8 @@ new_4.done() }]).with("run_id", run_id.clone())).await?;
 return Ok(Flow::Return(Val::Bool(true)));
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
