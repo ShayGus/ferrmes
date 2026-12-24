@@ -663,14 +663,13 @@ impl Send {
         if let Some(problem) = session.leave(done).await? {
             return Ok(problem);
         }
-        let mut result = match last {
-            Some(id) => json!({
+        let mut result = if let Some(id) = last {
+            json!({
                 "success": true, "platform": "discord", "chat_id": self.chat, "message_id": id,
-            }),
-            None => {
-                let text = "No deliverable text or media remained after processing";
-                to.app.problem(text).await?
-            }
+            })
+        } else {
+            let text = "No deliverable text or media remained after processing";
+            to.app.problem(text).await?
         };
         if !warnings.is_empty() {
             result["warnings"] = json!(warnings);

@@ -223,37 +223,139 @@ async fn setting(
     read.call("", (&extra.all, name, key, other)).await
 }
 
+/// Where a text goes.
+struct Place {
+    server: Value,
+    port: i64,
+    /// A channel or a person.
+    target: String,
+}
+
+impl Place {
+    /// `chat` is empty for the usual channel. The second kind of result is what is wrong with the settings.
+    async fn of(app: &App<'_>, extra: &Extra<'_>, chat: String) -> Step<Result<Self, String>> {
+        let near = &app.settings;
+        let place = app.own("_server_channel").part_of("", [near]).await?;
+        let (server, channel): (Value, Value) = (place.value(0).await?, place.value(1).await?);
+        if !is_true(&server) || !is_true(&channel) {
+            let text = "IRC_SERVER and IRC_CHANNEL must be configured";
+            return Ok(Err(text.to_owned()));
+        }
+        let port = setting(app, extra, "IRC_PORT", "port", 6697.into()).await?;
+        let number = near.function::<i64>("builtins:int", [&port]).await;
+        let wrong = ["builtins:TypeError", "builtins:ValueError"];
+        let port = match number {
+            Ok(number) => number,
+            Err(error) if is_a(near, &error, &wrong).await? => {
+                return Ok(Err(format!("invalid port {}", repr(&port))));
+            }
+            Err(error) => return Err(error),
+        };
+        let target = if chat.is_empty() {
+            str_of(&channel)
+        } else {
+            chat
+        };
+        Ok(Ok(Self {
+            server,
+            port,
+            target,
+        }))
+    }
+}
+
+async fn is_secure(app: &App<'_>, extra: &Extra<'_>) -> Step<bool> {
+    let read = app.own("_get_scoped_secret");
+    let word: Option<String> = read.call("", ["IRC_USE_TLS"]).await?;
+    Ok(match word {
+        Some(word) => matches!(word.to_lowercase().as_str(), "1" | "true" | "yes"),
+        None => is_true(&extra.or("use_tls", true).await?),
+    })
+}
+
+/// Opens the connection.
+async fn connect<'a>(app: &App<'a>, place: &Place, is_secure: bool) -> Step<Live<'a>> {
+    let lock = app.own("_ssl_ctx").make("", [is_secure]).await?;
+    let open = app.own("asyncio.open_connection");
+    let work = open
+        .later_named("", (&place.server, place.port), json!({"ssl": lock}))
+        .await?;
+    let wait = app.own("asyncio.wait_for");
+    let both = wait
+        .part_of_named("", [work], json!({"timeout": 15.0}))
+        .await?;
+    let both = (both.item(0).await?, both.item(1).await?);
+    app.own("_StandaloneConn").part_of("", both).await
+}
+
+/// Tells the server who the bot is, and goes into the channel. The result is a problem, or a value that is false.
+async fn enter(
+    app: &App<'_>,
+    extra: &Extra<'_>,
+    line: &Live<'_>,
+    base: &str,
+    target: &str,
+) -> Step<Value> {
+    let password = async |name, key| setting(app, extra, name, key, "".into()).await;
+    let of_server = password("IRC_SERVER_PASSWORD", "server_password").await?;
+    let args = (line, base, of_server);
+    let refused: Value = app.own("_sa_register").call("", args).await?;
+    if is_true(&refused) {
+        return Ok(refused);
+    }
+    let of_name = password("IRC_NICKSERV_PASSWORD", "nickserv_password").await?;
+    if is_true(&of_name) {
+        let of_name = in_one_line(&str_of(&of_name));
+        say(line, &format!("PRIVMSG NickServ :IDENTIFY {of_name}")).await?;
+        app.own("asyncio.sleep").call::<IgnoredAny>("", [2]).await?;
+    }
+    if target.starts_with(['#', '&', '+', '!']) {
+        return app.own("_sa_join").call("", (line, target)).await;
+    }
+    Ok(Value::Null)
+}
+
+/// Says the text and goes away.
+async fn talk(app: &App<'_>, line: &Live<'_>, target: &str, message: &str) -> Step<Value> {
+    let text = without_marks(message);
+    let lines = text
+        .split('\n')
+        .map(|text| strip_end(&in_one_line(text)).to_owned());
+    let lines: Vec<_> = lines
+        .flat_map(|text| parts(&text, room_for(target)))
+        .collect();
+    for text in &lines {
+        say(line, &format!("PRIVMSG {target} :{text}")).await?;
+        app.own("asyncio.sleep")
+            .call::<IgnoredAny>("", [0.3])
+            .await?;
+    }
+    if lines.is_empty() {
+        return problem(line, "empty message after stripping").await;
+    }
+    let bye: String = app
+        .own("t")
+        .call("", ["platform.irc.standalone_quit"])
+        .await?;
+    say(line, &format!("QUIT :{bye}")).await?;
+    let read = line.later("reader.read", [1024]).await?;
+    match wait::<IgnoredAny>(line, json!(read), 2.0).await {
+        Err(error) if !is_a(line, &error, &["builtins:TimeoutError"]).await? => return Err(error),
+        _ => {}
+    }
+    let id: Value = app.own("_ms_id").call("", ()).await?;
+    Ok(json!({"success": true, "message_id": id}))
+}
+
 async fn send(app: App<'_>, chat: String, message: String) -> Step<Value> {
     let near = &app.settings;
     let extra = app.extra().await?;
-    let place = app.own("_server_channel").part_of("", [near]).await?;
-    let (server, channel): (Value, Value) = (place.value(0).await?, place.value(1).await?);
-    if !is_true(&server) || !is_true(&channel) {
-        return problem(near, "IRC_SERVER and IRC_CHANNEL must be configured").await;
-    }
-    let port = setting(&app, &extra, "IRC_PORT", "port", 6697.into()).await?;
-    let number = near.function::<i64>("builtins:int", [&port]).await;
-    let wrong = ["builtins:TypeError", "builtins:ValueError"];
-    let port = match number {
-        Ok(number) => number,
-        Err(error) if is_a(near, &error, &wrong).await? => {
-            return problem(near, &format!("invalid port {}", repr(&port))).await;
-        }
-        Err(error) => return Err(error),
+    let place = match Place::of(&app, &extra, chat).await? {
+        Ok(place) => place,
+        Err(text) => return problem(near, &text).await,
     };
-    let word: Option<String> = app
-        .own("_get_scoped_secret")
-        .call("", ["IRC_USE_TLS"])
-        .await?;
-    let is_secure = match word {
-        Some(word) => matches!(word.to_lowercase().as_str(), "1" | "true" | "yes"),
-        None => is_true(&extra.or("use_tls", true).await?),
-    };
-    let target = if chat.is_empty() {
-        str_of(&channel)
-    } else {
-        chat
-    };
+    let is_secure = is_secure(&app, &extra).await?;
+    let target = &place.target;
     // With such a letter in the name, a text could give commands to the server.
     if target.contains(['\r', '\n', '\0', ' ']) {
         return problem(near, "chat_id contains illegal IRC characters").await;
@@ -266,93 +368,21 @@ async fn send(app: App<'_>, chat: String, message: String) -> Step<Value> {
         24,
     );
     let base = if base.is_empty() { NAME } else { base };
-    let connect = async {
-        let lock = app.own("_ssl_ctx").make("", [is_secure]).await?;
-        let open = app.own("asyncio.open_connection");
-        let work = open
-            .later_named("", (server, port), json!({"ssl": lock}))
-            .await?;
-        let wait = app.own("asyncio.wait_for");
-        let both = wait
-            .part_of_named("", [work], json!({"timeout": 15.0}))
-            .await?;
-        Ok((both.item(0).await?, both.item(1).await?))
-    };
-    let (reader, writer) = match except(connect.await)? {
-        Ok(both) => both,
+    let line = match except(connect(&app, &place, is_secure).await)? {
+        Ok(line) => line,
         Err(error) => {
             let text = format!("IRC standalone connect failed: {}", error.text());
             return app.problem(&text).await;
         }
     };
-    let line = app
-        .own("_StandaloneConn")
-        .part_of("", (reader, writer))
-        .await?;
-    let talk = async {
-        let password = setting(
-            &app,
-            &extra,
-            "IRC_SERVER_PASSWORD",
-            "server_password",
-            "".into(),
-        );
-        let args = (&line, base, password.await?);
-        let refused: Value = app.own("_sa_register").call("", args).await?;
+    let work = async {
+        let refused = enter(&app, &extra, &line, base, target).await?;
         if is_true(&refused) {
             return Ok(refused);
         }
-        let password = setting(
-            &app,
-            &extra,
-            "IRC_NICKSERV_PASSWORD",
-            "nickserv_password",
-            "".into(),
-        );
-        let password = password.await?;
-        if is_true(&password) {
-            let password = in_one_line(&str_of(&password));
-            say(&line, &format!("PRIVMSG NickServ :IDENTIFY {password}")).await?;
-            app.own("asyncio.sleep").call::<IgnoredAny>("", [2]).await?;
-        }
-        if target.starts_with(['#', '&', '+', '!']) {
-            let refused: Value = app.own("_sa_join").call("", (&line, &target)).await?;
-            if is_true(&refused) {
-                return Ok(refused);
-            }
-        }
-        let text = without_marks(&message);
-        let lines = text
-            .split('\n')
-            .map(|text| strip_end(&in_one_line(text)).to_owned());
-        let lines: Vec<_> = lines
-            .flat_map(|text| parts(&text, room_for(&target)))
-            .collect();
-        for text in &lines {
-            say(&line, &format!("PRIVMSG {target} :{text}")).await?;
-            app.own("asyncio.sleep")
-                .call::<IgnoredAny>("", [0.3])
-                .await?;
-        }
-        if lines.is_empty() {
-            return problem(near, "empty message after stripping").await;
-        }
-        let bye: String = app
-            .own("t")
-            .call("", ["platform.irc.standalone_quit"])
-            .await?;
-        say(&line, &format!("QUIT :{bye}")).await?;
-        let read = line.later("reader.read", [1024]).await?;
-        match wait::<IgnoredAny>(&line, json!(read), 2.0).await {
-            Err(error) if !is_a(near, &error, &["builtins:TimeoutError"]).await? => {
-                return Err(error);
-            }
-            _ => {}
-        }
-        let id: Value = app.own("_ms_id").call("", ()).await?;
-        Ok(json!({"success": true, "message_id": id}))
+        talk(&app, &line, target, &message).await
     };
-    let done = talk.await;
+    let done = work.await;
     line.call::<IgnoredAny>("close", ()).await?;
     match except(done)? {
         Ok(sent) => Ok(sent),

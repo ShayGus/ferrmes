@@ -128,22 +128,20 @@ async fn all<'a>(
             said = helper.ask("/send-richlink", body).await?.ok();
         }
         // Also when the card of a link does not go out, the text does.
-        let said = match said {
-            Some(said) => said,
-            None => {
-                let is_markdown =
-                    app.own("_markdown_enabled").call("", ()).await? && link.is_none();
-                let text = app.own("_sidecar_payload_text");
-                let text: String = text.call("", (message, is_markdown)).await?;
-                let most: usize = app.own("_MAX_MESSAGE_LENGTH").field("").await?;
-                let mut body = json!({"spaceId": chat, "text": first_letters(&text, most)});
-                if is_markdown {
-                    body["format"] = "markdown".into();
-                }
-                match helper.ask("/send", body).await? {
-                    Ok(said) => said,
-                    Err(answer) => return Ok(Err(answer)),
-                }
+        let said = if let Some(said) = said {
+            said
+        } else {
+            let is_markdown = app.own("_markdown_enabled").call("", ()).await? && link.is_none();
+            let text = app.own("_sidecar_payload_text");
+            let text: String = text.call("", (message, is_markdown)).await?;
+            let most: usize = app.own("_MAX_MESSAGE_LENGTH").field("").await?;
+            let mut body = json!({"spaceId": chat, "text": first_letters(&text, most)});
+            if is_markdown {
+                body["format"] = "markdown".into();
+            }
+            match helper.ask("/send", body).await? {
+                Ok(said) => said,
+                Err(answer) => return Ok(Err(answer)),
             }
         };
         last = said.get("messageId").cloned().unwrap_or_default();

@@ -1,4 +1,4 @@
-//! ntfy, SMS, LINE, SimpleX and BlueBubbles.
+//! `ntfy`, SMS, LINE, `SimpleX` and `BlueBubbles`.
 
 use serde::de::IgnoredAny;
 use serde_json::{Value, json};
@@ -89,10 +89,10 @@ async fn ntfy(app: App<'_>, chat: Value, message: String) -> Step<Value> {
         .own("_extra_or_secret")
         .make("", (&extra.all, "token", "NTFY_TOKEN"))
         .await?;
-    let word = strip(&app.word("NTFY_MARKDOWN").await?).to_lowercase();
+    let wish = strip(&app.word("NTFY_MARKDOWN").await?).to_lowercase();
     let is_markdown = extra.get("markdown").await?.is_some() || {
         let words = app.own("_MARKDOWN_TRUTHY");
-        words.call::<bool>("__contains__", [word]).await?
+        words.call::<bool>("__contains__", [wish]).await?
     };
     let head = app
         .own("_publish_headers")

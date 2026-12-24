@@ -56,12 +56,11 @@ async fn matrix(app: App<'_>, chat: String, message: String) -> Step<Value> {
     };
     let work = async {
         let secret = app.own("get_secret");
-        let server = match extra.get("homeserver").await? {
-            Some(server) => str_of(&server),
-            None => {
-                let server: Option<String> = secret.call("", ("MATRIX_HOMESERVER", "")).await?;
-                server.unwrap_or_default()
-            }
+        let server = if let Some(server) = extra.get("homeserver").await? {
+            str_of(&server)
+        } else {
+            let server: Option<String> = secret.call("", ("MATRIX_HOMESERVER", "")).await?;
+            server.unwrap_or_default()
         };
         let server = server.trim_end_matches('/');
         let key = match app.field("token").await? {
@@ -125,9 +124,21 @@ async fn matrix(app: App<'_>, chat: String, message: String) -> Step<Value> {
     }
 }
 
-async fn teams(app: App<'_>, chat: String, message: Value) -> Step<Value> {
+fn of_teams(problem: &str) -> String {
+    format!("Teams standalone send: {problem}")
+}
+
+/// How a message comes to a chat of Teams.
+struct Way<'a> {
+    /// The address that gives a key, and what the bot sends there.
+    for_key: String,
+    form: Option<Live<'a>>,
+    for_text: String,
+}
+
+/// The way to a chat of Teams, or what is wrong with the settings.
+async fn way_to<'a>(app: &App<'a>, chat: &str) -> Step<Result<Way<'a>, String>> {
     let extra = app.extra().await?;
-    let about = |text: &str| format!("Teams standalone send: {text}");
     let keys = app.own("_credentials").part_of("", [&app.settings]).await?;
     let client = filled(keys.item(0).await?).await?;
     let secret = filled(keys.item(1).await?).await?;
@@ -135,7 +146,7 @@ async fn teams(app: App<'_>, chat: String, message: Value) -> Step<Value> {
     let tenant = tenant.unwrap_or_default();
     let (Some(client), Some(secret), false) = (client, secret, tenant.is_empty()) else {
         let text = "TEAMS_CLIENT_ID, TEAMS_CLIENT_SECRET, and TEAMS_TENANT_ID are all required";
-        return app.not_sent(&about(text)).await;
+        return Ok(Err(text.to_owned()));
     };
     let address = match extra.get("service_url").await? {
         Some(address) => address,
@@ -149,15 +160,14 @@ async fn teams(app: App<'_>, chat: String, message: Value) -> Step<Value> {
     let Some(server) = server else {
         let hosts = app.own("_ALLOWED_TEAMS_SERVICE_HOSTS");
         let hosts: Value = hosts.function("builtins:sorted", [&hosts]).await?;
-        let text = format!(
+        return Ok(Err(format!(
             "TEAMS_SERVICE_URL host is not on the Bot Framework allowlist; expected one of {}",
             str_of(&hosts)
-        );
-        return app.not_sent(&about(&text)).await;
+        )));
     };
     let problem = if chat.is_empty() {
         "chat_id (conversation ID) is required"
-    } else if !TEAMS_ID.is_in(&chat) {
+    } else if !TEAMS_ID.is_in(chat) {
         "chat_id contains characters outside the Bot Framework conversation ID set"
     } else if !TEAMS_ID.is_in(&tenant) {
         "TEAMS_TENANT_ID contains characters outside the expected set"
@@ -167,13 +177,22 @@ async fn teams(app: App<'_>, chat: String, message: Value) -> Step<Value> {
         ""
     };
     if !problem.is_empty() {
-        return app.not_sent(&about(problem)).await;
+        return Ok(Err(problem.to_owned()));
     }
     let request = app.own("_bf_token_request");
     let request = request.part_of("", (tenant, client, secret)).await?;
-    let for_key: String = request.value(0).await?;
-    let form = request.item(1).await?;
-    let for_text = format!("{server}v3/conversations/{chat}/activities");
+    Ok(Ok(Way {
+        for_key: request.value(0).await?,
+        form: request.item(1).await?,
+        for_text: format!("{server}v3/conversations/{chat}/activities"),
+    }))
+}
+
+async fn teams(app: App<'_>, chat: String, message: Value) -> Step<Value> {
+    let way = match way_to(&app, &chat).await? {
+        Ok(way) => way,
+        Err(problem) => return app.not_sent(&of_teams(&problem)).await,
+    };
     let work = async {
         let near = &app.settings;
         let limit = near.other("aiohttp:ClientTimeout");
@@ -186,28 +205,28 @@ async fn teams(app: App<'_>, chat: String, message: Value) -> Step<Value> {
         let talk = async {
             let session = session.object()?;
             let head = json!({"Content-Type": "application/x-www-form-urlencoded"});
-            let named = json!({"data": form, "headers": head, "timeout": limit});
-            let answer = match post(&session, &for_key, named).await? {
+            let named = json!({"data": way.form, "headers": head, "timeout": limit});
+            let answer = match post(&session, &way.for_key, named).await? {
                 Ok(answer) => answer,
                 Err((status, text)) => {
                     let text = format!("token request failed ({status}): {text}");
-                    return app.not_sent(&about(&text)).await;
+                    return app.not_sent(&of_teams(&text)).await;
                 }
             };
             let Some(key) = filled(answer.make("get", ["access_token"]).await?).await? else {
                 let text = "token response missing access_token";
-                return app.not_sent(&about(text)).await;
+                return app.not_sent(&of_teams(text)).await;
             };
             let words = json!({"type": "message", "text": message, "textFormat": "markdown"});
             let named = json!({"json": words, "headers": app.head(&key).await?, "timeout": limit});
-            match post(&session, &for_text, named).await? {
+            match post(&session, &way.for_text, named).await? {
                 Ok(answer) => {
                     let id: Value = answer.call("get", ["id"]).await?;
                     Ok(json!({"success": true, "message_id": id}))
                 }
                 Err((status, text)) => {
                     let text = format!("activity post failed ({status}): {text}");
-                    app.problem(&about(&text)).await
+                    app.problem(&of_teams(&text)).await
                 }
             }
         };
@@ -218,7 +237,9 @@ async fn teams(app: App<'_>, chat: String, message: Value) -> Step<Value> {
         Ok(sent) => Ok(sent),
         Err(error) => {
             let trusts = app.trusts().await?;
-            let proxy = app.proxy_for(&[&for_key, &for_text], Some(&trusts)).await?;
+            let proxy = app
+                .proxy_for(&[&way.for_key, &way.for_text], Some(&trusts))
+                .await?;
             let text = app.text_of(&error, proxy).await?;
             tracing::debug!("Teams standalone send raised: {text}");
             let left = app
@@ -258,25 +279,24 @@ fn of_google(problem: &str) -> String {
     format!("Google Chat standalone send: {problem}")
 }
 
-async fn google(app: App<'_>, chat: String, message: Value, thread: Option<String>) -> Step<Value> {
-    let app = &app;
-    let about = |text: String| async move { app.problem(&of_google(&text)).await };
+/// What is wrong with the names of a chat and a thread of Google Chat.
+fn wrong_names(chat: &str, thread: Option<&str>) -> Option<String> {
     if chat.is_empty() {
-        return about("chat_id (space resource) is required".to_owned()).await;
+        return Some("chat_id (space resource) is required".to_owned());
     }
-    if !GOOGLE_CHAT.is_in(&chat) {
+    if !GOOGLE_CHAT.is_in(chat) {
         let rule = "must match 'spaces/<id>' or 'users/<id>' with only [A-Za-z0-9_-] in the id";
-        return about(format!("chat_id {} {rule}", quoted(&chat))).await;
+        return Some(format!("chat_id {} {rule}", quoted(chat)));
     }
-    if let Some(thread) = thread
-        .as_ref()
-        .filter(|thread| !GOOGLE_THREAD.is_in(thread))
-    {
-        let rule = "must match 'spaces/<id>/threads/<id>'";
-        return about(format!("thread_id {} {rule}", quoted(thread))).await;
-    }
+    let thread = thread.filter(|thread| !GOOGLE_THREAD.is_in(thread))?;
+    let rule = "must match 'spaces/<id>/threads/<id>'";
+    Some(format!("thread_id {} {rule}", quoted(thread)))
+}
+
+/// A new key for the account of the bot, or the problem.
+async fn google_key<'a>(app: &App<'a>) -> Step<Result<Live<'a>, String>> {
     if app.is_none("service_account").await? {
-        return about("google-auth not installed".to_owned()).await;
+        return Ok(Err("google-auth not installed".to_owned()));
     }
     // It can be the key itself, so it stays in Python.
     let mut account = app.extra().await?.part("service_account_json").await?;
@@ -292,7 +312,7 @@ async fn google(app: App<'_>, chat: String, message: Value, thread: Option<Strin
     let requests = load.part_of("", ["google.auth.transport.requests"]).await;
     let requests = match except(requests)? {
         Ok(requests) => requests,
-        Err(error) => return about(format!("google-auth import failed: {}", error.text())).await,
+        Err(error) => return Ok(Err(format!("google-auth import failed: {}", error.text()))),
     };
     let keys = app
         .own("_load_sa_credentials_from")
@@ -305,9 +325,9 @@ async fn google(app: App<'_>, chat: String, message: Value, thread: Option<Strin
             let texts = app.own("_STANDALONE_SA_ERRORS");
             let text = texts.part_of("__getitem__", [field("kind")]).await?;
             let named = json!({"exc": field("detail"), "path": account});
-            return about(text.call_named("format", (), named).await?).await;
+            return text.call_named("format", (), named).await.map(Err);
         }
-        Err(error) => return about(format!("credential load failed: {}", error.text())).await,
+        Err(error) => return Ok(Err(format!("credential load failed: {}", error.text()))),
     };
     let work = async {
         let args = (
@@ -322,20 +342,28 @@ async fn google(app: App<'_>, chat: String, message: Value, thread: Option<Strin
     match except(work.await)? {
         Ok(_) => {}
         Err(error) if is_a(&load, &error, &["builtins:TimeoutError"]).await? => {
-            return about("token refresh timed out".to_owned()).await;
+            return Ok(Err("token refresh timed out".to_owned()));
         }
         Err(error) => {
             let text: String = app.own("_exc_text").call("", [&error]).await?;
-            return about(format!("token refresh failed: {text}")).await;
+            return Ok(Err(format!("token refresh failed: {text}")));
         }
     }
     let read = load.other("builtins:getattr");
     let key = filled(read.make("", (&keys, "token", Value::Null)).await?).await?;
-    let Some(key) = key else {
-        return about("refreshed credentials have no token".to_owned()).await;
+    Ok(key.ok_or_else(|| "refreshed credentials have no token".to_owned()))
+}
+
+async fn google(app: App<'_>, chat: String, message: Value, thread: Option<String>) -> Step<Value> {
+    if let Some(problem) = wrong_names(&chat, thread.as_deref()) {
+        return app.problem(&of_google(&problem)).await;
+    }
+    let key = match google_key(&app).await? {
+        Ok(key) => key,
+        Err(problem) => return app.problem(&of_google(&problem)).await,
     };
-    let Some(library) = aiohttp(app).await? else {
-        return about("aiohttp not installed".to_owned()).await;
+    let Some(library) = aiohttp(&app).await? else {
+        return app.problem(&of_google("aiohttp not installed")).await;
     };
     let work = async {
         let named = json!({"trust_env": app.trusts().await?});
@@ -349,7 +377,10 @@ async fn google(app: App<'_>, chat: String, message: Value, thread: Option<Strin
                     let id: Value = answer.call("get", ["name"]).await?;
                     Ok(json!({"success": true, "message_id": id}))
                 }
-                Err((status, text)) => about(format!("API returned {status}: {text}")).await,
+                Err((status, text)) => {
+                    let text = format!("API returned {status}: {text}");
+                    app.problem(&of_google(&text)).await
+                }
             }
         };
         let done = talk.await;
