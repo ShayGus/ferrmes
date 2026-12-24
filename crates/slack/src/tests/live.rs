@@ -285,7 +285,7 @@ impl Server {
             }
             let head = String::from_utf8(head).unwrap();
             let target = head.split(' ').nth(1).unwrap();
-            let target = reqwest::Url::parse(&format!("http://x{target}")).unwrap();
+            let target = url::Url::parse(&format!("http://x{target}")).unwrap();
             let query: HashMap<_, _> = target.query_pairs().into_owned().collect();
             let header = |wanted: &str| {
                 let mut lines = head.lines().filter_map(|line| line.split_once(": "));

@@ -12,14 +12,18 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use futures_util::{SinkExt, StreamExt, future::BoxFuture};
+use ferrmes_net::{
+    error::ErrorKind,
+    socket::{Frame, Socket as WebSocket},
+};
+use futures_util::future::BoxFuture;
+use hyper::body::Bytes;
 use serde_json::{Map, Value, json};
 use tokio::{
     sync::{Mutex, mpsc},
     task::JoinHandle,
     time::{Instant, MissedTickBehavior, interval_at, sleep, timeout},
 };
-use tokio_tungstenite::tungstenite::{Bytes, Message, Utf8Bytes};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
@@ -27,20 +31,19 @@ use crate::{
     client::{Client, Named},
     error::{Error, Kind},
     json,
-    net::{SocketError, WebSocket},
 };
 
 /// How often `slack_bolt` asks Slack if the connection still works.
 pub const PING_INTERVAL: Duration = Duration::from_secs(10);
-
-/// How long `aiohttp` waits for the other side to say goodbye.
-const TIME_FOR_GOODBYE: Duration = Duration::from_secs(10);
 
 /// How long Slack wants a program to wait when it does not say it.
 const PAUSE: u64 = 30;
 
 /// So many intervals without an answer to a ping mean that the connection is dead.
 const INTERVALS_WITHOUT_ANSWER: f64 = 4.0;
+
+/// The code of a web socket that ends as planned.
+const NORMAL: u16 = 1000;
 
 const PING: &str = "sdk-ping-pong";
 
@@ -175,7 +178,7 @@ struct Envelope {
 async fn give(
     mut inbox: mpsc::UnboundedReceiver<Envelope>,
     app: Arc<App>,
-    answers: mpsc::UnboundedSender<Utf8Bytes>,
+    answers: mpsc::UnboundedSender<String>,
 ) {
     while let Some(Envelope { id, payload }) = inbox.recv().await {
         let (app, answers) = (Arc::clone(&app), answers.clone());
@@ -196,7 +199,7 @@ async fn give(
                 };
                 answer.extend(payload.map(|payload| ("payload".to_owned(), payload)));
                 // There is no reader after the end of the connection. Slack then sends the message again.
-                answers.send(Value::Object(answer).to_string().into()).ok();
+                answers.send(Value::Object(answer).to_string()).ok();
             } else {
                 let body = done.reply.body;
                 tracing::info!(
@@ -228,9 +231,9 @@ struct Line {
     app_token: String,
     state: Arc<State>,
     messages: mpsc::UnboundedSender<Envelope>,
-    to_send: mpsc::UnboundedReceiver<Utf8Bytes>,
+    to_send: mpsc::UnboundedReceiver<String>,
     /// An answer that did not get through.
-    unsent: Option<Utf8Bytes>,
+    unsent: Option<String>,
     /// The number of the connection, for the log.
     count: u64,
 }
@@ -255,7 +258,7 @@ impl Line {
             match end {
                 End::Next(next) => {
                     // Slack counts the connections, so the old one goes first.
-                    stop.run_until_cancelled(goodbye(&mut socket)).await;
+                    stop.run_until_cancelled(goodbye(&socket)).await;
                     tracing::info!("The old session (s_{}) has been abandoned", self.count);
                     address = Some(next);
                 }
@@ -274,7 +277,7 @@ impl Line {
                     );
                 }
                 End::Stop => {
-                    goodbye(&mut socket).await;
+                    goodbye(&socket).await;
                     tracing::info!(
                         "The current session (s_{}) has been abandoned by disconnect() method call",
                         self.count
@@ -297,8 +300,8 @@ impl Line {
                 Ok(ready) => match self.client.open_socket(&ready).await {
                     Ok(socket) => return socket,
                     Err(error) => {
-                        // An address is good for one connection. Slack refuses it the next time.
-                        if matches!(error, SocketError::Net(_)) {
+                        // An address is good for one connection. When Slack refused it, it does so the next time too.
+                        if error.kind() != ErrorKind::Handshake {
                             address = Some(ready);
                         }
                         error.to_string()
@@ -324,7 +327,7 @@ impl Line {
         loop {
             let unsent = self.unsent.take();
             if let Some(answer) = unsent
-                && let Err(error) = say(socket, Message::Text(answer.clone()), silence).await
+                && let Err(error) = say(socket, Frame::Text(answer.clone()), silence).await
             {
                 tracing::debug!("Failed to send a message: {error}");
                 self.unsent = Some(answer);
@@ -336,20 +339,19 @@ impl Line {
                 word = socket.next() => {
                     last_word = Instant::now();
                     match word {
-                        Some(Ok(Message::Text(text))) => {
+                        Some(Frame::Text(text)) => {
                             if self.read(&text) && next.is_none() {
                                 next = Some(self.next_address(Duration::ZERO));
                             }
                         }
-                        Some(Ok(Message::Pong(data))) => self.answered(&data),
-                        Some(Ok(Message::Close(_))) => return End::Closed,
-                        // The library answers a ping itself.
-                        Some(Ok(_)) => {}
-                        Some(Err(error)) => {
-                            tracing::debug!("The connection to Slack broke: {error}");
+                        Some(Frame::Pong(data)) => self.answered(&data),
+                        Some(Frame::Close(_)) => return End::Closed,
+                        // A ping has its answer already.
+                        Some(Frame::Ping(_) | Frame::Binary(_)) => {}
+                        None => {
+                            tracing::debug!("The connection to Slack broke: {}", socket.closed().await);
                             return End::Broken;
                         }
-                        None => return End::Broken,
                     }
                 }
                 () = tokio::time::sleep_until(last_word + silence) => return End::Broken,
@@ -360,7 +362,7 @@ impl Line {
                     }
                     is_first = false;
                     let ping = Bytes::from(format!("{PING}:{time}"));
-                    if let Err(error) = say(socket, Message::Ping(ping), silence).await {
+                    if let Err(error) = say(socket, Frame::Ping(ping), silence).await {
                         tracing::warn!("Failed to send a ping message (s_{}): {error}", self.count);
                         return End::Broken;
                     }
@@ -448,22 +450,16 @@ impl Line {
 }
 
 /// Sends a message. A dead connection can hold it back for minutes, so there is a limit.
-async fn say(socket: &mut WebSocket, message: Message, limit: Duration) -> Result<(), String> {
+async fn say(socket: &WebSocket, message: Frame, limit: Duration) -> Result<(), String> {
     match timeout(limit, socket.send(message)).await {
         Ok(sent) => sent.map_err(|error| error.to_string()),
         Err(_) => Err("nobody reads".to_owned()),
     }
 }
 
-async fn goodbye(socket: &mut WebSocket) {
-    let talk = async {
-        if socket.close(None).await.is_ok() {
-            while let Some(Ok(_)) = socket.next().await {}
-        }
-    };
-    if timeout(TIME_FOR_GOODBYE, talk).await.is_err() {
-        tracing::debug!("Slack did not say goodbye");
-    }
+/// Closes the connection. It waits some seconds for the goodbye of Slack.
+async fn goodbye(socket: &WebSocket) {
+    socket.close(NORMAL, "").await;
 }
 
 /// Asks Slack for the address of a new connection. It waits when Slack wants that.

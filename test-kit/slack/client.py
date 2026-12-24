@@ -202,7 +202,9 @@ class Server:
 
 def class_of(error):
     kind = type(error)
-    return f"{kind.__module__}:{kind.__qualname__}"
+    # The name that the users of `aiohttp` see.
+    module = kind.__module__.removesuffix(".client_exceptions")
+    return f"{module}:{kind.__qualname__}"
 
 
 async def result(call, client):

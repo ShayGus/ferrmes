@@ -1,5 +1,7 @@
 //! What can go wrong with a call to Slack.
 
+use ferrmes_net::error::{ErrorKind, WebError};
+
 use crate::client::Answer;
 
 /// The kind of an [`Error`]. Each one is a class of errors of the Python libraries.
@@ -9,28 +11,8 @@ pub enum Kind {
     Api,
     /// The call itself is wrong, and never left.
     Request,
-    /// Slack took too long.
-    TimeLimit,
-    /// No connection to the server.
-    Connect,
-    /// The name of the server is not known.
-    Name,
-    /// The server is not the one that it says.
-    Certificate,
-    /// The proxy did not answer.
-    Proxy,
-    /// The proxy answered, and did not let the call through.
-    ProxyRefused,
-    /// The server ended the connection before its answer.
-    Disconnected,
-    /// The connection broke.
-    Broken,
-    /// The answer ended too early.
-    Cut,
-    /// The answer is not HTTP.
-    NoHttp,
-    /// The address is wrong.
-    Address,
+    /// The connection did not work. This is the reason, and its class in Python.
+    Net(ErrorKind, &'static str),
     /// A file is not there, or the bot may not read it.
     File(FileProblem),
     /// Python gives this one for an answer that is no dictionary.
@@ -54,17 +36,7 @@ impl Kind {
         match self {
             Self::Api => "slack_sdk.errors:SlackApiError",
             Self::Request => "slack_sdk.errors:SlackRequestError",
-            Self::TimeLimit => "builtins:TimeoutError",
-            Self::Connect => "aiohttp.client_exceptions:ClientConnectorError",
-            Self::Name => "aiohttp.client_exceptions:ClientConnectorDNSError",
-            Self::Certificate => "aiohttp.client_exceptions:ClientConnectorCertificateError",
-            Self::Proxy => "aiohttp.client_exceptions:ClientProxyConnectionError",
-            Self::ProxyRefused => "aiohttp.client_exceptions:ClientHttpProxyError",
-            Self::Disconnected => "aiohttp.client_exceptions:ServerDisconnectedError",
-            Self::Broken => "aiohttp.client_exceptions:ClientOSError",
-            Self::Cut => "aiohttp.client_exceptions:ClientPayloadError",
-            Self::NoHttp => "aiohttp.client_exceptions:ClientResponseError",
-            Self::Address => "aiohttp.client_exceptions:InvalidUrlClientError",
+            Self::Net(_, class) => class,
             Self::File(FileProblem::Missing) => "builtins:FileNotFoundError",
             Self::File(FileProblem::NotAllowed) => "builtins:PermissionError",
             Self::File(FileProblem::Folder) => "builtins:IsADirectoryError",
@@ -72,19 +44,6 @@ impl Kind {
             Self::NoDictionary => "builtins:AttributeError",
             Self::NoList => "builtins:TypeError",
         }
-    }
-
-    /// Whether the library makes the same call one more time.
-    pub(crate) const fn is_worth_another_try(self) -> bool {
-        matches!(
-            self,
-            Self::Connect
-                | Self::Name
-                | Self::Certificate
-                | Self::Proxy
-                | Self::Disconnected
-                | Self::Broken
-        )
     }
 }
 
@@ -106,6 +65,11 @@ impl Error {
         }
     }
 
+    pub(crate) fn wrong_address(address: impl Into<String>) -> Self {
+        let kind = Kind::Net(ErrorKind::Address, "aiohttp:InvalidUrlClientError");
+        Self::new(kind, address)
+    }
+
     pub(crate) fn of_answer(message: &str, answer: Answer) -> Self {
         let text = format!("{message}\nThe server responded with: {answer}");
         Self {
@@ -125,5 +89,11 @@ impl Error {
     #[must_use]
     pub fn code(&self) -> Option<&str> {
         self.answer()?.get("error")?.as_str()
+    }
+}
+
+impl From<WebError> for Error {
+    fn from(error: WebError) -> Self {
+        Self::new(Kind::Net(error.kind(), error.class()), error.to_string())
     }
 }

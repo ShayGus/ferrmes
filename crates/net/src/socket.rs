@@ -1,0 +1,552 @@
+//! An open web socket, for a client and for a server.
+
+use std::{fmt, time::Duration};
+
+use futures_util::{SinkExt, StreamExt};
+use hyper::body::Bytes;
+use tokio::{
+    sync::{mpsc, oneshot, watch},
+    time::{Instant, sleep_until, timeout},
+};
+use tokio_tungstenite::{
+    WebSocketStream,
+    tungstenite::{
+        Error, Message,
+        error::{CapacityError, ProtocolError},
+        protocol::{CloseFrame, Role, WebSocketConfig, frame::coding::CloseCode},
+    },
+};
+use tokio_util::sync::{CancellationToken, DropGuard};
+
+use super::{connect::BoxedWire, error::Library};
+
+/// So many frames wait for a slow reader. Then the other side has to wait too.
+const WAITING: usize = 16;
+
+/// The limits and the pings of a web socket.
+#[derive(Clone, Copy, Debug)]
+pub struct SocketOptions {
+    /// The bytes of the largest message. A larger one ends the connection with the code 1009.
+    pub max_message: Option<usize>,
+    /// `websockets` pings always after this time. `aiohttp` (`heartbeat`) pings when nothing came for this time.
+    pub ping_after: Option<Duration>,
+    /// So long the other side can take for its answer to a ping.
+    pub ping_wait: Option<Duration>,
+    /// So long the other side can take to close.
+    pub close_wait: Duration,
+    /// Give the pings and pongs to the reader too. Each ping gets its answer without that.
+    pub shows_pings: bool,
+    pub library: Library,
+}
+
+impl SocketOptions {
+    pub fn new(library: Library) -> Self {
+        let is_aiohttp = library == Library::Aiohttp;
+        let pings = (!is_aiohttp).then_some(Duration::from_secs(20));
+        Self {
+            max_message: Some(if is_aiohttp { 4 << 20 } else { 1 << 20 }),
+            ping_after: pings,
+            ping_wait: pings,
+            close_wait: Duration::from_secs(10),
+            shows_pings: false,
+            library,
+        }
+    }
+
+    /// `heartbeat=` of `aiohttp`: half of the time is for the answer.
+    pub fn heartbeat(mut self, after: Duration) -> Self {
+        self.ping_after = Some(after);
+        self.ping_wait = Some(after / 2);
+        self
+    }
+}
+
+/// What comes and goes on a web socket.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Frame {
+    Text(String),
+    Binary(Bytes),
+    Ping(Bytes),
+    Pong(Bytes),
+    /// The other side closes. It is the last frame.
+    Close(Option<(u16, String)>),
+}
+
+/// How a web socket ended.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Closed {
+    /// The code and the reason of the other side. The code 1005 means that it gave none.
+    pub received: Option<(u16, String)>,
+    pub sent: Option<(u16, String)>,
+    /// The other side was first.
+    pub by_other: bool,
+    /// Why the connection broke, if it did.
+    pub error: Option<String>,
+}
+
+impl Closed {
+    /// Both sides said that all is well: `ConnectionClosedOK` of `websockets`.
+    pub fn is_ok(&self) -> bool {
+        let is_fine = |end: &Option<(u16, String)>| {
+            end.as_ref()
+                .is_some_and(|(code, _)| matches!(code, 1000 | 1001 | 1005))
+        };
+        is_fine(&self.received) && is_fine(&self.sent)
+    }
+
+    /// `close_code` of `websockets`: 1006 when the other side did not close.
+    pub fn code(&self) -> u16 {
+        self.received.as_ref().map_or(1006, |(code, _)| *code)
+    }
+
+    /// `close_code` of `aiohttp`: also the own code after a wrong frame, and 1000 when the other side gave no code.
+    pub fn aiohttp_code(&self) -> u16 {
+        match (&self.received, &self.sent) {
+            (Some((1005, _)), _) => 1000,
+            (Some((code, _)), _) => *code,
+            (None, Some((code, _))) if self.error.is_some() => *code,
+            (None, _) => 1006,
+        }
+    }
+
+    pub fn reason(&self) -> &str {
+        self.received.as_ref().map_or("", |(_, reason)| reason)
+    }
+
+    /// The Python class of the error that `websockets` raises.
+    pub fn class(&self) -> &'static str {
+        if self.is_ok() {
+            "websockets.exceptions:ConnectionClosedOK"
+        } else {
+            "websockets.exceptions:ConnectionClosedError"
+        }
+    }
+}
+
+/// The text of `ConnectionClosed` of `websockets`.
+impl fmt::Display for Closed {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let shown = |(code, reason): &(u16, String)| {
+            let known = match code {
+                1000 => "OK",
+                1001 => "going away",
+                1002 => "protocol error",
+                1003 => "unsupported data",
+                1005 => "no status received [internal]",
+                1006 => "abnormal closure [internal]",
+                1007 => "invalid frame payload data",
+                1008 => "policy violation",
+                1009 => "message too big",
+                1010 => "mandatory extension",
+                1011 => "internal error",
+                1012 => "service restart",
+                1013 => "try again later",
+                1014 => "bad gateway",
+                1015 => "TLS handshake failure [internal]",
+                3000..4000 => "registered",
+                4000..5000 => "private use",
+                _ => "unknown",
+            };
+            let space = if reason.is_empty() { "" } else { " " };
+            format!("{code} ({known}){space}{reason}")
+        };
+        match (&self.received, &self.sent) {
+            (None, None) => to.write_str("no close frame received or sent"),
+            (None, Some(sent)) => write!(to, "sent {}; no close frame received", shown(sent)),
+            (Some(received), None) => {
+                write!(to, "received {}; no close frame sent", shown(received))
+            }
+            (Some(received), Some(sent)) if self.by_other => {
+                write!(
+                    to,
+                    "received {}; then sent {}",
+                    shown(received),
+                    shown(sent)
+                )
+            }
+            (Some(received), Some(sent)) => write!(
+                to,
+                "sent {}; then received {}",
+                shown(sent),
+                shown(received)
+            ),
+        }
+    }
+}
+
+impl std::error::Error for Closed {}
+
+enum Order {
+    Send(Message, oneshot::Sender<bool>),
+    Close(u16, String),
+}
+
+/// A web socket. It answers pings also when nobody reads. The connection ends at once when this object goes away; use
+/// [`Sender::close`] before that to say goodbye.
+#[derive(Debug)]
+pub struct Socket {
+    frames: mpsc::Receiver<Frame>,
+    sender: Sender,
+    protocol: Option<String>,
+    _connection: DropGuard,
+}
+
+/// The way out of a web socket. Several tasks can have one.
+#[derive(Clone, Debug)]
+pub struct Sender {
+    orders: mpsc::Sender<Order>,
+    end: watch::Receiver<Option<Closed>>,
+    stop: CancellationToken,
+}
+
+impl Socket {
+    /// For a connection that has the handshake behind it.
+    pub(super) async fn open(
+        wire: BoxedWire,
+        role: Role,
+        protocol: Option<String>,
+        options: SocketOptions,
+    ) -> Self {
+        let limits = WebSocketConfig::default()
+            .max_message_size(options.max_message)
+            .max_frame_size(options.max_message)
+            .read_buffer_size(16 * 1024)
+            // Each message goes out at once.
+            .write_buffer_size(0);
+        let stream = WebSocketStream::from_raw_socket(wire, role, Some(limits)).await;
+        let (to_reader, frames) = mpsc::channel(WAITING);
+        let (orders, of_senders) = mpsc::channel(1);
+        let (tell_end, end) = watch::channel(None);
+        let stop = CancellationToken::new();
+        let worker = Worker {
+            stream,
+            orders: of_senders,
+            options,
+            stop: stop.clone(),
+            closed: Closed::default(),
+        };
+        tokio::spawn(async move {
+            // The end must be known before the reader sees that no frame comes any more.
+            tell_end.send_replace(Some(worker.run(&to_reader).await));
+            drop(to_reader);
+        });
+        let sender = Sender {
+            orders,
+            end,
+            stop: stop.clone(),
+        };
+        Self {
+            frames,
+            sender,
+            protocol,
+            _connection: stop.drop_guard(),
+        }
+    }
+
+    /// The protocol that both sides chose.
+    pub fn protocol(&self) -> Option<&str> {
+        self.protocol.as_deref()
+    }
+
+    pub fn sender(&self) -> Sender {
+        self.sender.clone()
+    }
+
+    /// The next frame. `None` means that the connection ended, and [`Sender::closed`] says how. A caller can give up
+    /// waiting without losing a frame.
+    pub async fn next(&mut self) -> Option<Frame> {
+        self.frames.recv().await
+    }
+
+    pub async fn send(&self, frame: Frame) -> Result<(), Closed> {
+        self.sender.send(frame).await
+    }
+
+    pub async fn send_text(&self, text: impl Into<String>) -> Result<(), Closed> {
+        self.sender.send(Frame::Text(text.into())).await
+    }
+
+    /// See [`Sender::close`].
+    pub async fn close(&self, code: u16, reason: &str) -> Closed {
+        self.sender.close(code, reason).await
+    }
+
+    /// Waits for the end of the connection.
+    pub async fn closed(&self) -> Closed {
+        self.sender.closed().await
+    }
+}
+
+impl Sender {
+    /// Sends one frame, and waits until it is out.
+    pub async fn send(&self, frame: Frame) -> Result<(), Closed> {
+        let message = match frame {
+            Frame::Text(text) => Message::text(text),
+            Frame::Binary(bytes) => Message::Binary(bytes),
+            Frame::Ping(bytes) => Message::Ping(bytes),
+            Frame::Pong(bytes) => Message::Pong(bytes),
+            Frame::Close(end) => {
+                let (code, reason) = end.unwrap_or((1000, String::new()));
+                self.close(code, &reason).await;
+                return Ok(());
+            }
+        };
+        let (done, is_out) = oneshot::channel();
+        if self.orders.send(Order::Send(message, done)).await.is_ok() && is_out.await == Ok(true) {
+            return Ok(());
+        }
+        Err(self.closed().await)
+    }
+
+    /// Says goodbye, and waits until the other side does too, for not longer than `close_wait`.
+    pub async fn close(&self, code: u16, reason: &str) -> Closed {
+        // An error means that the connection is already at its end.
+        let order = Order::Close(code, reason.to_owned());
+        self.orders.send(order).await.ok();
+        self.closed().await
+    }
+
+    /// Ends the connection at once, without a goodbye.
+    pub fn abort(&self) {
+        self.stop.cancel();
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.end.borrow().is_some()
+    }
+
+    /// Waits for the end of the connection.
+    pub async fn closed(&self) -> Closed {
+        let mut end = self.end.clone();
+        let closed = end.wait_for(Option::is_some).await;
+        closed
+            .ok()
+            .and_then(|closed| closed.clone())
+            .unwrap_or_default()
+    }
+}
+
+struct Worker {
+    stream: WebSocketStream<BoxedWire>,
+    orders: mpsc::Receiver<Order>,
+    options: SocketOptions,
+    stop: CancellationToken,
+    closed: Closed,
+}
+
+impl Worker {
+    async fn run(mut self, frames: &mpsc::Sender<Frame>) -> Closed {
+        let stop = self.stop.clone();
+        tokio::select! {
+            () = self.work(frames) => {}
+            () = stop.cancelled() => {}
+        }
+        self.closed
+    }
+
+    async fn work(&mut self, frames: &mpsc::Sender<Frame>) {
+        let after = self.options.ping_after;
+        let pings_when_quiet = self.options.library == Library::Aiohttp;
+        let mut ping_at = after.map(|after| Instant::now() + after);
+        // Until then, the answer to a ping must come.
+        let mut pong_by: Option<Instant> = None;
+        // Until then, the other side must close too.
+        let mut end_by: Option<Instant> = None;
+        // The reader has no room for this frame yet.
+        let mut held: Option<Frame> = None;
+        loop {
+            let is_closing = end_by.is_some();
+            tokio::select! {
+                order = self.orders.recv(), if !is_closing => match order {
+                    Some(Order::Send(message, done)) => {
+                        let is_out = self.write(message).await;
+                        // The sender may be gone already.
+                        done.send(is_out).ok();
+                        if !is_out {
+                            return;
+                        }
+                    }
+                    Some(Order::Close(code, reason)) => {
+                        self.say_goodbye(code, &reason).await;
+                        end_by = Some(Instant::now() + self.options.close_wait);
+                    }
+                    // Nobody can send any more, but the reader is still there.
+                    None => std::future::pending().await,
+                },
+                room = frames.reserve(), if held.is_some() => {
+                    let Ok(room) = room else { return };
+                    if let Some(frame) = held.take() {
+                        room.send(frame);
+                    }
+                }
+                next = self.stream.next(), if held.is_none() || is_closing => {
+                    let message = match next {
+                        Some(Ok(message)) => message,
+                        Some(Err(error)) => return self.breaks(error).await,
+                        None => break,
+                    };
+                    if pings_when_quiet || matches!(message, Message::Pong(_)) {
+                        pong_by = None;
+                    }
+                    if pings_when_quiet {
+                        ping_at = after.map(|after| Instant::now() + after);
+                    }
+                    let frame = match message {
+                        Message::Text(text) => Frame::Text(text.as_str().to_owned()),
+                        Message::Binary(bytes) => Frame::Binary(bytes),
+                        Message::Ping(bytes) => Frame::Ping(bytes),
+                        Message::Pong(bytes) => Frame::Pong(bytes),
+                        Message::Close(end) => {
+                            let end = end.map(|end| (u16::from(end.code), end.reason.as_str().to_owned()));
+                            let known = end.clone().unwrap_or((1005, String::new()));
+                            if self.closed.sent.is_none() {
+                                // The library sends the same code back.
+                                self.closed.sent = Some(known.clone());
+                                self.closed.by_other = true;
+                            }
+                            self.closed.received = Some(known);
+                            let wait = if self.options.library == Library::Aiohttp {
+                                // `aiohttp` answers, and does not wait for the server to go.
+                                timeout(self.options.close_wait, self.stream.flush()).await.ok();
+                                Duration::ZERO
+                            } else {
+                                self.options.close_wait
+                            };
+                            end_by.get_or_insert(Instant::now() + wait);
+                            Frame::Close(end)
+                        }
+                        Message::Frame(_) => continue,
+                    };
+                    if !self.options.shows_pings && matches!(frame, Frame::Ping(_) | Frame::Pong(_)) {
+                        continue;
+                    }
+                    if self.closed.sent.is_some() && !matches!(frame, Frame::Close(_)) {
+                        // Who says goodbye does not have to read any more.
+                        frames.try_send(frame).ok();
+                    } else if held.is_none() {
+                        held = Some(frame);
+                    }
+                }
+                () = until(ping_at), if !is_closing => {
+                    if pong_by.is_none() {
+                        // `websockets` gives each ping its own number, and nobody looks at it here.
+                        if !self.write(Message::Ping(Bytes::new())).await {
+                            return;
+                        }
+                        pong_by = self.options.ping_wait.map(|wait| Instant::now() + wait);
+                    }
+                    ping_at = after.map(|after| Instant::now() + after);
+                }
+                () = until(pong_by), if !is_closing => {
+                    if pings_when_quiet {
+                        let wait = self.options.ping_wait.unwrap_or_default().as_secs_f64();
+                        self.closed.error = Some(format!("No PONG received after {wait:?} seconds"));
+                        return;
+                    }
+                    self.closed.error = Some("keepalive ping timeout".to_owned());
+                    return self.say_goodbye(1011, "keepalive ping timeout").await;
+                }
+                () = until(end_by) => break,
+            }
+        }
+        // The reader still gets the last frame.
+        if let Some(frame) = held {
+            frames.send(frame).await.ok();
+        }
+    }
+
+    /// Whether the message is out.
+    async fn write(&mut self, message: Message) -> bool {
+        let sending = self.stream.send(message);
+        // A connection that takes no bytes does not answer a ping either.
+        let limit = self
+            .options
+            .ping_after
+            .zip(self.options.ping_wait)
+            .map(|(after, wait)| after + wait);
+        let result = match limit {
+            Some(limit) => timeout(limit, sending)
+                .await
+                .unwrap_or(Err(Error::ConnectionClosed)),
+            None => sending.await,
+        };
+        if let Err(error) = result {
+            // What the other side said before it went away tells more than this error.
+            while let Ok(Some(Ok(message))) =
+                timeout(Duration::from_millis(100), self.stream.next()).await
+            {
+                if let Message::Close(Some(end)) = message {
+                    self.closed.received =
+                        Some((u16::from(end.code), end.reason.as_str().to_owned()));
+                }
+            }
+            self.closed.error.get_or_insert(error.to_string());
+            return false;
+        }
+        true
+    }
+
+    async fn say_goodbye(&mut self, code: u16, reason: &str) {
+        if self.closed.sent.is_some() {
+            return;
+        }
+        let frame = CloseFrame {
+            code: CloseCode::from(code),
+            reason: short(reason).into(),
+        };
+        let sending = self.stream.close(Some(frame));
+        match timeout(self.options.close_wait, sending).await {
+            Ok(Ok(())) => self.closed.sent = Some((code, short(reason).to_owned())),
+            Ok(Err(error)) => self.closed.error = Some(error.to_string()),
+            Err(_) => {}
+        }
+    }
+
+    /// The connection cannot go on.
+    async fn breaks(&mut self, error: Error) {
+        let is_aiohttp = self.options.library == Library::Aiohttp;
+        let (code, why) = match error {
+            // The other side is gone, or both sides closed.
+            Error::ConnectionClosed
+            | Error::AlreadyClosed
+            | Error::Io(_)
+            | Error::Protocol(ProtocolError::ResetWithoutClosingHandshake) => return,
+            Error::Capacity(CapacityError::MessageTooLong { size, max_size }) if is_aiohttp => (
+                1009,
+                format!("Message size {size} exceeds limit {max_size}"),
+            ),
+            Error::Capacity(CapacityError::MessageTooLong { size, max_size }) => (
+                1009,
+                format!("frame with {size} bytes exceeds limit of {max_size} bytes"),
+            ),
+            Error::Utf8(_) if is_aiohttp => (1007, "Invalid UTF-8 text message".to_owned()),
+            Error::Utf8(why) => (1007, why),
+            Error::Protocol(ProtocolError::InvalidOpcode(code)) if is_aiohttp => {
+                (1002, format!("Unexpected opcode={code}"))
+            }
+            Error::Protocol(ProtocolError::InvalidOpcode(_)) => (1002, "invalid opcode".to_owned()),
+            Error::Protocol(
+                ProtocolError::MaskedFrameFromServer | ProtocolError::UnmaskedFrameFromClient,
+            ) => (1002, "incorrect masking".to_owned()),
+            error => (1002, error.to_string()),
+        };
+        self.say_goodbye(code, &why).await;
+        self.closed.error = Some(why);
+    }
+}
+
+async fn until(at: Option<Instant>) {
+    match at {
+        Some(at) => sleep_until(at).await,
+        None => std::future::pending().await,
+    }
+}
+
+/// The reason has at most 123 bytes.
+fn short(reason: &str) -> &str {
+    let mut end = reason.len().min(123);
+    while !reason.is_char_boundary(end) {
+        end -= 1;
+    }
+    &reason[..end]
+}

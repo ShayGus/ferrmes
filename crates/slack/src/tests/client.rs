@@ -199,7 +199,7 @@ async fn read(socket: &mut TcpStream) -> Option<Value> {
     let mut body = vec![0; length];
     socket.read_exact(&mut body).await.unwrap();
     let body = String::from_utf8(body).unwrap();
-    let target = reqwest::Url::parse(&format!("http://x{target}")).unwrap();
+    let target = url::Url::parse(&format!("http://x{target}")).unwrap();
     let mut query: Vec<_> = target.query_pairs().into_owned().collect();
     query.sort();
     let kind = headers.get("content-type");

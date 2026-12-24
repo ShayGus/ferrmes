@@ -3,17 +3,16 @@
 use std::{fmt, sync::Arc, time::Duration};
 
 use ferrmes_base::python::{class_name, repr};
+use ferrmes_net::{error::WebError, socket::Socket};
 use futures_util::FutureExt;
-use reqwest::{
-    Method, StatusCode, Url,
-    header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, USER_AGENT},
-};
+use hyper::{Method, StatusCode, header::CONTENT_TYPE};
 use serde_json::{Map, Value};
+use url::Url;
 
 use crate::{
     error::{Error, Kind},
     json, methods,
-    net::{Net, Reply, Request, SocketError, WebSocket},
+    net::{Net, Reply, Request, is_worth_another_try},
 };
 
 /// The arguments of a call, by name.
@@ -29,22 +28,17 @@ pub const TIME_LIMIT: Duration = Duration::from_secs(30);
 #[derive(Clone, Debug)]
 pub struct Client(Arc<Inner>);
 
-#[derive(Debug)]
 struct Inner {
-    token: Token,
+    token: String,
     base: Url,
-    agent: HeaderValue,
-    limit: Duration,
+    agent: String,
     net: Net,
 }
 
-/// The token of a bot. `{:?}` does not show it.
-#[derive(Clone)]
-struct Token(String);
-
-impl fmt::Debug for Token {
+/// It does not show the token.
+impl fmt::Debug for Inner {
     fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
-        to.write_str("Token(..)")
+        write!(to, "Inner({})", self.base)
     }
 }
 
@@ -108,26 +102,23 @@ impl<'a> Call<'a> {
 impl Client {
     pub fn new(settings: Settings<'_>) -> Result<Self, Error> {
         let base = format!("{}/", settings.base.trim_end_matches('/'));
-        let base = Url::parse(&base).map_err(|_| Error::new(Kind::Address, base))?;
+        let base = Url::parse(&base).map_err(|_| Error::wrong_address(base))?;
         let agent = format!(
             "{} ferrmes-slack/{}",
             settings.agent,
             env!("CARGO_PKG_VERSION")
         );
-        let agent = HeaderValue::from_str(&agent)
-            .map_err(|error| Error::new(Kind::Request, error.to_string()))?;
         Ok(Self(Arc::new(Inner {
-            token: Token(settings.token.trim().to_owned()),
+            token: settings.token.trim().to_owned(),
             base,
             agent,
-            limit: settings.limit,
-            net: Net::new(settings.proxy)?,
+            net: Net::new(settings.proxy, settings.limit)?,
         })))
     }
 
     #[must_use]
     pub fn token(&self) -> &str {
-        &self.0.token.0
+        &self.0.token
     }
 
     /// Whether both are the same client, and not only alike.
@@ -170,14 +161,9 @@ impl Client {
             add_params(&mut form, &data)?;
             body = form.query().unwrap_or_default().into();
         }
-        let mut headers = HeaderMap::new();
-        headers.insert(CONTENT_TYPE, HeaderValue::from_static(kind));
+        let mut headers = vec![("Content-Type", kind.to_owned())];
         if !token.is_empty() {
-            let mut key = HeaderValue::from_str(&format!("Bearer {token}")).map_err(|_| {
-                Error::new(Kind::Request, "The token has letters that no token has")
-            })?;
-            key.set_sensitive(true);
-            headers.insert(AUTHORIZATION, key);
+            headers.push(("Authorization", format!("Bearer {token}")));
         }
         let verb = match call.verb {
             Verb::Get => Method::GET,
@@ -188,20 +174,18 @@ impl Client {
 
     fn address(&self, method: &str) -> Result<Url, Error> {
         let method = method.trim_start_matches('/');
-        let wrong = |_| Error::new(Kind::Address, method);
+        let wrong = |_| Error::wrong_address(method);
         self.0.base.join(method).map_err(wrong)
     }
 
     /// Sends the bytes of a file to the address that Slack gave for it.
     pub(crate) async fn send_file(&self, address: &str, file: Vec<u8>) -> Result<Answer, Error> {
-        let address = Url::parse(address).map_err(|_| Error::new(Kind::Address, address))?;
-        let mut headers = HeaderMap::new();
-        let kind = HeaderValue::from_static("application/octet-stream");
-        headers.insert(CONTENT_TYPE, kind);
+        let address = Url::parse(address).map_err(|_| Error::wrong_address(address))?;
+        let headers = vec![("Content-Type", "application/octet-stream".to_owned())];
         self.send(Method::POST, &address, headers, file).await
     }
 
-    pub(crate) async fn open_socket(&self, address: &str) -> Result<WebSocket, SocketError> {
+    pub(crate) async fn open_socket(&self, address: &str) -> Result<Socket, WebError> {
         self.0.net.socket(address).await
     }
 
@@ -210,31 +194,29 @@ impl Client {
         &self,
         method: Method,
         address: &Url,
-        mut headers: HeaderMap,
+        mut headers: Vec<(&'static str, String)>,
         body: Vec<u8>,
     ) -> Result<Answer, Error> {
-        headers.insert(USER_AGENT, self.0.agent.clone());
-        let request = |headers, body| Request {
+        headers.push(("User-Agent", self.0.agent.clone()));
+        let request = |body| Request {
             method: method.clone(),
             address,
-            headers,
+            headers: &headers,
             body,
-            limit: self.0.limit,
         };
-        let first = self
-            .0
-            .net
-            .send(request(headers.clone(), body.clone()))
-            .await;
+        let first = self.0.net.send(request(body.clone())).await;
         let reply = match first {
-            Err(error) if error.kind.is_worth_another_try() => {
+            Err(Error {
+                kind: Kind::Net(kind, _),
+                ..
+            }) if is_worth_another_try(kind) => {
                 const PAUSE: f64 = 0.5;
                 tokio::time::sleep(Duration::from_secs_f64(PAUSE + chance())).await;
                 tracing::info!(
                     "Going to retry the same request: {method} {}",
                     without_query(address)
                 );
-                self.0.net.send(request(headers, body)).await?
+                self.0.net.send(request(body)).await?
             }
             first => first?,
         };
@@ -327,7 +309,7 @@ impl Answer {
         let mut answer = Self {
             data: Data::Json(Value::Object(Map::new())),
             headers: headers.collect(),
-            status: reply.status.as_u16(),
+            status: reply.status,
             address: address.to_string(),
         };
         let body = String::from_utf8_lossy(&reply.body);
@@ -366,7 +348,7 @@ impl Answer {
     /// `validate`: Slack says `ok` in each good answer.
     fn checked(self) -> Result<Self, Error> {
         let is_good = match &self.data {
-            _ if self.status != StatusCode::OK.as_u16() => false,
+            _ if self.status != 200 => false,
             Data::Json(Value::Object(data)) => {
                 data.get("ok").is_some_and(ferrmes_base::python::is_true)
             }

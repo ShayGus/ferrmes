@@ -2887,7 +2887,7 @@
    ],
    "gave": [
     {
-     "error": "aiohttp.client_exceptions:ServerDisconnectedError",
+     "error": "aiohttp:ServerDisconnectedError",
      "text": "Server disconnected"
     }
    ]
@@ -2969,7 +2969,7 @@
    ],
    "gave": [
     {
-     "error": "aiohttp.client_exceptions:ClientPayloadError",
+     "error": "aiohttp:ClientPayloadError",
      "text": "Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 1 of 100 bytes).'>"
     }
    ]
@@ -2997,7 +2997,7 @@
    ],
    "gave": [
     {
-     "error": "aiohttp.client_exceptions:ClientResponseError",
+     "error": "aiohttp:ClientResponseError",
      "text": "400, message=\"Bad status line:\\n  Expected HTTP/, RTSP/ or ICE/:\\n\\n  b'hello, this is no HTTP'\\n    ^\", url='http://{HOST}/api/auth.test'"
     }
    ]

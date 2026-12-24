@@ -3,7 +3,6 @@
 use std::{fmt::Write as _, io, path::Path};
 
 use ferrmes_base::python::json_dumps;
-use reqwest::StatusCode;
 use serde_json::{Map, Value, json};
 
 use crate::{
@@ -167,7 +166,7 @@ impl Client {
         for (file, address) in ready.into_iter().zip(&addresses) {
             let to = address.text("upload_url").unwrap_or_default();
             let answer = self.send_file(to, file.bytes).await?;
-            if answer.status != StatusCode::OK.as_u16() {
+            if answer.status != 200 {
                 let text = format!(
                     "Failed to upload a file (status: {}, body: {answer}, filename: {}, title: {})",
                     answer.status, file.name, file.title
