@@ -2445,6 +2445,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrmes-talk"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
 name = "ferrmes-teams"
 version = "0.1.0"
 dependencies = [

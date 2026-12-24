@@ -45,7 +45,7 @@ OWN_WORDS = {"world", "locals", "args", "text", "call", "item", "slice", "list",
 OPERATORS = {ast.Add: "Add", ast.Sub: "Sub", ast.Mult: "Mul", ast.Div: "Div", ast.FloorDiv: "Floor", ast.Mod: "Mod",
              ast.Pow: "Pow", ast.BitOr: "Or", ast.BitAnd: "And", ast.BitXor: "Xor", ast.LShift: "Left", ast.RShift: "Right"}
 ORDERS = {ast.Lt: "is_lt", ast.LtE: "is_le", ast.Gt: "is_gt", ast.GtE: "is_ge"}
-ALLOWED = ["unused_assignments"]
+ALLOWED = ["unused_assignments", "unused_parens"]
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
@@ -209,7 +209,7 @@ class Module:
     def write(self):
         """The Rust code of all functions, and their names."""
         self.walk(self.tree.body, "", None)
-        lines = [f"//! `{self.name}` of Hermes, written by `test-kit/port.py`.", "", "use ferrmes_stdlib::{code, code::*};", ""]
+        lines = [f"//! `{self.name}` of Hermes, written by `test-kit/port.py`.", "", f"use ferrmes_stdlib::{'{code, code::*}' if self.functions else 'code::*'};", ""]
         for _, _, code in self.functions:
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")
@@ -331,12 +331,13 @@ class Function:
             word = self.rust[name]
             if name in self.shared:
                 lines.append(f"let {word} = locals.shared({rust_text(name)});")
-            elif not word.startswith("_"):
+            elif not word.startswith("_") or self.names.stores[name]:
                 mut = "mut " if self.names.stores[name] else ""
                 lines.append(f"let {mut}{word} = locals.take({rust_text(name)});")
         for name in sorted(self.free):
             lines.append(f"let {self.rust[name]} = locals.shared({rust_text(name)});")
         if isinstance(self.node, ast.Lambda):
+            lines += [f"let mut {self.rust[name]} = Val::None;" for name in self.names.bound if name not in self.names.params]
             lines.append(f"Ok({self.value(self.node.body)})")
         else:
             self.places[id(self.node.body)] = [name for name in self.names.bound if name not in self.names.params]
