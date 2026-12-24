@@ -19,19 +19,15 @@ mod delegation_context;
 mod memory_provider_migration;
 mod models_validate;
 mod monitoring_cron_health;
-mod observability_relay_shared_metrics;
 mod observability_shared_metrics_busy;
 mod observability_shared_metrics_events;
 mod observability_shared_metrics_gateway;
 mod observability_shared_metrics_install_origin;
-mod observability_shared_metrics_loop;
 mod observability_shared_metrics_model;
 mod observability_shared_metrics_process;
-mod observability_shared_metrics_send_config;
 mod observability_shared_metrics_sender;
 mod observability_shared_metrics_setup;
 mod observability_shared_metrics_startup;
-mod oneshot_footprint;
 mod outbound_webhooks;
 mod pet_constants;
 mod pet_manifest;
@@ -42,10 +38,8 @@ mod plugin_catalog;
 mod plugin_identity;
 mod plugins_cmd_install;
 mod plugins_discovery;
-mod portal_tags;
 mod projects_db;
 mod prune_advisor;
-mod relay_runtime;
 mod runtime_state;
 mod session_worktrees;
 mod shell_hooks_spec;
@@ -75,19 +69,15 @@ pub static NAMES: &[Names] = &[
     memory_provider_migration::NAMES,
     models_validate::NAMES,
     monitoring_cron_health::NAMES,
-    observability_relay_shared_metrics::NAMES,
     observability_shared_metrics_busy::NAMES,
     observability_shared_metrics_events::NAMES,
     observability_shared_metrics_gateway::NAMES,
     observability_shared_metrics_install_origin::NAMES,
-    observability_shared_metrics_loop::NAMES,
     observability_shared_metrics_model::NAMES,
     observability_shared_metrics_process::NAMES,
-    observability_shared_metrics_send_config::NAMES,
     observability_shared_metrics_sender::NAMES,
     observability_shared_metrics_setup::NAMES,
     observability_shared_metrics_startup::NAMES,
-    oneshot_footprint::NAMES,
     outbound_webhooks::NAMES,
     pet_constants::NAMES,
     pet_manifest::NAMES,
@@ -98,10 +88,8 @@ pub static NAMES: &[Names] = &[
     plugin_identity::NAMES,
     plugins_cmd_install::NAMES,
     plugins_discovery::NAMES,
-    portal_tags::NAMES,
     projects_db::NAMES,
     prune_advisor::NAMES,
-    relay_runtime::NAMES,
     runtime_state::NAMES,
     session_worktrees::NAMES,
     shell_hooks_spec::NAMES,

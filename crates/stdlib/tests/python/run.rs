@@ -13,7 +13,7 @@ use serde_json::Value;
 type Later<'a, T = Val> = BoxFuture<'a, Result<T>>;
 
 static WORLD: LazyLock<World> = LazyLock::new(|| {
-    let world = World::new(names());
+    let world = crate::world(names());
     world.set_root(HERMES);
     world
 });
@@ -29,8 +29,7 @@ const HELPERS: Names = &[(
 fn names() -> impl Iterator<Item = Names> {
     let own = [CONTEXT_NAMES, HELPERS].into_iter();
     let library = ferrmes_stdlib::NAMES.iter().copied();
-    own.chain(library)
-        .chain(ferrmes_storage::NAMES.iter().copied())
+    own.chain(library).chain(crate::names())
 }
 
 /// The classes that a class comes from.

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Asks Python 3.14 for the right results of `crates/stdlib`.
+"""Asks Python 3.14 for the right results of `crates/stdlib`, or of another package.
 
-    test-kit/venv/bin/python test-kit/stdlib.py
+    test-kit/venv/bin/python test-kit/stdlib.py [crates/PACKAGE]
 
-`crates/stdlib/tests/python/cases/NAME.py` has small pieces of Python with a blank line between them. The first one runs
+`crates/PACKAGE/tests/python/cases/NAME.py` has small pieces of Python with a blank line between them. The first one runs
 before each of the others. The value of the last line is the result, or the error that comes. `T` is an empty folder.
 This program runs all pieces and writes their results to `results.json`, together with the pieces as trees. The Rust test
-`crates/stdlib/tests/python` runs the trees with the functions in Rust and compares.
+`crates/PACKAGE/tests/python` runs the trees with the functions in Rust and compares.
 """
 
 import ast
@@ -20,7 +20,8 @@ import sys
 import tempfile
 import warnings
 
-HERE = pathlib.Path(__file__).resolve().parent.parent / "crates/stdlib/tests/python"
+PACKAGE = sys.argv[1] if len(sys.argv) > 1 else "crates/stdlib"
+HERE = pathlib.Path(__file__).resolve().parent.parent / PACKAGE / "tests/python"
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parent / "hermes"))
 
 
