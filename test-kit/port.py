@@ -1366,9 +1366,13 @@ def write(folder, names, done):
     short = Counter(file_name(module.name.split(".", 1)[-1]) for module in all_modules)
     for module in all_modules:
         file = file_name(module.name.split(".", 1)[-1])
+        # Two modules can have the same last part, such as `hermes_cli.config` and `terminal_backends.config`, or the same
+        # name without `_`, such as `authority.runtime` and `authority._runtime`.
+        file = file if short[file] == 1 else file_name(module.name)
+        while file in files:
+            file += "_too"
         if module.functions:
-            # Two modules can have the same last part, such as `hermes_cli.config` and `terminal_backends.config`.
-            files[file if short[file] == 1 else file_name(module.name)] = module.write()
+            files[file] = module.write()
     for path in folder.glob("*.rs"):
         if path.stem not in files:
             path.unlink()

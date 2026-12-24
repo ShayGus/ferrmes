@@ -948,7 +948,7 @@ fn get_config(args: &Args) -> Result<bool> {
 /// `sqlite3_complete`, which the crate does not have: a trigger ends only with `;END;`.
 fn is_complete(sql: &str) -> bool {
     #[derive(Clone, Copy, PartialEq)]
-    enum Word {
+    enum Part {
         End,
         Space,
         Other,
@@ -956,7 +956,7 @@ fn is_complete(sql: &str) -> bool {
         Create,
         Temp,
         Trigger,
-        EndWord,
+        Finish,
     }
     // Rows: before the first word, start, normal, explain, create, trigger, semicolon, end.
     const NEXT: [[usize; 8]; 8] = [
@@ -978,22 +978,22 @@ fn is_complete(sql: &str) -> bool {
         };
         let word;
         (word, rest) = match first {
-            ';' => (Word::End, &rest[1..]),
-            ' ' | '\r' | '\t' | '\n' | '\x0c' => (Word::Space, &rest[1..]),
+            ';' => (Part::End, &rest[1..]),
+            ' ' | '\r' | '\t' | '\n' | '\x0c' => (Part::Space, &rest[1..]),
             '/' if rest.starts_with("/*") => match after(2, "*/") {
-                Some(rest) => (Word::Space, rest),
+                Some(rest) => (Part::Space, rest),
                 None => return false,
             },
             '-' if rest.starts_with("--") => match after(2, "\n") {
-                Some(rest) => (Word::Space, rest),
+                Some(rest) => (Part::Space, rest),
                 None => return state == 1,
             },
             '[' => match after(1, "]") {
-                Some(rest) => (Word::Other, rest),
+                Some(rest) => (Part::Other, rest),
                 None => return false,
             },
             '`' | '"' | '\'' => match after(1, &first.to_string()) {
-                Some(rest) => (Word::Other, rest),
+                Some(rest) => (Part::Other, rest),
                 None => return false,
             },
             _ => {
@@ -1003,16 +1003,16 @@ fn is_complete(sql: &str) -> bool {
                 if is_letter(first) {
                     let end = rest.find(|sign| !is_letter(sign)).unwrap_or(rest.len());
                     let word = match rest[..end].to_ascii_lowercase().as_str() {
-                        "create" => Word::Create,
-                        "trigger" => Word::Trigger,
-                        "temp" | "temporary" => Word::Temp,
-                        "end" => Word::EndWord,
-                        "explain" => Word::Explain,
-                        _ => Word::Other,
+                        "create" => Part::Create,
+                        "trigger" => Part::Trigger,
+                        "temp" | "temporary" => Part::Temp,
+                        "end" => Part::Finish,
+                        "explain" => Part::Explain,
+                        _ => Part::Other,
                     };
                     (word, &rest[end..])
                 } else {
-                    (Word::Other, &rest[first.len_utf8()..])
+                    (Part::Other, &rest[first.len_utf8()..])
                 }
             }
         };

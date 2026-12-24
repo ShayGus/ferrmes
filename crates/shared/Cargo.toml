@@ -14,9 +14,11 @@ ferrmes-objects.workspace = true
 ferrmes-stdlib.workspace = true
 
 [dev-dependencies]
+tracing-subscriber.workspace = true
 ferrmes-access.workspace = true
 ferrmes-base.workspace = true
 ferrmes-helpers.workspace = true
+regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

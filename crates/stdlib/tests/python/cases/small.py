@@ -189,6 +189,8 @@ r
 
 isinstance(ValueError("a"), types.new_class("Empty", (ValueError,))) or True
 
+[hashlib.blake2b(b"abc").hexdigest(), hashlib.blake2b(b"abc", digest_size=12).hexdigest(), hashlib.blake2b(digest_size=16).name, hashlib.blake2b(digest_size=16).digest_size]
+
 ["a.b".rfind(".", 0, 0), "a.b.c".rfind(".", 0, 2), "a.b".find(".", 1), "a.b".find(".", 2), "äbä".find("ä", 1), "abc".find("", 3), "abc".find("", 4), "abc".rfind("", 0, 2), "abab".count("a", 1), "abab".count("a", -2, None), "abab".count("a", 9), "abc".startswith("b", 1), "abc".startswith("", 4), "abc".endswith("b", 0, 2), "abc".startswith(("x", "b"), 1, 2), "abc".find("c", -1), "abc".index("c", 0, 3)]
 
 "abc".index("c", 0, 2)

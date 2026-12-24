@@ -6,11 +6,11 @@ After `at(1700000000.5)`, `time.time()` and `datetime.now()` give this time, and
 import datetime
 import random
 import secrets
-import sys
+import sqlite3  # noqa: F401 (it must see the real `datetime`)
 import time
 import uuid
 
-REAL = {"time": time.time, "time_ns": time.time_ns, "uuid4": uuid.uuid4, "token_hex": secrets.token_hex, "uniform": random.uniform}
+REAL = {"datetime": datetime.datetime, "time": time.time, "time_ns": time.time_ns, "uuid4": uuid.uuid4, "token_hex": secrets.token_hex, "uniform": random.uniform}
 now = None
 step = made = 0
 
@@ -31,10 +31,27 @@ def number():
     return made
 
 
-class Moment(datetime.datetime):
+class OfAny(type):
+    def __instancecheck__(cls, value):
+        return isinstance(value, REAL["datetime"]) if cls is Moment else super().__instancecheck__(value)
+
+    def __subclasscheck__(cls, other):
+        return issubclass(other, REAL["datetime"]) if cls is Moment else super().__subclasscheck__(other)
+
+
+class Moment(datetime.datetime, metaclass=OfAny):
+    """`datetime` with the fixed clock. What it makes is a real `datetime`."""
+
+    def __new__(cls, *args, **named):
+        kind = REAL["datetime"] if cls is Moment else cls
+        return REAL["datetime"].__new__(kind, *args, **named)
+
     @classmethod
     def now(cls, tz=None):
-        return datetime.datetime.fromtimestamp(time.time(), tz)
+        return cls.fromtimestamp(time.time(), tz)
+
+
+Moment.__module__, Moment.__name__, Moment.__qualname__ = "datetime", "datetime", "datetime"
 
 
 def install():
@@ -43,6 +60,4 @@ def install():
     uuid.uuid4 = lambda: REAL["uuid4"]() if now is None else uuid.UUID(hex=f"{step:08x}000040008000{number():012x}")
     secrets.token_hex = lambda size=32: REAL["token_hex"](size) if now is None else (f"{step:08x}{number():08x}" * size)[:2 * size]
     random.uniform = lambda a, b: REAL["uniform"](a, b) if now is None else a
-    for name, module in list(sys.modules.items()):
-        if name.startswith("persistence") and getattr(module, "datetime", None) is datetime.datetime:
-            module.datetime = Moment
+    datetime.datetime = Moment

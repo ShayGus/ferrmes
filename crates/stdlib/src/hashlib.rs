@@ -1,5 +1,9 @@
 //! `hashlib` and `hmac`.
 
+use blake2::{
+    Blake2b,
+    digest::consts::{U8, U10, U12, U16, U20, U32, U64},
+};
 use futures_util::future::BoxFuture;
 use hmac::{KeyInit, Mac, SimpleHmac};
 use md5::Md5;
@@ -31,6 +35,36 @@ impl<D: Digest + Clone + Send + 'static> Sum for Plain<D> {
     fn copy(&self) -> Box<dyn Sum> {
         Box::new(self.clone())
     }
+}
+
+/// `hashlib.blake2b(data, digest_size=64)`.
+fn blake2b(args: &Args) -> Result {
+    let size = args.whole(1, "digest_size")?.unwrap_or(64);
+    let mut sum: Box<dyn Sum> = match size {
+        8 => Box::new(Plain(Blake2b::<U8>::new())),
+        10 => Box::new(Plain(Blake2b::<U10>::new())),
+        12 => Box::new(Plain(Blake2b::<U12>::new())),
+        16 => Box::new(Plain(Blake2b::<U16>::new())),
+        20 => Box::new(Plain(Blake2b::<U20>::new())),
+        32 => Box::new(Plain(Blake2b::<U32>::new())),
+        64 => Box::new(Plain(Blake2b::<U64>::new())),
+        // The crate needs each size when it is compiled. Hermes uses no other one.
+        _ => {
+            return Err(value_error(format!(
+                "blake2b has no digest_size {size} here"
+            )));
+        }
+    };
+    if let Some(first) = args.given(0, "data") {
+        sum.add(bytes(first)?);
+    }
+    Ok(Val::object(Hash {
+        class: "_blake2:blake2b",
+        name: "blake2b".to_owned(),
+        size: usize::try_from(size).unwrap_or_default(),
+        block: 128,
+        sum: Mutex::new(sum),
+    }))
 }
 
 /// The same with a key.
@@ -251,6 +285,7 @@ macro_rules! sums {
                 }),
             ),
             ("hashlib:file_digest", calls!(of_file)),
+            ("hashlib:blake2b", quick!(blake2b)),
             (
                 "hmac:new",
                 calls!(async |args: Args, world: &World| Ok::<_, Error>(Val::object(keyed(&args, world)?))),

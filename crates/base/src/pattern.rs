@@ -193,6 +193,16 @@ pub fn in_rust(source: &str, has_lines: bool, is_ascii: bool) -> String {
                 Some('d') => result.extend(["[", digit, "]"]),
                 Some('D') => result.extend(["[^", digit, "]"]),
                 Some('b') if is_ascii && !is_set => result += r"(?-u:\b)",
+                Some('u') if is_half(letters.clone()) => {
+                    // A text in Rust never has half of a pair of surrogates, so no letter fits. A range of them is one.
+                    let skipped = if is_half_end(letters.clone().skip(4)) {
+                        11
+                    } else {
+                        4
+                    };
+                    letters.nth(skipped - 1);
+                    result += r"\P{any}";
+                }
                 Some(first @ '0'..='7') => {
                     // The number of a letter, or outside of a set also the one of a group.
                     let mut number = first.to_string();
@@ -232,6 +242,17 @@ pub fn in_rust(source: &str, has_lines: bool, is_ascii: bool) -> String {
         }
     }
     result
+}
+
+/// Whether the next four letters are the number of half of a pair, such as `d800`.
+fn is_half(letters: impl Iterator<Item = char>) -> bool {
+    let number: String = letters.take(4).collect();
+    u32::from_str_radix(&number, 16).is_ok_and(|number| (0xd800..=0xdfff).contains(&number))
+}
+
+/// The same for the rest of a range, such as `-\udfff`.
+fn is_half_end(mut letters: impl Iterator<Item = char>) -> bool {
+    letters.by_ref().take(3).eq(r"-\u".chars()) && is_half(letters)
 }
 
 /// In a search without upper and lower case, Python takes `İ` and `ı` for an `i` too, and Rust does not.
@@ -292,6 +313,16 @@ fn with_turkish_i(pattern: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn half_of_a_pair_fits_no_letter() {
+        let finds = |pattern: &'static str, text: &str| Pattern::new(pattern, "").find(text);
+        assert_eq!(finds(r"[\ud800-\udfff]", "a😀"), None);
+        assert_eq!(finds(r"[\ud800-\udfffb]", "ab"), Some(1..2));
+        assert_eq!(finds(r"[^\ud800-\udfff]", "a"), Some(0..1));
+        assert_eq!(finds(r"a|\ud800", "ba"), Some(1..2));
+        assert_eq!(finds(r"\u0061", "ba"), Some(1..2));
+    }
 
     #[test]
     fn a_search_without_case_takes_the_turkish_letters_too() {

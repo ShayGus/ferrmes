@@ -2,6 +2,7 @@
 //! a number of its own in `_tool_call_uids`.
 
 use std::collections::{BTreeSet, HashMap};
+use std::sync::OnceLock;
 
 use serde_json::{Map, Value};
 use uuid::Uuid;
@@ -13,9 +14,14 @@ pub(super) const UID: &str = "message_uid";
 pub(crate) const ABSORBED: &str = "_absorbed_message_uids";
 pub(super) const CALL_UIDS: &str = "_tool_call_uids";
 
+/// Makes the new numbers in place of [`Uuid::new_v4`], for a test that compares them with the ones of Python.
+pub static NEW_UID: OnceLock<fn() -> String> = OnceLock::new();
+
 /// A new number, never one that comes from the content.
 pub(crate) fn new_uid() -> String {
-    Uuid::new_v4().simple().to_string()
+    NEW_UID
+        .get()
+        .map_or_else(|| Uuid::new_v4().simple().to_string(), |make| make())
 }
 
 /// The numbers in a list, each one time.

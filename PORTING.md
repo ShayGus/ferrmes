@@ -109,34 +109,30 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `ipnet`, `dns-lookup`, `libc`, `socket2` | Private networks, the names of computers, and the options of a connection |
 | `rust-netrc` | The logins in the file `.netrc` |
 | `blake2`, `sha2` | The names of folders and locks that Hermes makes from a longer text, and the stamp of a set of secrets |
-| `fancy-regex`, `regex` | The search patterns of Hermes. `fancy-regex` also knows those that look ahead or back |
-| `hmac`, `subtle` | To check the signature of a webhook, and to compare secrets without a hint about their letters |
-| `k256` | The login of Buzz. The server wants a Schnorr signature (BIP 340) from the key of the bot. Hermes has its own code for that. This library is the usual one in Rust, from the makers of `sha2` |
-| `libyaml-safer` | Reads the settings files (YAML). It is libyaml, which Hermes uses too, in Rust |
-| `nix` | The rights and the owner of files |
-| `procfs` | What Linux says about a program: its start, its parent, its memory and its connections (`psutil`) |
-| `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
-| `nix`, `rustix` | The rights and the owner of files, and to put a new file in place in one step |
-| `procfs` | What Linux says about a program: its start, its parent, its memory |
-| `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
-| `image`, `jpeg-encoder` | To make pictures smaller for Telegram and SimpleX. Hermes uses Pillow |
-| `sha1` | To check the signature of an SMS |
-| `bstr` | Methods of `bytes`, such as `find`, `split` and `strip` |
+| `blake2`, `md-5`, `sha1`, `sha2` | `hashlib`, and the signature of an SMS |
+| `bstr` | The methods of `bytes`, such as `split` and `find` |
+| `caseless` | `casefold` for the names of secrets |
 | `encoding_rs` | `encode` and `decode` for all texts that are not UTF-8, ASCII or Latin-1 |
+| `fallible-iterator` | The rows of `sqlite3`, as `rusqlite` gives them |
+| `fancy-regex`, `regex` | The search patterns of Hermes. `fancy-regex` also knows those that look ahead or back |
 | `form_urlencoded` | `parse_qs` and `parse_qsl` |
 | `glob` | `fnmatch`, and the names in `Path.glob` |
-| `fallible-iterator` | The rows of `sqlite3`, as `rusqlite` gives them |
+| `hmac`, `subtle` | To check the signature of a webhook, and to compare secrets without a hint about their letters |
 | `html-escape` | `html.escape` |
+| `image`, `jpeg-encoder` | To make pictures smaller for Telegram and SimpleX. Hermes uses Pillow |
 | `ipnet` | The networks of `ipaddress` |
 | `jiff` | `datetime`, `zoneinfo` and `time`: time zones, `strftime` and `strptime` |
+| `k256` | The login of Buzz. The server wants a Schnorr signature (BIP 340) from the key of the bot. Hermes has its own code for that. This library is the usual one in Rust, from the makers of `sha2` |
+| `libyaml-safer` | Reads the settings files (YAML). It is libyaml, which Hermes uses too, in Rust |
+| `nix`, `rustix` | The rights and the owner of files, and to put a new file in place in one step |
 | `path-clean`, `pathdiff` | `os.path.normpath` and `os.path.relpath` |
 | `process-wrap` | `subprocess`: a program with a session of its own |
+| `procfs` | `psutil`: the running programs, their start, their parent, their memory and their connections |
+| `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
 | `rustpython-format`, `num-bigint` | `text % values` |
-| `sha1`, `sha2`, `md-5` | `hashlib`, and the signature of an SMS |
-| `tempfile`, `which`, `uzers` | Files and folders for a short time, `shutil.which`, and the names of users |
-| `caseless` | `casefold` for the names of secrets |
 | `shlex` | `shlex.split`, to find secrets in a command |
 | `signal-hook` | The signals that stop or restart the gateway |
+| `tempfile`, `which`, `uzers` | Files and folders for a short time, `shutil.which`, and the names of users |
 | `matrix-sdk`, `matrix-sdk-base`, `matrix-sdk-sqlite` | The connection to Matrix, its encryption, and the store of the keys. Hermes uses mautrix |
 | `html5gum` | Reads HTML for the filter of Matrix messages. Hermes uses `html.parser` |
 | `azure_core`, `azure_identity` | The login of the Teams bot, from Microsoft. Hermes uses MSAL |
@@ -145,17 +141,6 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `jsonwebtoken` | To check who calls the Teams bot and the Google Chat bot, and to sign the login of the Google bot |
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
-`crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
-These parts are our own code, although a library has something like it:
-
-| Own code | Why |
-| --- | --- |
-| `helpers/yaml`: what a text such as `yes`, `010` or `1:30` means in YAML | The crates for YAML follow version 1.2 of YAML, and Hermes version 1.1, where these texts have another meaning |
-| `secrets/dotenv.rs`: the file with the secrets (`.env`) | `dotenvy` stops at the first wrong line and puts in the values of other names. Hermes keeps the other lines and the text as it is |
-| `helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` also takes `${NAME:-other}`, which Hermes leaves as it is |
-| `delivery/voice/alike.rs`: how alike two texts are | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
-| `delivery/media/kinds.rs`: file endings for kinds of files | Hermes has a short list of its own, and the result is the name of a file that people see |
-`crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
 ## Own code where a library exists
 
 A library does the work wherever one can. Each library here was tried with a small test, and then with a way around the fault. The code is ours only where the way around fails too, or where the library would replace nothing.
@@ -178,6 +163,7 @@ A library does the work wherever one can. Each library here was tried with a sma
 | SimpleX | `simploxide-client` 0.14 | Its own rules for a new connection |
 | ntfy | `ntfy` 0.9 | Its own rules for a new connection |
 | `crates/helpers/src/yaml`: what a text such as `yes`, `010` or `1:30` means | the crates for YAML | They follow version 1.2 of YAML, and Hermes version 1.1, where these texts have another meaning. `libyaml-safer` reads the file |
+| `crates/helpers/src/secrets/dotenv.rs`: the file with the secrets (`.env`) | `dotenvy` | It stops at the first wrong line and puts in the values of other names. Hermes keeps the other lines and the text as it is |
 | `crates/helpers/src/start/memory.rs`: `malloc_trim` | none found | No crate calls it, and `unsafe` is forbidden here. So the call stays a name of Python |
 | `crates/helpers/src/helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` | It also takes `${NAME:-other}`, which Hermes leaves as it is |
 | `crates/delivery/src/delivery/voice/alike.rs`: how alike two texts are | `similar`, `difflib` | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
@@ -199,11 +185,6 @@ A library does the work wherever one can. Each library here was tried with a sma
 | SimpleX | `simploxide-ws-core` 0.4 | It sends no ping, so it does not notice a silent program. It drops an event with an empty `corrId` |
 | SMS | `twilio-openapi` 1.2 | It works. It needs a second and old copy of `reqwest` (0.11) for one request, and that request is one call of `reqwest` |
 | IRC | `irc` 1.1 | It works when we do its login ourselves and give it a list of 1,000 names. The answers to the server are then inside the library, and the Hermes tests check them one by one, so the lines are ours |
-| Web requests of `crates/discord` | `twilight-http` 0.18, `serenity` 0.12 | `twilight-http` has no proxy and repeats without an end after a ban of Cloudflare. The errors of `serenity` lose the text of a page that is not JSON, and Hermes shows it. The limits come from `twilight-http-ratelimiting` |
-| Objects of `discord.py` that Hermes uses, such as buttons and forms | `twilight-model`, `serenity` | They have the data of Discord, and Hermes also needs the methods and the errors of `discord.py` |
-| `crates/discord/src/bridge.rs` | `twilight-gateway` 0.18, `songbird` 0.6 | They do the live connection and the voice, but they open their own web socket without a proxy. So it goes through an address in our program |
-| `vendor/songbird` | `songbird` 0.6.1 | It is this crate with two small changes, see `CHANGES.md` there: it takes the address of our bridge, and it tells us about sound of a person without a name |
-| Mixer and listening part for voice in `crates/discord` | `songbird` 0.6 | Its mixer has no loop that gets quiet during speech. It says who speaks only after Discord named them, and Hermes also finds them in another way |
 | Kinds of files | `mime_guess` 2.0 | 39 of 154 endings have another kind than in Python, and it knows kinds that Python does not have. Hermes chooses voice, music or file with the kind |
 | Requests of `crates/teams` | `muss-teams` 0.3 | The name of the sender and the address of the keys are fixed in it, so the clouds of China and of the US government cannot sign in. Hermes supports them |
 | Login check of `crates/teams` | `autumn-plugin-teams` 0.4 | It refuses a token without `serviceurl` and a token of an Entra tenant. Hermes accepts both. The check is `jsonwebtoken` with the rules of Hermes |
@@ -218,21 +199,7 @@ A library does the work wherever one can. Each library here was tried with a sma
 | Names of `mautrix` in `crates/matrix` | `matrix-sdk` 0.21 | It does the work. The rules of Hermes read the raw answers of the server, so they come from `send_raw`. Without encryption no keys may go to the server, so the client gets its own `BaseClient` with `ClientBuilder::base_client`. The SDK hides this function in its documents: look at it before each update |
 | Keys of an older Hermes in `crates/matrix/src/old_store.rs` | `matrix-sdk-sqlite` 0.21 | It does not know the file `crypto.db` of mautrix. We read it one time and give the keys to the library |
 
-`crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
-`crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
 `crates/slack` is own code, on `ferrmes-net`. `slack-morphism` 2.35.0 did 52 of the 55 saved cases of the live connection. In the other three a function answers a click or a command late: the library reads nothing else until then. Its live connection also goes past the proxy, and it writes the secret address into the log when Slack refuses it. The ways round both need a second server and a web client of our own around it. No other crate with a live connection takes a proxy.
-
-`crates/pm` reads the store and the environments that the package tool of Hermes (`pm/`) makes. The format of these files is from Hermes, so no crate reads them. `object` reads the head of a program (its loader and its processor), `configparser` reads `pip.conf`, and `shlex` writes a command for a person. The glibc version comes from the system program `getconf`, because Rust has no safe call for it. The downloads and the new environments stay in the worker program of Hermes, `pm/worker.py`, as in Hermes itself: the gateway starts it and talks JSON lines with it.
-
-These parts are our own code, although a library has something like it:
-
-| Own code | Why |
-| --- | --- |
-| `helpers/yaml`: what a text such as `yes`, `010` or `1:30` means in YAML | The crates for YAML follow version 1.2 of YAML, and Hermes version 1.1, where these texts have another meaning |
-| `secrets/dotenv.rs`: the file with the secrets (`.env`) | `dotenvy` stops at the first wrong line and puts in the values of other names. Hermes keeps the other lines and the text as it is |
-| `helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` also takes `${NAME:-other}`, which Hermes leaves as it is |
-| `delivery/voice/alike.rs`: how alike two texts are | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
-| `delivery/media/kinds.rs`: file endings for kinds of files | Hermes has a short list of its own, and the result is the name of a file that people see |
 
 `crates/stdlib` has the functions of the Python library under their Python names. Each part uses a ready crate where one gives the results of Python 3.14. `test-kit/stdlib.py` compares them. These parts are own code, and this is why (tried on 2026-12-24):
 
@@ -248,7 +215,11 @@ These parts are our own code, although a library has something like it:
 - `queue`: `flume` and `async-channel` have no `task_done` and no `join`.
 - `weakref`: `weak-table` keeps no order, and Hermes needs the order of a dictionary.
 - Errors of `re`: `fancy-regex` and `regex` have other texts and places. They do the search.
-`crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
+- `struct`: `structure` and `byteorder` want the format while the program is built, and Hermes has it as a text.
+- `sqlite3.complete_statement`: `rusqlite` has the function of SQLite only as an `unsafe` call, and `unsafe` is forbidden here.
+
+The five packages `crates/storage*` have the storage of Hermes (`persistence/` and the rules that it needs). The script `test-kit/port.py` writes them from the Python code, one function for each function. The script is own code, because the ready program for this, `depyler` 4.1.3, failed on 4 files of the storage: its Rust does not compile, and it changes what the code does. `crates/storage/src/by_hand.rs` has the few functions that the script does not write.
+
 `crates/pm` reads the store and the environments that the package tool of Hermes (`pm/`) makes. The format of these files is from Hermes, so no crate reads them. `object` reads the head of a program (its loader and its processor), `configparser` reads `pip.conf`, and `shlex` writes a command for a person. The glibc version comes from the system program `getconf`, because Rust has no safe call for it. The downloads and the new environments stay in the worker program of Hermes, `pm/worker.py`, as in Hermes itself: the gateway starts it and talks JSON lines with it.
 
 ## Functions that stay in Python until the whole module is in Rust

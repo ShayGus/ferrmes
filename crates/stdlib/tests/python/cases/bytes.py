@@ -28,3 +28,6 @@ b.index(b"x")
 ["abc".find("", 4), "abc".find("", 3), "abc".rfind("b", 2), "abc".find("b", 2, 1), b"abc".find(b"", 4)]
 
 ["aé€😀\\".encode("raw-unicode-escape"), b"\xe9 \xc3\xbc".decode("ascii", "surrogateescape").encode("raw-unicode-escape")]
+
+d, e = {"b": 1, "a": 2}, {"a": 3}
+[sorted(d.keys() - e.keys()), sorted({"a", "c"} - d.keys()), d.keys() == {"a", "b"}, d.keys() == e.keys(), sorted(d.keys() | {"x"}), sorted(d.keys() & e.keys()), list(d.keys()), "a" in d.keys(), len(d.keys()), sorted(d.keys()), e.keys() <= d.keys(), [k for k in d.keys()], list(d), bool({}.keys())]

@@ -2453,10 +2453,12 @@ dependencies = [
  "ferrmes-objects",
  "ferrmes-stdlib",
  "futures-util",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -2493,6 +2495,7 @@ version = "0.1.0"
 dependencies = [
  "base16ct 1.0.0",
  "base64 0.22.1",
+ "blake2",
  "chrono",
  "dns-lookup",
  "fallible-iterator",
@@ -2550,6 +2553,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "unicode-normalization",
  "uuid",
  "uzers",
