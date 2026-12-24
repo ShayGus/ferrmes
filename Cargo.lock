@@ -1991,6 +1991,7 @@ dependencies = [
  "pathdiff",
  "percent-encoding",
  "process-wrap",
+ "procfs",
  "rand 0.10.5",
  "regex",
  "rusqlite",
