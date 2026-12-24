@@ -99,7 +99,8 @@ def main():
     target = c.get("gateway")
     if target:
         env = dict(os.environ, HKIT_PYTHON=sys.executable, HKIT_CHECKOUT=c["checkout"], HKIT_ARGV=json.dumps(sys.orig_argv),
-                   FERRMES_HERMES=os.path.join(sys.prefix, "bin", "hermes"))  # as `ferrmes swap on` gives it
+                   FERRMES_HERMES=os.path.join(sys.prefix, "bin", "hermes"),  # as `ferrmes swap on` gives it
+                   **c["variables"])
         # argv[0] is "hermes", so that Hermes recognises the process in the process list
         os.execve(target, ["hermes", *args], env)
 
