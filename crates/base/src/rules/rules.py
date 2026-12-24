@@ -276,13 +276,18 @@ class Rules:
             changed.append((function, old, new))
 
         for name in self.of_modules.get(module, ()):
-            path = name.partition(":")[2]
+            path, setter, _ = name.partition(":")[2].partition(".setter")  # both functions of a property have one name
             if "<" in path:
                 self.python[name] = None, content  # Rust makes it, see `inner`, or `functions_in` finds it
                 self.files[content.get("__file__")] = module
                 continue
-            function = handler(content, path[2:]) if path.startswith("_.") else follow(content, path)
-            function = function.fget if isinstance(function, property) else function
+            try:
+                function = handler(content, path[2:]) if path.startswith("_.") else follow(content, path)
+            except AttributeError, KeyError:  # Hermes deletes the function after it used it to make others
+                self.python[name] = None, content
+                continue
+            if isinstance(function, property):
+                function = function.fset if setter else function.fget
             function = function.func if isinstance(function, functools.cached_property) else function
             function = inspect.unwrap(getattr(function, "__func__", function))
             change(function, name)
