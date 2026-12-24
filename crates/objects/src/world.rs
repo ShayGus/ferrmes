@@ -310,6 +310,12 @@ impl World {
             let Val::Object(target) = object else {
                 return types::call(object, name, args, self).await;
             };
+            if name == "__call__"
+                && let Some(work) = self.outside_call(target.as_ref())
+            {
+                args.items.insert(0, object.clone());
+                return work(args, self).await;
+            }
             if name == "__call__" || target.is_outside() || target.has(name) {
                 return Arc::clone(target).call(name, args, self).await;
             }
@@ -912,7 +918,9 @@ impl World {
         } else {
             method
         };
-        if let Some(outside) = self.outside(&owner) {
+        let is_native = method == "__call__"
+            && matches!(&owner, Val::Object(owner) if self.outside_call(owner.as_ref()).is_some());
+        if let Some(outside) = self.outside(&owner).filter(|_| !is_native) {
             return outside
                 .ask(Some(&owner), method, Some(args), form, self)
                 .await
@@ -934,6 +942,18 @@ impl World {
     /// The Python program, when the object is there.
     fn outside(&self, value: &Val) -> Option<&Arc<dyn Outside>> {
         matches!(value, Val::Object(object) if object.is_outside()).then(|| self.0.outside.get())?
+    }
+
+    /// What Rust does for a call of an object of the Python program. The names have it as `<class>.__call__`.
+    fn outside_call(&self, object: &dyn Object) -> Option<crate::object::Function> {
+        if !object.is_outside() {
+            return None;
+        }
+        let name = format!("{}.__call__", object.class());
+        match self.0.natives.get(name.as_str())? {
+            Native::Function(work) => Some(*work),
+            _ => None,
+        }
     }
 
     /// The Python program, when it has this function.
