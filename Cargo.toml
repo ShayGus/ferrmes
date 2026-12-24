@@ -72,6 +72,7 @@ ferrmes-web = { path = "crates/web" }
 ferrmes-life = { path = "crates/life" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
+ferrmes-telegram = { path = "crates/telegram" }
 ferrmes-apps = { path = "crates/apps" }
 ferrmes-relay = { path = "crates/relay" }
 ferrmes-google-chat = { path = "crates/google_chat" }
@@ -80,6 +81,7 @@ ferrmes-teams = { path = "crates/teams" }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
 brotli-decompressor = "6.4.2"
+bytes = "1.12.2"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 cookie_store = "0.22.1"
