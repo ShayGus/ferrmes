@@ -103,6 +103,7 @@ hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", 
 indexmap = "2.15.0"
 itertools = "0.16.0"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 md-5 = "0.11.0"
 percent-encoding = "2.3.2"
