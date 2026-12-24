@@ -95,7 +95,7 @@ impl Error {
         self
     }
 
-    pub(crate) fn no_field(class: &str, name: &str) -> Self {
+    pub fn no_field(class: &str, name: &str) -> Self {
         let class = class.rsplit([':', '.']).next().unwrap_or(class);
         Self::new(
             "builtins:AttributeError",

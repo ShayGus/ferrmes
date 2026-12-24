@@ -16,6 +16,7 @@ ferrmes-access.workspace = true
 ferrmes-commands.workspace = true
 ferrmes-busy.workspace = true
 base16ct.workspace = true
+rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

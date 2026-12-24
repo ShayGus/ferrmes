@@ -397,11 +397,7 @@ impl Answering<'_> {
 
 /// A text of the request without the spaces around it.
 fn said<'a>(params: &'a Params, name: &str) -> &'a str {
-    params
-        .get(name)
-        .and_then(Value::as_str)
-        .map(strip)
-        .unwrap_or_default()
+    params.get(name).and_then(Value::as_str).map_or("", strip)
 }
 
 async fn check(any: &Live<'_>, params: &Params) -> Step<()> {

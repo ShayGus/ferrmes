@@ -88,6 +88,12 @@ impl<'a> Request<'a> {
         self.params.get(name).unwrap_or(&Value::Null)
     }
 
+    /// `params.get(name, other)`.
+    pub fn field_or(&self, name: &str, other: impl Into<Value>) -> Value {
+        let value = self.params.get(name).cloned();
+        value.unwrap_or_else(|| other.into())
+    }
+
     /// The field in the form for Python.
     pub fn given(&self, name: &str) -> Option<Value> {
         self.params

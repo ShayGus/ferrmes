@@ -424,8 +424,7 @@ impl Draft {
 fn progress(event: &Value, detail: &Value) -> Value {
     let parts: Vec<_> = detail
         .as_str()
-        .map(|detail| detail.split(':').collect())
-        .unwrap_or_default();
+        .map_or_else(Vec::new, |detail| detail.split(':').collect());
     match parts[..] {
         [state, done, all] if event == "row" => {
             json!({"event": "row", "state": state, "done": done, "total": all})

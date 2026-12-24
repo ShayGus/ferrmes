@@ -4,7 +4,7 @@ use serde::{
     Serialize,
     de::{DeserializeOwned, IgnoredAny},
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::loose::to_text;
 use crate::rules::values::NEW;
@@ -78,6 +78,22 @@ pub fn new(class: &str, args: impl Serialize, named: impl Serialize) -> Value {
         args => args,
     };
     json!({(NEW.as_str()): class, "args": args, "named": named})
+}
+
+/// The arguments of `**all` for `call_named`. Their values stay where they are.
+pub async fn named(all: &Live<'_>) -> Step<Value> {
+    let mut known = Map::new();
+    let pairs = all.part_of("items", ()).await?;
+    for pair in all
+        .other("builtins:list")
+        .part_of("", [pairs])
+        .await?
+        .items()
+        .await?
+    {
+        known.insert(pair.value(0).await?, json!(pair.item(1).await?));
+    }
+    Ok(known.into())
 }
 
 /// The whole work of a scope that gives a context variable another value for its time.

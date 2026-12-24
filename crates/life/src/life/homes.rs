@@ -6,9 +6,15 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::{
+    commands::step::Step,
     files::resolve,
     python::strip,
-    rules::{Answer, Call, Rule, macros::plain, values::HermesPath},
+    rules::{
+        Answer, Call, Rule,
+        live::Live,
+        macros::{flow, plain},
+        values::HermesPath,
+    },
 };
 
 pub(super) use crate::rules::values::AnyPath;
@@ -26,6 +32,14 @@ pub(super) const HOMES: &[&str] = &[HOME, USER, ROOT, USUAL];
 const LOCK_FOLDER: &[&str] = &[USER, LOCKS, STATE];
 
 pub(super) const RULES: &[Rule] = &[
+    flow!("gateway.status:_get_process_hermes_home", |call| async {
+        let home = Live::name(call, "gateway.status:get_process_hermes_home");
+        home.part_of("", ()).await
+    }),
+    flow!(
+        "gateway.lifecycle_ledger:_process_hermes_home",
+        |call| async { process_home(&Live::name(call, "builtins:str"), "hermes_constants").await }
+    ),
     Rule::plain("gateway.status:_canonical_hermes_home", &[USER], |call| {
         let AnyPath(path) = call.get("path")?;
         Answer::of(&as_path(real(&path, user(call).as_deref())?))
@@ -277,4 +291,17 @@ pub(super) fn hash(identity: &str) -> String {
 /// The lock file for one thing, for example for the token of a bot. The name does not show the token.
 pub(super) fn lock_of(call: &Call, scope: &str, identity: &str) -> Option<PathBuf> {
     Some(lock_folder(call)?.join(format!("{scope}-{}.lock", hash(identity))))
+}
+
+/// The home of the whole program. A task can have another one. `module` has the two functions for them.
+pub(super) async fn process_home<'a>(near: &Live<'a>, module: &str) -> Step<Live<'a>> {
+    let own: Value = near.function("os:environ.get", ("HERMES_HOME", "")).await?;
+    let name = if own.as_str().is_some_and(|own| !strip(own).is_empty()) {
+        "get_process_hermes_home"
+    } else {
+        "get_hermes_home"
+    };
+    near.other(&format!("{module}:{name}"))
+        .part_of("", ())
+        .await
 }

@@ -3,13 +3,13 @@
 
 use serde_json::{Value, json};
 
-use super::{KEPT, found_in, kept, value_at};
+use super::{KEPT, found_in, value_at};
 use crate::{
     access::{
         ask::{Done, is_a, must},
         dictionary::Dictionary,
     },
-    automation::tools::{REFUSAL, storage},
+    automation::tools::{REFUSAL, kept, storage},
     busy::partial,
     python::str_of,
     rules::{
@@ -81,14 +81,14 @@ pub(in crate::automation) const RULES: &[Rule] = &[
     .keeps(KEPT),
     flow!(
         "gateway.session_managed_worker:_hold_writes",
-        |call| async { kept(&Live::argument(call, "authority"), WRITES).await }
+        |call| async { kept(&Live::argument(call, "authority"), WRITES, json!({})).await }
     )
     .keeps(KEPT),
     flow!(RELEASE, |call| async {
         let Some(pending) = Live::optional(call, "pending") else {
             return Ok(());
         };
-        let writes = kept(&Live::argument(call, "authority"), WRITES).await?;
+        let writes = kept(&Live::argument(call, "authority"), WRITES, json!({})).await?;
         let key = Live::argument(call, "key");
         if let Some(now) = writes.make("get", [&key]).await?
             && now.same(&pending).await?
@@ -302,7 +302,7 @@ impl<'a> Lost<'a> {
             let done = clock.later("create_future", ()).await?;
             let write = owner.other("gateway.session_managed_worker:_HoldWrite");
             let write = write.part_of("", [done]).await?;
-            let writes = kept(owner, WRITES).await?;
+            let writes = kept(owner, WRITES, json!({})).await?;
             writes.put("", self.key(), &write).await?;
             pending = Some(write);
         }

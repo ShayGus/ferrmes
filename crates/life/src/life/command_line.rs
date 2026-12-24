@@ -6,14 +6,17 @@
 use std::{path::Path, sync::LazyLock};
 
 use base64::{Engine, prelude::BASE64_STANDARD};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::{
+    commands::step::{is_a, new},
     files::resolve,
     pattern::Pattern,
     python::{is_space, str_of, strip, words},
     rules::{
         Answer, Call, Rule,
+        live::Live,
+        macros::{flow, inner},
         values::{HermesPath, Set, Tuple},
     },
 };
@@ -21,7 +24,50 @@ use crate::{
 /// The file names that start the `hermes` command of this installation.
 pub(super) const LAUNCHERS: &str = "gateway.status:cli_launcher_names()";
 
+const OLDER: &str =
+    "gateway.status_launcher:resolve_cli_launcher_names.<locals>._legacy_cli_launcher_names";
+
 pub(super) const RULES: &[Rule] = &[
+    // An older program that still runs can have an older module here.
+    flow!(
+        "gateway.status_launcher:resolve_cli_launcher_names",
+        |call| async {
+            let load = Live::name(call, "gateway.status_launcher:importlib.import_module");
+            let module = load.part_of("", ["pm.environments"]).await?;
+            if let Some(names) = module.child("cli_launcher_names").await? {
+                return Ok(Some(names));
+            }
+            let names = module
+                .callback(OLDER, json!({"module": module}), &[])
+                .await?;
+            module.made_by("functools:cache", [names]).await
+        }
+    ),
+    inner!(OLDER, |call| async {
+        let module = Live::argument(call, "module");
+        let root = module.other("hermes_cli._startup_fast:project_root_str");
+        let own = async {
+            let root: String = root.call("", ()).await?;
+            let path = HermesPath { path: root.into() };
+            module.call::<String>("cli_command_name", [path]).await
+        };
+        let mut names = vec!["hermes".to_owned(), "hermes.exe".to_owned()];
+        let classes = [
+            "builtins:AttributeError",
+            "builtins:RuntimeError",
+            "builtins:ValueError",
+            "builtins:OSError",
+        ];
+        match own.await {
+            Ok(name) => {
+                let name = name.to_lowercase();
+                names.extend([format!("{name}.exe"), name]);
+            }
+            Err(error) if is_a(&module, &error, &classes).await? => (),
+            Err(error) => return Err(error),
+        }
+        Ok(new("builtins:frozenset", [names], json!({})))
+    }),
     Rule::plain(
         "gateway.status_inline_source:inline_source_flag_index",
         &[],

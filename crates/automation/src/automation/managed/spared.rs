@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use super::{KEPT, chat_of, found_in, kept, value_at};
+use super::{KEPT, chat_of, found_in, value_at};
 use crate::{
     access::{
         ask::{Done, is_a},
@@ -11,7 +11,7 @@ use crate::{
     },
     automation::{
         bots::door::text_of,
-        tools::{refusal, storage},
+        tools::{kept, refusal, storage},
     },
     busy::{fields, made},
     python::str_of,
@@ -442,7 +442,7 @@ impl<'a> Taken<'a> {
         };
         worker.set("worker", who).await?;
         worker.set("detachable", true).await?;
-        let workers = kept(owner, "_managed_workers").await?;
+        let workers = kept(owner, "_managed_workers", json!({})).await?;
         workers.put("", &self.sid, &worker).await?;
         let epoch: Value = owner.field("epoch").await?;
         tracing::info!(

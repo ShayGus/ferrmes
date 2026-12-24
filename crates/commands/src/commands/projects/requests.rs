@@ -138,10 +138,12 @@ impl<'a> Request<'a> {
     }
 
     fn text(&self, name: &str) -> String {
-        Some(self.any.get(name))
-            .filter(|value| is_true(value))
-            .map(str_of)
-            .unwrap_or_default()
+        let value = self.any.get(name);
+        if is_true(value) {
+            str_of(value)
+        } else {
+            String::new()
+        }
     }
 
     /// The project of the request. It is `tui_gateway.methods_projects:_require_project` of Hermes.

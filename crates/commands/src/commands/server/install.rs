@@ -32,7 +32,7 @@ pub(super) async fn work(request: &Request<'_>, action: &str) -> Option<Step<Val
 /// The first of these fields that has something.
 fn first_text(request: &Request<'_>, names: [&str; 2]) -> String {
     let name = names.into_iter().find(|name| request.is_set(name));
-    name.map(|name| request.text(name)).unwrap_or_default()
+    name.map_or_else(String::new, |name| request.text(name))
 }
 
 /// Where a plugin comes from: the address of its repository, or its name in the catalog.
@@ -205,11 +205,11 @@ async fn update(request: &Request<'_>) -> Step<Value> {
         return Ok(request.no(4019, "plugins.update requires a 'name'"));
     }
     listen(request).await?;
-    let named = json!({
+    let how = json!({
         "accept_capabilities": request.is_set("accept_capabilities"), "force": request.is_set("force"),
     });
     let update = "hermes_cli.plugins_cmd:dashboard_update_user_plugin";
-    let result = call(request, update, json!([name]), named).await?;
+    let result = call(request, update, json!([name]), how).await?;
     let some = |names: &[&str]| {
         let found = names
             .iter()

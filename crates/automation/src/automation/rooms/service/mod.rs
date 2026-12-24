@@ -5,6 +5,7 @@
 
 pub(in crate::automation) mod activity;
 pub(in crate::automation) mod facts;
+pub(in crate::automation) mod new;
 pub(in crate::automation) mod peers;
 pub(in crate::automation) mod prepare;
 pub(in crate::automation) mod revokes;

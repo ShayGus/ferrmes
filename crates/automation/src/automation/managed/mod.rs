@@ -3,15 +3,14 @@
 
 use serde_json::Value;
 
-use crate::{
-    access::ask::{Done, must},
-    rules::live::Live,
-};
+use crate::{access::ask::Done, rules::live::Live};
 
+pub(super) mod again;
 pub(super) mod held;
 pub(super) mod launch;
 pub(super) mod log;
 pub(super) mod lost;
+pub(super) mod program;
 pub(super) mod pump;
 pub(super) mod spared;
 pub(super) mod turns;
@@ -71,13 +70,4 @@ async fn chat_of(reference: &Live<'_>) -> Done<Value> {
 /// What the gateway knows about an open chat.
 async fn open_chat<'a>(owner: &Live<'a>, chat: &Value) -> Done<Live<'a>> {
     owner.part_of("sessions.__getitem__", [chat]).await
-}
-
-/// The dictionary in a field of the authority. The first one that needs it makes it.
-async fn kept<'a>(owner: &Live<'a>, name: &str) -> Done<Live<'a>> {
-    if let Some(found) = owner.child(name).await? {
-        return Ok(found);
-    }
-    owner.set(name, serde_json::json!({})).await?;
-    must(owner.child(name).await?)
 }

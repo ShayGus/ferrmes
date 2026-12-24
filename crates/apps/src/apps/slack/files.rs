@@ -507,8 +507,9 @@ async fn load_all(
     let mut notes = Vec::new();
     let of = |name: &str| event.get(name).unwrap_or(&Value::Null);
     let files = forwards::all_files(of("files"), of("attachments")).ok_or_else(broken)?;
-    let is_other = forwards::files_of_others(event, &files).ok_or_else(broken)?;
-    for (mut whole, is_other) in files.into_iter().zip(is_other) {
+    let others = forwards::Others::of(event).ok_or_else(broken)?;
+    for (index, mut whole) in files.into_iter().enumerate() {
+        let is_other = others.has(index, &whole);
         if whole
             .get("file_access")
             .is_some_and(|access| access == "check_file_info")

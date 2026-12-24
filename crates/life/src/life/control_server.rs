@@ -7,6 +7,7 @@
 use std::path::Path;
 
 use rustix::{io::Errno, process::getuid};
+use serde::de::IgnoredAny;
 use serde_json::{Map, Value, json};
 
 use super::{
@@ -33,6 +34,10 @@ const WAIT: &str = "gateway.control_socket:asyncio.wait_for";
 const TO_THREAD: &str = "gateway.control_socket:asyncio.to_thread";
 
 pub(super) const RULES: &[Rule] = &[
+    flow!(
+        "gateway.control_socket:GatewayControlServer.__init__",
+        |call| async { set_up(&Live::argument(call, "self")).await }
+    ),
     flow!(
         "gateway.control_socket:GatewayControlServer.start",
         |call| async {
@@ -875,4 +880,49 @@ mod tests {
             assert!(!is_plain(home), "{home}");
         }
     }
+}
+
+/// Sets the fields of a new server.
+async fn set_up(server: &Live<'_>) -> Step<()> {
+    let home = match server.given("home").child("").await? {
+        Some(home) => home,
+        None => {
+            let home = server.other("gateway.status:_get_process_hermes_home");
+            home.part_of("", ()).await?
+        }
+    };
+    // A client refuses a path with a link in it.
+    let path = server.other("gateway.control_socket:Path");
+    let home = path
+        .part_of("", [home])
+        .await?
+        .part_of("resolve", ())
+        .await?;
+    server.set("_home", home).await?;
+    for name in [
+        "ticket_store",
+        "resolve_handler",
+        "_server",
+        "_pipe_server",
+        "_request_dispatch",
+        "_bind_path",
+        "_pointer_file",
+        "_fallback_root",
+    ] {
+        server.set(name, ()).await?;
+    }
+    for name in ["private_handlers", "_file_identities"] {
+        server.set(name, json!({})).await?;
+    }
+    let handlers = json!({
+        "identify": server.other("gateway.control_socket:build_identify_payload"),
+        "status": server.other("gateway.control_socket:build_status_payload"),
+    });
+    server.set("_handlers", handlers).await?;
+    if let Some(more) = server.given("verb_handlers").child("").await? {
+        server
+            .call::<IgnoredAny>("_handlers.update", [more])
+            .await?;
+    }
+    Ok(())
 }

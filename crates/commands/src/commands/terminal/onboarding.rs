@@ -556,7 +556,7 @@ impl<'a> Store<'a> {
     }
 
     /// Ends the talk of a chat for this reason.
-    async fn end(&self, id: &Value, why: &str) -> Value {
+    fn end(&self, id: &Value, why: &str) -> Value {
         let end = new("session_rules.onboarding_flow:End", [why], json!({}));
         let args = (self.records("advance"), &self.persistence, id, end);
         new("functools:partial", args, self.named())
@@ -649,7 +649,7 @@ impl Runs<'_> {
             deleted = discard.call_named("", args, store.named()).await?;
         }
         for id in replaced.iter().filter(|id| !deleted.contains(id)) {
-            let end = store.end(id, "replaced").await;
+            let end = store.end(id, "replaced");
             persistence
                 .function::<Value>("operator:call", [end])
                 .await?;
@@ -682,7 +682,7 @@ async fn skip(client: &Live<'_>, chat: &Live<'_>, params: &Params) -> Step<Value
     if store.record(&last).await?.is_none() {
         return Ok(json!({"skipped": false}));
     }
-    let end = store.end(&id, "skipped").await;
+    let end = store.end(&id, "skipped");
     let step = authority
         .other(WRITE)
         .part_of("", (&authority, end))

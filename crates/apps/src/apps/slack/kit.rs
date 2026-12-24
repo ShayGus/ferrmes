@@ -13,7 +13,7 @@ use crate::{
     },
     pattern::{Captures, Pattern, group, place},
     python::{first_letters, is_true, strip},
-    rules::{Answer, Rule, live::Live},
+    rules::{Answer, Rule, live::Live, values::Tuple},
 };
 
 const MOST_BLOCKS: usize = 50;
@@ -47,6 +47,22 @@ pub(super) const RULES: &[Rule] = &[
         "plugins.platforms.slack.block_kit:_split_text",
         &[],
         |call| Some(split(&call.get::<String>("text")?, call.get("limit")?).into()),
+    ),
+    Rule::plain(
+        "plugins.platforms.slack.block_kit:_list_block",
+        &[],
+        |call| {
+            let items: Vec<Tuple<(usize, bool, String)>> = call.get("items")?;
+            let items = items.into_iter().map(|item| {
+                let (depth, is_numbered, text) = item.items;
+                Item {
+                    depth,
+                    is_numbered,
+                    text,
+                }
+            });
+            Some(list(&items.collect::<Vec<_>>())?.into())
+        },
     ),
     Rule::plain(
         "plugins.platforms.slack.block_kit:_is_list_line",
@@ -389,7 +405,6 @@ fn items(lines: &[&str]) -> (Vec<Item>, usize) {
 }
 
 /// One block for the whole list. Items of the same depth and kind that follow each other are one part of it.
-/// `plugins.platforms.slack.block_kit:_list_block` of Hermes.
 fn list(items: &[Item]) -> Option<Value> {
     let mut parts = Vec::new();
     for run in items.chunk_by(|a, b| (a.depth, a.is_numbered) == (b.depth, b.is_numbered)) {
