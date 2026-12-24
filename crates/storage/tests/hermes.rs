@@ -221,7 +221,7 @@ fn each_step_stores_and_reads_the_same_as_in_hermes() {
     for (scenario, of_hermes) in scenarios.into_iter().zip(&answers) {
         let name = scenario.name.clone();
         let of_rust = answer(scenario);
-        let of_hermes = parsed_links(of_hermes.clone());
+        let of_hermes = parsed_json(of_hermes.clone());
         let strict = Config::new(CompareMode::Strict);
         if let Err(difference) = assert_json_matches_no_panic(&of_rust, &of_hermes, strict) {
             differences.push(format!(
@@ -232,17 +232,28 @@ fn each_step_stores_and_reads_the_same_as_in_hermes() {
     assert!(differences.is_empty(), "{}", differences.join("\n\n"));
 }
 
-/// A read of Hermes gives the links of a message as the stored text, and Rust gives their values. The text itself is
-/// compared too, in the rows under `stored`.
-fn parsed_links(mut of_hermes: Value) -> Value {
+/// Hermes gives links and provider JSON as stored text, while Rust parses their values.
+/// The exact text is compared in the rows under `stored`.
+fn parsed_json(mut of_hermes: Value) -> Value {
     let chats = of_hermes["read"].as_array_mut().unwrap();
     for message in chats
         .iter_mut()
         .flat_map(|chat| chat["messages"].as_array_mut().unwrap())
     {
-        for name in ["absorbed_message_uids", "tool_call_uids"] {
-            if let Some(links) = message.get_mut(name) {
-                *links = serde_json::from_str(links.as_str().unwrap()).unwrap();
+        for name in [
+            "absorbed_message_uids",
+            "tool_call_uids",
+            "reasoning_details",
+            "codex_reasoning_items",
+            "codex_message_items",
+        ] {
+            if let Some(text) = message.get_mut(name) {
+                let parsed = serde_json::from_str(text.as_str().unwrap());
+                if matches!(name, "absorbed_message_uids" | "tool_call_uids") {
+                    *text = parsed.unwrap();
+                } else if let Ok(value) = parsed {
+                    *text = value;
+                }
             }
         }
     }
@@ -481,9 +492,9 @@ fn shown_answer(
         "tool_calls": tool_calls,
         "reasoning": reasoning.text,
         "reasoning_content": reasoning.content,
-        "reasoning_details": stored_text(reasoning.details.as_ref()),
-        "codex_reasoning_items": stored_text(reasoning.codex_reasoning_items.as_ref()),
-        "codex_message_items": stored_text(reasoning.codex_message_items.as_ref()),
+        "reasoning_details": shown_provider_json(reasoning.details.as_ref()),
+        "codex_reasoning_items": shown_provider_json(reasoning.codex_reasoning_items.as_ref()),
+        "codex_message_items": shown_provider_json(reasoning.codex_message_items.as_ref()),
         "finish_reason": finish_reason,
         "token_count": token_count,
     })
@@ -501,12 +512,11 @@ fn shown_result(
     })
 }
 
-/// A read gives the JSON of a provider as the stored text.
-fn stored_text(json: Option<&ProviderJson>) -> Option<&str> {
-    match json? {
-        ProviderJson::Text(text) => Some(text),
-        ProviderJson::Value(value) => panic!("a read parsed {value}"),
-    }
+fn shown_provider_json(json: Option<&ProviderJson>) -> Option<Value> {
+    Some(match json? {
+        ProviderJson::Text(text) => Value::String(text.clone()),
+        ProviderJson::Value(value) => value.clone(),
+    })
 }
 
 fn now() -> f64 {

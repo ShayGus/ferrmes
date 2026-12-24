@@ -58,7 +58,9 @@ pub(super) fn message(row: &Row<'_>) -> rusqlite::Result<StoredMessage> {
 }
 
 fn provider_json(row: &Row<'_>, column: &str) -> rusqlite::Result<Option<ProviderJson>> {
-    Ok(columns::value(row, column)?.map(ProviderJson::Text))
+    Ok(columns::value::<String>(row, column)?.map(|text| {
+        json::from_str(&text).map_or_else(|_| ProviderJson::Text(text), ProviderJson::Value)
+    }))
 }
 
 /// An older Hermes put the JSON into a JSON text one time too often.

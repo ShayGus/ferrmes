@@ -1,9 +1,9 @@
 //! Keeps the database away from other users of the computer.
 
 use std::{
-    fs::{self, OpenOptions, Permissions},
+    fs::{self, OpenOptions},
     io::{self, ErrorKind},
-    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
 };
 
@@ -55,12 +55,61 @@ fn create_if_missing(path: &Path) -> io::Result<()> {
 /// This user made the link and owns the file behind it.
 fn is_link_of_owner(path: &Path) -> bool {
     let owner = geteuid().as_raw();
-    fs::symlink_metadata(path).is_ok_and(|link| link.is_symlink() && link.uid() == owner)
-        && fs::metadata(path).is_ok_and(|target| target.uid() == owner)
+    fs::symlink_metadata(path).is_ok_and(|link| {
+        link.is_symlink()
+            && fs::metadata(path).is_ok_and(|target| owns_both(owner, link.uid(), target.uid()))
+    })
+}
+
+fn owns_both(owner: u32, link: u32, target: u32) -> bool {
+    link == owner && target == owner
+}
+
+#[cfg(target_os = "linux")]
+fn restrict(path: &Path) -> io::Result<()> {
+    use rustix::fs::{Mode, OFlags, open};
+
+    let fd = match open(
+        path,
+        OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    ) {
+        Ok(fd) => fd,
+        Err(rustix::io::Errno::NOENT) => return Ok(()),
+        Err(error) => return Err(error.into()),
+    };
+    restrict_pinned(&fd)
+}
+
+#[cfg(target_os = "linux")]
+fn restrict_pinned(fd: &std::os::fd::OwnedFd) -> io::Result<()> {
+    use rustix::fs::{FileType, fstat};
+    use std::{
+        fs::Permissions,
+        os::{fd::AsRawFd, unix::fs::PermissionsExt},
+    };
+
+    match FileType::from_raw_mode(fstat(fd)?.st_mode) {
+        FileType::Symlink => Err(rustix::io::Errno::LOOP.into()),
+        FileType::RegularFile => {
+            match fs::set_permissions(
+                format!("/proc/self/fd/{}", fd.as_raw_fd()),
+                Permissions::from_mode(OWNER_ONLY),
+            ) {
+                Err(error) if error.kind() == ErrorKind::NotFound => {
+                    tracing::debug!("/proc is unavailable, so file permissions stay as they are");
+                    Ok(())
+                }
+                result => result,
+            }
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Takes the rights of other users away from a file. A missing file is fine. A link is refused, because somebody else
 /// can use it as a trap.
+#[cfg(not(target_os = "linux"))]
 fn restrict(path: &Path) -> io::Result<()> {
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
@@ -71,7 +120,56 @@ fn restrict(path: &Path) -> io::Result<()> {
         return Err(io::Error::other("it is a link that this user did not make"));
     }
     if metadata.is_file() {
-        fs::set_permissions(path, Permissions::from_mode(OWNER_ONLY))?;
+        rustix::fs::chmodat(
+            rustix::fs::CWD,
+            path,
+            rustix::fs::Mode::from_raw_mode(OWNER_ONLY),
+            rustix::fs::AtFlags::SYMLINK_NOFOLLOW,
+        )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_ends_of_an_owner_link_must_belong_to_the_user() {
+        for (link, target, allowed) in [(7, 7, true), (8, 7, false), (7, 8, false)] {
+            assert_eq!(owns_both(7, link, target), allowed);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn replacing_a_pinned_path_cannot_change_the_link_target() -> io::Result<()> {
+        use rustix::fs::{Mode, OFlags, open};
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        let original = home.path().join("original");
+        let target = home.path().join("target");
+        fs::write(&path, "original")?;
+        fs::write(&target, "unrelated")?;
+        for file in [&path, &target] {
+            fs::set_permissions(file, fs::Permissions::from_mode(0o666))?;
+        }
+        let fd = open(
+            &path,
+            OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?;
+        fs::rename(&path, &original)?;
+        symlink(&target, &path)?;
+        restrict_pinned(&fd)?;
+        assert_eq!(
+            fs::metadata(&original)?.permissions().mode() & 0o777,
+            OWNER_ONLY
+        );
+        assert_eq!(fs::metadata(&target)?.permissions().mode() & 0o777, 0o666);
+        assert!(restrict(&path).is_err());
+        Ok(())
+    }
 }

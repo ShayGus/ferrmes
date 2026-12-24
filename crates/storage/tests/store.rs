@@ -80,15 +80,19 @@ fn home_with_session() -> (TempDir, PathBuf) {
 
 #[test]
 fn a_link_beside_the_file_is_refused() {
-    let (home, path) = home();
-    let target = home.path().join("target");
-    fs::write(&target, "mine").unwrap();
-    symlink(&target, home.path().join("state.db-wal")).unwrap();
-    assert!(matches!(
-        Store::open(&path, None),
-        Err(StoreError::File { .. })
-    ));
-    assert_eq!(fs::read(&target).unwrap(), b"mine");
+    for suffix in ["-wal", "-shm"] {
+        let (home, path) = home();
+        let target = home.path().join("target");
+        fs::write(&target, "mine").unwrap();
+        fs::set_permissions(&target, Permissions::from_mode(0o666)).unwrap();
+        symlink(&target, home.path().join(format!("state.db{suffix}"))).unwrap();
+        assert!(matches!(
+            Store::open(&path, None),
+            Err(StoreError::File { .. })
+        ));
+        assert_eq!(fs::read(&target).unwrap(), b"mine");
+        assert_eq!(rights(&target), 0o666);
+    }
 }
 
 #[test]
@@ -370,23 +374,26 @@ fn the_log_names_a_damaged_column_but_not_its_value() {
     let conn = Connection::open(&path).unwrap();
     conn.execute_batch(
         "INSERT INTO messages (session_id, role, content, timestamp, token_count, tool_calls, tool_call_uids)
-         VALUES ('s', 'user', 'text', 1.0, 'private', '\"private\"', '{\"private\": 1}')",
+         VALUES ('s', 'user', 'text', 8.4e252, -918273645, '\"private\"', '{\"private\": 1}')",
     )
     .unwrap();
     let store = Store::open(&path, None).unwrap();
     let log = log_of(&home, || {
         store.messages(&id("s")).unwrap();
     });
-    for column in ["token_count", "tool_calls", "tool_call_uids"] {
+    for column in ["token_count", "timestamp", "tool_calls", "tool_call_uids"] {
         assert!(log.contains(column), "{column} is missing in: {log}");
     }
-    assert!(!log.contains("private"), "{log}");
+    for private in ["private", "8.4", "918273645"] {
+        assert!(!log.contains(private), "{log}");
+    }
 }
 
 /// Runs the work and returns what it wrote to the log.
 fn log_of(home: &TempDir, work: impl FnOnce()) -> String {
     let path = home.path().join("log");
     let subscriber = tracing_subscriber::fmt()
+        .without_time()
         .with_writer(Mutex::new(File::create(&path).unwrap()))
         .with_ansi(false)
         .finish();
@@ -401,7 +408,8 @@ fn a_damaged_time_is_in_the_log_and_a_missing_one_is_not() {
     store.create_session(&session("damaged")).unwrap();
     let conn = Connection::open(&path).unwrap();
     conn.execute(
-        "UPDATE sessions SET ended_at = 8.4e252 WHERE id = 'damaged'",
+        "UPDATE sessions SET started_at = 8.4e252, ended_at = 8.4e252,
+         message_count = -918273645, tool_call_count = -918273645 WHERE id = 'damaged'",
         [],
     )
     .unwrap();
@@ -410,11 +418,14 @@ fn a_damaged_time_is_in_the_log_and_a_missing_one_is_not() {
             assert_eq!(store.session(&id(name)).unwrap().unwrap().ended_at, None);
         }
     });
-    assert_eq!(log.lines().count(), 1, "{log}");
-    assert!(
-        log.contains("WARN") && log.contains("damaged") && log.contains("ended_at"),
-        "{log}"
-    );
+    assert_eq!(log.lines().count(), 4, "{log}");
+    for column in ["started_at", "ended_at", "message_count", "tool_call_count"] {
+        assert!(log.contains(column), "{log}");
+    }
+    assert!(log.contains("WARN") && log.contains("damaged"), "{log}");
+    for private in ["8.4", "918273645"] {
+        assert!(!log.contains(private), "{log}");
+    }
 }
 
 #[test]
@@ -493,4 +504,256 @@ fn each_role_comes_back_with_its_own_type() {
     }
     let stored = store.messages(&id("s")).unwrap();
     assert!(stored.iter().map(|stored| &stored.body).eq(&messages));
+}
+
+#[test]
+fn a_dangling_owner_link_is_refused_without_creating_its_target() {
+    let (home, path) = home();
+    let target = home.path().join("unmounted.db");
+    symlink(&target, &path).unwrap();
+    assert!(matches!(
+        Store::open(&path, None),
+        Err(StoreError::File { .. })
+    ));
+    assert!(!target.exists());
+}
+
+#[test]
+fn scalar_integers_must_fit_sqlite_but_json_integers_need_not() {
+    let (_home, path) = home_with_session();
+    let mut store = Store::open(&path, None).unwrap();
+    for number in [9_223_372_036_854_775_809_u64, u64::MAX] {
+        let message = user(json!(number));
+        assert!(matches!(
+            store.append(&id("s"), &message),
+            Err(StoreError::ContentIntegerOutOfRange)
+        ));
+        let group = [BatchMessage::from(user("first")), message.into()];
+        assert!(matches!(
+            store.append_batch(&id("s"), &group),
+            Err(StoreError::ContentIntegerOutOfRange)
+        ));
+        assert!(store.messages(&id("s")).unwrap().is_empty());
+        assert_eq!(store.session(&id("s")).unwrap().unwrap().message_count, 0);
+    }
+    let contents = [
+        json!(i64::MIN),
+        json!(i64::MAX),
+        json!([u64::MAX]),
+        json!({"n": u64::MAX}),
+    ];
+    for content in &contents {
+        store.append(&id("s"), &user(content.clone())).unwrap();
+    }
+    let messages = store.messages(&id("s")).unwrap();
+    assert_eq!(messages.len(), 4);
+    for (message, expected) in messages.iter().zip([
+        UserMessage::new(i64::MIN.to_string()),
+        UserMessage::new(i64::MAX.to_string()),
+        UserMessage::new(json!([u64::MAX])),
+        UserMessage::new(json!({"n": u64::MAX})),
+    ]) {
+        assert_eq!(message.body, expected.into());
+    }
+}
+
+#[test]
+fn scalar_floats_use_the_sqlite_librarys_text_spelling() {
+    let (_home, path) = home_with_session();
+    let mut store = Store::open(&path, None).unwrap();
+    let oracle = Connection::open_in_memory().unwrap();
+    oracle
+        .execute_batch("CREATE TABLE spelling (value TEXT)")
+        .unwrap();
+    for number in [
+        0.1 + 0.2,
+        1e16,
+        5e-324,
+        100.0,
+        1.0 / 3.0,
+        f64::MIN_POSITIVE,
+        f64::MAX,
+        9_007_199_254_740_993.0,
+    ] {
+        oracle.execute("DELETE FROM spelling", []).unwrap();
+        oracle
+            .execute("INSERT INTO spelling VALUES (?)", [number])
+            .unwrap();
+        let expected: String = oracle
+            .query_one("SELECT value FROM spelling", [], |row| row.get(0))
+            .unwrap();
+        store.append(&id("s"), &user(json!(number))).unwrap();
+        assert_eq!(
+            store.messages(&id("s")).unwrap().last().unwrap().body,
+            UserMessage::new(expected).into()
+        );
+    }
+}
+
+#[test]
+fn provider_values_round_trip_and_damaged_text_survives() {
+    let (_home, path) = home_with_session();
+    let mut store = Store::open(&path, None).unwrap();
+    for provider in [
+        ProviderJson::Value(json!([{"encrypted_content": "x".repeat(120_000)}])),
+        ProviderJson::Text("{damaged".to_owned()),
+    ] {
+        let message = AssistantMessage {
+            reasoning: Reasoning {
+                details: Some(provider.clone()),
+                codex_reasoning_items: Some(provider.clone()),
+                codex_message_items: Some(provider),
+                ..Reasoning::default()
+            },
+            ..AssistantMessage::new("answer")
+        };
+        store.append(&id("s"), &message.clone().into()).unwrap();
+        assert_eq!(
+            store.messages(&id("s")).unwrap().last().unwrap().body,
+            message.into()
+        );
+    }
+}
+
+#[test]
+fn provider_text_is_not_encoded_twice_when_copied() {
+    let (_home, path) = home_with_session();
+    let mut store = Store::open(&path, None).unwrap();
+    let text = "[{ \"type\": \"reasoning\", \"text\": \"kept\" }]";
+    let provider = ProviderJson::Text(text.to_owned());
+    let message = AssistantMessage {
+        reasoning: Reasoning {
+            details: Some(provider.clone()),
+            codex_reasoning_items: Some(provider.clone()),
+            codex_message_items: Some(provider),
+            ..Reasoning::default()
+        },
+        ..AssistantMessage::new("answer")
+    };
+    store.append(&id("s"), &message.into()).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let columns = [
+        "reasoning_details",
+        "codex_reasoning_items",
+        "codex_message_items",
+    ];
+    let values: Vec<String> = columns
+        .iter()
+        .map(|column| {
+            conn.query_one(&format!("SELECT {column} FROM messages"), [], |row| {
+                row.get(0)
+            })
+            .unwrap()
+        })
+        .collect();
+    assert_eq!(values, vec![text; 3]);
+    let copied = AssistantMessage {
+        reasoning: Reasoning {
+            details: Some(ProviderJson::Text(values[0].clone())),
+            codex_reasoning_items: Some(ProviderJson::Text(values[1].clone())),
+            codex_message_items: Some(ProviderJson::Text(values[2].clone())),
+            ..Reasoning::default()
+        },
+        ..AssistantMessage::new("answer")
+    };
+    store.append(&id("s"), &copied.into()).unwrap();
+    let read = store.messages(&id("s")).unwrap();
+    assert_eq!(read[0].body, read[1].body);
+    let expected = ProviderJson::Value(json!([{"type": "reasoning", "text": "kept"}]));
+    let answer = AssistantMessage {
+        reasoning: Reasoning {
+            details: Some(expected.clone()),
+            codex_reasoning_items: Some(expected.clone()),
+            codex_message_items: Some(expected),
+            ..Reasoning::default()
+        },
+        ..AssistantMessage::new("answer")
+    };
+    assert_eq!(read[1].body, answer.into());
+    for column in columns {
+        let stored: Vec<String> = conn
+            .prepare(&format!("SELECT {column} FROM messages ORDER BY id"))
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(stored, vec![text; 2]);
+    }
+}
+
+#[test]
+fn a_read_checkpoint_still_replaces_older_checkpoints() {
+    let (_home, path) = home_with_session();
+    let mut store = Store::open(&path, None).unwrap();
+    let message = AssistantMessage {
+        reasoning: Reasoning {
+            codex_reasoning_items: Some(ProviderJson::Value(
+                json!([{"type": "compaction", "encrypted_content": "checkpoint"}]),
+            )),
+            ..Reasoning::default()
+        },
+        ..AssistantMessage::new("answer")
+    };
+    store
+        .append_batch(&id("s"), &[message.clone().into()])
+        .unwrap();
+    let read = store.messages(&id("s")).unwrap().remove(0);
+    store
+        .append_batch(&id("s"), &[NewMessage::from(read.body).into()])
+        .unwrap();
+    let messages = store.messages(&id("s")).unwrap();
+    assert_eq!(messages[0].body, AssistantMessage::new("answer").into());
+    assert_eq!(messages[1].body, message.into());
+}
+
+#[test]
+fn unknown_blob_columns_do_not_change_the_messages() {
+    let (_home, path) = home_with_session();
+    let mut store = Store::open(&path, None).unwrap();
+    store.append(&id("s"), &user("hello")).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch("ALTER TABLE messages ADD COLUMN future_blob BLOB; UPDATE messages SET future_blob = x'fffe';").unwrap();
+    let messages = store.messages(&id("s")).unwrap();
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].body, UserMessage::new("hello").into());
+    assert!(matches!(&messages[0].body, Message::User(message)
+        if serde_json::to_string(&message.content).unwrap() == r#""hello""#));
+}
+
+#[test]
+fn a_settled_open_leaves_the_database_unchanged() {
+    let (_home, path) = home_with_session();
+    let before = fs::read(&path).unwrap();
+    let observer = Connection::open(&path).unwrap();
+    let version = || {
+        observer
+            .query_one::<i64, _, _>("PRAGMA data_version", [], |row| row.get(0))
+            .unwrap()
+    };
+    let previous = version();
+    for _ in 0..2 {
+        let store = Store::open(&path, None).unwrap();
+        assert!(store.session(&id("s")).unwrap().is_some());
+    }
+    assert_eq!(version(), previous);
+    assert_eq!(fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn a_settled_open_does_not_wait_for_another_writer() {
+    use std::time::{Duration, Instant};
+
+    let (_home, path) = home_with_session();
+    let writer = Connection::open(&path).unwrap();
+    writer
+        .execute_batch(
+            "BEGIN IMMEDIATE; UPDATE state_meta SET value = value WHERE key = 'nonexistent'",
+        )
+        .unwrap();
+    let started = Instant::now();
+    let store = Store::open(&path, None).unwrap();
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(store.session(&id("s")).unwrap().is_some());
+    writer.execute_batch("ROLLBACK").unwrap();
 }

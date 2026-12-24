@@ -18,6 +18,8 @@ pub enum StoreError {
     Retired(SessionId),
     #[error("the chat `{0}` ended when Hermes made it shorter. It goes on in a new chat")]
     ClosedByCompression(SessionId),
+    #[error("the scalar content integer is outside SQLite’s signed 64-bit range")]
+    ContentIntegerOutOfRange,
     #[error("a message needs the name of a role")]
     NoRole,
     #[error(

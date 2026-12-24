@@ -60,9 +60,8 @@ pub struct Reasoning {
 /// JSON that only its provider understands, for example encrypted thinking.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProviderJson {
-    /// From an answer of the provider.
+    /// A JSON value from the provider or parsed from a stored cell.
     Value(Value),
-    /// From the database, or from a caller that has it as text. The text can be large, so nobody parses it before it is
-    /// needed. It can be damaged.
+    /// Text supplied by a caller is stored unchanged. A read parses valid JSON and keeps damaged text here.
     Text(String),
 }

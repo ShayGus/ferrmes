@@ -13,8 +13,8 @@ use crate::hermes_format::json;
 
 /// The value of a cell. `None` if it is empty or damaged.
 pub(crate) fn value<T: FromSql>(row: &Row<'_>, column: &str) -> rusqlite::Result<Option<T>> {
-    Option::column_result(row.get_ref(column)?).or_else(|error| {
-        warn!(%error, column, "a stored value is damaged, so it is not used");
+    Option::column_result(row.get_ref(column)?).or_else(|_| {
+        warn!(column, "a stored value is damaged, so it is not used");
         Ok(None)
     })
 }
@@ -32,8 +32,8 @@ pub(crate) fn timestamp(row: &Row<'_>, column: &str) -> rusqlite::Result<Option<
     };
     match Timestamp::try_from(seconds) {
         Ok(time) => Ok(Some(time)),
-        Err(error) => {
-            warn!(%error, column, "a stored time is damaged, so it is not used");
+        Err(_) => {
+            warn!(column, "a stored time is damaged, so it is not used");
             Ok(None)
         }
     }

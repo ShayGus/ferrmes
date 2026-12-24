@@ -60,6 +60,7 @@ The other functions of the Hermes storage are not ported: titles and lists of ch
 - A file of an older Hermes is refused with a clear message. Hermes itself changes such a file to the new form at its next start.
 - Two kinds of user messages are stored without `display_identity`, the check sum that finds copies of a message: the summary of a chat that Hermes made shorter, and a message into a running turn that has its own text for the model. Hermes adds a missing check sum itself.
 - Half of a surrogate pair (a broken Unicode character) in stored JSON is read as U+FFFD. An integer above 64 bits is read as a floating point number. JSON with `NaN`, or with more than 127 levels, counts as damaged.
+- After the last valid second in 2103, further messages of a group get the same time.
 - A cell with a value that makes no sense, such as a text in place of a time or a negative number of tokens, is read as empty. Python gives the wrong value back.
 
 ## Contract of the program today

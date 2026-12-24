@@ -4,6 +4,8 @@ use ferrmes_types::Content;
 use rusqlite::types::Value as Cell;
 use tracing::warn;
 
+use crate::StoreError;
+
 use super::{
     json,
     repr::{float_repr, str_or_none_repr, str_repr},
@@ -12,7 +14,7 @@ use super::{
 /// Marks a content that is JSON and not text, for example a text with a picture.
 const JSON_PREFIX: &str = "\0json:";
 
-pub(crate) fn content_to_cell(content: &Content) -> serde_json::Result<Cell> {
+pub(crate) fn content_to_cell(content: &Content) -> Result<Cell, StoreError> {
     Ok(match content {
         Content::Empty => Cell::Null,
         Content::Text(text) if !text.starts_with(JSON_PREFIX) => Cell::Text(text.clone()),
@@ -21,11 +23,19 @@ pub(crate) fn content_to_cell(content: &Content) -> serde_json::Result<Cell> {
             Cell::Text(format!("{JSON_PREFIX}{}", json::to_string(content)?))
         }
         Content::Bool(is_true) => Cell::Integer((*is_true).into()),
-        Content::Number(number) => match (number.as_i64(), number.as_f64()) {
-            (Some(number), _) => Cell::Integer(number),
-            (None, Some(number)) => Cell::Real(number),
-            (None, None) => Cell::Text(number.to_string()),
-        },
+        Content::Number(number) => {
+            if let Some(number) = number.as_i64() {
+                Cell::Integer(number)
+            } else if number.is_u64() {
+                return Err(StoreError::ContentIntegerOutOfRange);
+            } else {
+                Cell::Real(
+                    number
+                        .as_f64()
+                        .ok_or(StoreError::ContentIntegerOutOfRange)?,
+                )
+            }
+        }
     })
 }
 
@@ -36,8 +46,8 @@ pub(crate) fn content_from_text(text: String) -> Content {
     };
     match json::from_str::<serde_json::Value>(json) {
         Ok(value) => value.into(),
-        Err(error) => {
-            warn!(%error, "the stored content is damaged, so it stays as it is");
+        Err(_) => {
+            warn!("the stored content is damaged, so it stays as it is");
             Content::Text(text)
         }
     }
