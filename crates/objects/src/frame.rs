@@ -353,7 +353,11 @@ impl Frame {
 
     async fn perform(self: &Arc<Self>, message: Value) -> Reply {
         let has_changes = message.get("set").is_some();
+        let shown = tracing::enabled!(tracing::Level::DEBUG).then(|| message.to_string());
         let result = self.act(message).await;
+        if let (Some(message), Err(error)) = (&shown, &result) {
+            tracing::debug!(name = self.name, message, %error, "a call ended with an error");
+        }
         let needs = if has_changes {
             self.look_up_needs().await
         } else {
