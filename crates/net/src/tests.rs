@@ -377,31 +377,31 @@ async fn an_unknown_certificate_stops_the_request() {
     assert!(error.kind().is_before_sending(), "{error:?}");
 }
 
-/// A web socket server that sends these bytes after the handshake, and then what it gets.
+/// A web socket server that sends these bytes after the handshake.
 async fn socket_server(first: &'static [u8], then_ends: bool) -> String {
+    let head = "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: KEY";
+    switching_server(head.to_owned(), first, then_ends).await
+}
+
+/// The same with these headers. `KEY` stands for the right answer to the key of the client.
+async fn switching_server(head: String, first: &'static [u8], then_ends: bool) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}/", listener.local_addr().unwrap());
     tokio::spawn(async move {
         let (mut stream, _) = listener.accept().await.unwrap();
-        let head = request(&mut stream).await.unwrap();
-        let key = head
-            .split_once("Sec-Websocket-Key: ")
-            .unwrap()
-            .1
-            .lines()
-            .next()
-            .unwrap();
-        let accept = tokio_tungstenite::tungstenite::handshake::derive_accept_key(key.as_bytes());
-        let answer = format!(
-            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
-        );
-        stream
-            .write_all(&[answer.as_bytes(), first].concat())
-            .await
-            .unwrap();
-        if !then_ends {
-            sleep(Duration::from_secs(5)).await;
+        let request = request(&mut stream).await.unwrap();
+        let (_, key) = request.split_once("Sec-Websocket-Key: ").unwrap();
+        let key = key.lines().next().unwrap().as_bytes();
+        let key = tokio_tungstenite::tungstenite::handshake::derive_accept_key(key);
+        let head = head.trim_end().replace("KEY", &key);
+        let head = format!("HTTP/1.1 101 Switching Protocols\r\n{head}\r\n\r\n");
+        let answer = [head.as_bytes(), first].concat();
+        stream.write_all(&answer).await.unwrap();
+        if then_ends {
+            stream.shutdown().await.unwrap();
         }
+        // What the client says does not matter.
+        stream.read_to_end(&mut Vec::new()).await.ok();
     });
     url
 }
@@ -449,7 +449,7 @@ async fn a_web_socket_gives_each_frame_and_says_how_it_ended() {
 #[tokio::test]
 async fn a_wrong_goodbye_or_text_ends_as_with_the_python_libraries() {
     let bad_text = (Some("Invalid UTF-8 text message"), 1007);
-    let cases: [(&'static [u8], _, _); 9] = [
+    let cases: [(&'static [u8], _, _); 11] = [
         (
             b"\x88\x02\x03\xec",
             "sent 1002 (protocol error) invalid status code; no close frame received",
@@ -488,6 +488,18 @@ async fn a_wrong_goodbye_or_text_ends_as_with_the_python_libraries() {
             "sent 1007 (invalid frame payload data) invalid start byte at position 4; no close frame received",
             bad_text,
         ),
+        // The goodbye comes before the end of a message.
+        (
+            b"\x01\x01a\x88\x02\x03\xe8",
+            "received 1000 (OK); then sent 1002 (protocol error) incomplete fragmented message",
+            (None, 1000),
+        ),
+        // The server says goodbye two times.
+        (
+            b"\x88\x00\x88\x02\x0f\xa0",
+            "received 1005 (no status received [internal]); then sent 1005 (no status received [internal])",
+            (None, 4000),
+        ),
         (
             b"\x81\x03\xc3(a",
             "sent 1007 (invalid frame payload data) invalid continuation byte at position 0; no close frame received",
@@ -504,8 +516,7 @@ async fn a_wrong_goodbye_or_text_ends_as_with_the_python_libraries() {
     ];
     for (bytes, of_websockets, of_aiohttp) in cases {
         let end = async |library| {
-            // The server goes, because `websockets` waits for that after a right goodbye.
-            let url = socket_server(bytes, library == Library::Websockets).await;
+            let url = socket_server(bytes, true).await;
             let request = plain(library).build().socket(&url);
             let mut socket = request.open().await.unwrap();
             while socket.next().await.is_some() {}
@@ -577,6 +588,86 @@ async fn a_refused_web_socket_has_the_status() {
         error.to_string(),
         "server rejected WebSocket connection: HTTP 403"
     );
+}
+
+/// `websockets` 15.0.1 and `aiohttp` 3.14.5 said this about the same answers.
+#[tokio::test]
+async fn a_wrong_handshake_has_the_error_of_the_python_library() {
+    const RIGHT: &str = "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: KEY";
+    let mixed =
+        "Upgrade: websocket\r\nConnection: keep-alive, Upgrade\r\nSec-WebSocket-Accept: KEY";
+    let other = "Upgrade: h2c/2\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: KEY";
+    let odd = "Upgrade: (x)\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: KEY";
+    let wrong_key = "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: x";
+    let no_key = "Upgrade: websocket\r\nConnection: Upgrade";
+    let wrong_connection = "101, message='Invalid connection header'";
+    let wrong_upgrade = "101, message='Invalid upgrade header'";
+    let wrong_answer = "101, message='Invalid challenge response'";
+    for (head, more, class, text, of_aiohttp) in [
+        (mixed, "", "", "", wrong_connection),
+        (
+            other,
+            "",
+            "InvalidUpgrade",
+            "invalid Upgrade header: h2c/2",
+            wrong_upgrade,
+        ),
+        (
+            odd,
+            "",
+            "InvalidHeaderFormat",
+            "invalid Upgrade header: expected protocol at 0 in (x)",
+            wrong_upgrade,
+        ),
+        (
+            wrong_key,
+            "",
+            "InvalidHeaderValue",
+            "invalid Sec-WebSocket-Accept header: x",
+            wrong_answer,
+        ),
+        (
+            no_key,
+            "",
+            "InvalidHeader",
+            "missing Sec-WebSocket-Accept header",
+            wrong_answer,
+        ),
+        (
+            RIGHT,
+            "Sec-WebSocket-Protocol: q",
+            "NegotiationError",
+            "unsupported subprotocol: q",
+            "",
+        ),
+        (
+            RIGHT,
+            "Sec-WebSocket-Protocol: a, b",
+            "InvalidHeader",
+            "invalid Sec-WebSocket-Protocol header: multiple values: a, b",
+            "",
+        ),
+        (
+            RIGHT,
+            "Sec-WebSocket-Extensions: a b",
+            "InvalidHeaderFormat",
+            "invalid Sec-WebSocket-Extensions header: expected comma at 2 in a b",
+            "",
+        ),
+    ] {
+        let error = async |library| {
+            let url = switching_server(format!("{head}\r\n{more}"), b"", true).await;
+            let request = plain(library).build().socket(&url).protocols(["a", "b"]);
+            let error = request.open().await.err();
+            error.map(|error| (error.class().to_owned(), error.to_string()))
+        };
+        let class = format!("websockets.exceptions:{class}");
+        let expected = (!text.is_empty()).then(|| (class, text.to_owned()));
+        assert_eq!(error(Library::Websockets).await, expected);
+        let class = "aiohttp.client_exceptions:WSServerHandshakeError".to_owned();
+        let expected = (!of_aiohttp.is_empty()).then(|| (class, of_aiohttp.to_owned()));
+        assert_eq!(error(Library::Aiohttp).await, expected);
+    }
 }
 
 mod server {
@@ -866,7 +957,8 @@ mod server {
         let server = server.await.unwrap();
         let client = Options::new(Library::Websockets).build();
         let url = format!("ws://127.0.0.1:{}/echo", server.port());
-        let mut socket = client.socket(&url).open().await.unwrap();
+        let request = client.socket(&url).protocols(["b"]);
+        let mut socket = request.open().await.unwrap();
         // No two pieces are the same, so it stays large.
         let mut seed = 1_u32;
         let mut noise = || {

@@ -198,11 +198,11 @@ impl Exchange for Line {
                             (Some((code, reason)), _) => gone(code, reason.as_deref()),
                             // The client sent something wrong or too large.
                             (None, Some(end)) => match (end.received, end.sent) {
-                                (Some((code, reason)), _) => gone(code, Some(&reason)),
-                                (None, Some((code @ (1002 | 1007 | 1009), reason))) => {
+                                (_, Some((code @ (1002 | 1007 | 1009), reason))) => {
                                     self.has_fault.store(true, Ordering::Relaxed);
                                     gone(code, Some(&reason))
                                 }
+                                (Some((code, reason)), _) => gone(code, Some(&reason)),
                                 _ => gone(NO_CODE, None),
                             },
                             (None, None) => gone(NO_CODE, None),

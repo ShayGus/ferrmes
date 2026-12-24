@@ -149,6 +149,8 @@ const WEBSOCKETS: Names = errors! { "websockets.exceptions":
     "InvalidMessage" of "websockets.exceptions:InvalidHandshake";
     "InvalidStatus" of "websockets.exceptions:InvalidHandshake";
     "InvalidHeader" of "websockets.exceptions:InvalidHandshake";
+    "InvalidHeaderFormat" of "websockets.exceptions:InvalidHeader";
+    "InvalidHeaderValue" of "websockets.exceptions:InvalidHeader";
     "InvalidUpgrade" of "websockets.exceptions:InvalidHeader";
     "NegotiationError" of "websockets.exceptions:InvalidHandshake";
     "ProtocolError" of "websockets.exceptions:WebSocketException";

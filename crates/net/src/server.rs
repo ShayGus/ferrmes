@@ -517,7 +517,7 @@ pub fn socket(
     };
     let deflate = deflate.map_err(|why| {
         let headers = [(header::CONNECTION, "close")];
-        let why = format!("Failed to open a WebSocket connection: {why}.\n");
+        let why = format!("Failed to open a WebSocket connection: {}.\n", why.text);
         (StatusCode::BAD_REQUEST, headers, why).into_response()
     })?;
     let mut answer = (StatusCode::SWITCHING_PROTOCOLS, headers).into_response();

@@ -2,10 +2,7 @@
 
 use std::time::Duration;
 
-use hyper::{
-    Method, StatusCode,
-    header::{self, HeaderValue},
-};
+use hyper::{Method, StatusCode, header};
 use tokio::time::{Instant, timeout_at};
 use tokio_tungstenite::tungstenite::{
     handshake::{client::generate_key, derive_accept_key},
@@ -16,6 +13,7 @@ use super::{
     client::{Client, Request, Timeouts},
     deflate,
     error::{ErrorKind, Library, WebError},
+    handshake,
     socket::{Socket, SocketOptions},
 };
 
@@ -125,72 +123,54 @@ impl SocketRequest {
         }
         let answer = request.following(true).upgrade().await?;
         let status = answer.status();
-        let refused = |aiohttp: &str, websockets: &str| {
-            let text = match library {
-                Library::Websockets => websockets.to_owned(),
-                Library::Aiohttp | Library::Httpx => {
-                    format!("{}, message='{aiohttp}'", status.as_u16())
-                }
-            };
+        let refused = |text: String| {
             WebError::new(library, ErrorKind::Handshake, text).with_status(status.as_u16())
         };
-        if status != StatusCode::SWITCHING_PROTOCOLS {
-            return Err(refused(
-                "Invalid response status",
-                &format!(
+        let is_open = status == StatusCode::SWITCHING_PROTOCOLS;
+        let headers = answer.headers();
+        let (protocol, deflate) = if library == Library::Websockets {
+            if !is_open {
+                return Err(refused(format!(
                     "server rejected WebSocket connection: HTTP {}",
                     status.as_u16()
-                ),
-            ));
-        }
-        let is = |name, wanted: &str| {
-            let value = answer
-                .headers()
-                .get(name)
-                .and_then(|value| value.to_str().ok());
-            value.is_some_and(|value| {
-                value
-                    .split(',')
-                    .any(|word| word.trim().eq_ignore_ascii_case(wanted))
-            })
+                )));
+            }
+            handshake::check(headers, &key)
+                .and_then(|()| {
+                    let deflate = deflate::agree(options.compresses, headers)?;
+                    Ok((handshake::protocol(headers, &protocols)?, deflate))
+                })
+                .map_err(WebError::refused)?
+        } else {
+            let text_of = |name| {
+                let value = headers.get(name).and_then(|value| value.to_str().ok());
+                value.unwrap_or_default()
+            };
+            let wrong = if !is_open {
+                Some("Invalid response status")
+            } else if !text_of(header::UPGRADE).eq_ignore_ascii_case("websocket") {
+                Some("Invalid upgrade header")
+            } else if !text_of(header::CONNECTION).eq_ignore_ascii_case("upgrade") {
+                Some("Invalid connection header")
+            } else if text_of(header::SEC_WEBSOCKET_ACCEPT) != derive_accept_key(key.as_bytes()) {
+                Some("Invalid challenge response")
+            } else {
+                None
+            };
+            if let Some(why) = wrong {
+                return Err(refused(format!("{}, message='{why}'", status.as_u16())));
+            }
+            // `aiohttp` does not mind a protocol that it did not ask for.
+            let mut chosen = text_of(header::SEC_WEBSOCKET_PROTOCOL)
+                .split(',')
+                .map(str::trim);
+            let protocol = chosen.find(|name| protocols.iter().any(|known| known == name));
+            (protocol.map(str::to_owned), None)
         };
-        if !is(header::UPGRADE, "websocket") {
-            return Err(refused("Invalid upgrade header", "missing Upgrade header"));
-        }
-        if !is(header::CONNECTION, "upgrade") {
-            return Err(refused(
-                "Invalid connection header",
-                "missing Connection header",
-            ));
-        }
-        let accept = answer
-            .headers()
-            .get(header::SEC_WEBSOCKET_ACCEPT)
-            .map(HeaderValue::as_bytes);
-        if accept != Some(derive_accept_key(key.as_bytes()).as_bytes()) {
-            return Err(refused(
-                "Invalid challenge response",
-                "invalid Sec-WebSocket-Accept header",
-            ));
-        }
-        let deflate = match library {
-            Library::Websockets => deflate::agree(options.compresses, answer.headers()),
-            // `aiohttp` asks for nothing, and does not look at it.
-            Library::Aiohttp | Library::Httpx => Ok(None),
-        };
-        let deflate = deflate.map_err(|why| WebError::new(library, ErrorKind::Extension, why))?;
-        let chosen = answer
-            .headers()
-            .get(header::SEC_WEBSOCKET_PROTOCOL)
-            .and_then(|value| value.to_str().ok());
-        let mut chosen = chosen.unwrap_or_default().split(',').map(str::trim);
-        let protocol = chosen
-            .find(|name| protocols.iter().any(|known| known == name))
-            .map(str::to_owned);
-        let wire = answer.upgrade().await.map_err(|error| {
-            let why = "The connection did not switch";
-            refused(why, why).because(error)
-        })?;
+        let wire = answer
+            .upgrade()
+            .await
+            .map_err(|error| refused("The connection did not switch".to_owned()).because(error))?;
         Ok(Socket::open(Box::new(wire), Role::Client, protocol, options, deflate).await)
     }
 }

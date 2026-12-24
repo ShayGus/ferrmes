@@ -5,19 +5,15 @@ use std::{fmt, io, time::Duration};
 use futures_util::{SinkExt, StreamExt};
 use hyper::body::Bytes;
 use tokio::{
-    io::{AsyncRead, AsyncWrite},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite},
     sync::{mpsc, oneshot, watch},
-    time::{Instant, sleep_until, timeout},
+    time::{Instant, sleep_until, timeout, timeout_at},
 };
 use tokio_tungstenite::{
     WebSocketStream,
     tungstenite::{
         Error, Message,
-        error::{CapacityError, ProtocolError},
-        protocol::{
-            CloseFrame, Role, WebSocketConfig,
-            frame::coding::{CloseCode, OpCode},
-        },
+        protocol::{CloseFrame, Role, WebSocketConfig, frame::coding::CloseCode},
     },
 };
 use tokio_util::sync::{CancellationToken, DropGuard};
@@ -34,6 +30,8 @@ pub(super) type BoxedWire = Box<dyn Wire>;
 
 /// So many frames wait for a slow reader. Then the other side has to wait too.
 const WAITING: usize = 16;
+/// 30 years, because an [`Instant`] has an end.
+const FOREVER: Duration = Duration::from_hours(30 * 365 * 24);
 
 /// The limits and the pings of a web socket.
 #[derive(Clone, Copy, Debug)]
@@ -103,6 +101,8 @@ pub struct Closed {
     pub by_other: bool,
     /// Why the connection broke, if it did.
     pub error: Option<String>,
+    /// The code of a second goodbye of the other side. Only `aiohttp` looks for it, and only after one without a code.
+    second: Option<u16>,
 }
 
 impl Closed {
@@ -120,11 +120,11 @@ impl Closed {
         self.received.as_ref().map_or(1006, |(code, _)| *code)
     }
 
-    /// `close_code` of `aiohttp`: also the own code after a wrong frame. When the other side gave no code, it is 1006 or,
-    /// after an own goodbye, 0.
+    /// `close_code` of `aiohttp`: also the own code after a wrong frame. When the other side gave no code, it is the code
+    /// of its next goodbye, or 1006. After an own goodbye it is 0.
     pub fn aiohttp_code(&self) -> u16 {
         match (&self.received, &self.sent) {
-            (Some((1005, _)), _) if self.by_other => 1006,
+            (Some((1005, _)), _) if self.by_other => self.second.unwrap_or(1006),
             (Some((1005, _)), _) => 0,
             (Some((code, _)), _) => *code,
             (None, Some((code, _))) if self.error.is_some() => *code,
@@ -231,9 +231,10 @@ impl Socket {
         options: SocketOptions,
         deflate: Option<Deflate>,
     ) -> Self {
+        // The codec before `tungstenite` looks at the size of each message.
         let limits = WebSocketConfig::default()
-            .max_message_size(options.max_message)
-            .max_frame_size(options.max_message)
+            .max_message_size(None)
+            .max_frame_size(None)
             .read_buffer_size(16 * 1024)
             // Each message goes out at once.
             .write_buffer_size(0);
@@ -245,6 +246,7 @@ impl Socket {
         let stop = CancellationToken::new();
         let worker = Worker {
             stream,
+            is_client: role == Role::Client,
             orders: of_senders,
             options,
             stop: stop.clone(),
@@ -364,6 +366,7 @@ impl Sender {
 
 struct Worker {
     stream: WebSocketStream<BoxedWire>,
+    is_client: bool,
     orders: mpsc::Receiver<Order>,
     options: SocketOptions,
     stop: CancellationToken,
@@ -419,8 +422,16 @@ impl Worker {
                     }
                 }
                 next = self.stream.next(), if held.is_none() || is_closing => {
-                    let Some(next) = next else { break };
-                    let Some(message) = self.message_of(next).await else { return };
+                    let message = match next {
+                        Some(Ok(message)) => message,
+                        Some(Err(error)) => {
+                            if let Some(end) = self.last_words(error, ping_at, end_by).await {
+                                held.get_or_insert(Frame::Close(end));
+                            }
+                            break;
+                        }
+                        None => break,
+                    };
                     if pings_when_quiet || matches!(message, Message::Pong(_)) {
                         pong_by = None;
                         lost_pings = 0;
@@ -433,18 +444,13 @@ impl Worker {
                         Message::Binary(bytes) => Frame::Binary(bytes),
                         Message::Ping(bytes) => Frame::Ping(bytes),
                         Message::Pong(bytes) => Frame::Pong(bytes),
-                        Message::Close(end) => {
-                            let end = end.map(|end| (u16::from(end.code), end.reason.as_str().to_owned()));
-                            let wait = self.hear_goodbye(end.clone());
-                            end_by.get_or_insert(Instant::now() + wait);
-                            Frame::Close(end)
-                        }
-                        Message::Frame(_) => continue,
+                        // The codec before `tungstenite` keeps each goodbye.
+                        Message::Close(_) | Message::Frame(_) => continue,
                     };
                     if !self.options.shows_pings && matches!(frame, Frame::Ping(_) | Frame::Pong(_)) {
                         continue;
                     }
-                    if self.closed.sent.is_some() && !matches!(frame, Frame::Close(_)) {
+                    if self.closed.sent.is_some() {
                         // Who says goodbye does not have to read any more.
                         frames.try_send(frame).ok();
                     } else if held.is_none() {
@@ -477,7 +483,8 @@ impl Worker {
                         return;
                     }
                     self.closed.error = Some("keepalive ping timeout".to_owned());
-                    return self.say_goodbye(1011, "keepalive ping timeout").await;
+                    self.say_goodbye(1011, "keepalive ping timeout").await;
+                    return self.wait_for_end(Instant::now() + self.options.close_wait).await;
                 }
                 () = until(end_by) => break,
             }
@@ -488,43 +495,91 @@ impl Worker {
         }
     }
 
-    /// Answers a goodbye that `tungstenite` cannot answer. After each other error the connection is at its end.
-    async fn message_of(&mut self, next: Result<Message, Error>) -> Option<Message> {
-        let error = match next {
-            Ok(message) => return Some(message),
-            Err(error) => error,
-        };
-        let Some(Goodbye(end)) = goodbye_of(&error).cloned() else {
-            self.breaks(error).await;
+    /// The connection cannot go on, because the other side said goodbye, it did something wrong, or it is gone. The
+    /// result is its goodbye for the reader.
+    async fn last_words(
+        &mut self,
+        error: Error,
+        ping_at: Option<Instant>,
+        end_by: Option<Instant>,
+    ) -> Option<Option<(u16, String)>> {
+        let now = Instant::now();
+        // `websockets` ends a connection only when the server did, or when it wants to send the next ping.
+        let next_ping = ping_at.unwrap_or(now + FOREVER);
+        let latest = next_ping.max(now + self.options.close_wait);
+        if let Some(fault) = cause::<Fault>(&error) {
+            let latest = if fault.is_in_text {
+                now + self.options.close_wait
+            } else {
+                latest
+            };
+            self.refuse(fault.clone(), end_by.unwrap_or(latest)).await;
             return None;
-        };
-        self.closed.by_other = self.closed.sent.is_none();
-        match &end {
-            Some((code, reason)) if self.options.library != Library::Aiohttp => {
-                self.say_goodbye(*code, reason).await;
-            }
-            _ => self.say_goodbye(1000, "").await,
         }
-        Some(Message::Close(end.map(|(code, reason)| CloseFrame {
-            code: code.into(),
-            reason: reason.into(),
-        })))
-    }
-
-    /// The other side says goodbye. The result is the time that it has to go.
-    fn hear_goodbye(&mut self, end: Option<(u16, String)>) -> Duration {
-        let known = end.unwrap_or((1005, String::new()));
-        if self.closed.sent.is_none() {
-            // The library sends the same code back.
-            self.closed.sent = Some(known.clone());
-            self.closed.by_other = true;
+        let Goodbye(end) = cause::<Goodbye>(&error)?.clone();
+        let known = end.clone().unwrap_or((1005, String::new()));
+        self.closed.by_other = self.closed.sent.is_none();
+        if self.closed.by_other {
+            if self.options.library == Library::Aiohttp {
+                self.say_goodbye(1000, "").await;
+                if end.is_none() {
+                    self.closed.second = self.next_code().await;
+                }
+            } else {
+                self.say_goodbye(known.0, &known.1).await;
+            }
+            self.closed.sent.get_or_insert_with(|| known.clone());
         }
         self.closed.received = Some(known);
+        self.wait_for_end(end_by.unwrap_or(latest)).await;
+        Some(end)
+    }
+
+    /// Ends the connection because of a wrong frame.
+    async fn refuse(&mut self, fault: Fault, latest: Instant) {
         if self.options.library == Library::Aiohttp {
-            // `aiohttp` does not wait for the server to go.
-            Duration::ZERO
-        } else {
-            self.options.close_wait
+            if self.closed.sent.is_none() {
+                // `aiohttp` does not tell the other side what is wrong.
+                self.say_goodbye(fault.code, "").await;
+                self.closed.error = Some(fault.why);
+            }
+            return;
+        }
+        if fault.goodbye.is_some() {
+            self.closed.by_other = self.closed.sent.is_none();
+            self.closed.received = fault.goodbye;
+        }
+        let is_explained = self.options.explains_bad_text || !fault.is_in_text;
+        let why = if is_explained { &*fault.why } else { "" };
+        self.say_goodbye(fault.code, why).await;
+        self.closed.error = Some(why.to_owned());
+        self.wait_for_end(latest).await;
+    }
+
+    /// A client of `websockets` lets the server end the connection.
+    async fn wait_for_end(&mut self, latest: Instant) {
+        if self.is_client && self.options.library == Library::Websockets {
+            timeout_at(latest, self.rest()).await.ok();
+        }
+    }
+
+    /// The code of the next goodbye.
+    async fn next_code(&mut self) -> Option<u16> {
+        let error = timeout(self.options.close_wait, self.rest()).await.ok()??;
+        let Goodbye(end) = error.get_ref()?.downcast_ref()?;
+        Some(end.as_ref().map_or(0, |(code, _)| *code))
+    }
+
+    /// Reads until the connection ends. The result is the error that ends it, if there is one.
+    async fn rest(&mut self) -> Option<io::Error> {
+        let wire = self.stream.get_mut();
+        let mut room = vec![0; 1024];
+        loop {
+            match wire.read(&mut room).await {
+                Ok(0) => return None,
+                Ok(_) => {}
+                Err(error) => return Some(error),
+            }
         }
     }
 
@@ -552,19 +607,11 @@ impl Worker {
             // What the other side said before it went away tells more than this error.
             while let Ok(Some(next)) = timeout(Duration::from_millis(100), self.stream.next()).await
             {
-                match next {
-                    Ok(Message::Close(Some(end))) => {
-                        self.closed.received =
-                            Some((u16::from(end.code), end.reason.as_str().to_owned()));
-                    }
-                    Ok(_) => {}
-                    Err(error) => {
-                        if let Some(Goodbye(Some(end))) = goodbye_of(&error) {
-                            self.closed.received = Some(end.clone());
-                        }
-                        break;
-                    }
+                let Err(error) = next else { continue };
+                if let Some(Goodbye(Some(end))) = cause(&error) {
+                    self.closed.received = Some(end.clone());
                 }
+                break;
             }
             self.closed.error.get_or_insert(error.to_string());
             return false;
@@ -576,100 +623,22 @@ impl Worker {
         if self.closed.sent.is_some() {
             return;
         }
-        let frame = CloseFrame {
+        // The code 1005 stands for a goodbye without a code.
+        let frame = (code != 1005).then(|| CloseFrame {
             code: CloseCode::from(code),
             reason: short(reason).into(),
-        };
-        let sending = self.stream.close(Some(frame));
+        });
+        let sending = self.stream.close(frame);
         match timeout(self.options.close_wait, sending).await {
             Ok(Ok(())) => self.closed.sent = Some((code, short(reason).to_owned())),
             Ok(Err(error)) => self.closed.error = Some(error.to_string()),
             Err(_) => {}
         }
     }
-
-    /// The connection cannot go on.
-    async fn breaks(&mut self, error: Error) {
-        let is_aiohttp = self.options.library == Library::Aiohttp;
-        if is_aiohttp && self.closed.sent.is_some() {
-            return;
-        }
-        let (code, why) = match error {
-            Error::Io(ref error) if let Some(fault) = fault_of(error) => match fault {
-                Fault::Broken | Fault::WrongGoodbye(_) => (1002, fault.to_string()),
-                Fault::TooLarge { .. } => (1009, fault.to_string()),
-                Fault::NoText { is_goodbye, .. }
-                    if !is_goodbye && !self.options.explains_bad_text =>
-                {
-                    (1007, String::new())
-                }
-                Fault::NoText { .. } => (1007, fault.to_string()),
-            },
-            // The other side is gone, or both sides closed.
-            Error::ConnectionClosed
-            | Error::AlreadyClosed
-            | Error::Io(_)
-            | Error::Protocol(ProtocolError::ResetWithoutClosingHandshake) => return,
-            Error::Capacity(CapacityError::MessageTooLong { size, max_size }) if is_aiohttp => (
-                1009,
-                format!("Message size {size} exceeds limit {max_size}"),
-            ),
-            Error::Capacity(CapacityError::MessageTooLong { size, max_size }) => (
-                1009,
-                format!("frame with {size} bytes exceeds limit of {max_size} bytes"),
-            ),
-            Error::Protocol(ProtocolError::InvalidOpcode(code)) if is_aiohttp => {
-                (1002, format!("Unexpected opcode={code}"))
-            }
-            Error::Protocol(ProtocolError::InvalidOpcode(_)) => (1002, "invalid opcode".to_owned()),
-            Error::Protocol(
-                ProtocolError::MaskedFrameFromServer | ProtocolError::UnmaskedFrameFromClient,
-            ) => (1002, "incorrect masking".to_owned()),
-            Error::Protocol(error) => (1002, wrong_frame(&error, is_aiohttp)),
-            error => (1002, error.to_string()),
-        };
-        // `aiohttp` does not tell the other side what is wrong.
-        self.say_goodbye(code, if is_aiohttp { "" } else { &why })
-            .await;
-        self.closed.error = Some(why);
-    }
 }
 
-/// The words of the Python library for a wrong frame.
-fn wrong_frame(error: &ProtocolError, is_aiohttp: bool) -> String {
-    let [websockets, aiohttp] = match error {
-        ProtocolError::NonZeroReservedBits => [
-            "reserved bits must be 0",
-            "Received frame with non-zero reserved bits",
-        ],
-        ProtocolError::FragmentedControlFrame => [
-            "fragmented control frame",
-            "Received fragmented control frame",
-        ],
-        ProtocolError::ControlFrameTooBig => [
-            "control frame too long",
-            "Control frame payload cannot be larger than 125 bytes",
-        ],
-        ProtocolError::UnexpectedContinueFrame => [
-            "unexpected continuation frame",
-            "Continuation frame for non started message",
-        ],
-        ProtocolError::ExpectedFragment(_) if !is_aiohttp => ["expected a continuation frame"; 2],
-        ProtocolError::ExpectedFragment(kind) => {
-            let code = u8::from(OpCode::Data(*kind));
-            return format!("The opcode in non-fin frame is expected to be zero, got {code}");
-        }
-        error => return error.to_string(),
-    };
-    if is_aiohttp { aiohttp } else { websockets }.to_owned()
-}
-
-/// What was wrong with a frame.
-fn fault_of(error: &io::Error) -> Option<&Fault> {
-    error.get_ref()?.downcast_ref()
-}
-
-fn goodbye_of(error: &Error) -> Option<&Goodbye> {
+/// The error of the codec before `tungstenite`.
+fn cause<T: std::error::Error + 'static>(error: &Error) -> Option<&T> {
     match error {
         Error::Io(error) => error.get_ref()?.downcast_ref(),
         _ => None,

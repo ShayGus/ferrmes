@@ -2,6 +2,8 @@
 
 use std::{error::Error, fmt, io, iter::successors};
 
+use super::handshake::Refusal;
+
 /// The Python library whose behavior a client has: its headers, time limits, redirects and errors.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Library {
@@ -58,8 +60,6 @@ pub enum ErrorKind {
     TooManyRedirects,
     /// The server did not switch to the web socket.
     Handshake,
-    /// The server wants an extension of web sockets that this side did not ask for.
-    Extension,
     /// Something else, for example a file of the request that cannot be read.
     Other,
 }
@@ -115,11 +115,9 @@ impl ErrorKind {
                 Self::Proxy | Self::Socks => "httpx:ProxyError",
                 Self::Write => "httpx:WriteError",
                 Self::Read => "httpx:ReadError",
-                Self::Disconnected
-                | Self::Protocol
-                | Self::Incomplete
-                | Self::Handshake
-                | Self::Extension => "httpx:RemoteProtocolError",
+                Self::Disconnected | Self::Protocol | Self::Incomplete | Self::Handshake => {
+                    "httpx:RemoteProtocolError"
+                }
                 Self::Decode => "httpx:DecodingError",
                 Self::TooManyRedirects => "httpx:TooManyRedirects",
                 Self::TooLarge | Self::Other => "builtins:ValueError",
@@ -147,9 +145,7 @@ impl ErrorKind {
                 Self::Protocol => "aiohttp.client_exceptions:ClientResponseError",
                 Self::Incomplete | Self::Decode => "aiohttp.client_exceptions:ClientPayloadError",
                 Self::TooManyRedirects => "aiohttp.client_exceptions:TooManyRedirects",
-                Self::Handshake | Self::Extension => {
-                    "aiohttp.client_exceptions:WSServerHandshakeError"
-                }
+                Self::Handshake => "aiohttp.client_exceptions:WSServerHandshakeError",
                 Self::TooLarge | Self::Other => "builtins:ValueError",
             },
             Library::Websockets => match self {
@@ -174,7 +170,6 @@ impl ErrorKind {
                 Self::TooLarge => "websockets.exceptions:PayloadTooBig",
                 Self::TooManyRedirects => "websockets.exceptions:SecurityError",
                 Self::Handshake => "websockets.exceptions:InvalidStatus",
-                Self::Extension => "websockets.exceptions:NegotiationError",
                 Self::Other => "builtins:ValueError",
             },
         }
@@ -189,6 +184,8 @@ pub struct WebError {
     library: Library,
     text: String,
     status: Option<u16>,
+    /// What `websockets` calls a wrong handshake.
+    refusal: Option<&'static str>,
     source: Option<Box<dyn Error + Send + Sync>>,
 }
 
@@ -199,7 +196,16 @@ impl WebError {
             library,
             text: text.into(),
             status: None,
+            refusal: None,
             source: None,
+        }
+    }
+
+    /// The answer of the server is not the one of a web socket.
+    pub(super) fn refused(refusal: Refusal) -> Self {
+        Self {
+            refusal: Some(refusal.class),
+            ..Self::new(Library::Websockets, ErrorKind::Handshake, refusal.text)
         }
     }
 
@@ -229,14 +235,13 @@ impl WebError {
 
     /// The Python class of this error, such as `httpx:ConnectError`.
     pub fn class(&self) -> &'static str {
-        match (self.library, self.kind, self.status) {
-            (Library::Websockets, ErrorKind::Handshake, Some(101)) => {
-                "websockets.exceptions:InvalidUpgrade"
-            }
+        if let Some(refusal) = self.refusal {
+            return refusal;
+        }
+        match (self.library, self.kind) {
             (
                 Library::Websockets,
                 ErrorKind::Connect | ErrorKind::ProxyConnect | ErrorKind::SocksConnect,
-                _,
             ) => match self.number() {
                 Some(111) | None => "builtins:ConnectionRefusedError",
                 Some(110) => "builtins:TimeoutError",

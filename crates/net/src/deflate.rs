@@ -18,7 +18,10 @@ use tokio_tungstenite::tungstenite::{
     },
 };
 
-use super::frames::Fault;
+use super::{
+    frames::Fault,
+    handshake::{Reader, Refusal},
+};
 
 const NAME: &str = "permessage-deflate";
 /// What a client asks for.
@@ -46,9 +49,6 @@ pub(super) struct Deflate {
     own: Way,
     other: Way,
 }
-
-/// The name and the parameters of an extension.
-type Extension = (String, Vec<(String, Option<String>)>);
 
 /// The parameters of `permessage-deflate`.
 #[derive(Default)]
@@ -109,10 +109,9 @@ fn can_send(way: Way) -> bool {
     way.window > 8
 }
 
-/// The answer of a server to the request of a client, for its header and for this side. The error is the text of
-/// `websockets` for a wrong header.
-pub(super) fn accept(headers: &HeaderMap) -> Result<Option<(HeaderValue, Deflate)>, String> {
-    let of_client = extensions(headers)?;
+/// The answer of a server to the request of a client, for its header and for this side.
+pub(super) fn accept(headers: &HeaderMap) -> Result<Option<(HeaderValue, Deflate)>, Refusal> {
+    let of_client = Reader::extensions(headers)?;
     Ok(of_client.into_iter().find_map(|(name, parameters)| {
         let mut asked = Asked::new(&parameters, true).filter(|_| name == NAME)?;
         let window = asked.server_window.unwrap_or(LARGEST_WINDOW);
@@ -136,13 +135,13 @@ pub(super) fn accept(headers: &HeaderMap) -> Result<Option<(HeaderValue, Deflate
     }))
 }
 
-/// What a server answered to a client of `websockets`. The error is the text of `websockets`.
-pub(super) fn agree(is_asked: bool, headers: &HeaderMap) -> Result<Option<Deflate>, String> {
+/// What a server answered to a client of `websockets`.
+pub(super) fn agree(is_asked: bool, headers: &HeaderMap) -> Result<Option<Deflate>, Refusal> {
     if !is_asked && headers.contains_key(header::SEC_WEBSOCKET_EXTENSIONS) {
-        return Err("no extensions supported".to_owned());
+        return Err(Refusal::negotiation("no extensions supported"));
     }
     let mut agreed = None;
-    for (name, parameters) in extensions(headers)? {
+    for (name, parameters) in Reader::extensions(headers)? {
         let asked = Asked::new(&parameters, false).filter(|_| name == NAME && agreed.is_none());
         let ways = asked.map(|asked| asked.ways());
         let Some([other, own]) = ways.filter(|[_, own]| can_send(*own)) else {
@@ -154,123 +153,13 @@ pub(super) fn agree(is_asked: bool, headers: &HeaderMap) -> Result<Option<Deflat
                 })
                 .collect();
             let shown = shown.join(", ");
-            return Err(format!(
+            return Err(Refusal::negotiation(format!(
                 "Unsupported extension: name = {name}, params = [{shown}]"
-            ));
+            )));
         };
         agreed = Some(Deflate { own, other });
     }
     Ok(agreed)
-}
-
-/// Reads the headers for extensions as `websockets` does.
-fn extensions(headers: &HeaderMap) -> Result<Vec<Extension>, String> {
-    let mut found = Vec::new();
-    for value in headers.get_all(header::SEC_WEBSOCKET_EXTENSIONS) {
-        let text = String::from_utf8_lossy(value.as_bytes());
-        let mut reader = Reader {
-            header: &text,
-            at: 0,
-        };
-        let mut read = || {
-            while reader.skip(',') {}
-            loop {
-                found.push(reader.extension()?);
-                if reader.rest().is_empty() {
-                    return Ok(());
-                }
-                if !reader.skip(',') {
-                    return Err(reader.wrong("expected comma"));
-                }
-                while reader.skip(',') {}
-                if reader.rest().is_empty() {
-                    return Ok(());
-                }
-            }
-        };
-        read().map_err(|why| format!("invalid Sec-WebSocket-Extensions header: {why}"))?;
-    }
-    Ok(found)
-}
-
-struct Reader<'a> {
-    header: &'a str,
-    at: usize,
-}
-
-impl Reader<'_> {
-    fn rest(&self) -> &str {
-        &self.header[self.at..]
-    }
-
-    fn wrong(&self, what: &str) -> String {
-        format!("{what} at {} in {}", self.at, self.header)
-    }
-
-    /// Goes over so many bytes and the spaces after them.
-    fn go(&mut self, length: usize) {
-        self.at += length;
-        let rest = self.rest();
-        self.at += rest.len() - rest.trim_start_matches([' ', '\t']).len();
-    }
-
-    /// Goes over this letter, if it is the next one.
-    fn skip(&mut self, letter: char) -> bool {
-        let is_next = self.rest().starts_with(letter);
-        if is_next {
-            self.go(letter.len_utf8());
-        }
-        is_next
-    }
-
-    fn word(&mut self) -> Result<String, String> {
-        let rest = self.rest();
-        let length = rest.find(|letter| !is_of_word(letter));
-        let word = rest[..length.unwrap_or(rest.len())].to_owned();
-        if word.is_empty() {
-            return Err(self.wrong("expected token"));
-        }
-        self.go(word.len());
-        Ok(word)
-    }
-
-    fn quoted(&mut self) -> Result<String, String> {
-        let mut word = String::new();
-        let mut letters = self.rest().char_indices().skip(1);
-        while let Some((at, letter)) = letters.next() {
-            match letter {
-                '"' if word.is_empty() || !word.chars().all(is_of_word) => {
-                    return Err(self.wrong("invalid quoted header content"));
-                }
-                '"' => {
-                    self.go(at + 1);
-                    return Ok(word);
-                }
-                '\\' => word.extend(letters.next().map(|(_, letter)| letter)),
-                letter => word.push(letter),
-            }
-        }
-        Err(self.wrong("expected quoted string"))
-    }
-
-    fn extension(&mut self) -> Result<Extension, String> {
-        let name = self.word()?;
-        let mut parameters = Vec::new();
-        while self.skip(';') {
-            let name = self.word()?;
-            let value = match self.skip('=') {
-                false => None,
-                true if self.rest().starts_with('"') => Some(self.quoted()?),
-                true => Some(self.word()?),
-            };
-            parameters.push((name, value));
-        }
-        Ok((name, parameters))
-    }
-}
-
-fn is_of_word(letter: char) -> bool {
-    letter.is_ascii_alphanumeric() || "-!#$%&'*+.^_`|~".contains(letter)
 }
 
 /// Compresses the messages of this side.
@@ -324,8 +213,6 @@ pub(super) struct Unzip {
     /// The most bytes of a message.
     most: usize,
     decoder: Decompress,
-    /// The bytes of the message before this frame.
-    known: usize,
 }
 
 impl Unzip {
@@ -334,7 +221,6 @@ impl Unzip {
             way: deflate.other,
             most,
             decoder: Self::decoder(deflate.other),
-            known: 0,
         }
     }
 
@@ -343,47 +229,48 @@ impl Unzip {
         Decompress::new_with_window_bits(false, way.window.max(9))
     }
 
-    /// The content of a frame.
+    /// Adds the content of a frame to its message.
     pub(super) fn open(
         &mut self,
         bytes: &[u8],
         is_first: bool,
         is_final: bool,
-    ) -> Result<Vec<u8>, Fault> {
-        if is_first {
-            self.known = 0;
-            if self.way.forgets {
-                self.decoder = Self::decoder(self.way);
-            }
+        message: &mut Vec<u8>,
+    ) -> Result<(), Fault> {
+        if is_first && self.way.forgets {
+            self.decoder = Self::decoder(self.way);
         }
-        let mut opened = Vec::new();
-        self.unzip(bytes, &mut opened)?;
+        let known = (!is_first).then_some(message.len());
+        self.unzip(bytes, known, message)?;
         if is_final {
-            self.unzip(&END, &mut opened)?;
+            self.unzip(&END, known, message)?;
         }
-        self.known += opened.len();
-        Ok(opened)
+        Ok(())
     }
 
-    fn unzip(&mut self, mut bytes: &[u8], into: &mut Vec<u8>) -> Result<(), Fault> {
+    fn unzip(
+        &mut self,
+        mut bytes: &[u8],
+        known: Option<usize>,
+        into: &mut Vec<u8>,
+    ) -> Result<(), Fault> {
         loop {
             into.reserve(ROOM);
             let before = self.decoder.total_in();
             let sync = FlushDecompress::Sync;
             let status = self.decoder.decompress_vec(bytes, into, sync);
-            let status = status.map_err(|_| Fault::Broken)?;
+            let status = status.map_err(|_| Fault::broken())?;
             let read = usize::try_from(self.decoder.total_in() - before);
             bytes = &bytes[read.unwrap_or(bytes.len())..];
-            if into.len() > self.most.saturating_sub(self.known) {
-                let (known, most) = (self.known, self.most);
-                return Err(Fault::TooLarge { known, most });
+            if into.len() > self.most {
+                return Err(Fault::too_large(None, known, self.most));
             }
             let has_all = into.len() < into.capacity();
             if status == Status::StreamEnd || (bytes.is_empty() && has_all) {
                 return Ok(());
             }
             if status == Status::BufError && has_all {
-                return Err(Fault::Broken);
+                return Err(Fault::broken());
             }
         }
     }
