@@ -31,6 +31,7 @@ fn names() -> impl Iterator<Item = Names> {
     let library = ferrmes_stdlib::NAMES.iter().copied();
     own.chain(library)
         .chain(ferrmes_storage::NAMES.iter().copied())
+        .chain(ferrmes_boards::NAMES.into_iter().flatten().copied())
 }
 
 /// The classes that a class comes from.

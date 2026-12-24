@@ -209,7 +209,8 @@ class Module:
     def write(self):
         """The Rust code of all functions, and their names."""
         self.walk(self.tree.body, "", None)
-        lines = [f"//! `{self.name}` of Hermes, written by `test-kit/port.py`.", "", "use ferrmes_stdlib::{code, code::*};", ""]
+        library = "ferrmes_stdlib::{code, code::*}" if self.functions else "ferrmes_objects::Names"
+        lines = [f"//! `{self.name}` of Hermes, written by `test-kit/port.py`.", "", f"use {library};", ""]
         for _, _, code in self.functions:
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")
@@ -692,7 +693,7 @@ class Function:
                 self.errors.append(error)
                 if self.places.pop(id(handler), None):
                     self.fresh[handler.name] = Names.of(*handler.body).stores[handler.name] > 0
-                start = self.assign(ast.Name(handler.name, ast.Store()), f"{error}.clone().into()") if handler.name else []
+                start = self.assign(ast.Name(handler.name, ast.Store()), f"Val::from({error}.clone())") if handler.name else []
                 code = "\n".join([*start, f"{done} = block(async {{\n{self.inner_block(handler.body)}\n}}).await;"])
                 self.errors.pop()
                 parts.append((test, code))
@@ -1138,7 +1139,8 @@ class Function:
         else:
             is_any = name == "any"
             sign = "" if is_any else "!"
-            inside = lambda: [f"if {sign}{self.paren(self.test(comprehension.elt))} {{", f"{found} = {str(is_any).lower()};",
+            test = lambda: self.test(comprehension.elt) if is_any else self.paren(self.test(comprehension.elt))
+            inside = lambda: [f"if {sign}{test()} {{", f"{found} = {str(is_any).lower()};",
                               f"break {label};", "}"]
             start, end = f"let mut {found} = {str(not is_any).lower()};", found
         lines = self.comprehend(comprehension.generators, inside, comprehension.elt)

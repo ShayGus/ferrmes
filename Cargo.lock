@@ -1609,6 +1609,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrmes-boards"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
 name = "ferrmes-busy"
 version = "0.1.0"
 dependencies = [
@@ -1988,6 +1996,7 @@ dependencies = [
  "fallible-iterator",
  "fancy-regex",
  "ferrmes-base",
+ "ferrmes-boards",
  "ferrmes-objects",
  "ferrmes-storage",
  "form_urlencoded",

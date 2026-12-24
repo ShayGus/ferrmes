@@ -1,0 +1,14 @@
+[package]
+name = "ferrmes-boards"
+description = "A part of ferrmes. The boards of Hermes (kanban) and the move away from the old core."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-objects.workspace = true
+ferrmes-stdlib.workspace = true
