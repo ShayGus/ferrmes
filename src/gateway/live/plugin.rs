@@ -75,7 +75,7 @@ fn with_plugin<W: Future<Output = Result> + Send + 'static>(
     let settings = home.folder.path().join("config.yaml");
     let text = fs::read_to_string(&settings).unwrap();
     fs::write(&settings, text + "plugins:\n  enabled: [mine]\n").unwrap();
-    let world = World::with_rules(names().chain([NAMES]), pieces::all(), environ::get);
+    let world = World::with_rules(names().chain([NAMES]), pieces::with_helpers(), environ::get);
     world.connect(Arc::new(home.agent()));
     let own = world.clone();
     let start = async move {

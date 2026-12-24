@@ -23,11 +23,48 @@ use crate::{
     },
     python::{is_true, json_compact_line, sorted, str_of},
     rules::{
-        Call, HermesError, Rule,
+        Answer, Call, HermesError, Rule,
         live::Live,
         values::{Object, Plain, PlainRef, Tuple},
     },
 };
+
+/// The Python program does this itself. It reads the saved answer in the thread that it runs in.
+pub(in crate::profiles) const HISTORY: &[Rule] = &[Rule::flow(
+    "gateway.platforms.api_server_runs:_resolve_conversation_history",
+    &[],
+    |call| {
+        Box::pin(async move {
+            let Plain(body) = call.get("body")?;
+            let saved = async |previous: &Value| {
+                let store = Live::argument(&call, "self")
+                    .part_of("_current_response_store", ())
+                    .await?;
+                Ok(store.call("get", [PlainRef(previous)]).await?)
+            };
+            let items = match found(&body, saved).await {
+                Ok((messages, instructions, start)) => (messages, instructions, start, Value::Null),
+                Err(Halt::Done(refusal)) => match refusal.into_result() {
+                    Ok(refusal) => {
+                        let instructions = body.get("instructions").cloned();
+                        (
+                            Vec::new(),
+                            instructions.unwrap_or_default(),
+                            Value::Null,
+                            refusal,
+                        )
+                    }
+                    Err(error) => return Some(Answer::raises(error)),
+                },
+                Err(Halt::ForPython) => return None,
+            };
+            let (messages, instructions, start, refusal) = items;
+            let messages: Vec<_> = messages.into_iter().map(Plain).collect();
+            let items = (messages, Plain(instructions), start, refusal);
+            Answer::of(&Tuple { items })
+        })
+    },
+)];
 
 const CANCELLED: &str = "asyncio.exceptions:CancelledError";
 /// The tables of a run in this process.
@@ -41,7 +78,6 @@ const TABLES: [&str; 6] = [
 ];
 
 pub(in crate::profiles) const RULES: &[Rule] = &[
-    // `gateway.platforms.api_server:APIServerAdapter._handle_runs` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_handle_runs",
         &[HEADERS, LONGEST_NAME, OWN_NAME, PROFILE],
@@ -191,7 +227,6 @@ fn message(input: &Value) -> Result<Value, Halt> {
 }
 
 /// The chat before the message, if the request has it.
-/// `gateway.platforms.api_server_runs:_resolve_conversation_history` of Hermes.
 fn given_before(body: &Value) -> Result<Vec<Value>, Halt> {
     let history = body.get("conversation_history").unwrap_or_default();
     if !is_true(history) {
@@ -238,6 +273,36 @@ fn before_last(input: &Value) -> Result<Vec<Value>, Halt> {
     Ok(messages)
 }
 
+/// The chat before the message, its instructions, and the id of the chat of the answer that the request continues.
+/// `saved` reads such an answer.
+/// `gateway.platforms.api_server_runs:_resolve_conversation_history` of Hermes.
+async fn found(
+    body: &Value,
+    saved: impl AsyncFnOnce(&Value) -> Result<Value, Halt>,
+) -> Result<(Vec<Value>, Value, Value), Halt> {
+    let mut messages = given_before(body)?;
+    let mut instructions = body.get("instructions").cloned().unwrap_or_default();
+    let mut start = Value::Null;
+    let previous = body.get("previous_response_id").filter(|id| is_true(id));
+    if let Some(previous) = previous.filter(|_| messages.is_empty()) {
+        let mut saved = or_python(without_tuples(saved(previous).await?))?;
+        if is_true(&saved) {
+            let mut take = |name| saved.get_mut(name).map_or_default(Value::take);
+            if let Value::Array(history) = take("conversation_history") {
+                messages = history;
+            }
+            start = take("session_id");
+            if instructions.is_null() {
+                instructions = take("instructions");
+            }
+        }
+    }
+    if messages.is_empty() {
+        messages = before_last(&body["input"])?;
+    }
+    Ok((messages, instructions, start))
+}
+
 /// The chat before the message.
 struct Before {
     messages: Vec<Value>,
@@ -249,29 +314,12 @@ struct Before {
 
 impl Before {
     async fn of(call: &Call, body: &Value) -> Result<Self, Halt> {
-        let mut messages = given_before(body)?;
-        let mut instructions = body.get("instructions").cloned().unwrap_or_default();
-        let mut start = Value::Null;
-        let previous = body.get("previous_response_id").filter(|id| is_true(id));
-        if let Some(previous) = previous.filter(|_| messages.is_empty()) {
+        let saved = async |previous: &Value| {
             let get = part_of(Store::of(call).await?.0, "get");
             let args = json!([get, PlainRef(previous)]);
-            let saved: Value = gate(call).await?.call("to_thread", args).await?;
-            let mut saved = or_python(without_tuples(saved))?;
-            if is_true(&saved) {
-                let mut take = |name| saved.get_mut(name).map_or_default(Value::take);
-                if let Value::Array(history) = take("conversation_history") {
-                    messages = history;
-                }
-                start = take("session_id");
-                if instructions.is_null() {
-                    instructions = take("instructions");
-                }
-            }
-        }
-        if messages.is_empty() {
-            messages = before_last(&body["input"])?;
-        }
+            Ok(gate(call).await?.call("to_thread", args).await?)
+        };
+        let (messages, instructions, start) = found(body, saved).await?;
         let find = "gateway.platforms.api_server_authority_runs:continued_session";
         let args = json!([Object::argument("self"), start]);
         let Tuple {

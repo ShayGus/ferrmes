@@ -8,19 +8,21 @@ use std::{
 
 use ferrmes_agent::{Agent, Outcome, Wanted, launch};
 use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Val, World};
-use ferrmes_stdlib::environ;
+use ferrmes_stdlib::{atexit, environ};
 use tokio::runtime::Runtime;
 
 use super::{GatewayProblem, pieces};
 
 /// The store with all functions of Rust.
 pub(super) fn world() -> World {
-    World::with_rules(names(), pieces::all(), environ::get)
+    World::with_rules(names(), pieces::with_helpers(), environ::get)
 }
 
 fn names() -> impl Iterator<Item = Names> {
     [
         CONTEXT_NAMES,
+        callback::NAMES,
+        hermes::NAMES,
         ferrmes_contracts::NAMES,
         ferrmes_email::NAMES,
         ferrmes_slack::objects::NAMES,
@@ -43,7 +45,7 @@ pub(super) fn run(
     arguments: Vec<OsString>,
 ) -> Result<ExitStatus, GatewayProblem> {
     match run_command(runtime, arguments.clone())? {
-        Outcome::Ended(status) => Ok(status),
+        Outcome::Ended(status) => hermes::or_own_gateway(status, arguments),
         Outcome::Wanted(wanted) => {
             run_gateway(runtime, arguments, wanted).map_err(GatewayProblem::Loop)?;
             Ok(ExitStatus::default())
@@ -58,7 +60,12 @@ fn run_command(runtime: &Runtime, arguments: Vec<OsString>) -> Result<Outcome, G
     let end = Arc::new(OnceLock::new());
     let (own, put) = (world.clone(), Arc::clone(&end));
     let work = async move {
-        put.set(agent.run_command(&own).await).ok();
+        let end = agent.run_command(&own).await;
+        // A gateway with plugins in Python ran here.
+        if matches!(end, Ok(Outcome::Ended(_))) {
+            atexit::run(&own).await?;
+        }
+        put.set(end).ok();
         Ok(Val::None)
     };
     world
@@ -92,7 +99,10 @@ fn run_gateway(runtime: &Runtime, arguments: Vec<OsString>, wanted: Wanted) -> R
                     .and_then(|code| i32::try_from(code).ok())
                     .unwrap_or(1),
             },
-            Err(error) => return Err(error),
+            Err(error) => {
+                atexit::run(&own).await?;
+                return Err(error);
+            }
         };
         let end = own.function("gateway.run:_exit_after_graceful_shutdown");
         own.run(&end, Args::new([code.into()])).await
@@ -100,6 +110,8 @@ fn run_gateway(runtime: &Runtime, arguments: Vec<OsString>, wanted: Wanted) -> R
     world.block_on(runtime, work).map(drop)
 }
 
+mod callback;
+mod hermes;
 #[cfg(test)]
 mod plugin;
 #[cfg(test)]

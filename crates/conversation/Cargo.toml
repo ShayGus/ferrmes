@@ -10,10 +10,16 @@ publish = false
 workspace = true
 
 [dependencies]
+base16ct.workspace = true
 ferrmes-base.workspace = true
 ferrmes-commands.workspace = true
 indexmap.workspace = true
+nix.workspace = true
+procfs.workspace = true
 regex.workspace = true
+rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
 uuid.workspace = true

@@ -5,7 +5,6 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use ferrmes_base::python::json_dumps;
 use ferrmes_net::server::{
     self, Writer,
     axum::{
@@ -127,9 +126,7 @@ pub(super) async fn json(mut args: Args, world: &World) -> Result {
     let text = if let Some(dumps) = args.named("dumps") {
         world.run(dumps, Args::new([data])).await?
     } else {
-        let text = json_dumps(&to_json(&data)?);
-        let text = text.map_err(|error| raise("builtins:ValueError", &error.to_string()));
-        text?.into()
+        to_json(&data, false, world).await?.into()
     };
     args.named
         .retain(|(name, _)| !matches!(name.as_str(), "data" | "dumps"));

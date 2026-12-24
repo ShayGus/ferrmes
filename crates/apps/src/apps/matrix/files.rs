@@ -16,11 +16,32 @@ use crate::{
         loose::dict,
         step::{Step, except, is_a, new},
     },
-    python::{is_true, str_of, strip},
-    rules::{HermesError, Rule, live::Live, values::Tuple},
+    python::{integer, is_true, str_of, strip},
+    rules::{
+        HermesError, Rule,
+        live::Live,
+        macros::flow,
+        values::{Bytes, Tuple},
+    },
 };
 
+/// The most bytes of one step of a download.
+const PART: usize = 65_536;
+
 pub(super) const RULES: &[Rule] = &[
+    flow!(
+        "plugins.platforms.matrix.media_download:read_body_capped",
+        |call, limit: u64| async {
+            let answer = Live::argument(call, "headers");
+            read(&answer, &answer.given("chunks"), limit).await
+        }
+    ),
+    flow!(
+        "plugins.platforms.matrix.media_download:download_mxc_capped",
+        |call, mxc_url: String, limit: u64| async {
+            download(&Live::argument(call, "client"), &mxc_url, limit).await
+        }
+    ),
     function!(
         "plugins.platforms.matrix.adapter:MatrixAdapter.send_image",
         |call| {
@@ -402,7 +423,7 @@ async fn load(me: &Live<'_>, address: String) -> Step<Value> {
                     let usual = ("content-type", "application/octet-stream");
                     head.call("get", usual).await?
                 };
-                let chunks = answer.part_of("content.iter_chunked", [65_536]).await?;
+                let chunks = answer.part_of("content.iter_chunked", [PART]).await?;
                 let content = me
                     .other(&format!("{HERE}read_body_capped"))
                     .part_of("", (&head, chunks, me.given("self._max_media_bytes")))
@@ -425,6 +446,81 @@ async fn load(me: &Live<'_>, address: String) -> Step<Value> {
     };
     let done = work.await;
     session.leave(done).await
+}
+
+/// The content of an answer. It must not be larger than `limit`, also when its head tells another size.
+async fn read(head: &Live<'_>, parts: &Live<'_>, limit: u64) -> Step<Bytes> {
+    let refused = |size: &str| {
+        let text = format!("media exceeds Matrix limit ({size}> {limit} bytes)");
+        HermesError::new(
+            "plugins.platforms.matrix.media_download:MatrixMediaTooLarge",
+            text,
+        )
+    };
+    for name in ["Content-Length", "content-length"] {
+        let size: Value = head.call("get", [name]).await?;
+        if is_true(&size) {
+            let size = integer(&str_of(&size)).unwrap_or_default();
+            if u64::try_from(size).is_ok_and(|size| size > limit) {
+                return Err(refused(&format!("{size} ")));
+            }
+            break;
+        }
+    }
+    let parts = parts.part_of("__aiter__", ()).await?;
+    let mut content = Vec::new();
+    loop {
+        match parts.call::<Bytes>("__anext__", ()).await {
+            Ok(Bytes(part)) => content.extend(part),
+            Err(error) if error.is("builtins:StopAsyncIteration") => return Ok(Bytes(content)),
+            Err(error) => return Err(error),
+        }
+        if u64::try_from(content.len()).is_ok_and(|size| size > limit) {
+            return Err(refused(""));
+        }
+    }
+}
+
+/// Loads a file of Matrix. The library itself has no limit for the size.
+async fn download(client: &Live<'_>, address: &str, limit: u64) -> Step<Bytes> {
+    let api = client.part("api").await?;
+    let versions = client.part_of("versions", ()).await?;
+    let needs_token: bool = versions.call("supports", ["v1.11"]).await?;
+    let named = json!({"authenticated": needs_token});
+    let url: Value = api.call_named("get_download_url", [address], named).await?;
+    let mut query = json!({"allow_redirect": "true"});
+    let mut head = json!({});
+    if needs_token {
+        let token: Value = api.field("token").await?;
+        head["Authorization"] = format!("Bearer {}", str_of(&token)).into();
+        let user: Value = api.field("as_user_id").await?;
+        if is_true(&user) {
+            query["user_id"] = user;
+        }
+    }
+    let number: Value = api.call("log_download_request", (&url, &query)).await?;
+    let clock = async || {
+        let clock = "plugins.platforms.matrix.media_download:time.monotonic";
+        api.function::<f64>(clock, ()).await
+    };
+    let start = clock().await?;
+    let named = json!({"params": query, "headers": head});
+    let session = api.part("session").await?;
+    let scope = session.open("get", [&url], named).await?;
+    let answer = scope.object()?;
+    let work = async {
+        answer.call::<IgnoredAny>("raise_for_status", ()).await?;
+        let parts = answer.part_of("content.iter_chunked", [PART]).await?;
+        read(&answer.part("headers").await?, &parts, limit).await
+    };
+    let done = work.await;
+    let end = async {
+        let took = clock().await? - start;
+        let status: Value = answer.field("status").await?;
+        api.run("log_download_request_done", (url, number, took, status))
+            .await
+    };
+    scope.leave(end.await.and(done)).await
 }
 
 async fn too_large(me: &Live<'_>, size: u64) -> Step<Value> {

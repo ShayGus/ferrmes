@@ -32,7 +32,6 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             })
         },
     ),
-    // `gateway.platforms.api_server:APIServerAdapter._run_idempotency_scope` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_run_idempotency_scope",
         &[PROFILE, PATH, METHOD],
@@ -46,7 +45,6 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             Some(room_scope(&claims)?.into())
         },
     ),
-    // `gateway.platforms.api_server:APIServerAdapter._check_run_auth` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_check_run_auth",
         &[],
@@ -57,7 +55,6 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             })
         },
     ),
-    // `gateway.platforms.api_server:APIServerAdapter._request_owns_run` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_request_owns_run",
         &[],
@@ -83,7 +80,6 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             })
         },
     ),
-    // `gateway.platforms.api_server:APIServerAdapter._durable_run_status` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_durable_run_status",
         &[],

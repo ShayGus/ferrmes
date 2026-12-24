@@ -32,7 +32,7 @@ use ferrmes_agent::launch::{self, Launch, LaunchError};
 
 const HOST: &str = include_str!("program/host.py");
 /// The modules of the gateway of Hermes v1.0.8, each with a check sum. `test-kit/pieces.py` writes it.
-const SUMS: &str = include_str!("program/hermes.tsv");
+pub(super) const SUMS: &str = include_str!("program/hermes.tsv");
 /// So many threads of Python can ask Rust at the same time in the short way. The others take the long way.
 const CHANNELS: usize = 8;
 /// With this variable, Rust does the work of all functions that it has. It is for the check of them.
@@ -72,7 +72,7 @@ pub(super) async fn run(arguments: Vec<OsString>) -> Result<ExitStatus, ProgramE
         .spawn()
         .map_err(ProgramError::Start)?;
     let (to_program, lines) = mpsc::unbounded_channel();
-    let rules = Rules::new(pieces::of_gateway(), move |message: &Value| {
+    let rules = Rules::new(pieces::all(), move |message: &Value| {
         // Nobody waits for the answer when the program has ended.
         to_program.send(message.to_string()).ok();
     });
@@ -148,7 +148,7 @@ mod tests {
 
     #[test]
     fn each_module_with_a_rule_has_a_sum() {
-        let table = Rules::new(pieces::of_gateway(), |_| {}).table(Which::All);
+        let table = Rules::new(pieces::all(), |_| {}).table(Which::All);
         let sums = sums();
         for name in table.as_object().unwrap().keys() {
             let (module, _) = name.split_once(':').unwrap();

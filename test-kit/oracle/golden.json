@@ -2490,6 +2490,484 @@
    "{\"responses\": [{\"question\": \"Which name?\", \"choices_offered\": null, \"status\": \"answered\", \"user_response\": \"Something else\"}], \"outcome\": \"submitted\"}"
   ]
  },
+ "a_person_speaks_in_discord": {
+  "messages": [
+   {
+    "do": "answer",
+    "with_response": "1",
+    "type": 5,
+    "data": {
+     "flags": 64
+    }
+   },
+   {
+    "do": "answer"
+   },
+   {
+    "do": "send",
+    "content": "Joined voice channel **Voice**.\nVoice pipeline: **classic transcription** (record → STT → agent → TTS).\nI'll speak my replies and listen to you. Use /voice leave to disconnect.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "**[Voice]** <@<hex>>: I am a tone of 300 for 1.5 seconds, with 1 ears at 16000",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "📬 No home channel is set for Discord. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "I hear you.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "**[Voice]** <@<hex>>: I am a tone of 700 for 0.8 seconds, with 1 ears at 16000",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "I hear you again, and more.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "answer",
+    "with_response": "1",
+    "type": 5,
+    "data": {
+     "flags": 64
+    }
+   },
+   {
+    "do": "answer"
+   },
+   {
+    "do": "send",
+    "content": "Voice mode: TTS (voice reply to all messages)\nVoice channel: #Voice\nParticipants: 1\n  - Ann",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "answer",
+    "with_response": "1",
+    "type": 5,
+    "data": {
+     "flags": 64
+    }
+   },
+   {
+    "do": "answer"
+   },
+   {
+    "do": "send",
+    "content": "Left voice channel.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   }
+  ],
+  "signs": {
+   "voice": [
+    {
+     "do": "voice",
+     "guild_id": 700000000000000010,
+     "channel_id": 700000000000000011,
+     "self_mute": false,
+     "self_deaf": false
+    },
+    {
+     "do": "voice",
+     "kind": "identify",
+     "server_id": "<hex>",
+     "user_id": "<hex>",
+     "session_id": "of-test_bot",
+     "token": "voice-1"
+    },
+    {
+     "do": "voice",
+     "kind": "protocol",
+     "mode": "aead_xchacha20_poly1305_rtpsize",
+     "protocol": "udp"
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 1,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 1,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "guild_id": 700000000000000010,
+     "channel_id": null,
+     "self_mute": false,
+     "self_deaf": false
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "closed": true
+    }
+   ]
+  },
+  "exit code": null,
+  "questions": [
+   [
+    "I am a tone of 300 for 1.5 seconds, with 1 ears at 16000\n\n[Voice: the user is talking with you by voice and your reply is read aloud. Talk the way you would in conversation: one to three short sentences unless they ask for detail; no markdown, lists, tables or code blocks. Say each number once with one unit system, naturally (\"about 8 degrees, feels like 7\"), and never read out URLs or file paths. When the full answer is long, give the gist and say the details are in the chat. Do not announce what you are about to do or narrate your tool calls: start with the answer, and keep it a brief spoken answer, not a written report.]\n\n[Voice channel now: [Voice channel: #Voice — 1 participant(s)]\n  - Ann]"
+   ],
+   [
+    "I am a tone of 300 for 1.5 seconds, with 1 ears at 16000\n\n[Voice: the user is talking with you by voice and your reply is read aloud. Talk the way you would in conversation: one to three short sentences unless they ask for detail; no markdown, lists, tables or code blocks. Say each number once with one unit system, naturally (\"about 8 degrees, feels like 7\"), and never read out URLs or file paths. When the full answer is long, give the gist and say the details are in the chat. Do not announce what you are about to do or narrate your tool calls: start with the answer, and keep it a brief spoken answer, not a written report.]\n\n[Voice channel now: [Voice channel: #Voice — 1 participant(s)]\n  - Ann]",
+    "I am a tone of 700 for 0.8 seconds, with 1 ears at 16000\n\n[Voice: the user is talking with you by voice and your reply is read aloud. Talk the way you would in conversation: one to three short sentences unless they ask for detail; no markdown, lists, tables or code blocks. Say each number once with one unit system, naturally (\"about 8 degrees, feels like 7\"), and never read out URLs or file paths. When the full answer is long, give the gist and say the details are in the chat. Do not announce what you are about to do or narrate your tool calls: start with the answer, and keep it a brief spoken answer, not a written report.]"
+   ]
+  ],
+  "tones": [
+   [
+    510.0,
+    0.6
+   ],
+   [
+    670.0,
+    0.6
+   ]
+  ]
+ },
+ "a_person_speaks_in_discord_with_the_mixer": {
+  "messages": [
+   {
+    "do": "answer",
+    "with_response": "1",
+    "type": 5,
+    "data": {
+     "flags": 64
+    }
+   },
+   {
+    "do": "answer"
+   },
+   {
+    "do": "send",
+    "content": "Joined voice channel **Voice**.\nVoice pipeline: **classic transcription** (record → STT → agent → TTS).\nI'll speak my replies and listen to you. Use /voice leave to disconnect.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "**[Voice]** <@<hex>>: I am a tone of 300 for 1.5 seconds, with 1 ears at 16000",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "📬 No home channel is set for Discord. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "I hear you.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "**[Voice]** <@<hex>>: I am a tone of 700 for 0.8 seconds, with 1 ears at 16000",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "I hear you again, and more.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "answer",
+    "with_response": "1",
+    "type": 5,
+    "data": {
+     "flags": 64
+    }
+   },
+   {
+    "do": "answer"
+   },
+   {
+    "do": "send",
+    "content": "Voice mode: TTS (voice reply to all messages)\nVoice channel: #Voice\nParticipants: 1\n  - Ann",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "answer",
+    "with_response": "1",
+    "type": 5,
+    "data": {
+     "flags": 64
+    }
+   },
+   {
+    "do": "answer"
+   },
+   {
+    "do": "send",
+    "content": "Left voice channel.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   }
+  ],
+  "signs": {
+   "voice": [
+    {
+     "do": "voice",
+     "guild_id": 700000000000000010,
+     "channel_id": 700000000000000011,
+     "self_mute": false,
+     "self_deaf": false
+    },
+    {
+     "do": "voice",
+     "kind": "identify",
+     "server_id": "<hex>",
+     "user_id": "<hex>",
+     "session_id": "of-test_bot",
+     "token": "voice-1"
+    },
+    {
+     "do": "voice",
+     "kind": "protocol",
+     "mode": "aead_xchacha20_poly1305_rtpsize",
+     "protocol": "udp"
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 1,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 1,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "guild_id": 700000000000000010,
+     "channel_id": null,
+     "self_mute": false,
+     "self_deaf": false
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "closed": true
+    }
+   ]
+  },
+  "exit code": null,
+  "questions": [
+   [
+    "I am a tone of 300 for 1.5 seconds, with 1 ears at 16000\n\n[Voice: the user is talking with you by voice and your reply is read aloud. Talk the way you would in conversation: one to three short sentences unless they ask for detail; no markdown, lists, tables or code blocks. Say each number once with one unit system, naturally (\"about 8 degrees, feels like 7\"), and never read out URLs or file paths. When the full answer is long, give the gist and say the details are in the chat. Do not announce what you are about to do or narrate your tool calls: start with the answer, and keep it a brief spoken answer, not a written report.]\n\n[Voice channel now: [Voice channel: #Voice — 1 participant(s)]\n  - Ann]"
+   ],
+   [
+    "I am a tone of 300 for 1.5 seconds, with 1 ears at 16000\n\n[Voice: the user is talking with you by voice and your reply is read aloud. Talk the way you would in conversation: one to three short sentences unless they ask for detail; no markdown, lists, tables or code blocks. Say each number once with one unit system, naturally (\"about 8 degrees, feels like 7\"), and never read out URLs or file paths. When the full answer is long, give the gist and say the details are in the chat. Do not announce what you are about to do or narrate your tool calls: start with the answer, and keep it a brief spoken answer, not a written report.]\n\n[Voice channel now: [Voice channel: #Voice — 1 participant(s)]\n  - Ann]",
+    "I am a tone of 700 for 0.8 seconds, with 1 ears at 16000\n\n[Voice: the user is talking with you by voice and your reply is read aloud. Talk the way you would in conversation: one to three short sentences unless they ask for detail; no markdown, lists, tables or code blocks. Say each number once with one unit system, naturally (\"about 8 degrees, feels like 7\"), and never read out URLs or file paths. When the full answer is long, give the gist and say the details are in the chat. Do not announce what you are about to do or narrate your tool calls: start with the answer, and keep it a brief spoken answer, not a written report.]"
+   ]
+  ],
+  "tones": [
+   [
+    510.0,
+    0.6
+   ],
+   [
+    670.0,
+    0.6
+   ]
+  ]
+ },
  "a_person_started_the_gateway": true,
  "a_person_writes_by_email": {
   "messages": [
@@ -8620,6 +9098,235 @@
    }
   ]
  },
+ "chats_over_the_api": {
+  "a chat": [
+   200,
+   {
+    "id": "chatcmpl-<hex>",
+    "object": "chat.completion",
+    "created": "<time>",
+    "model": "hermes-agent",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "content": "Hi there."
+      },
+      "finish_reason": "stop"
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 101,
+     "completion_tokens": 10,
+     "total_tokens": 111
+    }
+   }
+  ],
+  "the same chat": [
+   200,
+   {
+    "id": "chatcmpl-<hex>",
+    "object": "chat.completion",
+    "created": "<time>",
+    "model": "hermes-agent",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "content": "I remember."
+      },
+      "finish_reason": "stop"
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 102,
+     "completion_tokens": 10,
+     "total_tokens": 112
+    }
+   }
+  ],
+  "a stream": [
+   200,
+   "data: {\"id\": \"chatcmpl-<hex>\", \"object\": \"chat.completion.chunk\", \"created\": <time>, \"model\": \"hermes-agent\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-<hex>\", \"object\": \"chat.completion.chunk\", \"created\": <time>, \"model\": \"hermes-agent\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Hi\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-<hex>\", \"object\": \"chat.completion.chunk\", \"created\": <time>, \"model\": \"hermes-agent\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \" there.\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-<hex>\", \"object\": \"chat.completion.chunk\", \"created\": <time>, \"model\": \"hermes-agent\", \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 103, \"completion_tokens\": 10, \"total_tokens\": 113}}\n\ndata: [DONE]\n\n"
+  ],
+  "tools in a stream": [
+   200,
+   "data: {\"id\": \"chatcmpl-<hex>\", \"object\": \"chat.completion.chunk\", \"created\": <time>, \"model\": \"hermes-agent\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-<hex>\", \"object\": \"chat.completion.chunk\", \"created\": <time>, \"model\": \"hermes-agent\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"I\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-<hex>\", \"object\": \"chat.completion.chunk\", \"created\": <time>, \"model\": \"hermes-agent\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \" look.\"}, \"finish_reason\": null}]}\n\nevent: hermes.tool.progress\ndata: {\"tool\": \"terminal\", \"emoji\": \"\\ud83d\\udcbb\", \"label\": \"echo found-$((40+2))\", \"toolCallId\": \"call_4_0\", \"status\": \"running\"}\n\nevent: hermes.tool.progress\ndata: {\"tool\": \"terminal\", \"toolCallId\": \"call_4_0\", \"status\": \"completed\"}\n\ndata: {\"id\": \"chatcmpl-<hex>\", \"object\": \"chat.completion.chunk\", \"created\": <time>, \"model\": \"hermes-agent\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"\\n\\nThere\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-<hex>\", \"object\": \"chat.completion.chunk\", \"created\": <time>, \"model\": \"hermes-agent\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \" is\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-<hex>\", \"object\": \"chat.completion.chunk\", \"created\": <time>, \"model\": \"hermes-agent\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \" something.\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-<hex>\", \"object\": \"chat.completion.chunk\", \"created\": <time>, \"model\": \"hermes-agent\", \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 209, \"completion_tokens\": 20, \"total_tokens\": 229}}\n\ndata: [DONE]\n\n"
+  ],
+  "no messages": [
+   400,
+   {
+    "error": {
+     "message": "Missing or invalid 'messages' field",
+     "type": "invalid_request_error"
+    }
+   }
+  ],
+  "wrong messages": [
+   400,
+   {
+    "error": {
+     "message": "Missing or invalid 'messages' field",
+     "type": "invalid_request_error"
+    }
+   }
+  ],
+  "a response": [
+   200,
+   {
+    "id": "resp_<hex>",
+    "object": "response",
+    "status": "completed",
+    "created_at": "<int>",
+    "model": "hermes-agent",
+    "output": [
+     {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "output_text",
+        "text": "Hi there."
+       }
+      ]
+     }
+    ],
+    "usage": {
+     "input_tokens": 106,
+     "output_tokens": 10,
+     "total_tokens": 116
+    }
+   }
+  ],
+  "the response again": [
+   200,
+   {
+    "id": "resp_<hex>",
+    "object": "response",
+    "status": "completed",
+    "created_at": "<int>",
+    "model": "hermes-agent",
+    "output": [
+     {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "output_text",
+        "text": "Hi there."
+       }
+      ]
+     }
+    ],
+    "usage": {
+     "input_tokens": 106,
+     "output_tokens": 10,
+     "total_tokens": 116
+    }
+   }
+  ],
+  "the next response": [
+   200,
+   {
+    "id": "resp_<hex>",
+    "object": "response",
+    "status": "completed",
+    "created_at": "<int>",
+    "model": "hermes-agent",
+    "output": [
+     {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "output_text",
+        "text": "I remember."
+       }
+      ]
+     }
+    ],
+    "usage": {
+     "input_tokens": 107,
+     "output_tokens": 10,
+     "total_tokens": 117
+    }
+   }
+  ],
+  "a response in a stream": [
+   200,
+   "event: response.created\ndata: {\"type\": \"response.created\", \"response\": {\"id\": \"resp_<hex>\", \"object\": \"response\", \"status\": \"in_progress\", \"created_at\": 0, \"model\": \"hermes-agent\", \"output\": []}, \"sequence_number\": 0}\n\nevent: response.output_item.added\ndata: {\"type\": \"response.output_item.added\", \"output_index\": 0, \"item\": {\"id\": \"msg_<hex>\", \"type\": \"message\", \"status\": \"in_progress\", \"role\": \"assistant\", \"content\": []}, \"sequence_number\": 1}\n\nevent: response.output_text.delta\ndata: {\"type\": \"response.output_text.delta\", \"item_id\": \"msg_<hex>\", \"output_index\": 0, \"content_index\": 0, \"delta\": \"Hi there.\", \"logprobs\": [], \"sequence_number\": 2}\n\nevent: response.output_text.done\ndata: {\"type\": \"response.output_text.done\", \"item_id\": \"msg_<hex>\", \"output_index\": 0, \"content_index\": 0, \"text\": \"Hi there.\", \"logprobs\": [], \"sequence_number\": 3}\n\nevent: response.output_item.done\ndata: {\"type\": \"response.output_item.done\", \"output_index\": 0, \"item\": {\"id\": \"msg_<hex>\", \"type\": \"message\", \"status\": \"completed\", \"role\": \"assistant\", \"content\": [{\"type\": \"output_text\", \"text\": \"Hi there.\"}]}, \"sequence_number\": 4}\n\nevent: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_<hex>\", \"object\": \"response\", \"status\": \"completed\", \"created_at\": 0, \"model\": \"hermes-agent\", \"output\": [{\"type\": \"message\", \"role\": \"assistant\", \"content\": [{\"type\": \"output_text\", \"text\": \"Hi there.\"}]}], \"usage\": {\"input_tokens\": 108, \"output_tokens\": 10, \"total_tokens\": 118}}, \"sequence_number\": 5}\n\n"
+  ],
+  "no such response": [
+   404,
+   {
+    "error": {
+     "message": "Previous response not found: resp_x",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": null
+    }
+   }
+  ],
+  "delete a response": [
+   200,
+   {
+    "id": "resp_<hex>",
+    "object": "response",
+    "deleted": true
+   }
+  ],
+  "delete it again": [
+   404,
+   {
+    "error": {
+     "message": "Response not found: resp_<hex>",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": null
+    }
+   }
+  ],
+  "no input": [
+   400,
+   {
+    "error": {
+     "message": "Missing 'input' field",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": null
+    }
+   }
+  ],
+  "chats": [
+   [
+    "api_server",
+    "api",
+    3
+   ],
+   [
+    "api_server",
+    "api",
+    3
+   ],
+   [
+    "api_server",
+    "api",
+    5
+   ],
+   [
+    "api_server",
+    "api",
+    5
+   ],
+   [
+    "api_server",
+    "api",
+    5
+   ]
+  ]
+ },
  "ctrl_c": {
   "exit code": 0,
   "files": [
@@ -8631,6 +9338,479 @@
   "exit_reason": null,
   "restart_requested": false,
   "active_agents": 0
+ },
+ "jobs_over_the_api": {
+  "none": [
+   200,
+   {
+    "jobs": [
+     {
+      "id": "<job>",
+      "name": "weather",
+      "prompt": "Hello api",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "monitor_script": null,
+      "monitor_url": null,
+      "monitor_state": null,
+      "context_from": null,
+      "schedule": {
+       "kind": "interval",
+       "minutes": 120,
+       "display": "every 120m"
+      },
+      "schedule_display": "every 120m",
+      "repeat": {
+       "times": null,
+       "completed": 0
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "<str>",
+      "next_run_at": "<time>+00:00",
+      "last_run_at": null,
+      "last_status": null,
+      "last_error": null,
+      "last_delivery_error": null,
+      "last_delivery_unverified": null,
+      "last_failure": null,
+      "failure_streak": 0,
+      "deliver": "local",
+      "origin": {
+       "platform": "api_server",
+       "chat_id": "api",
+       "source_ip": "127.0.0.1",
+       "peer_ip": "127.0.0.1"
+      },
+      "enabled_toolsets": null,
+      "workdir": null,
+      "latest_execution": null,
+      "live_execution": null
+     }
+    ]
+   }
+  ],
+  "a new one": [
+   200,
+   {
+    "job": {
+     "id": "<job>",
+     "name": "weather",
+     "prompt": "Hello api",
+     "skills": [],
+     "skill": null,
+     "model": null,
+     "provider": null,
+     "base_url": null,
+     "script": null,
+     "no_agent": false,
+     "monitor_script": null,
+     "monitor_url": null,
+     "monitor_state": null,
+     "context_from": null,
+     "schedule": {
+      "kind": "interval",
+      "minutes": 120,
+      "display": "every 120m"
+     },
+     "schedule_display": "every 120m",
+     "repeat": {
+      "times": null,
+      "completed": 0
+     },
+     "enabled": true,
+     "state": "scheduled",
+     "paused_at": null,
+     "paused_reason": null,
+     "created_at": "<str>",
+     "next_run_at": "<time>+00:00",
+     "last_run_at": null,
+     "last_status": null,
+     "last_error": null,
+     "last_delivery_error": null,
+     "last_delivery_unverified": null,
+     "last_failure": null,
+     "failure_streak": 0,
+     "deliver": "local",
+     "origin": {
+      "platform": "api_server",
+      "chat_id": "api",
+      "source_ip": "127.0.0.1",
+      "peer_ip": "127.0.0.1"
+     },
+     "enabled_toolsets": null,
+     "workdir": null
+    }
+   }
+  ],
+  "without a name": [
+   400,
+   {
+    "error": "Name is required"
+   }
+  ],
+  "a wrong time": [
+   400,
+   {
+    "error": "Invalid schedule 'sometimes'. Use:\n  - Interval: '30m', 'every 30m', 'every 2h' (recurring)\n  - One-shot delay: 'in 30m', 'in 2h' (fires once)\n  - Weekly/daily: 'every monday 9am', 'weekdays at 9am' (recurring)\n  - Cron: '0 9 * * *' (cron expression)\n  - Timestamp: '<time>' (one-shot at time)"
+   }
+  ],
+  "one": [
+   200,
+   {
+    "job": {
+     "id": "<job>",
+     "name": "weather",
+     "prompt": "Hello api",
+     "skills": [],
+     "skill": null,
+     "model": null,
+     "provider": null,
+     "base_url": null,
+     "script": null,
+     "no_agent": false,
+     "monitor_script": null,
+     "monitor_url": null,
+     "monitor_state": null,
+     "context_from": null,
+     "schedule": {
+      "kind": "interval",
+      "minutes": 120,
+      "display": "every 120m"
+     },
+     "schedule_display": "every 120m",
+     "repeat": {
+      "times": null,
+      "completed": 0
+     },
+     "enabled": true,
+     "state": "scheduled",
+     "paused_at": null,
+     "paused_reason": null,
+     "created_at": "<str>",
+     "next_run_at": "<time>+00:00",
+     "last_run_at": null,
+     "last_status": null,
+     "last_error": null,
+     "last_delivery_error": null,
+     "last_delivery_unverified": null,
+     "last_failure": null,
+     "failure_streak": 0,
+     "deliver": "local",
+     "origin": {
+      "platform": "api_server",
+      "chat_id": "api",
+      "source_ip": "127.0.0.1",
+      "peer_ip": "127.0.0.1"
+     },
+     "enabled_toolsets": null,
+     "workdir": null
+    }
+   }
+  ],
+  "nobody": [
+   404,
+   {
+    "error": "Job not found"
+   }
+  ],
+  "a new name": [
+   200,
+   {
+    "job": {
+     "id": "<job>",
+     "name": "rain",
+     "prompt": "Hello api",
+     "skills": [],
+     "skill": null,
+     "model": null,
+     "provider": null,
+     "base_url": null,
+     "script": null,
+     "no_agent": false,
+     "monitor_script": null,
+     "monitor_url": null,
+     "monitor_state": null,
+     "context_from": null,
+     "schedule": {
+      "kind": "interval",
+      "minutes": 120,
+      "display": "every 120m"
+     },
+     "schedule_display": "every 120m",
+     "repeat": {
+      "times": null,
+      "completed": 0
+     },
+     "enabled": true,
+     "state": "scheduled",
+     "paused_at": null,
+     "paused_reason": null,
+     "created_at": "<str>",
+     "next_run_at": "<time>+00:00",
+     "last_run_at": null,
+     "last_status": null,
+     "last_error": null,
+     "last_delivery_error": null,
+     "last_delivery_unverified": null,
+     "last_failure": null,
+     "failure_streak": 0,
+     "deliver": "local",
+     "origin": {
+      "platform": "api_server",
+      "chat_id": "api",
+      "source_ip": "127.0.0.1",
+      "peer_ip": "127.0.0.1"
+     },
+     "enabled_toolsets": null,
+     "workdir": null
+    }
+   }
+  ],
+  "pause": [
+   200,
+   {
+    "job": {
+     "id": "<job>",
+     "name": "rain",
+     "prompt": "Hello api",
+     "skills": [],
+     "skill": null,
+     "model": null,
+     "provider": null,
+     "base_url": null,
+     "script": null,
+     "no_agent": false,
+     "monitor_script": null,
+     "monitor_url": null,
+     "monitor_state": null,
+     "context_from": null,
+     "schedule": {
+      "kind": "interval",
+      "minutes": 120,
+      "display": "every 120m"
+     },
+     "schedule_display": "every 120m",
+     "repeat": {
+      "times": null,
+      "completed": 0
+     },
+     "enabled": false,
+     "state": "paused",
+     "paused_at": "<time>+00:00",
+     "paused_reason": null,
+     "created_at": "<str>",
+     "next_run_at": "<time>+00:00",
+     "last_run_at": null,
+     "last_status": null,
+     "last_error": null,
+     "last_delivery_error": null,
+     "last_delivery_unverified": null,
+     "last_failure": null,
+     "failure_streak": 0,
+     "deliver": "local",
+     "origin": {
+      "platform": "api_server",
+      "chat_id": "api",
+      "source_ip": "127.0.0.1",
+      "peer_ip": "127.0.0.1"
+     },
+     "enabled_toolsets": null,
+     "workdir": null
+    }
+   }
+  ],
+  "all": [
+   200,
+   {
+    "jobs": []
+   }
+  ],
+  "with the ones that rest": [
+   200,
+   {
+    "jobs": [
+     {
+      "id": "<job>",
+      "name": "rain",
+      "prompt": "Hello api",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "monitor_script": null,
+      "monitor_url": null,
+      "monitor_state": null,
+      "context_from": null,
+      "schedule": {
+       "kind": "interval",
+       "minutes": 120,
+       "display": "every 120m"
+      },
+      "schedule_display": "every 120m",
+      "repeat": {
+       "times": null,
+       "completed": 0
+      },
+      "enabled": false,
+      "state": "paused",
+      "paused_at": "<time>+00:00",
+      "paused_reason": null,
+      "created_at": "<str>",
+      "next_run_at": "<time>+00:00",
+      "last_run_at": null,
+      "last_status": null,
+      "last_error": null,
+      "last_delivery_error": null,
+      "last_delivery_unverified": null,
+      "last_failure": null,
+      "failure_streak": 0,
+      "deliver": "local",
+      "origin": {
+       "platform": "api_server",
+       "chat_id": "api",
+       "source_ip": "127.0.0.1",
+       "peer_ip": "127.0.0.1"
+      },
+      "enabled_toolsets": null,
+      "workdir": null,
+      "latest_execution": null,
+      "live_execution": null
+     }
+    ]
+   }
+  ],
+  "go on": [
+   200,
+   {
+    "job": {
+     "id": "<job>",
+     "name": "rain",
+     "prompt": "Hello api",
+     "skills": [],
+     "skill": null,
+     "model": null,
+     "provider": null,
+     "base_url": null,
+     "script": null,
+     "no_agent": false,
+     "monitor_script": null,
+     "monitor_url": null,
+     "monitor_state": null,
+     "context_from": null,
+     "schedule": {
+      "kind": "interval",
+      "minutes": 120,
+      "display": "every 120m"
+     },
+     "schedule_display": "every 120m",
+     "repeat": {
+      "times": null,
+      "completed": 0
+     },
+     "enabled": true,
+     "state": "scheduled",
+     "paused_at": null,
+     "paused_reason": null,
+     "created_at": "<str>",
+     "next_run_at": "<time>+00:00",
+     "last_run_at": null,
+     "last_status": null,
+     "last_error": null,
+     "last_delivery_error": null,
+     "last_delivery_unverified": null,
+     "last_failure": null,
+     "failure_streak": 0,
+     "deliver": "local",
+     "origin": {
+      "platform": "api_server",
+      "chat_id": "api",
+      "source_ip": "127.0.0.1",
+      "peer_ip": "127.0.0.1"
+     },
+     "enabled_toolsets": null,
+     "workdir": null
+    }
+   }
+  ],
+  "now": [
+   200,
+   {
+    "job": {
+     "id": "<job>",
+     "name": "rain",
+     "prompt": "Hello api",
+     "skills": [],
+     "skill": null,
+     "model": null,
+     "provider": null,
+     "base_url": null,
+     "script": null,
+     "no_agent": false,
+     "monitor_script": null,
+     "monitor_url": null,
+     "monitor_state": null,
+     "context_from": null,
+     "schedule": {
+      "kind": "interval",
+      "minutes": 120,
+      "display": "every 120m"
+     },
+     "schedule_display": "every 120m",
+     "repeat": {
+      "times": null,
+      "completed": 0
+     },
+     "enabled": true,
+     "state": "scheduled",
+     "paused_at": null,
+     "paused_reason": null,
+     "created_at": "<str>",
+     "next_run_at": "<time>+00:00",
+     "last_run_at": null,
+     "last_status": null,
+     "last_error": null,
+     "last_delivery_error": null,
+     "last_delivery_unverified": null,
+     "last_failure": null,
+     "failure_streak": 0,
+     "deliver": "local",
+     "origin": {
+      "platform": "api_server",
+      "chat_id": "api",
+      "source_ip": "127.0.0.1",
+      "peer_ip": "127.0.0.1"
+     },
+     "enabled_toolsets": null,
+     "workdir": null,
+     "manual_run_at": "<time>+00:00",
+     "manual_run_restore_at": "<time>+00:00",
+     "manual_run_prompt": null
+    }
+   }
+  ],
+  "delete": [
+   200,
+   {
+    "ok": true
+   }
+  ],
+  "delete again": [
+   404,
+   {
+    "error": "Job not found"
+   }
+  ]
  },
  "names_of_chats": {
   "short name": {
@@ -8811,6 +9991,716 @@
    [
     "Raft wake hint received. New Raft messages may be pending. If you have not read the Raft manual in this session, run `raft manual get raft-cli-overview` before using Raft commands.",
     "Raft wake hint received. New Raft messages may be pending. If you have not read the Raft manual in this session, run `raft manual get raft-cli-overview` before using Raft commands."
+   ]
+  ]
+ },
+ "runs_over_the_api": {
+  "a run": [
+   202,
+   {
+    "run_id": "run_<hex>",
+    "status": "started",
+    "replayed": false
+   }
+  ],
+  "its events": [
+   200,
+   ": open\n\nid: 0\ndata: {\"event\": \"message.delta\", \"run_id\": \"run_<hex>\", \"timestamp\": 0, \"delta\": \"Hi\", \"seq\": 0}\n\nid: 1\ndata: {\"event\": \"message.delta\", \"run_id\": \"run_<hex>\", \"timestamp\": 0, \"delta\": \" there.\", \"seq\": 1}\n\nid: 2\ndata: {\"event\": \"run.completed\", \"run_id\": \"run_<hex>\", \"timestamp\": 0, \"output\": \"Hi there.\", \"usage\": {\"input_tokens\": 101, \"output_tokens\": 10, \"total_tokens\": 111}, \"runtime\": {\"provider\": \"\", \"model\": \"\", \"route_source\": \"global\"}, \"completed\": true, \"partial\": false, \"interrupted\": false, \"seq\": 2}\n\n: stream closed\n\n"
+  ],
+  "its end": [
+   200,
+   {
+    "object": "hermes.run",
+    "model": "hermes-agent",
+    "runtime": {
+     "provider": "",
+     "model": "",
+     "route_source": "global"
+    },
+    "created_at": "<float>",
+    "pending_controls": [],
+    "run_id": "run_<hex>",
+    "status": "completed",
+    "session_id": "run-Hello",
+    "admission_id": "<hex>",
+    "execution_generation": 1,
+    "output": "Hi there.",
+    "usage": {
+     "input_tokens": 101,
+     "output_tokens": 10,
+     "total_tokens": 111
+    }
+   }
+  ],
+  "a question": [
+   200,
+   {
+    "object": "hermes.run",
+    "model": "hermes-agent",
+    "created_at": "<float>",
+    "progress_at": 0,
+    "tool": "terminal",
+    "pending_controls": [
+     {
+      "kind": "approval",
+      "prompt_id": "<hex>",
+      "execution_generation": 1,
+      "command": "rm -rf /tmp/hko-nothing && echo it-works-$((40+2))",
+      "description": "delete in root path",
+      "choices": [
+       "once",
+       "deny",
+       "session",
+       "always"
+      ],
+      "created_at": "<float>",
+      "deadline_at": 0,
+      "remaining_s": 0
+     }
+    ],
+    "run_id": "run_<hex>",
+    "status": "waiting_for_approval",
+    "session_id": "run-Delete",
+    "admission_id": "<hex>",
+    "execution_generation": 1,
+    "output": "",
+    "usage": {}
+   }
+  ],
+  "an unknown question": [
+   400,
+   {
+    "error": {
+     "message": "invalid_params",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": "invalid_params"
+    }
+   }
+  ],
+  "a wrong choice": [
+   400,
+   {
+    "error": {
+     "message": "invalid_params",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": "invalid_params"
+    }
+   }
+  ],
+  "yes": [
+   200,
+   {
+    "run_id": "run_<hex>",
+    "status": "resolved",
+    "prompt_id": "<hex>"
+   }
+  ],
+  "after yes": [
+   200,
+   {
+    "object": "hermes.run",
+    "model": "hermes-agent",
+    "runtime": {
+     "provider": "",
+     "model": "",
+     "route_source": "global"
+    },
+    "created_at": "<float>",
+    "pending_controls": [],
+    "run_id": "run_<hex>",
+    "status": "completed",
+    "session_id": "run-Delete",
+    "admission_id": "<hex>",
+    "execution_generation": 1,
+    "output": "It is gone.",
+    "usage": {
+     "input_tokens": 205,
+     "output_tokens": 20,
+     "total_tokens": 225
+    }
+   }
+  ],
+  "stop": [
+   200,
+   {
+    "run_id": "run_<hex>",
+    "status": "stopping",
+    "admission_id": "<hex>"
+   }
+  ],
+  "after stop": [
+   200,
+   {
+    "object": "hermes.run",
+    "model": "hermes-agent",
+    "created_at": "<float>",
+    "pending_controls": [],
+    "run_id": "run_<hex>",
+    "status": "cancelled",
+    "session_id": "run-Slowly",
+    "admission_id": "<hex>",
+    "execution_generation": 1,
+    "output": "Operation interrupted: waiting for model response (<time>s elapsed).",
+    "usage": {
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "total_tokens": 0
+    }
+   }
+  ],
+  "nobody": [
+   404,
+   {
+    "error": {
+     "message": "Run not found: run_x",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": "run_not_found"
+    }
+   }
+  ],
+  "no input": [
+   400,
+   {
+    "error": {
+     "message": "Missing 'input' field",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": null
+    }
+   }
+  ],
+  "events of nobody": [
+   404,
+   {
+    "error": {
+     "message": "Run not found: run_x",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": "run_not_found"
+    }
+   }
+  ]
+ },
+ "saved_chats_over_the_api": {
+  "none": [
+   200,
+   {
+    "object": "list",
+    "data": [],
+    "limit": 50,
+    "offset": 0,
+    "has_more": false
+   }
+  ],
+  "a new one": [
+   201,
+   {
+    "object": "hermes.session",
+    "session": {
+     "id": "chat-1",
+     "source": "api_server",
+     "user_id": null,
+     "model": null,
+     "title": "First",
+     "started_at": "<float>",
+     "ended_at": null,
+     "end_reason": null,
+     "message_count": 0,
+     "tool_call_count": 0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "cache_read_tokens": 0,
+     "cache_write_tokens": 0,
+     "reasoning_tokens": 0,
+     "estimated_cost_usd": null,
+     "actual_cost_usd": null,
+     "api_call_count": 0,
+     "parent_session_id": null,
+     "pinned": false,
+     "archived": false,
+     "hidden": false,
+     "has_system_prompt": false,
+     "has_model_config": false,
+     "is_internal_child": false
+    }
+   }
+  ],
+  "the same name": [
+   409,
+   {
+    "error": {
+     "message": "Session already exists: chat-1",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": "session_exists"
+    }
+   }
+  ],
+  "a wrong name": [
+   400,
+   {
+    "error": {
+     "message": "Invalid session ID",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": "invalid_session_id"
+    }
+   }
+  ],
+  "say hello": [
+   200,
+   {
+    "object": "hermes.session.chat.completion",
+    "status": "completed",
+    "session_id": "chat-1",
+    "message": {
+     "role": "assistant",
+     "content": "Hi there."
+    },
+    "usage": {
+     "input_tokens": 101,
+     "output_tokens": 10,
+     "total_tokens": 111
+    },
+    "runtime": {
+     "provider": "",
+     "model": "",
+     "route_source": "global",
+     "requested": {
+      "provider": "",
+      "model": ""
+     }
+    }
+   }
+  ],
+  "a stream": [
+   200,
+   "event: run.started\ndata: {\"user_message\": {\"role\": \"user\", \"content\": \"Look there\"}, \"runtime\": {\"provider\": \"\", \"model\": \"\", \"route_source\": \"global\", \"requested\": {\"provider\": \"\", \"model\": \"\"}}, \"session_id\": \"chat-1\", \"run_id\": \"run_<hex>\", \"seq\": 1, \"ts\": 0}\n\nevent: message.started\ndata: {\"message\": {\"id\": \"msg_<hex>\", \"role\": \"assistant\"}, \"session_id\": \"chat-1\", \"run_id\": \"run_<hex>\", \"seq\": 2, \"ts\": 0}\n\nevent: assistant.delta\ndata: {\"message_id\": \"msg_<hex>\", \"delta\": \"I\", \"session_id\": \"chat-1\", \"run_id\": \"run_<hex>\", \"seq\": 3, \"ts\": 0}\n\nevent: assistant.delta\ndata: {\"message_id\": \"msg_<hex>\", \"delta\": \" look.\", \"session_id\": \"chat-1\", \"run_id\": \"run_<hex>\", \"seq\": 4, \"ts\": 0}\n\nevent: assistant.commentary\ndata: {\"message_id\": \"msg_<hex>\", \"text\": \"I look.\", \"already_streamed\": true, \"session_id\": \"chat-1\", \"run_id\": \"run_<hex>\", \"seq\": 5, \"ts\": 0}\n\nevent: tool.started\ndata: {\"message_id\": \"msg_<hex>\", \"tool_name\": \"terminal\", \"preview\": \"echo found-$((40+2))\", \"args\": {\"command\": \"echo found-$((40+2))\"}, \"tool_call_id\": \"call_2_0\", \"session_id\": \"chat-1\", \"run_id\": \"run_<hex>\", \"seq\": 6, \"ts\": 0}\n\nevent: tool.completed\ndata: {\"message_id\": \"msg_<hex>\", \"tool_name\": \"terminal\", \"preview\": null, \"args\": null, \"tool_call_id\": \"call_2_0\", \"session_id\": \"chat-1\", \"run_id\": \"run_<hex>\", \"seq\": 7, \"ts\": 0}\n\nevent: assistant.delta\ndata: {\"message_id\": \"msg_<hex>\", \"delta\": \"\\n\\nThere\", \"session_id\": \"chat-1\", \"run_id\": \"run_<hex>\", \"seq\": 8, \"ts\": 0}\n\nevent: assistant.delta\ndata: {\"message_id\": \"msg_<hex>\", \"delta\": \" is\", \"session_id\": \"chat-1\", \"run_id\": \"run_<hex>\", \"seq\": 9, \"ts\": 0}\n\nevent: assistant.delta\ndata: {\"message_id\": \"msg_<hex>\", \"delta\": \" something.\", \"session_id\": \"chat-1\", \"run_id\": \"run_<hex>\", \"seq\": 10, \"ts\": 0}\n\nevent: assistant.completed\ndata: {\"session_id\": \"chat-1\", \"message_id\": \"msg_<hex>\", \"content\": \"There is something.\", \"completed\": true, \"partial\": false, \"interrupted\": false, \"runtime\": {\"provider\": \"\", \"model\": \"\", \"route_source\": \"global\", \"requested\": {\"provider\": \"\", \"model\": \"\"}}, \"run_id\": \"run_<hex>\", \"seq\": 11, \"ts\": 0}\n\nevent: run.completed\ndata: {\"session_id\": \"chat-1\", \"message_id\": \"msg_<hex>\", \"completed\": true, \"partial\": false, \"interrupted\": false, \"messages\": [{\"role\": \"assistant\", \"content\": \"I look.\", \"tool_calls\": [{\"call_id\": \"call_2_0\", \"function\": {\"arguments\": \"{\\\"command\\\": \\\"echo found-$((40+2))\\\"}\", \"name\": \"terminal\"}, \"id\": \"call_2_0\", \"response_item_id\": \"fc_2_0\", \"type\": \"function\"}], \"timestamp\": 0, \"finish_reason\": \"tool_calls\", \"reasoning\": null}, {\"role\": \"tool\", \"content\": \"{\\\"output\\\": \\\"found-42\\\", \\\"exit_code\\\": 0, \\\"error\\\": null}\", \"tool_call_id\": \"call_2_0\", \"tool_name\": \"terminal\", \"timestamp\": 0}, {\"role\": \"assistant\", \"content\": \"There is something.\", \"timestamp\": 0, \"finish_reason\": \"stop\", \"reasoning\": null}], \"usage\": {\"input_tokens\": 205, \"output_tokens\": 20, \"total_tokens\": 225}, \"runtime\": {\"provider\": \"\", \"model\": \"\", \"route_source\": \"global\", \"requested\": {\"provider\": \"\", \"model\": \"\"}}, \"run_id\": \"run_<hex>\", \"seq\": 12, \"ts\": 0}\n\nevent: done\ndata: {\"session_id\": \"chat-1\", \"run_id\": \"run_<hex>\", \"seq\": 13, \"ts\": 0}\n\n"
+  ],
+  "no message": [
+   400,
+   {
+    "error": {
+     "message": "Missing 'message' field",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": "missing_message"
+    }
+   }
+  ],
+  "one": [
+   200,
+   {
+    "object": "hermes.session",
+    "session": {
+     "id": "chat-1",
+     "source": "api_server",
+     "user_id": "api",
+     "model": "fake",
+     "title": "First",
+     "started_at": "<float>",
+     "ended_at": null,
+     "end_reason": null,
+     "message_count": 7,
+     "tool_call_count": 1,
+     "input_tokens": 306,
+     "output_tokens": 30,
+     "cache_read_tokens": 0,
+     "cache_write_tokens": 0,
+     "reasoning_tokens": 0,
+     "estimated_cost_usd": 0.0,
+     "actual_cost_usd": null,
+     "api_call_count": 3,
+     "parent_session_id": null,
+     "pinned": false,
+     "archived": false,
+     "hidden": false,
+     "has_system_prompt": true,
+     "has_model_config": true,
+     "is_internal_child": false
+    }
+   }
+  ],
+  "nobody": [
+   404,
+   {
+    "error": {
+     "message": "Session not found: chat-2",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": "session_not_found"
+    }
+   }
+  ],
+  "messages": [
+   200,
+   {
+    "object": "list",
+    "session_id": "chat-1",
+    "data": [
+     {
+      "id": 1,
+      "session_id": "chat-1",
+      "role": "user",
+      "content": "Hello api",
+      "tool_call_id": null,
+      "tool_calls": null,
+      "tool_name": null,
+      "timestamp": "<float>",
+      "token_count": null,
+      "finish_reason": null,
+      "reasoning": null,
+      "reasoning_content": null,
+      "display_kind": "internal_notification"
+     },
+     {
+      "id": 2,
+      "session_id": "chat-1",
+      "role": "assistant",
+      "content": "Hi there.",
+      "tool_call_id": null,
+      "tool_calls": null,
+      "tool_name": null,
+      "timestamp": "<float>",
+      "token_count": null,
+      "finish_reason": "stop",
+      "reasoning": null,
+      "reasoning_content": null,
+      "display_kind": null
+     },
+     {
+      "id": 3,
+      "session_id": "chat-1",
+      "role": "session_meta",
+      "content": null,
+      "tool_call_id": null,
+      "tool_calls": null,
+      "tool_name": null,
+      "timestamp": "<float>",
+      "token_count": null,
+      "finish_reason": null,
+      "reasoning": null,
+      "reasoning_content": null,
+      "display_kind": null
+     },
+     {
+      "id": 4,
+      "session_id": "chat-1",
+      "role": "user",
+      "content": "Look there",
+      "tool_call_id": null,
+      "tool_calls": null,
+      "tool_name": null,
+      "timestamp": "<float>",
+      "token_count": null,
+      "finish_reason": null,
+      "reasoning": null,
+      "reasoning_content": null,
+      "display_kind": "internal_notification"
+     },
+     {
+      "id": 5,
+      "session_id": "chat-1",
+      "role": "assistant",
+      "content": "I look.",
+      "tool_call_id": null,
+      "tool_calls": [
+       {
+        "id": "call_2_0",
+        "call_id": "call_2_0",
+        "response_item_id": "fc_2_0",
+        "type": "function",
+        "function": {
+         "name": "terminal",
+         "arguments": "{\"command\": \"echo found-$((40+2))\"}"
+        }
+       }
+      ],
+      "tool_name": null,
+      "timestamp": "<float>",
+      "token_count": null,
+      "finish_reason": "tool_calls",
+      "reasoning": null,
+      "reasoning_content": null,
+      "display_kind": null
+     },
+     {
+      "id": 6,
+      "session_id": "chat-1",
+      "role": "tool",
+      "content": "{\"output\": \"found-42\", \"exit_code\": 0, \"error\": null}",
+      "tool_call_id": "call_2_0",
+      "tool_calls": null,
+      "tool_name": "terminal",
+      "timestamp": "<float>",
+      "token_count": null,
+      "finish_reason": null,
+      "reasoning": null,
+      "reasoning_content": null,
+      "display_kind": null
+     },
+     {
+      "id": 7,
+      "session_id": "chat-1",
+      "role": "assistant",
+      "content": "There is something.",
+      "tool_call_id": null,
+      "tool_calls": null,
+      "tool_name": null,
+      "timestamp": "<float>",
+      "token_count": null,
+      "finish_reason": "stop",
+      "reasoning": null,
+      "reasoning_content": null,
+      "display_kind": null
+     }
+    ],
+    "pagination": {
+     "limit": 500,
+     "offset": 0,
+     "order": "latest",
+     "returned": 7,
+     "has_more": false,
+     "next_cursor": null
+    }
+   }
+  ],
+  "two messages": [
+   200,
+   {
+    "object": "list",
+    "session_id": "chat-1",
+    "data": [
+     {
+      "id": 2,
+      "session_id": "chat-1",
+      "role": "assistant",
+      "content": "Hi there.",
+      "tool_call_id": null,
+      "tool_calls": null,
+      "tool_name": null,
+      "timestamp": "<float>",
+      "token_count": null,
+      "finish_reason": "stop",
+      "reasoning": null,
+      "reasoning_content": null,
+      "display_kind": null
+     },
+     {
+      "id": 3,
+      "session_id": "chat-1",
+      "role": "session_meta",
+      "content": null,
+      "tool_call_id": null,
+      "tool_calls": null,
+      "tool_name": null,
+      "timestamp": "<float>",
+      "token_count": null,
+      "finish_reason": null,
+      "reasoning": null,
+      "reasoning_content": null,
+      "display_kind": null
+     }
+    ],
+    "pagination": {
+     "limit": 2,
+     "offset": 1,
+     "order": "oldest",
+     "returned": 2
+    }
+   }
+  ],
+  "a new title": [
+   200,
+   {
+    "object": "hermes.session",
+    "session": {
+     "id": "chat-1",
+     "source": "api_server",
+     "user_id": "api",
+     "model": "fake",
+     "title": "Second",
+     "started_at": "<float>",
+     "ended_at": null,
+     "end_reason": null,
+     "message_count": 7,
+     "tool_call_count": 1,
+     "input_tokens": 306,
+     "output_tokens": 30,
+     "cache_read_tokens": 0,
+     "cache_write_tokens": 0,
+     "reasoning_tokens": 0,
+     "estimated_cost_usd": 0.0,
+     "actual_cost_usd": null,
+     "api_call_count": 3,
+     "parent_session_id": null,
+     "pinned": false,
+     "archived": false,
+     "hidden": false,
+     "has_system_prompt": true,
+     "has_model_config": true,
+     "is_internal_child": false
+    }
+   }
+  ],
+  "an unknown field": [
+   400,
+   {
+    "error": {
+     "message": "Unsupported session fields: colour",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": "unsupported_session_field"
+    }
+   }
+  ],
+  "a copy": [
+   201,
+   {
+    "object": "hermes.session",
+    "session": {
+     "id": "chat-3",
+     "source": "api_server",
+     "user_id": null,
+     "model": "fake",
+     "title": "Second #2",
+     "started_at": "<float>",
+     "ended_at": null,
+     "end_reason": null,
+     "message_count": 7,
+     "tool_call_count": 1,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "cache_read_tokens": 0,
+     "cache_write_tokens": 0,
+     "reasoning_tokens": 0,
+     "estimated_cost_usd": null,
+     "actual_cost_usd": null,
+     "api_call_count": 0,
+     "parent_session_id": "chat-1",
+     "pinned": false,
+     "archived": false,
+     "hidden": false,
+     "has_system_prompt": true,
+     "has_model_config": true,
+     "is_internal_child": false
+    }
+   }
+  ],
+  "a model": [
+   200,
+   {
+    "object": "hermes.session.model_lock",
+    "session_id": "chat-1",
+    "runtime": {
+     "provider": "",
+     "model": "fake",
+     "route_source": "raw_request",
+     "requested": {
+      "provider": "",
+      "model": "fake"
+     },
+     "model_lock": "accepted"
+    }
+   }
+  ],
+  "all": [
+   200,
+   {
+    "object": "list",
+    "data": [
+     {
+      "id": "chat-3",
+      "source": "api_server",
+      "user_id": null,
+      "model": "fake",
+      "title": "Second #2",
+      "started_at": "<float>",
+      "ended_at": null,
+      "end_reason": null,
+      "message_count": 7,
+      "tool_call_count": 1,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "reasoning_tokens": 0,
+      "estimated_cost_usd": null,
+      "actual_cost_usd": null,
+      "api_call_count": 0,
+      "parent_session_id": "chat-1",
+      "last_active": 0,
+      "preview": "Hello api",
+      "pinned": false,
+      "archived": false,
+      "hidden": false,
+      "has_system_prompt": true,
+      "has_model_config": true,
+      "is_internal_child": false
+     },
+     {
+      "id": "chat-1",
+      "source": "api_server",
+      "user_id": "api",
+      "model": "fake",
+      "title": "Second",
+      "started_at": "<float>",
+      "ended_at": 0,
+      "end_reason": "branched",
+      "message_count": 7,
+      "tool_call_count": 1,
+      "input_tokens": 306,
+      "output_tokens": 30,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "reasoning_tokens": 0,
+      "estimated_cost_usd": 0.0,
+      "actual_cost_usd": null,
+      "api_call_count": 3,
+      "parent_session_id": null,
+      "last_active": 0,
+      "preview": "Hello api",
+      "pinned": false,
+      "archived": false,
+      "hidden": false,
+      "has_system_prompt": true,
+      "has_model_config": true,
+      "is_internal_child": false
+     }
+    ],
+    "limit": 10,
+    "offset": 0,
+    "has_more": false
+   }
+  ],
+  "delete": [
+   200,
+   {
+    "object": "hermes.session.deleted",
+    "id": "chat-1",
+    "deleted": true
+   }
+  ],
+  "delete again": [
+   404,
+   {
+    "error": {
+     "message": "Session not found: chat-1",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": "session_not_found"
+    }
+   }
+  ],
+  "chats": [
+   [
+    "chat-3",
+    "api_server",
+    "Second #2",
+    7
    ]
   ]
  },
@@ -9743,6 +11633,1791 @@
    "error": "PermissionError: invalid resolve parameters",
    "protocol": 1
   }
+ },
+ "the_pages_of_the_api": {
+  "health": [
+   200,
+   {
+    "status": "ok",
+    "platform": "hermes-agent",
+    "version": "1.0.8"
+   }
+  ],
+  "health again": [
+   200,
+   {
+    "status": "ok",
+    "platform": "hermes-agent",
+    "version": "1.0.8"
+   }
+  ],
+  "all of the health": [
+   200,
+   {
+    "status": "ok",
+    "readiness": {
+     "status": "ok",
+     "checks": {
+      "state_db": {
+       "status": "ok"
+      },
+      "session_store": {
+       "status": "ok"
+      },
+      "config": {
+       "status": "ok"
+      },
+      "model": {
+       "status": "ok"
+      },
+      "disk": {
+       "status": "ok",
+       "used_percent": 0,
+       "free_bytes": 0
+      },
+      "gateway": {
+       "status": "ok",
+       "state": "running",
+       "connected_platforms": 1,
+       "platforms": 1
+      },
+      "background_queues": {
+       "status": "ok",
+       "active_api_runs": 0,
+       "process_completions": 0,
+       "active_delegations": 0
+      }
+     }
+    },
+    "platform": "hermes-agent",
+    "version": "1.0.8",
+    "gateway_state": "running",
+    "platforms": {
+     "api_server": {
+      "state": "connected",
+      "error_code": null,
+      "error_message": null,
+      "updated_at": "<str>",
+      "writer_pid": 0,
+      "writer_start_time": 0,
+      "needs_attention": false,
+      "retrying_since": null,
+      "listener_base": "http://127.0.0.1:<port>",
+      "metrics": {
+       "host": "127.0.0.1",
+       "port": 1,
+       "active_runs": 0,
+       "stored_runs": 0,
+       "last_request_at": null,
+       "last_heartbeat": "<time>+00:00",
+       "metrics_today": {
+        "day": "2026-12-24",
+        "requests": 0,
+        "messages": 0,
+        "tokens": 0,
+        "latency_p95_ms": null
+       }
+      }
+     }
+    },
+    "api_server": {
+     "host": "127.0.0.1",
+     "port": 1,
+     "active_runs": 0,
+     "stored_runs": 0,
+     "last_request_at": null,
+     "last_heartbeat": "<time>+00:00",
+     "metrics_today": {
+      "day": "2026-12-24",
+      "requests": 0,
+      "messages": 0,
+      "tokens": 0,
+      "latency_p95_ms": null
+     }
+    },
+    "metrics_today": {
+     "day": "2026-12-24",
+     "requests": 0,
+     "messages": 0,
+     "tokens": 0,
+     "latency_p95_ms": null
+    },
+    "last_heartbeat": "<time>+00:00",
+    "active_agents": 0,
+    "gateway_busy": false,
+    "gateway_drainable": true,
+    "exit_reason": null,
+    "updated_at": "<str>",
+    "pid": "<int>"
+   }
+  ],
+  "without a key": [
+   401,
+   {
+    "error": {
+     "message": "Invalid gateway API key (API_SERVER_KEY)",
+     "type": "gateway_auth_error",
+     "code": "gateway_auth_failed"
+    }
+   }
+  ],
+  "with a wrong key": [
+   401,
+   {
+    "error": {
+     "message": "Invalid gateway API key (API_SERVER_KEY)",
+     "type": "gateway_auth_error",
+     "code": "gateway_auth_failed"
+    }
+   }
+  ],
+  "models": [
+   200,
+   {
+    "object": "list",
+    "data": [
+     {
+      "id": "hermes-agent",
+      "object": "model",
+      "created": "<time>",
+      "owned_by": "hermes",
+      "permission": [],
+      "root": "hermes-agent",
+      "parent": null
+     }
+    ]
+   }
+  ],
+  "options": [
+   200,
+   {
+    "providers": [
+     {
+      "slug": "nous",
+      "name": "Nous Portal",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "oauth_device_code",
+      "key_env": "",
+      "warning": "run `hermes model` to configure (oauth_device_code)",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "nous-portal",
+       "nousresearch"
+      ]
+     },
+     {
+      "slug": "fireworks",
+      "name": "Fireworks AI",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "FIREWORKS_API_KEY",
+      "warning": "paste FIREWORKS_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "fireworks-ai",
+       "fw"
+      ]
+     },
+     {
+      "slug": "openrouter",
+      "name": "OpenRouter",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "",
+      "warning": "run `hermes model` to configure (api_key)",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "or"
+      ]
+     },
+     {
+      "slug": "novita",
+      "name": "NovitaAI",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "NOVITA_API_KEY",
+      "warning": "paste NOVITA_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "novita-ai",
+       "novitaai"
+      ]
+     },
+     {
+      "slug": "lmstudio",
+      "name": "LM Studio",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "LM_API_KEY",
+      "warning": "paste LM_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": []
+     },
+     {
+      "slug": "anthropic",
+      "name": "Anthropic",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "ANTHROPIC_API_KEY",
+      "warning": "paste ANTHROPIC_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "claude",
+       "claude-code",
+       "claude-oauth"
+      ]
+     },
+     {
+      "slug": "openai-codex",
+      "name": "ChatGPT or Codex Subscription",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "oauth_external",
+      "key_env": "",
+      "warning": "run `hermes model` to configure (oauth_external)",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "codex",
+       "openai_codex"
+      ]
+     },
+     {
+      "slug": "openai-api",
+      "name": "OpenAI API",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "OPENAI_API_KEY",
+      "warning": "paste OPENAI_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": []
+     },
+     {
+      "slug": "alibaba",
+      "name": "Qwen Cloud",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "DASHSCOPE_API_KEY",
+      "warning": "paste DASHSCOPE_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "alibaba-cloud",
+       "aliyun",
+       "dashscope",
+       "qwen-dashscope"
+      ]
+     },
+     {
+      "slug": "xai-oauth",
+      "name": "xAI Grok OAuth (SuperGrok / Premium+)",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "oauth_external",
+      "key_env": "",
+      "warning": "run `hermes model` to configure (oauth_external)",
+      "capabilities": {},
+      "featured_models": []
+     },
+     {
+      "slug": "xiaomi",
+      "name": "Xiaomi MiMo",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "XIAOMI_API_KEY",
+      "warning": "paste XIAOMI_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "mimo",
+       "xiaomi-mimo"
+      ]
+     },
+     {
+      "slug": "tencent-tokenhub",
+      "name": "Tencent TokenHub",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "TOKENHUB_API_KEY",
+      "warning": "paste TOKENHUB_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": []
+     },
+     {
+      "slug": "tencent-tokenplan",
+      "name": "Tencent TokenPlan",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "TOKENPLAN_API_KEY",
+      "warning": "paste TOKENPLAN_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": []
+     },
+     {
+      "slug": "nvidia",
+      "name": "NVIDIA NIM",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "NVIDIA_API_KEY",
+      "warning": "paste NVIDIA_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "build-nvidia",
+       "nemotron",
+       "nim",
+       "nvidia-nim"
+      ]
+     },
+     {
+      "slug": "huggingface",
+      "name": "Hugging Face",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "HF_TOKEN",
+      "warning": "paste HF_TOKEN to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "hf",
+       "hugging-face",
+       "huggingface-hub"
+      ]
+     },
+     {
+      "slug": "vertex",
+      "name": "Google Vertex AI",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "vertex",
+      "key_env": "",
+      "warning": "run `hermes model` to configure (vertex)",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "gcp-vertex",
+       "google-vertex",
+       "vertex-ai",
+       "vertexai"
+      ]
+     },
+     {
+      "slug": "deepseek",
+      "name": "DeepSeek",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "DEEPSEEK_API_KEY",
+      "warning": "paste DEEPSEEK_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "deep-seek",
+       "deepseek-chat"
+      ]
+     },
+     {
+      "slug": "xai",
+      "name": "xAI",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "XAI_API_KEY",
+      "warning": "paste XAI_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "grok",
+       "x-ai",
+       "x.ai"
+      ]
+     },
+     {
+      "slug": "zai",
+      "name": "Z.AI / GLM",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "GLM_API_KEY",
+      "warning": "paste GLM_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "glm",
+       "z-ai",
+       "z.ai",
+       "zhipu"
+      ]
+     },
+     {
+      "slug": "kimi-coding",
+      "name": "Kimi / Kimi Coding Plan",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "KIMI_API_KEY",
+      "warning": "paste KIMI_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "kimi",
+       "kimi-for-coding",
+       "moonshot"
+      ]
+     },
+     {
+      "slug": "kimi-coding-cn",
+      "name": "Kimi / Moonshot (China)",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "KIMI_CN_API_KEY",
+      "warning": "paste KIMI_CN_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "kimi-cn",
+       "moonshot-cn"
+      ]
+     },
+     {
+      "slug": "stepfun",
+      "name": "StepFun Step Plan",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "STEPFUN_API_KEY",
+      "warning": "paste STEPFUN_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "step",
+       "stepfun-coding-plan"
+      ]
+     },
+     {
+      "slug": "minimax",
+      "name": "MiniMax",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "MINIMAX_API_KEY",
+      "warning": "paste MINIMAX_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "mini-max"
+      ]
+     },
+     {
+      "slug": "minimax-oauth",
+      "name": "MiniMax (OAuth)",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "oauth_minimax",
+      "key_env": "",
+      "warning": "run `hermes model` to configure (oauth_minimax)",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "minimax-global",
+       "minimax-oauth-io",
+       "minimax-portal",
+       "minimax_oauth"
+      ]
+     },
+     {
+      "slug": "minimax-cn",
+      "name": "MiniMax (China)",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "MINIMAX_CN_API_KEY",
+      "warning": "paste MINIMAX_CN_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "minimax-china",
+       "minimax_cn"
+      ]
+     },
+     {
+      "slug": "ollama-cloud",
+      "name": "Ollama Cloud",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "OLLAMA_API_KEY",
+      "warning": "paste OLLAMA_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "ollama_cloud"
+      ]
+     },
+     {
+      "slug": "arcee",
+      "name": "Arcee AI",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "ARCEEAI_API_KEY",
+      "warning": "paste ARCEEAI_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "arcee-ai",
+       "arceeai"
+      ]
+     },
+     {
+      "slug": "gmi",
+      "name": "GMI Cloud",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "GMI_API_KEY",
+      "warning": "paste GMI_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "gmi-cloud",
+       "gmicloud"
+      ]
+     },
+     {
+      "slug": "kilocode",
+      "name": "Kilo Code",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "KILOCODE_API_KEY",
+      "warning": "paste KILOCODE_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "kilo",
+       "kilo-code",
+       "kilo-gateway"
+      ]
+     },
+     {
+      "slug": "opencode-zen",
+      "name": "OpenCode Zen",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "OPENCODE_ZEN_API_KEY",
+      "warning": "paste OPENCODE_ZEN_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "opencode",
+       "opencode_zen",
+       "zen"
+      ]
+     },
+     {
+      "slug": "opencode-go",
+      "name": "OpenCode Go",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "OPENCODE_GO_API_KEY",
+      "warning": "paste OPENCODE_GO_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "go",
+       "opencode-go-sub",
+       "opencode_go"
+      ]
+     },
+     {
+      "slug": "bedrock",
+      "name": "AWS Bedrock",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "aws_sdk",
+      "key_env": "",
+      "warning": "run `hermes model` to configure (aws_sdk)",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "amazon",
+       "amazon-bedrock",
+       "aws",
+       "aws-bedrock"
+      ]
+     },
+     {
+      "slug": "azure-foundry",
+      "name": "Azure Foundry",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "AZURE_FOUNDRY_API_KEY",
+      "warning": "paste AZURE_FOUNDRY_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "azure",
+       "azure-ai",
+       "azure-ai-foundry"
+      ]
+     },
+     {
+      "slug": "ai-gateway",
+      "name": "Vercel AI Gateway",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "AI_GATEWAY_API_KEY",
+      "warning": "paste AI_GATEWAY_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "ai_gateway",
+       "aigateway",
+       "vercel",
+       "vercel-ai-gateway"
+      ]
+     },
+     {
+      "slug": "qwen-oauth",
+      "name": "Qwen OAuth (Portal)",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "oauth_external",
+      "key_env": "",
+      "warning": "run `hermes model` to configure (oauth_external)",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "qwen",
+       "qwen-cli",
+       "qwen-portal"
+      ]
+     },
+     {
+      "slug": "actual",
+      "name": "Actual Computer",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "ACTUAL_API_KEY",
+      "warning": "paste ACTUAL_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "aci",
+       "actual-computer",
+       "actualcomputer"
+      ]
+     },
+     {
+      "slug": "alibaba-cn",
+      "name": "Alibaba Cloud DashScope (China)",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "DASHSCOPE_API_KEY",
+      "warning": "paste DASHSCOPE_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "alibaba-cloud-cn",
+       "dashscope-cn"
+      ]
+     },
+     {
+      "slug": "alibaba-token-plan",
+      "name": "Alibaba Cloud (Token Plan)",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "ALIBABA_TOKEN_PLAN_API_KEY",
+      "warning": "paste ALIBABA_TOKEN_PLAN_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "dashscope-token-plan"
+      ]
+     },
+     {
+      "slug": "alibaba-token-plan-cn",
+      "name": "Alibaba Cloud (Token Plan, China)",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "ALIBABA_TOKEN_PLAN_CN_API_KEY",
+      "warning": "paste ALIBABA_TOKEN_PLAN_CN_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "dashscope-token-plan-cn"
+      ]
+     },
+     {
+      "slug": "alibaba-coding-plan",
+      "name": "Alibaba Cloud (Coding Plan)",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "ALIBABA_CODING_PLAN_API_KEY",
+      "warning": "paste ALIBABA_CODING_PLAN_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "alibaba-coding",
+       "alibaba_coding",
+       "dashscope-coding"
+      ]
+     },
+     {
+      "slug": "alibaba-coding-plan-cn",
+      "name": "Alibaba Cloud (Coding Plan, China)",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "ALIBABA_CODING_PLAN_CN_API_KEY",
+      "warning": "paste ALIBABA_CODING_PLAN_CN_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "alibaba-coding-cn",
+       "dashscope-coding-cn"
+      ]
+     },
+     {
+      "slug": "commandcode",
+      "name": "CommandCode",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "COMMANDCODE_API_KEY",
+      "warning": "paste COMMANDCODE_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "commandcode-chat"
+      ]
+     },
+     {
+      "slug": "commandcode-anthropic",
+      "name": "CommandCode (Anthropic)",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "COMMANDCODE_API_KEY",
+      "warning": "paste COMMANDCODE_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "commandcode-claude"
+      ]
+     },
+     {
+      "slug": "custom",
+      "name": "Custom endpoint",
+      "is_current": true,
+      "is_user_defined": true,
+      "models": [
+       "fake"
+      ],
+      "total_models": 1,
+      "source": "model-config",
+      "api_url": "http://127.0.0.1:<port>/v1",
+      "native_catalog_empty": false,
+      "authenticated": true,
+      "capabilities": {
+       "fake": {
+        "fast": false,
+        "reasoning": true
+       }
+      },
+      "featured_models": [],
+      "aliases": [
+       "custom",
+       "custom endpoint",
+       "custom-endpoint",
+       "custom:custom",
+       "custom:custom-endpoint"
+      ]
+     },
+     {
+      "slug": "deepinfra",
+      "name": "DeepInfra",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "DEEPINFRA_API_KEY",
+      "warning": "paste DEEPINFRA_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "deep-infra",
+       "deepinfra-ai"
+      ]
+     },
+     {
+      "slug": "meta-ai",
+      "name": "Meta Model API",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "MODEL_API_KEY",
+      "warning": "paste MODEL_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "meta",
+       "model-api",
+       "msl",
+       "muse",
+       "muse-spark"
+      ]
+     },
+     {
+      "slug": "nebius-token-factory",
+      "name": "Nebius Token Factory",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "NEBIUS_API_KEY",
+      "warning": "paste NEBIUS_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "nebius",
+       "nebius-tf",
+       "nebius-tokenfactory",
+       "token-factory",
+       "tokenfactory"
+      ]
+     },
+     {
+      "slug": "router",
+      "name": "Ramp Router",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "RAMP_ROUTER_API_KEY",
+      "warning": "paste RAMP_ROUTER_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "ramp",
+       "ramp-router",
+       "router.com"
+      ]
+     },
+     {
+      "slug": "upstage",
+      "name": "Upstage Solar",
+      "is_current": false,
+      "is_user_defined": false,
+      "models": [],
+      "total_models": 0,
+      "source": "canonical",
+      "authenticated": false,
+      "auth_type": "api_key",
+      "key_env": "UPSTAGE_API_KEY",
+      "warning": "paste UPSTAGE_API_KEY to activate",
+      "capabilities": {},
+      "featured_models": [],
+      "aliases": [
+       "solar"
+      ]
+     }
+    ],
+    "model": "fake",
+    "provider": "custom"
+   }
+  ],
+  "capabilities": [
+   200,
+   {
+    "object": "hermes.api_server.capabilities",
+    "platform": "hermes-agent",
+    "model": "hermes-agent",
+    "auth": {
+     "type": "bearer",
+     "required": true
+    },
+    "runtime": {
+     "mode": "server_agent",
+     "tool_execution": "server",
+     "split_runtime": false,
+     "description": "The API server creates a server-side Hermes AIAgent; tools execute on the API-server host unless a future explicit split-runtime mode is enabled."
+    },
+    "features": {
+     "chat_completions": true,
+     "chat_completions_streaming": true,
+     "responses_api": true,
+     "responses_streaming": true,
+     "run_submission": true,
+     "runs_idempotency": {
+      "supported": true,
+      "durable": true,
+      "retention_seconds": 86400
+     },
+     "run_status": true,
+     "run_events_sse": true,
+     "run_stop": true,
+     "run_steer": true,
+     "run_approval_response": true,
+     "tool_progress_events": true,
+     "approval_events": true,
+     "session_resources": true,
+     "model_options": true,
+     "session_chat": true,
+     "session_chat_streaming": true,
+     "session_fork": true,
+     "session_model_lock": true,
+     "reasoning_streaming": true,
+     "admin_config_rw": false,
+     "jobs_admin": false,
+     "memory_write_api": false,
+     "skills_api": true,
+     "audio_api": false,
+     "realtime_voice": false,
+     "session_continuity_header": "X-Hermes-Session-Id",
+     "session_key_header": "X-Hermes-Session-Key",
+     "run_unknown_resolution": true,
+     "cors": false
+    },
+    "endpoints": {
+     "health": {
+      "method": "GET",
+      "path": "/health"
+     },
+     "health_detailed": {
+      "method": "GET",
+      "path": "/health/detailed"
+     },
+     "models": {
+      "method": "GET",
+      "path": "/v1/models"
+     },
+     "model_options": {
+      "method": "GET",
+      "path": "/api/model/options"
+     },
+     "chat_completions": {
+      "method": "POST",
+      "path": "/v1/chat/completions"
+     },
+     "responses": {
+      "method": "POST",
+      "path": "/v1/responses"
+     },
+     "runs": {
+      "method": "POST",
+      "path": "/v1/runs"
+     },
+     "run_status": {
+      "method": "GET",
+      "path": "/v1/runs/{run_id}"
+     },
+     "run_events": {
+      "method": "GET",
+      "path": "/v1/runs/{run_id}/events"
+     },
+     "run_approval": {
+      "method": "POST",
+      "path": "/v1/runs/{run_id}/approval"
+     },
+     "run_steer": {
+      "method": "POST",
+      "path": "/v1/runs/{run_id}/steer"
+     },
+     "run_unknown_resolution": {
+      "method": "POST",
+      "path": "/v1/runs/{run_id}/resolve-unknown"
+     },
+     "run_stop": {
+      "method": "POST",
+      "path": "/v1/runs/{run_id}/stop"
+     },
+     "skills": {
+      "method": "GET",
+      "path": "/v1/skills"
+     },
+     "toolsets": {
+      "method": "GET",
+      "path": "/v1/toolsets"
+     },
+     "sessions": {
+      "method": "GET",
+      "path": "/api/sessions"
+     },
+     "session_create": {
+      "method": "POST",
+      "path": "/api/sessions"
+     },
+     "session": {
+      "method": "GET",
+      "path": "/api/sessions/{session_id}"
+     },
+     "session_update": {
+      "method": "PATCH",
+      "path": "/api/sessions/{session_id}"
+     },
+     "session_delete": {
+      "method": "DELETE",
+      "path": "/api/sessions/{session_id}"
+     },
+     "session_messages": {
+      "method": "GET",
+      "path": "/api/sessions/{session_id}/messages"
+     },
+     "session_fork": {
+      "method": "POST",
+      "path": "/api/sessions/{session_id}/fork"
+     },
+     "session_chat": {
+      "method": "POST",
+      "path": "/api/sessions/{session_id}/chat"
+     },
+     "session_chat_stream": {
+      "method": "POST",
+      "path": "/api/sessions/{session_id}/chat/stream"
+     },
+     "session_model_lock": {
+      "method": "POST",
+      "path": "/api/sessions/{session_id}/model"
+     }
+    }
+   }
+  ],
+  "skills": [
+   200,
+   {
+    "object": "list",
+    "data": [
+     {
+      "name": "claude-code",
+      "description": "Delegate coding to Claude Code CLI (features, PRs).",
+      "category": "autonomous-ai-agents"
+     },
+     {
+      "name": "codex",
+      "description": "Delegate coding to OpenAI Codex CLI (features, PRs).",
+      "category": "autonomous-ai-agents"
+     },
+     {
+      "name": "computer-use",
+      "description": "Drive the desktop background-first; escalate on signal.",
+      "category": "autonomous-ai-agents"
+     },
+     {
+      "name": "hermes-agent",
+      "description": "Use, configure, theme, extend, and orchestrate Hermes Agent.",
+      "category": "autonomous-ai-agents"
+     },
+     {
+      "name": "architecture-diagram",
+      "description": "Dark-themed SVG architecture/cloud/infra diagrams as HTML.",
+      "category": "creative"
+     },
+     {
+      "name": "ascii-video",
+      "description": "ASCII video: convert video/audio to colored ASCII MP4/GIF.",
+      "category": "creative"
+     },
+     {
+      "name": "baoyu-infographic",
+      "description": "Infographics: 21 layouts x 21 styles (信息图, 可视化).",
+      "category": "creative"
+     },
+     {
+      "name": "claude-design",
+      "description": "Design one-off HTML artifacts (landing, deck, prototype).",
+      "category": "creative"
+     },
+     {
+      "name": "humanizer",
+      "description": "Humanize text: strip AI-isms and add real voice.",
+      "category": "creative"
+     },
+     {
+      "name": "manim-video",
+      "description": "Manim CE animations: 3Blue1Brown math/algo videos.",
+      "category": "creative"
+     },
+     {
+      "name": "p5js",
+      "description": "p5.js sketches: gen art, shaders, interactive, 3D.",
+      "category": "creative"
+     },
+     {
+      "name": "popular-web-designs",
+      "description": "54 real design systems (Stripe, Linear, Vercel) as HTML/CSS.",
+      "category": "creative"
+     },
+     {
+      "name": "songwriting-and-ai-music",
+      "description": "Songwriting craft and Suno AI music prompts.",
+      "category": "creative"
+     },
+     {
+      "name": "email-inbox-triage",
+      "description": "Triage an inbox: prioritize threads, draft replies safely.",
+      "category": "email"
+     },
+     {
+      "name": "himalaya",
+      "description": "Himalaya CLI: IMAP/SMTP email from terminal.",
+      "category": "email"
+     },
+     {
+      "name": "youtube-content",
+      "description": "YouTube transcripts to summaries, threads, blogs.",
+      "category": "media"
+     },
+     {
+      "name": "obsidian",
+      "description": "Read, search, create, and edit notes in the Obsidian vault.",
+      "category": "note-taking"
+     },
+     {
+      "name": "document-to-action-items",
+      "description": "Extract cited obligations, deadlines, tasks from documents.",
+      "category": "productivity"
+     },
+     {
+      "name": "maps",
+      "description": "Geocode, POIs, routes, timezones via OpenStreetMap/OSRM.",
+      "category": "productivity"
+     },
+     {
+      "name": "meeting-action-items",
+      "description": "Turn meeting notes into cited decisions, owners, tickets.",
+      "category": "productivity"
+     },
+     {
+      "name": "microsoft-office",
+      "description": "Create, read, and edit Word, PowerPoint, and Excel files.",
+      "category": "productivity"
+     },
+     {
+      "name": "pdf",
+      "description": "PDF files: create, read, merge, fill, OCR, edit text.",
+      "category": "productivity"
+     },
+     {
+      "name": "product-price-monitor",
+      "description": "Watch product, flight, or listing prices; alert on target.",
+      "category": "productivity"
+     },
+     {
+      "name": "teams-meeting-pipeline",
+      "description": "Teams meeting summaries, job replay, Graph subscriptions.",
+      "category": "productivity"
+     },
+     {
+      "name": "weekly-review-planning",
+      "description": "Weekly reset: commitments, stalled work, next-week plan.",
+      "category": "productivity"
+     },
+     {
+      "name": "arxiv",
+      "description": "Search arXiv papers by keyword, author, category, or ID.",
+      "category": "research"
+     },
+     {
+      "name": "competitor-news-monitor",
+      "description": "Watch named companies for material news; cited digests.",
+      "category": "research"
+     },
+     {
+      "name": "grounded-citations",
+      "description": "Ground answers and documents in cited, verifiable sources.",
+      "category": "research"
+     },
+     {
+      "name": "xurl",
+      "description": "X/Twitter via xurl CLI: raw post search, posting, DM, media.",
+      "category": "social-media"
+     },
+     {
+      "name": "codebase-inspection",
+      "description": "Inspect codebases w/ pygount: LOC, languages, ratios.",
+      "category": "software-development"
+     },
+     {
+      "name": "dogfood",
+      "description": "Exploratory QA of web apps: find bugs, evidence, reports.",
+      "category": "software-development"
+     },
+     {
+      "name": "github",
+      "description": "GitHub via gh CLI: PRs, issues, reviews, repos, auth.",
+      "category": "software-development"
+     },
+     {
+      "name": "requesting-code-review",
+      "description": "Pre-commit review: security scan, quality gates, auto-fix.",
+      "category": "software-development"
+     },
+     {
+      "name": "simplify-code",
+      "description": "Parallel 4-agent cleanup of recent code changes.",
+      "category": "software-development"
+     },
+     {
+      "name": "spike",
+      "description": "Throwaway experiments to validate an idea before build.",
+      "category": "software-development"
+     },
+     {
+      "name": "systematic-debugging",
+      "description": "4-phase root cause debugging: understand bugs before fixing.",
+      "category": "software-development"
+     },
+     {
+      "name": "test-driven-development",
+      "description": "TDD: enforce RED-GREEN-<code>, tests before code.",
+      "category": "software-development"
+     },
+     {
+      "name": "blocked-page-recovery",
+      "description": "Use when a fetch fails: 403/429, paywall, WAF, bot wall.",
+      "category": "web"
+     }
+    ]
+   }
+  ],
+  "toolsets": [
+   200,
+   {
+    "object": "list",
+    "platform": "api_server",
+    "data": [
+     {
+      "name": "web",
+      "label": "🔍 Web Search & Scraping",
+      "description": "web_search, web_extract",
+      "enabled": true,
+      "configured": true,
+      "tools": [
+       "web_extract",
+       "web_search"
+      ]
+     },
+     {
+      "name": "browser",
+      "label": "🌐 Browser Automation",
+      "description": "navigate, click, type, scroll",
+      "enabled": true,
+      "configured": true,
+      "tools": [
+       "browser_cdp",
+       "browser_dialog",
+       "browser_exec",
+       "browser_vault"
+      ]
+     },
+     {
+      "name": "terminal",
+      "label": "💻 Terminal & Processes",
+      "description": "terminal, process",
+      "enabled": true,
+      "configured": true,
+      "tools": [
+       "process_manage",
+       "terminal"
+      ]
+     },
+     {
+      "name": "file",
+      "label": "📁 File Operations",
+      "description": "read, write, patch, search",
+      "enabled": true,
+      "configured": true,
+      "tools": [
+       "patch",
+       "read_file",
+       "search_files",
+       "write_file"
+      ]
+     },
+     {
+      "name": "code_execution",
+      "label": "⚡ Code Execution",
+      "description": "execute_code",
+      "enabled": true,
+      "configured": true,
+      "tools": [
+       "execute_code"
+      ]
+     },
+     {
+      "name": "vision",
+      "label": "👁️  Vision / Image Analysis",
+      "description": "vision_analyze",
+      "enabled": true,
+      "configured": true,
+      "tools": [
+       "vision_analyze"
+      ]
+     },
+     {
+      "name": "video",
+      "label": "🎬 Video Analysis",
+      "description": "video_analyze (requires video-capable model)",
+      "enabled": false,
+      "configured": true,
+      "tools": [
+       "video_analyze"
+      ]
+     },
+     {
+      "name": "image_gen",
+      "label": "🎨 Image Generation",
+      "description": "image_generate",
+      "enabled": true,
+      "configured": false,
+      "tools": [
+       "image_generate"
+      ]
+     },
+     {
+      "name": "video_gen",
+      "label": "🎬 Video Generation",
+      "description": "video_generate (text/image/reference)",
+      "enabled": false,
+      "configured": false,
+      "tools": [
+       "video_generate",
+       "xai_video_edit",
+       "xai_video_extend"
+      ]
+     },
+     {
+      "name": "x_search",
+      "label": "🐦 X (Twitter) Search",
+      "description": "x_search (requires xAI OAuth or XAI_API_KEY)",
+      "enabled": false,
+      "configured": false,
+      "tools": [
+       "x_search"
+      ]
+     },
+     {
+      "name": "tts",
+      "label": "🔊 Text-to-Speech",
+      "description": "text_to_speech",
+      "enabled": false,
+      "configured": true,
+      "tools": [
+       "text_to_speech"
+      ]
+     },
+     {
+      "name": "stt",
+      "label": "🎙️ Speech-to-Text",
+      "description": "voice transcription (gateway voice messages + voice mode)",
+      "enabled": false,
+      "configured": true,
+      "tools": []
+     },
+     {
+      "name": "skills",
+      "label": "📚 Skills",
+      "description": "list, view, manage",
+      "enabled": true,
+      "configured": true,
+      "tools": [
+       "skill_manage",
+       "skill_view",
+       "skills_list"
+      ]
+     },
+     {
+      "name": "todo",
+      "label": "📋 Task Planning",
+      "description": "todo_list",
+      "enabled": true,
+      "configured": true,
+      "tools": [
+       "todo_list"
+      ]
+     },
+     {
+      "name": "kanban",
+      "label": "📌 Kanban",
+      "description": "opt-in task board tools for this platform",
+      "enabled": false,
+      "configured": true,
+      "tools": [
+       "kanban_attach",
+       "kanban_attach_url",
+       "kanban_attachments",
+       "kanban_block",
+       "kanban_comment",
+       "kanban_complete",
+       "kanban_create",
+       "kanban_heartbeat",
+       "kanban_link",
+       "kanban_list",
+       "kanban_request_changes",
+       "kanban_request_review",
+       "kanban_schedule",
+       "kanban_show",
+       "kanban_unblock"
+      ]
+     },
+     {
+      "name": "memory",
+      "label": "💾 Memory",
+      "description": "persistent memory across sessions",
+      "enabled": true,
+      "configured": true,
+      "tools": [
+       "memory"
+      ]
+     },
+     {
+      "name": "session_search",
+      "label": "🔎 Session Search",
+      "description": "search past conversations",
+      "enabled": true,
+      "configured": true,
+      "tools": [
+       "session_search"
+      ]
+     },
+     {
+      "name": "connections",
+      "label": "🔌 Connections",
+      "description": "remote connector tools and account authorization",
+      "enabled": true,
+      "configured": true,
+      "tools": [
+       "manage_connections"
+      ]
+     },
+     {
+      "name": "clarify",
+      "label": "❓ Clarifying Questions",
+      "description": "clarify",
+      "enabled": false,
+      "configured": true,
+      "tools": [
+       "clarify"
+      ]
+     },
+     {
+      "name": "delegation",
+      "label": "👥 Task Delegation",
+      "description": "delegate_task",
+      "enabled": true,
+      "configured": true,
+      "tools": [
+       "delegate_task"
+      ]
+     },
+     {
+      "name": "cronjob",
+      "label": "⏰ Cron Jobs",
+      "description": "create/list/update/pause/resume/run, with optional attached skills",
+      "enabled": true,
+      "configured": true,
+      "tools": [
+       "cronjob_manage"
+      ]
+     },
+     {
+      "name": "computer_use",
+      "label": "🖱️  Computer Use (macOS/Windows/Linux)",
+      "description": "background desktop control via cua-driver",
+      "enabled": false,
+      "configured": true,
+      "tools": [
+       "computer_use"
+      ]
+     },
+     {
+      "name": "a2a",
+      "label": "🔌 A2A",
+      "description": "A2A (Agent-to-Agent) protocol v1.0 support for Hermes Agent — both directions of the open Linux Foundation standard for inter-agent communication.\n<code> (client tools): a2a_discover, a2a_call, a2a_list, a2a_history, and a2a_orchestrate let the agent fetch another agent's Agent Card and send it tasks over JSON-RPC — works with any A2A-compliant peer (Hermes, LangChain, CrewAI, Google ADK, OpenClaw, ...).\nINBOUND (platform adapter): exposes Hermes as an A2A-discoverable agent. An Agent Card is served at /.well-known/agent-card.json (v1.0 canonical path; legacy agent.json also answers) and incoming tasks are routed into the agent's live gateway session like any other platform — so the agent that replies is the same one talking to its user, with full memory and context, not a throwaway clone.\nSecurity is on by default: no bearer token configured => localhost-only bind. Inbound task text passes through prompt-injection filters; outbound text is scrubbed of credential-shaped strings; every exchange is audit-logged and persisted to disk outside the context-compaction pipeline so conversations survive compaction and restarts.\nPure stdlib transport (http.server + urllib) — no a2a-sdk dependency required.\n",
+      "enabled": false,
+      "configured": true,
+      "tools": [
+       "a2a_call",
+       "a2a_discover",
+       "a2a_history",
+       "a2a_list",
+       "a2a_orchestrate"
+      ]
+     }
+    ]
+   }
+  ],
+  "no such page": [
+   404,
+   "404: Not Found"
+  ],
+  "another method": [
+   405,
+   "405: Method Not Allowed"
+  ],
+  "another website": [
+   403,
+   ""
+  ],
+  "a question of a browser": [
+   403,
+   ""
+  ],
+  "no profile": [
+   404,
+   {
+    "error": "Unknown or unconfigured profile",
+    "code": "profile_unknown"
+   }
+  ],
+  "the default profile": [
+   200,
+   {
+    "object": "list",
+    "data": [
+     {
+      "id": "hermes-agent",
+      "object": "model",
+      "created": "<time>",
+      "owned_by": "hermes",
+      "permission": [],
+      "root": "hermes-agent",
+      "parent": null
+     }
+    ]
+   }
+  ],
+  "no JSON": [
+   400,
+   {
+    "error": {
+     "message": "Invalid JSON in request body",
+     "type": "invalid_request_error",
+     "param": null,
+     "code": null
+    }
+   }
+  ],
+  "a list": [
+   500,
+   "500 Internal Server Error\n\nServer got itself in trouble"
+  ],
+  "too large": 413
  },
  "the_rights_of_the_files": {
   ".": "0o700",
@@ -12636,6 +16311,107 @@
    0,
    "\n Profile          Model                        Gateway      Alias        Distribution\n ───────────────    ───────────────────────────    ───────────    ───────────    ────────────────────\n ◆default         fake                         running      —            —\n  work            fake                         running      —            —\n\n",
    ""
+  ]
+ },
+ "web_hooks_without_a_chat_app": {
+  "answers": {
+   "health": [
+    200,
+    {
+     "status": "ok",
+     "platform": "webhook"
+    }
+   ],
+   "an alert": [
+    202,
+    {
+     "status": "accepted",
+     "route": "alerts",
+     "event": "disk",
+     "delivery_id": "sha256:<hex>"
+    }
+   ],
+   "the same alert": [
+    200,
+    {
+     "status": "duplicate",
+     "delivery_id": "sha256:<hex>"
+    }
+   ],
+   "another kind": [
+    200,
+    {
+     "status": "ignored",
+     "event": "cpu"
+    }
+   ],
+   "a wrong signature": [
+    404,
+    {
+     "error": "Unknown route: alerts"
+    }
+   ],
+   "an old one": [
+    404,
+    {
+     "error": "Unknown route: alerts"
+    }
+   ],
+   "no signature": [
+    404,
+    {
+     "error": "Unknown route: alerts"
+    }
+   ],
+   "no such route": [
+    404,
+    {
+     "error": "Unknown route: nothing"
+    }
+   ],
+   "no JSON": [
+    202,
+    {
+     "status": "accepted",
+     "route": "alerts",
+     "event": "disk",
+     "delivery_id": "sha256:<hex>"
+    }
+   ],
+   "a form": [
+    202,
+    {
+     "status": "accepted",
+     "route": "all",
+     "event": "disk",
+     "delivery_id": "sha256:<hex>"
+    }
+   ],
+   "too large": [
+    413,
+    {
+     "error": "Payload too large"
+    }
+   ],
+   "another method": [
+    405,
+    "405: Method Not Allowed"
+   ]
+  },
+  "questions": [
+   "Hello all {\n  \"a\": \"1\",\n  \"b\": \"2\"\n}",
+   "Hello db1 says full",
+   "Hello {host.name} says {text}"
+  ],
+  "chats": [
+   [
+    "webhook",
+    "webhook:alerts"
+   ],
+   [
+    "webhook",
+    "webhook:all"
+   ]
   ]
  },
  "webhooks": {

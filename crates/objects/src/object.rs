@@ -4,7 +4,7 @@ use std::{any::Any, sync::Arc};
 
 use futures_util::future::BoxFuture;
 
-use crate::{Error, Val, World};
+use crate::{Body, Error, Val, World};
 
 /// What a function gives, or the error that it raises.
 pub type Result<T = Val> = std::result::Result<T, Error>;
@@ -179,6 +179,8 @@ pub enum Native {
     Value(fn() -> Val),
     /// A field of a class that needs a call, such as `pathlib:PurePath.parent`.
     Field(fn(&Val, &World) -> Result),
+    /// The code of a function of Hermes, see [`Body`]. The store knows its parameters from the list of Hermes.
+    Code(Body),
     /// A second name for another name of the lists.
     Same(&'static str),
 }

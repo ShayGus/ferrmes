@@ -32,7 +32,6 @@ const PLACE: [&str; 4] = [
 const OWN_FIELDS: [&str; 2] = ["hosted_room_dispatch", "_room_execution_policy"];
 
 pub(in crate::profiles) const RULES: &[Rule] = &[
-    // `gateway.platforms.api_server:APIServerAdapter._ensure_hosted_member_session` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_room_dispatch:_ensure_hosted_member_session",
         &PLACE,
@@ -51,7 +50,6 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             })
         },
     ),
-    // `gateway.platforms.api_server:APIServerAdapter._normalize_room_dispatch` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_room_dispatch:_normalize_room_dispatch",
         &[],

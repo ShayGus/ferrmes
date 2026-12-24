@@ -25,8 +25,9 @@ use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    Args, Error, Object, Result, Table, Val, World,
+    Args, Body, Error, Locals, Object, Result, Table, Val, World,
     classes::{ClassObject, Instance},
+    code::Gate,
     context::Context,
     error::ErrorObject,
     function::Function,
@@ -38,7 +39,10 @@ use crate::{
 };
 
 /// A call that is ready to start.
-pub(crate) struct Work(Arc<Frame>);
+pub(crate) enum Work {
+    Rule(Arc<Frame>),
+    Code(Body, Locals, Arc<Gate>),
+}
 
 pub(crate) struct Frame {
     world: World,
@@ -58,8 +62,7 @@ pub(crate) struct Frame {
     /// The calls of a function that can make more than one at a time.
     calls: Option<Mutex<Calls>>,
     /// What a generator gives to its caller, and the way back.
-    pub(crate) given: Mutex<Option<Val>>,
-    pub(crate) resume: Mutex<Option<oneshot::Sender<Result>>>,
+    gate: Arc<Gate>,
 }
 
 #[derive(Default)]
@@ -101,12 +104,17 @@ impl Work {
         args: IndexMap<String, Val>,
         is_async: bool,
     ) -> Result<Self> {
+        if let Some(body) = function.body(world) {
+            let gate = Arc::default();
+            let locals = Locals::new(world.clone(), args, Arc::clone(&gate));
+            return Ok(Self::Code(body, locals, gate));
+        }
         let Some(rule) = world.rule(&function.name) else {
             tracing::error!(name = function.name, "this function is not in Rust yet");
             let text = format!("{} is not in Rust yet", function.name);
             return Err(Error::new("builtins:NotImplementedError", text));
         };
-        Ok(Self(Arc::new(Frame {
+        Ok(Self::Rule(Arc::new(Frame {
             world: world.clone(),
             rule,
             name: function.name.clone(),
@@ -118,17 +126,27 @@ impl Work {
             sent: Mutex::default(),
             is_async,
             calls: (is_async && !rule.is_in_step()).then(Mutex::default),
-            given: Mutex::default(),
-            resume: Mutex::default(),
+            gate: Arc::default(),
         })))
     }
 
-    pub(crate) fn frame(&self) -> Arc<Frame> {
-        Arc::clone(&self.0)
+    pub(crate) fn gate(&self) -> Arc<Gate> {
+        Arc::clone(match self {
+            Self::Rule(frame) => &frame.gate,
+            Self::Code(_, _, gate) => gate,
+        })
+    }
+
+    /// Whether the function itself learns that somebody ends its task, and says what happens then.
+    pub(crate) fn has_code(&self) -> bool {
+        matches!(self, Self::Code(..))
     }
 
     pub(crate) async fn run(self) -> Result {
-        let frame = self.0;
+        let frame = match self {
+            Self::Rule(frame) => frame,
+            Self::Code(body, locals, _) => return body(locals).await,
+        };
         tracing::trace!(name = frame.name, "starts");
         let args = frame.encoded_args()?;
         let needs = frame.look_up_needs().await;
@@ -398,13 +416,12 @@ impl Frame {
         }
         if let Some(value) = take("yield") {
             let value = self.decode(value).await?;
-            let (sender, back) = oneshot::channel();
-            *lock(&self.resume) = Some(sender);
-            *lock(&self.given) = Some(value);
-            // Nobody holds the generator any more.
-            let ended = |_| Error::with_args("builtins:GeneratorExit", Vec::new());
-            let value = back.await.map_err(ended)??;
-            return Ok(self.encode(&value));
+            let given = self.gate.give(value).await?;
+            return Ok(if take("as").is_some() && !given.is_none() {
+                self.keep(&given)
+            } else {
+                self.encode(&given)
+            });
         }
         let form = take("as");
         let form = form.as_ref().and_then(Value::as_str);

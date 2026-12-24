@@ -1,11 +1,13 @@
-//! The chat app Matrix. The library `mautrix`, the login and the keys for encrypted rooms stay in Python, and Rust
-//! decides what the bot does with the messages.
+//! The chat app Matrix. `ferrmes_matrix` does the work of the library `mautrix`.
 
+mod begin;
 mod catch_up;
+mod connection;
 mod events;
 mod files;
 mod html;
 mod inbound;
+mod keys;
 mod markdown;
 mod mentions;
 mod order;
@@ -21,11 +23,14 @@ mod words;
 use crate::rules::Rule;
 
 pub static RULES: &[&[Rule]] = &[
+    begin::RULES,
     catch_up::RULES,
+    connection::RULES,
     events::RULES,
     files::RULES,
     html::RULES,
     inbound::RULES,
+    keys::RULES,
     markdown::RULES,
     mentions::RULES,
     prompts::RULES,

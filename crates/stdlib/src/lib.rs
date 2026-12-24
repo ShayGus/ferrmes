@@ -10,6 +10,7 @@ mod arguments;
 pub mod atexit;
 mod base64;
 mod clock;
+pub mod code;
 mod collections;
 mod contextlib;
 mod copy;
@@ -45,7 +46,7 @@ mod signal;
 pub mod socket;
 mod sqlite3;
 mod stat;
-mod streams;
+pub mod streams;
 mod subprocess;
 pub mod sys;
 mod system;
@@ -88,6 +89,18 @@ pub static NAMES: &[Names] = &[
     random::NAMES,
     re::NAMES,
     shutil::NAMES,
+    signal::NAMES,
+    sqlite3::ALL[0],
+    sqlite3::ALL[1],
+    socket::CONSTANTS,
+    socket::NAMES,
+    socket::CONSTANTS,
+    socket::NAMES,
+    signal::NAMES,
+    sqlite3::ALL[0],
+    sqlite3::ALL[1],
+    socket::CONSTANTS,
+    socket::NAMES,
     socket::CONSTANTS,
     socket::NAMES,
     signal::NAMES,

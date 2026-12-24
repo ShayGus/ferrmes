@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::webapp;
 use crate::{
+    address::Address as Url,
     profiles::http::ask,
     python::{integer, repr, strip},
     rules::{
@@ -52,8 +53,9 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         })
     }),
     Rule::plain(webapp!("_public_url"), &[], |call| {
-        let url = public_url(&call.get("value").unwrap_or_default());
-        Some(json!(url?).into())
+        // A value that is no JSON is a wrong address too, for example a date in the settings.
+        let url = call.get("value").and_then(|value| public_url(&value));
+        Some(json!(url).into())
     }),
     Rule::plain(webapp!("_is_loopback"), &[], |call| {
         Some(is_loopback(&call.get::<String>("host")?).into())
@@ -210,15 +212,10 @@ impl Address {
         };
         let port = given("port").unwrap_or_else(|| json!(FIRST_PORT));
         let url = given("public_url").unwrap_or_default();
-        let public_url = match public_url(&url) {
-            Some(url) => url,
-            // Python knows the rare forms.
-            None => ask(call, webapp!("_public_url"), json!([url])).await?,
-        };
         Ok(Self {
             host,
             port: port_of(&port),
-            public_url,
+            public_url: public_url(&url),
         })
     }
 }
@@ -236,44 +233,27 @@ async fn is_local_only(call: &Call, host: &str) -> Result<bool, HermesError> {
     Ok(!ask::<bool>(call, check, json!([host])).await?)
 }
 
-/// The address of a proxy in front of the web app, without the last `/`. It is empty when there is none. The inner
-/// `None` is a wrong one, and the outer `None` is one that only Python can judge.
-#[expect(clippy::option_option, reason = "both have a meaning of their own")]
-pub(super) fn public_url(value: &Value) -> Option<Option<String>> {
+/// The address of a proxy in front of the web app, without the last `/`. It is empty when there is none, and `None` is a
+/// wrong one.
+pub(super) fn public_url(value: &Value) -> Option<String> {
     let text = match value {
-        Value::Null => return Some(Some(String::new())),
-        Value::String(text) if text.is_empty() => return Some(Some(String::new())),
-        Value::String(text)
-            if !text.contains([
-                '"', '\'', '<', '>', ' ', '\t', '\r', '\n', '?', '#', '@', '\\',
-            ]) =>
-        {
-            text
-        }
-        _ => return Some(None),
+        Value::Null => return Some(String::new()),
+        Value::String(text) => text,
+        _ => return None,
     };
-    let url = text.trim_end_matches('/');
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return Some(None);
-    };
-    let host = rest.split('/').next()?;
-    let is_plain = |text: &str| {
-        !text.is_empty()
-            && text
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
-    };
-    if !matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https") {
-        // Python leaves out a control character at the start, so it can still see `http` there.
-        return scheme.bytes().all(|b| b.is_ascii_graphic()).then_some(None);
-    }
-    let (host, port) = host.split_once(':').unwrap_or((host, ""));
-    let is_port = port.len() <= 5 && port.bytes().all(|b| b.is_ascii_digit());
-    if !is_plain(host) || !is_port {
+    if text.contains([
+        '"', '\'', '<', '>', ' ', '\t', '\r', '\n', '?', '#', '@', '\\',
+    ]) {
         return None;
     }
-    let is_open = port.is_empty() || (1..=65535).contains(&port.parse::<u32>().ok()?);
-    Some(is_open.then(|| url.to_owned()))
+    if text.is_empty() {
+        return Some(String::new());
+    }
+    let url = text.trim_end_matches('/');
+    let parts = Url::parse(url)?;
+    let is_web = matches!(parts.scheme.as_str(), "http" | "https");
+    let is_right = is_web && parts.host().is_some() && parts.port().ok()? != Some(0);
+    is_right.then(|| url.to_owned())
 }
 
 /// The host and the port of `--listen`.
@@ -409,17 +389,20 @@ mod tests {
         let url = |text: &str| public_url(&json!(text));
         assert_eq!(
             url("https://a.example/chat//"),
-            Some(Some("https://a.example/chat".into()))
+            Some("https://a.example/chat".into())
         );
-        assert_eq!(url("https://a.example:0"), Some(None));
-        assert_eq!(url("https://me@a.example"), Some(None));
-        for wrong in ["a.example", "https://", "ftp://a.example", "//a.example"] {
-            assert_eq!(url(wrong), Some(None), "{wrong}");
+        assert_eq!(url("https://[::1]:90"), Some("https://[::1]:90".into()));
+        for wrong in [
+            "a.example",
+            "https://",
+            "ftp://a.example",
+            "//a.example",
+            "https://a.example:0",
+            "https://a.example:x",
+            "https://me@a.example",
+            "https://[::1",
+        ] {
+            assert_eq!(url(wrong), None, "{wrong}");
         }
-        // Python decides about these.
-        assert_eq!(
-            (url("\u{1}http://a.example"), url("https://[::1]:90")),
-            (None, None)
-        );
     }
 }

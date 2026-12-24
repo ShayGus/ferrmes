@@ -60,11 +60,7 @@ async fn open(world: &World) -> Result<PathBuf> {
     let args = Args::new([path.to_string_lossy().as_ref().into()]);
     let serve = world.function("ferrmes_agent:serve_dashboard");
     world.run(&serve, args).await?;
-    let register = world.function("atexit:register");
-    let delete = world.function("shutil:rmtree");
-    let folder = folder.keep().to_string_lossy().into_owned();
-    let args = Args::new([delete, folder.into(), true.into()]);
-    world.run(&register, args).await?;
+    let _ = folder.keep(); // the Python program deletes it at the end
     Ok(path)
 }
 

@@ -4,9 +4,10 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     apps::text::text_of,
+    commands::{function, step::Step},
     pattern::Pattern,
     python::{is_true, str_of, strip},
-    rules::{Answer, HermesError, Rule},
+    rules::{Answer, HermesError, Rule, live::Live, values::Tuple},
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -33,6 +34,10 @@ pub(super) const RULES: &[Rule] = &[
             )))
         },
     ),
+    function!("plugins.platforms.google_chat.cards:_copy_opt", |call| {
+        let names: Vec<Tuple<(String, String)>> = call.get("keys")?;
+        copy_in_python(&Live::argument(&call, "dst"), names).await
+    }),
     Rule::plain(
         "plugins.platforms.google_chat.cards:_required_list",
         &[],
@@ -108,6 +113,18 @@ fn is_invisible(letter: char) -> bool {
         letter,
         '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}'
     )
+}
+
+/// The same as [`copy`] for two dictionaries of Python.
+async fn copy_in_python<'a>(to: &Live<'a>, names: Vec<Tuple<(String, String)>>) -> Step<Live<'a>> {
+    let from = to.given("src");
+    for Tuple { items: (old, new) } in names {
+        let value: Value = from.call("get", [old]).await?;
+        if is_true(&value) {
+            to.put("", new, str_of(&value)).await?;
+        }
+    }
+    to.part("").await
 }
 
 fn formatted(content: &Value) -> Value {

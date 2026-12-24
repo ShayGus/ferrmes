@@ -156,7 +156,7 @@ async fn given_folder(near: &Live<'_>) -> Step<Option<PathBuf>> {
     Ok(default.map(|path| path.0))
 }
 
-pub(super) async fn folder(near: &Live<'_>) -> Step<Option<PathBuf>> {
+pub(crate) async fn folder(near: &Live<'_>) -> Step<Option<PathBuf>> {
     Ok(given_folder(near).await?.filter(|path| path.is_dir()))
 }
 

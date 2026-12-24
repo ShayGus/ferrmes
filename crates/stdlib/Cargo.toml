@@ -10,14 +10,14 @@ publish = false
 workspace = true
 
 [dependencies]
+ferrmes-base.workspace = true
+ferrmes-objects.workspace = true
 base16ct.workspace = true
 base64.workspace = true
 chrono.workspace = true
-dns-lookup.workspace = true
 fallible-iterator.workspace = true
+dns-lookup.workspace = true
 fancy-regex.workspace = true
-ferrmes-base.workspace = true
-ferrmes-objects.workspace = true
 form_urlencoded.workspace = true
 futures-util.workspace = true
 glob.workspace = true
@@ -28,21 +28,21 @@ indexmap.workspace = true
 ipnet.workspace = true
 itertools.workspace = true
 jiff.workspace = true
-libc.workspace = true
 md-5.workspace = true
 path-clean.workspace = true
 pathdiff.workspace = true
+libc.workspace = true
 percent-encoding.workspace = true
 process-wrap.workspace = true
 procfs.workspace = true
 rand.workspace = true
 regex.workspace = true
-rusqlite.workspace = true
 rustix = { workspace = true, features = ["event", "pipe", "stdio", "system", "termios"] }
+socket2.workspace = true
+rusqlite.workspace = true
 sha1.workspace = true
 sha2.workspace = true
 signal-hook.workspace = true
-socket2.workspace = true
 subtle.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
@@ -53,5 +53,6 @@ uzers.workspace = true
 which.workspace = true
 
 [dev-dependencies]
+ferrmes-storage.workspace = true
 serde.workspace = true
 serde_json.workspace = true

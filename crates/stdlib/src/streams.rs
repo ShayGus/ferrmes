@@ -1,4 +1,5 @@
-//! `asyncio.start_server`, `asyncio.start_unix_server`, `asyncio.open_connection` and their streams.
+//! `asyncio.start_server`, `asyncio.start_unix_server`, `asyncio.open_unix_connection` and their streams.
+//! `asyncio.open_connection` can have TLS, so it is in `ferrmes_web_objects`.
 
 use std::{
     io,
@@ -307,6 +308,37 @@ impl Drop for Server {
     }
 }
 
+/// The two ends of a connection, for `get_extra_info`.
+pub struct Ends {
+    socket: Val,
+    own: Val,
+    peer: Val,
+}
+
+impl Ends {
+    pub fn of(stream: &TcpStream) -> Result<Self> {
+        let (own, peer) = stream.places();
+        Ok(Self {
+            socket: stream.socket()?,
+            own,
+            peer,
+        })
+    }
+
+    /// The reader and the writer for this connection. `stream` can be TLS over it.
+    pub fn streams(
+        self,
+        stream: impl AsyncRead + AsyncWrite + Send + Unpin + 'static,
+        limit: usize,
+    ) -> [Val; 2] {
+        let (read, write) = tokio::io::split(stream);
+        [
+            Reader::new(read, limit),
+            Writer::new(write, self.socket, self.peer, self.own),
+        ]
+    }
+}
+
 /// A connection that came or that the gateway opened.
 trait Connection: AsyncRead + AsyncWrite + Send + Unpin + Sized + 'static {
     fn socket(&self) -> Result<Val>;
@@ -314,12 +346,13 @@ trait Connection: AsyncRead + AsyncWrite + Send + Unpin + Sized + 'static {
     fn places(&self) -> (Val, Val);
 
     fn streams(self, limit: usize) -> Result<[Val; 2]> {
-        let (socket, (own, peer)) = (self.socket()?, self.places());
-        let (read, write) = tokio::io::split(self);
-        Ok([
-            Reader::new(read, limit),
-            Writer::new(write, socket, peer, own),
-        ])
+        let (own, peer) = self.places();
+        let ends = Ends {
+            socket: self.socket()?,
+            own,
+            peer,
+        };
+        Ok(ends.streams(self, limit))
     }
 }
 
@@ -372,7 +405,8 @@ fn begin(connection: impl Connection, function: &Val, limit: usize, world: &Worl
     });
 }
 
-fn limit_of(args: &Args) -> Result<usize> {
+/// `limit=`, or the usual one.
+pub fn limit_of(args: &Args) -> Result<usize> {
     let limit = args.whole(usize::MAX, "limit")?;
     Ok(limit
         .and_then(|limit| usize::try_from(limit).ok())
@@ -483,19 +517,6 @@ pub(crate) static NAMES: Names = &[
     ("asyncio:open_unix_connection", later!(open_unix_connection)),
     ("asyncio:StreamReader", Native::Same(READER)),
     ("asyncio:StreamWriter", Native::Same(WRITER)),
-    (
-        "asyncio:IncompleteReadError",
-        Native::Same("asyncio.exceptions:IncompleteReadError"),
-    ),
-    (
-        "asyncio.exceptions:IncompleteReadError",
-        Native::Error(&["builtins:EOFError"]),
-    ),
-    (
-        "asyncio:LimitOverrunError",
-        Native::Same("asyncio.exceptions:LimitOverrunError"),
-    ),
-    ("asyncio.exceptions:LimitOverrunError", Native::Error(&[])),
     (
         "asyncio.streams:StreamReader.readline",
         later!(|args: Args, _| async move { args.me::<Reader>()?.read_line().await }),
