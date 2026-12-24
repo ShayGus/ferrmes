@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use ferrmes_stdlib::codec::Codec;
+use ferrmes_objects::codec::Codec;
 use mail_parser::Charset;
 use oem_cp::{
     code_table::DECODING_TABLE_CP_MAP,

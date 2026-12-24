@@ -17,6 +17,7 @@ mod datetime;
 mod descriptors;
 pub mod environ;
 mod errors;
+mod faulthandler;
 mod fcntl;
 mod fnmatch;
 mod forms;
@@ -44,6 +45,7 @@ mod signal;
 mod socket;
 mod sqlite3;
 mod stat;
+mod streams;
 mod subprocess;
 pub mod sys;
 mod system;
@@ -66,6 +68,7 @@ pub static NAMES: &[Names] = &[
     copy::NAMES,
     datetime::NAMES,
     environ::NAMES,
+    faulthandler::NAMES,
     fcntl::NAMES,
     fnmatch::NAMES,
     functools::NAMES,
@@ -91,6 +94,7 @@ pub static NAMES: &[Names] = &[
     socket::CONSTANTS,
     socket::NAMES,
     stat::NAMES,
+    streams::NAMES,
     subprocess::NAMES,
     sys::NAMES,
     system::ERRNO,

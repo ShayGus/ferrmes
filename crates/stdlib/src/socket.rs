@@ -157,6 +157,11 @@ impl Socket {
     }
 }
 
+/// The socket of a connection on this computer that somebody else reads and writes.
+pub(crate) fn of_connection(file: OwnedFd) -> Val {
+    Val::object(Socket::new(file, libc::AF_UNIX, libc::SOCK_STREAM, 0))
+}
+
 /// Waits until the system can read or write.
 fn until(file: &OwnedFd, what: PollFlags, end: Instant) -> Result<()> {
     loop {

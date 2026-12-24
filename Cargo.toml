@@ -66,7 +66,6 @@ ferrmes-email = { path = "crates/email" }
 ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-discord = { path = "crates/discord" }
-ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }
@@ -119,7 +118,6 @@ itertools = "0.16.0"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
-ipnet = "2.12.3"
 lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs", "builder", "hostname", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
 libc = "0.2.192"
 libyaml-safer = "0.3.0"
