@@ -72,6 +72,7 @@ ferrmes-turn = { path = "crates/turn" }
 ferrmes-profiles = { path = "crates/profiles" }
 ferrmes-web = { path = "crates/web" }
 ferrmes-life = { path = "crates/life" }
+ferrmes-helpers = { path = "crates/helpers" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
@@ -120,6 +121,8 @@ num-bigint = "0.4.6"
 num-traits = "0.2.19"
 path-clean = "1.0.1"
 pathdiff = "0.2.3"
+libyaml-safer = "0.3.0"
+nix = { version = "0.32.0", default-features = false, features = ["user"] }
 percent-encoding = "2.3.2"
 process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
 procfs = { version = "0.18.0", default-features = false }
@@ -171,6 +174,7 @@ ferrmes-turn.workspace = true
 ferrmes-profiles.workspace = true
 ferrmes-web.workspace = true
 ferrmes-life.workspace = true
+ferrmes-helpers.workspace = true
 ferrmes-clients.workspace = true
 ferrmes-automation.workspace = true
 ferrmes-apps.workspace = true

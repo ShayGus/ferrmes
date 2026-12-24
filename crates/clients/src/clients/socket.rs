@@ -12,7 +12,7 @@ use crate::{
         HermesError, Rule,
         live::Live,
         macros::{flow, for_python, plain},
-        values::{Plain, Set},
+        values::{Set, dumped},
     },
     turn::tools::set_all,
 };
@@ -252,13 +252,14 @@ async fn start(socket: &Live<'_>, method: &str, args: impl serde::Serialize) -> 
 }
 
 /// Sends a message from any thread. A thread that is not the one of the loop waits until the message is out.
-async fn write(socket: &Live<'_>, frame: Option<Plain>) -> Step<bool> {
+async fn write(socket: &Live<'_>, frame: Option<Value>) -> Step<bool> {
     if socket.field("_closed").await? {
         return Ok(false);
     }
-    let Some(Plain(frame)) = frame else {
+    let Some(frame) = frame else {
         return Err(for_python());
     };
+    let frame = dumped(frame)?;
     let peer: Value = socket.field("_peer").await?;
     let line = line_for(socket, &peer, LINE).await?;
     let on_loop: bool = socket.call("_on_loop", NONE).await?;
