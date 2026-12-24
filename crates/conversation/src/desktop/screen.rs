@@ -614,7 +614,8 @@ async fn status_in_sandbox(near: &Live<'_>, name: Option<String>, place: &Place)
             && let Some(change) = look.make("", ()).await?
         {
             let names = ["current_image", "target_image"];
-            let (now, next): (String, String) = crate::step::read(&change, &names).await?;
+            let Tuple { items: (now, next) }: Tuple<(String, String)> =
+                crate::step::read(&change, &names).await?;
             let containers: Vec<Value> = change.field("containers").await?;
             new_image = json!({
                 "current_image": now, "target_image": next, "containers": containers.len(),

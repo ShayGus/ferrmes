@@ -162,7 +162,9 @@ async fn is_alive(near: &Live<'_>, marker: &Map<String, Value>) -> Step<bool> {
     let run = near.other("bots.desktop.sandbox_host:subprocess.run");
     let is_alive = match run.part_of_named("", [command], named).await {
         Ok(done) => {
-            let (code, text): (i64, String) = read(&done, &["returncode", "stdout"]).await?;
+            let Tuple {
+                items: (code, text),
+            }: Tuple<(i64, String)> = read(&done, &["returncode", "stdout"]).await?;
             code == 0 && strip(&text) == "true"
         }
         Err(error) => {
@@ -182,7 +184,9 @@ async fn is_alive(near: &Live<'_>, marker: &Map<String, Value>) -> Step<bool> {
 async fn run(shell: &Live<'_>, command: impl Serialize, named: Value) -> Step<(i64, String)> {
     let run = shell.other("terminal_backends.streams:run_in");
     let done = run.part_of_named("", (shell, command), named).await?;
-    let (code, Bytes(output)): (i64, Bytes) = read(&done, &["returncode", "stdout"]).await?;
+    let Tuple {
+        items: (code, Bytes(output)),
+    }: Tuple<(i64, Bytes)> = read(&done, &["returncode", "stdout"]).await?;
     Ok((code, String::from_utf8_lossy(&output).into_owned()))
 }
 

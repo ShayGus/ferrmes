@@ -371,8 +371,9 @@ async fn is_link(near: &Live<'_>, address: &str) -> Step<bool> {
     let split = near.other("agent.display:urlsplit");
     match except(split.part_of("", [address]).await)? {
         Ok(parts) => {
-            let (scheme, host): (String, String) =
-                crate::step::read(&parts, &["scheme", "netloc"]).await?;
+            let Tuple {
+                items: (scheme, host),
+            }: Tuple<(String, String)> = crate::step::read(&parts, &["scheme", "netloc"]).await?;
             Ok(matches!(scheme.to_lowercase().as_str(), "http" | "https") && !host.is_empty())
         }
         Err(error) if error.is("builtins:ValueError") => Ok(false),

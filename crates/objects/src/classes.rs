@@ -654,9 +654,10 @@ impl Object for ClassObject {
             if name == "__call__" {
                 // Rust knows only the names of the fields of such a class. An editor of YAML files works with objects that
                 // only Python has, also when Hermes has its own class for it.
-                if (self.0.is_outside || self.0.names().any(|name| name.starts_with("ruamel.")))
-                    && let Some(python) = world.python()
-                {
+                let is_library = self.0.is_outside
+                    || self.0.name.starts_with("prompt_toolkit.")
+                    || self.0.names().any(|name| name.starts_with("ruamel."));
+                if is_library && let Some(python) = world.python() {
                     let class = &self.0.name;
                     return python
                         .ask(None, class, Some(args), Form::Value, world)

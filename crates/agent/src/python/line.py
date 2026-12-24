@@ -356,6 +356,8 @@ class Values(Codec):
             return {"$module": value.__name__}
         if kind is object and (name := self.line.names.get(id(value))):
             return {"$name": name}
+        if value is NotImplemented or value is ...:
+            return {"$name": f"builtins:{value!r}"}
         if isinstance(value, BaseException):
             return self.enc_error(value)
         if isinstance(value, enum.Enum):

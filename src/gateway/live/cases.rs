@@ -59,6 +59,7 @@ fn names() -> impl Iterator<Item = Names> {
 #[test]
 #[ignore = "it needs the results of an installed Hermes, and a process of its own"]
 fn each_result_is_the_one_of_hermes() {
+    super::plugin::show_log();
     let results = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/gateway/live");
     // The Python program stays in this folder, as the one of `test-kit/stdlib.py`.
     std::env::set_current_dir("/").unwrap();

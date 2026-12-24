@@ -91,7 +91,7 @@ fn with_plugin<W: Future<Output = Result> + Send + 'static>(
 }
 
 /// Shows what the store does when `FERRMES_LOG` asks for it, as in the program.
-fn show_log() {
+pub(super) fn show_log() {
     let filter = EnvFilter::from_env("FERRMES_LOG");
     let log = tracing_subscriber::fmt().with_env_filter(filter);
     log.with_writer(std::io::stderr).try_init().ok();
