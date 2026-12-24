@@ -7,7 +7,20 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use rustix::process::geteuid;
+#[cfg(target_os = "linux")]
+use std::{
+    fs::Permissions,
+    os::{
+        fd::{AsRawFd, OwnedFd},
+        unix::fs::PermissionsExt,
+    },
+};
+
+#[cfg(not(target_os = "linux"))]
+use rustix::fs::{AtFlags, CWD, chmodat};
+#[cfg(target_os = "linux")]
+use rustix::fs::{FileType, OFlags, fstat, open};
+use rustix::{fs::Mode, process::geteuid};
 
 use crate::StoreError;
 
@@ -65,10 +78,10 @@ fn owns_both(owner: u32, link: u32, target: u32) -> bool {
     link == owner && target == owner
 }
 
+/// Takes the rights of other users away from a file. A missing file is fine. A link is refused, because somebody else
+/// can use it as a trap.
 #[cfg(target_os = "linux")]
 fn restrict(path: &Path) -> io::Result<()> {
-    use rustix::fs::{Mode, OFlags, open};
-
     let fd = match open(
         path,
         OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
@@ -81,16 +94,11 @@ fn restrict(path: &Path) -> io::Result<()> {
     restrict_pinned(&fd)
 }
 
+/// Changes rights through the pinned file so a replaced path cannot redirect the change.
 #[cfg(target_os = "linux")]
-fn restrict_pinned(fd: &std::os::fd::OwnedFd) -> io::Result<()> {
-    use rustix::fs::{FileType, fstat};
-    use std::{
-        fs::Permissions,
-        os::{fd::AsRawFd, unix::fs::PermissionsExt},
-    };
-
+fn restrict_pinned(fd: &OwnedFd) -> io::Result<()> {
     match FileType::from_raw_mode(fstat(fd)?.st_mode) {
-        FileType::Symlink => Err(rustix::io::Errno::LOOP.into()),
+        FileType::Symlink => Err(io::Error::other("it is a link that this user did not make")),
         FileType::RegularFile => {
             match fs::set_permissions(
                 format!("/proc/self/fd/{}", fd.as_raw_fd()),
@@ -120,11 +128,11 @@ fn restrict(path: &Path) -> io::Result<()> {
         return Err(io::Error::other("it is a link that this user did not make"));
     }
     if metadata.is_file() {
-        rustix::fs::chmodat(
-            rustix::fs::CWD,
+        chmodat(
+            CWD,
             path,
-            rustix::fs::Mode::from_raw_mode(OWNER_ONLY),
-            rustix::fs::AtFlags::SYMLINK_NOFOLLOW,
+            Mode::from_raw_mode(OWNER_ONLY),
+            AtFlags::SYMLINK_NOFOLLOW,
         )?;
     }
     Ok(())
@@ -132,6 +140,9 @@ fn restrict(path: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "linux")]
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
     use super::*;
 
     #[test]
@@ -144,9 +155,6 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn replacing_a_pinned_path_cannot_change_the_link_target() -> io::Result<()> {
-        use rustix::fs::{Mode, OFlags, open};
-        use std::os::unix::fs::{PermissionsExt, symlink};
-
         let home = tempfile::tempdir()?;
         let path = home.path().join("state.db");
         let original = home.path().join("original");

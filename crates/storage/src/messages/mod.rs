@@ -183,10 +183,15 @@ fn add_to_counts(
     messages: usize,
     tool_calls: usize,
 ) -> rusqlite::Result<()> {
-    tx.prepare_cached(
-        "UPDATE sessions SET message_count = message_count + ?, tool_call_count = tool_call_count + ?
-             WHERE id = ?",
-    )?
-    .execute((messages, tool_calls, session.as_str()))?;
+    if tool_calls > 0 {
+        tx.prepare_cached(
+            "UPDATE sessions SET message_count = message_count + ?, tool_call_count = tool_call_count + ?
+                 WHERE id = ?",
+        )?
+        .execute((messages, tool_calls, session.as_str()))?;
+    } else {
+        tx.prepare_cached("UPDATE sessions SET message_count = message_count + ? WHERE id = ?")?
+            .execute((messages, session.as_str()))?;
+    }
     Ok(())
 }

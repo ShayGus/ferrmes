@@ -8,7 +8,7 @@
 use std::{
     collections::{BTreeSet, HashSet},
     fs::{self, File, Permissions},
-    os::unix::fs::{PermissionsExt, symlink},
+    os::unix::fs::{MetadataExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
     sync::Mutex,
     thread,
@@ -71,6 +71,27 @@ fn the_owner_can_keep_the_file_in_another_place() {
     assert!(store.session(&id("s")).unwrap().is_some());
 }
 
+#[test]
+fn a_link_to_another_users_file_is_refused() {
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let (_home, path) = home();
+    let target = Path::new("/etc/passwd");
+    let before = fs::metadata(target).unwrap();
+    assert_eq!(before.uid(), 0);
+    let bytes = fs::read(target).unwrap();
+    symlink(target, &path).unwrap();
+    let error = Store::open(&path, None).unwrap_err();
+    assert!(matches!(&error, StoreError::File { path: failed, source }
+        if failed == &path && source.to_string() == "it is a link that this user did not make"));
+    assert_eq!(
+        fs::metadata(target).unwrap().permissions().mode(),
+        before.permissions().mode()
+    );
+    assert_eq!(fs::read(target).unwrap(), bytes);
+}
+
 fn home_with_session() -> (TempDir, PathBuf) {
     let (home, path) = home();
     let mut store = Store::open(&path, None).unwrap();
@@ -86,10 +107,9 @@ fn a_link_beside_the_file_is_refused() {
         fs::write(&target, "mine").unwrap();
         fs::set_permissions(&target, Permissions::from_mode(0o666)).unwrap();
         symlink(&target, home.path().join(format!("state.db{suffix}"))).unwrap();
-        assert!(matches!(
-            Store::open(&path, None),
-            Err(StoreError::File { .. })
-        ));
+        let error = Store::open(&path, None).unwrap_err();
+        assert!(matches!(error, StoreError::File { source, .. }
+            if source.to_string() == "it is a link that this user did not make"));
         assert_eq!(fs::read(&target).unwrap(), b"mine");
         assert_eq!(rights(&target), 0o666);
     }
@@ -756,4 +776,55 @@ fn a_settled_open_does_not_wait_for_another_writer() {
     assert!(started.elapsed() < Duration::from_secs(2));
     assert!(store.session(&id("s")).unwrap().is_some());
     writer.execute_batch("ROLLBACK").unwrap();
+}
+
+#[test]
+fn text_only_appends_leave_damaged_tool_counts_unchanged() {
+    for batched in [false, true] {
+        let (_home, path) = home_with_session();
+        let mut store = Store::open(&path, None).unwrap();
+        let conn = Connection::open(&path).unwrap();
+        conn.execute(
+            "UPDATE sessions SET tool_call_count = '7x' WHERE id = 's'",
+            [],
+        )
+        .unwrap();
+        if batched {
+            store
+                .append_batch(&id("s"), &[user("one").into(), user("two").into()])
+                .unwrap();
+        } else {
+            store.append(&id("s"), &user("one")).unwrap();
+        }
+        let stored: String = conn
+            .query_one(
+                "SELECT tool_call_count FROM sessions WHERE id = 's'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored, "7x");
+        let session = store.session(&id("s")).unwrap().unwrap();
+        let messages = if batched { 2 } else { 1 };
+        assert_eq!(
+            (session.message_count, session.tool_call_count),
+            (messages, 0)
+        );
+        conn.execute("UPDATE sessions SET tool_call_count = 7 WHERE id = 's'", [])
+            .unwrap();
+        let answer = AssistantMessage {
+            tool_calls: vec![json!({"id": "a"}).into(), json!({"id": "b"}).into()],
+            ..AssistantMessage::new("tools")
+        };
+        if batched {
+            store.append_batch(&id("s"), &[answer.into()]).unwrap();
+        } else {
+            store.append(&id("s"), &answer.into()).unwrap();
+        }
+        let session = store.session(&id("s")).unwrap().unwrap();
+        assert_eq!(
+            (session.message_count, session.tool_call_count),
+            (messages + 1, 9)
+        );
+    }
 }
