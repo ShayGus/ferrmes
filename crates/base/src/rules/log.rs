@@ -66,8 +66,11 @@ pub async fn blocking<T: Send + 'static>(
 
 /// The part of the `tracing` subscriber that takes the lines.
 pub fn layer<S: Subscriber + for<'a> LookupSpan<'a>>() -> impl Layer<S> {
-    let is_of_a_rule =
-        dynamic_filter_fn(|line, _| line.target().starts_with("ferrmes") && is_in_a_call());
+    let is_of_a_rule = dynamic_filter_fn(|line, _| {
+        // The store shows each call for somebody who looks for a fault of ferrmes, see `FERRMES_LOG`.
+        let is_a_call = line.target() == "ferrmes_objects::frame" && *line.level() > Level::WARN;
+        line.target().starts_with("ferrmes") && !is_a_call && is_in_a_call()
+    });
     ToHermes.with_filter(is_of_a_rule)
 }
 
