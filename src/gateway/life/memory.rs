@@ -1,7 +1,12 @@
 //! How much memory the gateway and the computer have, and what that says about an end of the gateway.
 //! It is `gateway/memory_status.py` of Hermes and a part of `gateway/lifecycle_ledger.py`.
 
-use std::{fs, os::unix::fs::MetadataExt, path::Path, path::PathBuf};
+use std::{
+    fs,
+    io::ErrorKind,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -10,6 +15,7 @@ use serde_json::{Map, Value, json};
 use super::{ledger, process};
 use crate::gateway::{
     files::read_object,
+    python::strip,
     rules::{
         Call, Rule,
         values::{HermesPath, is_true},
@@ -36,6 +42,16 @@ pub(super) const RULES: &[Rule] = &[
     .alone(),
     Rule::plain("gateway.lifecycle_ledger:sample_oom_kills", KILLS, |call| {
         serde_json::to_value(Kills::now(call)?).ok().map(Into::into)
+    })
+    .alone(),
+    Rule::plain("gateway.cgroup_cleanup:_own_cgroup_path", &[], |_| {
+        // The path of a group can have bytes that are no text. Python has its own way to keep them.
+        let groups = match fs::read_to_string("/proc/self/cgroup") {
+            Err(error) if error.kind() == ErrorKind::InvalidData => return None,
+            groups => groups.unwrap_or_default(),
+        };
+        let own = groups.lines().find_map(|line| line.strip_prefix("0::"));
+        Some(own.filter(|own| !own.is_empty()).map(strip).into())
     })
     .alone(),
     Rule::plain("gateway.memory_status:classify_pressure", &[], |call| {
@@ -90,7 +106,7 @@ fn sample(gateway: i64, python: i64) -> Map<String, Value> {
     .collect()
 }
 
-/// How long programs waited for memory or for the disk, in percent.
+/// How long programs waited for memory or for the disk, in percent. It is `gateway.lifecycle_ledger:_psi_fields` of Hermes for each file.
 fn stalls(folder: &Path) -> Map<String, Value> {
     let read = |name: &str| {
         let text = fs::read_to_string(folder.join(name)).ok()?;
@@ -132,7 +148,7 @@ pub(super) struct Kills {
 }
 
 impl Kills {
-    /// `call` needs [`KILLS`].
+    /// `call` needs [`KILLS`]. The file of the group is `gateway.lifecycle_ledger:_cgroup_v2_events_path` of Hermes.
     fn now(call: &Call) -> Option<Self> {
         let of = |path: &Path| {
             let [kills] = process::numbers(path, ["oom_kill"]);
@@ -157,7 +173,8 @@ impl Kills {
 
     /// The sample from the last heartbeat of a gateway. `life` is its note about itself.
     ///
-    /// An old sample, or one of another gateway, says nothing about its end.
+    /// An old sample, or one of another gateway, says nothing about its end. It is
+    /// `gateway.lifecycle_ledger:_heartbeat_oom_baseline` of Hermes.
     fn before(life: &Map<String, Value>, beat: &Map<String, Value>) -> Option<Self> {
         const NEWEST: f64 = 900.0;
         let pid = beat.get("pid").filter(|pid| pid.is_i64())?;
@@ -177,7 +194,8 @@ impl Kills {
         })
     }
 
-    /// Where Linux killed a program since the last heartbeat of a gateway, or `None` if it did not.
+    /// Where Linux killed a program since the last heartbeat of a gateway, or `None` if it did not. It is
+    /// `gateway.lifecycle_ledger:_oom_kill_scope` of Hermes.
     pub(super) fn since(
         call: &Call,
         life: &Map<String, Value>,
