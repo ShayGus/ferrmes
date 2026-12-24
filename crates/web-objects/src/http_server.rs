@@ -2,6 +2,9 @@
 //!
 //! Each request has a thread of its own, and the connection ends after the answer.
 
+#[cfg(test)]
+mod tests;
+
 use std::{
     io,
     net::{SocketAddr, TcpListener, ToSocketAddrs},

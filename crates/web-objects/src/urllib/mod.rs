@@ -18,7 +18,7 @@ use ferrmes_net::{
     reply::Reply,
 };
 use ferrmes_objects::{Args, Error, Names, Native, Object, Result, Val, World};
-use ferrmes_stdlib::environ;
+use ferrmes_stdlib::{environ, urllib_parse::Server};
 use futures_util::future::BoxFuture;
 use hyper::{Method, body::Bytes};
 use url::Url;
@@ -147,7 +147,7 @@ pub(crate) const NAMES: Names = &[
     (
         "hermes_cli.urllib_security:dials_loopback",
         Native::Function(|args, _| {
-            Box::pin(async move { Ok(dials_loopback(args.text(0, "url")?).into()) })
+            Box::pin(async move { Ok(dials_loopback(args.text(0, "url")?)?.into()) })
         }),
     ),
     (
@@ -156,7 +156,7 @@ pub(crate) const NAMES: Names = &[
             Box::pin(async move {
                 let url = args.get(0, "url").cloned().unwrap_or_default();
                 let text = url.text().unwrap_or_default();
-                may_have_secret(text).map_err(|why| raise("builtins:ValueError", &why))?;
+                may_have_secret(text)?;
                 Ok(url)
             })
         }),
@@ -243,7 +243,7 @@ async fn open_with_secret(args: Args, needs_tls: bool) -> Result {
     }
     if needs_tls {
         let url = field(args.need(0, "request")?, "full_url");
-        may_have_secret(&url.to_text()).map_err(|why| url_error(why.into()))?;
+        may_have_secret(&url.to_text()).map_err(|why| url_error(why.text().into()))?;
     }
     let policy = Policy {
         is_refused: false,
@@ -354,6 +354,10 @@ impl Step {
         if !matches!(scheme.as_str(), "http" | "https") {
             return Err(url_error(format!("unknown url type: {scheme}").into()));
         }
+        // Python takes all of it for the name of the server. The two crates would read `http://a\@localhost/` in two ways.
+        if Server::of(&self.url)?.netloc().contains(['@', '\\']) {
+            return Err(url_error("[Errno -2] Name or service not known".into()));
+        }
         let url = Url::parse(&self.url);
         let url =
             url.map_err(|why| raise("builtins:ValueError", &format!("Invalid URL: {why}")))?;
@@ -370,7 +374,7 @@ impl Step {
             );
             return Err(raise("http.client:InvalidURL", &text));
         }
-        let goes_direct = policy.has_secret && scheme == "http" && dials_loopback(&self.url);
+        let goes_direct = policy.has_secret && scheme == "http" && dials_loopback(&self.url)?;
         let mut options = options.clone();
         if !goes_direct {
             options.proxies = Proxies::as_in(Library::Aiohttp, &url)
@@ -418,13 +422,16 @@ impl Step {
         let url = String::from(url);
         if policy.needs_tls {
             let is_down = self.url.starts_with("https:") && !url.starts_with("https:");
-            let why = may_have_secret(&url).err().or_else(|| {
-                let origin = Origin::of(&url).ok().filter(|_| is_down)?;
-                Some(format!(
-                    "{}://{} leaves https://",
-                    origin.scheme, origin.host
-                ))
-            });
+            let why = may_have_secret(&url)
+                .err()
+                .map(|why| why.text())
+                .or_else(|| {
+                    let origin = Origin::of(&url).ok().filter(|_| is_down)?;
+                    Some(format!(
+                        "{}://{} leaves https://",
+                        origin.scheme, origin.host
+                    ))
+                });
             if let Some(why) = why {
                 let why = format!("redirect refused: {why}");
                 return Err(Stop::Refused(url_error(why.into())));
@@ -448,7 +455,7 @@ impl Step {
     /// The server, and whether the request goes to it without a proxy.
     fn scope(&self) -> Result<(Origin, bool)> {
         let origin = Origin::of(&self.url)?;
-        let is_direct = origin.scheme == "http" && dials_loopback(&self.url);
+        let is_direct = origin.scheme == "http" && dials_loopback(&self.url)?;
         Ok((origin, is_direct))
     }
 }
