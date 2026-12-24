@@ -1,0 +1,596 @@
+[
+ {
+  "name": "dmgbuild",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": true,
+  "is_on_path": false,
+  "programs": {
+   "linux-x64": "dmgbuild",
+   "linux-arm64": "dmgbuild",
+   "linux-x64-musl": "dmgbuild",
+   "linux-arm64-musl": "dmgbuild",
+   "linux-arm64-bionic": "dmgbuild",
+   "darwin-x64": "dmgbuild",
+   "darwin-arm64": "dmgbuild"
+  },
+  "missing": {
+   "win32-x64": "DMG creation requires macOS",
+   "win32-arm64": "DMG creation requires macOS",
+   "linux-x64": "DMG creation requires macOS",
+   "linux-arm64": "DMG creation requires macOS",
+   "linux-x64-musl": "DMG creation requires macOS",
+   "linux-arm64-musl": "DMG creation requires macOS",
+   "linux-arm64-bionic": "DMG creation requires macOS"
+  },
+  "glibc": {}
+ },
+ {
+  "name": "uv",
+  "deps": [
+   "python"
+  ],
+  "class": null,
+  "is_state": false,
+  "is_internal": true,
+  "is_on_path": false,
+  "programs": {
+   "win32-x64": "uv.exe",
+   "win32-arm64": "uv.exe",
+   "linux-x64": "uv",
+   "linux-arm64": "uv",
+   "linux-x64-musl": "uv",
+   "linux-arm64-musl": "uv",
+   "linux-arm64-bionic": "data/data/com.termux/files/usr/bin/uv",
+   "darwin-x64": "uv",
+   "darwin-arm64": "uv"
+  },
+  "missing": {},
+  "glibc": {}
+ },
+ {
+  "name": "python",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": true,
+  "programs": {
+   "win32-x64": "python.exe",
+   "win32-arm64": "python.exe",
+   "linux-x64": "bin/python3",
+   "linux-arm64": "bin/python3",
+   "linux-x64-musl": "bin/python3",
+   "linux-arm64-musl": "bin/python3",
+   "linux-arm64-bionic": "data/data/com.termux/files/usr/bin/python3.14",
+   "darwin-x64": "bin/python3",
+   "darwin-arm64": "bin/python3"
+  },
+  "missing": {},
+  "glibc": {}
+ },
+ {
+  "name": "venv",
+  "deps": [
+   "uv"
+  ],
+  "class": null,
+  "is_state": true,
+  "is_internal": false,
+  "is_on_path": false,
+  "programs": {},
+  "missing": {},
+  "glibc": {}
+ },
+ {
+  "name": "node",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": true,
+  "programs": {
+   "win32-x64": "node.exe",
+   "win32-arm64": "node.exe",
+   "linux-x64": "bin/node",
+   "linux-arm64": "bin/node",
+   "linux-x64-musl": "bin/node",
+   "linux-arm64-musl": "bin/node",
+   "linux-arm64-bionic": "data/data/com.termux/files/usr/bin/node",
+   "darwin-x64": "bin/node",
+   "darwin-arm64": "bin/node"
+  },
+  "missing": {},
+  "glibc": {}
+ },
+ {
+  "name": "termux-docker",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": true,
+  "programs": {},
+  "missing": {
+   "win32-x64": "docker image target is linux-arm64-bionic",
+   "win32-arm64": "docker image target is linux-arm64-bionic",
+   "linux-x64": "docker image target is linux-arm64-bionic",
+   "linux-arm64": "docker image target is linux-arm64-bionic",
+   "linux-x64-musl": "docker image target is linux-arm64-bionic",
+   "linux-arm64-musl": "docker image target is linux-arm64-bionic",
+   "darwin-x64": "docker image target is linux-arm64-bionic",
+   "darwin-arm64": "docker image target is linux-arm64-bionic"
+  },
+  "glibc": {}
+ },
+ {
+  "name": "npm",
+  "deps": [
+   "node"
+  ],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": true,
+  "programs": {
+   "win32-x64": "npm.cmd",
+   "win32-arm64": "npm.cmd",
+   "linux-x64": "bin/npm",
+   "linux-arm64": "bin/npm",
+   "linux-x64-musl": "bin/npm",
+   "linux-arm64-musl": "bin/npm",
+   "linux-arm64-bionic": "bin/npm",
+   "darwin-x64": "bin/npm",
+   "darwin-arm64": "bin/npm"
+  },
+  "missing": {},
+  "glibc": {}
+ },
+ {
+  "name": "pnpm",
+  "deps": [
+   "node"
+  ],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": true,
+  "programs": {
+   "win32-x64": "pnpm.exe",
+   "win32-arm64": "pnpm.exe",
+   "linux-x64": "pnpm",
+   "linux-arm64": "pnpm",
+   "linux-x64-musl": "pnpm",
+   "linux-arm64-musl": "pnpm",
+   "linux-arm64-bionic": "pnpm",
+   "darwin-x64": "pnpm",
+   "darwin-arm64": "pnpm"
+  },
+  "missing": {},
+  "glibc": {}
+ },
+ {
+  "name": "git",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": true,
+  "programs": {
+   "win32-x64": "cmd/git.exe",
+   "win32-arm64": "cmd/git.exe"
+  },
+  "missing": {
+   "linux-x64": "POSIX uses system git by choice",
+   "linux-arm64": "POSIX uses system git by choice",
+   "linux-x64-musl": "POSIX uses system git by choice",
+   "linux-arm64-musl": "POSIX uses system git by choice",
+   "darwin-x64": "POSIX uses system git by choice",
+   "darwin-arm64": "POSIX uses system git by choice"
+  },
+  "glibc": {}
+ },
+ {
+  "name": "gh",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": true,
+  "programs": {
+   "win32-x64": "bin/gh.exe",
+   "win32-arm64": "bin/gh.exe",
+   "linux-x64": "bin/gh",
+   "linux-arm64": "bin/gh",
+   "linux-x64-musl": "bin/gh",
+   "linux-arm64-musl": "bin/gh",
+   "linux-arm64-bionic": "bin/gh",
+   "darwin-x64": "bin/gh",
+   "darwin-arm64": "bin/gh"
+  },
+  "missing": {},
+  "glibc": {}
+ },
+ {
+  "name": "ffmpeg",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": true,
+  "programs": {
+   "win32-x64": "bin/ffmpeg.exe",
+   "win32-arm64": "bin/ffmpeg.exe",
+   "linux-x64": "bin/ffmpeg",
+   "linux-arm64": "bin/ffmpeg",
+   "linux-x64-musl": "ffmpeg",
+   "linux-arm64-musl": "ffmpeg",
+   "linux-arm64-bionic": "data/data/com.termux/files/usr/bin/ffmpeg",
+   "darwin-x64": "ffmpeg",
+   "darwin-arm64": "ffmpeg"
+  },
+  "missing": {
+   "linux-x64-musl": "BtbN Linux builds link glibc dynamically",
+   "linux-arm64-musl": "BtbN Linux builds link glibc dynamically"
+  },
+  "glibc": {}
+ },
+ {
+  "name": "ripgrep",
+  "deps": [
+   "python"
+  ],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": true,
+  "programs": {
+   "win32-x64": "rg.exe",
+   "win32-arm64": "rg.exe",
+   "linux-x64": "rg",
+   "linux-arm64": "rg",
+   "linux-x64-musl": "rg",
+   "linux-arm64-musl": "rg",
+   "linux-arm64-bionic": "rg",
+   "darwin-x64": "rg",
+   "darwin-arm64": "rg"
+  },
+  "missing": {},
+  "glibc": {}
+ },
+ {
+  "name": "just",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": true,
+  "programs": {
+   "win32-x64": "just.exe",
+   "win32-arm64": "just.exe",
+   "linux-x64": "just",
+   "linux-arm64": "just",
+   "linux-x64-musl": "just",
+   "linux-arm64-musl": "just",
+   "linux-arm64-bionic": "just",
+   "darwin-x64": "just",
+   "darwin-arm64": "just"
+  },
+  "missing": {},
+  "glibc": {}
+ },
+ {
+  "name": "cua-driver",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": true,
+  "programs": {
+   "win32-x64": "cua-driver.exe",
+   "win32-arm64": "cua-driver.exe",
+   "linux-x64": "cua-driver",
+   "linux-arm64": "cua-driver",
+   "linux-x64-musl": "cua-driver",
+   "linux-arm64-musl": "cua-driver",
+   "linux-arm64-bionic": "cua-driver",
+   "darwin-x64": "CuaDriver.app/Contents/MacOS/cua-driver",
+   "darwin-arm64": "CuaDriver.app/Contents/MacOS/cua-driver"
+  },
+  "missing": {
+   "linux-x64-musl": "cua-driver does not publish a musl build",
+   "linux-arm64-musl": "cua-driver does not publish a musl build",
+   "linux-arm64-bionic": "cua-driver does not publish an Android build"
+  },
+  "glibc": {}
+ },
+ {
+  "name": "chromium",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": false,
+  "programs": {
+   "win32-x64": [
+    "chrome.exe"
+   ],
+   "win32-arm64": [
+    "chrome.exe"
+   ],
+   "linux-x64": [
+    "chrome",
+    "chromium",
+    "Google Chrome for Testing",
+    "Chromium"
+   ],
+   "linux-arm64": [
+    "chrome",
+    "chromium",
+    "Google Chrome for Testing",
+    "Chromium"
+   ],
+   "linux-x64-musl": [
+    "chrome",
+    "chromium",
+    "Google Chrome for Testing",
+    "Chromium"
+   ],
+   "linux-arm64-musl": [
+    "chrome",
+    "chromium",
+    "Google Chrome for Testing",
+    "Chromium"
+   ],
+   "linux-arm64-bionic": [
+    "chrome",
+    "chromium",
+    "Google Chrome for Testing",
+    "Chromium"
+   ],
+   "darwin-x64": [
+    "chrome",
+    "chromium",
+    "Google Chrome for Testing",
+    "Chromium"
+   ],
+   "darwin-arm64": [
+    "chrome",
+    "chromium",
+    "Google Chrome for Testing",
+    "Chromium"
+   ]
+  },
+  "missing": {
+   "linux-x64-musl": "Playwright/Chrome-for-Testing publishes no musl build",
+   "linux-arm64-musl": "Playwright/Chrome-for-Testing publishes no musl build",
+   "linux-arm64-bionic": "no Chromium build for Android/Termux"
+  },
+  "glibc": {}
+ },
+ {
+  "name": "llamacpp-cuda",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": false,
+  "programs": {
+   "win32-x64": "llama-server.exe",
+   "win32-arm64": "llama-server.exe",
+   "linux-x64": "llama-server",
+   "linux-arm64": "llama-server",
+   "linux-x64-musl": "llama-server",
+   "linux-arm64-musl": "llama-server",
+   "linux-arm64-bionic": "llama-server",
+   "darwin-x64": "llama-server",
+   "darwin-arm64": "llama-server"
+  },
+  "missing": {
+   "linux-x64-musl": "llama.cpp publishes no cuda build for linux-x64-musl",
+   "linux-arm64-musl": "llama.cpp publishes no cuda build for linux-arm64-musl",
+   "linux-arm64-bionic": "llama.cpp publishes no cuda build for linux-arm64-bionic",
+   "darwin-x64": "llama.cpp publishes no cuda build for darwin-x64",
+   "darwin-arm64": "llama.cpp publishes no cuda build for darwin-arm64"
+  },
+  "glibc": {
+   "linux-x64": [
+    2,
+    38
+   ]
+  }
+ },
+ {
+  "name": "llamacpp-vulkan",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": false,
+  "programs": {
+   "win32-x64": "llama-server.exe",
+   "win32-arm64": "llama-server.exe",
+   "linux-x64": "llama-server",
+   "linux-arm64": "llama-server",
+   "linux-x64-musl": "llama-server",
+   "linux-arm64-musl": "llama-server",
+   "linux-arm64-bionic": "llama-server",
+   "darwin-x64": "llama-server",
+   "darwin-arm64": "llama-server"
+  },
+  "missing": {
+   "win32-arm64": "llama.cpp publishes no vulkan build for win32-arm64",
+   "linux-x64-musl": "llama.cpp publishes no vulkan build for linux-x64-musl",
+   "linux-arm64-musl": "llama.cpp publishes no vulkan build for linux-arm64-musl",
+   "linux-arm64-bionic": "llama.cpp publishes no vulkan build for linux-arm64-bionic",
+   "darwin-x64": "llama.cpp publishes no vulkan build for darwin-x64",
+   "darwin-arm64": "llama.cpp publishes no vulkan build for darwin-arm64"
+  },
+  "glibc": {}
+ },
+ {
+  "name": "llamacpp-hip",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": false,
+  "programs": {
+   "win32-x64": "llama-server.exe",
+   "win32-arm64": "llama-server.exe",
+   "linux-x64": "llama-server",
+   "linux-arm64": "llama-server",
+   "linux-x64-musl": "llama-server",
+   "linux-arm64-musl": "llama-server",
+   "linux-arm64-bionic": "llama-server",
+   "darwin-x64": "llama-server",
+   "darwin-arm64": "llama-server"
+  },
+  "missing": {
+   "win32-arm64": "llama.cpp publishes no hip build for win32-arm64",
+   "linux-arm64": "llama.cpp publishes no hip build for linux-arm64",
+   "linux-x64-musl": "llama.cpp publishes no hip build for linux-x64-musl",
+   "linux-arm64-musl": "llama.cpp publishes no hip build for linux-arm64-musl",
+   "linux-arm64-bionic": "llama.cpp publishes no hip build for linux-arm64-bionic",
+   "darwin-x64": "llama.cpp publishes no hip build for darwin-x64",
+   "darwin-arm64": "llama.cpp publishes no hip build for darwin-arm64"
+  },
+  "glibc": {
+   "linux-x64": [
+    2,
+    38
+   ]
+  }
+ },
+ {
+  "name": "llamacpp-metal",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": false,
+  "programs": {
+   "win32-x64": "llama-server.exe",
+   "win32-arm64": "llama-server.exe",
+   "linux-x64": "llama-server",
+   "linux-arm64": "llama-server",
+   "linux-x64-musl": "llama-server",
+   "linux-arm64-musl": "llama-server",
+   "linux-arm64-bionic": "llama-server",
+   "darwin-x64": "llama-server",
+   "darwin-arm64": "llama-server"
+  },
+  "missing": {
+   "win32-x64": "llama.cpp publishes no metal build for win32-x64",
+   "win32-arm64": "llama.cpp publishes no metal build for win32-arm64",
+   "linux-x64": "llama.cpp publishes no metal build for linux-x64",
+   "linux-arm64": "llama.cpp publishes no metal build for linux-arm64",
+   "linux-x64-musl": "llama.cpp publishes no metal build for linux-x64-musl",
+   "linux-arm64-musl": "llama.cpp publishes no metal build for linux-arm64-musl",
+   "linux-arm64-bionic": "llama.cpp publishes no metal build for linux-arm64-bionic"
+  },
+  "glibc": {}
+ },
+ {
+  "name": "llamacpp-cpu",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": false,
+  "programs": {
+   "win32-x64": "llama-server.exe",
+   "win32-arm64": "llama-server.exe",
+   "linux-x64": "llama-server",
+   "linux-arm64": "llama-server",
+   "linux-x64-musl": "llama-server",
+   "linux-arm64-musl": "llama-server",
+   "linux-arm64-bionic": "llama-server",
+   "darwin-x64": "llama-server",
+   "darwin-arm64": "llama-server"
+  },
+  "missing": {
+   "linux-x64-musl": "llama.cpp publishes no cpu build for linux-x64-musl",
+   "linux-arm64-musl": "llama.cpp publishes no cpu build for linux-arm64-musl",
+   "linux-arm64-bionic": "llama.cpp publishes no cpu build for linux-arm64-bionic"
+  },
+  "glibc": {}
+ },
+ {
+  "name": "whispercpp-cpu",
+  "deps": [],
+  "class": null,
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": true,
+  "programs": {
+   "win32-arm64": "whisper-cli.exe"
+  },
+  "missing": {
+   "win32-x64": "uses the existing faster-whisper provider",
+   "linux-x64": "uses the existing faster-whisper provider",
+   "linux-arm64": "uses the existing faster-whisper provider",
+   "linux-x64-musl": "uses the existing faster-whisper provider",
+   "linux-arm64-musl": "uses the existing faster-whisper provider",
+   "linux-arm64-bionic": "uses the existing faster-whisper provider",
+   "darwin-x64": "uses the existing faster-whisper provider",
+   "darwin-arm64": "uses the existing faster-whisper provider"
+  },
+  "glibc": {}
+ },
+ {
+  "name": "bws",
+  "deps": [
+   "python"
+  ],
+  "class": [
+   "pm.security_packages",
+   "Bws"
+  ],
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": true,
+  "programs": {
+   "win32-x64": "bws.exe",
+   "win32-arm64": "bws.exe",
+   "linux-x64": "bws",
+   "linux-arm64": "bws",
+   "linux-x64-musl": "bws",
+   "linux-arm64-musl": "bws",
+   "linux-arm64-bionic": "bws",
+   "darwin-x64": "bws",
+   "darwin-arm64": "bws"
+  },
+  "missing": {
+   "linux-arm64-bionic": "upstream does not ship an Android binary"
+  },
+  "glibc": {}
+ },
+ {
+  "name": "iron-proxy",
+  "deps": [],
+  "class": [
+   "pm.security_packages",
+   "IronProxy"
+  ],
+  "is_state": false,
+  "is_internal": false,
+  "is_on_path": true,
+  "programs": {
+   "linux-x64": "iron-proxy",
+   "linux-arm64": "iron-proxy",
+   "linux-x64-musl": "iron-proxy",
+   "linux-arm64-musl": "iron-proxy",
+   "linux-arm64-bionic": "iron-proxy",
+   "darwin-x64": "iron-proxy",
+   "darwin-arm64": "iron-proxy"
+  },
+  "missing": {
+   "win32-x64": "this integration requires a Linux/macOS host (or WSL)",
+   "win32-arm64": "this integration requires a Linux/macOS host (or WSL)",
+   "linux-arm64-bionic": "upstream does not ship an Android binary"
+  },
+  "glibc": {}
+ }
+]

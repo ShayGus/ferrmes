@@ -3380,6 +3380,10 @@ pub(super) static NAMES: Names = &[
         blank_or
     ),
     code!(
+        "persistence.sqlite.admin._lost_and_found:_blank_or.<locals>.<lambda>:468",
+        blank_or_lambda
+    ),
+    code!(
         "persistence.sqlite.admin._lost_and_found:<lambda>:474",
         lambda_2
     ),

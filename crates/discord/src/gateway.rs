@@ -551,7 +551,7 @@ mod tests {
         assert_eq!(said(&mut gateway).await["op"], 6);
         assert_eq!(
             gateway.line(),
-            "GET ws://later.invalid/?v=10&encoding=json&compress=zstd-stream"
+            "GET http://later.invalid/?v=10&encoding=json&compress=zstd-stream"
         );
         gateway.send_packed(&json!({"op": 0, "t": "RESUMED", "s": 10, "d": {}}));
         assert_eq!(link.next().await.unwrap().name, "RESUMED");

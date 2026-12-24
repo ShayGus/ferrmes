@@ -216,7 +216,7 @@ class Module:
         self.path = Path(self.real.__file__)
         self.tree = ast.parse(self.path.read_text())
         self.package = name if self.path.name == "__init__.py" else name.rpartition(".")[0]
-        self.functions, self.taken = [], set()
+        self.functions, self.taken, self.lines = [], set(), {}
         self.written = {}  # the Rust names of the functions, because a line can ask for one two times
 
     def read(self):
@@ -229,7 +229,13 @@ class Module:
         for _, _, code in self.used_functions():
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")
-        lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in self.functions if "<locals>" not in name]
+        made = self.makers()
+        for name, rust, _ in self.functions:
+            if "<locals>" not in name:
+                lines.append(f"    code!({rust_text(name)}, {rust}),")
+            elif name.partition(".<locals>")[0] in made:
+                line = f":{self.lines[rust]}" if name.endswith("<lambda>") else ""
+                lines.append(f"    code!({rust_text(name + line)}, {rust}),")
         lines += ["];", ""]
         return "\n".join(lines)
 
@@ -252,6 +258,18 @@ class Module:
             yield node
             if not isinstance(node, (*FUNCTIONS, ast.ClassDef)):
                 todo += ast.iter_child_nodes(node)
+
+    def makers(self):
+        """The functions that run while the module loads. A function that one of them makes can be a value of the module,
+        so the store must find it by its name."""
+        todo, found = list(self.tree.body), set()
+        while todo:
+            node = todo.pop()
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                found.add(f"{self.name}:{node.func.id}")
+            if not isinstance(node, FUNCTIONS):
+                todo += ast.iter_child_nodes(node)
+        return found
 
     def walk(self, body, owner, klass):
         for node in body:
@@ -307,6 +325,7 @@ class Module:
         if node in self.written:
             return self.written[node]
         rust = self.written[node] = self.rust_name(name)
+        self.lines[rust] = node.lineno
         place = len(self.functions)
         self.functions.append(None)
         try:
@@ -1366,7 +1385,7 @@ def main():
     if not folders or names and len(folders) > 1 or names == ["--asked"]:
         sys.exit(__doc__)
     sys.path.insert(0, str(HERMES))
-    done = pieces.in_rust(without=folders)
+    done = pieces.in_rust(without=folders, comments_in=[folder.parent for folder in folders])
     for folder in folders:
         known = names or re.search(rf"^{re.escape(FROM)}(.*)", (folder / "mod.rs").read_text(), re.MULTILINE)[1].split()
         write(folder, known, done)

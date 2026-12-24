@@ -250,6 +250,22 @@ fn refusal(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `persistence.core.aio:_repository_protocols`
+fn repository_protocols(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let persistencestore = world
+            .look_up("persistence.core.backend:PersistenceStore")
+            .await?;
+        call(
+            world,
+            "typing:get_type_hints",
+            Args::new([persistencestore.clone()]),
+        )
+        .await
+    })
+}
+
 /// `persistence.core.aio:AwaitableStore.__init__`
 fn awaitable_store_init(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -348,6 +364,10 @@ pub(super) static NAMES: Names = &[
     code!("persistence.core.aio:_run_on", run_on),
     code!("persistence.core.aio:_complete", complete),
     code!("persistence.core.aio:_refusal", refusal),
+    code!(
+        "persistence.core.aio:_repository_protocols",
+        repository_protocols
+    ),
     code!(
         "persistence.core.aio:AwaitableStore.__init__",
         awaitable_store_init

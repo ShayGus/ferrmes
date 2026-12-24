@@ -6,7 +6,7 @@ use futures_util::future::BoxFuture;
 use serde_json::{Map, Value};
 
 use crate::{
-    Args, Error, Key, Names, Native, Object, Result, Table, Val, World, hermes, value::lock,
+    Args, Error, Key, Names, Native, Object, Result, Table, Val, World, hermes, types, value::lock,
     world::Form,
 };
 
@@ -90,6 +90,10 @@ struct ModuleNames(Val);
 impl Object for ModuleNames {
     fn class(&self) -> &'static str {
         "builtins:dict"
+    }
+
+    fn has(&self, name: &str) -> bool {
+        types::has(&Val::Dict(Arc::default()), name)
     }
 
     fn call<'a>(
@@ -203,6 +207,10 @@ struct Modules;
 impl Object for Modules {
     fn class(&self) -> &'static str {
         "builtins:dict"
+    }
+
+    fn has(&self, name: &str) -> bool {
+        types::has(&Val::Dict(Arc::default()), name)
     }
 
     fn call<'a>(

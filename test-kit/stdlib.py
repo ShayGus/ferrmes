@@ -24,6 +24,7 @@ import warnings
 import fixed
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+LONGEST = 1_000_000  # letters of a result
 PLACES = ["crates/background/tests/python", "crates/shared/tests/python", "crates/stdlib/tests/python", "src/gateway/live"]
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parent / "hermes"))
 
@@ -78,7 +79,13 @@ def results_of(file):
         with tempfile.TemporaryDirectory(prefix="stdlib-") as folder:
             result = run(first, piece, os.path.realpath(folder))
             os.chdir("/")
-        yield {"file": file.stem, "piece": piece, "result": result, "tree": tree(ast.parse(first + "\n" + piece).body)}
+        # A text in Rust cannot have half of a pair of surrogates, and some recorded calls give a whole chat again and again.
+        row = {"file": file.stem, "piece": piece, "result": result, "tree": tree(ast.parse(first + "\n" + piece).body)}
+        row = json.dumps(row, ensure_ascii=False, separators=(",", ":"))
+        if len(result or "") > LONGEST or re.search("[\ud800-\udfff]", row):
+            print("left out:", file.stem, piece[:60], file=sys.stderr)
+        else:
+            yield row
 
 
 def main():
@@ -91,7 +98,7 @@ def main():
     for place in sys.argv[1:] or PLACES:
         folder = ROOT / place
         results = [result for file in sorted((folder / "cases").glob("*.py")) for result in results_of(file)]
-        lines = ",\n".join(json.dumps(result, ensure_ascii=False, separators=(",", ":")) for result in results)
+        lines = ",\n".join(results)
         (folder / "results.json").write_text(f"[\n{lines}\n]\n")
         print(place, len(results), "pieces", file=sys.stderr)
 

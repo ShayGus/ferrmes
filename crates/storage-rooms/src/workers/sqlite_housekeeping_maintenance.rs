@@ -3798,6 +3798,10 @@ pub(super) static NAMES: Names = &[
     ),
     code!("persistence.sqlite.housekeeping.maintenance:_one", one),
     code!(
+        "persistence.sqlite.housekeeping.maintenance:_one.<locals>.<lambda>:218",
+        one_lambda
+    ),
+    code!(
         "persistence.sqlite.housekeeping.maintenance:<lambda>:225",
         lambda
     ),

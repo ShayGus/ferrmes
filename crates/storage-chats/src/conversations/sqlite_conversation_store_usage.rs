@@ -1193,6 +1193,14 @@ pub(super) static NAMES: Names = &[
         token_update_sql
     ),
     code!(
+        "persistence.sqlite.conversation._store.usage:_token_update_sql.<locals>.add",
+        token_update_sql_add
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.usage:_token_update_sql.<locals>.add0",
+        token_update_sql_add0
+    ),
+    code!(
         "persistence.sqlite.conversation._store.usage:update_session_billing_route",
         update_session_billing_route
     ),

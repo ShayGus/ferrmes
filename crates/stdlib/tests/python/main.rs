@@ -16,27 +16,34 @@ use ferrmes_objects::{CONTEXT_NAMES, Names, World};
 
 const HERMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-kit/hermes");
 
-/// The helpers of Hermes that the storage calls.
-static RULES: &[&&[&[Rule]]] = &[
-    &ferrmes_conversation::RULES,
-    &ferrmes_helpers::helpers::RULES,
-    &ferrmes_helpers::secrets::RULES,
-    &ferrmes_helpers::settings::RULES,
-];
-
 fn names() -> impl Iterator<Item = Names> {
-    let library = ferrmes_stdlib::NAMES.iter().copied();
     [CONTEXT_NAMES]
         .into_iter()
-        .chain(library)
+        .chain(ferrmes_stdlib::NAMES.iter().copied())
         .chain(ferrmes_storage::names())
+        .chain(ferrmes_background::NAMES.iter().copied().flatten().copied())
+        .chain(ferrmes_shared::names())
+        .chain(ferrmes_talk::NAMES.iter().copied())
         .chain([run::fixed::NAMES])
 }
 
+/// The helpers of Hermes that the storage calls.
+fn rules() -> impl Iterator<Item = &'static Rule> {
+    let all: [&[&[Rule]]; 8] = [
+        ferrmes_access::access::RULES,
+        ferrmes_background::cron::RULES,
+        ferrmes_conversation::RULES,
+        ferrmes_helpers::helpers::RULES,
+        ferrmes_helpers::redact::RULES,
+        ferrmes_helpers::secrets::RULES,
+        ferrmes_helpers::settings::RULES,
+        ferrmes_helpers::start::RULES,
+    ];
+    all.into_iter().flatten().copied().flatten()
+}
+
 fn world() -> World {
-    let rules = RULES.iter().copied().flat_map(|part| part.iter());
-    let rules = rules.copied().flatten();
-    let world = World::with_rules(names(), rules, ferrmes_stdlib::environ::get);
+    let world = World::with_rules(names(), rules(), ferrmes_stdlib::environ::get);
     world.set_root(HERMES);
     world
 }

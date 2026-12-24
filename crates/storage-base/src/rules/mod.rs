@@ -1,6 +1,6 @@
 //! Functions of Hermes that `test-kit/port.py` wrote. Change the script and not these files.
 //!
-//! From: session_rules.activity session_rules.api_payloads session_rules.checkpoints session_rules.display_kinds session_rules.hosted_attachments session_rules.hosted_tasks session_rules.onboarding_first_tasks session_rules.recovery session_rules.replay_blocks session_rules.route_entries session_rules.safe_continuation session_rules.session_ids session_rules.surfaces session_rules.tool_call_uids session_rules.tool_outcomes session_rules.tool_result_order
+//! From: session_rules.activity session_rules.api_payloads session_rules.checkpoints session_rules.display_kinds session_rules.hosted_attachments session_rules.hosted_tasks session_rules.onboarding_first_tasks session_rules.recovery session_rules.replay_blocks session_rules.route_entries session_rules.safe_continuation session_rules.session_ids session_rules.surfaces session_rules.tool_call_uids session_rules.tool_outcomes session_rules.tool_result_order hermes_scope utils.atomic_rename
 
 #![allow(
     unused_assignments,
@@ -10,7 +10,9 @@
 
 mod activity;
 mod api_payloads;
+mod atomic_rename;
 mod checkpoints;
+mod hermes_scope;
 mod hosted_attachments;
 mod hosted_tasks;
 mod onboarding_first_tasks;
@@ -29,7 +31,9 @@ use ferrmes_objects::Names;
 pub static NAMES: &[Names] = &[
     activity::NAMES,
     api_payloads::NAMES,
+    atomic_rename::NAMES,
     checkpoints::NAMES,
+    hermes_scope::NAMES,
     hosted_attachments::NAMES,
     hosted_tasks::NAMES,
     onboarding_first_tasks::NAMES,

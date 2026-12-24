@@ -125,4 +125,19 @@ pub(crate) static NAMES: Names = &[
     ),
     ("sys:getfilesystemencoding", quick!(|_: &Args| Ok("utf-8"))),
     ("sys:getdefaultencoding", quick!(|_: &Args| Ok("utf-8"))),
+    ("sys:implementation.name", value!("cpython")),
+    (
+        "sys:getrefcount",
+        quick!(|args: &Args| {
+            let count = match args.need(0, "object")? {
+                Val::Object(object) => Arc::strong_count(object),
+                _ => 1, // a plain value has no owners
+            };
+            Ok::<_, Error>(count)
+        }),
+    ),
+    (
+        "sysconfig:get_platform",
+        quick!(|_: &Args| Ok::<_, Error>(format!("linux-{}", std::env::consts::ARCH))),
+    ),
 ];

@@ -2,6 +2,28 @@
 
 use ferrmes_stdlib::{code, code::*};
 
+/// `persistence.gateway.hosted_rooms:grant_digest`
+fn grant_digest(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let grant = locals.take("grant");
+        world
+            .call(
+                &call(
+                    world,
+                    "hashlib:sha256",
+                    Args::new([world
+                        .call(&grant, "encode", Args::new([text("utf-8")]))
+                        .await?]),
+                )
+                .await?,
+                "hexdigest",
+                Args::default(),
+            )
+            .await
+    })
+}
+
 /// `persistence.gateway.hosted_rooms:room_grant_hard_expiry`
 fn room_grant_hard_expiry(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -786,6 +808,10 @@ fn hosted_room_attachment_repository_read_viewer(_: Locals) -> BoxFuture<'static
 }
 
 pub(super) static NAMES: Names = &[
+    code!(
+        "persistence.gateway.hosted_rooms:grant_digest",
+        grant_digest
+    ),
     code!(
         "persistence.gateway.hosted_rooms:room_grant_hard_expiry",
         room_grant_hard_expiry

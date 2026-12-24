@@ -120,16 +120,6 @@ fn module_of(name: &str) -> &str {
     name.split_once(':').map_or("", |(module, _)| module)
 }
 
-/// Whether the function is one that the gateway shares with the agent. While Rust does not have it, Python does its
-/// work. All others belong to the gateway, and there is no gateway in Python.
-fn is_helper(name: &str) -> bool {
-    let module = module_of(name);
-    let package = module.split('.').next().unwrap_or_default();
-    hermes::has_module(module)
-        && !["gateway", "tui_gateway"].contains(&package)
-        && !module.starts_with("plugins.platforms.")
-}
-
 /// The kinds of plain data with fields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecordKind {
@@ -375,13 +365,9 @@ impl World {
             }
             _ => {}
         }
-        if self.rule(name).is_none()
-            && is_helper(name)
-            && let Some(outside) = self.0.outside.get()
+        if let Some(text) = self.function_text(name)
+            && self.outside_function(function).is_none()
         {
-            return outside.ask(None, name, Some(args), Form::Later, self).await;
-        }
-        if let Some(text) = self.function_text(name) {
             // A decorator of Hermes: Rust has the function around, with the function in it as the first argument.
             let mut around = text
                 .kinds
@@ -1002,8 +988,8 @@ impl World {
         // A module without a text has rules only for some of its functions, and its values are in Python.
         let is_here = function.parameters.is_some()
             || self.0.natives.contains_key(name)
-            || (self.rule(name).is_some() && self.function_text(name).is_some())
-            || (hermes::has_module(module_of(name)) && !is_helper(name));
+            || (self.0.rules.contains_key(name) && self.function_text(name).is_some())
+            || hermes::is_gateway(module_of(name));
         if is_here { None } else { self.0.outside.get() }
     }
 
@@ -1163,6 +1149,9 @@ impl World {
                 (Some((_, Native::Function(_))), _) => method(),
                 (_, Val::Object(object)) if object.has(name) => method(),
                 (_, Val::Object(_)) if name == "__class__" => Some(self.type_of(value)),
+                (_, Val::Object(_)) if name == "__call__" && builtins::can_call(value, self) => {
+                    method()
+                }
                 (_, Val::Object(_)) => None,
                 (_, other) if name == "__class__" => Some(self.type_of(other)),
                 (_, other) => {
@@ -1423,6 +1412,20 @@ impl Object for TypeName {
 
     fn repr(&self) -> Option<String> {
         Some(self.0.clone())
+    }
+
+    fn has(&self, name: &str) -> bool {
+        name == "__call__"
+    }
+
+    /// `NewType("SessionId", str)` gives back what it gets.
+    fn call<'a>(
+        self: Arc<Self>,
+        _name: &'a str,
+        mut args: Args,
+        _world: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move { Ok(args.items.pop().unwrap_or_default()) })
     }
 }
 
