@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::{
     Claim,
     batch::REFUSED,
-    complete::{Turn, in_a_thread, result_of},
+    complete::{MODULE, Turn, in_a_thread, result_of},
     ids,
     input::{field_is, read},
 };
@@ -42,10 +42,7 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
         |call| async {
             let turn = Turn::of(call);
             let owner = &turn.claim.owner;
-            owner
-                .other("asyncio:shield")
-                .later("", [turn.attempt()])
-                .await
+            owner.other(SHIELD).later("", [turn.attempt()]).await
         }
     )
     .keeps(&["row", "captured", "settlement"]),
@@ -146,9 +143,10 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
     .keeps(&["row"]),
 ];
 
+const SHIELD: &str = "gateway.session_settlement_recovery:asyncio.shield";
+
 /// The set of the turns whose files the end of the turn must remove.
 const OWED: &str = "_drain_owned_collection";
-const MODULE: &str = "gateway.session_settlement_recovery";
 
 /// How long to wait for a full disk: two seconds at first, and then more.
 #[derive(Clone, Copy)]
@@ -176,7 +174,8 @@ impl Waits {
 }
 
 async fn sleep(any: &Live<'_>, seconds: f64) -> Step<()> {
-    any.function("asyncio:sleep", [seconds]).await
+    any.function(&format!("{MODULE}:asyncio.sleep"), [seconds])
+        .await
 }
 
 /// Whether a later try can work: the database or the disk was not ready.
@@ -210,7 +209,7 @@ async fn recover<'a>(claim: &Claim<'a>, waits: Waits) -> Step<Option<Live<'a>>> 
     loop {
         let known = [json!(owner), json!(claim.row)];
         let mark = in_a_thread(&format!("{MODULE}:_mark_unknown"), &known);
-        let write = owner.made_by("asyncio:shield", [tracked(owner, mark)]);
+        let write = owner.made_by(SHIELD, [tracked(owner, mark)]);
         let error = match write.await {
             Ok(done) => return Ok(done),
             Err(error) => error,
@@ -265,7 +264,7 @@ impl Turn<'_> {
 
     async fn try_once(&self) -> Step<()> {
         let owner = &self.claim.owner;
-        owner.function("asyncio:shield", [self.attempt()]).await
+        owner.function(SHIELD, [self.attempt()]).await
     }
 
     async fn is_settled(&self) -> Step<bool> {
@@ -773,7 +772,7 @@ async fn run(claim: &Claim<'_>, resume: Option<Live<'_>>) -> Step<bool> {
     let settle = made(&format!("{MODULE}:settle_and_deliver"), &known);
     let track = owner.other("gateway.session_runtime_workers:track_mutation");
     let delivery = track.later("", (owner, settle)).await?;
-    let wait = || owner.function::<bool>("asyncio:shield", [&delivery]);
+    let wait = || owner.function::<bool>(SHIELD, [&delivery]);
     match wait().await {
         Err(error) if error.class_name() == "CancelledError" => {
             // The next message waits until the saved answer is on its way.

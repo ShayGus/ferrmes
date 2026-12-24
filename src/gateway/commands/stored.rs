@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 use self::cursor::{Cursor, Key, Order, Reader};
 use super::{
     discard::storage,
-    step::{Step, is_a, reason, refusal, wrong},
+    step::{Explain, Step, is_a, reason, refusal, wrong},
 };
 use crate::gateway::rules::{
     HermesError, Rule,
@@ -254,7 +254,7 @@ async fn whole(store: &Live<'_>, target: Value, parts: Value) -> Step<bool> {
         return Ok(false);
     }
     let why = "the transcript has no display index";
-    Err(refusal("storage_unavailable").with("detail", why))
+    Err(refusal("storage_unavailable").explain(why))
 }
 
 /// One read for a client.
@@ -337,7 +337,7 @@ impl<'a> Read<'a> {
             return self.unproven(found, is_whole).await;
         }
         let why = "the transcript read kept ending early";
-        Err(refusal("storage_unavailable").with("detail", why))
+        Err(refusal("storage_unavailable").explain(why))
     }
 
     /// One page. A cursor of another part of the chat, or of a chat that changed, does not count.

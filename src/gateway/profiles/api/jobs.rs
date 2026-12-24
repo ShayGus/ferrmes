@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::gateway::{
     profiles::http::{Halt, Made, Reply, ask, finish, is_a, or_python, tell, text_of},
-    python::{is_exact, is_true, repr, str_of, strip},
+    python::{is_true, repr, str_of, strip},
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
@@ -305,9 +305,8 @@ async fn wrong_change(call: &Call) -> Result<Value, Halt> {
 
 /// The body of the request. The error is a text that is no JSON.
 async fn body(call: &Call) -> Result<Result<Value, HermesError>, Halt> {
-    match tell::<Value>(call, "request", "json", json!([])).await {
-        Ok(body) if is_exact(&body) => Ok(Ok(body)),
-        Ok(_) => Err(Halt::ForPython),
+    match tell(call, "request", "json", json!([])).await {
+        Ok(Plain(body)) => Ok(Ok(body)),
         // Python can read a text that Rust cannot hold.
         Err(error) if error.is("builtins:RuntimeError") => Err(Halt::ForPython),
         Err(error) => Ok(Err(error)),

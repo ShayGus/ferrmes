@@ -12,10 +12,11 @@ use super::{
     results::fields,
     run_admissions::{Admission, accept_loss, stop},
     run_state::{ENDS, has_grant},
+    run_table::event as event_of,
     sessions::body,
 };
 use crate::gateway::{
-    profiles::http::{Halt, Made, Reply, ask, finish, is_a, or_python, part_of, text_of},
+    profiles::http::{Halt, Made, Reply, ask, finish, is_a, or_python, part_of, readable, text_of},
     python::{is_true, strip},
     rules::{
         Answer, Call, HermesError, Rule,
@@ -129,7 +130,7 @@ impl<'a> Run<'a> {
         let agent = own.later("_active_run_agents.get", json!([id])).await?;
         let task = own.later("_active_run_tasks.get", json!([id])).await?;
         let read = json!([Object::argument("request"), id]);
-        let Plain(state) = own.call("_durable_run_status", read).await?;
+        let Plain(state) = readable(own.call("_durable_run_status", read).await)?;
         let mut state = Some(state).filter(|state| !state.is_null());
         if state.is_none() && or_alive && (agent.is_some() || task.is_some()) {
             let new = own.call("_set_run_status", json!([id, "running"]));
@@ -160,9 +161,8 @@ async fn mark(call: &Call, id: &str, event: &str, more: Value) -> Result<(), Her
     state.await?;
     let events = own.make("_run_streams.get", json!([id]));
     if let Some(events) = events.await? {
-        let new = "gateway.platforms.api_server_runs:_run_event";
-        let event = json!([Made::by(new, [id, event], more)]);
-        let put = events.call::<Value>("put_nowait", event);
+        let event = event_of(id, event, fields(more));
+        let put = events.call::<Value>("put_nowait", [event]);
         if let Err(error) = put.await {
             tracing::debug!("a run did not take an event: {}", error.class_name());
         }
@@ -416,6 +416,8 @@ async fn resolve(call: &Call) -> Result<Value, Halt> {
     let request = Live::argument(call, "request");
     let body = match request.call("json", json!([])).await {
         Ok(Plain(body)) => body,
+        // Python can read a text that Rust cannot hold.
+        Err(error) if error.is("builtins:RuntimeError") => return Err(Halt::ForPython),
         Err(error) => {
             // The text is no JSON.
             let known = ["builtins:ValueError", "builtins:LookupError"].map(Object::name);

@@ -31,7 +31,17 @@ import inspect
 import math
 import pkgutil
 import sys
+import types
 from pathlib import Path, PurePath
+
+
+def module(name):
+    """The module with this name. As in `from package import module`, the package can still have a module that a test
+    of Hermes took out of `sys.modules`."""
+    package, _, last = name.rpartition(".")
+    if name not in sys.modules and isinstance(found := getattr(sys.modules.get(package), last, None), types.ModuleType):
+        return found
+    return importlib.import_module(name)
 
 
 class Codec:
@@ -80,7 +90,7 @@ class Codec:
         if name in self.by_name:
             return self.by_name[name]
         mod, _, qual = name.partition(":")
-        obj = importlib.import_module(mod)
+        obj = module(mod)
         for part in qual.split("."):
             obj = getattr(obj, part)
         return obj
@@ -178,6 +188,8 @@ class Codec:
             out["attrs"] |= {k: self.enc(getattr(e, k)) for k in ("errno", "strerror", "filename") if getattr(e, k) is not None}
         if isinstance(e, ImportError):
             out["attrs"]["name"] = e.name
+        if isinstance(e, SystemExit):
+            out["attrs"]["code"] = self.enc(e.code)
         if e.__cause__ is not None:
             out["cause"] = {"$": self.name(type(e.__cause__)), "args": [str(a) for a in e.__cause__.args], "attrs": {}}
         return out

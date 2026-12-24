@@ -1,9 +1,13 @@
 //! The steps of a function that calls Python: their errors, and how a request is refused.
 
-use serde::Serialize;
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use crate::gateway::rules::{HermesError, live::Live, values::Tuple};
+use super::loose::to_text;
+use crate::gateway::{
+    python::{first_letters, is_printable, words},
+    rules::{HermesError, live::Live, values::Tuple},
+};
 
 /// The result of a step that Python can break.
 pub(in crate::gateway) type Step<T> = Result<T, HermesError>;
@@ -53,6 +57,45 @@ pub(in crate::gateway) async fn each<'a>(
     function.other("builtins:list").part_of("", [all]).await
 }
 
+/// Two or more fields of an object, in one step. Their type is a tuple.
+pub(super) async fn read<T: DeserializeOwned>(thing: &Live<'_>, names: &[&str]) -> Step<T> {
+    let get = thing
+        .other("operator:attrgetter")
+        .part_of("", names)
+        .await?;
+    get.call("", [thing]).await
+}
+
+/// Two or more fields of each of the objects in a list, in one step. Their type is a tuple.
+pub(super) async fn read_each<T: DeserializeOwned>(
+    things: &Live<'_>,
+    names: &[&str],
+) -> Step<Vec<T>> {
+    let get = new("operator:attrgetter", names, json!({}));
+    let all = new("builtins:map", (get, things), json!({}));
+    things.function("builtins:list", [all]).await
+}
+
+/// A new object of Python as an argument, for example of a class or of a function such as `builtins:map`.
+/// `args` is a tuple or a list.
+pub(super) fn new(class: &str, args: impl Serialize, named: impl Serialize) -> Value {
+    let args = match json!(args) {
+        Value::Null => json!([]),
+        args => args,
+    };
+    json!({"$new": class, "args": args, "named": named})
+}
+
+/// The lock in this field of the owner. The first one who asks for it makes it.
+pub(super) async fn lock<'a>(owner: &Live<'a>, name: &str) -> Step<Live<'a>> {
+    if let Some(lock) = owner.child(name).await? {
+        return Ok(lock);
+    }
+    let lock = owner.other("asyncio:Lock").part_of("", ()).await?;
+    owner.set(name, &lock).await?;
+    Ok(lock)
+}
+
 const REFUSAL: &str = "persistence.core.errors:AuthorityRefusal";
 
 /// The refusal of a request. A client reads `reason`.
@@ -66,7 +109,37 @@ pub(in crate::gateway) fn refusal(reason: &str) -> HermesError {
 
 /// The refusal of a request with a wrong value in this field.
 pub(in crate::gateway) fn wrong(field: &str) -> HermesError {
-    refusal("invalid_params").with("field", field)
+    refusal("invalid_params").at(field)
+}
+
+/// More about a refusal. As in Hermes, each part is one short line.
+pub(super) trait Explain {
+    /// The field of the request.
+    fn at(self, field: impl Into<Value>) -> Self;
+    /// Why, in words.
+    fn explain(self, why: impl Into<Value>) -> Self;
+}
+
+impl Explain for HermesError {
+    fn at(self, field: impl Into<Value>) -> Self {
+        self.with("field", one_line(&field.into(), 80))
+    }
+
+    fn explain(self, why: impl Into<Value>) -> Self {
+        self.with("detail", one_line(&why.into(), 160))
+    }
+}
+
+fn one_line(value: &Value, most: usize) -> Value {
+    if value.is_null() {
+        return Value::Null;
+    }
+    let value = to_text(value);
+    let all: Vec<_> = words(&value).collect();
+    let mut line = all.join(" ");
+    line.retain(is_printable);
+    let line = first_letters(&line, most);
+    Some(line).filter(|line| !line.is_empty()).into()
 }
 
 /// Why a request was refused. `None` is another error.

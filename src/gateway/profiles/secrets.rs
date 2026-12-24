@@ -27,6 +27,6 @@ pub(super) fn hmac_sha256(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
 }
 
 /// The same as lower case hexadecimal text.
-pub(super) fn hex_hmac(key: &[u8], parts: &[&[u8]]) -> String {
+pub(in crate::gateway) fn hex_hmac(key: &[u8], parts: &[&[u8]]) -> String {
     lower::encode_string(&hmac_sha256(key, parts))
 }

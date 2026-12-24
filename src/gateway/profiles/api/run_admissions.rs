@@ -1,7 +1,6 @@
 //! The runs that the owner of all chats has accepted. Its table says who may stop a run or answer its questions, so
 //! no state of the HTTP interface can give this right.
 
-use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -10,12 +9,12 @@ use super::{
     run_state::status_of,
 };
 use crate::gateway::{
-    profiles::http::{Halt, Made, ask, finish, is_a, or_python, part_of, refusal},
+    profiles::http::{Halt, Made, Word, ask, finish, is_a, or_python, part_of, readable, refusal},
     python::is_true,
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
-        values::{Member, Object, Plain, PlainRef, Tuple},
+        values::{Object, Plain, PlainRef, Tuple},
     },
 };
 
@@ -137,23 +136,6 @@ async fn continued(call: &Call) -> Result<Answer, Halt> {
 
 /// The id, the chat, the state, the number of the turn and its end.
 type Columns = (String, String, Word, Value, Option<Word>);
-
-/// A word from a list of words that the table can have.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Word {
-    Member(Member<String>),
-    Text(String),
-}
-
-impl Word {
-    fn text(self) -> String {
-        match self {
-            Self::Member(member) => member.value,
-            Self::Text(text) => text,
-        }
-    }
-}
 
 /// A run in the table of the owner.
 pub(super) struct Admission<'a> {
@@ -320,8 +302,8 @@ pub(super) async fn show(call: &Call, owner: &Live<'_>, run: &str) -> Result<Val
         return Ok(Value::Null);
     };
     let args = json!([store_of(&found.authority), found.id]);
-    let saved: Value = ask(call, "gateway.session_results:admission_result", args).await?;
-    let saved = or_python(without_tuples(saved))?;
+    let saved = ask(call, "gateway.session_results:admission_result", args).await;
+    let saved = or_python(without_tuples(readable(saved)?))?;
     let part = |name| saved.get(name).cloned().unwrap_or_else(|| json!({}));
     let result = part("result");
     let is = |name| result.get(name).is_some_and(is_true);
@@ -346,10 +328,11 @@ pub(super) async fn show(call: &Call, owner: &Live<'_>, run: &str) -> Result<Val
     if let Some(live) = live.filter(|_| found.status == "started") {
         let generation = &found.generation;
         let steps = live.call("event_stream.progress_for", json!([generation]));
-        state = or_python(without_tuples(steps.await?))?;
+        state = or_python(without_tuples(readable(steps.await)?))?;
         let open = live.make("controls.snapshot", json!([found.chat, generation]));
         let open = json!([open.await?.ok_or_else(wrong_object)?]);
-        questions = or_python(without_tuples(ask(call, "builtins:list", open).await?))?;
+        let open = readable(ask(call, "builtins:list", open).await)?;
+        questions = or_python(without_tuples(open))?;
         let mut all = questions.as_array().into_iter().flatten();
         if all.any(|question| question["kind"] == "approval") {
             status = "waiting_for_approval".into();

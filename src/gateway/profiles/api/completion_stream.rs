@@ -285,9 +285,9 @@ async fn talk(writer: &Writer<'_>) -> Result<(), HermesError> {
             (result, None)
         }
         Err(error) => {
-            let kind = error.class_name();
+            let why = text_of(call, &error).await;
             tracing::error!(
-                "Agent task {} failed during SSE streaming: {kind}",
+                "Agent task {} failed during SSE streaming: {why}",
                 writer.id
             );
             (Value::Null, Some(error))

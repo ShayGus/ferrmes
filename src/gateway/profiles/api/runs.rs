@@ -14,6 +14,7 @@ use super::{
     requests::{
         Choice, HEADERS, LONGEST_NAME, OWN_NAME, chat_key, header, read_json, refuse_when_full,
     },
+    run_table::forget,
     sessions::gate,
 };
 use crate::gateway::{
@@ -152,7 +153,7 @@ async fn replay(call: &Call, how: &str, saved: &Value, chat: &Value) -> Result<V
     }
     let id = str_of(or_python(saved.get("run_id"))?);
     let read = json!([Object::argument("request"), id]);
-    let Plain(now) = tell(call, "self", "_durable_run_status", read).await?;
+    let now: Value = tell(call, "self", "_durable_run_status", read).await?;
     let state = Some(&now).filter(|state| is_true(state));
     let state = state.or(saved.get("status")).unwrap_or_default();
     let status = state.get("status").cloned();
@@ -299,16 +300,6 @@ async fn author(call: &Call, body: &Value) -> Result<Value, Halt> {
 /// A call of a method of the HTTP interface for [`together`].
 fn own(method: &str, args: Value, named: Value) -> Value {
     later(Object::argument("self"), method, args, named)
-}
-
-/// Forgets a run that nobody works on. `tables` has the names of its places.
-async fn forget(call: &Call, id: &str, tables: &[&str]) -> Result<(), HermesError> {
-    let own = Object::argument("self");
-    let mut args = vec![json!(own), id.into()];
-    args.extend(tables.iter().map(|table| part_of(&own, table)));
-    let forget = "gateway.platforms.api_server_runs:_forget_run";
-    ask::<Value>(call, forget, args.into()).await?;
-    Ok(())
 }
 
 /// A request that Rust has read and checked.
@@ -690,8 +681,8 @@ async fn admit(call: &Call) -> Result<Value, Halt> {
         }
         let scope = json!([field("request_profile")]);
         let admit = Live::name(call, "gateway.session_api_turn:admit_api_turn_async");
-        let work = admit.make_named("", json!([own_part]), named);
-        own_part.within("_profile_scope", scope, work).await
+        let admit = admit.make_named("", [&own_part], named);
+        own_part.within("_profile_scope", scope, admit).await
     };
     let error = match admit.await {
         Ok(admission) => {

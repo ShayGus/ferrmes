@@ -109,6 +109,13 @@ pub(super) fn write_json_line(to: impl io::Write, value: &impl Serialize) -> io:
     Ok(value.serialize(&mut Serializer::with_formatter(to, layout))?)
 }
 
+/// The number of bytes of `json.dumps(value, ensure_ascii=False)`.
+pub(super) fn json_line_length(value: &impl Serialize) -> Option<usize> {
+    let mut line = Vec::new();
+    write_json_line(&mut line, value).ok()?;
+    Some(line.len())
+}
+
 fn dumps(value: &impl Serialize, layout: impl Formatter) -> serde_json::Result<String> {
     let mut text = Vec::new();
     value.serialize(&mut Serializer::with_formatter(&mut text, layout))?;
@@ -311,6 +318,16 @@ pub(super) fn first_letters(text: &str, count: usize) -> &str {
     end.map_or(text, |(end, _)| &text[..end])
 }
 
+/// A text as one line of a log or of an answer: one space between the words, no hidden signs, and not longer than the
+/// limit.
+pub(super) fn one_line(text: &str, limit: usize) -> String {
+    let line = words(text).collect::<Vec<_>>().join(" ");
+    line.chars()
+        .filter(|letter| is_printable(*letter))
+        .take(limit)
+        .collect()
+}
+
 /// `str.title()`: each word begins with a big letter.
 pub(super) fn title(text: &str) -> String {
     let mut is_inside = false;
@@ -340,6 +357,14 @@ pub(super) fn integer(text: &str) -> Option<i64> {
 pub(super) fn str_of(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
+        // A text with half of a surrogate pair, see `rules/halves.rs`.
+        Value::Object(map) if let Some(Value::Array(codes)) = map.get("$codes") => {
+            let codes = codes.iter().filter_map(Value::as_u64);
+            let letters = codes.map(|code| u32::try_from(code).ok().and_then(char::from_u32));
+            letters
+                .map(|letter| letter.unwrap_or(char::REPLACEMENT_CHARACTER))
+                .collect()
+        }
         other => repr(other),
     }
 }
@@ -423,7 +448,7 @@ pub(super) fn quoted(text: &str) -> String {
 }
 
 /// `letter.isprintable()`.
-fn is_printable(letter: char) -> bool {
+pub(super) fn is_printable(letter: char) -> bool {
     static OTHERS: LazyLock<Regex> = LazyLock::new(|| pattern(r"[\p{C}\p{Z}&&[^ ]]"));
     letter.is_ascii_graphic() || !OTHERS.is_match(letter.encode_utf8(&mut [0; 4]))
 }

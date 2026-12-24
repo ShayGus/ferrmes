@@ -8,6 +8,7 @@
 //! that other Rust code can call it too.
 
 pub(super) mod channel;
+mod halves;
 pub(super) mod live;
 pub(super) mod log;
 pub(super) mod macros;
@@ -21,7 +22,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
@@ -32,8 +33,9 @@ use tokio::{sync::oneshot, task::AbortHandle};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    access, apps, automation, busy, commands, delivery, life, profiles,
+    access, apps, automation, busy, clients, commands, delivery, life, profiles,
     python::{repr, str_of},
+    turn,
 };
 use often::OFTEN;
 use values::Object;
@@ -44,10 +46,12 @@ pub(super) const PIECES: &[&[&[Rule]]] = &[
     apps::RULES,
     automation::RULES,
     busy::RULES,
+    clients::RULES,
     commands::RULES,
     delivery::RULES,
     life::RULES,
     profiles::RULES,
+    turn::RULES,
 ];
 
 /// The Python code that asks Rust: the names of the modules and their text. The second one needs the first one.
@@ -241,6 +245,13 @@ impl HermesError {
         }))
     }
 
+    /// An error object that Python made.
+    pub(super) fn made(class: &str, object: &live::Live<'_>) -> Self {
+        let mut error = Self::new(class, Value::Null);
+        error.0.object = serde_json::to_value(object).ok();
+        error
+    }
+
     /// Gives the error object a field.
     pub(super) fn with(mut self, name: &str, value: impl Into<Value>) -> Self {
         self.0.object = None;
@@ -260,7 +271,6 @@ impl HermesError {
 
     /// The error that this one comes from, as with `raise ... from error`.
     pub(super) fn because(mut self, error: &Self) -> Self {
-        self.0.object = None;
         self.0.cause = serde_json::to_value(error).ok();
         self
     }
@@ -345,15 +355,28 @@ pub(super) struct Call {
     known: &'static [&'static str],
     rules: Arc<Rules>,
     cancelled: CancellationToken,
+    /// Whether the function asked for a parameter that only Python can hold, see [`halves`].
+    is_for_python: AtomicBool,
 }
 
 impl Call {
     /// A parameter. `None` means that it has another type.
     pub(super) fn get<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
-        serde_json::from_str(self.args.get(name)?.get()).ok()
+        let value = self.args.get(name)?;
+        let read = serde_json::from_str(value.get()).ok();
+        if read.is_none() && halves::has_one(value) {
+            self.is_for_python.store(true, Ordering::Relaxed);
+        }
+        read
     }
 
-    /// The arguments that have other names than these, as with `**values`.
+    /// Does the work of a [`Rule::plain`]. It changes nothing in Python, so Python can still do all of it.
+    fn answer(&self, work: fn(&Self) -> Option<Answer>) -> Option<Answer> {
+        work(self).filter(|_| !self.is_for_python.load(Ordering::Relaxed))
+    }
+
+    /// For a function that `Live::callback` made: what Python gave it besides these names, as with `**values`. In a
+    /// function of Hermes, `get("values")` has all of them.
     pub(super) fn others(&self, names: &[&str]) -> Map<String, Value> {
         let others = self.args.iter();
         others
@@ -475,7 +498,7 @@ impl Call {
             } else {
                 value.get()
             };
-            serde_json::from_str(value)
+            halves::read(value)
                 .map_err(|error| problem(format!("{method} gave another kind of value: {error}")))
         });
         (value, needs)
@@ -633,19 +656,25 @@ impl Rules {
             }
         } else if let Some(name) = message.name {
             let cancelled = CancellationToken::new();
+            let mut args = message.args;
+            if name.contains("<locals>") {
+                // Python has no such function, so Rust takes these texts too.
+                args.values_mut().for_each(halves::wrap);
+            }
             let call = Call {
                 id,
                 known: self.table.get(name.as_str()).map_or(&[], |rule| rule.needs),
-                args: message.args,
+                args,
                 needs: message.needs,
                 rules: Arc::clone(self),
                 cancelled: cancelled.clone(),
+                is_for_python: AtomicBool::new(false),
             };
             if self.has_a_thread
                 && let Some(Work::Plain(work)) =
                     self.table.get(name.as_str()).map(|rule| &rule.work)
             {
-                let (answer, log) = log::collect(|| caught(|| work(&call)));
+                let (answer, log) = log::collect(|| caught(|| call.answer(*work)));
                 (self.send)(&answer_message(id, &name, answer, &log));
                 return;
             }
@@ -666,10 +695,15 @@ impl Rules {
     async fn answer(&self, name: &str, call: Call) -> Value {
         let id = call.id;
         let rule = self.table.get(name);
-        if rule.is_some_and(|rule| rule.has_end) {
-            return self.finish(name, call).await;
-        }
         let cancelled = call.cancelled.clone();
+        if rule.is_some_and(|rule| rule.has_end) {
+            let mut message = self.finish(name, call).await;
+            if cancelled.is_cancelled() {
+                // The function knew it. Without this, a cancel came too late for the function.
+                message["told"] = json!(true);
+            }
+            return message;
+        }
         tokio::select! {
             answer = self.finish(name, call) => answer,
             () = cancelled.cancelled() => json!({"id": id, "cancelled": true}),
@@ -679,7 +713,12 @@ impl Rules {
     async fn finish(&self, name: &str, call: Call) -> Value {
         let id = call.id;
         let (answer, log) = match self.table.get(name).map(|rule| &rule.work) {
-            Some(Work::Plain(work)) => log::collect_async(log::blocking(move || work(&call))).await,
+            Some(Work::Plain(work)) => {
+                log::collect_async(log::blocking(move || call.answer(*work))).await
+            }
+            Some(Work::Flow(_)) if call.args.values().any(|arg| halves::has_one(arg)) => {
+                (Ok(None), log::Lines::new())
+            }
             Some(Work::Flow(work)) => {
                 let work = AssertUnwindSafe(work(call)).catch_unwind();
                 let (answer, log) = log::collect_async(work).await;
@@ -749,6 +788,9 @@ mod tests {
         }),
         Rule::flow("m:broken", &["number"], |call| {
             Box::pin(async move { Some(Answer::from(call.need::<bool>("other")?)) })
+        }),
+        Rule::plain("m:is_text", &[], |call| {
+            Some(call.get::<String>("text").is_some().into())
         }),
         Rule::flow("m:wait", &[], |call| {
             Box::pin(async move {
@@ -830,6 +872,29 @@ mod tests {
         assert_eq!(answer["error"]["$"], "builtins:RuntimeError");
     }
 
+    /// Rust cannot hold half of an emoji. The text must not get lost.
+    #[tokio::test]
+    async fn python_does_the_work_with_a_text_that_rust_cannot_hold() {
+        let mut python = Python::new();
+        for name in ["m:is_text", "m:wait"] {
+            let call = format!(r#"{{"id": 1, "name": "{name}", "args": {{"text": "a\ud83d"}}}}"#);
+            python.rules.receive(&call);
+            let answer = json!({"id": 1, "python": true});
+            assert_eq!(python.next().await, answer, "{name}");
+        }
+    }
+
+    /// The fields of an error, such as the reason of a refusal, are only in the object of Python.
+    #[test]
+    fn an_error_keeps_the_object_of_python_when_it_gets_a_cause() {
+        let object = json!({"$ref": 7});
+        let error = json!({"$": "m:Refusal", "args": [], "object": object});
+        let error: HermesError = serde_json::from_value(error).unwrap();
+        let error = json!(error.because(&HermesError::new("builtins:OSError", "gone")));
+        assert_eq!(error["object"], object);
+        assert_eq!(error["cause"]["args"], json!(["gone"]));
+    }
+
     #[tokio::test]
     async fn a_cancel_ends_the_work_and_the_call_of_python() {
         let mut python = Python::new();
@@ -850,7 +915,7 @@ mod tests {
         let last = python.next().await;
         assert_eq!(last["do"], "last");
         python.send(&json!({"id": 1, "result": last["call"], "ok": "bye"}));
-        let answer = json!({"id": 1, "ok": "bye", "set": {}});
+        let answer = json!({"id": 1, "ok": "bye", "set": {}, "told": true});
         assert_eq!(python.next().await, answer);
     }
 

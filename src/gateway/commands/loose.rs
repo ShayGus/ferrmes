@@ -1,6 +1,6 @@
 //! Values as Python reads them where Hermes does not check their type.
 
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, de::Error as _};
 use serde_json::{Map, Value};
 
 use super::command::whole_number;
@@ -23,9 +23,32 @@ pub(super) fn to_text(value: &Value) -> String {
     values::to_text(value).unwrap_or_else(|| value.to_string())
 }
 
+/// The value itself, and for a member of an enumeration its value. In Python a `StrEnum` member is equal to its text.
+pub(super) fn plain(value: &Value) -> &Value {
+    match value.get("$enum") {
+        Some(_) => &value["v"],
+        None => value,
+    }
+}
+
 /// Whether it is a text of Python, also one that Rust cannot hold.
 pub(super) fn is_text(value: &Value) -> bool {
     value.is_string() || value.get("$codes").is_some()
+}
+
+/// A number with a point, also `inf` and `nan`, which JSON does not have.
+pub(super) struct Float(pub f64);
+
+impl<'de> Deserialize<'de> for Float {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(from)?;
+        let number = match value.get("$float") {
+            Some(word) => word.as_str().and_then(|word| word.parse().ok()),
+            None => value.as_f64(),
+        };
+        let number = number.ok_or_else(|| D::Error::custom(format!("{value} is no number")))?;
+        Ok(Self(number))
+    }
 }
 
 /// A text without the space around it. Another kind of value is an empty text.
@@ -53,7 +76,7 @@ pub(super) fn whole(value: &Value) -> i64 {
 }
 
 /// A number with a comma after each three digits, as `f"{number:,}"` writes it.
-pub(super) fn grouped(number: i64) -> String {
+pub(in crate::gateway) fn grouped(number: i64) -> String {
     let digits = number.unsigned_abs().to_string();
     let mut text = String::new();
     if number < 0 {
@@ -158,6 +181,11 @@ pub(super) fn split_lines(text: &str) -> Vec<&str> {
         rest = if is_pair { &after[1..] } else { after };
     }
     lines
+}
+
+/// Whether the value of a field `platform` means a client of this computer, such as the terminal, and no chat app.
+pub(super) fn is_local(app: &Value) -> bool {
+    app["$enum"] == "gateway.config:Platform" && app["v"] == "local"
 }
 
 #[cfg(test)]

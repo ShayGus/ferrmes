@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
 use serde_json::{Map, Value, json};
 
 /// Whether the value is a dictionary, and not another thing that JSON writes in the same way.
-pub(super) fn is_dictionary(value: &Value) -> bool {
+pub(in crate::gateway) fn is_dictionary(value: &Value) -> bool {
     value.as_object().is_some_and(|content| {
         let tag = content.keys().next().filter(|key| key.starts_with('$'));
         tag.is_none_or(|tag| tag == "$map")
@@ -12,7 +12,7 @@ pub(super) fn is_dictionary(value: &Value) -> bool {
 }
 
 /// The rows of a dictionary that have a text as the key. Another value has none.
-pub(super) fn rows(dictionary: &Value) -> Vec<(&str, &Value)> {
+pub(in crate::gateway) fn rows(dictionary: &Value) -> Vec<(&str, &Value)> {
     let Some(content) = dictionary.as_object().filter(|_| is_dictionary(dictionary)) else {
         return Vec::new();
     };
@@ -29,7 +29,7 @@ pub(super) fn rows(dictionary: &Value) -> Vec<(&str, &Value)> {
 }
 
 /// The value of a key. It is `None` in Rust when Python has `None` too, as in `dictionary.get(key)`.
-pub(super) fn field<'a>(dictionary: &'a Value, key: &str) -> Option<&'a Value> {
+pub(in crate::gateway) fn field<'a>(dictionary: &'a Value, key: &str) -> Option<&'a Value> {
     let mut rows = rows(dictionary).into_iter();
     rows.find(|(name, _)| *name == key)
         .map(|(_, value)| value)
@@ -38,11 +38,11 @@ pub(super) fn field<'a>(dictionary: &'a Value, key: &str) -> Option<&'a Value> {
 
 /// A dictionary that Rust changes. It keeps the order of the keys, and a key can be a number, such as the id of a chat.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct Dictionary(pub(super) Vec<(Value, Value)>);
+pub(in crate::gateway) struct Dictionary(pub(in crate::gateway) Vec<(Value, Value)>);
 
 impl Dictionary {
     /// `None` is another kind of value.
-    pub(super) fn of(value: &Value) -> Option<Self> {
+    pub(in crate::gateway) fn of(value: &Value) -> Option<Self> {
         let content = value.as_object().filter(|_| is_dictionary(value))?;
         let row = |row: &Value| Some((row.get(0)?.clone(), row.get(1)?.clone()));
         Some(Self(match content.get("$map").and_then(Value::as_array) {
@@ -55,46 +55,46 @@ impl Dictionary {
     }
 
     /// The dictionary, or an empty one for another kind of value.
-    pub(super) fn or_empty(value: Option<&Value>) -> Self {
+    pub(in crate::gateway) fn or_empty(value: Option<&Value>) -> Self {
         value.and_then(Self::of).unwrap_or_default()
     }
 
     /// The value of a key, also when it is `None` in Python.
-    pub(super) fn get(&self, key: &Value) -> Option<&Value> {
+    pub(in crate::gateway) fn get(&self, key: &Value) -> Option<&Value> {
         let row = self.0.iter().find(|(name, _)| name == key);
         row.map(|(_, value)| value)
     }
 
-    pub(super) fn has(&self, key: &str) -> bool {
+    pub(in crate::gateway) fn has(&self, key: &str) -> bool {
         self.named(key).is_some()
     }
 
     /// The value of a key that is a text.
-    pub(super) fn named(&self, key: &str) -> Option<&Value> {
+    pub(in crate::gateway) fn named(&self, key: &str) -> Option<&Value> {
         let row = self.0.iter().find(|(name, _)| name == key);
         row.map(|(_, value)| value)
     }
 
-    pub(super) fn set(&mut self, key: Value, value: Value) {
+    pub(in crate::gateway) fn set(&mut self, key: Value, value: Value) {
         match self.0.iter_mut().find(|(name, _)| *name == key) {
             Some((_, old)) => *old = value,
             None => self.0.push((key, value)),
         }
     }
 
-    pub(super) fn remove(&mut self, key: &Value) {
+    pub(in crate::gateway) fn remove(&mut self, key: &Value) {
         self.0.retain(|(name, _)| name != key);
     }
 
     /// Adds the rows of another dictionary. They win.
-    pub(super) fn update(&mut self, other: Self) {
+    pub(in crate::gateway) fn update(&mut self, other: Self) {
         for (key, value) in other.0 {
             self.set(key, value);
         }
     }
 
     /// The dictionary behind a key. Another value there makes place for an empty one, and [`Self::set`] puts it back.
-    pub(super) fn part(&self, key: &str) -> Self {
+    pub(in crate::gateway) fn part(&self, key: &str) -> Self {
         Self::or_empty(self.named(key))
     }
 }
