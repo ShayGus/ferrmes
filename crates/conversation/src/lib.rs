@@ -4,6 +4,7 @@
 //! agent runs.
 
 mod activity;
+mod bots;
 mod commands;
 mod desktop;
 mod display;
@@ -58,4 +59,9 @@ pub static RULES: &[&[Rule]] = &[
     desktop::processes::RULES,
     desktop::sandbox::RULES,
     desktop::screen::RULES,
+    bots::failures::RULES,
+    bots::mailbox::RULES,
+    bots::receipts::RULES,
+    bots::relay::RULES,
+    bots::roster::RULES,
 ];
