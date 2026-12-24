@@ -609,6 +609,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrmes-telegram"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "ferrmes-base",
+ "ferrmes-objects",
+ "percent-encoding",
+ "serde_json",
+ "subtle",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "ferrmes-turn"
 version = "0.1.0"
 dependencies = [
