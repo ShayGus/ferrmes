@@ -200,7 +200,7 @@ fn with_agent<W: Future<Output = Result> + Send + 'static>(
     work: impl FnOnce(World, Val) -> W + Send + 'static,
 ) -> Val {
     let home = Home::new(replies);
-    let world = World::with_rules(names().chain([NAMES]), pieces::all(), environ::get);
+    let world = World::with_rules(names().chain([NAMES]), pieces::with_helpers(), environ::get);
     world.connect(Arc::new(home.agent()));
     let own = world.clone();
     let url = home.url.clone();

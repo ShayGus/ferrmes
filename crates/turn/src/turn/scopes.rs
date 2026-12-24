@@ -127,7 +127,7 @@ pub(super) const RULES: &[Rule] = &[
                 &Live::argument(call, "self"),
                 given("key"),
                 given("arrived"),
-                given("relay_arrival"),
+                call.get("relay_arrival").unwrap_or_default(),
             )
             .await
         }

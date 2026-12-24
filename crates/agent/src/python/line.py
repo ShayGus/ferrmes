@@ -335,6 +335,11 @@ class Values(Codec):
             return self.enc_error(value)
         if isinstance(value, enum.Enum):
             return {**super().enc(value), "n": value.name} if can_find(kind) else self.keep(value)
+        if kind is getattr(sys.modules.get("hermes_scope"), "_Node", None):
+            token = value.change.token
+            if type(token) is NodeOfRust:
+                return self.enc(token.node)
+            return {"$py": self.line.to_rust.number(value), "class": self.name(kind), "state": self.enc(value.state)}
         if is_named_tuple(kind):
             return {**super().enc(value), "tuple": True} if can_find(kind) else self.keep(value)
         if dataclasses.is_dataclass(kind):
@@ -387,7 +392,8 @@ class Values(Codec):
         if kind is not dict:
             return value
         if "$rs" in value:
-            return self.line.from_rust.get(value)
+            thing = self.line.from_rust.get(value)
+            return node_of(thing, self.dec(value["state"])) if "state" in value else thing
         if "$name" in value:
             return named(value["$name"])
         if "$loop" in value:
@@ -410,6 +416,25 @@ class Values(Codec):
         if value.get("cause") and error.__cause__ is None:
             error.__cause__ = self.dec_error(value["cause"])
         return error
+
+
+class NodeOfRust:
+    """A node of `hermes_scope` that is in Rust. Its change has this one as its token, so nothing here removes it."""
+    __slots__ = ("node",)
+
+    def __init__(self, node):
+        self.node = node
+
+    def __call__(self):
+        return self
+
+
+def node_of(thing, state):
+    """The node with this state for Python. Each program has its own chain of changes, see `scope.rs`."""
+    import hermes_scope
+    change = hermes_scope._Change({field.name: getattr(state, field.name) for field in dataclasses.fields(state)}, None)
+    change.token = NodeOfRust(thing)
+    return hermes_scope._Node(state, change, None)
 
 
 def can_find(cls):

@@ -73,6 +73,7 @@ ferrmes-turn = { path = "crates/turn" }
 ferrmes-profiles = { path = "crates/profiles" }
 ferrmes-web = { path = "crates/web" }
 ferrmes-life = { path = "crates/life" }
+ferrmes-helpers = { path = "crates/helpers" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
@@ -105,8 +106,11 @@ itertools = "0.16.0"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
+libyaml-safer = "0.3.0"
 md-5 = "0.11.0"
+nix = { version = "0.32.0", default-features = false, features = ["user"] }
 percent-encoding = "2.3.2"
+procfs = { version = "0.18.0", default-features = false }
 rand = "0.10.5"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
@@ -151,6 +155,7 @@ ferrmes-turn.workspace = true
 ferrmes-profiles.workspace = true
 ferrmes-web.workspace = true
 ferrmes-life.workspace = true
+ferrmes-helpers.workspace = true
 ferrmes-clients.workspace = true
 ferrmes-automation.workspace = true
 ferrmes-apps.workspace = true

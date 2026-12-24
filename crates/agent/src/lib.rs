@@ -12,6 +12,7 @@ mod modules;
 mod names;
 mod objects;
 mod program;
+mod scope;
 mod values;
 
 use std::{process::ExitStatus, sync::Arc};

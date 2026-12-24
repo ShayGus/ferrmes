@@ -171,4 +171,41 @@ pub(crate) const VARIABLES: &[(&str, &str)] = &[
     ("surface_turn", "gateway.session_surface:_surface_turn"),
     ("unattended_turn", "gateway.session_finite:_unattended_turn"),
     ("viewer_turn", "gateway.session_ingress:viewer_turn"),
+    // The ones of the helpers that both programs have.
+    ("HERMES_SESSION_CWD", "agent.runtime_cwd:_SESSION_CWD"),
+    (
+        "_MULTIPLEX_CONTEXT",
+        "agent.secret_scope:_MULTIPLEX_CONTEXT",
+    ),
+    (
+        "_LAUNCH_BODY_SCOPE",
+        "agent.secret_scope:_LAUNCH_BODY_SCOPE",
+    ),
+    (
+        "config_refuse_locked_omissions",
+        "hermes_cli.config_backend:_REFUSE_LOCKED_OMISSIONS",
+    ),
+    (
+        "config_pinned_keys",
+        "hermes_cli.config_backend:_PINNED_KEYS",
+    ),
+    (
+        "hermes_staged_environ",
+        "hermes_cli.config_env_refs:_STAGED_ENVIRON",
+    ),
+    ("config_no_backups", "hermes_cli.config_store:_NO_BACKUPS"),
+    (
+        "hermes_serving_local_desktop",
+        "hermes_cli.process_identity:_SERVING_LOCAL_DESKTOP",
+    ),
+    ("_RESTORING", "hermes_constants:_RESTORING"),
+    ("hermes_scope_state", "hermes_scope:_STATE"),
+    (
+        "_registered_files",
+        "terminal_backends.credential_files:_registered_files_var",
+    ),
+    (
+        "terminal_task",
+        "terminal_backends.terminal_scope:_TERMINAL_TASK",
+    ),
 ];

@@ -140,6 +140,7 @@ async fn set_up(call: &Call) -> Result<()> {
         goes_on
     } else {
         // A function that always says yes.
+
         let yes = this.other("functools:partial");
         yes.part_of("", (Object::name("builtins:bool"), true))
             .await?

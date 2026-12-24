@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::channel::DISCORD;
+use super::{alike::ratio, channel::DISCORD};
 use crate::{
     delivery::{
         Result, caught,
@@ -131,13 +131,9 @@ async fn is_echo(this: &Live<'_>, key: &Tuple<Vec<Value>>, text: &str) -> Result
     let old: Option<Vec<Tuple<(f64, String)>>> = store.call("get", [key]).await?;
     let mut old = old.unwrap_or_default();
     old.retain(|old| now - old.items.0 <= ECHO);
-    let mut is_known = false;
-    for Tuple { items: (_, old) } in &old {
-        is_known = *old == text || is_like(this, old, &text).await?;
-        if is_known {
-            break;
-        }
-    }
+    let is_known = old
+        .iter()
+        .any(|Tuple { items: (_, old) }| *old == text || is_like(old, &text));
     if !is_known {
         old.push(Tuple { items: (now, text) });
         old.drain(..old.len().saturating_sub(5));
@@ -147,14 +143,8 @@ async fn is_echo(this: &Live<'_>, key: &Tuple<Vec<Value>>, text: &str) -> Result
 }
 
 /// Whether nearly all letters of two long texts are the same.
-async fn is_like(any: &Live<'_>, one: &str, two: &str) -> Result<bool> {
-    if len(one).min(len(two)) < LONG {
-        return Ok(false);
-    }
-    let compare = any.other("gateway.run_voice:SequenceMatcher");
-    let compare = compare.part_of("", ((), one, two)).await?;
-    let ratio: f64 = compare.call("ratio", ()).await?;
-    Ok(ratio >= 0.95)
+fn is_like(one: &str, two: &str) -> bool {
+    len(one).min(len(two)) >= LONG && ratio(one, two) >= 0.95
 }
 
 /// The name that Discord shows for a person.
