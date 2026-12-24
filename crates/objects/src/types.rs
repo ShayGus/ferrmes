@@ -275,7 +275,8 @@ pub(crate) fn order(a: &Val, b: &Val) -> Option<Ordering> {
         (Val::Bytes(a), Val::Bytes(b)) => Some(a.cmp(b)),
         (Val::Tuple(a), Val::Tuple(b)) => all(a, b),
         (Val::List(a), Val::List(b)) => {
-            let (a, b) = (a.items().clone(), b.items().clone());
+            let a = a.items().clone();
+            let b = b.items().clone();
             all(&a, &b)
         }
         (Val::Object(a), b) if !matches!(b, Val::Object(_)) => order(&a.key().filter(is_plain)?, b),
@@ -403,7 +404,7 @@ fn whole(value: &Val) -> Result<i128> {
 
 fn short(value: &Val) -> String {
     match value {
-        Val::Object(object) => crate::classes::short(object.class()).to_owned(),
+        Val::Object(object) => Error::shown_class(object.class()),
         other => crate::classes::short(class(other)).to_owned(),
     }
 }
@@ -699,8 +700,12 @@ async fn dict_method(
             let keys = dict.items().keys().rev().map(|key| key.0.clone()).collect();
             Items::of(keys)
         }
-        // "keys"
-        _ => dict.items().keys().map(|key| key.0.clone()).collect(),
+        // "keys": `a.keys() - b` and `a.keys() == b` work as with a set.
+        _ => {
+            let items = dict.items();
+            let keys = items.keys().map(|key| (key.clone(), Val::None));
+            Val::Set(Arc::new(Set::new(keys.collect(), true)))
+        }
     })
 }
 
@@ -1319,26 +1324,10 @@ async fn text_method(text: &Arc<str>, name: &str, args: Args, world: &World) -> 
             let (codec, errors) = coding(&args)?;
             codec.encode(text, &errors)?.into_owned().into()
         }
-        "format" => format::fill(text, &args, world).await?.into(),
+        "format" => format::fill(text, &args, None, world).await?.into(),
         "format_map" => {
-            let named = match first() {
-                Val::Dict(dict) => dict
-                    .items()
-                    .iter()
-                    .map(|(name, value)| (name.0.to_text(), value.clone()))
-                    .collect(),
-                _ => Vec::new(),
-            };
-            format::fill(
-                text,
-                &Args {
-                    items: Vec::new(),
-                    named,
-                },
-                world,
-            )
-            .await?
-            .into()
+            let table = first();
+            format::fill(text, &args, Some(&table), world).await?.into()
         }
         "ljust" | "rjust" | "center" | "zfill" => {
             let width = count_of(0)
@@ -1653,18 +1642,8 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
         "removesuffix" => bytes.strip_suffix(part).unwrap_or(bytes).to_vec().into(),
         "lower" => bytes.to_ascii_lowercase().into(),
         "upper" => bytes.to_ascii_uppercase().into(),
-        "ljust" | "rjust" => {
-            let width = first.int().and_then(|width| usize::try_from(width).ok());
-            let fill = args.items.get(1).and_then(Val::bytes).unwrap_or(b" ");
-            let rest = width.unwrap_or_default().saturating_sub(bytes.len());
-            let (own, more) = (bytes.to_vec(), fill.repeat(rest));
-            let parts = if name == "ljust" {
-                [own, more]
-            } else {
-                [more, own]
-            };
-            parts.concat().into()
-        }
+        "ljust" => [bytes, &*missing_bytes(bytes, args)].concat().into(),
+        "rjust" => [&*missing_bytes(bytes, args), bytes].concat().into(),
         "__add__" => [&**bytes, part].concat().into(),
         "__mul__" => {
             let count = usize::try_from(first.int().unwrap_or_default()).unwrap_or_default();
@@ -1722,6 +1701,14 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
             })?
         }
     })
+}
+
+/// What `bytes.ljust(width, fill)` adds.
+fn missing_bytes(bytes: &[u8], args: &Args) -> Vec<u8> {
+    let width = args.items.first().and_then(Val::int);
+    let width = width.and_then(|width| usize::try_from(width).ok());
+    let fill = args.items.get(1).and_then(Val::bytes).unwrap_or(b" ");
+    fill.repeat(width.unwrap_or_default().saturating_sub(bytes.len()))
 }
 
 /// `bytes.strip()` and its two halves.

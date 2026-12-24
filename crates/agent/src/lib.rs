@@ -102,7 +102,7 @@ impl Agent {
         work: Work,
         world: &World,
     ) -> std::result::Result<Arc<Line>, ProgramError> {
-        let program = program::start((self.launch)()?, work).await?;
+        let program = program::start((self.launch)()?, work, world).await?;
         Ok(self.serve(program, world))
     }
 
@@ -197,13 +197,5 @@ impl Outside for Agent {
         self.line
             .get()
             .map_or_default(|line| line.objects.bases(class))
-    }
-
-    fn log(&self, logger: &str, level: &str, text: &str) {
-        if let Some(line) = self.line.get() {
-            line.log(logger, level, text);
-        } else {
-            tracing::info!(logger, level, "{text}");
-        }
     }
 }

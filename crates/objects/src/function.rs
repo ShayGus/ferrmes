@@ -96,10 +96,11 @@ impl Function {
         }
     }
 
-    /// The code of the function, when it has no rule.
+    /// The code of the function, when it has no rule. The code of a function with a rule runs when the rule has no answer.
     pub(crate) fn body(&self, world: &World) -> Option<Body> {
         match &self.own {
             Some(own) => Some(own.body),
+            None if world.rule(&self.name).is_some() => None,
             None => world.code(&self.name),
         }
     }
@@ -177,10 +178,6 @@ impl Object for Function {
             if name == "__signature__" {
                 return Ok(signature(&self, world));
             }
-            if name == "__get__" {
-                let (of, name) = (Val::Object(self), name.to_owned());
-                return Ok(Some(Val::object(Method { of, name })));
-            }
             if name == "__get__" && !self.is_class {
                 return Ok(Some(Val::object(Method {
                     of: Val::Object(self),
@@ -228,16 +225,6 @@ impl Object for Function {
             if name == "cache_clear" {
                 world.forget(&self.name);
                 return Ok(Val::None);
-            }
-            if name == "__get__" {
-                let function = Val::Object(self);
-                return Ok(match args.get(0, "instance") {
-                    None | Some(Val::None) => function,
-                    Some(of) => Val::object(Bound {
-                        of: of.clone(),
-                        function,
-                    }),
-                });
             }
             if name == "__get__" && !self.is_class {
                 let function = Val::Object(self);
@@ -639,17 +626,42 @@ fn signature(function: &Function, world: &World) -> Option<Val> {
     Some(params.collect())
 }
 
-/// The parameters that a caller can give, for a function that looks at them.
+/// The parameters that a caller can give, as Python writes them: `event`, `*args`, `**named`. A single `*` is before the
+/// ones that need their name.
 pub(crate) fn parameters(function: &Function, world: &World) -> Option<Vec<String>> {
     if let Some(parameters) = &function.parameters {
-        return Some(parameters.clone());
+        let mut names = parameters.clone();
+        // A callback with `*args` gets the named ones too, also when its rule does not say so.
+        let has_named = names.iter().any(|name| name.starts_with("**"));
+        if !has_named && names.first().is_some_and(|name| name == ALL) {
+            names.push("**kwargs".to_owned());
+        }
+        return Some(names);
     }
     if let Some(own) = &function.own {
-        let names = own.params.iter().map(|param| param.name.to_owned());
-        return Some(names.collect());
+        let params = own.params.iter().map(|param| (param.name, param.kind));
+        return Some(as_written(params));
     }
     let text = world.function_text(&function.name)?;
-    Some(text.params.iter().map(|param| param.name.clone()).collect())
+    // The code around the function gave these already.
+    let is_known = |name: &str| {
+        text.around.contains_key(name) || function.known.iter().any(|(known, _)| known == name)
+    };
+    let params = text.params.iter();
+    let params = params.map(|param| (param.name.as_str(), param.kind.as_str()));
+    Some(as_written(params.filter(|(name, _)| !is_known(name))))
+}
+
+fn as_written<'a>(params: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for (name, kind) in params {
+        if kind == "=" && !names.iter().any(|name| name.starts_with('*')) {
+            names.push("*".to_owned());
+        }
+        let stars = if kind.starts_with('*') { kind } else { "" };
+        names.push(format!("{stars}{name}"));
+    }
+    names
 }
 
 /// The values of the functions with `functools.cache`.

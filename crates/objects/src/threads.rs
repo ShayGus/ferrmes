@@ -4,7 +4,7 @@
 
 use std::{
     collections::{HashMap, VecDeque},
-    mem,
+    future, mem,
     sync::{
         Arc, LazyLock, Mutex, Weak,
         atomic::{AtomicBool, Ordering},
@@ -162,7 +162,18 @@ pub(crate) fn start(
 /// or for another program. On a thread that has other tasks too, this can stop the clock and the network of all.
 pub fn on_a_thread(work: impl Future<Output = ()> + Send + 'static) {
     let runtime = Handle::current();
-    tokio::task::spawn_blocking(move || runtime.block_on(work));
+    // The runtime waits at its end for such a thread. It drops this task before, so the thread ends too.
+    let life = tokio::spawn(future::pending::<()>());
+    tokio::task::spawn_blocking(move || {
+        let end = life.abort_handle();
+        runtime.block_on(async {
+            tokio::select! {
+                () = work => {}
+                _ = life => {}
+            }
+        });
+        end.abort();
+    });
 }
 
 /// Runs a function on a thread of the event loop, with these values of context variables.
@@ -234,11 +245,8 @@ impl Object for Thread {
                         Box::pin(async move {
                             let result = world.call(&owner, "run", Args::default()).await;
                             if let Err(error) = &result {
-                                world.log(
-                                    "threading",
-                                    "error",
-                                    &format!("Exception in thread: {error}"),
-                                );
+                                let text = format!("Exception in thread: {error}");
+                                world.log("threading", "error", &text).await;
                             }
                             result
                         })
@@ -730,6 +738,8 @@ struct Pool {
     prefix: String,
     is_closed: AtomicBool,
     jobs: Mutex<Vec<Weak<Task>>>,
+    /// Whether a job has the values of the context variables of the one that gave it.
+    carries: bool,
 }
 
 impl Pool {
@@ -747,6 +757,9 @@ impl Pool {
         drop(jobs);
         let (own, places) = (Arc::clone(&future), Arc::clone(&self.places));
         let thread = Arc::new(Thread::new(Some(format!("{}_0", self.prefix)), None, true));
+        if self.carries {
+            *lock(&thread.context) = Context::copy();
+        }
         start(world, &thread, Some(Arc::clone(&future)), move |world| {
             Box::pin(async move {
                 let _place = places.acquire_owned().await;
@@ -759,6 +772,24 @@ impl Pool {
         });
         Ok(future)
     }
+}
+
+fn pool(args: &Args, carries: bool) -> Val {
+    let count = args
+        .get(0, "max_workers")
+        .and_then(Val::int)
+        .and_then(|count| usize::try_from(count).ok())
+        .unwrap_or(32);
+    let prefix = args
+        .get(1, "thread_name_prefix")
+        .map_or_else(|| "ThreadPoolExecutor-0".to_owned(), Val::to_text);
+    Val::object(Pool {
+        places: Arc::new(Semaphore::new(count)),
+        prefix,
+        is_closed: AtomicBool::new(false),
+        jobs: Mutex::default(),
+        carries,
+    })
 }
 
 impl Object for Pool {
@@ -1007,22 +1038,17 @@ pub(crate) const NAMES: Names = &[
     ),
     (
         "concurrent.futures.thread:ThreadPoolExecutor",
-        class!(["concurrent.futures._base:Executor"], |args, _| {
-            let count = args
-                .get(0, "max_workers")
-                .and_then(Val::int)
-                .and_then(|count| usize::try_from(count).ok())
-                .unwrap_or(32);
-            let prefix = args
-                .get(1, "thread_name_prefix")
-                .map_or_else(|| "ThreadPoolExecutor-0".to_owned(), Val::to_text);
-            Ok(Val::object(Pool {
-                places: Arc::new(Semaphore::new(count)),
-                prefix,
-                is_closed: AtomicBool::new(false),
-                jobs: Mutex::default(),
-            }))
-        }),
+        class!(["concurrent.futures._base:Executor"], |args, _| Ok(pool(
+            &args, false
+        ))),
+    ),
+    // Its threads do not stop the end of the program, and no thread here does.
+    (
+        "agent.daemon_pool:DaemonThreadPoolExecutor",
+        class!(
+            ["concurrent.futures.thread:ThreadPoolExecutor"],
+            |args, _| Ok(pool(&args, true))
+        ),
     ),
     (
         "concurrent.futures:ThreadPoolExecutor",

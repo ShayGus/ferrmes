@@ -70,6 +70,20 @@ pub(super) const RULES: &[Rule] = &[
         &["_use_native_streaming"],
         |call| call.need::<Value>("_use_native_streaming")?
     ),
+    plain!(
+        "gateway.stream_consumer:GatewayStreamConsumer._reopen_seed_pending",
+        &[
+            "_use_native_streaming",
+            "_awaiting_reopen_after_boundary",
+            "_native_stream_opened",
+        ],
+        |call| {
+            let is = |name| call.need::<bool>(name);
+            is("_use_native_streaming")?
+                && is("_awaiting_reopen_after_boundary")?
+                && !is("_native_stream_opened")?
+        }
+    ),
     flow!(
         "gateway.stream_consumer:GatewayStreamConsumer.request_reopen_seed",
         &[],

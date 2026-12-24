@@ -14,6 +14,7 @@ import asyncio
 import contextlib
 import functools
 import importlib.machinery
+import importlib.util
 import inspect
 import json
 import logging
@@ -121,7 +122,7 @@ class Changes:
     def adapter(self, name, path):
         """The adapter of a chat app, when the app comes with Hermes. The name of its package can be another one."""
         app = pathlib.Path(next(iter(path)))
-        if app.parent != pathlib.Path(sys.modules["gateway"].__file__).parents[1] / "plugins/platforms":
+        if app.parent != pathlib.Path(importlib.util.find_spec("gateway").origin).parents[1] / "plugins/platforms":
             return None
         real = f"plugins.platforms.{app.name}.{name.rpartition('.')[2]}"
         return importlib.machinery.ModuleSpec(name, AdapterOfRust(self.line, name, real))
@@ -302,6 +303,10 @@ def main(connection, *, pid, parent, ask, state, variables, marks, start=None):
         if plugins := own_plugins():
             logging.getLogger("ferrmes").info("Python starts together with the gateway, because of these plugins: %s", ", ".join(plugins))
             return await line.call_async(start, args, named)
+        # A chat app can have hooks here, and the next program must have them. So it loads the apps again.
+        from hermes_cli.plugins import _known_plugin_managers
+        for manager in _known_plugin_managers():
+            manager.unload()
         from hermes_logging import drain_log_queue
         drain_log_queue()
         await line.call_async(start, args, named, alone=True)  # ferrmes ends this program now
@@ -312,7 +317,7 @@ def main(connection, *, pid, parent, ask, state, variables, marks, start=None):
         await asyncio.get_running_loop().create_future()  # the end of ferrmes ends it
 
     os.register_at_fork(after_in_child=line.leave)
-    threading.Thread(target=line.write_logs, name="ferrmes-logs", daemon=True).start()
+    threading.Thread(target=line.let_go, name="ferrmes-dropped", daemon=True).start()
     threading.Thread(target=receive, name="ferrmes", daemon=True).start()
     Changes(line, GatewayOs(pid, parent), ask, state).install()
     if start is None:

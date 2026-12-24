@@ -58,10 +58,6 @@ impl Outside for Python {
         self.0.bases(class)
     }
 
-    fn log(&self, logger: &str, level: &str, text: &str) {
-        self.0.log(logger, level, text);
-    }
-
     fn end_thread(&self, number: u64) {
         self.0.end_thread(number);
     }

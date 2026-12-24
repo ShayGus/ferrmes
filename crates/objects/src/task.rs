@@ -552,7 +552,14 @@ impl Object for Task {
 
 /// Whether `await` works on it.
 pub(crate) fn can_wait(value: &Val) -> bool {
-    value.as_object::<Coroutine>().is_some() || value.as_object::<Task>().is_some()
+    let task = value.as_object::<Task>();
+    value.as_object::<Coroutine>().is_some() || task.is_some_and(|task| !task.is_of_thread())
+}
+
+/// Whether it is the future of a thread. Python needs `asyncio.wrap_future` to wait for it.
+pub(crate) fn is_of_thread(value: &Val) -> bool {
+    let task = value.as_object::<Task>();
+    task.is_some_and(|task| task.is_of_thread())
 }
 
 /// `await value`.

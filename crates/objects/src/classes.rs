@@ -14,6 +14,7 @@ use crate::{
     function::{Bound, Function},
     hermes::{self, ClassText, FieldText, Kind, NameText, RecordText},
     mixins,
+    records::fields_of,
     steps::Items,
     table::of_name,
     value::lock,
@@ -70,6 +71,7 @@ impl Class {
                 text.record = Some(RecordText {
                     eq: true,
                     frozen: is_frozen,
+                    of_base: false,
                 });
                 text.fields = fields.into_iter().map(FieldText::named).collect();
             }
@@ -89,6 +91,13 @@ impl Class {
     /// The names of the classes that it comes from.
     pub(crate) fn bases(&self) -> &[String] {
         &self.text.bases
+    }
+
+    /// The names of the class and of those that it comes from.
+    fn names(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(&self.name)
+            .chain(&self.text.bases)
+            .map(String::as_str)
     }
 
     pub(crate) fn comes_from(&self, name: &str) -> bool {
@@ -186,6 +195,11 @@ impl Class {
             || self.is_named_tuple()
             || self.is_enumeration()
             || self.comes_from("builtins:BaseException")
+    }
+
+    /// Whether Python wrote `__init__` of this dataclass, and not only the one of a class that it comes from.
+    fn has_record_code(&self) -> bool {
+        self.text.record.is_some_and(|record| !record.of_base)
     }
 
     /// Whether it only says which names an object must have, see `typing.Protocol`.
@@ -294,7 +308,21 @@ impl Instance {
     }
 
     pub(crate) fn content(&self) -> Option<Val> {
+        if self.class.is_enumeration() && self.class.comes_from("builtins:str") {
+            return self.field("_value_");
+        }
         lock(&self.content).clone()
+    }
+
+    /// The text of an object whose class comes from `str`.
+    fn own_text(&self) -> Option<Val> {
+        self.content().filter(|content| content.text().is_some())
+    }
+
+    /// Whether the content answers for this name. The class of a text says itself what it is and how it looks.
+    fn has_content(&self, name: &str) -> bool {
+        const OF_TEXT: &[&str] = &["__getitem__", "__len__", "__contains__", "__iter__"];
+        !name.starts_with("__") || OF_TEXT.contains(&name) || self.own_text().is_none()
     }
 
     /// The fields in the order of the class, for a dataclass or a named tuple.
@@ -397,7 +425,7 @@ impl Object for Instance {
                 }
                 _ => {}
             }
-            if let Some(content) = self.content()
+            if let Some(content) = self.content().filter(|_| self.has_content(name))
                 && let Some(value) = world.look(&content, name).await?
             {
                 return Ok(Some(value));
@@ -439,7 +467,9 @@ impl Object for Instance {
                 format!("{}.{value}", short(&self.class.name))
             });
         }
-        self.repr()
+        self.own_text()
+            .map(|text| text.to_text())
+            .or_else(|| self.repr())
     }
 
     fn repr(&self) -> Option<String> {
@@ -451,7 +481,7 @@ impl Object for Instance {
             return Some(format!("<{}.{name}: {value}>", short(&self.class.name)));
         }
         if !self.class.is_record() && !self.class.is_named_tuple() {
-            return None;
+            return self.own_text().map(|text| text.repr());
         }
         let hidden = |name: &str| {
             self.class
@@ -487,6 +517,9 @@ impl Object for Instance {
                 self.record().into_iter().map(|(_, value)| value),
             ));
         }
+        if let Some(text) = self.own_text() {
+            return Some(text);
+        }
         self.class.text.record.filter(|record| record.eq)?;
         let fields = self.fields();
         let values = self
@@ -512,6 +545,19 @@ impl Object for Instance {
                 args.items.insert(0, Val::Object(self));
                 return world.call(&function, "__call__", args).await;
             }
+            if name == "__getitem__"
+                && let Some(content @ Val::Dict(_)) = self.content()
+                && let Some((_, missing)) = self.class.method("__missing__", world)
+                && !self.class.has(name, world)
+            {
+                return match world.call(&content, name, args.clone()).await {
+                    Err(error) if error.class() == "builtins:KeyError" => {
+                        args.items.insert(0, Val::Object(self));
+                        world.call(&missing, "__call__", args).await
+                    }
+                    found => found,
+                };
+            }
             match Arc::clone(&self).look(name, world).await? {
                 Some(function) => world.call(&function, "__call__", args).await,
                 None if name == "__setattr__" => {
@@ -525,7 +571,7 @@ impl Object for Instance {
                         .await?;
                     Ok(Val::None)
                 }
-                None => match self.content() {
+                None => match self.content().filter(|_| self.has_content(name)) {
                     Some(content) => world.call(&content, name, args).await,
                     None if self.class.is_named_tuple()
                         && matches!(name, "__add__" | "__getitem__" | "count" | "index") =>
@@ -610,6 +656,9 @@ impl Object for ClassObject {
                     "_fields" => Some(Val::tuple(
                         class.text.tuple.iter().map(|name| name.as_str().into()),
                     )),
+                    "__dataclass_fields__" if class.is_record() => {
+                        Some(fields_of(class, world).into_iter().collect())
+                    }
                     "__base__" => class.bases().first().map(|base| world.class_value(base)),
                     "__mro__" => {
                         let object = "builtins:object";
@@ -620,6 +669,7 @@ impl Object for ClassObject {
                         let bases = bases.map(|base| world.class_value(base));
                         Some(Val::tuple([own].into_iter().chain(bases)))
                     }
+                    "__new__" => world.name("builtins:object.__new__").ok(),
                     // The methods of a class of a library or of `object`.
                     _ => {
                         let names = class.bases().iter().map(|base| format!("{base}.{name}"));
@@ -646,6 +696,16 @@ impl Object for ClassObject {
     ) -> BoxFuture<'a, Result> {
         Box::pin(async move {
             if name == "__call__" {
+                // Rust knows only the names of the fields of such a class. An editor of YAML files works with objects that
+                // only Python has, also when Hermes has its own class for it.
+                if (self.0.is_outside || self.0.names().any(|name| name.starts_with("ruamel.")))
+                    && let Some(python) = world.python()
+                {
+                    let class = &self.0.name;
+                    return python
+                        .ask(None, class, Some(args), Form::Value, world)
+                        .await;
+                }
                 return make(&self.0, args, world).await;
             }
             if self.0.is_enumeration() {
@@ -733,6 +793,11 @@ async fn make(class: &Arc<Class>, args: Args, world: &World) -> Result {
         fill_tuple(class, &object, args, world)?;
         return Ok(value);
     }
+    if class.comes_from("builtins:str") {
+        let text = world.name("builtins:str")?;
+        let text = world.call(&text, "__call__", args.clone()).await?;
+        *lock(&object.content) = Some(text);
+    }
     start(class, &value, args, world).await?;
     Ok(value)
 }
@@ -750,6 +815,26 @@ fn content_of(class: &Class) -> Option<Val> {
     is(&["builtins:list", "collections:deque"]).then(|| Val::List(Arc::default()))
 }
 
+/// `str.__new__(class, text)`.
+pub(crate) async fn new_text(mut args: Args, world: &World) -> Result {
+    if args.items.is_empty() {
+        return Err(Error::new(
+            "builtins:TypeError",
+            "str.__new__(): not enough arguments",
+        ));
+    }
+    let class = args.items.remove(0);
+    let text = world
+        .call(&world.name("builtins:str")?, "__call__", args)
+        .await?;
+    let Some(class) = class.as_object::<ClassObject>() else {
+        return Ok(text);
+    };
+    let object = Instance::empty(&class.0);
+    *lock(&object.content) = Some(text);
+    Ok(Val::Object(object))
+}
+
 /// Runs `__init__`.
 async fn start(class: &Arc<Class>, object: &Val, mut args: Args, world: &World) -> Result<()> {
     let own = class.owner("__init__", world);
@@ -757,9 +842,11 @@ async fn start(class: &Arc<Class>, object: &Val, mut args: Args, world: &World) 
     let record = class
         .line(world)
         .iter()
-        .find(|class| class.is_record() || class.text.names.contains_key("__init__"));
+        .find(|class| class.has_record_code() || class.text.names.contains_key("__init__"));
     match (own, record) {
-        (_, Some(record)) if record.is_record() && !record.text.names.contains_key("__init__") => {
+        (_, Some(record))
+            if record.has_record_code() && !record.text.names.contains_key("__init__") =>
+        {
             fill_record(record, object, args, world).await
         }
         (Some(_), _) => {
@@ -781,6 +868,7 @@ async fn start(class: &Arc<Class>, object: &Val, mut args: Args, world: &World) 
             } else if let Some(content) = object
                 .as_object::<Instance>()
                 .and_then(|object| object.content())
+                .filter(|content| content.text().is_none())
             {
                 world
                     .call(

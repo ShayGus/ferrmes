@@ -137,7 +137,7 @@ impl Codec {
                     text.extend(bytes.map(|byte| format!("\\x{byte:02x}")));
                 }
                 "surrogateescape" => {
-                    text.extend(bytes[at..end].iter().map(|&byte| half_letter(byte)))
+                    text.extend(bytes[at..end].iter().map(|&byte| half_letter(byte)));
                 }
                 "surrogatepass" if !matches!(bytes[at..], [0xed, 0xa0..=0xbf, ..]) => {
                     return Err(self.decode_error(bytes, at, end, why));
