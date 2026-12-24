@@ -774,6 +774,7 @@ dependencies = [
  "ferrmes-base",
  "ferrmes-commands",
  "ferrmes-delivery",
+ "ferrmes-email",
  "ferrmes-profiles",
  "ferrmes-turn",
  "hmac",
