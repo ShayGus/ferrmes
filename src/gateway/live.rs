@@ -60,11 +60,7 @@ fn run_command(runtime: &Runtime, arguments: Vec<OsString>) -> Result<Outcome, G
 }
 
 /// Does what `run_gateway` of `hermes_cli/gateway.py` does with the gateway. The last step ends the process.
-fn run_gateway(
-    runtime: &Runtime,
-    arguments: Vec<OsString>,
-    wanted: Wanted,
-) -> Result<(), Error> {
+fn run_gateway(runtime: &Runtime, arguments: Vec<OsString>, wanted: Wanted) -> Result<(), Error> {
     let world = world();
     world.connect(Arc::new(Agent::new(move || {
         launch::command(arguments.clone())

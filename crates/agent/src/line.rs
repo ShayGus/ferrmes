@@ -194,7 +194,9 @@ impl Line {
         let mut wanted = self.wanted.subscribe();
         let wanted = wanted.wait_for(Option::is_some).await;
         // The sender is in this object, so an error cannot come.
-        wanted.map_or_else(|_| None, |wanted| wanted.clone()).unwrap_or_default()
+        wanted
+            .map_or_else(|_| None, |wanted| wanted.clone())
+            .unwrap_or_default()
     }
 
     /// The thread of Python that does a question of this thread.
