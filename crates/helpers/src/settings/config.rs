@@ -128,12 +128,7 @@ pub(super) const RULES: &[Rule] = &[
     flow!(
         config!("_note_policy"),
         |call, setter: String, raw: Value| async move {
-            note_policy(
-                &Live::name(call, LOG),
-                &format!("agent.redact:{setter}"),
-                &raw,
-            )
-            .await
+            note_policy(&Live::name(call, LOG), &setter, &raw).await
         }
     ),
     flow!(
@@ -331,7 +326,7 @@ async fn before_write<'a>(near: &Live<'a>, path: Option<PathBuf>) -> Step<Settin
 }
 
 /// The folder with the code of Hermes.
-async fn project(near: &Live<'_>) -> Step<PathBuf> {
+pub(crate) async fn project(near: &Live<'_>) -> Step<PathBuf> {
     let file: AnyPath = near
         .other("hermes_cli._startup_fast:__file__")
         .field("")
@@ -441,7 +436,7 @@ async fn variables(near: &Live<'_>) -> Step<Map<String, Value>> {
         .get("HERMES_REDACT_SECRETS")
         .cloned()
         .unwrap_or_default();
-    note_policy(near, "agent.redact:note_env_policy", &secrets).await?;
+    note_policy(near, "note_env_policy", &secrets).await?;
     Ok(env)
 }
 

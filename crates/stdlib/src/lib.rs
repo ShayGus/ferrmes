@@ -6,9 +6,13 @@
 //!
 //! A method of an object is a name too: `pathlib:Path.exists` gets the path as its first argument.
 
+// The files of `log` name this package as all others do that `test-kit/port.py` writes.
+extern crate self as ferrmes_stdlib;
+
 mod arguments;
 pub mod atexit;
 mod base64;
+mod callers;
 mod clock;
 pub mod code;
 mod collections;
@@ -31,6 +35,7 @@ mod ipaddress;
 mod iterate;
 mod itertools;
 pub mod json;
+mod log;
 mod member;
 mod operator;
 mod os;
@@ -68,6 +73,7 @@ use ferrmes_objects::Names;
 pub static NAMES: &[Names] = &[
     atexit::NAMES,
     base64::NAMES,
+    callers::NAMES,
     collections::NAMES,
     contextlib::NAMES,
     copy::NAMES,
@@ -84,6 +90,8 @@ pub static NAMES: &[Names] = &[
     ipaddress::NAMES,
     itertools::NAMES,
     json::NAMES,
+    log::NAMES[0],
+    log::NAMES[1],
     operator::NAMES,
     os::NAMES,
     os_path::NAMES,

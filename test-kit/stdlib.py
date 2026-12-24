@@ -79,7 +79,7 @@ def main():
     warnings.simplefilter("ignore")
     fixed.install()
     results = []
-    for file in sorted((HERE / "cases").glob("*.py")):
+    for file in sorted((here / "cases").glob("*.py")):
         first, *pieces = re.split(r"\n\s*\n(?=\S)", file.read_text().strip())
         for piece in pieces:
             with tempfile.TemporaryDirectory(prefix="stdlib-") as folder:
@@ -88,8 +88,8 @@ def main():
             body = tree(ast.parse(first + "\n" + piece).body)
             results.append({"file": file.stem, "piece": piece, "result": result, "tree": body})
     lines = ",\n".join(json.dumps(result, ensure_ascii=False, separators=(",", ":")) for result in results)
-    (HERE / "results.json").write_text(f"[\n{lines}\n]\n")
-    print(len(results), "pieces", file=sys.stderr)
+    (here / "results.json").write_text(f"[\n{lines}\n]\n")
+    print(here.parent.parent.name, len(results), "pieces", file=sys.stderr)
 
 
 if __name__ == "__main__":

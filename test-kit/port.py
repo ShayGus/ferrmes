@@ -49,7 +49,7 @@ OWN_WORDS = {"world", "locals", "args", "text", "call", "item", "slice", "list",
 OPERATORS = {ast.Add: "Add", ast.Sub: "Sub", ast.Mult: "Mul", ast.Div: "Div", ast.FloorDiv: "Floor", ast.Mod: "Mod",
              ast.Pow: "Pow", ast.BitOr: "Or", ast.BitAnd: "And", ast.BitXor: "Xor", ast.LShift: "Left", ast.RShift: "Right"}
 ORDERS = {ast.Lt: "is_lt", ast.LtE: "is_le", ast.Gt: "is_gt", ast.GtE: "is_ge"}
-ALLOWED = ["unused_assignments"]
+ALLOWED = ["unused_assignments", "unused_parens", "unused_variables"]
 # They use names of `ctypes` that only Windows has, and the store runs on Linux.
 ONLY_WINDOWS = {"persistence.sqlite._state.holders:_rm_ctypes"}
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
@@ -226,7 +226,7 @@ class Module:
         """The Rust code of all functions, and their names."""
         library = "ferrmes_stdlib::{code, code::*}" if self.functions else "ferrmes_objects::Names"
         lines = [f"//! `{self.name}` of Hermes, written by `test-kit/port.py`.", "", f"use {library};", ""]
-        for _, _, code in self.functions:
+        for _, _, code in self.used_functions():
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")
         lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in self.functions if "<locals>" not in name]
@@ -241,6 +241,16 @@ class Module:
             yield node
             if not isinstance(node, (*FUNCTIONS, ast.ClassDef)):
                 todo += ast.iter_child_nodes(node)
+    def used_functions(self):
+        """All functions but the inner ones that no other one names. A condition in Python can come out twice, with its
+        `lambda`, and then only the second one stays."""
+        functions = self.functions
+        while True:
+            words = Counter(word for *_, code in functions for word in set(re.findall(r"\w+", code)))
+            used = [function for function in functions if "<locals>" not in function[0] or words[function[1]] > 1]
+            if len(used) == len(functions):
+                return used
+            functions = used
 
     def walk(self, body, owner, klass):
         for node in body:
@@ -1257,6 +1267,10 @@ class Function:
         return f"list({self.collect(node)})" if isinstance(node, ast.GeneratorExp) else self.value(node)
 
 
+def file_name(module):
+    return re.sub(r"_+", "_", module.replace(".", "_")).strip("_")
+
+
 def modules(names):
     """The modules, with those inside of `name.*`."""
     for name in names:
@@ -1318,10 +1332,12 @@ def write(folder, names, done):
     all_modules = [Module(name, done).read() for name in modules(names) if name != ASKED]
     if ASKED in names:
         leave_out(all_modules, folder)
+    short = Counter(file_name(module.name.split(".", 1)[-1]) for module in all_modules)
     for module in all_modules:
-        file = re.sub(r"_+", "_", module.name.split(".", 1)[-1].replace(".", "_")).strip("_")
+        file = file_name(module.name.split(".", 1)[-1])
         if module.functions:
-            files[file] = module.write()
+            # Two modules can have the same last part, such as `hermes_cli.config` and `terminal_backends.config`.
+            files[file if short[file] == 1 else file_name(module.name)] = module.write()
     for path in folder.glob("*.rs"):
         if path.stem not in files:
             path.unlink()

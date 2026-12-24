@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, LazyLock, Mutex},
 };
 
-use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Native, Object, Result, Val, World};
+use ferrmes_objects::{Args, Error, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
 use serde_json::Value;
 
@@ -152,7 +152,10 @@ fn is_module(name: &str) -> bool {
     let mut all = names()
         .flatten()
         .map(|(name, _)| name.split_once(':').unwrap_or_default().0);
+    let file = Path::new(HERMES).join(name.replace('.', "/"));
     name == "builtins"
+        || file.is_dir()
+        || file.with_extension("py").is_file()
         || all.any(|module| {
             module == name
                 || module
@@ -176,7 +179,7 @@ pub(crate) async fn field(value: &Val, name: &str) -> Result {
         while let Some(class) = classes.pop() {
             let whole = format!("{class}.{name}");
             if WORLD.name(&whole).is_ok() {
-                return module_value(&whole);
+                return module_value(&whole).await;
             }
             classes.extend(
                 BASES
@@ -212,8 +215,11 @@ pub(crate) async fn field(value: &Val, name: &str) -> Result {
     }))
 }
 
-fn module_value(name: &str) -> Result {
-    WORLD.name(name)
+async fn module_value(name: &str) -> Result {
+    match WORLD.name(name) {
+        Ok(value) => Ok(value),
+        Err(_) => WORLD.look_up(name).await,
+    }
 }
 
 /// `object.name` for a method.

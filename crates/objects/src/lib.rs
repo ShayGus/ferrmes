@@ -19,7 +19,6 @@ mod format;
 mod frame;
 mod function;
 mod hermes;
-mod logging;
 mod mixins;
 mod modules;
 pub mod moment;

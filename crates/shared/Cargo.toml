@@ -1,0 +1,28 @@
+[package]
+name = "ferrmes-shared"
+description = "A part of ferrmes. The helpers of Hermes that the gateway shares with the agent: settings, folders, profiles and services."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-objects.workspace = true
+ferrmes-stdlib.workspace = true
+
+[dev-dependencies]
+ferrmes-access.workspace = true
+ferrmes-base.workspace = true
+ferrmes-helpers.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+
+[[test]]
+name = "python"
+path = "tests/python/main.rs"
