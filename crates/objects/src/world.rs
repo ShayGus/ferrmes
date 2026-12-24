@@ -988,7 +988,7 @@ impl World {
     }
 
     /// The Python program, when the object is there.
-    fn outside(&self, value: &Val) -> Option<&Arc<dyn Outside>> {
+    pub(crate) fn outside(&self, value: &Val) -> Option<&Arc<dyn Outside>> {
         matches!(value, Val::Object(object) if object.is_outside()).then(|| self.0.outside.get())?
     }
 

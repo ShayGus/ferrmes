@@ -17,7 +17,7 @@ use tokio::{
 };
 
 use crate::{
-    Args, Error, Names, Native, Object, Result, Val, World,
+    Args, Error, Form, Names, Native, Object, Result, Val, World,
     builtins::{class, work},
     classes::Instance,
     task::{self, Cancel, Coroutine, Here, Task, at_the_end_of_a_task_stop, cancelled},
@@ -491,10 +491,21 @@ fn create_task(args: &Args, world: &World) -> Result {
     Ok(Val::Object(task))
 }
 
-/// A future of the event loop for one of a thread.
+/// A future of the event loop for one of a thread. A thread of the Python program gives a future of Python, and the
+/// event loop there waits for it.
 fn wrap(future: &Val, world: &World) -> Arc<Task> {
     let Some(source) = future.as_object::<Task>() else {
-        return task_of(future.clone(), world);
+        let (future, owner) = (future.clone(), world.clone());
+        let work = world.later(async move {
+            let Some(outside) = owner.outside(&future) else {
+                return owner.wait(future).await;
+            };
+            let args = Some(Args::new([future]));
+            outside
+                .ask(None, "asyncio:wrap_future", args, Form::Object, &owner)
+                .await
+        });
+        return task_of(work, world);
     };
     let new = Task::empty();
     let (own, owner) = (Arc::downgrade(&new), world.clone());

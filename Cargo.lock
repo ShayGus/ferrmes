@@ -1847,6 +1847,7 @@ dependencies = [
  "ferrmes-turn",
  "ferrmes-web",
  "ferrmes-web-objects",
+ "futures-util",
  "rustix",
  "serde_json",
  "sha2 0.11.3",
