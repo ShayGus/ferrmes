@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 ferrmes-base.workspace = true
 base64.workspace = true
+bstr.workspace = true
 chrono.workspace = true
 encoding_rs.workspace = true
 futures-util.workspace = true

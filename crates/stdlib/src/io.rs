@@ -1014,6 +1014,13 @@ pub(crate) static NAMES: Names = &[
     ("io:open", calls!(open)),
     ("builtins:open", Native::Same("io:open")),
     (
+        "io:text_encoding",
+        quick!(|args: &Args| {
+            let given = args.given(0, "encoding").filter(|given| !given.is_none());
+            Ok::<_, Error>(given.cloned().unwrap_or_else(|| "locale".into()))
+        }),
+    ),
+    (
         "io:StringIO",
         class!(&["io:TextIOBase"], quickly!(string_io)),
     ),

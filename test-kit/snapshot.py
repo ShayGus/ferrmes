@@ -31,18 +31,15 @@ the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, one of H
 import argparse
 import asyncio
 import collections
-import concurrent.futures
 import contextlib
 import contextvars
 import copy
 import dataclasses
-import datetime
 import enum
 import functools
 import importlib.machinery
 import importlib.util
 import inspect
-import ipaddress
 import itertools
 import json
 import logging
@@ -54,7 +51,6 @@ import tempfile
 import threading
 import types
 import weakref
-from annotationlib import Format
 from pathlib import Path, PurePath
 
 import pieces
@@ -80,8 +76,10 @@ def helpers():
     done = pieces.in_rust() | port.ONLY_WINDOWS
 
     def is_done(module):
-        path = Path(importlib.util.find_spec(module).origin)
-        return done.issuperset(f"{module}:{name}" for name in pieces.functions(path))
+        path = HERMES / (module.replace(".", "/") + ".py")
+        path = path if path.exists() else path.with_suffix("") / "__init__.py"
+        names = pieces.functions(Path(importlib.util.find_spec(module).origin) if module in LIBRARY else path)
+        return done.issuperset(f"{module}:{name}" for name in names)
 
     return ASKED.union(filter(is_done, [*HELPERS, *LIBRARY]))
 
@@ -97,8 +95,9 @@ class Fresh:
     """The helpers keep what they found out, such as the version of the program. The store must begin without it, as a new
     process does. So this remembers the names of each helper module just after it loaded, and puts them back."""
 
-    # Another module puts itself into this list while it loads.
-    STAYS = {("agent.onboarding_record", "_ended_listeners")}
+    # Other modules put themselves into these while they load.
+    STAYS = {("agent.onboarding_record", "_ended_listeners"), ("persistence.sqlite._backend", "_CAPABILITY_OVERRIDES"),
+             ("persistence.sqlite._backend", "_REPOSITORY_FACTORIES")}
 
     def __init__(self):
         self.modules = {}
@@ -135,7 +134,7 @@ def is_hermes(name):
     if name in LIBRARY:
         return True
     file = getattr(sys.modules.get(name), "__file__", None)
-    return bool(file) and Path(file).is_relative_to(HERMES) or name in helpers()  # `argparse` is one of them
+    return bool(file) and Path(file).is_relative_to(HERMES)
 
 
 @functools.cache
@@ -149,11 +148,6 @@ def lambdas(file):
                 yield from inside(part)
 
     return list(inside(compile(Path(file).read_text(), file, "exec", dont_inherit=True)))
-
-
-# Objects of a library that have a name there.
-KNOWN = [(dataclasses.MISSING, "dataclasses:MISSING"), (datetime.UTC, "datetime:UTC"), (..., "builtins:Ellipsis"),
-         (sys.stdout, "sys:stdout")]
 
 
 class Snapshot:
@@ -185,9 +179,6 @@ class Snapshot:
         if kind is re.Pattern:
             pattern = value.pattern if isinstance(value.pattern, str) else {"$hex": value.pattern.hex()}
             return {"$re": pattern, "flags": value.flags}
-        for known, name in KNOWN:
-            if value is known:
-                return {"$name": name}
         if isinstance(value, types.ModuleType):
             return {"$module": value.__name__}
         if isinstance(value, type):
@@ -247,16 +238,6 @@ class Snapshot:
             return {"make": self.name(kind).replace("_weakrefset", "weakref"), "args": []}
         if isinstance(value, itertools.count):
             return {"make": "itertools:count", "args": [int(re.search(r"\d+", repr(value))[0])]}
-        if isinstance(value, concurrent.futures.ThreadPoolExecutor):
-            return {"make": "concurrent.futures:ThreadPoolExecutor", "args": [value._max_workers, value._thread_name_prefix]}
-        if kind is collections.Counter:
-            return {"make": "collections:Counter", "args": [], "dict": pairs()}
-        if kind in (ipaddress.IPv4Network, ipaddress.IPv6Network):
-            return {"make": "ipaddress:ip_network", "args": [str(value)]}
-        if kind.__module__ == "_struct":
-            return {"make": "struct:Struct", "args": [value.format]}
-        if self.name(kind) == "httpx:Limits":
-            return {"make": "httpx:Limits", "args": [], "named": self.fields(value)}
         if kind is types.SimpleNamespace:
             return {"make": "types:SimpleNamespace", "args": [], "fields": self.fields(value)}
         if kind.__module__ in ("_thread", "threading", "asyncio.locks", "_contextvars", "queue", "asyncio.queues", "_queue"):
@@ -330,7 +311,7 @@ class Snapshot:
             around = around.__wrapped__
         entry["is"] = kinds
         entry["params"] = [[p.name, KINDS[p.kind]] + ([] if p.default is p.empty else [self.value(p.default)])
-                           for p in inspect.signature(inner, follow_wrapped=False, annotation_format=Format.FORWARDREF).parameters.values()]
+                           for p in inspect.signature(inner, follow_wrapped=False).parameters.values()]
         if cells:
             entry["around"] = {key: self.cell(cell) for key, cell in cells.items()}
         return value
@@ -441,6 +422,12 @@ class Snapshot:
                 importlib.import_module(name)
             except (Exception, SystemExit) as error:
                 broken[name] = repr(error)
+        # `persistence.sqlite` makes its names, and loads all parts of the storage, when somebody asks for one of them.
+        for name in modules():
+            module = sys.modules.get(name)
+            if hasattr(module, "__getattr__"):
+                for word in getattr(module, "__all__", ()):
+                    getattr(module, word)
         self.find_requests()
         fresh.put_back()
         # The log as a new process has it.

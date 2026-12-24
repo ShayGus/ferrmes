@@ -1522,6 +1522,20 @@ impl Object for TypeName {
     fn repr(&self) -> Option<String> {
         Some(self.0.clone())
     }
+
+    fn has(&self, name: &str) -> bool {
+        name == "__call__"
+    }
+
+    /// `NewType("SessionId", str)` gives back what it gets.
+    fn call<'a>(
+        self: Arc<Self>,
+        _name: &'a str,
+        mut args: Args,
+        _world: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move { Ok(args.items.pop().unwrap_or_default()) })
+    }
 }
 
 fn from_hex(text: &str) -> Vec<u8> {
