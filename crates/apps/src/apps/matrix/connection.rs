@@ -226,8 +226,10 @@ pub(super) const RULES: &[Rule] = &[
             }
             done => done,
         };
-        me.run("_invite_join_tasks.pop", (&room, Value::Null))
-            .await?;
+        // `pop` would give this task, and a task cannot wait for itself.
+        if me.says("_invite_join_tasks.__contains__", [&room]).await? {
+            me.run("_invite_join_tasks.__delitem__", [&room]).await?;
+        }
         done
     }),
     function!(

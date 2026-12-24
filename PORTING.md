@@ -20,11 +20,13 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Who may write, and which chat | 50 | 18,531 | 1,030 | 1,020 | 1,018 | 1,017 |
 | Commands and chat control | 177 | 60,150 | 2,401 | 1,668 | 1,728 | 1,662 |
 | Chat apps | 183 | 62,909 | 3,318 | 3,100 | 3,301 | 3,100 |
+| Chat apps | 183 | 62,909 | 3,318 | 3,100 | 3,290 | 3,100 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 1,307 | 1,308 | 1,307 |
 | Relay | 20 | 6,970 | 320 | 304 | 310 | 304 |
 | Life of the gateway | 62 | 18,298 | 880 | 828 | 828 | 828 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,262 | 1,263 | 1,259 |
 | **All** | 793 | 285,706 | 13,873 | 12,523 | 12,794 | 12,504 |
+| **All** | 793 | 285,706 | 13,873 | 12,523 | 12,783 | 12,504 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -120,6 +122,12 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
 | `signal-hook` | The signals that stop or restart the gateway |
+| `matrix-sdk`, `matrix-sdk-base`, `matrix-sdk-sqlite` | The connection to Matrix, its encryption, and the store of the keys. Hermes uses mautrix |
+| `html5gum` | Reads HTML for the filter of Matrix messages. Hermes uses `html.parser` |
+| `azure_core`, `azure_identity` | The login of the Teams bot, from Microsoft. Hermes uses MSAL |
+| `google-cloud-auth`, `google-cloud-pubsub` | The logins at Google, and the list with the messages for the bot, from Google |
+| `hyper-rustls`, `hyper-util`, `rustls`, `tower` | The way to Pub/Sub through a web proxy |
+| `jsonwebtoken` | To check who calls the Teams bot and the Google Chat bot, and to sign the login of the Google bot |
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
 `crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
@@ -180,6 +188,12 @@ A library does the work wherever one can. Each library here was tried with a sma
 | `vendor/songbird` | `songbird` 0.6.1 | It is this crate with two small changes, see `CHANGES.md` there: it takes the address of our bridge, and it tells us about sound of a person without a name |
 | Mixer and listening part for voice in `crates/discord` | `songbird` 0.6 | Its mixer has no loop that gets quiet during speech. It says who speaks only after Discord named them, and Hermes also finds them in another way |
 | Kinds of files | `mime_guess` 2.0 | 39 of 154 endings have another kind than in Python, and it knows kinds that Python does not have. Hermes chooses voice, music or file with the kind |
+| Requests of `crates/teams` | `muss-teams` 0.3 | The name of the sender and the address of the keys are fixed in it, so the clouds of China and of the US government cannot sign in. Hermes supports them |
+| Login check of `crates/teams` | `autumn-plugin-teams` 0.4 | It refuses a token without `serviceurl` and a token of an Entra tenant. Hermes accepts both. The check is `jsonwebtoken` with the rules of Hermes |
+| Requests to Google Chat in `crates/google_chat` | none of Google | Google has Rust crates for its logins and for Pub/Sub, not for Chat. `reqwest` sends the requests |
+| Way through a proxy in `crates/google_chat/src/tunnel.rs` | `google-cloud-pubsub` 1.9 | It has no proxy, and Hermes has one |
+| Names of `mautrix` in `crates/matrix` | `matrix-sdk` 0.21 | It does the work. The rules of Hermes read the raw answers of the server, so they come from `send_raw`. Without encryption no keys may go to the server, so the client gets its own `BaseClient` with `ClientBuilder::base_client`. The SDK hides this function in its documents: look at it before each update |
+| Keys of an older Hermes in `crates/matrix/src/old_store.rs` | `matrix-sdk-sqlite` 0.21 | It does not know the file `crypto.db` of mautrix. We read it one time and give the keys to the library |
 
 `crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
 `crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
@@ -380,6 +394,14 @@ The older terminal server of Hermes (`tui_gateway`) can also run as a program of
 **Only tests of Hermes call it.**
 
 - `gateway.runtime_contract`: next_start_action
+
+**It is a program of its own, for a person at a terminal.**
+
+- `plugins.platforms.google_chat.oauth`: main
+
+**Only _sanitize_matrix_html calls it, and in Rust that function does the whole work with html5gum.**
+
+- `plugins.platforms.matrix.adapter_html`: _MatrixHtmlSanitizer.__init__, _MatrixHtmlSanitizer._emit, _MatrixHtmlSanitizer._safe_attrs, _MatrixHtmlSanitizer._safe_url, _MatrixHtmlSanitizer.get_html, _MatrixHtmlSanitizer.handle_charref, _MatrixHtmlSanitizer.handle_data, _MatrixHtmlSanitizer.handle_endtag, _MatrixHtmlSanitizer.handle_entityref, _MatrixHtmlSanitizer.handle_starttag
 
 **Only the command `hermes gateway setup` calls it, and that is no gateway.**
 

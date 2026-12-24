@@ -58,6 +58,28 @@ pub(super) const NAMES: Names = &[
             make: no_constructor,
         },
     ),
+    // Hermes asks for the versions of its Python libraries. Rust does their work, so none is missing or too old.
+    (
+        "plugins.platforms.google_chat.oauth:_distribution_version",
+        Native::Function(|args, _| {
+            Box::pin(async move {
+                Ok(match args.text(0, "distribution_name")? {
+                    "google-cloud-pubsub" => "2.44.1",
+                    "google-api-python-client" => "2.204.1",
+                    "google-auth" => "2.63.6",
+                    "google-auth-oauthlib" => "1.5.0",
+                    "google-auth-httplib2" => "0.4.4",
+                    "httplib2" => "0.32.1",
+                    "pyasn1" => "0.6.5",
+                    name => {
+                        let class = "importlib.metadata:PackageNotFoundError";
+                        return Err(Error::new(class, name));
+                    }
+                }
+                .into())
+            })
+        }),
+    ),
     (
         "google.oauth2.service_account:Credentials.from_service_account_info",
         Native::Function(|args, _| {
