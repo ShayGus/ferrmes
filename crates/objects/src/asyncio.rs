@@ -424,7 +424,12 @@ impl Object for Loop {
                     Val::None
                 }
                 "remove_signal_handler" => {
-                    let number = args.need(0, "sig")?.int().unwrap_or_default();
+                    // `signal.SIGTERM` is a member of an enumeration of whole numbers.
+                    let number = match args.need(0, "sig")? {
+                        Val::Object(member) => member.key().and_then(|value| value.int()),
+                        number => number.int(),
+                    };
+                    let number = number.unwrap_or_default();
                     lock(&HANDLERS).retain(|(known, _)| *known != number);
                     true.into()
                 }
