@@ -219,6 +219,16 @@ impl Object for Function {
                 world.forget(&self.name);
                 return Ok(Val::None);
             }
+            if name == "__get__" {
+                let function = Val::Object(self);
+                return Ok(match args.get(0, "instance") {
+                    None | Some(Val::None) => function,
+                    Some(of) => Val::object(Bound {
+                        of: of.clone(),
+                        function,
+                    }),
+                });
+            }
             match world.name(&format!("{}.{name}", self.name)) {
                 Ok(function) => world.call(&function, "__call__", args).await,
                 Err(_) => world.common(&Val::Object(self), name, args).await,

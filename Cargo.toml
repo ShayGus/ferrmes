@@ -136,13 +136,13 @@ jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-sys
 jpeg-encoder = "0.7.1"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
+matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
+md-5 = "0.11.0"
 lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs", "builder", "hostname", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
 libc = "0.2.192"
 libyaml-safer = "0.3.0"
 mail-parser = { version = "1.0.6", features = ["full_encoding"] }
 matchit = "0.8.4"
-matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
-md-5 = "0.11.0"
 matrix-sdk = { version = "0.21.0", default-features = false, features = ["automatic-room-key-forwarding", "e2e-encryption", "rustls-aws-lc-rs", "socks"] }
 matrix-sdk-base = "0.21.0"
 nix = { version = "0.32.0", default-features = false, features = ["user"] }
@@ -236,6 +236,7 @@ ferrmes-teams.workspace = true
 clap.workspace = true
 rustix.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 signal-hook.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
