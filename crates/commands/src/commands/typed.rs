@@ -31,6 +31,11 @@ use crate::{
 pub(super) const OF_OBSERVERS: &[Rule] = observers::RULES;
 
 pub(super) const RULES: &[Rule] = &[
+    function!("gateway.session_commands:_session_workspace", |call| {
+        let runner = Live::argument(&call, "runner");
+        let source = Live::argument(&call, "source");
+        in_folder(&runner, &source, call.give::<Value>(Value::Null)).await
+    }),
     function!("gateway.session_commands:command_verdict", |call| {
         let (name, arg): (String, String) = (call.get("name")?, call.get("arg")?);
         verdict(&name, &arg).map(Verdict::name)
