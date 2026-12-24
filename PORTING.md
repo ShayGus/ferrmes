@@ -112,9 +112,8 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `jiff` | `datetime`, `zoneinfo` and `time`: time zones, `strftime` and `strptime` |
 | `path-clean`, `pathdiff` | `os.path.normpath` and `os.path.relpath` |
 | `process-wrap` | `subprocess`: a program with a session of its own |
-| `procfs` | `psutil`: the running programs, their memory and their connections |
 | `rustpython-format`, `num-bigint` | `text % values` |
-| `sha1`, `sha2`, `md-5` | `hashlib` |
+| `sha1`, `sha2`, `md-5` | `hashlib`, and the signature of an SMS |
 | `tempfile`, `which`, `uzers` | Files and folders for a short time, `shutil.which`, and the names of users |
 | `image`, `jpeg-encoder` | To make pictures smaller for Telegram and SimpleX. Hermes uses Pillow |
 | `signal-hook` | The signals that stop or restart the gateway |
