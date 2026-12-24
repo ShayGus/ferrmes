@@ -1,3 +1,5 @@
+//! Hermes copies `created_source` to older chats so a list filtered by source can find the root after compression.
+
 use ferrmes_types::SessionId;
 use rusqlite::{
     Transaction,
@@ -6,13 +8,16 @@ use rusqlite::{
 
 use crate::columns::{Cells, is_truthy};
 
+/// The most parent links Hermes follows in one walk.
 const CHAIN_CAP: usize = 1000;
 
+/// Whether the chat still needs a source.
 fn unset(source: &Value) -> bool {
     matches!(source, Value::Null)
         || matches!(source, Value::Text(text) if matches!(text.as_str(), "" | "unknown" | "local"))
 }
 
+/// Reads the parent and the source of a chat.
 fn created(tx: &Transaction<'_>, id: &Value) -> rusqlite::Result<Option<(Value, Value)>> {
     let mut query =
         tx.prepare_cached("SELECT parent_session_id, created_source FROM sessions WHERE id = ?")?;
@@ -24,6 +29,7 @@ fn created(tx: &Transaction<'_>, id: &Value) -> rusqlite::Result<Option<(Value, 
     Ok(Some((row.get(0)?, row.get(1)?)))
 }
 
+/// Copies the source up the chain while each child is the preferred continuation.
 pub(super) fn stamp_ancestors(tx: &Transaction<'_>, id: &SessionId) -> rusqlite::Result<()> {
     let mut current = Value::Text(id.as_str().to_owned());
     let Some((mut parent, surface)) = created(tx, &current)? else {

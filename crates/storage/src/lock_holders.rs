@@ -6,6 +6,11 @@ use tracing::warn;
 
 /// Writes the line that Hermes writes in this case.
 pub(crate) fn log_write_lock_holders(path: &Path, waited: Duration) {
+    let line = write_lock_warning(path, waited);
+    warn!(target: "hermes_state_lockowners", "{line}");
+}
+
+fn write_lock_warning(path: &Path, waited: Duration) -> String {
     let resolved = path.canonicalize();
     let path = resolved.as_deref().unwrap_or(path);
     let holders = holders::of(path);
@@ -16,10 +21,7 @@ pub(crate) fn log_write_lock_holders(path: &Path, waited: Duration) {
     } else {
         holders.join(" | ")
     };
-    warn!(
-        target: "hermes_state_lockowners",
-        "state.db write lock unavailable for {seconds}s ({name}): {detail}"
-    );
+    format!("state.db write lock unavailable for {seconds}s ({name}): {detail}")
 }
 
 /// Only Linux shows the locks of all programs.
@@ -42,6 +44,8 @@ mod holders {
     };
 
     use rustix::fs::makedev;
+
+    use crate::hermes_format::is_whitespace;
 
     const LOCKS: &str = "/proc/locks";
     /// The list changes while a program reads it, so one read can miss a lock.
@@ -158,12 +162,15 @@ mod holders {
         if bytes.is_empty() {
             return "command line unavailable".to_owned();
         }
-        let line = String::from_utf8_lossy(&bytes);
-        let (program, arguments) = line.split_once('\0').unwrap_or((&line, ""));
+        format_command_line(&String::from_utf8_lossy(&bytes))
+    }
+
+    fn format_command_line(line: &str) -> String {
+        let (program, arguments) = line.split_once('\0').unwrap_or((line, ""));
         let program = program.rsplit('/').next().unwrap_or(program);
         let words: Vec<_> = program
-            .split_whitespace()
-            .chain(arguments.split(|ch: char| ch == '\0' || ch.is_whitespace()))
+            .split(is_whitespace)
+            .chain(arguments.split(|ch: char| ch == '\0' || is_whitespace(ch)))
             .filter(|word| !word.is_empty())
             .collect();
         words.join(" ").chars().take(80).collect()
@@ -171,7 +178,7 @@ mod holders {
 
     #[cfg(test)]
     mod tests {
-        use std::{env, error::Error, os::unix::fs::symlink, process, sync::Mutex, time::Duration};
+        use std::{env, error::Error, os::unix::fs::symlink, process, time::Duration};
 
         use rusqlite::Connection;
 
@@ -197,18 +204,17 @@ mod holders {
             assert_eq!(of(&path), [expected.as_str()]);
             let alias = home.path().join("alias.db");
             symlink(&path, &alias)?;
-            let log_path = home.path().join("log");
-            let log = tracing_subscriber::fmt()
-                .without_time()
-                .with_ansi(false)
-                .with_writer(Mutex::new(fs::File::create(&log_path)?))
-                .finish();
-            tracing::subscriber::with_default(log, || {
-                super::super::log_write_lock_holders(&alias, Duration::from_secs(20));
-            });
-            let log = fs::read_to_string(log_path)?;
-            assert!(log.contains(&format!("(state.db): {expected}")), "{log}");
+            assert_eq!(
+                super::super::write_lock_warning(&alias, Duration::from_secs(20)),
+                format!("state.db write lock unavailable for 20s (state.db): {expected}")
+            );
             Ok(())
+        }
+
+        #[test]
+        fn command_line_matches_hermes_holder_description() {
+            let line = "/bin/one\x1ctwo\0a\x1db\x1ec\x1fd\0  \0\u{3000}e\0";
+            assert_eq!(format_command_line(line), "one two a b c d e");
         }
 
         /// The names come from `parse_proc_locks` of Hermes.

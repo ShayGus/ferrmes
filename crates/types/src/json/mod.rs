@@ -296,6 +296,24 @@ mod tests {
         for text in [digits.clone(), format!("-{digits}")] {
             assert_eq!(Json::parse(&text).unwrap().as_str(), text);
         }
+        for suffix in [".", ".e1", "e", "E+", "e-"] {
+            assert_eq!(
+                Json::parse(&format!("{digits}{suffix}")),
+                Err(JsonError::Syntax)
+            );
+            assert_eq!(
+                Json::parse(&format!("-{digits}1{suffix}")),
+                Err(JsonError::TooManyDigits)
+            );
+        }
+        assert_eq!(
+            Json::parse(&format!("{digits}1.0e+")),
+            Err(JsonError::Syntax)
+        );
+        assert_eq!(
+            Json::parse(&format!("{digits}1E+1")).unwrap().as_str(),
+            "Infinity"
+        );
         let longer = format!("[{digits}1");
         assert_eq!(Json::parse(&longer), Err(JsonError::TooManyDigits));
         assert_eq!(

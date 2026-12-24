@@ -1,6 +1,6 @@
 //! The tables of the file.
 
-use chrono::{SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{Connection, Transaction};
 use uuid::Uuid;
 
@@ -33,7 +33,7 @@ pub(crate) fn create(tx: &Transaction<'_>) -> Result<(), StoreError> {
     tx.execute_batch(TABLES)?;
     tx.execute("INSERT INTO schema_version VALUES (?)", [VERSION])?;
     let generation = Uuid::new_v4();
-    let now = Utc::now().to_rfc3339_opts(SecondsFormat::Micros, false);
+    let now = creation_time(Utc::now());
     let mut insert = tx.prepare("INSERT INTO state_meta (key, value) VALUES (?, ?)")?;
     for (key, value) in [
         ("store_instance_id", Uuid::new_v4().to_string()),
@@ -50,4 +50,32 @@ pub(crate) fn create(tx: &Transaction<'_>) -> Result<(), StoreError> {
     let (start, ..) = generation.as_fields();
     tx.pragma_update(None, "application_id", (start & 0x7FFF_FFFF).max(1))?;
     Ok(())
+}
+
+fn creation_time(now: DateTime<Utc>) -> String {
+    let precision = if now.timestamp_subsec_micros() == 0 {
+        SecondsFormat::Secs
+    } else {
+        SecondsFormat::Micros
+    };
+    now.to_rfc3339_opts(precision, false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn creation_time_matches_hermes_state_meta() {
+        for (nanos, expected) in [
+            (0, "2026-01-02T03:04:05+00:00"),
+            (999, "2026-01-02T03:04:05+00:00"),
+            (123_000_000, "2026-01-02T03:04:05.123000+00:00"),
+            (1_000, "2026-01-02T03:04:05.000001+00:00"),
+        ] {
+            let now = "2026-01-02T03:04:05Z".parse::<DateTime<Utc>>().unwrap()
+                + chrono::Duration::nanoseconds(nanos);
+            assert_eq!(creation_time(now), expected);
+        }
+    }
 }

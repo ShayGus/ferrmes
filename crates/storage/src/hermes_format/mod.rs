@@ -15,6 +15,8 @@ pub(crate) use content::{content_from_text, content_repr, content_to_cell};
 pub(crate) use links::StoredLinks;
 pub(crate) use number::{cell_to_f64, check_integer};
 pub(crate) use provider_json::{provider_json_from_text, provider_json_to_text};
+#[cfg(target_os = "linux")]
+pub(crate) use text::is_whitespace;
 pub(crate) use text::{is_blank, strip};
 
 /// The place of most log lines that Hermes writes about the database.

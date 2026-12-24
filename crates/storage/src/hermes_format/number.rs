@@ -5,6 +5,7 @@ use unicode_general_category::{GeneralCategory, get_general_category};
 
 use crate::StoreError;
 
+/// Checks Python’s `int(value or 0)` and returns only the error.
 pub(crate) fn check_integer(cell: ValueRef<'_>) -> Result<(), StoreError> {
     match cell {
         ValueRef::Real(value) if value.is_infinite() => Err(StoreError::InfiniteInteger),

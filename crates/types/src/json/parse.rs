@@ -181,24 +181,21 @@ impl Parser<'_> {
         if digits == 0 {
             return Err(JsonError::Syntax);
         }
-        let mut is_float = false;
-        if self.take(b'.') {
-            is_float = true;
-            if self.digits() == 0 {
-                return Err(JsonError::Syntax);
-            }
+        let integer_end = self.place;
+        if self.take(b'.') && self.digits() == 0 {
+            self.place = integer_end;
         }
+        let exponent_start = self.place;
         if self.take(b'e') || self.take(b'E') {
-            is_float = true;
             let _ = self.take(b'-') || self.take(b'+');
             if self.digits() == 0 {
-                return Err(JsonError::Syntax);
+                self.place = exponent_start;
             }
         }
         let text = self.input.get(start..self.place);
         let text = text.and_then(|text| text.as_str().ok());
         let text = text.ok_or(JsonError::Syntax)?;
-        if is_float {
+        if self.place > integer_end {
             let number = text.parse().map_err(|_| JsonError::Syntax)?;
             self.output.push_str(&write::float(number));
         } else if digits > MAX_DIGITS {

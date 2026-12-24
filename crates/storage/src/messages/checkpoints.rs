@@ -5,11 +5,12 @@
 
 use ferrmes_types::{Json, MessageId, ProviderJson, Role, SessionId, Wtf8Buf};
 use rusqlite::{Transaction, types::Value as Cell};
+use tracing::warn;
 
 use super::Fields;
 use crate::{
     StoreError,
-    hermes_format::{is_blank, json},
+    hermes_format::{LOG, is_blank, json},
 };
 
 /// The message is an answer that has a checkpoint. An empty one does not replace the last good one.
@@ -43,10 +44,9 @@ pub(super) fn remove_older(
         })?
         .collect::<Result<_, _>>()?;
     for (id, cell) in older {
-        let items = json::or_warn(
-            json::from_cell((&cell).into()),
-            || tracing::warn!(target: crate::hermes_format::LOG, "Ignoring malformed codex_reasoning_items on message row"),
-        )?;
+        let items = json::or_warn(json::from_cell((&cell).into()), || {
+            warn!(target: LOG, "Ignoring malformed codex_reasoning_items on message row");
+        })?;
         // Hermes leaves JSON that is no list as it is.
         let Some(mut items) = items.and_then(|items| items.to_items()) else {
             continue;
