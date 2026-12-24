@@ -134,11 +134,12 @@ class VoiceDiscord(Discord):
         """The bot goes to a voice channel, or leaves it."""
         if message["op"] != 4:
             return
-        what = message["d"]
+        # Discord reads a number and a text with the number as the same id.
+        what = {name: int(value) if name.endswith("_id") and value else value for name, value in message["d"].items()}
         with self.change:
             self.note("voice", **what)
             self.change.notify_all()
-        super().happens("VOICE_STATE_UPDATE", self.state(BOT, what["channel_id"]))
+        super().happens("VOICE_STATE_UPDATE", self.state(BOT, what["channel_id"] and str(what["channel_id"])))
         if what["channel_id"]:
             super().happens("VOICE_SERVER_UPDATE", {"token": "voice-1", "guild_id": SERVER, "endpoint": f"{HOST}:443"})
 

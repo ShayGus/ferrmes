@@ -52,7 +52,7 @@ impl Kind {
             Self::Type => "builtins:TypeError",
             Self::Runtime => "builtins:RuntimeError",
             Self::Timeout => "builtins:TimeoutError",
-            Self::Connection => "aiohttp:ClientConnectionResetError",
+            Self::Connection => "aiohttp.client_exceptions:ClientConnectionResetError",
             Self::Web(class) => class,
         }
     }

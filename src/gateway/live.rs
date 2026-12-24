@@ -75,11 +75,13 @@ fn is_here(part: &str) -> bool {
 }
 
 /// The modules beside the gateway that the store always has.
-const WITH_THE_GATEWAY: [&str; 7] = [
+const WITH_THE_GATEWAY: [&str; 8] = [
     "agent.secret_scope",
     "hermes_cli.config_backend_selection",
     "hermes_cli.config_model_section",
     "hermes_cli.config_read_errors",
+    // It starts the helper programs of the chat apps, which use the open files of the gateway and end with it.
+    "hermes_cli.process_identity",
     "hermes_cli.profile_env",
     "logging",
     "logging.handlers",

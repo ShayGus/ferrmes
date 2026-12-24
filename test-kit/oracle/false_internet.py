@@ -170,6 +170,7 @@ class GoogleChat(FalseInternet):
                      "GOOGLE_CHAT_SUBSCRIPTION_NAME": f"projects/{GOOGLE_PROJECT}/subscriptions/chat",
                      "GOOGLE_CHAT_SERVICE_ACCOUNT_JSON": str(self.account), "GOOGLE_CHAT_HOME_CHANNEL": self.SPACE}
         self.texts = {}
+        self.signs, self.names = {}, {}
 
     def answer(self, method, path, given):
         host, _, path = path.partition("/")
@@ -182,12 +183,27 @@ class GoogleChat(FalseInternet):
         given.pop("alt", None)
         if method == "GET":
             return 200, {"name": self.SPACE, "displayName": "Ann", "spaceType": "DIRECT_MESSAGE"}
-        self.note(f"{method} {path}", **given)
+        # The time decides if the bot shows that it thinks. Its next text takes the place of this sign, so that text counts
+        # as a new message here.
+        if method == "POST" and given.get("text") == "Hermes is thinking…":
+            name = f"{self.SPACE}/messages/sign-{len(self.signs) + len(self.names)}"
+            self.signs[name] = (path, given)
+            return 200, {"name": name, "thread": {"name": f"{self.SPACE}/threads/t1"}, "text": given["text"]}
+        name = path.removeprefix("v1/")
+        if name in self.signs:
+            sign = self.signs.pop(name)
+            self.names[name] = name
+            if method == "PATCH" and given.get("text") != "(no reply)":
+                self.names[name] = f"{self.SPACE}/messages/bot-{self.next()}"
+                self.note(f"POST {sign[0]}", **{**sign[1], "text": given.get("text")})
+            return 200, {} if method == "DELETE" else {"name": name, "thread": {"name": f"{self.SPACE}/threads/t1"}, "text": given.get("text")}
+        self.note(f"{method} v1/{self.names.get(name, name)}", **given)
         if path.endswith("attachments:upload"):
             return 200, {"attachmentDataRef": {"attachmentUploadToken": "upload-1"}}
         if method == "DELETE":
             return 200, {}
-        name = path.removeprefix("v1/") if method == "PATCH" else f"{self.SPACE}/messages/bot-{self.next()}"
+        if method != "PATCH":
+            name = f"{self.SPACE}/messages/bot-{self.next()}"
         return 200, {"name": name, "thread": {"name": f"{self.SPACE}/threads/t1"}, "text": given.get("text")}
 
     def token(self, given):
@@ -238,8 +254,10 @@ class Teams(FalseInternet):
         if host == "login.microsoftonline.com":
             return self.login(path, given)
         assert claims_of(self.headers["authorization"].removeprefix("Bearer "))["aud"] == "https://api.botframework.com"
+        if given.get("type") == "typing":  # the time decides how often it comes
+            return 200, {}
         self.note(f"{method} {urllib.parse.unquote(path)}", **given)
-        return 200, {} if given.get("type") == "typing" else {"id": f"bot-{self.next()}"}
+        return 200, {"id": f"bot-{self.next()}"}
 
     def login(self, path, given):
         tenant = f"https://login.microsoftonline.com/{self.TENANT}"

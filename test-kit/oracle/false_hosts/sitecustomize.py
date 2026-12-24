@@ -3,6 +3,7 @@ its folder is in `PYTHONPATH`. The code of Hermes does not change."""
 import importlib.util
 import json
 import os
+import socket
 import sys
 
 
@@ -47,6 +48,12 @@ def files(module):
     module.AsyncClient._transport_for_url = lambda self, url: Here() if url.host in hosts else find(self, url)
 
 
+def names():
+    """The network of a run is closed, and Hermes gets no file from a host without a public address."""
+    hosts, find = json.loads(os.environ["FERRMES_FALSE_HOSTS"]), socket.getaddrinfo
+    socket.getaddrinfo = lambda host, *more, **named: find("8.8.8.8" if host in hosts else host, *more, **named)
+
+
 def line(module):
     for name in ("LINE_REPLY_URL", "LINE_PUSH_URL", "LINE_LOADING_URL", "LINE_BOT_INFO_URL"):
         setattr(module, name, getattr(module, name).replace("https://api.line.me", os.environ["FALSE_LINE"]))
@@ -58,6 +65,8 @@ def twilio(module):
 
 FILES_OF_DISCORD = "https://cdn.discordapp.com"
 CHANGES = {"httpx": files} if "FERRMES_FALSE_HOSTS" in os.environ else {}
+if CHANGES:
+    names()
 if "FALSE_SLACK" in os.environ:
     CHANGES["slack_sdk.web.async_base_client"] = slack
 if "FALSE_DISCORD" in os.environ:

@@ -68,11 +68,20 @@ def talk(app, chat, status):
     return seen(app, chat, code)
 
 
+def each_one_time(signs):
+    """The signs of Slack that the bot works. The name of a running command shows only when an answer takes longer than 2 seconds."""
+    signs = [sign for sign in signs if not sign.get("status", "").startswith("is running")]
+    return [json.loads(sign) for sign in sorted({json.dumps(sign, sort_keys=True) for sign in signs})]
+
+
 def seen(app, chat, code):
     messages, signs = [], {}
     for sent in chat.sent:
         # A reaction and a message do not wait for each other, so only the order of the same kind counts.
         (messages if sent["do"].startswith(chat.MESSAGES) else signs.setdefault(sent["do"], [])).append(sent)
+    for do in signs:
+        if do.endswith(".setStatus"):  # the time decides how often it comes
+            signs[do] = each_one_time(signs[do])
     questions = [[m["content"] for m in body["messages"] if m["role"] == "user"] for body in app.world.model.bodies]
     return {"messages": messages, "signs": signs, "exit code": code, "questions": questions}
 

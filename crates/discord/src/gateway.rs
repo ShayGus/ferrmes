@@ -272,8 +272,8 @@ impl Reader {
                     }
                 }
                 Heard::Close(frame) => {
-                    // `aiohttp` calls a close without a code 1000.
-                    let frame = frame.unwrap_or(Goodbye::new(1000, ""));
+                    // `aiohttp` calls a close without a code 1006.
+                    let frame = frame.unwrap_or(Goodbye::new(BROKEN, ""));
                     let own = lock(&self.state).closed_with;
                     break wish.unwrap_or_else(|| after_close(own, frame.code, &frame.reason));
                 }

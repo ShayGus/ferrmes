@@ -15,6 +15,23 @@ use std::sync::{Arc, Mutex};
 #[derive(Default)]
 struct Ear(Mutex<Vec<Args>>);
 
+impl Ear {
+    /// The first argument of the last call. A listener is a task of its own.
+    async fn wait(&self) -> Val {
+        let call = async {
+            loop {
+                let call = self.0.lock().unwrap().pop();
+                match call {
+                    Some(mut call) => return call.items.remove(0),
+                    None => tokio::task::yield_now().await,
+                }
+            }
+        };
+        let limit = std::time::Duration::from_secs(5);
+        tokio::time::timeout(limit, call).await.unwrap()
+    }
+}
+
 impl Object for Ear {
     fn class(&self) -> &'static str {
         "builtins:function"
@@ -120,7 +137,7 @@ async fn a_message_comes_in_and_the_answer_goes_out() {
     data["guild_id"] = "10".into();
     data["member"] = json!({"roles": ["12"], "nick": "Annie"});
     bot.take("MESSAGE_CREATE", data).await;
-    let heard = ear.0.lock().unwrap().pop().unwrap().items.remove(0);
+    let heard = ear.wait().await;
     let texts = [
         "content",
         "clean_content",
@@ -176,7 +193,7 @@ async fn a_message_comes_in_and_the_answer_goes_out() {
     let request = bot.server.seen().pop().unwrap();
     let mut body: Value = serde_json::from_slice(&request.body).unwrap();
     assert!(body["nonce"].take().is_string());
-    let wanted = json!({"embeds": [{"flags": 0, "type": "rich", "title": "T"}], "content": "yes", "nonce": null, "enforce_nonce": true,
+    let wanted = json!({"embeds": [{"flags": 0, "type": "rich", "title": "T"}], "content": "yes", "components": [], "nonce": null, "enforce_nonce": true,
         "message_reference": {"type": 0, "message_id": 800, "channel_id": 20, "guild_id": 10, "fail_if_not_exists": false}, "tts": false,
         "allowed_mentions": {"replied_user": true, "parse": ["users"]}});
     assert_eq!(body, wanted);

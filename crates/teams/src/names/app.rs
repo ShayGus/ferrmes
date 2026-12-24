@@ -48,7 +48,27 @@ pub(super) const NAMES: Names = &[
     // `httpx2` answers of this kind reach the adapter as plain tables.
     ("microsoft_teams.apps.http.adapter:HttpRequest", TABLE),
     ("microsoft_teams.apps.http.adapter:HttpResponse", TABLE),
+    // Python gives a class back with the module that has its code.
+    ("microsoft_teams.apps.app:App", Native::Same(APP)),
+    // Hermes writes these only as the types of its arguments. Without a name here, the store asks the Python program,
+    // and that one waits for the library of Microsoft.
+    ("microsoft_teams.apps:ActivityContext", ONLY_A_TYPE),
+    (
+        "microsoft_teams.api.activities.invoke.adaptive_card:AdaptiveCardInvokeActivity",
+        ONLY_A_TYPE,
+    ),
+    (
+        "microsoft_teams.api.models.invoke_response:AdaptiveCardInvokeResponse",
+        ONLY_A_TYPE,
+    ),
+    ("microsoft_teams.apps.http.adapter:HttpMethod", ONLY_A_TYPE),
+    (
+        "microsoft_teams.apps.http.adapter:HttpRouteHandler",
+        ONLY_A_TYPE,
+    ),
 ];
+
+const ONLY_A_TYPE: Native = Native::Same("builtins:object");
 
 /// A `TypedDict` is a table with the arguments.
 const TABLE: Native =

@@ -66,7 +66,10 @@ impl Error {
     }
 
     pub(crate) fn wrong_address(address: impl Into<String>) -> Self {
-        let kind = Kind::Net(ErrorKind::Address, "aiohttp:InvalidUrlClientError");
+        let kind = Kind::Net(
+            ErrorKind::Address,
+            "aiohttp.client_exceptions:InvalidUrlClientError",
+        );
         Self::new(kind, address)
     }
 

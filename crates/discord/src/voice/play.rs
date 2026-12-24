@@ -118,3 +118,24 @@ impl Source for Volume {
         self.source.cleanup();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use songbird::input::codecs::{get_codec_registry, get_probe};
+
+    struct Quiet;
+
+    impl Source for Quiet {
+        fn read(&self) -> Vec<u8> {
+            vec![0; FRAME_SIZE]
+        }
+    }
+
+    #[tokio::test]
+    async fn songbird_can_play_plain_samples() {
+        let sound = input(Arc::new(Quiet));
+        let sound = sound.make_playable_async(get_codec_registry(), get_probe());
+        assert!(sound.await.unwrap().is_playable());
+    }
+}

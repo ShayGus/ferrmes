@@ -348,8 +348,11 @@ impl Mixer {
             },
             MixerMessage::Ws(new_ws_handle) => {
                 self.ws = new_ws_handle;
-                if let Err(e) = self.send_gateway_speaking() {
-                    conn_failure |= e.should_trigger_connect();
+                // ferrmes: without a sound to play, the bot does not speak.
+                if !self.tracks.is_empty() {
+                    if let Err(e) = self.send_gateway_speaking() {
+                        conn_failure |= e.should_trigger_connect();
+                    }
                 }
                 Ok(())
             },

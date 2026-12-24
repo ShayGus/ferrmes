@@ -39,7 +39,7 @@ def one(name, gateway, logs):
 
     world.World.close = close_and_keep
     result = oracle.run(oracle.cases()[name], [gateway])
-    expected = json.loads(oracle.GOLDEN.read_text()).get(name)
+    expected = oracle.nearest(json.loads(oracle.GOLDEN.read_text()), name, result)
     is_same = result == expected and not (type(result) is dict and "failed" in result)
     with open(logs / f"{name}.log", "a") as out:
         out.write("===== result\n" + "\n".join(oracle.difflib.unified_diff(

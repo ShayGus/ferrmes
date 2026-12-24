@@ -42,8 +42,13 @@ pub(super) const RULES: &[Rule] = &[
             // The folder of the bot can be in the path of Python.
             let load = Live::name(&call, "importlib:import_module");
             async {
-                let own = load.part_of("", ["voice_mixer"]).await;
-                let module = match own {
+                let find = async {
+                    let own = load.part_of("", ["voice_mixer"]).await?;
+                    // Without the Python gateway, a missing module shows only when a part of it is needed.
+                    own.part("VoiceMixer").await?;
+                    Step::Ok(own)
+                };
+                let module = match find.await {
                     Err(error) if is_a(&load, &error, &["builtins:ImportError"]).await? => {
                         let name = format!("{FOLDER}.voice_mixer");
                         load.part_of("", [name]).await?

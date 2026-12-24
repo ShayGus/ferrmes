@@ -25,6 +25,7 @@ regex.workspace = true
 rustix.workspace = true
 serde_json.workspace = true
 songbird.workspace = true
+symphonia.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
 tracing.workspace = true
