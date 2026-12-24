@@ -47,9 +47,8 @@ fn constants_path(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -139,9 +138,8 @@ fn profile_homes(locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(list(vec![]))
     })
@@ -334,7 +332,7 @@ fn is_pseudo_filesystem_write_path(mut locals: Locals) -> BoxFuture<'static, Res
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let root = thing_4;
-                if ((equal(
+                if (equal(
                     world,
                     &key,
                     &call(
@@ -366,7 +364,7 @@ fn is_pseudo_filesystem_write_path(mut locals: Locals) -> BoxFuture<'static, Res
                                 )
                                 .await?,
                         )
-                        .await?)
+                        .await?
                 {
                     found_1 = true;
                     break 'search_2;
@@ -451,9 +449,8 @@ fn is_under(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -524,9 +521,8 @@ fn resolve_target(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -590,11 +586,7 @@ fn guard_homes(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let raw = call(world, "builtins:str", Args::new([path.clone()])).await?;
         if (ordered(
             world,
@@ -818,9 +810,8 @@ fn this_computer_name(locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(text(""))
     })
@@ -868,9 +859,8 @@ fn is_loopback_share_host(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok({
             let first_3 = call(world, "builtins:bool", Args::new([host.clone()])).await?;
@@ -1197,7 +1187,7 @@ fn is_credential_name(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let glob = thing_4;
-                if (world
+                if world
                     .is_true(
                         &world
                             .call(
@@ -1207,7 +1197,7 @@ fn is_credential_name(mut locals: Locals) -> BoxFuture<'static, Result> {
                             )
                             .await?,
                     )
-                    .await?)
+                    .await?
                 {
                     found_1 = true;
                     break 'search_2;
@@ -1596,12 +1586,7 @@ fn get_safe_write_roots(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            leave(world, &scope_3, done_4).await?;
         }
         Ok(roots.clone())
     })
@@ -1881,7 +1866,7 @@ fn classify_resolved_write_denial(mut locals: Locals) -> BoxFuture<'static, Resu
             let mut each_6 = Each::of(world, &homes).await?;
             'search_5: while let Some(thing_7) = each_6.next(world).await? {
                 let home = thing_7;
-                if ((contains(
+                if (contains(
                     world,
                     &call(
                         world,
@@ -1914,7 +1899,7 @@ fn classify_resolved_write_denial(mut locals: Locals) -> BoxFuture<'static, Resu
                         .await?;
                         'search_9: while let Some(thing_11) = each_10.next(world).await? {
                             let prefix = thing_11;
-                            if (world
+                            if world
                                 .is_true(
                                     &world
                                         .call(
@@ -1929,14 +1914,14 @@ fn classify_resolved_write_denial(mut locals: Locals) -> BoxFuture<'static, Resu
                                         )
                                         .await?,
                                 )
-                                .await?)
+                                .await?
                             {
                                 found_8 = true;
                                 break 'search_9;
                             }
                         }
                         found_8
-                    })
+                    }
                 {
                     found_4 = true;
                     break 'search_5;
@@ -2018,10 +2003,8 @@ fn classify_resolved_write_denial(mut locals: Locals) -> BoxFuture<'static, Resu
                 })
                 .await;
                 match leave(world, &scope_16, done_17).await? {
-                    Flow::Next => {}
                     Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
+                    Flow::Next | Flow::Break | Flow::Continue => {}
                 }
             }
         }
@@ -2037,7 +2020,7 @@ fn classify_resolved_write_denial(mut locals: Locals) -> BoxFuture<'static, Resu
                 let mut each_20 = Each::of(world, &safe_roots).await?;
                 'search_19: while let Some(thing_21) = each_20.next(world).await? {
                     let root = thing_21;
-                    if (world
+                    if world
                         .is_true(
                             &call(
                                 world,
@@ -2046,7 +2029,7 @@ fn classify_resolved_write_denial(mut locals: Locals) -> BoxFuture<'static, Resu
                             )
                             .await?,
                         )
-                        .await?)
+                        .await?
                     {
                         found_18 = true;
                         break 'search_19;
@@ -2390,7 +2373,7 @@ fn get_read_block_error(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_3 = Each::of(world, &hermes_dirs).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let hd = thing_4;
-                if (world
+                if world
                     .is_true(
                         &call(
                             world,
@@ -2408,7 +2391,7 @@ fn get_read_block_error(mut locals: Locals) -> BoxFuture<'static, Result> {
                         )
                         .await?,
                     )
-                    .await?)
+                    .await?
                 {
                     found_1 = true;
                     break 'search_2;
@@ -2430,7 +2413,7 @@ fn get_read_block_error(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_6: while let Some(thing_8) = each_7.next(world).await? {
                 let name = thing_8;
-                if (contains(
+                if contains(
                     world,
                     &call(
                         world,
@@ -2461,7 +2444,7 @@ fn get_read_block_error(mut locals: Locals) -> BoxFuture<'static, Result> {
                     )
                     .await?,
                 )
-                .await?)
+                .await?
                 {
                     found_5 = true;
                     break 'search_6;
@@ -2603,9 +2586,8 @@ fn raise_if_read_blocked(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world.is_true(&blocked).await? {
             return Err(raised(
@@ -2687,9 +2669,8 @@ fn resolve_active_profile_name(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(if world.is_true(&parts).await? {
             item(world, &parts, &Val::Int(0)).await?

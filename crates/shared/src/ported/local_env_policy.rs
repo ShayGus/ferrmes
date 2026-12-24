@@ -131,9 +131,8 @@ fn bootstrap_token_env_now(locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -274,11 +273,7 @@ Ok(Flow::Next)
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let mut done_5 = block(async {
             let optional_env_vars = world.look_up("hermes_cli.config:OPTIONAL_ENV_VARS").await?;
             let mut each_6 = Each::of(
@@ -324,11 +319,7 @@ Ok(Flow::Next)
                 done_5 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_5? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_5?;
         world
             .call(
                 &blocked,
@@ -1045,9 +1036,8 @@ fn buzz_terminal_context_active(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1660,9 +1650,8 @@ fn raw_config_behind_effective(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1982,7 +1971,7 @@ fn hermes_consumed_credentials_consumed(mut locals: Locals) -> BoxFuture<'static
                                     let mut each_3 = Each::of(world, &Val::tuple([upper.clone(), world.call(&world.look_up("terminal_backends.local_env_policy:_NUMBERED_SIBLING_RE").await?, "sub", Args::new([text(""), upper.clone()])).await?])).await?;
                                     'search_2: while let Some(thing_4) = each_3.next(world).await? {
                                         let candidate = thing_4;
-                                        if (world.is_true(&call(world, "terminal_backends.local_env_policy:_is_provider_env_blocklisted", Args::new([candidate.clone(), registered.get()])).await?).await? || (contains(world, &adapter_keys.get(), &candidate).await?)) {
+                                        if world.is_true(&call(world, "terminal_backends.local_env_policy:_is_provider_env_blocklisted", Args::new([candidate.clone(), registered.get()])).await?).await? || (contains(world, &adapter_keys.get(), &candidate).await?) {
 found_1 = true;
 break 'search_2;
 }
@@ -2106,11 +2095,7 @@ fn static_gate_env_prefixes(locals: Locals) -> BoxFuture<'static, Result> {
                 done_4 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_4? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_4?;
         call(
             world,
             "builtins:frozenset",
@@ -2217,11 +2202,7 @@ fn platform_gate_env_prefixes(locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         call(world, "builtins:frozenset", Args::new([names.clone()])).await
     })
 }
@@ -2261,7 +2242,7 @@ fn is_profile_gate_env(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let marker = thing_4;
-                if (contains(world, &upper, &marker).await?) {
+                if contains(world, &upper, &marker).await? {
                     found_1 = true;
                     break 'search_2;
                 }
@@ -2285,7 +2266,7 @@ fn is_profile_gate_env(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_7 = Each::of(world, &prefixes_2).await?;
             'search_6: while let Some(thing_8) = each_7.next(world).await? {
                 let prefix = thing_8;
-                if (world
+                if world
                     .is_true(
                         &world
                             .call(
@@ -2295,7 +2276,7 @@ fn is_profile_gate_env(mut locals: Locals) -> BoxFuture<'static, Result> {
                             )
                             .await?,
                     )
-                    .await?)
+                    .await?
                 {
                     found_5 = true;
                     break 'search_6;
@@ -2394,9 +2375,8 @@ fn plugin_terminal_env_strip_keys(locals: Locals) -> BoxFuture<'static, Result> 
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2524,9 +2504,8 @@ fn provider_profile_secret_env(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

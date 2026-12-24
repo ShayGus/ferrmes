@@ -131,6 +131,8 @@ impl Object for Mock {
             "call_args" => calls.last().map(call).unwrap_or_default(),
             "call_args_list" | "mock_calls" => calls.iter().map(call).collect(),
             name if name.starts_with("__") || name.starts_with("assert_") => return self.own(name),
+            // The store sees a member of an enumeration by these names, and a value of this one is a mock too.
+            "_name_" | "_value_" => return None,
             name => {
                 let mut fields = self.fields.lock().unwrap();
                 let new = || Val::object(Self::default());

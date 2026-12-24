@@ -5,12 +5,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use chrono::Local;
 use ferrmes_objects::{Args, Error, Object, Result, Val, World};
 use lettre::{
-    Address, Message,
+    Address,
     address::Envelope,
     message::{
         MultiPart, SinglePart,
         header::{
             ContentDisposition, ContentTransferEncoding, ContentType, HeaderName, HeaderValue,
+            MIME_VERSION_1_0,
         },
     },
 };
@@ -37,6 +38,12 @@ struct Inside {
     content: Content,
 }
 
+/// A mail as it goes to the server.
+pub struct Ready {
+    pub envelope: Envelope,
+    pub text: Vec<u8>,
+}
+
 /// A mail that is not sent yet, or a part of one.
 pub struct Draft {
     class: &'static str,
@@ -59,7 +66,7 @@ impl Draft {
     }
 
     /// The whole mail, and who sends it to whom.
-    pub fn message(&self) -> Result<Message> {
+    pub fn message(&self) -> Result<Ready> {
         let inside = self.lock();
         let people = |names: &[&str]| -> Result<Vec<Address>> {
             let is_one = |name: &str| names.iter().any(|one| name.eq_ignore_ascii_case(one));
@@ -75,32 +82,38 @@ impl Draft {
         let from = people(&["From"])?.into_iter().next();
         let envelope =
             Envelope::new(from, people(&["To", "Cc", "Bcc"])?).map_err(|error| wrong(&error))?;
-        let mut mail = Message::builder().envelope(envelope);
-        for (name, value) in &inside.headers {
-            let name = HeaderName::new_from_ascii(name.clone()).map_err(|error| wrong(&error))?;
-            mail = mail.raw_header(HeaderValue::new(name, value.clone()));
-        }
         let Content::Parts(parts) = &inside.content else {
             return Err(wrong_type("a new mail has parts"));
         };
-        let mut all = MultiPart::mixed().build();
-        for part in parts {
-            all = all.singlepart(part.part()?);
+        // Python writes the kind and the version first.
+        let mut mail = MultiPart::mixed().header(MIME_VERSION_1_0).build();
+        for (name, value) in &inside.headers {
+            if !name.eq_ignore_ascii_case("Bcc") {
+                mail.headers_mut().insert_raw(header(name, value)?);
+            }
         }
-        mail.multipart(all).map_err(|error| wrong(&error))
+        for part in parts {
+            mail = mail.singlepart(part.part()?);
+        }
+        Ok(Ready {
+            envelope,
+            text: mail.formatted(),
+        })
     }
 
     fn part(&self) -> Result<SinglePart> {
         let inside = self.lock();
         let kind = |kind: &str| {
             let kind = ContentType::parse(kind).map_err(|error| wrong(&error))?;
-            Ok::<_, Error>(SinglePart::builder().header(kind))
+            let part = SinglePart::builder().header(kind).header(MIME_VERSION_1_0);
+            Ok::<_, Error>(part.header(ContentTransferEncoding::Base64))
         };
         match &inside.content {
-            // As bytes, because `lettre` changes the line breaks of a text.
-            Content::Text(text, form) => Ok(kind(&format!("text/{form}; charset=utf-8"))?
-                .header(ContentTransferEncoding::Base64)
-                .body(text.clone().into_bytes())),
+            // As bytes, because `lettre` changes the line breaks of a text and Python does not.
+            Content::Text(text, form) => {
+                Ok(kind(&format!("text/{form}; charset=\"utf-8\""))?
+                    .body(text.clone().into_bytes()))
+            }
             Content::File(bytes, form) => {
                 let name = inside
                     .headers
@@ -108,12 +121,16 @@ impl Draft {
                     .find_map(|(_, value)| value.strip_prefix(FILE));
                 Ok(kind(form)?
                     .header(ContentDisposition::attachment(name.unwrap_or("attachment")))
-                    .header(ContentTransferEncoding::Base64)
                     .body(bytes.clone()))
             }
             Content::Parts(_) => Err(wrong_type("a part of a new mail has no parts")),
         }
     }
+}
+
+fn header(name: &str, value: &str) -> Result<HeaderValue> {
+    let name = HeaderName::new_from_ascii(name.to_owned()).map_err(|error| wrong(&error))?;
+    Ok(HeaderValue::new(name, value.to_owned()))
 }
 
 impl Object for Draft {
@@ -207,7 +224,7 @@ mod tests {
     }
 
     fn written(draft: &Draft) -> Result<String> {
-        let mail = String::from_utf8(draft.message()?.formatted());
+        let mail = String::from_utf8(draft.message()?.text);
         mail.map_err(|error| wrong(&error))
     }
 
@@ -245,15 +262,10 @@ mod tests {
         let parts = parts.map(Arc::new).to_vec();
         let draft = draft(Content::Parts(parts), &headers);
         let mail = draft.message()?;
-        let to: Vec<_> = mail
-            .envelope()
-            .to()
-            .iter()
-            .map(ToString::to_string)
-            .collect();
+        let to: Vec<_> = mail.envelope.to().iter().map(ToString::to_string).collect();
         assert_eq!(to, ["me@example.com"]);
         let mail = MessageParser::default()
-            .parse(&mail.formatted())
+            .parse(&mail.text)
             .map(MailMessage::into_owned);
         let mail = mail.ok_or_else(|| wrong(&"the mail is empty"))?;
         assert_eq!(mail.subject(), Some("schön"));

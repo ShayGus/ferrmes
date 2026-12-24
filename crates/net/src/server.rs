@@ -24,6 +24,10 @@ use std::{
     io,
     net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener},
     path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -53,6 +57,8 @@ use tracing::error;
 
 use super::{
     connect::python_address,
+    deflate,
+    plain::Plain,
     socket::{Socket, SocketOptions},
 };
 
@@ -93,22 +99,31 @@ pub fn serve(app: Router, listeners: Vec<TcpListener>) -> io::Result<Server> {
     let app = app
         .layer(detached)
         .layer(SetResponseHeaderLayer::if_not_present(header::SERVER, NAME));
-    server.open(app, listeners)
+    server.open(app, listeners, |port| port)
 }
 
-/// The same without the rules of `aiohttp`: the handler stops when its client leaves, and nobody adds a header. The two
-/// ends of the connection are there as `ConnectInfo<Ends>`.
+/// The same with the rules of `uvicorn` in the place of those of `aiohttp`: the handler stops when its client leaves, and
+/// nobody adds a header. The two ends of the connection are there as `ConnectInfo<Ends>`.
 pub fn serve_plain(app: Router, listeners: Vec<TcpListener>) -> io::Result<Server> {
-    Server::new().open(app, listeners)
+    Server::new().open(app, listeners, PlainPort)
 }
 
 /// The two ends of a connection.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Ends {
     /// The address of the client.
     pub client: SocketAddr,
     /// The address that the client asked. `None` when the connection has ended already.
     pub own: Option<SocketAddr>,
+    old: Arc<AtomicBool>,
+}
+
+impl Ends {
+    /// The client speaks HTTP/1.0. With [`serve_plain`] its request looks like one of HTTP/1.1, and the answer must close
+    /// the connection.
+    pub fn is_old(&self) -> bool {
+        self.old.load(Ordering::Relaxed)
+    }
 }
 
 impl Connected<IncomingStream<'_, Port>> for Ends {
@@ -116,6 +131,17 @@ impl Connected<IncomingStream<'_, Port>> for Ends {
         Self {
             client: *stream.remote_addr(),
             own: stream.io().local_addr().ok(),
+            old: Arc::default(),
+        }
+    }
+}
+
+impl Connected<IncomingStream<'_, PlainPort>> for Ends {
+    fn connect_info(stream: IncomingStream<'_, PlainPort>) -> Self {
+        Self {
+            client: *stream.remote_addr(),
+            own: stream.io().wire().local_addr().ok(),
+            old: stream.io().is_old(),
         }
     }
 }
@@ -144,12 +170,21 @@ impl Server {
         }
     }
 
-    fn open(mut self, app: Router, listeners: Vec<TcpListener>) -> io::Result<Self> {
+    fn open<L>(
+        mut self,
+        app: Router,
+        listeners: Vec<TcpListener>,
+        wrap: impl Fn(Port) -> L,
+    ) -> io::Result<Self>
+    where
+        L: Listener<Addr = SocketAddr>,
+        for<'a> Ends: Connected<IncomingStream<'a, L>>,
+    {
         let app = app.into_make_service_with_connect_info::<Ends>();
         for listener in listeners {
             listener.set_nonblocking(true)?;
             self.addresses.push(listener.local_addr()?);
-            let listener = Port(tokio::net::TcpListener::from_std(listener)?);
+            let listener = wrap(Port(tokio::net::TcpListener::from_std(listener)?));
             let server = axum::serve(listener, app.clone())
                 .with_graceful_shutdown(self.quiet.clone().cancelled_owned());
             let end = self.end.clone();
@@ -195,6 +230,24 @@ impl Listener for Port {
         let (wire, client) = Listener::accept(&mut self.0).await;
         wire.set_nodelay(true).ok();
         (wire, client)
+    }
+
+    fn local_addr(&self) -> io::Result<SocketAddr> {
+        self.0.local_addr()
+    }
+}
+
+/// The same for connections that follow the rules of `uvicorn`.
+#[derive(Debug)]
+struct PlainPort(Port);
+
+impl Listener for PlainPort {
+    type Io = Plain;
+    type Addr = SocketAddr;
+
+    async fn accept(&mut self) -> (Plain, SocketAddr) {
+        let (wire, client) = self.0.accept().await;
+        (Plain::new(wire), client)
     }
 
     fn local_addr(&self) -> io::Result<SocketAddr> {
@@ -457,7 +510,22 @@ pub fn socket(
         (header::CONNECTION, "Upgrade"),
         (header::SEC_WEBSOCKET_ACCEPT, &accept),
     ];
+    let deflate = if options.compresses {
+        deflate::accept(request.headers())
+    } else {
+        Ok(None)
+    };
+    let deflate = deflate.map_err(|why| {
+        let headers = [(header::CONNECTION, "close")];
+        let why = format!("Failed to open a WebSocket connection: {why}.\n");
+        (StatusCode::BAD_REQUEST, headers, why).into_response()
+    })?;
     let mut answer = (StatusCode::SWITCHING_PROTOCOLS, headers).into_response();
+    let deflate = deflate.map(|(extensions, deflate)| {
+        let headers = answer.headers_mut();
+        headers.insert(header::SEC_WEBSOCKET_EXTENSIONS, extensions);
+        deflate
+    });
     if let Some(protocol) = protocol.and_then(|protocol| HeaderValue::from_str(protocol).ok()) {
         answer
             .headers_mut()
@@ -471,6 +539,7 @@ pub fn socket(
             Role::Server,
             protocol,
             options,
+            deflate,
         )
         .await)
     };

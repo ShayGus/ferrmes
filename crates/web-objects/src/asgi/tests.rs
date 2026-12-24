@@ -276,6 +276,46 @@ async fn a_web_socket_talks_until_one_side_says_goodbye() {
 }
 
 #[tokio::test]
+async fn an_old_request_gets_an_answer_and_the_connection_closes() {
+    let listener = Listener::start(false).await;
+    let mut wire = TcpStream::connect(&listener.place).await.unwrap();
+    let request = b"POST /body HTTP/1.0\r\nContent-Length: 1\r\n\r\na";
+    wire.write_all(request).await.unwrap();
+    let mut answer = String::new();
+    wire.read_to_string(&mut answer).await.unwrap();
+    assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+    assert!(answer.contains("\r\nconnection: close\r\n"), "{answer}");
+}
+
+#[tokio::test]
+async fn only_a_web_socket_with_a_login_is_compressed() {
+    for must_sign_in in [false, true] {
+        let listener = Listener::start(must_sign_in).await;
+        let mut wire = TcpStream::connect(&listener.place).await.unwrap();
+        let request = "GET /talk HTTP/1.1\r\nHost: a\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
+                       Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: YWFhYWFhYWFhYWFhYWFhYQ==\r\n\
+                       Sec-WebSocket-Extensions: permessage-deflate\r\n\r\n";
+        wire.write_all(request.as_bytes()).await.unwrap();
+        let mut head = Vec::new();
+        while !head.ends_with(b"\r\n\r\n") {
+            head.push(wire.read_u8().await.unwrap());
+        }
+        let head = String::from_utf8(head).unwrap();
+        let chosen = "sec-websocket-extensions: permessage-deflate; server_max_window_bits=12";
+        assert_eq!(head.contains(chosen), must_sign_in, "{head}");
+        // This text is not UTF-8. The client gets the code 1007 and no reason.
+        let wrong = [0x81, 0x82, 0, 0, 0, 0, 0xff, 0xff];
+        wire.write_all(&wrong).await.unwrap();
+        let mut end = Vec::new();
+        wire.read_to_end(&mut end).await.unwrap();
+        assert_eq!(end, [0x88, 2, 0x03, 0xef]);
+        listener.tell("shutdown").await;
+        let end = "{'type': 'websocket.disconnect', 'code': 1007, 'reason': ''}";
+        assert_eq!(*lock(&listener.seen), [end]);
+    }
+}
+
+#[tokio::test]
 async fn the_end_of_the_server_ends_all_work() {
     let listener = Listener::start(false).await;
     let socket = listener.socket().await;

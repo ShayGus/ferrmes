@@ -78,10 +78,10 @@ pub(super) const RULES: &[Rule] = &[
     ),
     plain!(
         "plugins.platforms.photon.adapter:PhotonAdapter._sidecar_url",
-        &["self._sidecar_bind", "self._sidecar_port"],
+        &["_sidecar_bind", "_sidecar_port"],
         |call, path: String| {
             let read = |name| call.need::<Value>(name).map(|value| str_of(&value));
-            let (host, port) = (read("self._sidecar_bind")?, read("self._sidecar_port")?);
+            let (host, port) = (read("_sidecar_bind")?, read("_sidecar_port")?);
             format!("http://{host}:{port}{path}")
         }
     ),

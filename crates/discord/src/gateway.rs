@@ -8,7 +8,7 @@ use crate::bridge::{self, BROKEN};
 use crate::error::{Error, Kind, Result};
 use crate::net::Net;
 use futures_util::StreamExt;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::{mpsc, watch};
@@ -73,6 +73,8 @@ pub struct Event {
 struct State {
     session: Session,
     latency: Option<Duration>,
+    /// When this side sent its own first heartbeat.
+    asked: Option<Instant>,
     answered: Instant,
     /// Whether Discord greeted this connection, so that it has a heartbeat.
     is_greeted: bool,
@@ -135,6 +137,7 @@ impl Link {
         let state = Arc::new(Mutex::new(State {
             session: known,
             latency: None,
+            asked: None,
             answered: Instant::now(),
             is_greeted: false,
             closed_with: None,
@@ -299,6 +302,12 @@ impl Reader {
                 if name == "READY" || name == "RESUMED" {
                     let id = state.session.id.as_deref().unwrap_or("None");
                     tracing::info!("Discord: {name}, session {id}.");
+                    // The first heartbeat of `twilight-gateway` can come after 40 seconds. `discord.py` sends one at once,
+                    // and Hermes closes a connection that has no latency after 30 seconds.
+                    let beat = json!({"op": 1, "d": state.session.sequence});
+                    if self.shard.sender().send(beat.to_string()).is_ok() {
+                        state.asked = Some(Instant::now());
+                    }
                 }
                 return Some(Event { name, data });
             }
@@ -314,7 +323,9 @@ impl Reader {
             Some(10) => (state.is_greeted, state.answered) = (true, Instant::now()),
             Some(11) => {
                 state.answered = Instant::now();
-                state.latency = self.shard.latency().recent().first().copied();
+                let first = state.asked.take().map(|asked| asked.elapsed());
+                let known = self.shard.latency().recent().first().copied();
+                state.latency = known.or(first).or(state.latency);
             }
             _ => {}
         }

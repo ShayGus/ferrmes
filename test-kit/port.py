@@ -2,6 +2,7 @@
 """Writes Python functions of Hermes as Rust functions that work on the values of the store.
 
 usage: port.py [--asked] FOLDER MODULE...
+       port.py --behind FOLDER LIST
        port.py FOLDER...
 
 FOLDER is a folder of a package, such as `crates/storage/src/base`. Each module gives one file there, and `mod.rs` has
@@ -11,6 +12,9 @@ that needs other code than Python has gets it there, by hand. `persistence.core.
 Without a module, the script writes the modules of the last time again, and it takes more than one folder.
 With `--asked` it writes only the functions that other Rust code names, and those that they use: a module of the agent can
 have some that no gateway needs.
+
+LIST is the name of a file in `test-kit/lists` with one `module:function` in a line. Each of them has a rule that knows only
+the usual arguments. The script writes it nevertheless, and the store runs this code when the rule has no answer.
 
 The next steps for a new module: put it into `HELPERS` in `test-kit/snapshot.py` and run that script, give `NAMES` of the
 folder to `World::new`, and compare the functions with Python in `crates/stdlib/tests/python/cases`, see `stdlib.py`.
@@ -25,6 +29,7 @@ name without a value is `None` and no `NameError`.
 """
 import ast
 import builtins
+import functools
 import importlib
 import inspect
 import json
@@ -55,10 +60,9 @@ ONLY_WINDOWS = {"persistence.sqlite._state.holders:_rm_ctypes"}
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
-# Inner functions that a line of a module makes, such as `is_used = checker("name")`. The store has them with their values.
-MADE = set(re.findall(r'"\$fn": ?"([^"]+<locals>[^"]+)"', (KIT.parent / "crates/objects/src/hermes.json").read_text()))
 FROM = "//! From: "
 ASKED = "--asked"
+BEHIND = "--behind"
 
 
 class CannotWrite(Exception):
@@ -211,9 +215,19 @@ def is_generator(function):
     return False
 
 
+@functools.cache
+def known_inside():
+    """The functions in other functions that the store calls by their name: what a decorator of Hermes puts around
+    others, and those that a module holds."""
+    text = (KIT.parent / "crates/objects/src/hermes.json").read_text()
+    functions = json.loads(text)["functions"].values()
+    around = {kind[3:] for function in functions for kind in function["is"] if kind.startswith("in ")}
+    return around | set(re.findall(r'"\$fn": ?"([^"]*<locals>[^"]*)"', text))
+
+
 class Module:
-    def __init__(self, name, done):
-        self.name, self.done = name, done
+    def __init__(self, name, is_done):
+        self.name, self.is_done = name, is_done
         self.real = importlib.import_module(name)
         self.path = Path(self.real.__file__)
         self.tree = ast.parse(self.path.read_text())
@@ -235,7 +249,7 @@ class Module:
         nodes = {rust: node for node, rust in self.written.items()}
         for name, rust, _ in self.functions:
             name += self.place(nodes[rust]) if name.endswith(".<lambda>") else ""
-            if "<locals>" not in name or name in MADE - self.done:
+            if "<locals>" not in name or (name in known_inside() and not self.is_done(name)):
                 lines.append(f"    code!({rust_text(name)}, {rust}),")
         lines += ["];", ""]
         return "\n".join(lines)
@@ -265,7 +279,7 @@ class Module:
                 decorators = {ast.unparse(part).rpartition(".")[2] for part in node.decorator_list}
                 end = next((f".{part}" for part in decorators if part in ("setter", "deleter")), "")
                 name = f"{self.name}:{owner}{node.name}{end}"
-                if "overload" not in decorators and name not in self.done | ONLY_WINDOWS:
+                if "overload" not in decorators and not self.is_done(name) and name not in ONLY_WINDOWS:
                     self.function(node, name, klass, None)
                 self.lambdas([*node.decorator_list, node.args], owner, klass)
             elif isinstance(node, ast.ClassDef):
@@ -285,7 +299,7 @@ class Module:
         for node in nodes:
             for part in self.outer_lambdas(node):
                 name = f"{self.name}:{owner}<lambda>{self.place(part)}"
-                if name not in self.done:
+                if not self.is_done(name):
                     self.function(part, name, klass, None)
 
     def place(self, node):
@@ -1342,7 +1356,11 @@ def leave_out(modules, folder):
 def write(folder, names, done):
     folder.mkdir(parents=True, exist_ok=True)
     files = {}
-    all_modules = [Module(name, done).read() for name in modules(names) if name != ASKED]
+    wanted, is_done = [name for name in names if name != ASKED], done.__contains__
+    if BEHIND in names:
+        behind = {line for name in names if name != BEHIND for line in (KIT / f"lists/{name}.txt").read_text().split()}
+        wanted, is_done = sorted({name.partition(":")[0] for name in behind}), lambda name: name not in behind
+    all_modules = [Module(name, is_done).read() for name in modules(wanted)]
     if ASKED in names:
         leave_out(all_modules, folder)
     short = Counter(file_name(module.name.split(".", 1)[-1]) for module in all_modules)

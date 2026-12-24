@@ -74,6 +74,9 @@ pub(super) async fn build(args: Args, world: &World) -> Result {
             ping_after: pings.map(|(after, _)| after),
             ping_wait: pings.map(|(_, wait)| wait),
             lost_pings: lost_pings(pings),
+            explains_bad_text: false,
+            // Hermes compresses only for a client on another computer, or for one behind a login.
+            compresses: must_sign_in || !boundary::is_near(host),
             ..SocketOptions::new(Library::Websockets)
         },
         last_answers: last_answers.map_or(Some(Duration::from_secs(3)), seconds),

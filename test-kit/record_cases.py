@@ -278,7 +278,9 @@ def choose(name, names, out):
                 kinds[shape].append(f"import {', '.join(needs)}\n{text}")
         pieces += [some.pop(0) for some in kinds.values()][:CALLS]
         pieces += [call for some in kinds.values() for call in some][:max(0, CALLS - len(kinds)) // 2]
-    target = KIT.parent / "src/gateway/live/cases" / f"{name}.py"
+    package = KIT.parent / "crates" / name / "tests/python/cases"
+    folder = package if package.exists() else KIT.parent / "src/gateway/live/cases"
+    target = folder / f"{name}.py"
     target.parent.mkdir(exist_ok=True)
     print(len(pieces), "pieces before the check", file=sys.stderr)
     write(target, stable(target, pieces))

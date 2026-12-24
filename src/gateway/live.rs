@@ -50,12 +50,14 @@ fn names() -> impl Iterator<Item = Names> {
 }
 
 /// The parts of Hermes that the gateway shares with the agent.
-fn parts() -> [(&'static str, Vec<Names>); 5] {
+fn parts() -> [(&'static str, Vec<Names>); 6] {
     let all = |lists: &[&[Names]]| lists.concat();
     [
         ("boards", all(&ferrmes_boards::NAMES)),
         ("jobs", all(ferrmes_background::NAMES)),
         ("shared", ferrmes_shared::names().collect()),
+        // Code for the arguments that a rule does not know.
+        ("spare", ferrmes_spare::NAMES.to_vec()),
         ("storage", ferrmes_storage::names().collect()),
         ("talk", ferrmes_talk::NAMES.to_vec()),
     ]
@@ -78,7 +80,7 @@ fn is_here(part: &str) -> bool {
 }
 
 /// The modules beside the gateway that the store always has.
-const WITH_THE_GATEWAY: [&str; 7] = [
+const WITH_THE_GATEWAY: [&str; 8] = [
     "agent.secret_scope",
     "hermes_cli.config_backend_selection",
     "hermes_cli.config_model_section",
@@ -86,6 +88,7 @@ const WITH_THE_GATEWAY: [&str; 7] = [
     "hermes_cli.profile_env",
     "logging",
     "logging.handlers",
+    "queue",
 ];
 
 /// Whether the store runs this function, also when the Python program has its module. Python cannot find a function

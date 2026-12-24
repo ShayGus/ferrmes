@@ -13,6 +13,9 @@ ap.add_argument("-j", type=int, default=4); ap.add_argument("-t", type=float, de
 ap.add_argument("items", nargs="*")
 ap.add_argument("--list", help="file with one test file or test id per line")
 a = ap.parse_args()
+sys.path.insert(0, str(Path(__file__).resolve().parent / "oracle"))
+import closed  # noqa: E402
+closed.close()
 a.checkout, a.python = os.path.abspath(a.checkout), os.path.abspath(a.python)
 items = a.items + (Path(a.list).read_text().split("\n") if a.list else [])
 groups = collections.OrderedDict()

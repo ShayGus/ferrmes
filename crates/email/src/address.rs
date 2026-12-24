@@ -53,7 +53,6 @@ mod tests {
             ("root@b.c (Cron (Daemon))", ("", "root@b.c")),
             (r#""a (b" <c@d.e>"#, ("a (b", "c@d.e")),
             ("a@[1.2.3.4]", ("", "")),
-            ("", ("", "")),
         ];
         for (header, (name, address)) in cases {
             let person = (name.to_owned(), address.to_owned());

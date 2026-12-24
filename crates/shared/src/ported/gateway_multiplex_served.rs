@@ -576,9 +576,8 @@ fn notify_multiplexer_profiles_changed(mut locals: Locals) -> BoxFuture<'static,
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !(world
             .is_instance(&answer, &world.name("builtins:dict")?)

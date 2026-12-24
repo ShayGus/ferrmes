@@ -14,6 +14,7 @@ use ferrmes_net::server::{
     axum::{
         Router,
         extract::{ConnectInfo, Request},
+        http::{HeaderValue, header},
         response::Response,
     },
 };
@@ -168,7 +169,12 @@ impl Door {
         self.start(scope, functions, async move |is_failed| {
             request.end(is_failed).await;
         });
-        answer.await
+        let mut answer = answer.await;
+        if ends.is_old() {
+            let close = HeaderValue::from_static("close");
+            answer.headers_mut().insert(header::CONNECTION, close);
+        }
+        answer
     }
 
     async fn open(&self, ends: &Ends, request: Request) -> Response {

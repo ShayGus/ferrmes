@@ -93,6 +93,7 @@ async fn open(args: &Args, is_async: bool, only_secure_proxy: bool) -> Result {
     if let Some(most) = given(args, "max_size") {
         options.max_message = most.int().and_then(|most| usize::try_from(most).ok());
     }
+    options.compresses = given(args, "compression").is_none_or(|way| !way.is_none());
     options.ping_after = limit("ping_interval").unwrap_or(options.ping_after);
     options.ping_wait = limit("ping_timeout").unwrap_or(options.ping_wait);
     // `None` waits without an end. A day is as good, because the caller has its own limit.

@@ -219,9 +219,8 @@ fn may_have_access_acl(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -335,9 +334,8 @@ fn home_mode_unsafe(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(
             !((equal(
@@ -803,9 +801,8 @@ fn connect_private(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -891,9 +888,8 @@ fn resolve_private_socket_path(mut locals: Locals) -> BoxFuture<'static, Result>
                             }
                         }
                         match done_3? {
-                            Flow::Next => {}
                             flow @ Flow::Return(_) => return Ok(flow),
-                            flow => return Ok(flow),
+                            Flow::Next | Flow::Break | Flow::Continue => {}
                         }
                         Ok(Flow::Next)
                     })
@@ -901,9 +897,8 @@ fn resolve_private_socket_path(mut locals: Locals) -> BoxFuture<'static, Result>
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             return Ok(direct.clone());
         }
@@ -1009,11 +1004,7 @@ fn pointer_socket_path(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if ordered(
             world,
             &call(world, "builtins:len", Args::new([data.clone()])).await?,
@@ -1255,11 +1246,7 @@ fn query_identify(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         call(
             world,
             "hermes_cli.gateway_runtime_discovery:_identify_response",
@@ -1420,21 +1407,12 @@ fn private_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    let end_4 = block(async {
+                    block(async {
                         call(world, "os:close", Args::new([fd.clone()])).await?;
                         Ok(Flow::Next)
                     })
                     .await?;
-                    match end_4 {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
-                    match done_3? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    done_3?;
                     call(
                         world,
                         "hermes_cli.gateway_runtime_discovery:_private_node",
@@ -1446,11 +1424,7 @@ fn private_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1531,9 +1505,8 @@ fn missing_owner_state(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

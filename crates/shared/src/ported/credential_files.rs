@@ -195,9 +195,8 @@ fn read_guard_allows_mount(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_4? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world.is_true(&denied).await?
             && !(world
@@ -296,7 +295,7 @@ all_8.push(world.call(&s, "lower", Args::default()).await?);
 all_8 })).await?).await?;
                     'search_5: while let Some(thing_7) = each_6.next(world).await? {
                         let p = thing_7;
-                        if ((equal(world, &rel_path, &p).await?)
+                        if (equal(world, &rel_path, &p).await?)
                             || world
                                 .is_true(
                                     &world
@@ -307,7 +306,7 @@ all_8 })).await?).await?;
                                         )
                                         .await?,
                                 )
-                                .await?)
+                                .await?
                         {
                             found_4 = true;
                             break 'search_5;
@@ -648,11 +647,7 @@ fn load_config_files(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let new_6 = result.clone();
         put_item(
             world,
@@ -836,9 +831,8 @@ fn skill_dir_roots(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut each_4 = Each::of(
             world,
@@ -1407,10 +1401,8 @@ fn cache_dir_roots(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_5? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
                     Flow::Continue => continue,
+                    Flow::Next | Flow::Return(_) | Flow::Break => {}
                 }
             }
             locals
@@ -1646,9 +1638,8 @@ fn map_cache_path_to_container(mut locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1825,11 +1816,7 @@ fn docker_cache_path(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_2, done_3).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_2, done_3).await?;
         let mounts = call(
             world,
             "builtins:getattr",
@@ -1962,11 +1949,7 @@ fn to_agent_visible_cache_path(mut locals: Locals) -> BoxFuture<'static, Result>
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
             if !world.is_true(&plugin_base).await? {
                 return Ok(host_path.clone());
             }
@@ -2073,10 +2056,8 @@ fn iter_cache_files(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_8? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
                     Flow::Continue => continue,
+                    Flow::Next | Flow::Return(_) | Flow::Break => {}
                 }
                 if world
                     .is_true(
