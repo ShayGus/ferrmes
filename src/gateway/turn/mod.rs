@@ -28,6 +28,7 @@ mod end;
 mod followup;
 mod guard;
 mod handle;
+mod main;
 mod mcp;
 mod open;
 mod plugins;
@@ -37,8 +38,9 @@ mod route;
 mod run;
 mod runner;
 mod save;
+mod served;
 mod shorten;
-mod tools;
+pub(super) mod tools;
 
 use super::rules::Rule;
 
@@ -56,6 +58,23 @@ pub(super) const RULES: &[&[Rule]] = &[
     followup::RULES,
     guard::RULES,
     handle::RULES,
+    main::adapters::RULES,
+    main::chats::RULES,
+    main::chores::RULES,
+    main::empty::RULES,
+    main::errors::RULES,
+    main::host::RULES,
+    main::media::RULES,
+    main::model::RULES,
+    main::notices::RULES,
+    main::pools::RULES,
+    main::profiles::RULES,
+    main::replay::RULES,
+    main::resume::RULES,
+    main::settings::RULES,
+    main::skills::RULES,
+    main::status::RULES,
+    main::watchdog::RULES,
     mcp::RULES,
     open::RULES,
     plugins::admit::RULES,
@@ -82,6 +101,12 @@ pub(super) const RULES: &[&[Rule]] = &[
     save::rows::RULES,
     save::shape::RULES,
     save::thoughts::RULES,
+    served::close::RULES,
+    served::end::RULES,
+    served::homes::RULES,
+    served::open::RULES,
+    served::recover::RULES,
+    served::stop::RULES,
     shorten::adopt::RULES,
     shorten::attempt::RULES,
     shorten::codex::RULES,

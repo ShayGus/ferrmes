@@ -31,7 +31,7 @@ pub(in crate::gateway::turn) const RULES: &[Rule] = &[
             };
             let named = json!({"reason": Object::argument("invalidation_reason")});
             let next = "_invalidate_session_run_generation";
-            let next: i64 = run.call_named(next, [&session_key], named).await?;
+            let next: Value = run.call_named(next, [&session_key], named).await?;
             // The next turn can start a program before this thread looks. Then the number is another one.
             if let Some((task, before)) = programs {
                 let known = json!({"self": run, "session_key": session_key, "generation": next});
