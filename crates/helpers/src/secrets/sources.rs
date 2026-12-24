@@ -916,8 +916,7 @@ async fn remember_claims(
     for name in supplied {
         let mark = before
             .get(&format!("{BRIDGE}{name}"))
-            .map(str_of)
-            .unwrap_or_default();
+            .map_or_default(str_of);
         if let Some(source) = owner.get(name)
             && !mark.is_empty()
             && digest(before.get(name).and_then(Value::as_str)).as_ref() == Some(&mark)
@@ -1049,7 +1048,7 @@ impl Writes<'_> {
                 Some(earlier) if Some(&earlier.items.1) == before.as_ref() => earlier.items.2,
                 _ => before,
             };
-            let value = self.staged.get(&row.name).map(str_of).unwrap_or_default();
+            let value = self.staged.get(&row.name).map_or_default(str_of);
             let value = cleaned(&row.name, &value);
             let is_held = now.get(&row.name).and_then(Value::as_str) == Some(&value);
             let write = Tuple {

@@ -64,7 +64,7 @@ pub(super) const RULES: &[Rule] = &[
     flow!(backend!("get_config_backend"), |call| async {
         let near = Live::name(call, HERE);
         let kind = selected(&near).await?;
-        near.part_of("_backend_for", [kind]).await
+        near.other(backend!("_backend_for")).part_of("", [kind]).await
     })
     .alone(),
     flow!(backend!("read_config_doc"), |call, config_path: AnyPath| async move {
@@ -218,7 +218,7 @@ pub(super) const RULES: &[Rule] = &[
     })
     .alone(),
     plain!(backend!("FileBackend.locked"), &[], |call, home: Value, dotted: Value| {
-        (home, dotted);
+        drop((home, dotted));
         Value::Null
     }),
     plain!(backend!("FileBackend.supports_file_tooling"), &[], || true),
@@ -247,7 +247,7 @@ pub(super) const RULES: &[Rule] = &[
     flow!(backend!("_bootstrap_names"), |call, kind: Value| async move {
         let near = Live::name(call, HERE);
         let names = async {
-            let backend = near.part_of("_backend_for", [kind]).await?;
+            let backend = near.other(backend!("_backend_for")).part_of("", [kind]).await?;
             backend.call::<Value>("bootstrap_env_names", ()).await
         };
         match names.await {
@@ -278,16 +278,16 @@ pub(super) const RULES: &[Rule] = &[
         let path = config_path.0;
         let home = path.parent().unwrap_or(Path::new(".")).to_owned();
         let backend = if path.file_name().is_some_and(|name| name == FILE) {
-            near.part_of("get_config_backend", ()).await?
+            near.other(backend!("get_config_backend")).part_of("", ()).await?
         } else {
-            near.part_of("_ExplicitFile", [sent(path)]).await?
+            near.other(backend!("_ExplicitFile")).part_of("", [sent(path)]).await?
         };
         Ok::<_, HermesError>(Tuple { items: (backend, sent(home)) })
     }),
 ];
 
 /// The module, for its names and for the environment.
-pub(crate) const HERE: &str = "hermes_cli.config_backend";
+pub(crate) const HERE: &str = backend!("__dict__");
 
 fn nothing() -> Value {
     json!({"$set": [], "frozen": true})
@@ -344,7 +344,7 @@ pub(crate) async fn drop_others(near: &Live<'_>, path: &Path) -> Step<()> {
 
 /// Reads the variables that say where the settings are, one time.
 async fn start(near: &Live<'_>) -> Step<()> {
-    if near.field("_BOOTSTRAPPED").await? {
+    if near.other(backend!("_BOOTSTRAPPED")).field("").await? {
         return Ok(());
     }
     begin(near, (None, None), true, Value::Null).await
@@ -359,14 +359,18 @@ async fn begin(
     let work = async {
         let thread: Value = near.function("threading:get_ident", ()).await?;
         let state = near.other(backend!("__dict__"));
-        if once && near.field("_BOOTSTRAPPED").await?
-            || near.field::<Value>("_BOOTSTRAP_OWNER").await? == thread
+        if once && near.other(backend!("_BOOTSTRAPPED")).field("").await?
+            || near
+                .other(backend!("_BOOTSTRAP_OWNER"))
+                .field::<Value>("")
+                .await?
+                == thread
         {
             return Ok(());
         }
         state.put("", "_BOOTSTRAP_OWNER", thread).await?;
         let read = near.other("hermes_cli.env_loader:apply_config_bootstrap_env");
-        let args = (near.part("_bootstrap_names").await?, home, project);
+        let args = (near.other(backend!("_bootstrap_names")), home, project);
         let done = read
             .call_named::<Value>("", args, json!({"home_elsewhere": elsewhere}))
             .await;
@@ -379,7 +383,7 @@ async fn begin(
             done => done.map(drop),
         }
     };
-    near.hold("_BOOTSTRAP_LOCK", work).await
+    near.other(backend!("_BOOTSTRAP_LOCK")).hold("", work).await
 }
 
 pub(crate) async fn selected(near: &Live<'_>) -> Step<String> {
@@ -395,7 +399,7 @@ pub(crate) async fn selected(near: &Live<'_>) -> Step<String> {
 
 async fn backend_for<'a>(near: &Live<'a>, kind: &str) -> Step<Live<'a>> {
     if kind == "file" {
-        return near.part("_FILE_BACKEND").await;
+        return Ok(near.other(backend!("_FILE_BACKEND")));
     }
     let unknown = || {
         let text = format!(
@@ -440,8 +444,8 @@ pub(crate) async fn other<'a>(near: &Live<'a>, path: &Path) -> Step<Option<Live<
     if kind == "file" {
         return Ok(None);
     }
-    near.other(HERE)
-        .part_of("_backend_for", [kind])
+    near.other(backend!("_backend_for"))
+        .part_of("", [kind])
         .await
         .map(Some)
 }
@@ -584,7 +588,10 @@ pub(crate) async fn has_files(near: &Live<'_>) -> Step<bool> {
     if kind == "file" {
         return Ok(true);
     }
-    let backend = near.other(HERE).part_of("_backend_for", [kind]).await?;
+    let backend = near
+        .other(backend!("_backend_for"))
+        .part_of("", [kind])
+        .await?;
     backend.call("supports_file_tooling", ()).await
 }
 
@@ -594,7 +601,10 @@ pub(crate) async fn has_rules(near: &Live<'_>) -> Step<bool> {
     if kind == "file" {
         return Ok(true);
     }
-    let backend = near.other(HERE).part_of("_backend_for", [kind]).await?;
+    let backend = near
+        .other(backend!("_backend_for"))
+        .part_of("", [kind])
+        .await?;
     backend.call("honors_managed_config", ()).await
 }
 

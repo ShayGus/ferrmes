@@ -254,7 +254,7 @@ fn has_model_work(config: &Dictionary) -> bool {
             .any(|key| config.some(key).is_some())
 }
 
-fn first_true<'v>(values: [Option<&'v Value>; 2]) -> Option<&'v Value> {
+fn first_true(values: [Option<&Value>; 2]) -> Option<&Value> {
     values.into_iter().flatten().next()
 }
 

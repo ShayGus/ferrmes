@@ -310,7 +310,7 @@ async fn give_up(me: &Live<'_>, client: &Live<'_>) -> Step<()> {
         let cut = me.other(&format!("{HERE}_abort_discord_websocket_transport"));
         match except(cut.call::<Truth>("", [socket]).await)? {
             Ok(Truth(true)) => {
-                tracing::warn!("[{name}] Aborted unresponsive Discord WebSocket transport")
+                tracing::warn!("[{name}] Aborted unresponsive Discord WebSocket transport");
             }
             Ok(Truth(false)) => {}
             Err(error) => {

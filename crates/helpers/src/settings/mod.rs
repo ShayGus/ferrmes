@@ -5,14 +5,14 @@
 
 pub(crate) mod backend;
 mod backups;
-mod config;
+pub(crate) mod config;
 mod env_refs;
 mod errors;
 pub(crate) mod files;
 mod layout;
 pub(crate) mod managed;
 mod merge;
-mod read;
+pub(crate) mod read;
 mod shared;
 mod store;
 mod terminal;

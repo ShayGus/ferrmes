@@ -558,7 +558,7 @@ async fn clean(call: &Call) -> Result<(), Halt> {
         let task = own_part.later("_active_run_tasks.get", [&id]).await?;
         forget(call, &id, &EVENTS).await?;
         let is_over = match task {
-            Some(task) => task.call("done", ()).await?,
+            Some(task) => task.says("done", ()).await?,
             None => true,
         };
         if is_over {

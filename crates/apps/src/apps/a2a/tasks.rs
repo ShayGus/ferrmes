@@ -404,7 +404,7 @@ pub(super) async fn complete(
     };
     for index in 0..watchers.length().await? {
         if let Some(watcher) = watchers.item(index).await?
-            && !watcher.call::<bool>("done", ()).await?
+            && !watcher.says("done", ()).await?
         {
             set_result(&watcher, state, reply).await?;
         }

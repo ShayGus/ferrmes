@@ -44,6 +44,11 @@ pub struct Owner {
     pub pid: i64,
 }
 
+/// `status in _TERMINAL_STATES`.
+pub fn is_over(status: &Value) -> bool {
+    is_finished(status) || *status == "unknown" || *status == "missed"
+}
+
 /// `status in FIRER_FINISHED_STATES`.
 pub fn is_finished(status: &Value) -> bool {
     status

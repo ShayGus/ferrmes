@@ -184,7 +184,7 @@ async fn published(call: &Call) -> Done<()> {
     let Some(task) = watcher.item(1).await? else {
         return Ok(());
     };
-    if task.call("done", ()).await? {
+    if task.says("done", ()).await? {
         return Ok(());
     }
     let rest = match call.get::<Option<f64>>("deadline").flatten() {

@@ -1015,6 +1015,17 @@ gateway.windows_proactor_accept:GuardedAccept.__call__	It is for Windows only.
 gateway.windows_proactor_accept:GuardedAccept.__init__	It is for Windows only.
 gateway.windows_proactor_accept:GuardedAccept._issue_accept	It is for Windows only.
 gateway.windows_proactor_accept:dropped_peer	It is for Windows only.
+plugins.platforms.google_chat.oauth:main	It is a program of its own, for a person at a terminal.
+plugins.platforms.matrix.adapter_html:_MatrixHtmlSanitizer.__init__	Only _sanitize_matrix_html calls it, and in Rust that function does the whole work with html5gum.
+plugins.platforms.matrix.adapter_html:_MatrixHtmlSanitizer._emit	Only _sanitize_matrix_html calls it, and in Rust that function does the whole work with html5gum.
+plugins.platforms.matrix.adapter_html:_MatrixHtmlSanitizer._safe_attrs	Only _sanitize_matrix_html calls it, and in Rust that function does the whole work with html5gum.
+plugins.platforms.matrix.adapter_html:_MatrixHtmlSanitizer._safe_url	Only _sanitize_matrix_html calls it, and in Rust that function does the whole work with html5gum.
+plugins.platforms.matrix.adapter_html:_MatrixHtmlSanitizer.get_html	Only _sanitize_matrix_html calls it, and in Rust that function does the whole work with html5gum.
+plugins.platforms.matrix.adapter_html:_MatrixHtmlSanitizer.handle_charref	Only _sanitize_matrix_html calls it, and in Rust that function does the whole work with html5gum.
+plugins.platforms.matrix.adapter_html:_MatrixHtmlSanitizer.handle_data	Only _sanitize_matrix_html calls it, and in Rust that function does the whole work with html5gum.
+plugins.platforms.matrix.adapter_html:_MatrixHtmlSanitizer.handle_endtag	Only _sanitize_matrix_html calls it, and in Rust that function does the whole work with html5gum.
+plugins.platforms.matrix.adapter_html:_MatrixHtmlSanitizer.handle_entityref	Only _sanitize_matrix_html calls it, and in Rust that function does the whole work with html5gum.
+plugins.platforms.matrix.adapter_html:_MatrixHtmlSanitizer.handle_starttag	Only _sanitize_matrix_html calls it, and in Rust that function does the whole work with html5gum.
 plugins.platforms.a2a:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
 plugins.platforms.bluebubbles.adapter:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
 plugins.platforms.buzz.adapter:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.

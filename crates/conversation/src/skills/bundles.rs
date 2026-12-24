@@ -174,8 +174,7 @@ async fn bundle(
     let mut name = data
         .get("name")
         .filter(|name| is_true(name))
-        .map(to_text)
-        .unwrap_or_default();
+        .map_or_default(to_text);
     if name.is_empty() {
         name = path
             .path

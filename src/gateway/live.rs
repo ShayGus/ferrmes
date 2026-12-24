@@ -1,21 +1,29 @@
 //! The gateway without the Python gateway: the functions of Rust work on the objects of the store.
 
 use std::{
+    collections::HashMap,
     ffi::OsString,
     process::ExitStatus,
-    sync::{Arc, OnceLock},
+    sync::{Arc, LazyLock, OnceLock},
 };
 
 use ferrmes_agent::{Agent, Outcome, Wanted, launch};
-use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Val, World};
+use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Native, Val, World, is_method_of_data};
 use ferrmes_stdlib::{atexit, environ};
 use tokio::runtime::Runtime;
 
 use super::{GatewayProblem, pieces};
 
-/// The store with all functions of Rust.
+/// The store with the functions of Rust.
 pub(super) fn world() -> World {
-    World::with_rules(names(), pieces::with_helpers(), environ::get)
+    let parts = parts().into_iter().flat_map(|(part, lists)| {
+        let is_here = move |(name, native): &&(&str, Native)| {
+            is_here(part) || matches!(native, Native::Code(_)) && is_never_left_out(name)
+        };
+        lists.into_iter().flatten().filter(is_here)
+    });
+    let names = names().flatten().chain(parts);
+    World::without(is_left_out, names, pieces::with_helpers(), environ::get)
 }
 
 fn names() -> impl Iterator<Item = Names> {
@@ -36,6 +44,72 @@ fn names() -> impl Iterator<Item = Names> {
     .chain(ferrmes_google_chat::NAMES.iter().copied())
     .chain(ferrmes_matrix::NAMES.iter().copied())
     .chain(ferrmes_teams::NAMES.iter().copied())
+}
+
+/// The parts of Hermes that the gateway shares with the agent.
+fn parts() -> [(&'static str, Vec<Names>); 5] {
+    let all = |lists: &[&[Names]]| lists.concat();
+    [
+        ("boards", all(&ferrmes_boards::NAMES)),
+        ("jobs", all(ferrmes_background::NAMES)),
+        ("shared", ferrmes_shared::names().collect()),
+        ("storage", ferrmes_storage::names().collect()),
+        ("talk", ferrmes_talk::NAMES.to_vec()),
+    ]
+}
+
+/// The variable with the parts that Rust does itself: some of their names with commas between them, or `all`.
+const PARTS: &str = "FERRMES_PARTS";
+/// The parts that Rust does when the variable is not set. The Python program does the others, until a comparison with
+/// Hermes is the same for them.
+const READY: &str = "";
+
+fn chosen() -> &'static str {
+    static CHOSEN: LazyLock<String> =
+        LazyLock::new(|| environ::get(PARTS).unwrap_or_else(|| READY.to_owned()));
+    &CHOSEN
+}
+
+fn is_here(part: &str) -> bool {
+    chosen() == "all" || chosen().split(',').any(|chosen| chosen == part)
+}
+
+/// The modules beside the gateway that the store always has.
+const WITH_THE_GATEWAY: [&str; 7] = [
+    "agent.secret_scope",
+    "hermes_cli.config_backend_selection",
+    "hermes_cli.config_model_section",
+    "hermes_cli.config_read_errors",
+    "hermes_cli.profile_env",
+    "logging",
+    "logging.handlers",
+];
+
+/// Whether the store runs this function, also when the Python program has its module. Python cannot find a function
+/// that another function made (`<locals>`) by its name.
+fn is_never_left_out(name: &str) -> bool {
+    name.contains("<locals>") || is_method_of_data(name)
+}
+
+/// Whether the Python program has this module or function of Hermes.
+fn is_left_out(name: &str) -> bool {
+    static PART_OF: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
+        let names = parts().into_iter().flat_map(|(part, lists)| {
+            let functions = lists.into_iter().flatten();
+            functions
+                .filter(|(_, native)| matches!(native, Native::Code(_)))
+                .filter_map(move |(name, _)| Some((name.split_once(':')?.0, part)))
+        });
+        names.collect()
+    });
+    let module = name.split(':').next().unwrap_or_default();
+    let is_of_gateway = ["gateway", "tui_gateway", "plugins"]
+        .contains(&module.split('.').next().unwrap_or_default());
+    chosen() != "all"
+        && !is_of_gateway
+        && !is_never_left_out(name)
+        && !WITH_THE_GATEWAY.contains(&module)
+        && !PART_OF.get(module).is_some_and(|part| is_here(part))
 }
 
 /// Runs `hermes` with these arguments. Its Python code starts, and it asks for the gateway when it is ready for it. Then
@@ -110,7 +184,11 @@ fn run_gateway(runtime: &Runtime, arguments: Vec<OsString>, wanted: Wanted) -> R
     world.block_on(runtime, work).map(drop)
 }
 
+#[cfg(test)]
+mod alone;
 mod callback;
+#[cfg(test)]
+mod cases;
 mod hermes;
 #[cfg(test)]
 mod plugin;
@@ -119,7 +197,22 @@ mod turn;
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use super::*;
+
+    #[test]
+    fn a_name_is_in_the_lists_one_time() {
+        let mut seen = HashSet::new();
+        let parts = parts().into_iter().flat_map(|(_, names)| names);
+        let twice: Vec<_> = names()
+            .chain(parts)
+            .flatten()
+            .filter(|(name, native)| !seen.insert((*name, matches!(native, Native::Code(_)))))
+            .map(|(name, _)| *name)
+            .collect();
+        assert_eq!(twice, [""; 0], "the last one of them wins without a word");
+    }
 
     #[test]
     fn the_functions_of_hermes_work_on_the_objects_of_the_store() {

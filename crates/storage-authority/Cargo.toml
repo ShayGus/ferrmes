@@ -1,0 +1,14 @@
+[package]
+name = "ferrmes-storage-authority"
+description = "A part of ferrmes-storage. Who may write into a chat, and the repair of the file."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-objects.workspace = true
+ferrmes-stdlib.workspace = true

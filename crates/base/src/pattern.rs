@@ -49,7 +49,10 @@ impl Pattern {
         } else {
             format!("(?{})", self.flags)
         };
-        let pattern = in_rust(&self.source, self.flags.contains('m'), false);
+        let mut pattern = in_rust(&self.source, self.flags.contains('m'), false);
+        if self.flags.contains('i') {
+            pattern = with_turkish_i(&pattern);
+        }
         let regex = RegexBuilder::new(&format!("{flags}{before}(?:{pattern}){after}"))
             .backtrack_limit(MOST_STEPS)
             .build();
@@ -216,9 +219,74 @@ pub fn in_rust(source: &str, has_lines: bool, is_ascii: bool) -> String {
     result
 }
 
+/// In a search without upper and lower case, Python takes `İ` and `ı` for an `i` too, and Rust does not.
+fn with_turkish_i(pattern: &str) -> String {
+    const MORE: &str = "İı";
+    let is_i = |letter: char| letter.eq_ignore_ascii_case(&'i');
+    let mut result = String::with_capacity(pattern.len() + 16);
+    let mut letters = pattern.chars().peekable();
+    let mut is_set = false;
+    while let Some(letter) = letters.next() {
+        result.push(letter);
+        match letter {
+            '\\' => result.extend(letters.next()),
+            '[' if !is_set => is_set = true,
+            ']' if is_set => is_set = false,
+            // The name of a group and the flags of a group are no letters of the text.
+            '(' if !is_set && letters.next_if_eq(&'?').is_some() => {
+                result.push('?');
+                if letters.next_if_eq(&'P').is_some() {
+                    result.push('P');
+                    let mut is_name = true;
+                    while let Some(letter) = letters.next_if(|_| is_name) {
+                        is_name = !matches!(letter, '>' | ')');
+                        result.push(letter);
+                    }
+                } else {
+                    while let Some(flag) = letters.next_if(char::is_ascii_alphabetic) {
+                        result.push(flag);
+                    }
+                }
+            }
+            _ if is_set => {
+                let mut last = letter;
+                if letters.next_if_eq(&'-').is_some() {
+                    result.push('-');
+                    if let Some(end) = letters.next_if(|&end| end != ']') {
+                        result.push(end);
+                        last = end;
+                        if end == '\\' {
+                            result.extend(letters.next());
+                        }
+                    }
+                }
+                if ['i', 'I'].iter().any(|i| (letter..=last).contains(i)) {
+                    result += MORE;
+                }
+            }
+            _ if is_i(letter) => {
+                result.pop();
+                result.extend(["[i", MORE, "]"]);
+            }
+            _ => {}
+        }
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_search_without_case_takes_the_turkish_letters_too() {
+        let finds = |pattern: &'static str, text: &str| Pattern::new(pattern, "i").find(text);
+        assert_eq!(finds("cookie", "COOKİE"), Some(0..7));
+        assert_eq!(finds("[a-z]+", "xıy"), Some(0..4));
+        assert_eq!(finds("[^h-j]", "İ"), None);
+        assert_eq!(finds("(?P<id>i)(?P=id)", "ıı"), Some(0..4));
+        assert_eq!(finds("[_-]i", "-I"), Some(0..2));
+    }
 
     /// The results come from `re` of Python with the same patterns.
     #[test]

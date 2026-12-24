@@ -432,9 +432,9 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "bech32"
-version = "0.11.1"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "32637268377fc7b10a8c6d51de3e7fba1ce5dd371a96e342b34e6078db558e7f"
+checksum = "efbd3e1070bbdf4cd88a75264e18e8a26f7cb5c6949eadf0ceb85fb159cf08f8"
 
 [[package]]
 name = "bit-set"
@@ -595,6 +595,15 @@ name = "bytesize"
 version = "2.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "91f31660ea130ce1816a0025f078cc9805aa40e6d4bf9e6f464effaea7c4c6fc"
+
+[[package]]
+name = "caseless"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b6fd507454086c8edfd769ca6ada439193cdb209c7681712ef6275cccbfe5d8"
+dependencies = [
+ "unicode-normalization",
+]
 
 [[package]]
 name = "cbc"
@@ -1823,7 +1832,9 @@ dependencies = [
  "ferrmes-agent",
  "ferrmes-apps",
  "ferrmes-automation",
+ "ferrmes-background",
  "ferrmes-base",
+ "ferrmes-boards",
  "ferrmes-busy",
  "ferrmes-clients",
  "ferrmes-commands",
@@ -1840,8 +1851,11 @@ dependencies = [
  "ferrmes-pm",
  "ferrmes-profiles",
  "ferrmes-relay",
+ "ferrmes-shared",
  "ferrmes-slack",
  "ferrmes-stdlib",
+ "ferrmes-storage",
+ "ferrmes-talk",
  "ferrmes-teams",
  "ferrmes-telegram",
  "ferrmes-turn",
@@ -1849,6 +1863,7 @@ dependencies = [
  "ferrmes-web-objects",
  "futures-util",
  "rustix",
+ "serde",
  "serde_json",
  "sha2 0.11.3",
  "signal-hook",
@@ -1976,6 +1991,8 @@ dependencies = [
  "ferrmes-access",
  "ferrmes-base",
  "ferrmes-delivery",
+ "ferrmes-objects",
+ "ferrmes-stdlib",
  "jiff 1.1.1",
  "regex",
  "rusqlite",
@@ -2014,6 +2031,14 @@ dependencies = [
  "tracing-subscriber",
  "unicode-normalization",
  "uuid",
+]
+
+[[package]]
+name = "ferrmes-boards"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
 ]
 
 [[package]]
@@ -2093,6 +2118,7 @@ name = "ferrmes-conversation"
 version = "0.1.0"
 dependencies = [
  "base16ct 1.0.0",
+ "chrono",
  "ferrmes-base",
  "ferrmes-commands",
  "indexmap 2.15.0",
@@ -2217,16 +2243,19 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "blake2",
+ "caseless",
  "ferrmes-access",
  "ferrmes-base",
  "ferrmes-commands",
  "libyaml-safer",
  "nix",
+ "percent-encoding",
  "regex",
  "rustix",
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "shlex",
  "tempfile",
  "tracing",
 ]
@@ -2330,6 +2359,7 @@ name = "ferrmes-objects"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "bstr",
  "chrono",
  "encoding_rs",
  "ferrmes-base",
@@ -2380,7 +2410,7 @@ dependencies = [
  "ferrmes-base",
  "ferrmes-busy",
  "ferrmes-turn",
- "percent-encoding",
+ "form_urlencoded",
  "regex",
  "rusqlite",
  "rustix",
@@ -2409,6 +2439,22 @@ dependencies = [
  "sha2 0.11.3",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "ferrmes-shared"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-access",
+ "ferrmes-base",
+ "ferrmes-helpers",
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -2441,9 +2487,17 @@ dependencies = [
  "dns-lookup",
  "fallible-iterator",
  "fancy-regex",
+ "ferrmes-access",
+ "ferrmes-background",
  "ferrmes-base",
+ "ferrmes-boards",
+ "ferrmes-conversation",
+ "ferrmes-helpers",
  "ferrmes-objects",
+ "ferrmes-pm",
+ "ferrmes-shared",
  "ferrmes-storage",
+ "ferrmes-talk",
  "form_urlencoded",
  "futures-util",
  "glob",
@@ -2456,6 +2510,7 @@ dependencies = [
  "jiff 1.1.1",
  "libc",
  "md-5",
+ "nix",
  "path-clean",
  "pathdiff",
  "percent-encoding",
@@ -2483,6 +2538,51 @@ dependencies = [
 
 [[package]]
 name = "ferrmes-storage"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+ "ferrmes-storage-authority",
+ "ferrmes-storage-base",
+ "ferrmes-storage-chats",
+ "ferrmes-storage-rooms",
+ "rustix",
+]
+
+[[package]]
+name = "ferrmes-storage-authority"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
+name = "ferrmes-storage-base"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
+name = "ferrmes-storage-chats"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
+name = "ferrmes-storage-rooms"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
+name = "ferrmes-talk"
 version = "0.1.0"
 dependencies = [
  "ferrmes-objects",

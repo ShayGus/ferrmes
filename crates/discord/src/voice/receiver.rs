@@ -297,25 +297,21 @@ mod tests {
         let start = Instant::now();
         // Nothing before the start.
         speak(&receiver, 1, 100, None, start);
-        assert!(receiver.last_packets().is_empty());
+        assert_eq!(receiver.last_packets().len(), 0);
 
         receiver.start(HashMap::from([(1, ANN)]));
         let end = speak(&receiver, 1, 100, None, start);
-        assert!(receiver.after_silence(end).is_empty());
+        assert_eq!(receiver.after_silence(end).len(), 0);
         let later = end + SILENCE_THRESHOLD;
         assert_eq!(lengths(receiver.after_silence(later)), [(ANN, 2)]);
-        assert!(receiver.after_silence(later).is_empty());
+        assert_eq!(receiver.after_silence(later).len(), 0);
 
         // A short sound is noise, and goes away later.
         let end = speak(&receiver, 1, 5, None, later);
-        assert!(receiver.after_silence(end + SILENCE_THRESHOLD).is_empty());
+        assert_eq!(receiver.after_silence(end + SILENCE_THRESHOLD).len(), 0);
         assert_eq!(receiver.last_packets().len(), 1);
-        assert!(
-            receiver
-                .after_silence(end + SILENCE_THRESHOLD * 2)
-                .is_empty()
-        );
-        assert!(receiver.last_packets().is_empty());
+        assert_eq!(receiver.after_silence(end + SILENCE_THRESHOLD * 2).len(), 0);
+        assert_eq!(receiver.last_packets().len(), 0);
     }
 
     #[test]
@@ -327,7 +323,7 @@ mod tests {
         receiver.resume();
         assert!(receiver.is_paused());
         let now = speak(&receiver, 1, 100, None, Instant::now());
-        assert!(receiver.flush().is_empty());
+        assert_eq!(receiver.flush().len(), 0);
         receiver.resume();
         speak(&receiver, 1, 100, None, now);
         assert_eq!(lengths(receiver.flush()), [(ANN, 2)]);
@@ -345,6 +341,6 @@ mod tests {
         // Two seconds of the first one still wait for a name.
         receiver.name_speaker(1, ANN);
         assert_eq!(lengths(receiver.take_all()), [(ANN, 2)]);
-        assert!(receiver.take_all().is_empty());
+        assert_eq!(receiver.take_all().len(), 0);
     }
 }

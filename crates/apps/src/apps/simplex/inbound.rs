@@ -90,7 +90,7 @@ async fn take(me: &Live<'_>, event: &Value) -> Step<()> {
     if is_true(mark) {
         let waits = me.later("_pending_responses.pop", (mark, Value::Null));
         if let Some(waits) = waits.await? {
-            if !waits.call::<bool>("done", ()).await? {
+            if !waits.says("done", ()).await? {
                 waits.call::<IgnoredAny>("set_result", [content]).await?;
             }
             return Ok(());

@@ -141,17 +141,16 @@ async fn begin_adapter(bot: &Live<'_>) -> Step<()> {
     let address = text_for(&address, "rstrip")?.trim_end_matches('/');
     let account = setting("account", "".into());
     let groups = people("SIGNAL_GROUP_ALLOWED_USERS", "").await?;
-    let needs_name = match extra
+    let needs_name = if let Some(needs) = extra
         .get("require_mention")
         .filter(|needs| !needs.is_null())
     {
-        Some(needs) => is_true(needs),
-        None => {
-            let usual = ("SIGNAL_REQUIRE_MENTION", "false");
-            let needs: Option<String> = own("_sig_secret").call("", usual).await?;
-            let needs = needs.unwrap_or_default().to_lowercase();
-            matches!(needs.as_str(), "1" | "true" | "yes" | "on")
-        }
+        is_true(needs)
+    } else {
+        let usual = ("SIGNAL_REQUIRE_MENTION", "false");
+        let needs: Option<String> = own("_sig_secret").call("", usual).await?;
+        let needs = needs.unwrap_or_default().to_lowercase();
+        matches!(needs.as_str(), "1" | "true" | "yes" | "on")
     };
     let hidden: Value = own("redact_phone").call("", [&account]).await?;
     let state = if groups.items.is_empty() {

@@ -74,7 +74,7 @@ fn get<'a>(args: &'a Args, name: &str) -> Option<&'a Value> {
 
 /// The value as a text, and an empty one for nothing: `str(args.get(name) or "")`.
 fn text_of(args: &Args, name: &str) -> String {
-    get(args, name).map(to_text).unwrap_or_default()
+    get(args, name).map_or_default(to_text)
 }
 
 impl Show<'_> {
@@ -246,13 +246,14 @@ impl Show<'_> {
             }
             Some(Value::Array(todos)) => todos.len(),
             Some(Value::String(text)) => text.chars().count(),
-            Some(todos) => match texts(todos) {
-                Some(todos) => todos.len(),
-                None => {
+            Some(todos) => {
+                if let Some(todos) = texts(todos) {
+                    todos.len()
+                } else {
                     let text = format!("object of type '{}' has no len()", class_name(todos));
                     return Err(HermesError::new("builtins:TypeError", text));
                 }
-            },
+            }
         };
         let values = json!({"verb": verb, "count": count});
         self.t("display.preview.todo_tasks", values).await
@@ -274,8 +275,8 @@ impl Show<'_> {
                 (first, more)
             }
         };
-        let action = first.get("action").map(to_text).unwrap_or_default();
-        let target = args.get("target").map(to_text).unwrap_or_default();
+        let action = first.get("action").map_or_default(to_text);
+        let target = args.get("target").map_or_default(to_text);
         let line = |names: [&str; 2]| {
             let text = names.iter().find_map(|name| get(&first, name));
             text.map_or(Ok(String::new()), line_of)
@@ -381,7 +382,7 @@ fn value(tool: &str, args: &Args, limit: i64) -> Option<String> {
     let mut others = OTHER_VALUES.into_iter();
     let name = main_value(tool).or_else(|| others.find(|name| args.contains_key(*name)))?;
     let text = match args.get(name)? {
-        Value::Array(items) => items.first().map(to_text).unwrap_or_default(),
+        Value::Array(items) => items.first().map_or_default(to_text),
         value => to_text(value),
     };
     Some(shorten(&one_line(&text), limit))

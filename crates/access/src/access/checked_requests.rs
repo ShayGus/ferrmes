@@ -108,13 +108,12 @@ async fn follow(call: &Call, session: &Live<'_>) -> Done<()> {
         let request = session.open("get", [&url], named.clone()).await?;
         let next = async {
             let answer = request.object()?;
-            let next: Option<String> = answer.call("headers.get", ["Location"]).await?;
-            let next = next.filter(|next| !next.is_empty());
-            if let Some(next) = next
-                && GO_ON.contains(&answer.field("status").await?)
-            {
-                let join = "urllib.parse:urljoin";
-                return session.function(join, (&url, next)).await.map(Some);
+            if GO_ON.contains(&answer.field("status").await?) {
+                let next: Option<String> = answer.call("headers.get", ["Location"]).await?;
+                if let Some(next) = next.filter(|next| !next.is_empty()) {
+                    let join = "urllib.parse:urljoin";
+                    return session.function(join, (&url, next)).await.map(Some);
+                }
             }
             call.give::<Value>(&answer).await?;
             Ok(None)

@@ -87,9 +87,9 @@ fn given(Plain(value): Plain) -> Job {
 }
 
 /// `with use_cron_store(home):` for the part of the caller.
-async fn with_store(call: &Call, home: AnyText) -> Done<()> {
+async fn with_store(call: &Call, AnyPath(home): AnyPath) -> Done<()> {
     let near = near!(call);
-    let AnyText(home) = ask(&near, "os.path:expanduser", json!([home.0])).await?;
+    let AnyText(home) = ask(&near, "os.path:expanduser", json!([home])).await?;
     let folder = files::resolve(home.as_ref()).join("cron");
     let folder = HermesPath { path: folder };
     let store = near.other("cron.jobs:_CronStorePaths");
@@ -159,7 +159,7 @@ async fn degraded(call: &Call, folder: Option<AnyPath>) -> Done<Option<Live<'_>>
 pub static RULES: &[Rule] = &[
     flow!(
         "cron.jobs:use_cron_store",
-        |call, home: AnyText| with_store(call, home)
+        |call, home: AnyPath| with_store(call, home)
     ),
     flow!(
         "cron.jobs:self_removal_delivery_scope",

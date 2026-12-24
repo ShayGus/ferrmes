@@ -55,7 +55,7 @@ pub(in crate::busy) const RULES: &[Rule] = &[
     ),
     inner!(SETTLE, |call| async {
         let settled = Live::argument(call, "settled");
-        if !settled.call::<bool>("done", ()).await? {
+        if !settled.says("done", ()).await? {
             settled.call::<()>("set_result", [Value::Null]).await?;
         }
         Ok(())
@@ -116,21 +116,21 @@ async fn dispatch(call: &Call) -> Step<()> {
     task.call::<()>("add_done_callback", [forget]).await?;
     let work = async {
         first_of(&app, &accepted, &task).await?;
-        if is_safe && !task.call::<bool>("done", ()).await? {
+        if is_safe && !task.says("done", ()).await? {
             first_of(&app, &committed, &task).await?;
         }
         Ok(())
     };
     let done: Step<()> = work.await;
     if let Err(error) = done {
-        if error.is_cancel() && !accepted.call::<bool>("done", ()).await? {
+        if error.is_cancel() && !accepted.says("done", ()).await? {
             task.call::<Value>("cancel", ()).await?;
         }
         return Err(error);
     }
-    if task.call("done", ()).await? {
+    if task.says("done", ()).await? {
         task.make("result", ()).await?;
-    } else if !committed.call::<bool>("done", ()).await? {
+    } else if !committed.says("done", ()).await? {
         own(&app, "_hold_until_committed")
             .call::<Value>("", (&app, committed, task))
             .await?;
@@ -176,7 +176,7 @@ async fn observe(call: &Call) -> Step<()> {
     match except(work.await) {
         Ok(Ok(answer)) => sent = answer.map(|answer| json!(answer)),
         Ok(Err(error)) => {
-            if Live::argument(call, "accepted").call("done", ()).await? {
+            if Live::argument(call, "accepted").says("done", ()).await? {
                 let name = shown(&app.field("name").await?);
                 tracing::error!("[{name}] Queued busy follow-up failed: {}", error.text());
                 result = app

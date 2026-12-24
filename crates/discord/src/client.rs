@@ -662,7 +662,7 @@ impl Core {
         let mut waiting = Vec::new();
         while let Ok(Some(guild)) = tokio::time::timeout(READY_PAUSE, guilds.recv()).await {
             if self.needs_members(&guild) {
-                waiting.push((Arc::clone(&guild), self.ask_for_members(&guild).await));
+                waiting.push((Arc::clone(&guild), self.ask_for_members(&guild)));
             } else {
                 self.tell_guild(&guild);
             }
@@ -691,7 +691,7 @@ impl Core {
         self.intents & intents::MEMBERS != 0 && !guild.is_complete()
     }
 
-    async fn ask_for_members(&self, guild: &Guild) -> oneshot::Receiver<()> {
+    fn ask_for_members(&self, guild: &Guild) -> oneshot::Receiver<()> {
         let (done, wait) = oneshot::channel();
         let nonce = {
             let mut chunks = lock(&self.chunks);
@@ -809,7 +809,7 @@ impl Core {
         }
         if self.needs_members(&guild) {
             let core = Arc::clone(self);
-            let members = self.ask_for_members(&guild).await;
+            let members = self.ask_for_members(&guild);
             tokio::spawn(async move {
                 core.wait_for_members(&guild, members).await;
                 core.tell_guild(&guild);

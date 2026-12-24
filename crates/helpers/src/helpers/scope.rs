@@ -41,7 +41,7 @@ pub(super) const RULES: &[Rule] = &[
         let me = Live::argument(call, "self");
         for field in ["epoch", "generation"] {
             let number: Value = me.field(field).await?;
-            if !number.as_i64().is_some_and(|number| number >= 1) {
+            if number.as_i64().is_none_or(|number| number < 1) {
                 let text = format!("Fence.{field} must be a positive int");
                 return Err(HermesError::new("builtins:ValueError", text));
             }

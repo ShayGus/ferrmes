@@ -3,7 +3,6 @@
 //! The order of the steps protects the gateway: first the route and the size, then the signature, and only then the
 //! content. A sender without the right signature learns nothing, not even which routes there are.
 
-use percent_encoding::percent_decode_str;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -256,14 +255,9 @@ fn content(body: &[u8]) -> Result<Value, Halt> {
 
 /// The fields of a form. A field without a value is left out.
 fn form(text: &str) -> Settings {
-    let read = |part: &str| {
-        let part = part.replace('+', " ");
-        percent_decode_str(&part).decode_utf8_lossy().into_owned()
-    };
-    text.split('&')
-        .filter_map(|field| field.split_once('='))
+    form_urlencoded::parse(text.as_bytes())
         .filter(|(_, value)| !value.is_empty())
-        .map(|(name, value)| (read(name), read(value).into()))
+        .map(|(name, value)| (name.into_owned(), value.into()))
         .collect()
 }
 

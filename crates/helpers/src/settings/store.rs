@@ -295,14 +295,13 @@ async fn one<'a>(
         _ if way.error == "empty" => raw(near, !way.is_readonly, true, path).await,
         _ if way.error == "recover" => good_raw(near, path, !way.is_readonly).await,
         _ => {
-            let path = match path {
-                Some(path) => path,
-                None => {
-                    if let Some(settings) = worker(near).await? {
-                        return Ok(Settings::Kept(settings));
-                    }
-                    path_of_config(near).await?
+            let path = if let Some(path) = path {
+                path
+            } else {
+                if let Some(settings) = worker(near).await? {
+                    return Ok(Settings::Kept(settings));
                 }
+                path_of_config(near).await?
             };
             strict(near, &path).await.map(Settings::New)
         }

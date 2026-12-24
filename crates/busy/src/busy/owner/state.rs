@@ -37,7 +37,7 @@ pub(in crate::busy) const RULES: &[Rule] = &[
         "gateway.session_authority:_log_drain_failure",
         |call| async {
             let task = Live::argument(call, "task");
-            if !task.call::<bool>("cancelled", ()).await?
+            if !task.says("cancelled", ()).await?
                 && let Some(error) = task.make("exception", ()).await?
             {
                 let error: String = task.function("builtins:repr", [error]).await?;
@@ -204,7 +204,7 @@ pub(in crate::busy) const RULES: &[Rule] = &[
             let Some(waiter) = owner.later("waiters.pop", known).await? else {
                 return Ok(());
             };
-            if waiter.call("done", ()).await? {
+            if waiter.says("done", ()).await? {
                 return Ok(());
             }
             waiter.call::<()>("set_result", [response]).await?;

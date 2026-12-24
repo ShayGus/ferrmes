@@ -32,6 +32,14 @@ pub(crate) struct Class {
     is_outside: bool,
 }
 
+/// Whether this function belongs to a class of Hermes whose objects are only their fields, or errors.
+pub fn is_method_of_data(name: &str) -> bool {
+    let class = name
+        .rsplit_once('.')
+        .and_then(|(class, _)| Class::read(class));
+    class.is_some_and(|class| class.is_data())
+}
+
 impl Class {
     pub(crate) fn read(name: &str) -> Option<Arc<Self>> {
         Some(Arc::new(Self {
@@ -171,6 +179,14 @@ impl Class {
         self.text.record.is_some()
     }
 
+    /// Whether its objects are only their fields, or errors.
+    pub(crate) fn is_data(&self) -> bool {
+        self.is_record()
+            || self.is_named_tuple()
+            || self.is_enumeration()
+            || self.comes_from("builtins:BaseException")
+    }
+
     /// Whether it only says which names an object must have, see `typing.Protocol`.
     pub(crate) fn is_protocol(&self) -> bool {
         self.text
@@ -268,7 +284,14 @@ impl Object for Instance {
     }
 
     fn set(&self, name: &str, value: Val) -> bool {
-        self.fields().insert(name.into(), value);
+        // A field of the class of a library, such as `row_factory` of a connection.
+        let is_of_content = matches!(
+            self.content(),
+            Some(Val::Object(content)) if content.get(name).is_some() && content.set(name, value.clone())
+        );
+        if !is_of_content {
+            self.fields().insert(name.into(), value);
+        }
         true
     }
 
