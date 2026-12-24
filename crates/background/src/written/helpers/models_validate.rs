@@ -325,9 +325,8 @@ fn validate_moa(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -659,9 +658,8 @@ fn stock_host(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if pdef.is_none()
             || (!equal(
@@ -1110,9 +1108,8 @@ Val::from(shown_3) }])).await?));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if models.is_none() {
             return call(
@@ -1640,9 +1637,8 @@ fn static_catalog(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2049,9 +2045,8 @@ fn nous_portal_recommended_names(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2516,9 +2511,8 @@ Val::from(shown_5) }])).await?));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3017,6 +3011,10 @@ pub(super) static NAMES: Names = &[
         is_openrouter_host
     ),
     code!("hermes_cli.models_validate:_for", for_),
+    code!(
+        "hermes_cli.models_validate:_for.<locals>.<lambda>:761",
+        for_lambda
+    ),
     code!("hermes_cli.models_validate:<lambda>:771", lambda),
     code!("hermes_cli.models_validate:<lambda>:774", lambda_2),
     code!("hermes_cli.models_validate:<lambda>:780", lambda_3),

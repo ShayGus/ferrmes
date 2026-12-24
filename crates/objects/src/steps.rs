@@ -350,3 +350,41 @@ impl Object for Items {
         })
     }
 }
+
+/// `iter(function, end)`: the answers of the function, until one of them is `end`.
+pub(crate) struct Answers {
+    pub(crate) function: Val,
+    pub(crate) end: Val,
+}
+
+impl Object for Answers {
+    fn class(&self) -> &'static str {
+        "builtins:callable_iterator"
+    }
+
+    fn has(&self, name: &str) -> bool {
+        ["__iter__", "__next__"].contains(&name)
+    }
+
+    fn call<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        _args: Args,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            match name {
+                "__iter__" => Ok(Val::Object(self)),
+                "__next__" => {
+                    let args = Args::default();
+                    let answer = world.call(&self.function, "__call__", args).await?;
+                    if answer.is_equal(&self.end) {
+                        return Err(Error::with_args("builtins:StopIteration", Vec::new()));
+                    }
+                    Ok(answer)
+                }
+                _ => Err(Error::no_field(self.class(), name)),
+            }
+        })
+    }
+}

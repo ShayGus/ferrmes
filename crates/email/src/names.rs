@@ -9,7 +9,6 @@ use futures_util::future::BoxFuture;
 use crate::{
     draft::{encoded, formatted_date, mime_base, mime_multipart, mime_text},
     imap::{imap, imap_tls},
-    received::{decoded_header, header_parser, parsed, parsed_address, parsed_addresses},
     smtp::{smtp, smtp_ipv4, smtp_ipv4_tls, smtp_tls},
 };
 
@@ -28,8 +27,6 @@ const fn class(
 }
 
 pub static NAMES: Names = &[
-    ("email:message_from_bytes", Native::Function(parsed)),
-    ("email.parser:BytesHeaderParser", class(&[], header_parser)),
     ("email.mime.base:MIMEBase", class(&[], mime_base)),
     (
         "email.mime.multipart:MIMEMultipart",
@@ -37,16 +34,7 @@ pub static NAMES: Names = &[
     ),
     ("email.mime.text:MIMEText", class(MIME, mime_text)),
     ("email.encoders:encode_base64", Native::Function(encoded)),
-    (
-        "email.header:decode_header",
-        Native::Function(decoded_header),
-    ),
     ("email.utils:formatdate", Native::Function(formatted_date)),
-    (
-        "email.utils:getaddresses",
-        Native::Function(parsed_addresses),
-    ),
-    ("email.utils:parseaddr", Native::Function(parsed_address)),
     ("imaplib:IMAP4", class(&[], imap)),
     ("imaplib:IMAP4_SSL", class(&["imaplib:IMAP4"], imap_tls)),
     (

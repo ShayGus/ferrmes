@@ -32,7 +32,6 @@ fn names() -> impl Iterator<Item = Names> {
         callback::NAMES,
         hermes::NAMES,
         ferrmes_contracts::NAMES,
-        ferrmes_email::NAMES,
         ferrmes_slack::objects::NAMES,
         ferrmes_telegram::live::NAMES,
     ]
@@ -40,6 +39,8 @@ fn names() -> impl Iterator<Item = Names> {
     .chain(ferrmes_agent::NAMES.iter().copied())
     .chain(ferrmes_stdlib::NAMES.iter().copied())
     .chain(ferrmes_web_objects::names())
+    .chain(ferrmes_email::names())
+    .chain(ferrmes_boards::SETUP.iter().copied())
     .chain(ferrmes_discord::objects::NAMES.iter().copied())
     .chain(ferrmes_google_chat::NAMES.iter().copied())
     .chain(ferrmes_matrix::NAMES.iter().copied())
@@ -103,7 +104,7 @@ fn is_left_out(name: &str) -> bool {
         names.collect()
     });
     let module = name.split(':').next().unwrap_or_default();
-    let is_of_gateway = ["gateway", "tui_gateway", "plugins"]
+    let is_of_gateway = ["gateway", "tui_gateway", "plugins", "email"]
         .contains(&module.split('.').next().unwrap_or_default());
     chosen() != "all"
         && !is_of_gateway

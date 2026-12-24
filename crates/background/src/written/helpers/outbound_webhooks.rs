@@ -112,11 +112,7 @@ world.call(&registered, "append", Args::new([target.clone()])).await?;
 }
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(registered.clone())
     })
 }
@@ -262,9 +258,8 @@ fn flush_drained(locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -529,11 +524,7 @@ fn parse_single_target(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_10? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_10?;
         let name = world.call(&raw, "get", Args::new([text("name")])).await?;
         let secret_env = world
             .call(&raw, "get", Args::new([text("secret_env")]))
@@ -756,9 +747,8 @@ return Ok(Flow::Return(Val::None));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -974,11 +964,7 @@ fn enqueue(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_1, done_2).await?;
         }
         let mut done_3 = block(async {
             world
@@ -1002,11 +988,7 @@ Ok(Flow::Next)
 }).await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         Ok(Val::None)
     })
 }
@@ -1068,7 +1050,7 @@ fn worker_loop(locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            let end_3 = block(async {
+            block(async {
                 world
                     .call(
                         &world
@@ -1081,18 +1063,7 @@ fn worker_loop(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await?;
-            match end_3 {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => {}
-                Flow::Continue => continue,
-            }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => {}
-                Flow::Continue => continue,
-            }
+            done_1?;
         }
     })
 }
@@ -1174,11 +1145,7 @@ fn deliver(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_6, done_7).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_6, done_7).await?;
                 if 'compare: {
                     let side_11 = Val::Int(200);
                     let side_9 = status.clone();
@@ -1277,10 +1244,8 @@ Ok(Flow::Next)
                 }
             }
             match done_5? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             if ordered(
                 world,

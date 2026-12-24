@@ -74,9 +74,8 @@ fn resolve_origin(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -462,9 +461,8 @@ fn humanize_schedule(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -899,9 +897,8 @@ fn handle_blueprint_command(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut tokens = Val::None;
         let mut done_3 = block(async {
@@ -944,11 +941,7 @@ fn handle_blueprint_command(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         if !world.is_true(&tokens).await? {
             return call(
                 world,
@@ -1102,9 +1095,8 @@ fn handle_blueprint_command(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_12? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let normalize_deliver_param = world
             .look_up("cron.job_args:_normalize_deliver_param")
@@ -1219,9 +1211,8 @@ fn handle_blueprint_command(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_17? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let sched = {
             let first_20 = world

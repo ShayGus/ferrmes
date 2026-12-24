@@ -34,9 +34,8 @@ fn runs_here(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(true))
     })
@@ -713,6 +712,79 @@ fn installing_marker(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `hermes_cli.default_plugins:left_unfinished`
+fn left_unfinished(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let home = locals.take("home");
+        let name = locals.take("name");
+        Ok({
+            let first_1 = world
+                .call(
+                    &call(
+                        world,
+                        "hermes_cli.default_plugins:installing_marker",
+                        Args::new([home.clone(), name.clone()]),
+                    )
+                    .await?,
+                    "exists",
+                    Args::default(),
+                )
+                .await?;
+            if world.is_true(&first_1).await? {
+                first_1
+            } else {
+                world
+                    .call(
+                        &call(
+                            world,
+                            "hermes_cli.default_plugins:placed_marker",
+                            Args::new([home.clone(), name.clone()]),
+                        )
+                        .await?,
+                        "exists",
+                        Args::default(),
+                    )
+                    .await?
+            }
+        })
+    })
+}
+
+/// `hermes_cli.default_plugins:forget_unfinished`
+fn forget_unfinished(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let home = locals.take("home");
+        let name = locals.take("name");
+        world
+            .call(
+                &call(
+                    world,
+                    "hermes_cli.default_plugins:installing_marker",
+                    Args::new([home.clone(), name.clone()]),
+                )
+                .await?,
+                "unlink",
+                Args::default().with("missing_ok", Val::Bool(true)),
+            )
+            .await?;
+        world
+            .call(
+                &call(
+                    world,
+                    "hermes_cli.default_plugins:placed_marker",
+                    Args::new([home.clone(), name.clone()]),
+                )
+                .await?,
+                "unlink",
+                Args::default().with("missing_ok", Val::Bool(true)),
+            )
+            .await?;
+        Ok(Val::None)
+    })
+}
+
 /// `hermes_cli.default_plugins:_phase_timer`
 fn phase_timer(locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -950,9 +1022,8 @@ fn fetch_policy(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let allowed = Val::Bool(matches!(
             world
@@ -1238,11 +1309,7 @@ fn install_defaults(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_15, done_16).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_15, done_16).await?;
                 Ok(Flow::Next)
             })
             .await;
@@ -1265,12 +1332,7 @@ fn install_defaults(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_14? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_14?;
             world
                 .call(
                     &say,
@@ -1700,17 +1762,13 @@ fn installer_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_3, done_4).await?;
             let done_6 = block(async {
                 locals.give(Val::None).await?;
                 Ok(Flow::Next)
             })
             .await;
-            let end_7 = block(async {
+            block(async {
                 let scope_8 = world
                     .look_up("hermes_cli.default_plugins:_LOCAL_LOCK_GUARD")
                     .await?;
@@ -1756,32 +1814,15 @@ fn installer_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_8, done_9).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_8, done_9).await?;
                 Ok(Flow::Next)
             })
             .await?;
-            match end_7 {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
-            match done_6? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_6?;
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -1891,9 +1932,8 @@ fn installing_in_background(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if (!contains(world, &owed, &name).await?)
             || (ordered(world, &pid, &Val::Int(0), std::cmp::Ordering::is_le).await?)
@@ -1954,11 +1994,154 @@ fn installing_in_background(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_6? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
+    })
+}
+
+/// `hermes_cli.default_plugins:_pass_in_flight`
+fn pass_in_flight(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let root = locals.take("root");
+        let pid_exists_stdlib = world
+            .look_up("hermes_cli._subprocess_compat:pid_exists_stdlib")
+            .await?;
+        let lock_path = call(
+            world,
+            "hermes_cli.default_plugins:_state",
+            Args::new([root.clone(), text("lock")]),
+        )
+        .await?;
+        let scope_1 = world
+            .look_up("hermes_cli.default_plugins:_LOCAL_LOCK_GUARD")
+            .await?;
+        enter(world, &scope_1).await?;
+        let done_2 = block(async {
+            if ordered(
+                world,
+                &world
+                    .call(
+                        &world
+                            .look_up("hermes_cli.default_plugins:_LOCAL_LOCK_DEPTH")
+                            .await?,
+                        "get",
+                        Args::new([
+                            world.call(&lock_path, "resolve", Args::default()).await?,
+                            Val::Int(0),
+                        ]),
+                    )
+                    .await?,
+                &Val::Int(0),
+                std::cmp::Ordering::is_gt,
+            )
+            .await?
+            {
+                return Ok(Flow::Return(Val::Bool(false)));
+            }
+            Ok(Flow::Next)
+        })
+        .await;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Return(value) => return Ok(value),
+            Flow::Next | Flow::Break | Flow::Continue => {}
+        }
+        let mut pid = Val::None;
+        let mut done_3 = block(async {
+            pid = call(
+                world,
+                "builtins:int",
+                Args::new([item(
+                    world,
+                    &world
+                        .call(
+                            &world
+                                .call(
+                                    &lock_path,
+                                    "read_text",
+                                    Args::default().with("encoding", text("utf-8-sig")),
+                                )
+                                .await?,
+                            "split",
+                            Args::default(),
+                        )
+                        .await?,
+                    &Val::Int(0),
+                )
+                .await?]),
+            )
+            .await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        if let Err(error_4) = &done_3 {
+            let error_4 = error_4.clone();
+            if takes(world, &error_4, &world.name("builtins:OSError")?).await? {
+                let exc = Val::from(error_4.clone());
+                done_3 = block(async {
+                    return Ok(Flow::Return({
+                        let first_5 = Val::Bool(
+                            equal(world, &world.look_up("os:name").await?, &text("nt")).await?,
+                        );
+                        if world.is_true(&first_5).await? {
+                            Val::Bool(
+                                world
+                                    .is_instance(&exc, &world.name("builtins:PermissionError")?)
+                                    .await?,
+                            )
+                        } else {
+                            first_5
+                        }
+                    }));
+                })
+                .await;
+            } else if takes(
+                world,
+                &error_4,
+                &Val::tuple([
+                    world.name("builtins:ValueError")?,
+                    world.name("builtins:IndexError")?,
+                ]),
+            )
+            .await?
+            {
+                done_3 = block(async {
+                    return Ok(Flow::Return(Val::Bool(false)));
+                })
+                .await;
+            }
+        }
+        match done_3? {
+            Flow::Return(value) => return Ok(value),
+            Flow::Next | Flow::Break | Flow::Continue => {}
+        }
+        Ok({
+            let first_7 =
+                Val::Bool(ordered(world, &pid, &Val::Int(0), std::cmp::Ordering::is_gt).await?);
+            if world.is_true(&first_7).await? {
+                {
+                    let first_6 = Val::Bool(
+                        !equal(
+                            world,
+                            &pid,
+                            &call(world, "os:getpid", Args::default()).await?,
+                        )
+                        .await?,
+                    );
+                    if world.is_true(&first_6).await? {
+                        world
+                            .call(&pid_exists_stdlib, "__call__", Args::new([pid.clone()]))
+                            .await?
+                    } else {
+                        first_6
+                    }
+                }
+            } else {
+                first_7
+            }
+        })
     })
 }
 
@@ -2038,6 +2221,14 @@ pub(super) static NAMES: Names = &[
         "hermes_cli.default_plugins:installing_marker",
         installing_marker
     ),
+    code!(
+        "hermes_cli.default_plugins:left_unfinished",
+        left_unfinished
+    ),
+    code!(
+        "hermes_cli.default_plugins:forget_unfinished",
+        forget_unfinished
+    ),
     code!("hermes_cli.default_plugins:_phase_timer", phase_timer),
     code!("hermes_cli.default_plugins:_invoke_install", invoke_install),
     code!("hermes_cli.default_plugins:fetch_policy", fetch_policy),
@@ -2052,6 +2243,7 @@ pub(super) static NAMES: Names = &[
         "hermes_cli.default_plugins:installing_in_background",
         installing_in_background
     ),
+    code!("hermes_cli.default_plugins:_pass_in_flight", pass_in_flight),
     code!("hermes_cli.default_plugins:_state", state),
     code!("hermes_cli.default_plugins:_identity", identity),
 ];

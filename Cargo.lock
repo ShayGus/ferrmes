@@ -2197,6 +2197,7 @@ dependencies = [
  "ferrmes-base",
  "ferrmes-net",
  "ferrmes-objects",
+ "ferrmes-stdlib",
  "ferrmes-web-objects",
  "futures-util",
  "hmac 0.13.0",
@@ -2207,7 +2208,6 @@ dependencies = [
  "tokio",
  "tokio-io-timeout",
  "tokio-rustls 0.26.6",
- "uuencoding",
 ]
 
 [[package]]
@@ -2488,16 +2488,26 @@ dependencies = [
  "fallible-iterator",
  "fancy-regex",
  "ferrmes-access",
+ "ferrmes-agent",
+ "ferrmes-apps",
+ "ferrmes-automation",
  "ferrmes-background",
  "ferrmes-base",
  "ferrmes-boards",
+ "ferrmes-busy",
+ "ferrmes-commands",
  "ferrmes-conversation",
+ "ferrmes-delivery",
  "ferrmes-helpers",
+ "ferrmes-life",
  "ferrmes-objects",
  "ferrmes-pm",
+ "ferrmes-profiles",
+ "ferrmes-relay",
  "ferrmes-shared",
  "ferrmes-storage",
  "ferrmes-talk",
+ "ferrmes-turn",
  "form_urlencoded",
  "futures-util",
  "glob",
@@ -8856,12 +8866,6 @@ name = "utf_types"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
-
-[[package]]
-name = "uuencoding"
-version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c07bb5ede9a3e7a998b098249511717b966ec6c65c89dd5b81649e9feb4e6696"
 
 [[package]]
 name = "uuid"

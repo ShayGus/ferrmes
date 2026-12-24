@@ -95,10 +95,9 @@ fn snapshot(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Break => {}
             }
         }
         call(world, "builtins:tuple", Args::new([items.clone()])).await
@@ -487,10 +486,8 @@ return Ok(Flow::Return(Val::None));
                     }
                 }
                 match done_15? {
-                    Flow::Next => {}
                     Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
+                    Flow::Next | Flow::Break | Flow::Continue => {}
                 }
             }
             if (!contains(world, &connected, &world.call(&platform_name, "lower", Args::default()).await?).await?) && !(world.is_true(&call(world, "cron.scheduler_preflight:_delivery_platform_routed_from_primary_gateway", Args::new([platform_name.clone()])).await?).await?) {
@@ -554,11 +551,7 @@ fn prepare_no_agent_delivery(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let mut done_3 = block(async {
             call(
                 world,
@@ -589,11 +582,7 @@ fn prepare_no_agent_delivery(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         Ok(Val::None)
     })
 }

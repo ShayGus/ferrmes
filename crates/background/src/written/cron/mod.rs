@@ -1,4 +1,6 @@
 //! Functions of Hermes that `test-kit/port.py` wrote. Change the script and not these files.
+//!
+//! From: --asked cron.blueprint_catalog cron.blueprint_plugins cron.bot_chat_legacy cron.cancellation cron.dispatch_hold cron.extra_fire cron.fire_claim_loss cron.incidents cron.jobs cron.jobs_normalize cron.jobs_oneshot_diagnostics cron.jobs_tristate cron.lifecycle_guard cron.notepad cron.plugin_api cron.scheduler cron.scheduler_adoption cron.scheduler_delivery cron.scheduler_delivery_media cron.scheduler_delivery_room cron.scheduler_delivery_standalone cron.scheduler_preflight cron.scheduler_provider cron.script_reader cron.store_health cron.suggestions cron.worker_bootstrap
 
 #![allow(
     unused_assignments,
@@ -20,7 +22,6 @@ mod jobs_normalize;
 mod jobs_oneshot_diagnostics;
 mod jobs_tristate;
 mod lifecycle_guard;
-mod monitor;
 mod notepad;
 mod plugin_api;
 mod scheduler;
@@ -53,7 +54,6 @@ pub static NAMES: &[Names] = &[
     jobs_oneshot_diagnostics::NAMES,
     jobs_tristate::NAMES,
     lifecycle_guard::NAMES,
-    monitor::NAMES,
     notepad::NAMES,
     plugin_api::NAMES,
     scheduler::NAMES,

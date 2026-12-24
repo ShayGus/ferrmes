@@ -1666,10 +1666,8 @@ fn iter_command_segments(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 }
                             }
                             match done_7? {
-                                Flow::Next => {}
-                                flow @ Flow::Return(_) => return Ok(flow),
-                                Flow::Break => break,
                                 Flow::Continue => continue,
+                                Flow::Next | Flow::Return(_) | Flow::Break => {}
                             }
                         }
                         return Ok(Flow::Continue);
@@ -1678,10 +1676,8 @@ fn iter_command_segments(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             drop({
                 let mut each_11 = Each::of(
@@ -2096,10 +2092,8 @@ fn mask_data_sink_arguments(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_4? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             let rebuilt = list(vec![]);
             let mut each_6 = Each::of(
@@ -3595,9 +3589,8 @@ fn resolve_lenient(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3730,9 +3723,8 @@ fn expand_candidate_path(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3796,9 +3788,8 @@ fn resolved_or_nothing(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         locals.give(path.clone()).await?;
@@ -3866,9 +3857,8 @@ fn resolve_script_path(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3910,9 +3900,8 @@ fn resolve_script_directory(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4685,9 +4674,8 @@ fn soft_target_is_shell(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4719,9 +4707,8 @@ fn heredoc_write_targets(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut token = Val::None;
         let mut each_3 = Each::of(
@@ -5172,9 +5159,8 @@ fn read_referenced_script_checked(mut locals: Locals) -> BoxFuture<'static, Resu
                 }
             }
             match done_4? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
@@ -5193,9 +5179,8 @@ fn read_referenced_script_checked(mut locals: Locals) -> BoxFuture<'static, Resu
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !metadata.is_none()
             && world
@@ -5317,9 +5302,8 @@ Val::from(shown_4) }])).await?));
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if result.is_none() {
             return call(
@@ -6440,18 +6424,16 @@ if world.is_true(&first_7).await? { first_7 } else { call(world, "cron.lifecycle
 }
 }
 match done_3? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 Ok(Flow::Next)
 }).await;
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

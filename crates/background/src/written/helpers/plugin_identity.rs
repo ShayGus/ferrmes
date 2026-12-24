@@ -188,6 +188,50 @@ fn keyed_identity(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `hermes_cli.plugin_identity:plugin_listed`
+fn plugin_listed(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let identity = locals.take("identity");
+        let entries = locals.take("entries");
+        Ok({
+            let first_5 = Val::Bool(
+                world
+                    .is_instance(
+                        &entries,
+                        &Val::tuple([
+                            world.name("builtins:list")?,
+                            world.name("builtins:tuple")?,
+                            world.name("builtins:set")?,
+                            world.name("builtins:frozenset")?,
+                        ]),
+                    )
+                    .await?,
+            );
+            if world.is_true(&first_5).await? {
+                Val::Bool({
+                    let mut found_1 = false;
+                    let mut each_3 = Each::of(world, &entries).await?;
+                    'search_2: while let Some(thing_4) = each_3.next(world).await? {
+                        let entry = thing_4;
+                        if world
+                            .is_instance(&entry, &world.name("builtins:str")?)
+                            .await?
+                            && (contains(world, &identity, &entry).await?)
+                        {
+                            found_1 = true;
+                            break 'search_2;
+                        }
+                    }
+                    found_1
+                })
+            } else {
+                first_5
+            }
+        })
+    })
+}
+
 /// `hermes_cli.plugin_identity:_native_manifest_name`
 fn native_manifest_name(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -236,11 +280,7 @@ fn native_manifest_name(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let cached = world
             .call(
                 &world
@@ -303,11 +343,7 @@ fn native_manifest_name(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_4? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_4?;
         if ordered(
             world,
             &call(
@@ -430,9 +466,8 @@ fn manifest_name(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let name = if world
             .is_instance(&data, &world.name("builtins:dict")?)
@@ -515,9 +550,8 @@ fn walk(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut name = Val::None;
         let mut each_4 = Each::of(world, &children).await?;
@@ -595,10 +629,8 @@ fn walk(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_6? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if world.is_true(&name).await? {
                 locals
@@ -757,11 +789,7 @@ fn bundled_dirs(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !shared.is_none() {
             put_item(world, &shared, &text("dirs"), dirs.clone()).await?;
         }
@@ -950,11 +978,7 @@ fn tree_identity(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !found.is_none() {
             return Ok(found.clone());
         }
@@ -1007,6 +1031,7 @@ pub(super) static NAMES: Names = &[
         manifest_identity
     ),
     code!("hermes_cli.plugin_identity:keyed_identity", keyed_identity),
+    code!("hermes_cli.plugin_identity:plugin_listed", plugin_listed),
     code!(
         "hermes_cli.plugin_identity:_native_manifest_name",
         native_manifest_name

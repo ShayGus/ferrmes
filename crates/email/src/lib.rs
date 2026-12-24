@@ -1,17 +1,22 @@
-//! Mails and the servers for them, in the place of `email`, `imaplib` and `smtplib` of Python: [`NAMES`].
+//! Mails and the servers for them, in the place of `email`, `imaplib` and `smtplib` of Python: [`names`].
 //!
-//! The work is done by other packages: `mail-parser` reads a mail (with `oem_cp` for the charsets of DOS and
-//! `uuencoding` for old files), `lettre` writes and sends one, and `async-imap` talks to a mailbox. Here are only the
-//! arguments, the fields, the methods and the errors that Hermes knows.
+//! `lettre` writes and sends a mail, and `async-imap` talks to a mailbox. Here are only the arguments, the fields, the
+//! methods and the errors that Hermes knows. The reader of mails is the one of Python, which `test-kit/port.py` wrote in
+//! Rust: `mail-parser` gives another text, sender or file for each fourth broken mail.
 
 mod address;
 mod charset;
 mod draft;
 mod imap;
 mod names;
-mod received;
+mod python;
 mod smtp;
 mod wire;
 
 pub use charset::decode;
-pub use names::NAMES;
+use ferrmes_objects::Names;
+
+/// The names of Python for which this package has code.
+pub fn names() -> impl Iterator<Item = Names> {
+    python::NAMES.iter().copied().chain([names::NAMES])
+}

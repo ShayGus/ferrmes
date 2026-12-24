@@ -21,29 +21,16 @@ fn transaction(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             Ok(Flow::Next)
         })
         .await;
-        let end_4 = block(async {
+        block(async {
             world.call(&conn, "close", Args::default()).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_4 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -84,11 +71,7 @@ fn write_txn(mut locals: Locals) -> BoxFuture<'static, Result> {
                             done_3 = block(async { Ok(Flow::Next) }).await;
                         }
                     }
-                    match done_3? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    done_3?;
                     return Err(error_2.clone());
                 })
                 .await;
@@ -102,11 +85,7 @@ fn write_txn(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }

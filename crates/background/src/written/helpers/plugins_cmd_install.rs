@@ -2,6 +2,42 @@
 
 use ferrmes_stdlib::{code, code::*};
 
+/// `hermes_cli.plugins_cmd_install:shared_dependency_answers`
+fn shared_dependency_answers(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let token = world
+            .call(
+                &world
+                    .look_up("hermes_cli.plugins_cmd_install:_shared_answers")
+                    .await?,
+                "set",
+                Args::new([NewDict::default().done()]),
+            )
+            .await?;
+        let done_1 = block(async {
+            locals.give(Val::None).await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        block(async {
+            world
+                .call(
+                    &world
+                        .look_up("hermes_cli.plugins_cmd_install:_shared_answers")
+                        .await?,
+                    "reset",
+                    Args::new([token.clone()]),
+                )
+                .await?;
+            Ok(Flow::Next)
+        })
+        .await?;
+        done_1?;
+        Ok(Val::None)
+    })
+}
+
 /// `hermes_cli.plugins_cmd_install:_pc`
 fn pc(locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -174,11 +210,7 @@ fn recorded_install(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !contains(world, &before, &item(world, &result, &Val::Int(2)).await?).await? {
             world
                 .call(
@@ -502,9 +534,8 @@ fn resolve_source(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::tuple([
             entry.clone(),
@@ -611,9 +642,8 @@ Ok(Flow::Next)
                     }
                 }
                 match done_3? {
-                    Flow::Next => {}
                     Flow::Return(value) => return Ok(value),
-                    Flow::Break | Flow::Continue => {}
+                    Flow::Next | Flow::Break | Flow::Continue => {}
                 }
             }
             return Ok(on_disk.clone());
@@ -753,9 +783,8 @@ Ok(Flow::Next)
             }
         }
         match done_6? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -894,10 +923,8 @@ fn enable_placed(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_4? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
                     Flow::Break => break,
-                    Flow::Continue => continue,
+                    Flow::Next | Flow::Return(_) | Flow::Continue => {}
                 }
             }
             Ok(Flow::Next)
@@ -955,9 +982,8 @@ fn enable_placed(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok({
             let new_10 = NewDict::default();
@@ -1072,11 +1098,7 @@ fn dashboard_install_plugin(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_7, done_8).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_7, done_8).await?;
         if world
             .is_instance(&placed, &world.name("builtins:dict")?)
             .await?
@@ -1122,9 +1144,8 @@ fn dashboard_install_plugin(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_12, done_13).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1198,9 +1219,8 @@ fn installed_revision_for_consent(mut locals: Locals) -> BoxFuture<'static, Resu
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let meta = world
@@ -1336,9 +1356,8 @@ fn finish_dashboard_install(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_4? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             let declared = world
                 .call(
@@ -1439,11 +1458,7 @@ fn finish_dashboard_install(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_7? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_7?;
         }
         let mut kept_disabled = Val::Bool(false);
         if world.is_true(&enable).await? {
@@ -1591,6 +1606,10 @@ fn finish_dashboard_install(mut locals: Locals) -> BoxFuture<'static, Result> {
 }
 
 pub(super) static NAMES: Names = &[
+    code!(
+        "hermes_cli.plugins_cmd_install:shared_dependency_answers",
+        shared_dependency_answers
+    ),
     code!("hermes_cli.plugins_cmd_install:_pc", pc),
     code!(
         "hermes_cli.plugins_cmd_install:_known_issue_warnings",

@@ -1,5 +1,6 @@
 //! Runs tests of Hermes with the functions that `test-kit/port.py` wrote. `test-kit/hermes_tests.py` gives the tests as
-//! trees, in the file `HERMES_TESTS`. `HERMES_TEST` takes only the tests with this text in their names.
+//! trees, in the file `HERMES_TESTS`. `HERMES_TEST` takes only the tests with this text in their names. `HERMES_ASKED`
+//! shows each question for Python with its answer.
 #![expect(
     clippy::unwrap_used,
     clippy::panic,
@@ -12,13 +13,23 @@
 #[path = "../python/run.rs"]
 mod run;
 
+mod mock;
 mod pytest;
+mod python;
 
-use std::{collections::HashMap, env, fs, panic::AssertUnwindSafe, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    env, fs, mem,
+    panic::AssertUnwindSafe,
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
 
 use ferrmes_base::rules::Rule;
-use ferrmes_objects::{Args, Error, Names, Result, Val, World};
-use ferrmes_stdlib::environ;
+use ferrmes_objects::{
+    Args, Error, Form, Names, Native, Outside, Result, Val, World, is_method_of_data,
+};
+use ferrmes_stdlib::{environ, sys};
 use futures_util::FutureExt;
 use serde::Deserialize;
 use serde_json::Value;
@@ -28,6 +39,19 @@ use run::{Scope, WORLD};
 /// The helpers that Rust has by hand.
 static RULES: &[&&[&[Rule]]] = &[
     &ferrmes_access::access::RULES,
+    &ferrmes_apps::apps::a2a::RULES,
+    &ferrmes_apps::apps::mattermost::RULES,
+    &ferrmes_apps::apps::photon::RULES,
+    &ferrmes_apps::apps::whatsapp::RULES,
+    &ferrmes_apps::apps::whatsapp_cloud::RULES,
+    &ferrmes_automation::automation::RULES,
+    &ferrmes_busy::busy::RULES,
+    &ferrmes_commands::commands::RULES,
+    &ferrmes_delivery::delivery::RULES,
+    &ferrmes_life::life::RULES,
+    &ferrmes_profiles::profiles::RULES,
+    &ferrmes_relay::relay::RULES,
+    &ferrmes_turn::turn::RULES,
     &ferrmes_background::cron::RULES,
     &ferrmes_conversation::RULES,
     &ferrmes_helpers::helpers::RULES,
@@ -41,18 +65,76 @@ static RULES: &[&&[&[Rule]]] = &[
 fn world(names: impl Iterator<Item = Names>) -> World {
     let rules = RULES.iter().copied().flat_map(|part| part.iter());
     let rules = rules.copied().flatten();
-    World::with_rules(names, rules, environ::get)
+    let others = PARTS.iter().filter(|(part, _)| !is_here(part));
+    let others = others.flat_map(|(_, lists)| lists.iter().copied().flatten());
+    let others = others
+        .filter(|(name, native)| matches!(native, Native::Code(_)) && is_never_left_out(name));
+    World::without(
+        is_left_out,
+        names.flatten().chain(others),
+        rules,
+        environ::get,
+    )
+}
+
+/// The parts of Hermes that the gateway shares with the agent, as `src/gateway/live.rs` has them.
+static PARTS: LazyLock<[(&str, Vec<Names>); 5]> = LazyLock::new(|| {
+    let setup = ferrmes_boards::SETUP.iter().copied();
+    [
+        (
+            "boards",
+            ferrmes_boards::NAMES
+                .concat()
+                .into_iter()
+                .chain(setup)
+                .collect(),
+        ),
+        ("jobs", ferrmes_background::NAMES.concat()),
+        ("shared", ferrmes_shared::names().collect()),
+        ("storage", ferrmes_storage::names().collect()),
+        ("talk", ferrmes_talk::NAMES.to_vec()),
+    ]
+});
+
+/// `HERMES_PARTS` has the parts that run in Rust, with commas between them. The others run in Python, as in a gateway
+/// with `FERRMES_PARTS`. Without the variable, Rust runs all of them.
+fn is_here(part: &str) -> bool {
+    static CHOSEN: LazyLock<Option<String>> = LazyLock::new(|| env::var("HERMES_PARTS").ok());
+    let chosen = CHOSEN.as_deref();
+    chosen.is_none_or(|chosen| chosen.split(',').any(|chosen| chosen == part))
+}
+
+fn is_never_left_out(name: &str) -> bool {
+    name.contains("<locals>") || is_method_of_data(name)
+}
+
+fn is_left_out(name: &str) -> bool {
+    static PART_OF: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
+        let names = PARTS.iter().flat_map(|(part, lists)| {
+            let functions = lists.iter().copied().flatten();
+            functions
+                .filter(|(_, native)| matches!(native, Native::Code(_)))
+                .filter_map(move |(name, _)| Some((name.split_once(':')?.0, *part)))
+        });
+        names.collect()
+    });
+    let module = name.split(':').next().unwrap_or_default();
+    // These write YAML files that keep their comments. Only `ruamel.yaml` does that.
+    ["hermes_yaml", "utils.files"].contains(&module)
+        || PART_OF.get(module).is_some_and(|part| !is_here(part)) && !is_never_left_out(name)
 }
 
 /// The names that `port.py` wrote, and the ones of pytest.
 fn names() -> impl Iterator<Item = Names> {
-    ferrmes_shared::names()
-        .chain(ferrmes_background::NAMES.iter().copied().flatten().copied())
-        .chain(ferrmes_boards::NAMES.iter().copied().flatten().copied())
-        .chain(ferrmes_storage::names())
-        .chain(ferrmes_talk::NAMES.iter().copied())
-        .chain([pytest::NAMES])
+    let parts = PARTS.iter().filter(|(part, _)| is_here(part));
+    [mock::NAMES, pytest::NAMES]
+        .into_iter()
+        .chain(ferrmes_agent::NAMES.iter().copied())
+        .chain(parts.flat_map(|(_, lists)| lists.iter().copied()))
 }
+
+/// The home of the user, with a name that no test takes for its own folder.
+const HOME: &str = "home-of-the-user";
 
 #[derive(Deserialize)]
 struct Tests {
@@ -91,48 +173,10 @@ struct Parameter {
     index: usize,
 }
 
-/// The names of each file. A line that does not work, such as the import of a library, only leaves its names out.
-#[derive(Default)]
-struct Files(HashMap<String, Arc<Scope>>, Vec<String>);
-
-impl Files {
-    async fn scope(&mut self, file: &str, tests: &Tests) -> Arc<Scope> {
-        if let Some(scope) = self.0.get(file) {
-            return Arc::clone(scope);
-        }
-        let scope = Scope::new(None);
-        scope.put("__file__", format!("{}/{file}", run::HERMES).into());
-        scope.put(
-            "__name__",
-            file.trim_end_matches(".py").replace('/', ".").into(),
-        );
-        for line in &tests.files[file] {
-            if line["_"] == "ImportFrom"
-                && let Some(module) = line["module"]
-                    .as_str()
-                    .filter(|name| name.starts_with("tests."))
-            {
-                let place = format!("{}.py", module.replace('.', "/"));
-                if tests.files.contains_key(&place) {
-                    let other = Box::pin(self.scope(&place, tests)).await;
-                    for name in run::lines(&line["names"]) {
-                        let name = name["name"].as_str().unwrap();
-                        scope.put(name, other.get(name).unwrap_or_default());
-                    }
-                    continue;
-                }
-            }
-            let done = AssertUnwindSafe(run::run_lines(std::slice::from_ref(line), &scope));
-            let problem = match done.catch_unwind().await {
-                Ok(Ok(())) => continue,
-                Ok(Err(error)) => error.text(),
-                Err(_) => "not in the runner".to_owned(),
-            };
-            self.1.push(format!("{file}:{}: {problem}", line["line"]));
-        }
-        self.0.insert(file.to_owned(), Arc::clone(&scope));
-        scope
-    }
+/// The names of a file of tests.
+async fn file(name: &str) -> Arc<Scope> {
+    let module = name.trim_end_matches(".py").replace('/', ".");
+    run::source(Some(&module)).await.unwrap()
 }
 
 async fn call(function: &Val, args: Vec<Val>) -> Result {
@@ -140,17 +184,12 @@ async fn call(function: &Val, args: Vec<Val>) -> Result {
     WORLD.wait(value).await
 }
 
-async fn run_test(
-    test: &Test,
-    tests: &Tests,
-    files: &mut Files,
-    own: &HashMap<&str, Val>,
-) -> Result<()> {
+async fn run_test(test: &Test, own: &HashMap<&str, Val>) -> Result<()> {
     let mut known: HashMap<String, Val> = own
         .iter()
         .map(|(name, value)| ((*name).to_owned(), value.clone()))
         .collect();
-    let scope = files.scope(&test.file, tests).await;
+    let scope = file(&test.file).await;
     for parameter in &test.parameters {
         let all = WORLD
             .items(&run::eval(&parameter.values, &scope).await?)
@@ -171,7 +210,7 @@ async fn run_test(
         names.iter().map(find).collect()
     };
     for fixture in &test.fixtures {
-        let scope = files.scope(&fixture.file, tests).await;
+        let scope = file(&fixture.file).await;
         let param = match fixture.index {
             Some(index) => {
                 let all = run::eval(&fixture.values, &scope).await?;
@@ -220,13 +259,33 @@ async fn the_tests_of_hermes_pass() {
         println!("HERMES_TESTS has no file");
         return;
     };
-    let tests: Tests = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    let mut tests: Tests = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    let python = Arc::new(python::Python::new());
+    WORLD.connect(Arc::clone(&python) as _);
+    // The gateway has this package before anything else.
+    let import = Args::new(["gateway".into()]);
+    python
+        .ask(
+            None,
+            "importlib:import_module",
+            Some(import),
+            Form::Value,
+            &WORLD,
+        )
+        .await
+        .unwrap();
+    run::SOURCES.set(mem::take(&mut tests.files)).ok();
     let only = env::var("HERMES_TEST").unwrap_or_default();
     let (mut count, mut bad) = (0, 0);
-    let mut files = Files::default();
     for (name, _) in environ::all() {
         environ::set(&name, None);
     }
+    // Python remembers this folder, so it is the same one for all tests.
+    let files = tempfile::tempdir().unwrap();
+    let files = files.path().to_string_lossy().into_owned();
+    let python = fs::canonicalize(run::HERMES).unwrap();
+    let python = python.with_file_name("venv").join("bin/python");
+    sys::set("executable", python.to_string_lossy().as_ref().into());
     for test in tests.tests.iter().filter(|test| test.name.contains(&only)) {
         count += 1;
         let folder = tempfile::Builder::new()
@@ -235,16 +294,16 @@ async fn the_tests_of_hermes_pass() {
             .unwrap();
         let root = fs::canonicalize(folder.path()).unwrap();
         let place = |name: &str| root.join(name).to_string_lossy().into_owned();
-        for name in ["home", "hermes_test/sessions", "hermes_test/cron", "t"] {
+        for name in [HOME, "hermes_test/sessions", "hermes_test/cron"] {
             fs::create_dir_all(place(name)).unwrap();
         }
         fs::create_dir_all(place("hermes_test/memories")).unwrap();
         fs::create_dir_all(place("hermes_test/skills")).unwrap();
-        let home = place("home");
+        let home = place(HOME);
         for (name, value) in [
             ("HOME", &*home),
             ("PATH", "/usr/local/bin:/usr/bin:/bin"),
-            ("TMPDIR", &place("t")),
+            ("TMPDIR", &*files),
             ("TZ", "UTC"),
             ("LANG", "C.UTF-8"),
             ("PYTHONHASHSEED", "0"),
@@ -258,6 +317,8 @@ async fn the_tests_of_hermes_pass() {
         env::set_current_dir(run::HERMES).unwrap();
         let patch = Arc::new(pytest::MonkeyPatch::default());
         let output = pytest::Output::start(&WORLD).await;
+        let log = Arc::new(mock::Caplog::default());
+        log.start(&WORLD).await.unwrap();
         let path = WORLD.look_up("pathlib:Path").await.unwrap();
         let own = HashMap::from([
             (
@@ -268,8 +329,9 @@ async fn the_tests_of_hermes_pass() {
             ),
             ("monkeypatch", Val::Object(Arc::clone(&patch) as _)),
             ("capsys", Val::object(output)),
+            ("caplog", Val::Object(Arc::clone(&log) as _)),
         ]);
-        let run = AssertUnwindSafe(run_test(test, &tests, &mut files, &own)).catch_unwind();
+        let run = AssertUnwindSafe(run_test(test, &own)).catch_unwind();
         let result = match tokio::time::timeout(Duration::from_secs(60), run).await {
             Err(_) => Some("it does not end".to_owned()),
             Ok(Err(panic)) => {
@@ -283,6 +345,7 @@ async fn the_tests_of_hermes_pass() {
             Ok(Ok(Ok(()))) => None,
         };
         patch.undo().await;
+        log.end(&WORLD).await.unwrap();
         pytest::Output::end();
         for (name, _) in environ::all() {
             environ::set(&name, None);
@@ -295,8 +358,11 @@ async fn the_tests_of_hermes_pass() {
             None => println!("ok {}", test.name),
         }
     }
-    for problem in &files.1 {
+    for problem in &*run::LEFT_OUT.lock().unwrap() {
         println!("left out {problem}");
+    }
+    for (name, count) in &*python::ASKED.lock().unwrap() {
+        println!("asked Python {count} times for {name}");
     }
     println!("{} of {count} tests of Hermes pass", count - bad);
     assert!(count > 0, "no tests");

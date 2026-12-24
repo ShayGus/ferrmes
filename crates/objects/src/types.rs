@@ -131,6 +131,7 @@ const BYTES: &[&str] = &[
     "hex",
     "index",
     "join",
+    "ljust",
     "lower",
     "lstrip",
     "partition",
@@ -139,6 +140,7 @@ const BYTES: &[&str] = &[
     "replace",
     "rfind",
     "rindex",
+    "rjust",
     "rpartition",
     "rsplit",
     "rstrip",
@@ -1619,6 +1621,18 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
         "removesuffix" => bytes.strip_suffix(part).unwrap_or(bytes).to_vec().into(),
         "lower" => bytes.to_ascii_lowercase().into(),
         "upper" => bytes.to_ascii_uppercase().into(),
+        "ljust" | "rjust" => {
+            let width = first.int().and_then(|width| usize::try_from(width).ok());
+            let fill = args.items.get(1).and_then(Val::bytes).unwrap_or(b" ");
+            let rest = width.unwrap_or_default().saturating_sub(bytes.len());
+            let (own, more) = (bytes.to_vec(), fill.repeat(rest));
+            let parts = if name == "ljust" {
+                [own, more]
+            } else {
+                [more, own]
+            };
+            parts.concat().into()
+        }
         "__add__" => [&**bytes, part].concat().into(),
         "__mul__" => {
             let count = usize::try_from(first.int().unwrap_or_default()).unwrap_or_default();

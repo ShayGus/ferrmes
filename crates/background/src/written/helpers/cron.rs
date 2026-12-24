@@ -108,9 +108,8 @@ fn active_cron_provider_name(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -192,9 +191,8 @@ fn builtin_gateway_liveness(locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
                 match leave(world, &scope_3, done_4).await? {
-                    Flow::Next => {}
                     flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
+                    Flow::Next | Flow::Break | Flow::Continue => {}
                 }
                 if world
                     .is_true(
@@ -262,9 +260,8 @@ fn builtin_gateway_liveness(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -360,9 +357,8 @@ fn format_lateness(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if ordered(world, &seconds, &Val::Int(60), std::cmp::Ordering::is_lt).await? {
             return Ok({
@@ -2176,9 +2172,8 @@ return Ok(Flow::Return(Val::Int(1)));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Int(0))
     })
@@ -2815,9 +2810,8 @@ fn probe_then_list_jobs(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3477,11 +3471,7 @@ Val::from(shown_8) }, world.get(&world.look_up("hermes_cli.cron:Colors").await?,
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_9, done_10).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_9, done_10).await?;
             let mut pids = if !host.is_none() {
                 list(vec![])
             } else {
@@ -3524,11 +3514,7 @@ Val::from(shown_8) }, world.get(&world.look_up("hermes_cli.cron:Colors").await?,
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_11, done_12).await? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break | Flow::Continue => {}
-                }
+                leave(world, &scope_11, done_12).await?;
                 if !world.is_true(&gateway_alive_via_lock).await? {
                     served_by_multiplexer = world
                         .call(
@@ -3578,11 +3564,7 @@ Val::from(shown_8) }, world.get(&world.look_up("hermes_cli.cron:Colors").await?,
                         Ok(Flow::Next)
                     })
                     .await;
-                    match leave(world, &scope_13, done_14).await? {
-                        Flow::Next => {}
-                        Flow::Return(value) => return Ok(value),
-                        Flow::Break | Flow::Continue => {}
-                    }
+                    leave(world, &scope_13, done_14).await?;
                 }
             }
             if !host.is_none() {
@@ -3625,11 +3607,7 @@ Val::from(shown_8) }, world.get(&world.look_up("hermes_cli.cron:Colors").await?,
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_17, done_18).await? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break | Flow::Continue => {}
-                }
+                leave(world, &scope_17, done_18).await?;
                 let host_profile = if !owner.is_none() {
                     world.get(&owner, "profile_label").await?
                 } else {
@@ -3791,11 +3769,7 @@ Val::from(shown_20) }])).await?;
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_22, done_23).await? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break | Flow::Continue => {}
-                }
+                leave(world, &scope_22, done_23).await?;
                 call(world, "builtins:print", Args::new([text("\n  Start the ONE host gateway (it multiplexes every profile, this one included):\n    hermes --profile default gateway install   # user service\n    sudo hermes --profile default gateway install --system  # Linux servers: boot-time service\n    hermes --profile default gateway run       # Or run in foreground")])).await?;
                 if !contains(
                     world,
@@ -4269,9 +4243,8 @@ fn script_health_issue(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !(world
             .is_true(&world.call(&path, "exists", Args::default()).await?)
@@ -4928,11 +4901,7 @@ Val::from(shown_11) }])).await?;
                 })
                 .await;
             }
-            match done_12? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_12?;
         }
         Ok(issues.clone())
     })
@@ -5594,9 +5563,8 @@ fn cron_edit(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&job).await? {
             call(
@@ -5970,11 +5938,7 @@ fn job_action(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_1, done_2).await?;
         }
         let mut result = Val::None;
         let done_3 = block(async {
@@ -5989,7 +5953,7 @@ fn job_action(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_4 = block(async {
+        block(async {
             if !stateless_token.is_none() {
                 world
                     .call(
@@ -6002,16 +5966,7 @@ fn job_action(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_4 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         if !(world
             .is_true(
                 &world
@@ -6446,9 +6401,8 @@ fn cron_resume(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&job).await? {
             call(
@@ -6895,9 +6849,8 @@ fn cron_notepad(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

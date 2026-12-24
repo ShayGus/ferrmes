@@ -120,9 +120,8 @@ fn parse_time(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -208,9 +207,8 @@ fn duration_ms(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -437,11 +435,7 @@ fn emit_execution_state(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -538,9 +532,8 @@ fn is_overdue(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -909,12 +902,7 @@ fn build_cron_health_snapshot(locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_5?;
         }
         call(
             world,
@@ -949,7 +937,15 @@ pub(super) static NAMES: Names = &[
         "agent.monitoring.cron_health:_freshness_metric",
         freshness_metric
     ),
+    code!(
+        "agent.monitoring.cron_health:_freshness_metric.<locals>.build",
+        freshness_metric_build
+    ),
     code!("agent.monitoring.cron_health:_single_metric", single_metric),
+    code!(
+        "agent.monitoring.cron_health:_single_metric.<locals>.<lambda>:148",
+        single_metric_lambda
+    ),
     code!("agent.monitoring.cron_health:<lambda>:154", lambda_2),
     code!("agent.monitoring.cron_health:<lambda>:155", lambda_3),
     code!("agent.monitoring.cron_health:<lambda>:156", lambda_4),

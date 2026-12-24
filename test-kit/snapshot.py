@@ -53,6 +53,7 @@ import sys
 import tempfile
 import threading
 import types
+import typing
 import weakref
 from annotationlib import Format
 from pathlib import Path, PurePath
@@ -99,7 +100,7 @@ class Fresh:
 
     # Other modules put themselves into these while they load.
     STAYS = {("agent.onboarding_record", "_ended_listeners"), ("persistence.sqlite._backend", "_CAPABILITY_OVERRIDES"),
-             ("persistence.sqlite._backend", "_REPOSITORY_FACTORIES")}
+             ("persistence.sqlite._backend", "_REPOSITORY_FACTORIES"), ("persistence.sqlite._holder", "_token_delta_applier")}
 
     def __init__(self):
         self.modules = {}
@@ -205,6 +206,8 @@ class Snapshot:
             return {"$method": value.__name__, "of": self.value(owner)}
         if kind is types.MethodType:
             return {"$method": value.__func__.__name__, "of": self.value(value.__self__)}
+        if isinstance(value, typing._SpecialGenericAlias):  # `isinstance(thing, typing.Mapping)` asks its class
+            return {"$class": self.name(value.__origin__)}
         if getattr(value, "__module__", None) == "typing" or kind.__module__ == "typing" or isinstance(value, (types.GenericAlias, types.UnionType)):
             return {"$type": str(value)}
         return {"$obj": self.object(value)}
@@ -517,6 +520,9 @@ def main():
     options = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         one, other = run(folder, "ada"), run(folder, "bob")
+    if len(one["objects"]) != len(other["objects"]):
+        modules = [name for name in one["modules"] if len(str(one["modules"][name])) != len(str(other["modules"].get(name)))]
+        sys.exit(f"The two runs have different objects. Begin to look here: {modules[:5]}, {one['broken']}, {other['broken']}")
     changes = []
     content = joined(one, other, "", changes)
     for name, error in content.pop("broken").items():

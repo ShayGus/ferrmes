@@ -61,11 +61,7 @@ fn payload_fields(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let get_active_profile_name = world
             .look_up("hermes_cli.profiles:get_active_profile_name")
             .await?;

@@ -159,9 +159,8 @@ fn stamp_exit(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
@@ -186,9 +185,8 @@ fn stamp_exit(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -299,9 +297,8 @@ fn flush_before_hard_exit(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world
             .is_true(&world.call(&worker, "is_alive", Args::default()).await?)
@@ -505,11 +502,7 @@ fn purge_pending_receipts(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -566,11 +559,7 @@ call(world, "hermes_cli.observability.shared_metrics_process:_write_marker", Arg
 world.call(&world.look_up("hermes_cli.observability.shared_metrics_process:_STATE").await?, "update", Args::default().with("path", path.clone()).with("record", record.clone())).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_7, done_8).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_7, done_8).await?;
 let new_9 = call(world, "hermes_cli.observability.shared_metrics_process:_excepthook", Args::new([world.look_up("sys:excepthook").await?])).await?;
 world.set(&world.look_up("sys").await?, "excepthook", new_9).await?;
 call(world, "atexit:register", Args::new([world.look_up("hermes_cli.observability.shared_metrics_process:stamp_exit").await?, text("clean")])).await?;
@@ -597,9 +586,8 @@ Ok(Flow::Next)
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -677,9 +665,8 @@ fn claimer_alive(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .call(
@@ -771,9 +758,8 @@ fn claim(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !(world
             .is_instance(&record, &world.name("builtins:dict")?)
@@ -869,9 +855,8 @@ fn claim(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_4? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(claimed.clone())
     })
@@ -981,11 +966,7 @@ fn settle_claim(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1100,12 +1081,7 @@ fn report_dead_markers(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_4? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_4?;
                 let rows = if world
                     .is_instance(&record, &world.name("builtins:dict")?)
                     .await?
@@ -1204,7 +1180,7 @@ fn report_dead_markers(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        let end_7 = block(async {
+        block(async {
             world
                 .call(
                     &reset_hermes_home_override,
@@ -1215,16 +1191,7 @@ fn report_dead_markers(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_7 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1275,11 +1242,7 @@ fn arm_turn(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1304,20 +1267,11 @@ let done_2 = block(async {
 world.call(&emit, "__call__", Args::new([world.get(&contract, "PROCESS_EXIT_MARK").await?, world.closure("hermes_cli.observability.shared_metrics_process:record_watchdog_turn_abort.<locals>.<lambda>", &[], record_watchdog_turn_abort_lambda, vec![], &[])])).await?;
 Ok(Flow::Next)
 }).await;
-let end_3 = block(async {
+block(async {
 world.call(&reset_hermes_home_override, "__call__", Args::new([token.clone()])).await?;
 Ok(Flow::Next)
 }).await?;
-match end_3 {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
-match done_2? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_2?;
 Ok(Flow::Next)
 }).await;
         if let Err(error_4) = &done_1 {
@@ -1340,9 +1294,8 @@ Ok(Flow::Next)
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

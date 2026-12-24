@@ -1108,9 +1108,16 @@ impl World {
         let is_here = function.parameters.is_some()
             || self.0.natives.contains_key(name)
             || self.0.code.contains_key(name)
+            || self.is_method_of_native(name)
             || (self.0.rules.contains_key(name) && self.function_text(name).is_some())
             || hermes::is_gateway(module_of(name));
         if is_here { None } else { self.0.outside.get() }
+    }
+
+    /// Whether it is a method of a class that the store has itself, such as `dict.__init__`.
+    fn is_method_of_native(&self, name: &str) -> bool {
+        let class = name.rsplit_once('.').map(|(class, _)| class);
+        class.is_some_and(|class| matches!(self.0.natives.get(class), Some(Native::Class { .. })))
     }
 
     /// The class and the fields of a value that Hermes treats as plain data.
@@ -1332,6 +1339,11 @@ impl World {
             if self.0.natives.contains_key(whole.as_str()) || self.python().is_none() {
                 lock(&self.0.values).insert(whole, new);
                 return Ok(());
+            }
+            if let Some(outside) = self.python() {
+                let args = Some(Args::new([value.clone(), name.into(), new]));
+                let done = outside.ask(None, "builtins:setattr", args, Form::Value, self);
+                return done.await.map(drop);
             }
         }
         match value {

@@ -231,7 +231,7 @@ fn standalone_send(mut locals: Locals) -> BoxFuture<'static, Result> {
                             ])));
                         })
                         .await;
-                        let end_7 = block(async {
+                        block(async {
                             world
                                 .call(
                                     &pool,
@@ -242,15 +242,9 @@ fn standalone_send(mut locals: Locals) -> BoxFuture<'static, Result> {
                             Ok(Flow::Next)
                         })
                         .await?;
-                        match end_7 {
-                            Flow::Next => {}
-                            flow @ Flow::Return(_) => return Ok(flow),
-                            flow => return Ok(flow),
-                        }
                         match done_6? {
-                            Flow::Next => {}
                             flow @ Flow::Return(_) => return Ok(flow),
-                            flow => return Ok(flow),
+                            Flow::Next | Flow::Break | Flow::Continue => {}
                         }
                         Ok(Flow::Next)
                     })
@@ -322,9 +316,8 @@ fn standalone_send(mut locals: Locals) -> BoxFuture<'static, Result> {
                         }
                     }
                     match done_5? {
-                        Flow::Next => {}
                         flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
+                        Flow::Next | Flow::Break | Flow::Continue => {}
                     }
                     Ok(Flow::Next)
                 })
@@ -342,9 +335,8 @@ fn standalone_send(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -578,9 +570,8 @@ Ok(Flow::Next)
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut note = {
             let mut shown_8 = String::new();

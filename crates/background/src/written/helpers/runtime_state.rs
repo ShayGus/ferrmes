@@ -227,12 +227,7 @@ fn make_lease_dirs(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_6? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_6?;
                 let child = call(
                     world,
                     "os:open",
@@ -283,11 +278,7 @@ fn make_lease_dirs(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     Ok(Flow::Next)
                                 })
                                 .await;
-                                match leave(world, &scope_10, done_11).await? {
-                                    Flow::Next => {}
-                                    flow @ Flow::Return(_) => return Ok(flow),
-                                    flow => return Ok(flow),
-                                }
+                                leave(world, &scope_10, done_11).await?;
                                 world
                                     .set(
                                         &exc,
@@ -301,12 +292,7 @@ fn make_lease_dirs(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await;
                         }
                     }
-                    match done_8? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        Flow::Break => break,
-                        Flow::Continue => continue,
-                    }
+                    done_8?;
                 } else if equal(
                     world,
                     &world
@@ -340,12 +326,7 @@ fn make_lease_dirs(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    match leave(world, &scope_12, done_13).await? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        Flow::Break => break,
-                        Flow::Continue => continue,
-                    }
+                    leave(world, &scope_12, done_13).await?;
                 }
                 parent = child.clone();
             }
@@ -356,9 +337,8 @@ fn make_lease_dirs(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -491,11 +471,7 @@ fn lease_directory(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     Ok(Flow::Next)
                                 })
                                 .await;
-                                match leave(world, &scope_4, done_5).await? {
-                                    Flow::Next => {}
-                                    flow @ Flow::Return(_) => return Ok(flow),
-                                    flow => return Ok(flow),
-                                }
+                                leave(world, &scope_4, done_5).await?;
                                 world
                                     .set(
                                         &exc,
@@ -509,11 +485,7 @@ fn lease_directory(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await;
                         }
                     }
-                    match done_2? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    done_2?;
                 }
                 Ok(Flow::Next)
             })
@@ -528,12 +500,7 @@ fn lease_directory(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_1?;
             if world
                 .is_true(&world.call(&lease.get(), "exists", Args::default()).await?)
                 .await?
@@ -640,11 +607,7 @@ fn lease_directory_release(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         Ok(Val::None)
     })
 }
@@ -810,9 +773,8 @@ fn open_lease_probe(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -858,10 +820,8 @@ fn prune_unlocked_leases(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             let done_5 = block(async {
                 if !(world
@@ -896,32 +856,17 @@ fn prune_unlocked_leases(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await;
                         }
                     }
-                    match done_6? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    done_6?;
                 }
                 Ok(Flow::Next)
             })
             .await;
-            let end_8 = block(async {
+            block(async {
                 call(world, "os:close", Args::new([fd.clone()])).await?;
                 Ok(Flow::Next)
             })
             .await?;
-            match end_8 {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_5?;
         }
         Ok(held.clone())
     })

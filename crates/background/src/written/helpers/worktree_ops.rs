@@ -112,11 +112,46 @@ fn git_quiet(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+        done_1?;
+        Ok(Val::None)
+    })
+}
+
+/// `hermes_cli.worktree_ops:release_lsp_clients`
+fn release_lsp_clients(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let wt_path = locals.take("wt_path");
+        let mut done_1 = block(async {
+            let release_workspace = world.look_up("agent.lsp:release_workspace").await?;
+            world
+                .call(&release_workspace, "__call__", Args::new([wt_path.clone()]))
+                .await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        if let Err(error_2) = &done_1 {
+            let error_2 = error_2.clone();
+            if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
+                let e = Val::from(error_2.clone());
+                done_1 = block(async {
+                    world
+                        .call(
+                            &world.look_up("hermes_cli.worktree_ops:logger").await?,
+                            "debug",
+                            Args::new([
+                                text("LSP release for worktree %s failed: %s"),
+                                wt_path.clone(),
+                                e.clone(),
+                            ]),
+                        )
+                        .await?;
+                    Ok(Flow::Next)
+                })
+                .await;
+            }
         }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -458,9 +493,8 @@ fn worktree_has_unpushed_commits(mut locals: Locals) -> BoxFuture<'static, Resul
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -707,9 +741,8 @@ fn worktree_is_dirty(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -751,9 +784,8 @@ fn repo_is_shallow(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -893,10 +925,8 @@ fn deepen_shallow_repo(mut locals: Locals) -> BoxFuture<'static, Result> {
                         }
                     }
                     match done_10? {
-                        Flow::Next => {}
                         flow @ Flow::Return(_) => return Ok(flow),
-                        Flow::Break => break,
-                        Flow::Continue => continue,
+                        Flow::Next | Flow::Break | Flow::Continue => {}
                     }
                     if equal(
                         world,
@@ -945,7 +975,7 @@ fn deepen_shallow_repo(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            let end_13 = block(async {
+            block(async {
                 let mark_unmarked_packs_promisor = world
                     .look_up("hermes_cli.gitlock:mark_unmarked_packs_promisor")
                     .await?;
@@ -964,15 +994,9 @@ fn deepen_shallow_repo(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await?;
-            match end_13 {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
             match done_7? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
@@ -998,9 +1022,8 @@ fn deepen_shallow_repo(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let deepened = Val::Bool(
             !(world
@@ -1088,9 +1111,8 @@ fn load_worktree_merge_cache(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if world
@@ -1197,11 +1219,7 @@ fn save_worktree_merge_cache(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1455,9 +1473,8 @@ fn worktree_commits_all_merged_upstream(mut locals: Locals) -> BoxFuture<'static
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1627,9 +1644,8 @@ fn worktree_branch_pr_merged(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1795,9 +1811,8 @@ fn fetch_remote_branch_heads(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1863,9 +1878,8 @@ fn worktree_branch_pushed_exact(mut locals: Locals) -> BoxFuture<'static, Result
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1972,9 +1986,8 @@ fn retained_tree_is_live(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
@@ -2000,9 +2013,8 @@ fn retained_tree_is_live(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2182,9 +2194,8 @@ fn worktree_lock_reason(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2225,9 +2236,8 @@ fn worktree_lock_is_live(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&found).await? || reason.is_none() {
             return Ok(Val::None);
@@ -2299,9 +2309,8 @@ fn worktree_lock_is_live(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_7? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         if !db_path.is_none() {
@@ -2393,9 +2402,8 @@ fn resumable_pins(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2529,10 +2537,8 @@ fn prune_candidates(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             world
                 .call(
@@ -2669,11 +2675,7 @@ fn classify_prune_candidates(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_3, done_4).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_3, done_4).await?;
             } else {
                 verdicts = list({
                     let mut all_6 = Vec::new();
@@ -2725,11 +2727,7 @@ fn classify_prune_candidates(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         if !equal(
             world,
             &call(world, "builtins:len", Args::new([merge_cache.get()])).await?,
@@ -2773,9 +2771,8 @@ fn classify_prune_candidates_get_remote_heads(mut locals: Locals) -> BoxFuture<'
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2838,11 +2835,7 @@ fn classify_prune_candidates_classify(mut locals: Locals) -> BoxFuture<'static, 
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_4, done_5).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_4, done_5).await?;
             let mut merged = call(
                 world,
                 "hermes_cli.worktree_ops:_worktree_commits_all_merged_upstream",
@@ -2870,11 +2863,7 @@ fn classify_prune_candidates_classify(mut locals: Locals) -> BoxFuture<'static, 
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_6, done_7).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_6, done_7).await?;
             if !world.is_true(&merged).await?
                 && !(world
                     .is_true(
@@ -3230,10 +3219,8 @@ fn reap_prune_verdicts(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_11? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
         }
         Ok(Val::tuple([preserved_stale.clone(), kept_branches.clone()]))
@@ -3256,7 +3243,7 @@ fn prune_stale_worktrees(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             call(
                 world,
                 "hermes_cli.worktree_ops:_reclaim_orphan_install_states",
@@ -3266,16 +3253,7 @@ fn prune_stale_worktrees(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -3330,11 +3308,7 @@ fn reclaim_orphan_install_states(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -3544,11 +3518,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -3595,9 +3565,8 @@ fn branch_owners(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let fields = NewDict::default().done();
         let mut each_3 = Each::of(
@@ -3819,11 +3788,7 @@ fn owner_archived(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_13, done_14).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_13, done_14).await?;
                 Ok(Flow::Next)
             })
             .await;
@@ -3859,12 +3824,7 @@ fn owner_archived(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_12? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_12?;
         }
         Ok(archived.clone())
     })
@@ -3926,9 +3886,8 @@ fn branch_tip_dates(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&refs).await? || !world.is_true(&common_dir).await? {
             return Ok(NewDict::default().done());
@@ -4037,10 +3996,8 @@ fn branch_tip_dates(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_10? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
         }
         Ok(dates.clone())
@@ -4216,11 +4173,7 @@ fn holding_unique_commits(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(held.clone())
     })
 }
@@ -4280,9 +4233,8 @@ fn prune_orphaned_branches(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let active_branches = call(world, "builtins:set", Args::default()).await?;
         let mut done_6 = block(async {
@@ -4358,9 +4310,8 @@ fn prune_orphaned_branches(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_6? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_10 = block(async {
             let current = world
@@ -4398,11 +4349,7 @@ fn prune_orphaned_branches(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_10 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_10? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_10?;
         world
             .call(&active_branches, "add", Args::new([text("main")]))
             .await?;
@@ -4578,6 +4525,10 @@ pub(super) static NAMES: Names = &[
     code!("hermes_cli.worktree_ops:_git", git),
     code!("hermes_cli.worktree_ops:_git_out", git_out),
     code!("hermes_cli.worktree_ops:_git_quiet", git_quiet),
+    code!(
+        "hermes_cli.worktree_ops:release_lsp_clients",
+        release_lsp_clients
+    ),
     code!(
         "hermes_cli.worktree_ops:_worktreeinclude_entries",
         worktreeinclude_entries

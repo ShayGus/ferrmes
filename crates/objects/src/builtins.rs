@@ -20,7 +20,7 @@ use crate::{
     frame::number_of,
     function::Function,
     records,
-    steps::Items,
+    steps::{Answers, Items},
     threads,
     types::{self, Lazy, Slice},
     value::Set,
@@ -462,7 +462,13 @@ const OWN: Names = &[
     ),
     (
         "builtins:iter",
-        work!(|args, world| world.iterator(&first(&args)).await),
+        work!(|args, world| match args.items.get(1) {
+            Some(end) => Ok(Val::object(Answers {
+                function: first(&args),
+                end: end.clone(),
+            })),
+            None => world.iterator(&first(&args)).await,
+        }),
     ),
     (
         "builtins:reversed",
@@ -798,10 +804,17 @@ async fn int(args: &Args, world: &World) -> Result {
         }
         Some(Val::Bytes(bytes)) => {
             let text = String::from_utf8_lossy(&bytes).into_owned();
-            text.trim().parse::<i128>().map(Val::from).map_err(|_| {
+            let base = args.get(1, "base").and_then(Val::int).unwrap_or(10);
+            let number = u32::try_from(base)
+                .ok()
+                .and_then(|base| i128::from_str_radix(text.trim(), base).ok());
+            number.map(Val::from).ok_or_else(|| {
                 wrong(
                     "ValueError",
-                    format!("invalid literal for int() with base 10: {}", value.repr()),
+                    format!(
+                        "invalid literal for int() with base {base}: {}",
+                        value.repr()
+                    ),
                 )
             })
         }

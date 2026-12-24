@@ -74,9 +74,8 @@ fn code_identity(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(NewDict::default().done())
     })
@@ -878,9 +877,8 @@ fn record(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -911,6 +909,95 @@ fn record_step(mut locals: Locals) -> BoxFuture<'static, Result> {
         )
         .await?;
         Ok(Val::None)
+    })
+}
+
+/// `hermes_cli.update_receipt:_profile_homes`
+fn profile_homes(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let get_default_hermes_home = world
+            .look_up("hermes_cli.profiles:_get_default_hermes_home")
+            .await?;
+        let get_profiles_root = world
+            .look_up("hermes_cli.profiles:_get_profiles_root")
+            .await?;
+        let profile_id_re = world.look_up("hermes_cli.profiles:_PROFILE_ID_RE").await?;
+        let homes = list(vec![]);
+        let default_home = world
+            .call(&get_default_hermes_home, "__call__", Args::default())
+            .await?;
+        if world
+            .is_true(&world.call(&default_home, "is_dir", Args::default()).await?)
+            .await?
+        {
+            world
+                .call(
+                    &homes,
+                    "append",
+                    Args::new([Val::tuple([text("default"), default_home.clone()])]),
+                )
+                .await?;
+        }
+        let root = world
+            .call(&get_profiles_root, "__call__", Args::default())
+            .await?;
+        if world
+            .is_true(&world.call(&root, "is_dir", Args::default()).await?)
+            .await?
+        {
+            world
+                .call(
+                    &homes,
+                    "extend",
+                    Args::new([list({
+                        let mut all_1 = Vec::new();
+                        let mut each_2 = Each::of(
+                            world,
+                            &call(
+                                world,
+                                "builtins:sorted",
+                                Args::new([world.call(&root, "iterdir", Args::default()).await?]),
+                            )
+                            .await?,
+                        )
+                        .await?;
+                        while let Some(thing_3) = each_2.next(world).await? {
+                            let entry = thing_3;
+                            if !(world
+                                .is_true(&world.call(&entry, "is_dir", Args::default()).await?)
+                                .await?
+                                && (!equal(
+                                    world,
+                                    &world.get(&entry, "name").await?,
+                                    &text("default"),
+                                )
+                                .await?)
+                                && world
+                                    .is_true(
+                                        &world
+                                            .call(
+                                                &profile_id_re,
+                                                "match",
+                                                Args::new([world.get(&entry, "name").await?]),
+                                            )
+                                            .await?,
+                                    )
+                                    .await?)
+                            {
+                                continue;
+                            }
+                            all_1.push(Val::tuple([
+                                world.get(&entry, "name").await?,
+                                entry.clone(),
+                            ]));
+                        }
+                        all_1
+                    })]),
+                )
+                .await?;
+        }
+        Ok(homes.clone())
     })
 }
 
@@ -961,4 +1048,5 @@ pub(super) static NAMES: Names = &[
     code!("hermes_cli.update_receipt:_receipt_dir", receipt_dir),
     code!("hermes_cli.update_receipt:_record", record),
     code!("hermes_cli.update_receipt:record_step", record_step),
+    code!("hermes_cli.update_receipt:_profile_homes", profile_homes),
 ];
