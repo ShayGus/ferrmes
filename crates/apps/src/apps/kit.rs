@@ -8,11 +8,10 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     commands::step::{self, Step},
-    python::repr,
+    python::{class_name, repr},
     rules::{
-        Answer, Call,
+        HermesError,
         live::Live,
-        macros::answer,
         values::{Dict, NEW, Set, Tuple, is_true, to_text},
     },
 };
@@ -33,6 +32,52 @@ pub fn word_of(map: &Map<String, Value>, key: &str) -> String {
 /// `bool(map.get(key))`.
 pub fn is_set(map: &Map<String, Value>, key: &str) -> bool {
     map.get(key).is_some_and(is_true)
+}
+
+/// Gives a new object its fields.
+pub async fn fill(this: &Live<'_>, fields: Value) -> Step<()> {
+    this.call("__dict__.update", [fields]).await
+}
+
+/// Does the part of a new adapter that is the same for all chat apps.
+pub async fn begin(this: &Live<'_>, app: impl Serialize) -> Step<()> {
+    let base = this.other("gateway.platforms.base:BasePlatformAdapter.__init__");
+    base.call("", (this, this.given("config"), app)).await
+}
+
+/// `config.extra or {}`: the settings of the app in `config.yaml`, for a function of Python and as values.
+pub async fn settings_of<'a>(this: &Live<'a>) -> Step<(Live<'a>, Map<String, Value>)> {
+    let config = this.given("config");
+    let known: Option<Value> = config.known_field("extra").await?;
+    match known {
+        Some(Value::Object(known)) if !known.is_empty() => Ok((config.part("extra").await?, known)),
+        _ => {
+            let none = this.other("builtins:dict").part_of("", ()).await?;
+            Ok((none, Map::new()))
+        }
+    }
+}
+
+/// The text, for a function that only a text has, such as `strip`.
+pub fn text_for<'v>(value: &'v Value, function: &str) -> Step<&'v str> {
+    value.as_str().ok_or_else(|| {
+        let class = class_name(value);
+        let why = format!("'{class}' object has no attribute '{function}'");
+        HermesError::new("builtins:AttributeError", why)
+    })
+}
+
+/// Gives a chat app to the gateway. The names of its settings are in the file `gateway_env.py` beside the adapter.
+pub async fn plug_in(context: &Live<'_>, folder: &str, mut about: Value) -> Step<()> {
+    let own = |name: &str| context.other(&format!("{folder}.gateway_env:{name}"));
+    about["env_overrides"] = json!(own("ENV_OVERRIDES"));
+    about["env_enable_credentials"] = json!(own("ENV_ENABLE_CREDENTIALS"));
+    if let (Some(about), Value::Object(rights)) =
+        (about.as_object_mut(), own("AUTHZ").field("").await?)
+    {
+        about.extend(rights);
+    }
+    context.call_named("register_platform", (), about).await
 }
 
 /// `SendResult(...)`: what happened to a message.
@@ -148,44 +193,26 @@ impl<'a> Settings<'a> {
     }
 }
 
-/// The first values of the fields of an adapter.
+/// The first values of the fields of an adapter, for [`fill`].
 #[derive(Default)]
-pub struct Fields(Vec<(&'static str, Value)>);
+pub struct Fields(Map<String, Value>);
 
 impl Fields {
-    pub fn set(&mut self, name: &'static str, value: impl Into<Value>) {
-        self.0.push((name, value.into()));
+    pub fn set(&mut self, name: &str, value: impl Into<Value>) {
+        self.0.insert(name.to_owned(), value.into());
     }
 
     /// Each of these fields gets the same value.
-    pub fn all<const COUNT: usize>(&mut self, names: [&'static str; COUNT], value: &Value) {
-        self.0.extend(names.map(|name| (name, value.clone())));
+    pub fn all<const COUNT: usize>(&mut self, names: [&str; COUNT], value: &Value) {
+        for name in names {
+            self.set(name, value.clone());
+        }
     }
 }
 
-/// The constructor of an adapter: `super().__init__(config, platform)`, and then its own fields.
-pub async fn construct(
-    call: &Call,
-    platform: impl Serialize,
-    fields: impl Future<Output = Step<Fields>>,
-) -> Option<Answer> {
-    let near = Live::argument(call, "self");
-    let work = async {
-        let base = near.other("gateway.platforms.base:BasePlatformAdapter.__init__");
-        base.call::<()>("", (&near, near.given("config"), platform))
-            .await?;
-        fields.await
-    };
-    match work.await {
-        Ok(Fields(fields)) => {
-            let fields = fields.into_iter();
-            Some(
-                fields.fold(Answer::of(&Value::Null)?, |answer, (name, value)| {
-                    answer.changes(&format!("self.{name}"), value)
-                }),
-            )
-        }
-        Err(error) => answer(Err::<(), _>(error)),
+impl From<Fields> for Value {
+    fn from(Fields(fields): Fields) -> Self {
+        fields.into()
     }
 }
 
@@ -220,14 +247,14 @@ macro_rules! with {
 
 /// The entry for the constructor of an adapter. The work gives the [`Fields`].
 macro_rules! constructor {
-    ($name:expr, $platform:expr, |$call:ident| $work:expr) => {
-        $crate::rules::Rule::flow($name, &[], |call| {
-            Box::pin(async move {
-                let $call = &call;
-                $crate::apps::kit::construct($call, $platform, $work).await
-            })
+    ($name:expr, $platform:expr, |$me:ident| $work:expr) => {
+        $crate::rules::macros::flow!($name, |call| async {
+            let me = $crate::rules::live::Live::argument(call, "self");
+            $crate::apps::kit::begin(&me, $platform).await?;
+            let $me = &me;
+            let fields: $crate::apps::kit::Fields = $work.await?;
+            $crate::apps::kit::fill(&me, fields.into()).await
         })
-        .in_step()
     };
 }
 

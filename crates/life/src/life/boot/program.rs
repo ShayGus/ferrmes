@@ -2,7 +2,11 @@
 
 use serde_json::{Value, json};
 
-use super::{TO_THREAD, best, give_up, leaves, objects::is_on, quiet};
+use super::{
+    TO_THREAD, best, give_up, leaves,
+    objects::{is_on, method},
+    quiet,
+};
 use crate::{
     commands::{
         loose::split_lines,
@@ -28,6 +32,29 @@ const ENVIRON: &str = "gateway.run_bootstrap:os.environ";
 const YES: [&str; 3] = ["true", "1", "yes"];
 
 pub(in crate::life) const RULES: &[Rule] = &[
+    // Only the event loop of Windows has this part. A client that goes away early would close the port there.
+    flow!(
+        "gateway.windows_proactor_accept:install_proactor_accept_guard",
+        |call| async {
+            let events = Live::argument(call, "loop");
+            let class = "gateway.windows_proactor_accept:BaseProactorEventLoop";
+            if !events.is_one_of(&[class]).await? {
+                return Ok(());
+            }
+            let Some(part) = events.child("_proactor").await? else {
+                return Ok(());
+            };
+            let Some(accept) = method(&part, "accept").await? else {
+                return Ok(());
+            };
+            let guard = "gateway.windows_proactor_accept:GuardedAccept";
+            if !accept.is_one_of(&[guard]).await? {
+                let guard = events.other(guard).part_of("", (&events, accept)).await?;
+                part.set("accept", guard).await?;
+            }
+            Ok(())
+        }
+    ),
     flow!(
         "gateway.run_bootstrap:_start_deferred_state_db_integrity_check",
         |call| async {

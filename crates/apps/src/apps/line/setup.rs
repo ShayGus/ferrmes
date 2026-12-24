@@ -23,7 +23,7 @@ pub(super) const RULES: &[Rule] = &[
     constructor!(
         "plugins.platforms.line.adapter:LineAdapter.__init__",
         platform("line"),
-        |call| fields(Live::argument(call, "self"))
+        |me| fields(me)
     ),
     flow!(
         "plugins.platforms.line.adapter:_truthy_env",
@@ -201,7 +201,7 @@ async fn has_keys(read: &Live<'_>) -> Step<bool> {
     Ok(true)
 }
 
-async fn fields(me: Live<'_>) -> Step<Fields> {
+async fn fields(me: &Live<'_>) -> Step<Fields> {
     let config = me.given("config");
     let settings = Settings::of(&config, READ).await?;
     let mut all = Fields::default();

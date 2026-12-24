@@ -2,7 +2,7 @@
 
 pub mod life;
 
-use ferrmes_base::{files, pattern, python, rules, time};
+use ferrmes_base::{address, files, pattern, python, rules, time};
 
 use ferrmes_access::access;
 

@@ -35,7 +35,7 @@ const SWITCHES: [(&str, &str, bool); 7] = [
     ),
 ];
 
-async fn fields(near: Live<'_>) -> Done<Fields> {
+async fn fields(near: &Live<'_>) -> Done<Fields> {
     let mut all = Fields::default();
     same_for_all(&mut all);
     let Dict(extra) = near.field("config.extra").await?;
@@ -248,7 +248,7 @@ pub(super) const RULES: &[Rule] = &[
     constructor!(
         "plugins.platforms.telegram.adapter:TelegramAdapter.__init__",
         Object::name("plugins.platforms.telegram.adapter:Platform.TELEGRAM"),
-        |call| fields(Live::argument(call, "self"))
+        |near| fields(near)
     ),
     flow!(
         "plugins.platforms.telegram.adapter:register",

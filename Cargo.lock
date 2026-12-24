@@ -706,6 +706,7 @@ dependencies = [
  "ferrmes-access",
  "ferrmes-base",
  "ferrmes-commands",
+ "percent-encoding",
  "rusqlite",
  "rustix",
  "serde",
