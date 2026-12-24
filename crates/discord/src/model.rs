@@ -55,11 +55,16 @@ pub fn list_in<'a>(data: &'a Value, key: &str) -> &'a [Value] {
 
 pub fn time_in(data: &Value, key: &str) -> Option<DateTime<Utc>> {
     let text = data[key].as_str()?;
-    DateTime::parse_from_rfc3339(text).ok().map(|time| time.with_timezone(&Utc))
+    DateTime::parse_from_rfc3339(text)
+        .ok()
+        .map(|time| time.with_timezone(&Utc))
 }
 
 fn ids(data: &Value, key: &str) -> Vec<Id> {
-    list_in(data, key).iter().filter_map(|id| id.as_str()?.parse().ok()).collect()
+    list_in(data, key)
+        .iter()
+        .filter_map(|id| id.as_str()?.parse().ok())
+        .collect()
 }
 
 pub fn made_at(id: Id) -> Option<DateTime<Utc>> {
@@ -85,7 +90,10 @@ pub struct User {
 
 impl User {
     pub fn new(data: &Value) -> Self {
-        let user = Self { id: id_in(data, "id").unwrap_or_default(), data: Cell::default() };
+        let user = Self {
+            id: id_in(data, "id").unwrap_or_default(),
+            data: Cell::default(),
+        };
         user.update(data);
         user
     }
@@ -104,13 +112,22 @@ impl User {
     }
 
     pub fn display_name(&self) -> String {
-        self.data.read(|user| user.global_name.clone().filter(|name| !name.is_empty()).unwrap_or_else(|| user.name.clone()))
+        self.data.read(|user| {
+            user.global_name
+                .clone()
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| user.name.clone())
+        })
     }
 
     /// `str(user)`: the name, for old accounts and bots with their four digits.
     pub fn tag(&self) -> String {
         self.data.read(|user| {
-            if user.discriminator == "0" { user.name.clone() } else { format!("{}#{}", user.name, user.discriminator) }
+            if user.discriminator == "0" {
+                user.name.clone()
+            } else {
+                format!("{}#{}", user.name, user.discriminator)
+            }
         })
     }
 }
@@ -150,7 +167,12 @@ impl Member {
             flags: data["flags"].as_u64().unwrap_or(0),
             permissions: id_in(data, "permissions"),
         };
-        Self { user, guild_id: guild.id, guild: Arc::downgrade(guild), data: Cell::new(member) }
+        Self {
+            user,
+            guild_id: guild.id,
+            guild: Arc::downgrade(guild),
+            data: Cell::new(member),
+        }
     }
 
     pub fn guild(&self) -> Option<Arc<Guild>> {
@@ -197,13 +219,24 @@ impl Member {
     }
 
     pub fn display_name(&self) -> String {
-        self.data.read(|member| member.nick.clone()).filter(|nick| !nick.is_empty()).unwrap_or_else(|| self.user.display_name())
+        self.data
+            .read(|member| member.nick.clone())
+            .filter(|nick| !nick.is_empty())
+            .unwrap_or_else(|| self.user.display_name())
     }
 
     /// The roles, from the lowest to the highest. The role of everybody is one of them.
     pub fn roles(&self) -> Vec<Arc<Role>> {
-        let Some(guild) = self.guild() else { return Vec::new() };
-        let mut roles: Vec<_> = self.data.read(|member| member.roles.iter().filter_map(|id| guild.role(*id)).collect());
+        let Some(guild) = self.guild() else {
+            return Vec::new();
+        };
+        let mut roles: Vec<_> = self.data.read(|member| {
+            member
+                .roles
+                .iter()
+                .filter_map(|id| guild.role(*id))
+                .collect()
+        });
         roles.extend(guild.role(guild.id));
         roles.sort_by_key(|role| role.rank(guild.id));
         roles
@@ -278,7 +311,11 @@ pub struct Role {
 
 impl Role {
     pub fn new(guild_id: Id, data: &Value) -> Self {
-        let role = Self { id: id_in(data, "id").unwrap_or_default(), guild_id, data: Cell::default() };
+        let role = Self {
+            id: id_in(data, "id").unwrap_or_default(),
+            guild_id,
+            data: Cell::default(),
+        };
         role.update(data);
         role
     }
@@ -300,7 +337,11 @@ impl Role {
     /// The order of roles: the role of everybody is the lowest, and of two roles in one place the
     /// older one is higher.
     fn rank(&self, guild: Id) -> (bool, i64, std::cmp::Reverse<Id>) {
-        (self.id != guild, self.data.read(|role| role.position), std::cmp::Reverse(self.id))
+        (
+            self.id != guild,
+            self.data.read(|role| role.position),
+            std::cmp::Reverse(self.id),
+        )
     }
 }
 
@@ -309,30 +350,6 @@ impl Role {
 pub struct VoiceState {
     pub session_id: Option<String>,
     pub channel: Option<Arc<Channel>>,
-    pub self_mute: bool,
-    pub self_deaf: bool,
-    pub self_stream: bool,
-    pub self_video: bool,
-    pub mute: bool,
-    pub deaf: bool,
-    pub suppress: bool,
-}
-
-impl VoiceState {
-    fn new(data: &Value, session_id: Option<String>, channel: Option<Arc<Channel>>) -> Self {
-        let flag = |key: &str| data[key].as_bool().unwrap_or(false);
-        Self {
-            session_id,
-            channel,
-            self_mute: flag("self_mute"),
-            self_deaf: flag("self_deaf"),
-            self_stream: flag("self_stream"),
-            self_video: flag("self_video"),
-            mute: flag("mute"),
-            deaf: flag("deaf"),
-            suppress: flag("suppress"),
-        }
-    }
 }
 
 /// The kinds of channels, with their numbers and names.
@@ -395,20 +412,23 @@ impl Kind {
     /// The class of such a channel in `discord.py`.
     pub const fn class(self) -> &'static str {
         match self {
-            Self::Text | Self::News => "discord.channel.TextChannel",
-            Self::Direct => "discord.channel.DMChannel",
-            Self::Group => "discord.channel.GroupChannel",
-            Self::Voice => "discord.channel.VoiceChannel",
-            Self::Stage => "discord.channel.StageChannel",
-            Self::Category => "discord.channel.CategoryChannel",
-            Self::Forum | Self::Media => "discord.channel.ForumChannel",
-            Self::NewsThread | Self::PublicThread | Self::PrivateThread => "discord.threads.Thread",
-            Self::Partial => "discord.channel.PartialMessageable",
+            Self::Text | Self::News => "discord:TextChannel",
+            Self::Direct => "discord:DMChannel",
+            Self::Group => "discord:GroupChannel",
+            Self::Voice => "discord:VoiceChannel",
+            Self::Stage => "discord:StageChannel",
+            Self::Category => "discord:CategoryChannel",
+            Self::Forum | Self::Media => "discord:ForumChannel",
+            Self::NewsThread | Self::PublicThread | Self::PrivateThread => "discord:Thread",
+            Self::Partial => "discord:PartialMessageable",
         }
     }
 
     pub const fn is_thread(self) -> bool {
-        matches!(self, Self::NewsThread | Self::PublicThread | Self::PrivateThread)
+        matches!(
+            self,
+            Self::NewsThread | Self::PublicThread | Self::PrivateThread
+        )
     }
 
     pub const fn is_text(self) -> bool {
@@ -508,7 +528,13 @@ impl Channel {
     }
 
     /// A chat without a server. Without `recipients` it was made from a message.
-    pub fn direct(core: &Arc<Core>, id: Id, kind: Kind, recipients: Vec<Arc<User>>, name: Option<String>) -> Self {
+    pub fn direct(
+        core: &Arc<Core>,
+        id: Id,
+        kind: Kind,
+        recipients: Vec<Arc<User>>,
+        name: Option<String>,
+    ) -> Self {
         Self {
             id,
             guild_id: None,
@@ -516,13 +542,18 @@ impl Channel {
             core: Arc::downgrade(core),
             recipients,
             kind: Cell::new(kind),
-            data: Cell::new(ChannelData { name, ..ChannelData::default() }),
+            data: Cell::new(ChannelData {
+                name,
+                ..ChannelData::default()
+            }),
         }
     }
 
     /// A channel that this client does not know.
     pub fn partial(core: &Arc<Core>, id: Id, guild_id: Option<Id>) -> Self {
-        let guild = guild_id.and_then(|id| core.guild(id)).map_or_else(Weak::new, |guild| Arc::downgrade(&guild));
+        let guild = guild_id
+            .and_then(|id| core.guild(id))
+            .map_or_else(Weak::new, |guild| Arc::downgrade(&guild));
         Self {
             id,
             guild_id,
@@ -557,7 +588,10 @@ impl Channel {
             channel.position = data["position"].as_i64().unwrap_or(0);
             channel.parent_id = id_in(data, "parent_id");
             channel.nsfw = data["nsfw"].as_bool().unwrap_or(false);
-            channel.archive_after = Some(data.get("default_auto_archive_duration").map_or(1440, |time| time.as_i64().unwrap_or(0)));
+            channel.archive_after = Some(
+                data.get("default_auto_archive_duration")
+                    .map_or(1440, |time| time.as_i64().unwrap_or(0)),
+            );
             channel.last_message_id = id_in(data, "last_message_id");
             channel.overwrites = list_in(data, "permission_overwrites").to_vec();
             channel.tags = list_in(data, "available_tags").to_vec();
@@ -595,7 +629,11 @@ impl Channel {
 
     /// The channel in which this thread is.
     pub fn parent(&self) -> Option<Arc<Self>> {
-        let parent = self.kind().is_thread().then(|| self.data.read(|channel| channel.parent_id)).flatten()?;
+        let parent = self
+            .kind()
+            .is_thread()
+            .then(|| self.data.read(|channel| channel.parent_id))
+            .flatten()?;
         self.guild()?.channel(parent)
     }
 
@@ -606,23 +644,41 @@ impl Channel {
 
     /// The threads of this channel that are not in the archive.
     pub fn threads(&self) -> Vec<Arc<Self>> {
-        let mut threads = self.guild().map(|guild| guild.threads()).unwrap_or_default();
+        let mut threads = self.guild().map_or_default(|guild| guild.threads());
         threads.retain(|thread| thread.data.read(|data| data.parent_id) == Some(self.id));
         threads
     }
 
     /// Who is in this voice channel, also people of whom only the id is known.
     pub fn voice_states(&self) -> Vec<(Id, Arc<VoiceState>)> {
-        let Some(guild) = self.guild() else { return Vec::new() };
-        let mut states = guild.data.read(|guild| guild.voice_states.iter().map(|(id, state)| (*id, Arc::clone(state))).collect::<Vec<_>>());
-        states.retain(|(_, state)| state.channel.as_ref().is_some_and(|channel| channel.id == self.id));
+        let Some(guild) = self.guild() else {
+            return Vec::new();
+        };
+        let mut states = guild.data.read(|guild| {
+            guild
+                .voice_states
+                .iter()
+                .map(|(id, state)| (*id, Arc::clone(state)))
+                .collect::<Vec<_>>()
+        });
+        states.retain(|(_, state)| {
+            state
+                .channel
+                .as_ref()
+                .is_some_and(|channel| channel.id == self.id)
+        });
         states
     }
 
     /// The members in this voice channel.
     pub fn voice_members(&self) -> Vec<Arc<Member>> {
-        let Some(guild) = self.guild() else { return Vec::new() };
-        self.voice_states().into_iter().filter_map(|(id, _)| guild.member(id)).collect()
+        let Some(guild) = self.guild() else {
+            return Vec::new();
+        };
+        self.voice_states()
+            .into_iter()
+            .filter_map(|(id, _)| guild.member(id))
+            .collect()
     }
 }
 
@@ -675,7 +731,9 @@ impl Guild {
 
     /// Takes over what Discord sent about the server. What is not in it stays, but for the roles.
     pub fn update(self: &Arc<Self>, core: &Arc<Core>, data: &Value) {
-        let roles = list_in(data, "roles").iter().map(|role| Arc::new(Role::new(self.id, role)));
+        let roles = list_in(data, "roles")
+            .iter()
+            .map(|role| Arc::new(Role::new(self.id, role)));
         let roles = roles.map(|role| (role.id, role)).collect();
         let channels = list_in(data, "channels").iter().filter_map(|channel| {
             let kind = Kind::from_number(channel["type"].as_i64()?)?;
@@ -689,10 +747,15 @@ impl Guild {
             guild.name = text_in(data, "name").unwrap_or_default();
             guild.owner_id = id_in(data, "owner_id");
             guild.premium_tier = data["premium_tier"].as_u64().unwrap_or(0);
-            guild.features = list_in(data, "features").iter().filter_map(|name| name.as_str().map(str::to_owned)).collect();
+            guild.features = list_in(data, "features")
+                .iter()
+                .filter_map(|name| name.as_str().map(str::to_owned))
+                .collect();
             guild.unavailable = Some(data["unavailable"].as_bool().unwrap_or(false));
             guild.roles = roles;
-            guild.channels.extend(channels.into_iter().map(|channel| (channel.id, channel)));
+            guild
+                .channels
+                .extend(channels.into_iter().map(|channel| (channel.id, channel)));
         });
         for state in list_in(data, "voice_states") {
             self.update_voice(core, state);
@@ -701,7 +764,8 @@ impl Guild {
         for one in list_in(data, "members") {
             let member = Arc::new(core.member(self, one));
             let id = member.user.id;
-            let in_voice = flags & member_flags::VOICE != 0 && self.data.read(|guild| guild.voice_states.contains_key(&id));
+            let in_voice = flags & member_flags::VOICE != 0
+                && self.data.read(|guild| guild.voice_states.contains_key(&id));
             if flags & member_flags::JOINED != 0 || core.own_id() == Some(id) || in_voice {
                 self.add_member(member);
             }
@@ -732,11 +796,18 @@ impl Guild {
     }
 
     pub fn channel_or_thread(&self, id: Id) -> Option<Arc<Channel>> {
-        self.data.read(|guild| guild.channels.get(&id).or_else(|| guild.threads.get(&id)).cloned())
+        self.data.read(|guild| {
+            guild
+                .channels
+                .get(&id)
+                .or_else(|| guild.threads.get(&id))
+                .cloned()
+        })
     }
 
     pub fn threads(&self) -> Vec<Arc<Channel>> {
-        self.data.read(|guild| guild.threads.values().cloned().collect())
+        self.data
+            .read(|guild| guild.threads.values().cloned().collect())
     }
 
     pub fn member(&self, id: Id) -> Option<Arc<Member>> {
@@ -744,7 +815,8 @@ impl Guild {
     }
 
     pub fn members(&self) -> Vec<Arc<Member>> {
-        self.data.read(|guild| guild.members.values().cloned().collect())
+        self.data
+            .read(|guild| guild.members.values().cloned().collect())
     }
 
     pub fn voice_state(&self, id: Id) -> Option<Arc<VoiceState>> {
@@ -761,8 +833,14 @@ impl Guild {
     }
 
     fn sorted(&self, wanted: impl Fn(Kind) -> bool) -> Vec<Arc<Channel>> {
-        let mut channels: Vec<_> =
-            self.data.read(|guild| guild.channels.values().filter(|channel| wanted(channel.kind())).cloned().collect());
+        let mut channels: Vec<_> = self.data.read(|guild| {
+            guild
+                .channels
+                .values()
+                .filter(|channel| wanted(channel.kind()))
+                .cloned()
+                .collect()
+        });
         channels.sort_by_key(|channel| (channel.data.read(|data| data.position), channel.id));
         channels
     }
@@ -778,7 +856,8 @@ impl Guild {
     }
 
     pub fn add_member(&self, member: Arc<Member>) {
-        self.data.write(|guild| guild.members.insert(member.user.id, member));
+        self.data
+            .write(|guild| guild.members.insert(member.user.id, member));
     }
 
     pub fn remove_member(&self, id: Id) -> Option<Arc<Member>> {
@@ -787,7 +866,11 @@ impl Guild {
 
     pub fn add_channel(&self, channel: Arc<Channel>) {
         self.data.write(|guild| {
-            let all = if channel.kind().is_thread() { &mut guild.threads } else { &mut guild.channels };
+            let all = if channel.kind().is_thread() {
+                &mut guild.threads
+            } else {
+                &mut guild.channels
+            };
             all.insert(channel.id, channel);
         });
     }
@@ -800,13 +883,20 @@ impl Guild {
     }
 
     pub fn make_thread(self: &Arc<Self>, core: &Arc<Core>, data: &Value) -> Channel {
-        let kind = data["type"].as_i64().and_then(Kind::from_number).filter(|kind| kind.is_thread());
+        let kind = data["type"]
+            .as_i64()
+            .and_then(Kind::from_number)
+            .filter(|kind| kind.is_thread());
         Channel::new(core, self, kind.unwrap_or(Kind::PublicThread), data)
     }
 
     /// Whether all members of the server are known here.
     pub fn is_complete(&self) -> bool {
-        self.data.read(|guild| guild.member_count.is_some_and(|count| count == guild.members.len() as u64))
+        self.data.read(|guild| {
+            guild
+                .member_count
+                .is_some_and(|count| count == guild.members.len() as u64)
+        })
     }
 
     /// Takes over where somebody is now. The answer is the member with the state before and after.
@@ -819,18 +909,33 @@ impl Guild {
         let channel = id_in(data, "channel_id").and_then(|id| self.channel(id));
         let (before, after) = self.data.write(|guild| {
             let known = guild.voice_states.get(&user).cloned();
-            let session = known.as_ref().map_or_else(|| text_in(data, "session_id"), |state| state.session_id.clone());
-            let after = Arc::new(VoiceState::new(data, session, channel.clone()));
+            let session = known.as_ref().map_or_else(
+                || text_in(data, "session_id"),
+                |state| state.session_id.clone(),
+            );
+            let after = Arc::new(VoiceState {
+                session_id: session,
+                channel: channel.clone(),
+            });
             // `discord.py` keeps the entry of somebody whom it did not know, also without a channel.
             if channel.is_none() && known.is_some() {
                 guild.voice_states.shift_remove(&user);
             } else {
                 guild.voice_states.insert(user, Arc::clone(&after));
             }
-            let unknown = || Arc::new(VoiceState::new(data, text_in(data, "session_id"), None));
+            let unknown = || {
+                Arc::new(VoiceState {
+                    session_id: text_in(data, "session_id"),
+                    channel: None,
+                })
+            };
             (known.unwrap_or_else(unknown), after)
         });
-        let from_data = || data["member"].is_object().then(|| Arc::new(core.member(self, &data["member"])));
+        let from_data = || {
+            data["member"]
+                .is_object()
+                .then(|| Arc::new(core.member(self, &data["member"])))
+        };
         let member = self.member(user).or_else(from_data)?;
         Some((member, before, after))
     }

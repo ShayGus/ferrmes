@@ -4,13 +4,22 @@
 //!
 //! Parts of it follow the code of `discord.py`, Copyright (c) 2015-present Rapptz, MIT license.
 
+pub mod client;
+pub mod commands;
+pub mod embed;
 pub mod error;
 pub mod gateway;
 pub mod http;
+pub mod interaction;
 pub mod limits;
+pub mod message;
+pub mod model;
 pub mod net;
+pub mod objects;
+pub mod send;
 #[cfg(test)]
 mod testing;
+pub mod ui;
 
 /// The start of the time of Discord: 1 January 2015, in milliseconds.
 const EPOCH: i64 = 1_420_070_400_000;
