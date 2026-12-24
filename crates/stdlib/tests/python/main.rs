@@ -7,9 +7,13 @@
     reason = "this runs the pieces of the test, and a piece with other parts of Python must stop it"
 )]
 
+mod fixed;
 mod run;
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -23,10 +27,14 @@ struct Piece {
     tree: Vec<Value>,
 }
 
-/// Runs all pieces, or the ones of the file in `STDLIB_CASES`.
+/// Runs all pieces, or the ones of the file in `STDLIB_CASES`. `STDLIB_FOLDER` has other pieces, such as the ones of
+/// `test-kit/record_store.py`.
 #[tokio::test(flavor = "multi_thread")]
 async fn each_result_is_the_one_of_python() {
-    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/results.json");
+    let folder = std::env::var("STDLIB_FOLDER").map(PathBuf::from);
+    let folder =
+        folder.unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python"));
+    let here = folder.join("results.json");
     let pieces: Vec<Piece> = serde_json::from_slice(&fs::read(here).unwrap()).unwrap();
     let only = std::env::var("STDLIB_CASES")
         .ok()
@@ -61,6 +69,7 @@ async fn each_result_is_the_one_of_python() {
             .to_string_lossy()
             .into_owned();
         std::env::set_current_dir(&place).unwrap();
+        fixed::end();
         let result = run::run(&piece.tree, &place)
             .await
             .map(|text| text.replace(&place, "$T"));

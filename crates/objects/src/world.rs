@@ -18,7 +18,7 @@ use futures_util::{FutureExt, future::BoxFuture};
 use rand::random;
 use serde_json::Value;
 use tokio::{
-    runtime::Runtime,
+    runtime::{Handle, Runtime},
     sync::mpsc::{UnboundedSender, unbounded_channel},
     task::{LocalSet, coop::unconstrained, spawn_local},
 };
@@ -247,6 +247,15 @@ impl World {
             Some(_) if thread == LOOP_THREAD && HAS_LOOP.get() => drop(spawn_local(work)),
             Some(main) if thread == LOOP_THREAD => drop(main.send(work)),
             _ => drop(tokio::spawn(work)),
+        }
+    }
+
+    /// Calls functions from a thread of a library that cannot wait, such as `SQLite`, for the task that runs here.
+    pub fn caller(&self) -> Caller {
+        Caller {
+            world: self.clone(),
+            here: task::here(),
+            runtime: Handle::current(),
         }
     }
 
@@ -1378,6 +1387,22 @@ impl World {
             }
             _ => return Err(Error::no_field(&self.class_of(value), name)),
         })
+    }
+}
+
+/// See [`World::caller`].
+#[derive(Clone)]
+pub struct Caller {
+    world: World,
+    here: Here,
+    runtime: Handle,
+}
+
+impl Caller {
+    /// `function(*args)`. It must not run on a thread of the runtime, because it blocks.
+    pub fn call(&self, function: &Val, args: Args) -> Result {
+        let work = self.world.call(function, "__call__", args);
+        self.runtime.block_on(task::within(self.here.clone(), work))
     }
 }
 

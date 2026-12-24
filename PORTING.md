@@ -90,6 +90,9 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `hmac`, `subtle` | To check the signature of a webhook, and to compare secrets without a hint about their letters |
 | `k256` | The login of Buzz. The server wants a Schnorr signature (BIP 340) from the key of the bot. Hermes has its own code for that. This library is the usual one in Rust, from the makers of `sha2` |
 | `libyaml-safer` | Reads the settings files (YAML). It is libyaml, which Hermes uses too, in Rust |
+| `nix` | The rights and the owner of files |
+| `procfs` | What Linux says about a program: its start, its parent, its memory and its connections (`psutil`) |
+| `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
 | `nix`, `rustix` | The rights and the owner of files, and to put a new file in place in one step |
 | `procfs` | What Linux says about a program: its start, its parent, its memory |
 | `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
@@ -110,6 +113,10 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `rustpython-format`, `num-bigint` | `text % values` |
 | `sha1`, `sha2`, `md-5` | `hashlib`, and the signature of an SMS |
 | `tempfile`, `which`, `uzers` | Files and folders for a short time, `shutil.which`, and the names of users |
+| `image`, `jpeg-encoder` | To make pictures smaller for Telegram and SimpleX. Hermes uses Pillow |
+| `signal-hook` | The signals that stop or restart the gateway |
+| `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
+
 | `signal-hook` | The signals that stop or restart the gateway |
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
