@@ -65,6 +65,7 @@ ferrmes-net = { path = "crates/net" }
 ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
+ferrmes-background = { path = "crates/background" }
 ferrmes-commands = { path = "crates/commands" }
 ferrmes-busy = { path = "crates/busy" }
 ferrmes-turn = { path = "crates/turn" }
@@ -89,6 +90,7 @@ cookie_store = "0.22.1"
 dns-lookup = "4.0.2"
 encoding_rs = "0.8.44"
 fancy-regex = "0.22.0"
+croner = "5.1.2"
 fastrand = "2.5.0"
 flate2 = "1.1.11"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
@@ -103,9 +105,10 @@ jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 md-5 = "0.11.0"
 percent-encoding = "2.3.2"
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
-rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "time"] }
+rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "system", "time"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order", "raw_value"] }
 sha2 = "0.11.3"
