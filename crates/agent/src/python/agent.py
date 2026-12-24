@@ -187,13 +187,13 @@ def in_modules(names):
 
 
 class GatewayRun(types.ModuleType):
-    """`gateway.run`, which has the whole gateway of Hermes behind it. The start of the `hermes` command needs only two
-    functions of it. The real module comes when somebody asks for something else."""
+    """`gateway.run`, which has the whole gateway of Hermes behind it. The start of the `hermes` command and the plugins
+    need only these functions of it. The real module comes when somebody asks for something else."""
 
-    def __init__(self, start):
+    def __init__(self, start, runner):
         super().__init__("gateway.run")
         self.__path__ = []
-        self.start_gateway = start
+        self.start_gateway, self._gateway_runner_ref = start, runner
         self._exit_after_graceful_shutdown = end_program
 
     def __getattr__(self, name):
@@ -319,5 +319,6 @@ def main(connection, *, pid, parent, ask, state, variables, marks, start=None):
         asyncio.run(serve())
     else:
         import gateway
-        gateway.run = sys.modules["gateway.run"] = GatewayRun(start_gateway)
+        gateway.run = sys.modules["gateway.run"] = GatewayRun(
+            start_gateway, lambda: line.call("gateway.run:_gateway_runner_ref", (), {}))
         exec(start, {"__name__": "__main__"})

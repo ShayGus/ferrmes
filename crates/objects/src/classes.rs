@@ -620,6 +620,14 @@ impl Object for ClassObject {
 
 /// `Class(...)`.
 async fn make(class: &Arc<Class>, args: Args, world: &World) -> Result {
+    if class.is_outside
+        && let Some(outside) = world.python()
+    {
+        // Only Python knows what a field is when nobody gives it.
+        return outside
+            .ask(None, &class.name, Some(args), Form::Later, world)
+            .await;
+    }
     if class.is_enumeration() {
         let value = args.need(0, "value").cloned().unwrap_or_default();
         if let Some(member) = class.members(world).of_value(&value) {

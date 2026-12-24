@@ -268,10 +268,11 @@ impl<'a> Reader<'a> {
 
     fn read(&mut self, pattern: &Regex) -> Result<&'a str, Wrong> {
         let found = pattern.captures(self.rest).ok_or(Wrong)?;
-        let inner = found.get(1).map_or("", |it| it.as_str());
+        let inner = found.get(1).map(|it| it.range());
         let length = found.get(0).map_or(0, |it| it.len());
+        let start = self.rest;
         self.take(length);
-        Ok(inner)
+        Ok(inner.map_or("", |inner| &start[inner]))
     }
 
     fn skip_space(&mut self, with_lines: bool) -> usize {

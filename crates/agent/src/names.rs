@@ -9,6 +9,7 @@
 pub(crate) const ASK: &[&str] = &[
     "gateway.code_skew:detect_code_skew",
     "gateway.host_rendezvous:owns_host_lock",
+    "gateway.run:_gateway_runner_ref",
     "gateway.runtime_ownership:exclusive_maintenance",
     "gateway.runtime_ownership:held_by_this_process",
     "gateway.runtime_ownership:live_runtime_owner",
@@ -20,8 +21,12 @@ pub(crate) const ASK: &[&str] = &[
     "gateway.session_presence:active_clients",
     "gateway.session_presence:viewers",
     "gateway.status:acquire_gateway_runtime_lock",
+    "gateway.status:flush_runtime_status",
+    "gateway.status:owns_gateway_runtime_lock",
+    "gateway.status:publish_runtime_status",
     "gateway.status:release_gateway_runtime_lock",
     "gateway.status:remove_pid_file",
+    "gateway.status:write_runtime_status",
 ];
 
 /// Objects of modules. In Python they are stand-ins for the ones of Rust.

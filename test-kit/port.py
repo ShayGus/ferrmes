@@ -232,9 +232,10 @@ class Module:
         for _, _, code in used:
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")
-        # A module can hold an inner function that it made while it loaded. A name that two of them have is no name.
+        # A module can hold an inner function that it made while it loaded. When two of them have one name, nobody can find them.
         counts = Counter(name for name, *_ in used)
-        lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in used if counts[name] == 1]
+        lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in used
+                  if "<locals>" not in name or counts[name] == 1]
         lines += ["];", ""]
         return "\n".join(lines)
 

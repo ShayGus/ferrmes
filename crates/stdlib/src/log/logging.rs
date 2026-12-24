@@ -5193,6 +5193,14 @@ pub(super) static NAMES: Names = &[
     code!("logging:_prepareFork", prepare_fork),
     code!("logging:_afterFork", after_fork),
     code!(
+        "logging:_register_at_fork_reinit_lock",
+        register_at_fork_reinit_lock
+    ),
+    code!(
+        "logging:_register_at_fork_reinit_lock",
+        register_at_fork_reinit_lock_2
+    ),
+    code!(
         "logging:_after_at_fork_child_reinit_locks",
         after_at_fork_child_reinit_locks
     ),
