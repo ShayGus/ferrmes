@@ -540,7 +540,7 @@ fn statement<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a, Flow> {
                 return with(items, tree, scope).await;
             }
             "Try" => return try_block(tree, scope).await,
-            other => panic!("no statement {other}"),
+            other => return Err(Error::new("no statement", other)),
         }
         Ok(Flow::Next)
     })
@@ -642,7 +642,7 @@ fn assign<'a>(target: &'a Value, value: Val, scope: &'a Arc<Scope>) -> Later<'a,
                 }
                 WORLD.set(&own, name, value).await?;
             }
-            other => panic!("no target {other}"),
+            other => return Err(Error::new("no target", other)),
         }
         Ok(())
     })

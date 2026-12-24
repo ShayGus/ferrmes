@@ -127,6 +127,14 @@ pub(crate) static NAMES: Names = &[
             quickly!(|args: &Args| args.need(0, "mapping").cloned())
         ),
     ),
+    (
+        "builtins:mappingproxy",
+        class!(
+            &["types:MappingProxyType"],
+            quickly!(|args: &Args| args.need(0, "mapping").cloned())
+        ),
+    ),
+    ("builtins:traceback", only_compared!()),
     ("types:NoneType", class!(&[], quickly!(|_: &Args| Ok(())))),
     ("types:FunctionType", only_compared!()),
     ("types:LambdaType", only_compared!()),

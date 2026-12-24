@@ -291,7 +291,7 @@ class Module:
             name += "_"
         whole, number = name, 2
         while name in self.taken:
-            name, number = f"{whole}_{number}", number + 1
+            name, number = f"{whole.rstrip('_')}_{number}", number + 1
         self.taken.add(name)
         return name
 
@@ -343,7 +343,7 @@ class Function:
             word = ("this" if word == "self" else word + "_") if not word[0].isdigit() else "n" + word
         whole, number = word, 2
         while word in taken:
-            word, number = f"{whole}_{number}", number + 1
+            word, number = f"{whole.rstrip('_')}_{number}", number + 1
         return word
 
     def new(self, start):

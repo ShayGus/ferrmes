@@ -740,7 +740,7 @@ pub(crate) async fn is_instance(value: &Val, class: &Val, world: &World) -> Resu
                         || world.class_of(value) == "builtins:coroutine")
             }
             "collections.abc:Hashable" => !matches!(value, Val::List(_) | Val::Dict(_)),
-            "types:NoneType" => value.is_none(),
+            "types:NoneType" | "builtins:NoneType" => value.is_none(),
             "types:ModuleType" => world.is_a(value, "builtins:module"),
             "types:FunctionType" => world.is_a(value, "builtins:function"),
             "types:MethodType" => world.is_a(value, "builtins:method"),

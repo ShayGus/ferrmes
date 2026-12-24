@@ -68,26 +68,10 @@ pub(super) const RULES: &[Rule] = &[
                 return Ok(resolve(&given, &table(&lookup_env), r#override));
             };
             let names = Live::optional(call, "live_names");
-            let known: Value = live.field("").await?;
-            let mut state = Resolved {
-                live: table(&known),
-                ..Resolved::default()
-            };
-            for (name, value) in &given {
-                let is_live = match (&names, value) {
-                    (Some(names), Some(_)) => names.call("", [name]).await?,
-                    _ => false,
-                };
-                state.add(
-                    name,
-                    value.as_deref(),
-                    &table(&lookup_env),
-                    r#override,
-                    is_live,
-                );
-            }
-            live.call::<Value>("update", [&state.live_values]).await?;
-            Ok::<_, HermesError>(state.all)
+            let mut known = table(&live.field("").await?);
+            let all = resolve_live(&given, &table(&lookup_env), &mut known, names.as_ref()).await?;
+            live.call::<Value>("update", [&known]).await?;
+            Ok::<_, HermesError>(all)
         }
     ),
     flow!(
@@ -132,9 +116,7 @@ pub(super) const RULES: &[Rule] = &[
         rows.collect::<Map<_, _>>()
     }),
     plain!(dotenv!("dotenv_multiline"), &[], |call, raw: Bytes| {
-        bindings(&latin(&raw.0)).iter().any(|it| {
-            it.key.is_some() && !it.is_error && it.original.trim_matches(is_space).contains('\n')
-        })
+        bindings(&latin(&raw.0)).iter().any(Binding::has_lines)
     }),
     plain!(dotenv!("dotenv_assigned"), &[], |call, raw: Bytes| {
         bindings(&latin(&raw.0))
@@ -147,14 +129,9 @@ pub(super) const RULES: &[Rule] = &[
         dotenv!("dotenv_has_quoted_name"),
         &[],
         |call, raw: Bytes, key: String| {
-            bindings(&latin(&raw.0)).iter().any(|it| {
-                let text = it.original.trim_matches(is_space);
-                let text = text
-                    .strip_prefix("export")
-                    .unwrap_or(text)
-                    .trim_start_matches(is_space);
-                it.key.as_ref() == Some(&key) && !it.is_error && text.starts_with('\'')
-            })
+            let all = bindings(&latin(&raw.0));
+            all.iter()
+                .any(|it| it.key.as_ref() == Some(&key) && !it.is_error && it.is_quoted())
         }
     ),
 ];
@@ -217,6 +194,20 @@ pub(crate) struct Binding {
     pub(crate) original: String,
     pub(crate) line: usize,
     pub(crate) is_error: bool,
+}
+
+impl Binding {
+    /// Whether the name is in quotes.
+    pub(crate) fn is_quoted(&self) -> bool {
+        let text = self.original.trim_matches(is_space);
+        let text = text.strip_prefix("export").unwrap_or(text);
+        text.trim_start_matches(is_space).starts_with('\'')
+    }
+
+    /// Whether the value goes on in the next line.
+    pub(crate) fn has_lines(&self) -> bool {
+        self.key.is_some() && !self.is_error && self.original.trim_matches(is_space).contains('\n')
+    }
 }
 
 /// All names with their texts. A line that nobody can read gives a warning.
@@ -429,6 +420,29 @@ pub(crate) fn resolve(
         state.add(name, value.as_deref(), known, wins, false);
     }
     state.all
+}
+
+/// The same with the variables of the running program beside those of the file. A name in `live_names` gets its value
+/// from them.
+pub(crate) async fn resolve_live(
+    given: &[Assignment],
+    known: &Map<String, Value>,
+    live: &mut Map<String, Value>,
+    live_names: Option<&Live<'_>>,
+) -> Step<Map<String, Value>> {
+    let mut state = Resolved {
+        live: live.clone(),
+        ..Resolved::default()
+    };
+    for (name, value) in given {
+        let is_live = match (live_names, value) {
+            (Some(names), Some(_)) => names.call("", [name]).await?,
+            _ => false,
+        };
+        state.add(name, value.as_deref(), known, true, is_live);
+    }
+    live.extend(state.live_values);
+    Ok(state.all)
 }
 
 fn expand(text: &str, tables: &[&Map<String, Value>]) -> String {

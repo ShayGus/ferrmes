@@ -63,7 +63,7 @@ HERMES, PYTHON, TARGET = (KIT / "hermes").resolve(), KIT / "venv/bin/python", KI
 FOLDERS = ("gateway", "tui_gateway", "plugins/platforms")
 HELPERS = (KIT / "lists/helpers.txt").read_text().split()  # the modules that the gateway shares with the agent, see `helpers`
 # Modules of the Python library that `port.py` writes in Rust too, because classes of Hermes come from their classes.
-LIBRARY = ("logging", "logging.handlers")
+LIBRARY = ("logging", "logging.handlers", "queue")
 KINDS = {inspect.Parameter.POSITIONAL_ONLY: "/", inspect.Parameter.POSITIONAL_OR_KEYWORD: "", inspect.Parameter.VAR_POSITIONAL: "*",
          inspect.Parameter.KEYWORD_ONLY: "=", inspect.Parameter.VAR_KEYWORD: "**"}
 PLAIN = (type(None), bool, int, float, str)

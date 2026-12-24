@@ -34,7 +34,6 @@ mod ipaddress;
 mod iterate;
 mod itertools;
 pub mod json;
-mod log;
 mod member;
 mod operator;
 mod os;
@@ -62,6 +61,7 @@ mod traceback;
 mod types;
 pub mod urllib_parse;
 mod weakref;
+mod written;
 
 use ferrmes_objects::Names;
 
@@ -85,8 +85,6 @@ pub static NAMES: &[Names] = &[
     ipaddress::NAMES,
     itertools::NAMES,
     json::NAMES,
-    log::NAMES[0],
-    log::NAMES[1],
     operator::NAMES,
     os::NAMES,
     os_path::NAMES,
@@ -100,9 +98,6 @@ pub static NAMES: &[Names] = &[
     signal::NAMES,
     socket::CONSTANTS,
     socket::NAMES,
-    socket::CONSTANTS,
-    socket::NAMES,
-    signal::NAMES,
     sqlite3::ALL[0],
     sqlite3::ALL[1],
     stat::NAMES,
@@ -118,6 +113,9 @@ pub static NAMES: &[Names] = &[
     types::NAMES,
     urllib_parse::NAMES,
     weakref::NAMES,
+    written::NAMES[0],
+    written::NAMES[1],
+    written::NAMES[2],
 ];
 
 #[cfg(test)]

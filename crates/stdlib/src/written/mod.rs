@@ -9,8 +9,9 @@
 
 mod handlers;
 mod logging;
+mod queue;
 
 use ferrmes_objects::Names;
 
 /// All names of this folder.
-pub static NAMES: &[Names] = &[handlers::NAMES, logging::NAMES];
+pub static NAMES: &[Names] = &[handlers::NAMES, logging::NAMES, queue::NAMES];

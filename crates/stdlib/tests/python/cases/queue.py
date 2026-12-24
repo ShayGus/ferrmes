@@ -92,3 +92,12 @@ weakref.WeakValueDictionary()["k"]
 
 d = weakref.WeakValueDictionary()
 d["a"] = 5
+
+q = queue.Queue()
+q.shutdown()
+q.put(1)
+
+q = queue.Queue(1)
+q.put(1)
+t = threading.Timer(0.01, q.get)
+[t.start(), q.put(2, timeout=5), q.get(), q.qsize()]

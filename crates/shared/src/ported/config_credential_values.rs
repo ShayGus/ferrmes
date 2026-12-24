@@ -927,7 +927,7 @@ fn refuse_redacted_config_credentials(mut locals: Locals) -> BoxFuture<'static, 
             while let Some(thing_11) = each_10.next(world).await? {
                 let [part_12, part_13, part_14] = unpack(world, &thing_11).await?;
                 let path = part_12;
-                let where__2 = part_13;
+                let where_2 = part_13;
                 let value_2 = part_14;
                 if !((!contains(
                     world,
@@ -935,7 +935,7 @@ fn refuse_redacted_config_credentials(mut locals: Locals) -> BoxFuture<'static, 
                         .call(
                             &on_disk,
                             "get",
-                            Args::new([where__2.clone(), Val::tuple([])]),
+                            Args::new([where_2.clone(), Val::tuple([])]),
                         )
                         .await?,
                     &value_2,
@@ -953,7 +953,7 @@ fn refuse_redacted_config_credentials(mut locals: Locals) -> BoxFuture<'static, 
                                         .call(
                                             &on_disk,
                                             "get",
-                                            Args::new([where__2.clone(), Val::tuple([])]),
+                                            Args::new([where_2.clone(), Val::tuple([])]),
                                         )
                                         .await?,
                                 ]),
