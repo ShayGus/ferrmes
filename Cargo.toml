@@ -79,6 +79,7 @@ ferrmes-storage-chats = { path = "crates/storage-chats" }
 ferrmes-storage-rooms = { path = "crates/storage-rooms" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
+ferrmes-background = { path = "crates/background" }
 ferrmes-commands = { path = "crates/commands" }
 ferrmes-conversation = { path = "crates/conversation" }
 ferrmes-busy = { path = "crates/busy" }
@@ -217,6 +218,7 @@ ferrmes-life.workspace = true
 ferrmes-helpers.workspace = true
 ferrmes-clients.workspace = true
 ferrmes-automation.workspace = true
+ferrmes-background.workspace = true
 ferrmes-apps.workspace = true
 ferrmes-relay.workspace = true
 ferrmes-slack.workspace = true

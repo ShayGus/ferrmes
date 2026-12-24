@@ -147,6 +147,8 @@ hermes_cli.session_listing
 hermes_cli.session_reset_retirement
 hermes_cli.skin_engine
 hermes_cli.slash_exec
+hermes_cli.sqlite_safe_read
+hermes_cli.sqlite_util
 hermes_cli.staged_uploads
 hermes_cli.status_report
 hermes_cli.terminal_env

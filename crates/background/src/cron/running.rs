@@ -357,6 +357,22 @@ async fn forget_run(near: &Live<'_>, key: &Key) -> Done<()> {
     Ok(())
 }
 
+/// A job in a program of its own is over. `was_adopted`: the program said that it has the job.
+pub async fn forget_worker(near: &Live<'_>, id: &str, was_adopted: bool) -> Done<()> {
+    let key = key_of(near, id, None).await?;
+    locked(near, async {
+        let mut names = vec!["_restart_safe_waiter_job_ids"];
+        if was_adopted {
+            names.push("_scope_isolated_job_ids");
+        }
+        for name in names {
+            state(near, name).call::<Value>("discard", [&key]).await?;
+        }
+        Ok(())
+    })
+    .await
+}
+
 /// Keeps the future of a run that `owner` registered.
 pub async fn set_future(
     near: &Live<'_>,

@@ -58,6 +58,8 @@ KIT = Path(__file__).resolve().parent
 HERMES, PYTHON, TARGET = (KIT / "hermes").resolve(), KIT / "venv/bin/python", KIT.parent / "crates/objects/src/hermes.json"
 FOLDERS = ("gateway", "tui_gateway", "plugins/platforms")
 HELPERS = (KIT / "lists/helpers.txt").read_text().split()  # the modules that the gateway shares with the agent, see `helpers`
+# The same for modules of which Rust has only the functions that the gateway uses, written with `port.py --asked`.
+ASKED = frozenset((KIT / "lists/asked_helpers.txt").read_text().split())
 KINDS = {inspect.Parameter.POSITIONAL_ONLY: "/", inspect.Parameter.POSITIONAL_OR_KEYWORD: "", inspect.Parameter.VAR_POSITIONAL: "*",
          inspect.Parameter.KEYWORD_ONLY: "=", inspect.Parameter.VAR_KEYWORD: "**"}
 PLAIN = (type(None), bool, int, float, str)
@@ -74,7 +76,7 @@ def helpers():
         names = pieces.functions(path if path.exists() else path.with_suffix("") / "__init__.py")
         return done.issuperset(f"{module}:{name}" for name in names)
 
-    return frozenset(filter(is_done, HELPERS))
+    return ASKED.union(filter(is_done, HELPERS))
 
 
 def modules():

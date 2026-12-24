@@ -98,6 +98,7 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
 | `image`, `jpeg-encoder` | To make pictures smaller for Telegram and SimpleX. Hermes uses Pillow |
 | `sha1` | To check the signature of an SMS |
+| `nix` | The rights and the owner of files |
 | `encoding_rs` | `encode` and `decode` for all texts that are not UTF-8, ASCII or Latin-1 |
 | `form_urlencoded` | `parse_qs` and `parse_qsl` |
 | `glob` | `fnmatch`, and the names in `Path.glob` |
