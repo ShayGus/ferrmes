@@ -493,8 +493,7 @@ async fn is_lost(this: &Live<'_>) -> Done<bool> {
         Ok(false) => {}
         Err(error) => {
             let id = python::str_of(&id);
-            let text =
-                format!("Job '{id}': fire_claim ownership validation failed: {error}");
+            let text = format!("Job '{id}': fire_claim ownership validation failed: {error}");
             log_to(this, LOG, "debug", &text).await?;
             return Ok(was_lost);
         }
@@ -992,8 +991,7 @@ impl<'a> Fire<'a, '_> {
             .make("", (&self.job, &self.run))
             .await?;
         if taken.identity.is_none() {
-            let text =
-                format!("Cron job {label} lost execution ownership before start; skipping");
+            let text = format!("Cron job {label} lost execution ownership before start; skipping");
             log_to(near, LOG, "warning", &text).await?;
             return Ok(true);
         }
@@ -1071,11 +1069,7 @@ impl<'a> Fire<'a, '_> {
         }
         let Truth(is_done) = near
             .other("cron.scheduler_bookkeeping:finish_completed_run")
-            .call_named(
-                "",
-                (delivery, &self.owner, &self.run),
-                self.ways.named(),
-            )
+            .call_named("", (delivery, &self.owner, &self.run), self.ways.named())
             .await?;
         Ok(is_done)
     }
@@ -1268,7 +1262,11 @@ pub static RULES: &[Rule] = &[
     ),
     flow!(
         "cron.scheduler:_compose_run_delivery",
-        |call, success: Truth, error: Value, final_response: Option<String>, agent_declared: Truth| async {
+        |call,
+         success: Truth,
+         error: Value,
+         final_response: Option<String>,
+         agent_declared: Truth| async {
             let result = Result {
                 is_good: success.0,
                 error: &error,
@@ -1337,13 +1335,10 @@ pub static RULES: &[Rule] = &[
             send_crash(&near, &Live::argument(call, "job"), &err_text, ways).await
         }
     ),
-    flow!(
-        "cron.scheduler:_install_fire_secret_scope",
-        |call| async {
-            let items = take_secrets(&near!(call)).await?;
-            Done::Ok(Tuple { items })
-        }
-    ),
+    flow!("cron.scheduler:_install_fire_secret_scope", |call| async {
+        let items = take_secrets(&near!(call)).await?;
+        Done::Ok(Tuple { items })
+    }),
     flow!("cron.scheduler:_reset_fire_secret_scope", |call| async {
         let tokens = Live::argument(call, "tokens");
         let scope = must(tokens.item(0).await?)?;

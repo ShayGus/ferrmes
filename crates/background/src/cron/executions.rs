@@ -46,7 +46,9 @@ pub struct Owner {
 
 /// `status in FIRER_FINISHED_STATES`.
 pub fn is_finished(status: &Value) -> bool {
-    status.as_str().is_some_and(|status| BY_OWNER.contains(&status))
+    status
+        .as_str()
+        .is_some_and(|status| BY_OWNER.contains(&status))
 }
 
 impl Owner {
