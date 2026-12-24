@@ -85,6 +85,12 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | Library | For what |
 | --- | --- |
 | `base64`, `percent-encoding` | Files, signatures and web addresses as text |
+| `reqwest`, `hyper-util`, `hyper-rustls`, `tokio-rustls`, `url`, `idna` | All web requests of the gateway (`aiohttp`, `httpx`, `urllib`), and IRC with TLS |
+| `tokio-tungstenite` | All web sockets (`websockets`, and those of `aiohttp`) |
+| `axum`, `hyper`, `matchit`, `tower-http` | The HTTP server for the API, the web hooks and the `hermes` program (`aiohttp.web`, `uvicorn`). `matchit` finds the function for an address, `tower-http` gives out files |
+| `async-compression`, `encoding_rs` | Compressed answers, and texts that are not UTF-8 |
+| `ipnet`, `dns-lookup`, `libc`, `socket2` | Private networks, the names of computers, and the options of a connection |
+| `rust-netrc` | The logins in the file `.netrc` |
 | `blake2`, `sha2` | The names of folders and locks that Hermes makes from a longer text, and the stamp of a set of secrets |
 | `fancy-regex`, `regex` | The search patterns of Hermes. `fancy-regex` also knows those that look ahead or back |
 | `hmac`, `subtle` | To check the signature of a webhook, and to compare secrets without a hint about their letters |
@@ -154,6 +160,10 @@ A library does the work wherever one can. Each library here was tried with a sma
 | `crates/delivery/src/delivery/voice/alike.rs`: how alike two texts are | `similar`, `difflib` | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
 | `crates/delivery/src/delivery/media/kinds.rs`: file endings for kinds of files | `mime_guess` 2.0 | Hermes has a short list of its own, and the result is the name of a file that people see |
 | All web requests | `reqwest` 0.13 | It fits, with a small addition in `crates/net` for the four time limits of `httpx`. So it does the work |
+| Redirects and `no_proxy` in `crates/net` | `reqwest` 0.13 | Hermes checks each redirect before the gateway follows it, and `reqwest` takes only a function that cannot wait for that. `reqwest` also reads `no_proxy` in another way than Python. So `reqwest` sends each request, and these two rules are ours |
+| The door to the dashboard in `crates/web-objects/src/asgi` | `claviron-asgi`, `gufi-asgi`, `parviocula`, `vetis-asgi` | The dashboard is an application of Python (ASGI). These crates put Python into the process of the gateway (`pyo3`), and here Python is a program of its own. `axum` takes the requests, and this code hands them on. `uvicorn-rs` is for applications in Rust |
+| Which addresses a link may lead to, in `crates/web-objects/src/url_safety.rs` | `ipnet` 2.12 | `IpAddr::is_global` of Rust is not stable yet. `ipnet` does the calculation, and the list of networks is the one of Python 3.14 |
+| Names of `aiohttp`, `httpx`, `websockets` and `starlette` in `crates/web-objects` | none found | The code of Hermes reads the fields and the errors of these Python libraries. The Rust libraries above do the work behind the names |
 | Telegram | `frankenstein` 0.54 | Its types refuse 3 of 41 updates. As plain JSON it gives all of them, but an answer without JSON loses its status, and a file loses its kind (`Content-Type`). There is no way around these two |
 | Telegram | `teloxide-core` 0.13 | As plain JSON it knows new methods too. After each fault of the server it waits 10 seconds, and nothing can switch that off |
 | Telegram | `rust-tg-bot-raw` 1.0 | The nearest one, a port of python-telegram-bot. It drops new fields, and 6 of 11 error texts differ, which Hermes reads. Its license is LGPL 3 |

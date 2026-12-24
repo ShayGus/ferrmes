@@ -1,6 +1,6 @@
 //! The listener of the gateway: what `uvicorn` does for Hermes. The network is [`ferrmes_net::server`]. An application of
-//! Python gets each request as a dictionary (`scope`) and two functions (`receive` and `send`), and no crate has this
-//! side of the agreement (ASGI).
+//! Python gets each request as a dictionary (`scope`) and two functions (`receive` and `send`). The crates with this side
+//! of the agreement (ASGI) put Python into the same process, and here it is a program of its own.
 
 mod dashboard;
 mod http;
