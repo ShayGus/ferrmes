@@ -467,6 +467,17 @@ impl Call {
         self.ask("yield", json!({"yield": value})).await.0
     }
 
+    /// Gives each of the values to the caller, one after the other.
+    pub async fn give_all(
+        &self,
+        values: impl IntoIterator<Item = impl Serialize>,
+    ) -> Result<(), HermesError> {
+        for value in values {
+            self.give::<Value>(value).await?;
+        }
+        Ok(())
+    }
+
     async fn ask<T: DeserializeOwned>(
         &self,
         method: &str,

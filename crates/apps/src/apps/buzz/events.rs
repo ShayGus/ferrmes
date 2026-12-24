@@ -13,17 +13,21 @@ use crate::{
     python::{first_letters, integer, str_of, strip},
     rules::{
         Rule,
+        macros::flow,
         values::{Plain, Tuple},
     },
 };
 
 pub const RULES: &[Rule] = &[
-    fact!("_e_tags", |call, event: Plain| {
-        let links = links(&event.0).map(|(target, kind)| Tuple {
-            items: (target.clone(), kind),
-        });
-        links.collect::<Vec<_>>()
-    }),
+    flow!(
+        "plugins.platforms.buzz.adapter:_e_tags",
+        |call, event: Plain| {
+            let links = links(&event.0).map(|(target, kind)| Tuple {
+                items: (target.clone(), kind),
+            });
+            call.give_all(links.collect::<Vec<_>>())
+        }
+    ),
     fact!("_event_reply_parent_id", |call, event: Plain| parent(
         &event.0
     )),

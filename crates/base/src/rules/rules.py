@@ -264,12 +264,13 @@ class Rules:
         """Gives the functions of a module to Rust. Returns each function with its own code and the new one."""
         changed = []
         for name in self.of_modules.get(module, ()):
-            path = name.partition(":")[2]
+            path, setter, _ = name.partition(":")[2].partition(".setter")  # both functions of a property have one name
             if "<locals>" in path:  # a function in a function, see `inner`
                 self.python[name] = None, content
                 continue
             function = handler(content, path[2:]) if path.startswith("_.") else follow(content, path)
-            function = function.fget if isinstance(function, property) else function
+            if isinstance(function, property):
+                function = function.fset if setter else function.fget
             function = function.func if isinstance(function, functools.cached_property) else function
             function = inspect.unwrap(getattr(function, "__func__", function))
             old, new = function.__code__, new_code(self, function, name, self.table[name]["in_step"])

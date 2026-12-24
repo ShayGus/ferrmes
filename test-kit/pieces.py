@@ -29,12 +29,15 @@ BEGIN_LIST, END_LIST = "<!-- test-kit/pieces.py writes this list -->\n", "<!-- e
 
 
 def functions(path):
-    """The names of the functions and methods of a module. A function in a function is a part of the outer one."""
+    """The names of the functions and methods of a module. A function in a function is a part of the outer one, and those
+    under `if TYPE_CHECKING:` do not exist while a program runs."""
     todo, names = [("", node) for node in ast.parse(path.read_text()).body], []
     while todo:
         owner, node = todo.pop()
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             names.append(owner + (node.name if node.name != "_" else method(node)))
+        elif isinstance(node, ast.If) and ast.unparse(node.test).endswith("TYPE_CHECKING"):
+            continue
         elif isinstance(node, (ast.ClassDef, ast.If, ast.Try)):
             owner += f"{node.name}." if isinstance(node, ast.ClassDef) else ""
             todo += [(owner, part) for part in node.body]
