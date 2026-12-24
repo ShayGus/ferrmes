@@ -6,11 +6,6 @@
 //!
 //! A method of an object is a name too: `pathlib:Path.exists` gets the path as its first argument.
 
-#![expect(
-    dead_code,
-    reason = "the parts for processes, JSON and patterns use them"
-)]
-
 mod arguments;
 pub mod atexit;
 mod base64;
@@ -38,6 +33,7 @@ mod os;
 mod os_path;
 mod pathlib;
 mod prelude;
+mod psutil;
 mod queue;
 mod random;
 mod re;
@@ -80,6 +76,8 @@ pub static NAMES: &[Names] = &[
     os::NAMES,
     os_path::NAMES,
     pathlib::NAMES,
+    psutil::NAMES,
+    psutil::WORDS,
     queue::NAMES,
     random::NAMES,
     re::NAMES,

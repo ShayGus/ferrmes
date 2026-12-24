@@ -31,6 +31,7 @@ path-clean.workspace = true
 pathdiff.workspace = true
 percent-encoding.workspace = true
 process-wrap.workspace = true
+procfs.workspace = true
 rand.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["pipe", "stdio", "system", "termios"] }

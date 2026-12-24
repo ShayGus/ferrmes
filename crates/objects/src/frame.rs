@@ -597,6 +597,12 @@ impl Frame {
         if let Some(path) = Path::get(value) {
             return json!({"$path": path});
         }
+        if let Some(parts) = object.parts() {
+            let parts = parts
+                .iter()
+                .map(|(name, value)| (name.clone(), self.encode(value)));
+            return json!({"$": object.class(), "f": parts.collect::<Map<_, _>>()});
+        }
         if object.class() == "datetime:datetime"
             && let Some(text) = DateTime::write(value)
         {
