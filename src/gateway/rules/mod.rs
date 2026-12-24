@@ -35,7 +35,7 @@ use tokio_util::sync::CancellationToken;
 use super::{
     access, apps, automation, busy, clients, commands, delivery, life, profiles,
     python::{repr, str_of},
-    turn,
+    relay, turn,
 };
 use often::OFTEN;
 use values::Object;
@@ -68,6 +68,8 @@ pub(super) static PIECES: &[&[&[Rule]]] = &[
     delivery::RULES,
     life::RULES,
     profiles::RULES,
+    relay::RULES,
+    relay::OF_ADAPTER,
     turn::RULES,
 ];
 
@@ -247,6 +249,9 @@ struct ErrorParts {
     attrs: Map<String, Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cause: Option<Value>,
+    /// `str(error)`, when the class has its own way to make it.
+    #[serde(default, skip_serializing)]
+    text: Option<String>,
     /// The error object of Python. An error that Rust makes has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     object: Option<Value>,
@@ -259,6 +264,7 @@ impl HermesError {
             args: vec![text.into()],
             attrs: Map::new(),
             cause: None,
+            text: None,
             object: None,
         }))
     }
@@ -324,6 +330,9 @@ impl HermesError {
     /// `str(error)` of Python.
     #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn text(&self) -> String {
+        if let Some(text) = &self.0.text {
+            return text.clone();
+        }
         let (number, text) = (self.field("errno"), self.field("strerror"));
         if self.0.class.starts_with("builtins:") && !number.is_null() && !text.is_null() {
             let file = self.0.attrs.get("filename").map(|file| match file {

@@ -69,6 +69,7 @@ class Values(Codec):
         self.args, self.home, self.objects, self.found = args, home, {}, {}
         self.scopes = {}  # the open ones, by the number of the call that entered them
         self.entering = None
+        self.errors = set()  # those that this call changes into JSON now
         self.is_answer = False
         super().__init__(self.keep, lambda value: self.objects[value["$ref"]])
 
@@ -79,7 +80,15 @@ class Values(Codec):
     def enc_error(self, error):
         """Rust can raise the same error again, not only an equal one. Rust reads all other parts of an error at once,
         so a text with half of a surrogate pair has U+FFFD there."""
-        parts = json.dumps(super().enc_error(error), ensure_ascii=False)
+        if id(error) in self.errors:  # the answer of a server can hold the error that holds this answer
+            return self.keep(error)
+        self.errors.add(id(error))
+        parts = super().enc_error(error)
+        self.errors.remove(id(error))
+        if type(error).__str__ is not BaseException.__str__:
+            with contextlib.suppress(Exception):
+                parts["text"] = str(error)
+        parts = json.dumps(parts, ensure_ascii=False)
         return {**json.loads(HALF.sub("\ufffd", parts)), "object": self.keep(error)}
 
     def dec_error(self, value):
