@@ -11,7 +11,7 @@ use super::{
 };
 use crate::{
     delivery::{
-        chunks::{Measure, split, with_whole_blocks},
+        chunks::{COUNTS, Measure, split, with_whole_blocks},
         fences::{FENCE, open_block, with_closed_blocks},
         python_text::{is_blank, is_space, lstrip, strip},
         values::{dictionary, is_true},
@@ -59,7 +59,7 @@ pub(super) const RULES: &[Rule] = &[
     ),
     Rule::plain(
         "gateway.stream_consumer_fallback:StreamFallbackMixin._split_text_chunks",
-        &["builtins:len", "gateway.platforms.base:utf16_len"],
+        COUNTS,
         |call| {
             let (text, most): (String, i64) = (call.get("text")?, call.get("limit")?);
             let measure = Measure::of(call, "len_fn")?;

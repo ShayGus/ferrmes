@@ -13,6 +13,7 @@ APP, CHAT = "700000000000000002", "700000000000000003"
 
 class Discord(ChatServer):
     TIMES, MESSAGES = r"(?<!\d)\d{19}(?!\d)", ("send", "edit", "answer")
+    BEFORE = "api/v10/"  # the library of Python gets the address of this server without it
 
     def __init__(self):
         super().__init__()

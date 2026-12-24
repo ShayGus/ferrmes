@@ -554,7 +554,35 @@ async fn with_person(event: &Live<'_>) -> Done<String> {
     Ok(format!("[{name}|{id}]\n{text}"))
 }
 
+/// The new message of an update. `None` is a message of a private chat between the owner and somebody else, or of a chat
+/// without the bot.
+async fn message_for_the_bot<'a>(update: &Live<'a>) -> Done<Option<Live<'a>>> {
+    let message = match update.child("effective_message").await? {
+        Some(message) => Some(message),
+        None => update.child("message").await?,
+    };
+    let Some(message) = message else {
+        return Ok(None);
+    };
+    for name in [
+        "business_message",
+        "edited_business_message",
+        "guest_message",
+    ] {
+        if let Some(other) = update.child(name).await?
+            && message.same(&other).await?
+        {
+            return Ok(None);
+        }
+    }
+    Ok(Some(message))
+}
+
 pub(super) const RULES: &[Rule] = &[
+    flow!(
+        "plugins.platforms.telegram.telegram_intake:effective_update_message",
+        |call| async { message_for_the_bot(&Live::argument(call, "update")).await }
+    ),
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter._telegram_group_observe_shared_source",
         |call| async { shared_place(&Live::argument(call, "source")).await }

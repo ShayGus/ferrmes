@@ -20,7 +20,10 @@ use super::{
     ask::{Done, is_a, must},
 };
 use crate::{
-    delivery::{chunks::Measure, python_text::lines},
+    delivery::{
+        chunks::{COUNTS, Measure},
+        python_text::lines,
+    },
     pattern::{Pattern, group},
     python::{NoValue, first_letters, is_space, number, parse, str_of, strip},
     rules::{
@@ -31,7 +34,6 @@ use crate::{
 };
 
 const MODULE: &str = "gateway.platforms.helpers:_STRIP_RULES";
-const COUNTS: &[&str] = &["builtins:len", "gateway.platforms.base:utf16_len"];
 const SALT_SIZE: usize = 32;
 const SALT_FILE: &str = "log_hash_salt";
 

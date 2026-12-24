@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One chat app without the rest of the gateway: a person writes, and the bot answers with fixed words.
 
-usage: alone.py PROGRAM [NAME...] [--log FOLDER]
+usage: alone.py PROGRAM [NAME...] [-j N] [--log FOLDER]
 
 Each app runs with the code of Hermes and with Rust, against the same false server, and the results must be the same.
 PROGRAM is the test program of ferrmes (`cargo test --lib --no-run`). `src/gateway/live/alone.rs` is the part in Rust.
@@ -12,6 +12,8 @@ import concurrent.futures as cf
 import difflib
 import json
 import os
+import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -81,7 +83,8 @@ def run(name, make, command, log):
         env = {"PATH": f"{server.programs or '/usr/bin'}:{KIT / 'venv/bin'}:{os.environ['PATH']}", "HOME": top, "HERMES_HOME": top, "TZ": "UTC",
                "LANG": "C.UTF-8", "TMPDIR": top, "PYTHONPATH": f"{HERE / 'false_hosts'}:{KIT / 'hermes'}", "GATEWAY_ALLOW_ALL_USERS": "true",
                "HERMES_DISABLE_LAZY_INSTALLS": "1", "FERRMES_HERMES": str(KIT / "venv/bin/hermes"), "APP": name,
-               "CLASS": place(name), "CHECK": check(name), "FERRMES_LOG": os.environ.get("FERRMES_LOG", "warn,ferrmes_objects=debug"),
+               "CLASS": place(name), "CHECK": check(name), "RUST_MIN_STACK": str(8 << 20),  # as the main thread of the real program
+               "FERRMES_LOG": os.environ.get("FERRMES_LOG", "warn,ferrmes_objects=debug"),
                **{key: os.environ[key] for key in ("HERMES_RUNTIME_DIR",) if key in os.environ},
                **{f"SAY_{key}": value for key, value in SAY.items()}, **server.env}
         process = subprocess.Popen(command, cwd=top, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
@@ -103,9 +106,10 @@ def run(name, make, command, log):
             try:
                 process.wait(10)
             except subprocess.TimeoutExpired:
-                process.kill()
+                os.killpg(process.pid, signal.SIGKILL)
                 steps.append("it did not end")
             result = json.dumps({"steps": steps, "sent": server.sent}).replace(top, "<home>").replace(str(server.port), "<port>")
+            result = re.sub(r"(?<=<hermes-)[0-9a-f]{12}(?=@)", "<id>", result)
             server.close()
     return json.loads(result)
 

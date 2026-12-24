@@ -57,6 +57,7 @@ class ChatServer:
 
     TIMES = None  # the pattern of the names that this server makes from the time
     MESSAGES = ()  # how the names of the requests begin that send or change a message
+    BEFORE = ""  # the first part of each path, which `answer` does not get
     REPLIES = {}  # what the model says to a text that only this app has
     programs = None  # a folder with the programs of this app
     more_settings = {}  # settings of Hermes that are not for the app
@@ -81,7 +82,7 @@ class ChatServer:
                 given = {**dict(urllib.parse.parse_qsl(path.query)), **self.given()}
                 with server.change:
                     server.headers = self.headers
-                    status, body = server.answer(self.command, path.path.strip("/"), given)
+                    status, body = server.answer(self.command, path.path.strip("/").removeprefix(server.BEFORE), given)
                     server.change.notify_all()
                 if callable(body):  # an answer without an end
                     self.close_connection = True

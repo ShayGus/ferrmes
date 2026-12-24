@@ -223,9 +223,9 @@ fn command(command: Value) -> Value {
 fn reaction(reaction: Value) -> Value {
     match reaction {
         Value::String(text) if REACTIONS.split(' ').any(|known| known == text) => {
-            json!({"type": "emoji", "emoji": text})
+            json!({"emoji": text, "type": "emoji"})
         }
-        Value::String(text) => json!({"type": "custom_emoji", "custom_emoji_id": text}),
+        Value::String(text) => json!({"custom_emoji_id": text, "type": "custom_emoji"}),
         reaction => reaction,
     }
 }

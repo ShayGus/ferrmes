@@ -31,4 +31,5 @@ pub const NAMES: &[Names] = &[
     state::NAMES,
     store::NAMES,
     types::NAMES,
+    types::IN_HERMES,
 ];

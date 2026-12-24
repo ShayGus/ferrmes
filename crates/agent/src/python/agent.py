@@ -302,6 +302,10 @@ def main(connection, *, pid, parent, ask, state, variables, marks, start=None):
         if plugins := own_plugins():
             logging.getLogger("ferrmes").info("Python starts together with the gateway, because of these plugins: %s", ", ".join(plugins))
             return await line.call_async(start, args, named)
+        # A chat app can have hooks here, and the next program must have them. So it loads the apps again.
+        from hermes_cli.plugins import _known_plugin_managers
+        for manager in _known_plugin_managers():
+            manager.unload()
         from hermes_logging import drain_log_queue
         drain_log_queue()
         await line.call_async(start, args, named, alone=True)  # ferrmes ends this program now
