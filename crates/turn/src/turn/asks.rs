@@ -216,13 +216,13 @@ const CALLBACKS: [(&str, &str); 3] = [
 
 /// The questions of the safe for passwords. A chat app gets only the question for a code.
 async fn vault(call: &Call) -> Done<()> {
+    const SESSION: &str = unlock!("get_current_session_id");
+    const SET_SESSION: &str = unlock!("set_current_session_id");
     let turn = Live::argument(call, "turn");
     let Some(known) = viewer(call).await? else {
         let scope = turn.other(card!("code_card_scope"));
         return scope.within("", (&turn, given("agent")), give(call)).await;
     };
-    const SESSION: &str = unlock!("get_current_session_id");
-    const SET_SESSION: &str = unlock!("set_current_session_id");
     let mut before = Vec::new();
     for (get, _) in CALLBACKS {
         before.push(turn.made_by(get, ()).await?);

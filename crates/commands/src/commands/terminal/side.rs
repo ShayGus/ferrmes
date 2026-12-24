@@ -1,6 +1,7 @@
 //! `/bg`, `/btw` and the restart of a preview. Another agent does the work while the chat goes on, and the answer comes
 //! later. The chat itself has no line of it.
 
+use serde::de::IgnoredAny;
 use serde_json::{Value, json};
 
 use super::{
@@ -15,8 +16,9 @@ use super::{
 use crate::{
     python::strip,
     rules::{
-        HermesError, Rule,
+        Call, HermesError, Rule,
         live::Live,
+        macros::inner,
         values::{Tuple, is_true},
     },
 };
@@ -78,6 +80,48 @@ pub(super) const RULES: &[Rule] = &[
         let own = call.get("overrides").unwrap_or_default();
         side.new_agent(own).await.map(|agent| json!(agent))
     }),
+    inner!(SCOPE, |call, task_id: String| async {
+        let authority = Live::argument(call, "authority");
+        give_scope(call, &authority, &Live::argument(call, "policy"), &task_id).await
+    }),
+    inner!(
+        "gateway.session_tui_side:_SideQuestionStop.__init__",
+        |call| async {
+            let made = |class| new(class, (), json!({}));
+            let first = json!({"stopped": made("threading:Event"), "_lock": made("threading:Lock"), "_fork": null});
+            Live::argument(call, "self")
+                .call::<()>("__dict__.update", [first])
+                .await
+        }
+    ),
+    inner!(
+        "gateway.session_tui_side:_SideQuestionStop.set_fork",
+        |call| async {
+            let stop = Live::argument(call, "self");
+            let agent = Live::optional(call, "fork");
+            stop.hold("_lock", stop.set("_fork", &agent)).await?;
+            if agent.is_some() && stop.call("stopped.is_set", ()).await? {
+                stop.call::<Value>("hard_interrupt", ["Profile runtime is stopping"])
+                    .await?;
+            }
+            Ok(())
+        }
+    ),
+    inner!(
+        "gateway.session_tui_side:_SideQuestionStop.hard_interrupt",
+        |call, message: Value| async { end_question(&Live::argument(call, "self"), message).await }
+    ),
+    inner!(
+        "gateway.session_tui_side:_SideQuestionStop.abandoned",
+        |call| async {
+            // It publishes nothing and writes nothing any more.
+            let stop = Live::argument(call, "self");
+            let look = async {
+                Ok(stop.call("stopped.is_set", ()).await? && stop.child("_fork").await?.is_none())
+            };
+            stop.hold("_lock", look).await
+        }
+    ),
     function!("gateway.session_tui_side:_abandoned", |call| {
         is_given_up(Live::optional(&call, "holder").as_ref()).await
     }),
@@ -163,6 +207,62 @@ pub(super) const RULES: &[Rule] = &[
         restart.run(call.get("target")?).await
     }),
 ];
+
+/// The settings, the keys and the folder of the chat for the thread of another agent.
+async fn give_scope(call: &Call, authority: &Live<'_>, policy: &Live<'_>, task: &str) -> Step<()> {
+    let home: Value = authority.field("profile_id").await?;
+    let is_served = "terminal_backends.local:_is_routed_home";
+    // The profile of the program itself has no name here, as in its own answers. The name decides which container the
+    // tools use.
+    let profile: Value = if is_true(&authority.function(is_served, [&home]).await?) {
+        let name = "gateway.session_authorities:served_profile_name";
+        authority.function(name, [home]).await?
+    } else {
+        "".into()
+    };
+    let of_policy = |name| authority.other(&format!("gateway.session_policy:{name}"));
+    let of_chat = |name| authority.other(&format!("gateway.session_context:{name}"));
+    let give = async {
+        // The answer of this agent is one event, so nothing may end later than the agent.
+        let named = json!({
+            "session_key": task, "session_id": task, "cwd": policy.field::<Value>("cwd").await?, "profile": profile,
+            "async_delivery": false,
+        });
+        let before = of_chat("set_session_vars")
+            .part_of_named("", (), named)
+            .await?;
+        let work = async {
+            let bind = of_policy("bind_turn_workspace");
+            bind.call::<IgnoredAny>("", (policy, task)).await?;
+            call.give::<IgnoredAny>(Value::Null).await
+        };
+        let done = work.await;
+        let unbind = of_policy("unbind_turn_workspace");
+        unbind.call::<IgnoredAny>("", [task]).await?;
+        let clear = of_chat("clear_session_vars");
+        clear.call::<IgnoredAny>("", [before]).await?;
+        done.map(drop)
+    };
+    let named = json!({"authority": authority});
+    let rules = of_policy("policy_scope");
+    let in_rules = rules.within_named("", [policy], named, give);
+    let owner = authority.other("gateway.session_authorities:owner_scope");
+    let named = json!({"hydrate_secrets": true});
+    owner.within_named("", [authority], named, in_rules).await
+}
+
+/// Ends the agent of a side question.
+async fn end_question(stop: &Live<'_>, why: Value) -> Step<()> {
+    stop.call::<IgnoredAny>("stopped.set", ()).await?;
+    let agent = stop.hold("_lock", stop.child("_fork")).await?;
+    let Some(agent) = agent else {
+        return Ok(());
+    };
+    let end = "agent.interrupt_compat:request_hard_interrupt";
+    stop.function::<IgnoredAny>(end, (agent, why))
+        .await
+        .map(drop)
+}
 
 const ROUTE: &str = "gateway.session_tui_side:_resolve_runtime";
 const AGENT: &str = "gateway.session_tui_side:_side_agent";

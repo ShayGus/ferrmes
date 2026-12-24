@@ -2,7 +2,7 @@
 //! that are only notices.
 
 use serde::de::IgnoredAny;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::{HERE, id};
 use crate::{
@@ -133,6 +133,22 @@ pub(super) const RULES: &[Rule] = &[
                         .await?;
                 }
                 Step::Ok(())
+            }
+            .await
+        }
+    ),
+    function!(
+        "plugins.platforms.discord.adapter:_DiscordNonConversationalMessageTracker.__init__",
+        |call| {
+            let me = Live::argument(&call, "self");
+            async {
+                me.set("_max_tracked", me.given("max_tracked")).await?;
+                let ids: Vec<String> = me.call("_load", ()).await?;
+                let ids: Map<_, _> = ids.into_iter().map(|id| (id, Value::Null)).collect();
+                me.set("_ids", ids).await?;
+                // Two saves at the same time could bring old numbers back.
+                me.set("_persist_lock", new("asyncio:Lock", (), json!({})))
+                    .await
             }
             .await
         }

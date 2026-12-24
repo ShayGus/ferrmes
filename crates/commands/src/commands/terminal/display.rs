@@ -6,13 +6,18 @@ use serde_json::{Value, json};
 use super::{
     super::{
         loose::is_text,
-        step::{Step, refusal},
+        step::{Step, bound, refusal},
     },
     Params,
 };
 use crate::{
     python::{first_letters, strip},
-    rules::{Rule, live::Live, values::is_true},
+    rules::{
+        Rule,
+        live::Live,
+        macros::inner,
+        values::{Tuple, is_true, members},
+    },
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -37,6 +42,31 @@ pub(super) const RULES: &[Rule] = &[
         let any = Live::name(&call, "agent.reply_quote:normalize_reply_to");
         restored(&any, call.get("committed")?).await
     }),
+    inner!(
+        "gateway.session_display:display_turn_scope",
+        |call, admission_id: Value, committed: Value| {
+            let shown = is_true(&committed).then_some(Tuple {
+                items: (admission_id, committed),
+            });
+            bound(call, "gateway.session_display:_display_turn", shown)
+        }
+    ),
+    inner!(
+        "gateway.session_display:submission_turn_scope",
+        |call, admission_id: Value, submission_id: Value, submission_ids: Value| {
+            // The line of the chat keeps the name that the client gave its message. A client that closed too early
+            // finds out with it if the message came through.
+            let first = members(&submission_ids).and_then(|ids| ids.first());
+            let sent = match first {
+                Some(first) => json!({"submission_id": first, "submission_ids": submission_ids}),
+                None => json!({"submission_id": submission_id}),
+            };
+            let sent = is_true(&submission_id).then_some(Tuple {
+                items: (admission_id, sent),
+            });
+            bound(call, "gateway.session_display:_submission_turn", sent)
+        }
+    ),
     function!("gateway.session_display:admission_submission", |call| {
         let bound = Live::name(&call, "gateway.session_display:_submission_turn");
         of_event(&bound, Live::optional(&call, "event")).await

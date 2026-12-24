@@ -91,6 +91,8 @@ pub(super) struct Target {
     pub(super) is_tls: bool,
     pub(super) host: String,
     pub(super) port: u16,
+    /// A server of a test. The guard does not know it.
+    pub(super) is_false: bool,
 }
 
 impl Target {
@@ -162,6 +164,7 @@ impl Dial {
                     is_tls: proxy.kind == Kind::Https,
                     host: proxy.host.clone(),
                     port: proxy.port,
+                    is_false: false,
                 };
                 if proxy.is_socks() {
                     self.in_time(limits, shown, self.by_socks(target, proxy, &to_proxy))
@@ -265,7 +268,7 @@ impl Dial {
                 .iter()
                 .map(|ip| SocketAddr::new(*ip, port))
                 .collect(),
-            Lookup::Guarded(guard) => {
+            Lookup::Guarded(guard) if !target.is_false => {
                 let allowed = guard.addresses(target.scheme(), name, port).await;
                 let allowed = allowed.map_err(|why| {
                     self.no_connection(target, ErrorKind::Blocked, &why.to_string())
@@ -276,7 +279,7 @@ impl Dial {
                     .map(|ip| SocketAddr::new(ip, port))
                     .collect()
             }
-            Lookup::System | Lookup::Fixed(_) => {
+            Lookup::System | Lookup::Fixed(_) | Lookup::Guarded(_) => {
                 lookup_host((name, port)).await.map_err(unknown)?.collect()
             }
         };
@@ -488,7 +491,7 @@ pub(super) fn late(library: Library, kind: ErrorKind, shown: &str) -> String {
 }
 
 /// `('127.0.0.1', 80)`, as Python shows the address of a socket.
-fn python_address(address: &SocketAddr) -> String {
+pub(super) fn python_address(address: &SocketAddr) -> String {
     match address {
         SocketAddr::V4(address) => format!("('{}', {})", address.ip(), address.port()),
         SocketAddr::V6(address) => {

@@ -383,3 +383,24 @@ fn has_heard(name: &str, text: &str) -> bool {
         .iter()
         .any(|(other, words)| *other == name && words.contains(text))
 }
+
+#[test]
+#[ignore = "writes a list"]
+fn write_names() {
+    let mut text = String::new();
+    for rule in pieces::with_helpers() {
+        text += &format!("rule\t{}\n", rule.name);
+    }
+    for (name, native) in names().flatten() {
+        let kind = match native {
+            Native::Function(_) => "function".to_owned(),
+            Native::Class { .. } => "class".to_owned(),
+            Native::Error(_) => "error".to_owned(),
+            Native::Same(other) => format!("same\t{other}"),
+            Native::Value(_) => "value".to_owned(),
+            Native::Field(_) => "field".to_owned(),
+        };
+        text += &format!("native\t{name}\t{kind}\n");
+    }
+    fs::write("/tmp/names.tsv", text).unwrap();
+}

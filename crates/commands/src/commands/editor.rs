@@ -4,6 +4,7 @@
 //! digest of the list and the tools that the chat works with, but never the list: a command line can hold a password.
 //! The tools are a part of the prompt, so they change only between two answers.
 
+mod borrow;
 mod check;
 mod consent;
 mod held;
@@ -11,6 +12,7 @@ mod tools;
 
 use crate::rules::Rule;
 
+pub(super) const OF_BORROW: &[Rule] = borrow::RULES;
 pub(super) const OF_CHECK: &[Rule] = check::RULES;
 pub(super) const OF_CONSENT: &[Rule] = consent::RULES;
 pub(super) const OF_HELD: &[Rule] = held::RULES;

@@ -173,6 +173,30 @@ pub const NAMES: Names = &[
         },
     ),
     (
+        "script:wait_all",
+        Native::Function(|args, world| {
+            Box::pin(async move {
+                let (tasks, near) = (args.need(0, "tasks")?.clone(), world.clone());
+                Ok(world.later(async move {
+                    let tasks = match &tasks {
+                        Val::List(tasks) => tasks.items().clone(),
+                        _ => Vec::new(),
+                    };
+                    for task in tasks {
+                        near.wait(task).await?;
+                    }
+                    sleep(Duration::from_millis(200)).await;
+                    Ok(Val::None)
+                }))
+            })
+        }),
+    ),
+    // Hermes gives the encryption an object around the rooms. Rust asks the client.
+    (
+        "script:rooms_of",
+        Native::Function(|args, _| Box::pin(async move { args.need(0, "rooms").cloned() })),
+    ),
+    (
         "script:Routes",
         Native::Function(|_, _| Box::pin(async { Ok(Val::None) })),
     ),
