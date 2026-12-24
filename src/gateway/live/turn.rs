@@ -200,7 +200,7 @@ fn with_agent<W: Future<Output = Result> + Send + 'static>(
     work: impl FnOnce(World, Val) -> W + Send + 'static,
 ) -> Val {
     let home = Home::new(replies);
-    let world = World::with_rules(names().chain([NAMES]), pieces::with_helpers(), environ::get);
+    let world = World::with_rules(names().chain([NAMES]), pieces::all(), environ::get);
     world.connect(Arc::new(home.agent()));
     let own = world.clone();
     let url = home.url.clone();
@@ -309,7 +309,7 @@ const PROFILE: &str = "[str(__import__('hermes_constants').get_hermes_home()), \
 #[ignore = "needs the Hermes of test-kit/make_env.sh"]
 fn the_agent_works_for_the_profile_of_the_caller() {
     let home = Home::new(&json!([]));
-    let world = World::with_rules(names(), pieces::with_helpers(), environ::get);
+    let world = World::with_rules(names(), pieces::all(), environ::get);
     world.connect(Arc::new(home.agent()));
     let own = world.clone();
     let work = async move {

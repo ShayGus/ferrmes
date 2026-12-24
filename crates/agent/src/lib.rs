@@ -62,10 +62,7 @@ impl Agent {
 
     /// Runs the `hermes` command in the program, up to the start of the gateway. With plugins of a person, the program
     /// stays: it asks for `gateway.run_bootstrap:start_gateway`, and it does what is left after that function.
-    pub async fn run_command(
-        &self,
-        world: &World,
-    ) -> std::result::Result<Outcome, ProgramError> {
+    pub async fn run_command(&self, world: &World) -> std::result::Result<Outcome, ProgramError> {
         let line = self
             .line
             .get_or_try_init(|| self.start(Work::Command, world))

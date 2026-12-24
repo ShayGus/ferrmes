@@ -123,8 +123,12 @@ impl ErrorKind {
             Library::Aiohttp => match self {
                 Self::Address => "aiohttp.client_exceptions:InvalidUrlClientError",
                 Self::Scheme => "aiohttp.client_exceptions:NonHttpUrlClientError",
-                Self::PoolTimeout | Self::ConnectTimeout => "aiohttp.client_exceptions:ConnectionTimeoutError",
-                Self::WriteTimeout | Self::ReadTimeout => "aiohttp.client_exceptions:SocketTimeoutError",
+                Self::PoolTimeout | Self::ConnectTimeout => {
+                    "aiohttp.client_exceptions:ConnectionTimeoutError"
+                }
+                Self::WriteTimeout | Self::ReadTimeout => {
+                    "aiohttp.client_exceptions:SocketTimeoutError"
+                }
                 Self::TotalTimeout => "builtins:TimeoutError",
                 Self::Resolve => "aiohttp.client_exceptions:ClientConnectorDNSError",
                 Self::Connect | Self::Blocked => "aiohttp.client_exceptions:ClientConnectorError",

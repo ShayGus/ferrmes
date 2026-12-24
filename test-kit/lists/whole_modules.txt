@@ -135,3 +135,4 @@ plugins/platforms/telegram/telegram_split.py
 plugins/platforms/telegram/telegram_status_indicator.py
 plugins/platforms/telegram/telegram_topic_routing.py
 plugins/platforms/telegram/telegram_voice_mention.py
+tui_gateway/hosted_room_peer_deadline.py

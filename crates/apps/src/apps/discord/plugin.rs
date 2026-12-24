@@ -1,6 +1,6 @@
 //! What Hermes reads when it loads the bot: its entry in the list of chat apps, and the programs for sound.
 
-use std::{env, path::Path};
+use std::path::Path;
 
 use serde::de::IgnoredAny;
 use serde_json::{Value, json};
@@ -127,7 +127,8 @@ async fn list(plugins: &Live<'_>) -> Step<()> {
 async fn load_opus(any: &Live<'_>) -> Step<()> {
     let own = |name: &str| any.other(&format!("{FOLDER}.adapter_opus:{name}"));
     let is_loaded = async || {
-        let loaded = own("discord.opus.is_loaded").part_of("", ()).await?;
+        let loaded = any.other("discord:opus.is_loaded");
+        let loaded = loaded.part_of("", ()).await?;
         loaded.is_true().await
     };
     let work = async {
@@ -140,7 +141,7 @@ async fn load_opus(any: &Live<'_>) -> Step<()> {
             .await?;
         module.set("_probed", true).await?;
         for path in opus_files(any).await? {
-            let load = own("discord.opus.load_opus");
+            let load = any.other("discord:opus.load_opus");
             match except(load.call::<IgnoredAny>("", [&path]).await)? {
                 Ok(_) if is_loaded().await? => break,
                 Ok(_) => {}
@@ -162,7 +163,7 @@ async fn load_opus(any: &Live<'_>) -> Step<()> {
 async fn opus_files(any: &Live<'_>) -> Step<Vec<String>> {
     let mut files = Vec::new();
     if cfg!(windows) {
-        let module = any.other(&format!("{FOLDER}.adapter_opus:discord.opus.__file__"));
+        let module = any.other("discord:opus.__file__");
         let module: Option<String> = module.field("").await?;
         let size = if cfg!(target_pointer_width = "64") {
             "x64"
@@ -202,12 +203,15 @@ async fn ffmpeg(any: &Live<'_>) -> Step<String> {
     if let Some(found) = found.filter(|found| !found.is_empty()) {
         return Ok(found);
     }
-    Ok(of_winget().unwrap_or_else(|| "ffmpeg".to_owned()))
+    let local: Option<String> = any.function("os:getenv", ["LOCALAPPDATA"]).await?;
+    let local = local.filter(|local| !local.is_empty());
+    let found = local.and_then(|local| of_winget(Path::new(&local)));
+    Ok(found.unwrap_or_else(|| "ffmpeg".to_owned()))
 }
 
 /// The newest program that `winget` of Windows installed.
-fn of_winget() -> Option<String> {
-    let folder = Path::new(&env::var_os("LOCALAPPDATA")?).join("Microsoft/WinGet/Packages");
+fn of_winget(local: &Path) -> Option<String> {
+    let folder = local.join("Microsoft/WinGet/Packages");
     let inside = |folder: &Path| {
         let entries = folder.read_dir().into_iter().flatten().flatten();
         entries.map(|entry| entry.path()).collect::<Vec<_>>()
