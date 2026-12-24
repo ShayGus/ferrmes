@@ -991,6 +991,7 @@ dependencies = [
  "ferrmes-busy",
  "ferrmes-clients",
  "ferrmes-commands",
+ "ferrmes-conversation",
  "ferrmes-delivery",
  "ferrmes-life",
  "ferrmes-objects",
@@ -1189,6 +1190,19 @@ dependencies = [
  "tokio",
  "tracing",
  "unicode-normalization",
+ "uuid",
+]
+
+[[package]]
+name = "ferrmes-conversation"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-base",
+ "ferrmes-commands",
+ "indexmap 2.15.0",
+ "regex",
+ "serde",
+ "serde_json",
  "uuid",
 ]
 

@@ -43,6 +43,7 @@ names `$arg`, `$name`, `$need` and `$new` end with a secret of the process, see 
 import asyncio
 import collections
 import contextlib
+import dis
 import functools
 import gc
 import importlib
@@ -243,6 +244,7 @@ class Rules:
         self.python = {}  # the functions with their own code
         self.receiver = None  # the thread that is in `receive_all`
         self.copies = {}  # the same, for each copy of a module
+        self.files = {}  # the module of each file that has functions of `inner_names`
 
     @staticmethod
     def trust(secret):
@@ -264,23 +266,43 @@ class Rules:
     def install(self, module, content):
         """Gives the functions of a module to Rust. Returns each function with its own code and the new one."""
         changed = []
-        for name in self.of_modules.get(module, ()):
-            path, setter, _ = name.partition(":")[2].partition(".setter")  # both functions of a property have one name
-            if "<locals>" in path or "<lambda>" in path:  # a function in a function or without a name, see `inner`
-                self.python[name] = None, content
-                continue
-            function = handler(content, path[2:]) if path.startswith("_.") else follow(content, path)
-            if isinstance(function, property):
-                function = function.fset if setter else function.fget
-            function = function.func if isinstance(function, functools.cached_property) else function
-            function = inspect.unwrap(getattr(function, "__func__", function))
-            old, new = function.__code__, new_code(self, function, name, self.table[name]["in_step"])
+
+        def change(function, name, cells=False):
+            old, new = function.__code__, new_code(self, function, name, self.table[name]["in_step"], cells)
             self.python[name] = with_names(function, function.__globals__), function.__globals__
             self.copies[content.get("__name__"), name] = self.python[name]
             with warnings.catch_warnings(action="ignore", category=DeprecationWarning):  # for `async_steps_of_rust`
                 function.__code__ = new
             changed.append((function, old, new))
+
+        for name in self.of_modules.get(module, ()):
+            path, setter, _ = name.partition(":")[2].partition(".setter")  # both functions of a property have one name
+            if "<" in path:
+                self.python[name] = None, content  # Rust makes it, see `inner`, or `functions_in` finds it
+                self.files[content.get("__file__")] = module
+                continue
+            try:
+                function = handler(content, path[2:]) if path.startswith("_.") else follow(content, path)
+            except AttributeError, KeyError:  # Hermes deletes the function after it used it to make others
+                self.python[name] = None, content
+                continue
+            if isinstance(function, property):
+                function = function.fset if setter else function.fget
+            function = function.func if isinstance(function, functools.cached_property) else function
+            function = inspect.unwrap(getattr(function, "__func__", function))
+            change(function, name)
+        for function in functions_in(content):
+            if (name := self.inner_name(function.__code__)) in self.table:
+                change(function, name, cells=True)
         return changed
+
+    def inner_name(self, code):
+        """The name of a function that has no name of its own in its module. A decorator made it, or it is a `lambda`.
+        `test-kit/snapshot.py` gives the same names."""
+        name = f"{self.files.get(code.co_filename)}:{code.co_qualname}"
+        if code.co_name != "<lambda>":
+            return name if "<locals>" in name else None
+        return f"{name}:{code.co_firstlineno}"
 
     def install_all(self):
         for module in sorted(self.of_modules):
@@ -616,7 +638,7 @@ class Rules:
         """Runs the function with its own Python code."""
         function, _ = self.copies.get((home.get("__name__"), name)) or self.python[name]
         bound = inspect.BoundArguments(inspect.signature(function), args)
-        return with_names(function, home)(*bound.args, **bound.kwargs)
+        return with_names(function, home, args)(*bound.args, **bound.kwargs)
 
 
 class Callback:
@@ -691,37 +713,74 @@ def handler(content, method):
     return inner(dict(content["_registry"]._pending)[method])
 
 
-def with_names(function, names):
+def functions_in(content):
+    """Each function that these values lead to, also through a list and through a function that a decorator made."""
+    seen, rest = set(), [*content.values(), getattr(content.get("_registry"), "_pending", ())]
+    while rest:
+        thing = rest.pop()
+        if id(thing) in seen:
+            continue
+        seen.add(id(thing))
+        if isinstance(thing, types.FunctionType):
+            yield thing
+            rest += thing.__defaults__ or ()
+            for cell in thing.__closure__ or ():
+                with contextlib.suppress(ValueError):  # it has no value yet
+                    rest.append(cell.cell_contents)
+        elif isinstance(thing, type) and thing.__module__ == content.get("__name__"):
+            rest += vars(thing).values()
+        elif isinstance(thing, dict):
+            rest += thing.values()
+        elif isinstance(thing, (list, tuple)):
+            rest += thing
+
+
+def with_names(function, names, cells={}):
     """A copy of the function that sees these names. The older terminal server has such copies of the functions of other
-    modules, so that they see its own names. A test can also load a module two times."""
-    copy = types.FunctionType(function.__code__, names, function.__name__, function.__defaults__, function.__closure__)
+    modules, so that they see its own names. A test can also load a module two times. `cells` can have other values for
+    the variables of the function around it."""
+    old = zip(function.__code__.co_freevars, function.__closure__ or ())
+    closure = tuple(types.CellType(cells[name]) if name in cells else cell for name, cell in old)
+    copy = types.FunctionType(function.__code__, names, function.__name__, function.__defaults__, closure)
     copy.__kwdefaults__ = function.__kwdefaults__
     return copy
 
 
-def ask_rust():
-    return "ferrmes".ask("name", locals(), globals())
+def bodies():
+    """The five new bodies. Each one can see the variables of a function around it, such as `cell` here."""
+    cell = None
+
+    def ask_rust():
+        nonlocal cell
+        return "ferrmes".ask("name", locals(), globals())
+
+    async def ask_rust_async():
+        nonlocal cell
+        return await "ferrmes".ask_async("name", locals(), globals())
+
+    async def ask_rust_in_step():
+        nonlocal cell
+        return await "ferrmes".ask_in_step("name", locals(), globals())
+
+    def steps_of_rust():
+        nonlocal cell
+        return (yield from "ferrmes".steps("name", locals(), globals()))
+
+    def async_steps_of_rust():  # not an `async` generator itself, because Python has no `yield from` for these
+        nonlocal cell
+        return "ferrmes".async_steps("name", locals(), globals())
+
+    return ask_rust, ask_rust_async, ask_rust_in_step, steps_of_rust, async_steps_of_rust
 
 
-async def ask_rust_async():
-    return await "ferrmes".ask_async("name", locals(), globals())
+ask_rust, ask_rust_async, ask_rust_in_step, steps_of_rust, async_steps_of_rust = bodies()
+TAKE_CELLS = dis.opmap["COPY_FREE_VARS"]  # the first step of each body
 
 
-async def ask_rust_in_step():
-    return await "ferrmes".ask_in_step("name", locals(), globals())
-
-
-def steps_of_rust():
-    return (yield from "ferrmes".steps("name", locals(), globals()))
-
-
-def async_steps_of_rust():  # not an `async` generator itself, because Python has no `yield from` for these
-    return "ferrmes".async_steps("name", locals(), globals())
-
-
-def new_code(rules, function, name, in_step):
+def new_code(rules, function, name, in_step, cells):
     """The code of a function with the same parameters that only asks Rust. It is one of the five functions above, and
-    a compiler for each of the thousands of functions would make the start of the gateway longer."""
+    a compiler for each of the thousands of functions would make the start of the gateway longer. With `cells`, Rust
+    gets the variables of the function around it too."""
     old = function.__code__
     ask = ask_rust
     if inspect.iscoroutinefunction(function):
@@ -733,8 +792,9 @@ def new_code(rules, function, name, in_step):
     code, parts = ask.__code__, {"ferrmes": rules, "name": name}
     of_parameters = old.co_flags & (inspect.CO_VARARGS | inspect.CO_VARKEYWORDS)
     names = old.co_varnames[:old.co_argcount + old.co_kwonlyargcount + of_parameters.bit_count()]
+    first = [TAKE_CELLS, len(old.co_freevars)] if cells and old.co_freevars else [dis.opmap["NOP"], 0]
     return code.replace(
-        co_filename="<ferrmes>", co_name=old.co_name, co_qualname=old.co_qualname,
+        co_code=bytes(first) + code.co_code[2:], co_filename="<ferrmes>", co_name=old.co_name, co_qualname=old.co_qualname,
         co_flags=code.co_flags | of_parameters, co_argcount=old.co_argcount,
         co_posonlyargcount=old.co_posonlyargcount, co_kwonlyargcount=old.co_kwonlyargcount,
         co_varnames=names, co_nlocals=len(names), co_consts=tuple(parts.get(part, part) for part in code.co_consts),

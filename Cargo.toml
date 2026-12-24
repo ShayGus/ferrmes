@@ -67,6 +67,7 @@ ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }
+ferrmes-conversation = { path = "crates/conversation" }
 ferrmes-busy = { path = "crates/busy" }
 ferrmes-turn = { path = "crates/turn" }
 ferrmes-profiles = { path = "crates/profiles" }
@@ -156,6 +157,7 @@ ferrmes-objects.workspace = true
 ferrmes-delivery.workspace = true
 ferrmes-access.workspace = true
 ferrmes-commands.workspace = true
+ferrmes-conversation.workspace = true
 ferrmes-busy.workspace = true
 ferrmes-turn.workspace = true
 ferrmes-profiles.workspace = true
