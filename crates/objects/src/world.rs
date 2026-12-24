@@ -949,9 +949,10 @@ impl World {
     /// The Python program, when it has this function.
     fn outside_function(&self, function: &Function) -> Option<&Arc<dyn Outside>> {
         let name = function.name.as_str();
+        // A module without a text has rules only for some of its functions, and its values are in Python.
         let is_here = function.parameters.is_some()
             || self.0.natives.contains_key(name)
-            || self.rule(name).is_some()
+            || (self.rule(name).is_some() && self.function_text(name).is_some())
             || (hermes::has_module(module_of(name)) && !is_helper(name));
         if is_here { None } else { self.0.outside.get() }
     }
