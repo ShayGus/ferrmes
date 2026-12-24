@@ -78,22 +78,20 @@ ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
 ferrmes-apps = { path = "crates/apps" }
 ferrmes-relay = { path = "crates/relay" }
+async-compression = { version = "0.4.54", features = ["tokio", "brotli", "deflate", "gzip", "zlib", "zstd"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 ferrmes-google-chat = { path = "crates/google_chat" }
 ferrmes-matrix = { path = "crates/matrix" }
 ferrmes-teams = { path = "crates/teams" }
-axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
-brotli-decompressor = "6.4.2"
 bytes = "1.12.2"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
-cookie_store = "0.22.1"
 dns-lookup = "4.0.2"
 encoding_rs = "0.8.44"
 fancy-regex = "0.22.0"
 fastrand = "2.5.0"
-flate2 = "1.1.11"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 google-cloud-auth = { version = "1.20.0", features = ["idtoken"] }
 google-cloud-pubsub = "1.9.0"
@@ -101,6 +99,7 @@ hmac = "0.13.0"
 http = "1.6.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
+hyper-rustls = { version = "0.27.11", default-features = false, features = ["http1"] }
 hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "tokio"] }
 idna = "1.1.0"
 indexmap = "2.15.0"
@@ -120,13 +119,14 @@ process-wrap = { version = "11.1.0", default-features = false, features = ["proc
 rand = "0.10.5"
 procfs = { version = "0.18.0", default-features = false }
 regex = "1.13.2"
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "cookies", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
 ruma = { version = "0.18.0", features = ["client-api-c"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "time"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order", "raw_value"] }
 sha1 = "0.11.0"
 sha2 = "0.11.3"
+rust-netrc = "0.1.2"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 signal-hook = { version = "0.4.6", default-features = false }
 socket2 = { version = "0.6.7", features = ["all"] }
@@ -138,6 +138,7 @@ tokio-rustls = "0.26.6"
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
+tower-layer = "0.3.3"
 tower-service = "0.3.3"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["env-filter", "fmt", "std"] }
