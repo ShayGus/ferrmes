@@ -6,6 +6,7 @@ use serde_json::{Map, Value};
 
 pub mod authority;
 pub mod cancel;
+pub mod changes;
 pub mod claims;
 pub mod clock;
 pub mod closing;
@@ -23,22 +24,26 @@ pub mod health;
 pub mod hold;
 pub mod incidents;
 pub mod markers;
+pub mod monitor;
 pub mod names;
 pub mod occurrences;
 pub mod outcome;
 pub mod output;
 pub mod ownership;
 pub mod pending;
+pub mod pregate;
 pub mod provider;
 pub mod queue;
 pub mod record;
 pub mod routes;
 pub mod running;
+pub mod script;
 pub mod store;
 pub mod thread;
 pub mod tick;
 pub mod timing;
 pub mod when;
+pub mod worker;
 pub mod worktrees;
 
 /// A timed job, as it is in `jobs.json`. A person can edit the file, so each field can have each type.
