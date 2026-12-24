@@ -1,47 +1,32 @@
-//! The way to a server: its address, a proxy, and TLS.
+//! The way to a server: its address, a proxy, and TLS. `reqwest` opens the connections. The parts here tell it what
+//! depends on the request, and turn its errors into those of Python.
 
 use std::{
     collections::HashMap,
+    error::Error,
     fmt, io,
     net::{IpAddr, SocketAddr},
-    pin::Pin,
-    sync::Arc,
+    sync::{Arc, OnceLock},
+    task::{Context, Poll},
     time::Duration,
 };
 
-use futures_util::{StreamExt, future::BoxFuture, stream::FuturesUnordered};
-use http_body_util::Empty;
-use hyper::{Method, Request, body::Bytes, client::conn::http1, header};
-use hyper_util::{
-    client::legacy::connect::proxy::{SocksV4, SocksV5},
-    rt::TokioIo,
-};
-use socket2::{SockRef, TcpKeepalive};
+use futures_util::future::BoxFuture;
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use tokio::{
-    io::{AsyncRead, AsyncWrite},
-    net::{TcpStream, lookup_host},
-    time::{sleep, timeout},
+    net::lookup_host,
+    time::{error::Elapsed, timeout},
 };
-use tokio_rustls::{
-    TlsConnector,
-    rustls::{self, CertificateError, pki_types::ServerName},
-};
+use tokio_rustls::rustls::{self, CertificateError};
 use tower_service::Service;
 
 use super::{
-    activity::{Activity, Watched, of_hyper},
-    client::{Timeouts, reason},
-    error::{ErrorKind, Library, WebError},
-    proxy::{Kind, Proxy},
-    trust::{Trust, is_for_signing},
+    activity::Activity,
+    error::{ErrorKind, Library, WebError, causes},
+    proxy::Proxy,
+    reply::{without_answer, without_url},
+    trust::is_for_signing,
 };
-
-/// After this time a second address of the server gets its chance, beside the first one (RFC 8305).
-const NEXT_ADDRESS: Duration = Duration::from_millis(250);
-
-pub(super) trait Wire: AsyncRead + AsyncWrite + Send + Unpin {}
-impl<T: AsyncRead + AsyncWrite + Send + Unpin> Wire for T {}
-pub(super) type BoxedWire = Box<dyn Wire>;
 
 /// Why a client may not go to an address.
 pub type Refusal = Box<dyn std::error::Error + Send + Sync>;
@@ -86,48 +71,157 @@ pub struct KeepAlive {
 }
 
 /// The server at the other end.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug)]
 pub(super) struct Target {
     pub(super) is_tls: bool,
+    /// Without the brackets of IPv6.
     pub(super) host: String,
     pub(super) port: u16,
+    /// A server of a test. The guard does not know it.
+    pub(super) is_false: bool,
 }
 
 impl Target {
-    /// The host without the brackets of IPv6.
-    fn name(&self) -> &str {
-        self.host.trim_start_matches('[').trim_end_matches(']')
-    }
-
     fn scheme(&self) -> &'static str {
         if self.is_tls { "https" } else { "http" }
     }
 
-    /// A proxy takes a request without TLS itself. The library `websockets` asks it for a tunnel also then.
-    pub(super) fn needs_tunnel(&self, library: Library) -> bool {
-        self.is_tls || library == Library::Websockets
-    }
-
-    pub(super) fn authority(&self) -> String {
-        format!("{}:{}", self.host, self.port)
+    /// The server without the rest of the address, because a token can be in it.
+    pub(super) fn shown(&self) -> String {
+        let (scheme, port) = (self.scheme(), self.port);
+        match self.host.parse() {
+            Ok(IpAddr::V6(host)) => format!("{scheme}://[{host}]:{port}"),
+            _ => format!("{scheme}://{}:{port}", self.host),
+        }
     }
 }
 
-#[derive(Clone, Debug)]
-pub(super) struct Dial {
+tokio::task_local! {
+    /// The request that needs a connection. `reqwest` asks for the addresses and starts the connection on the task of
+    /// the request, but it does not say for which one.
+    pub(super) static WAY: Arc<Way>;
+}
+
+/// The way of one request to its server.
+#[derive(Debug)]
+pub(super) struct Way {
     pub(super) library: Library,
-    pub(super) trust: Trust,
-    pub(super) lookup: Lookup,
-    pub(super) keep_alive: Option<KeepAlive>,
+    pub(super) target: Target,
+    pub(super) proxy: Option<Proxy>,
+    /// For the whole connection, with the proxy and with TLS.
+    pub(super) limit: Option<Duration>,
+    pub(super) activity: Arc<Activity>,
+    /// The first address that the client tried.
+    pub(super) tried: OnceLock<IpAddr>,
 }
 
-impl Dial {
-    fn error(&self, kind: ErrorKind, text: impl Into<String>) -> WebError {
+/// The guard said no.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+struct Blocked(Refusal);
+
+impl Lookup {
+    /// The addresses of a server without a name come from here too, because `reqwest` does not ask for them.
+    pub(super) async fn allows(&self, way: &Way) -> Result<(), WebError> {
+        let Self::Guarded(guard) = self else {
+            return Ok(());
+        };
+        let target = &way.target;
+        if target.host.parse::<IpAddr>().is_err() || way.proxy.is_some() || target.is_false {
+            return Ok(());
+        }
+        let allowed = guard.addresses(target.scheme(), &target.host, target.port);
+        let allowed = allowed.await.map(drop);
+        allowed.map_err(|why| {
+            way.no_connection(ErrorKind::Blocked, &why.to_string())
+                .because(why)
+        })
+    }
+}
+
+impl Resolve for Lookup {
+    fn resolve(&self, name: Name) -> Resolving {
+        let way = WAY.try_with(Arc::clone);
+        let lookup = self.clone();
+        Box::pin(async move {
+            let (way, name) = (way?, name.as_str());
+            let system =
+                async || io::Result::Ok(lookup_host((name, 0)).await?.map(|at| at.ip()).collect());
+            // The guard is for the servers of the requests. The person chose the proxy.
+            let is_server = way.proxy.is_none() && !way.target.is_false;
+            let found: Vec<_> = match &lookup {
+                Self::Fixed(hosts) if hosts.contains_key(name) => hosts[name].clone(),
+                Self::Guarded(guard) if is_server => {
+                    let allowed = guard.addresses(way.target.scheme(), name, way.target.port);
+                    allowed.await.map_err(Blocked)?
+                }
+                Self::System | Self::Fixed(_) | Self::Guarded(_) => system().await?,
+            };
+            let first = found
+                .first()
+                .ok_or(io::Error::from(io::ErrorKind::NotFound))?;
+            way.tried.get_or_init(|| *first);
+            let found = found.into_iter().map(|ip| SocketAddr::new(ip, 0));
+            Ok(Box::new(found) as Addrs)
+        })
+    }
+}
+
+/// Holds the time limit of each request for a new connection. `reqwest` itself has one limit for all requests.
+#[derive(Clone, Debug)]
+pub(super) struct Connector<S>(S);
+
+impl<S> Connector<S> {
+    pub(super) fn new(service: S) -> Self {
+        Self(service)
+    }
+}
+
+impl<R, S> Service<R> for Connector<S>
+where
+    S: Service<R, Error = Refusal, Future: Send + 'static>,
+{
+    type Response = S::Response;
+    type Error = Refusal;
+    type Future = BoxFuture<'static, Result<S::Response, Refusal>>;
+
+    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Refusal>> {
+        self.0.poll_ready(context)
+    }
+
+    fn call(&mut self, request: R) -> Self::Future {
+        let work = self.0.call(request);
+        let way = WAY.try_with(Arc::clone);
+        if let Ok(way) = &way {
+            way.activity.connects();
+        }
+        Box::pin(async move {
+            let way = way?;
+            let result = match way.limit {
+                Some(limit) => timeout(limit, work).await?,
+                None => work.await,
+            };
+            way.activity.is_connected();
+            result
+        })
+    }
+}
+
+impl Way {
+    /// A proxy takes a request without TLS itself. The library `websockets` asks this one for a tunnel also then.
+    pub(super) fn needs_tunnel(&self) -> Option<&Proxy> {
+        let is_open = !self.target.is_tls && self.library == Library::Websockets;
+        self.proxy
+            .as_ref()
+            .filter(|proxy| is_open && !proxy.is_socks())
+    }
+
+    pub(super) fn error(&self, kind: ErrorKind, text: impl Into<String>) -> WebError {
         WebError::new(self.library, kind, text)
     }
 
     /// The text of `aiohttp` for a server without a connection.
-    fn no_connection(&self, target: &Target, kind: ErrorKind, why: &str) -> WebError {
+    fn no_connection(&self, kind: ErrorKind, why: &str) -> WebError {
         let text = match self.library {
             Library::Aiohttp => {
                 // The word for the TLS setting: `True` once TLS started.
@@ -136,340 +230,136 @@ impl Dial {
                 } else {
                     "default"
                 };
-                format!(
-                    "Cannot connect to host {}:{} ssl:{tls} [{why}]",
-                    target.name(),
-                    target.port
-                )
+                let (host, port) = self.next();
+                format!("Cannot connect to host {host}:{port} ssl:{tls} [{why}]")
             }
             Library::Httpx | Library::Websockets => why.to_owned(),
         };
         self.error(kind, text)
     }
 
-    /// Connects to the server, and starts TLS if its address wants it. An answer of a proxy has the limit for reading.
-    pub(super) async fn open(
-        &self,
-        target: &Target,
-        proxy: Option<&Proxy>,
-        limits: &Timeouts,
-        shown: &str,
-    ) -> Result<BoxedWire, WebError> {
-        let plain = match proxy {
-            None => self.in_time(limits, shown, self.direct(target)).await?,
-            Some(proxy) => {
-                let to_proxy = Target {
-                    is_tls: proxy.kind == Kind::Https,
-                    host: proxy.host.clone(),
-                    port: proxy.port,
-                };
-                if proxy.is_socks() {
-                    self.in_time(limits, shown, self.by_socks(target, proxy, &to_proxy))
-                        .await?
-                } else {
-                    let first = self
-                        .in_time(limits, shown, self.to_proxy(&to_proxy))
-                        .await?;
-                    let first = if to_proxy.is_tls {
-                        self.in_time(limits, shown, self.start_tls(first, &to_proxy))
-                            .await?
-                    } else {
-                        first
-                    };
-                    if !target.needs_tunnel(self.library) {
-                        // The proxy takes the request itself, with the whole address in it.
-                        return Ok(first);
-                    }
-                    let tunnel = self.tunnel(first, target, proxy);
-                    match limits.read {
-                        Some(limit) => timeout(limit, tunnel).await.map_err(|_| {
-                            self.error(
-                                ErrorKind::ReadTimeout,
-                                late(self.library, ErrorKind::ReadTimeout, shown),
-                            )
-                        })??,
-                        None => tunnel.await?,
-                    }
-                }
-            }
-        };
-        if target.is_tls {
-            self.in_time(limits, shown, self.start_tls(plain, target))
-                .await
-        } else {
-            Ok(plain)
+    /// The proxy, or the server without one.
+    fn next(&self) -> (&str, u16) {
+        match &self.proxy {
+            Some(proxy) => (&proxy.host, proxy.port),
+            None => (&self.target.host, self.target.port),
         }
     }
 
-    async fn in_time(
-        &self,
-        limits: &Timeouts,
-        shown: &str,
-        work: impl Future<Output = Result<BoxedWire, WebError>>,
-    ) -> Result<BoxedWire, WebError> {
-        let Some(limit) = limits.connect else {
-            return work.await;
-        };
-        timeout(limit, work).await.unwrap_or_else(|_| {
+    /// Why there is no connection.
+    pub(super) fn failed(&self, error: impl Into<Refusal>) -> WebError {
+        let error = error.into();
+        let is_socks = self.proxy.as_ref().is_some_and(Proxy::is_socks);
+        let causes = || causes(&*error);
+        let texts: Vec<_> = causes().map(ToString::to_string).collect();
+        let after = |start| texts.iter().find_map(|text| text.strip_prefix(start));
+        // `reqwest` does not show the types of these errors.
+        let (socks, tunnel) = (after("SOCKS error: "), after("tunnel error: "));
+        let is_unknown = texts.iter().any(|text| text == "dns error");
+        let no_proxy = "failed to create underlying connection";
+        let is_blocked = causes().find_map(|cause| cause.downcast_ref::<Blocked>());
+        let system = causes()
+            .filter_map(|cause| cause.downcast_ref::<io::Error>())
+            .last();
+        let known = if let Some(why) = is_blocked {
+            self.no_connection(ErrorKind::Blocked, &why.to_string())
+        } else if causes().any(<dyn Error>::is::<Elapsed>) {
             let kind = ErrorKind::ConnectTimeout;
-            Err(self.error(kind, late(self.library, kind, shown)))
-        })
-    }
-
-    async fn direct(&self, target: &Target) -> Result<BoxedWire, WebError> {
-        let addresses = self.addresses(target).await?;
-        let stream = self.first_of(&addresses).await.map_err(|error| {
-            let why = match self.library {
-                Library::Httpx => "All connection attempts failed".to_owned(),
-                Library::Aiohttp | Library::Websockets => {
-                    let shown = addresses.first().map_or_else(String::new, python_address);
-                    match (self.library, error.raw_os_error()) {
-                        (Library::Websockets, Some(number)) => {
-                            format!("[Errno {number}] Connect call failed {shown}")
-                        }
-                        _ => format!("Connect call failed {shown}"),
-                    }
-                }
-            };
-            self.no_connection(target, ErrorKind::Connect, &why)
-                .because(error)
-        })?;
-        Ok(Box::new(stream))
-    }
-
-    async fn to_proxy(&self, proxy: &Target) -> Result<BoxedWire, WebError> {
-        // The guard is for the servers of the requests. The person chose the proxy.
-        let open = Self {
-            lookup: Lookup::System,
-            ..self.clone()
-        };
-        let stream = open.direct(proxy).await;
-        stream.map_err(|error| {
-            let text = error.to_string();
-            self.error(ErrorKind::ProxyConnect, text).because(error)
-        })
-    }
-
-    async fn addresses(&self, target: &Target) -> Result<Vec<SocketAddr>, WebError> {
-        let (name, port) = (target.name(), target.port);
-        let unknown = |error: io::Error| {
-            let why = match self.library {
-                Library::Aiohttp => "Name or service not known",
-                Library::Httpx | Library::Websockets => "[Errno -2] Name or service not known",
-            };
-            self.no_connection(target, ErrorKind::Resolve, why)
-                .because(error)
-        };
-        let found: Vec<_> = match &self.lookup {
-            Lookup::Fixed(hosts) if hosts.contains_key(name) => hosts[name]
-                .iter()
-                .map(|ip| SocketAddr::new(*ip, port))
-                .collect(),
-            Lookup::Guarded(guard) => {
-                let allowed = guard.addresses(target.scheme(), name, port).await;
-                let allowed = allowed.map_err(|why| {
-                    self.no_connection(target, ErrorKind::Blocked, &why.to_string())
-                        .because(why)
-                })?;
-                allowed
-                    .into_iter()
-                    .map(|ip| SocketAddr::new(ip, port))
-                    .collect()
-            }
-            Lookup::System | Lookup::Fixed(_) => {
-                lookup_host((name, port)).await.map_err(unknown)?.collect()
-            }
-        };
-        if found.is_empty() {
-            return Err(unknown(io::ErrorKind::NotFound.into()));
-        }
-        Ok(in_turns(found))
-    }
-
-    /// Tries the addresses one after the other. The next one also starts when the one before it is slow.
-    async fn first_of(&self, addresses: &[SocketAddr]) -> io::Result<TcpStream> {
-        let mut rest = addresses.iter();
-        let mut running = FuturesUnordered::new();
-        let mut last = io::Error::from(io::ErrorKind::AddrNotAvailable);
-        running.extend(rest.next().map(|address| TcpStream::connect(*address)));
-        loop {
-            let next = rest.len() > 0;
-            let result = tokio::select! {
-                result = running.next() => result,
-                () = sleep(NEXT_ADDRESS), if next => {
-                    running.extend(rest.next().map(|address| TcpStream::connect(*address)));
-                    continue;
-                }
-            };
-            match result {
-                Some(Ok(stream)) => {
-                    self.prepare(&stream)?;
-                    return Ok(stream);
-                }
-                Some(Err(error)) => last = error,
-                None => {}
-            }
-            match rest.next() {
-                Some(address) => running.push(TcpStream::connect(*address)),
-                None if running.is_empty() => return Err(last),
-                None => {}
-            }
-        }
-    }
-
-    fn prepare(&self, stream: &TcpStream) -> io::Result<()> {
-        stream.set_nodelay(true)?;
-        let Some(keep) = self.keep_alive else {
-            return Ok(());
-        };
-        let keep = TcpKeepalive::new()
-            .with_time(keep.idle)
-            .with_interval(keep.interval)
-            .with_retries(keep.count);
-        SockRef::from(stream).set_tcp_keepalive(&keep)
-    }
-
-    async fn by_socks(
-        &self,
-        target: &Target,
-        proxy: &Proxy,
-        to_proxy: &Target,
-    ) -> Result<BoxedWire, WebError> {
-        // The connection comes first, because an error of it has another class than a refusal.
-        let stream = self.to_proxy(to_proxy).await.map_err(|error| {
-            let text = match self.library {
-                Library::Aiohttp => {
-                    let why = error.to_string();
-                    let why = why
-                        .split_once(" ssl:default ")
-                        .map_or(why.as_str(), |(_, why)| why);
-                    format!(
-                        "Couldn't connect to proxy {}:{} {why}",
-                        proxy.host, proxy.port
-                    )
-                }
-                Library::Httpx | Library::Websockets => error.to_string(),
-            };
-            self.error(ErrorKind::SocksConnect, text).because(error)
-        })?;
-        let refused = |why: String| {
-            let why = if why.contains("support user/pass authentication") {
-                match self.library {
-                    Library::Httpx => "Requested NO AUTHENTICATION REQUIRED from proxy server, but got NO ACCEPTABLE METHODS.",
-                    Library::Aiohttp | Library::Websockets => "No acceptable authentication methods were offered",
-                }
-                .to_owned()
-            } else {
-                why
-            };
-            self.error(ErrorKind::Socks, why)
-        };
-        let address = |text: String| {
-            text.parse::<hyper::Uri>()
-                .map_err(|error| refused(error.to_string()))
-        };
-        let (at, to) = (
-            address(format!("http://{}", to_proxy.authority()))?,
-            address(format!("http://{}", target.authority()))?,
-        );
-        let ready = Ready(Some(TokioIo::new(stream)));
-        let result = if proxy.kind == Kind::Socks4 {
-            SocksV4::new(at, ready)
-                .local_dns(false)
-                .call(to)
-                .await
-                .map_err(|error| refused(error.to_string()))
-        } else {
-            let mut socks = SocksV5::new(at, ready).local_dns(false);
-            if let Some((user, password)) = &proxy.login {
-                socks = socks.with_auth(user.clone(), password.clone());
-            }
-            socks
-                .call(to)
-                .await
-                .map_err(|error| refused(error.to_string()))
-        };
-        Ok(result?.into_inner())
-    }
-
-    /// `CONNECT host:port`.
-    async fn tunnel(
-        &self,
-        stream: BoxedWire,
-        target: &Target,
-        proxy: &Proxy,
-    ) -> Result<BoxedWire, WebError> {
-        let activity = Activity::new();
-        let failed =
-            |error: hyper::Error| of_hyper(self.library, &error, Some(&activity)).because(error);
-        let (mut sender, connection) = http1::Builder::new()
-            .title_case_headers(true)
-            .handshake(TokioIo::new(Watched::new(stream, Arc::clone(&activity))))
-            .await
-            .map_err(failed)?;
-        let running = tokio::spawn(connection.with_upgrades());
-        let mut request = Request::builder()
-            .method(Method::CONNECT)
-            .uri(target.authority())
-            .header(header::HOST, target.authority());
-        if let Some(login) = proxy.authorization() {
-            request = request.header(header::PROXY_AUTHORIZATION, login);
-        }
-        let request = request.body(Empty::<Bytes>::new()).map_err(|error| {
-            self.error(ErrorKind::Address, "Invalid proxy request")
-                .because(error)
-        })?;
-        let answer = sender.send_request(request).await.map_err(failed)?;
-        let status = answer.status();
-        if !status.is_success() {
-            running.abort();
-            let reason = reason(&answer);
-            let text = match self.library {
-                Library::Aiohttp => format!(
-                    "{}, message='{reason}', url='{}'",
-                    status.as_u16(),
-                    proxy.shown()
-                ),
-                Library::Httpx => format!("{} {reason}", status.as_u16()),
-                Library::Websockets => {
-                    format!("proxy rejected connection: HTTP {}", status.as_u16())
-                }
-            };
-            return Err(self
-                .error(ErrorKind::Proxy, text)
-                .with_status(status.as_u16()));
-        }
-        let through = hyper::upgrade::on(answer).await.map_err(failed)?;
-        Ok(Box::new(TokioIo::new(through)))
-    }
-
-    async fn start_tls(&self, stream: BoxedWire, target: &Target) -> Result<BoxedWire, WebError> {
-        let name = ServerName::try_from(target.name().to_owned()).map_err(|error| {
-            self.error(ErrorKind::Address, "Invalid server name")
-                .because(error)
-        })?;
-        let trust = self.trust.clone();
-        // The first time, this reads the certificates of the system.
-        let config = tokio::task::spawn_blocking(move || trust.config())
-            .await
-            .map_err(|error| {
-                self.error(ErrorKind::Other, "The certificates were not read")
-                    .because(error)
-            })?
-            .map_err(|error| self.error(ErrorKind::Tls, error.to_string()).because(error))?;
-        match TlsConnector::from(config).connect(name, stream).await {
-            Ok(stream) => Ok(Box::new(stream)),
-            Err(error) => {
-                let (kind, why) = python_tls(&error, target.name());
-                let why = match (self.library, kind) {
-                    (Library::Aiohttp, ErrorKind::Certificate) => {
-                        format!("SSLCertVerificationError: (1, '{why}')")
-                    }
-                    _ => why,
+            self.error(kind, late(self.library, kind, &self.target.shown()))
+        } else if let Some(why) = socks.filter(|why| *why != no_proxy) {
+            self.error(ErrorKind::Socks, self.refused_by_socks(why))
+        } else if tunnel.is_some_and(|why| {
+            matches!(
+                why,
+                "unexpected end of file" | "io error establishing tunnel"
+            )
+        }) {
+            return without_answer(self.library, error);
+        } else if let Some(why) = tunnel.filter(|why| *why != no_proxy) {
+            let status = (why == "proxy authorization required").then_some(407);
+            self.refused_by_proxy(status, "Proxy Authentication Required")
+        } else if is_unknown || texts.iter().any(|text| text.starts_with("tcp ")) || socks.is_some()
+        {
+            let (kind, why) = if is_unknown {
+                let why = match self.library {
+                    Library::Aiohttp => "Name or service not known",
+                    Library::Httpx | Library::Websockets => "[Errno -2] Name or service not known",
                 };
-                Err(self.no_connection(target, kind, &why).because(error))
+                (ErrorKind::Resolve, why.to_owned())
+            } else {
+                (ErrorKind::Connect, self.not_reached(system))
+            };
+            match &self.proxy {
+                Some(proxy) if is_socks && self.library == Library::Aiohttp => {
+                    let (host, port) = (&proxy.host, proxy.port);
+                    let text = format!("Couldn't connect to proxy {host}:{port} [{why}]");
+                    self.error(ErrorKind::SocksConnect, text)
+                }
+                Some(_) if is_socks => self.error(ErrorKind::SocksConnect, why),
+                Some(_) => self.no_connection(ErrorKind::ProxyConnect, &why),
+                None => self.no_connection(kind, &why),
+            }
+        } else if let Some(cause) = causes().find_map(|cause| cause.downcast_ref()) {
+            let (kind, why) = python_tls(cause, &self.target.host);
+            let why = match (self.library, kind) {
+                (Library::Aiohttp, ErrorKind::Certificate) => {
+                    format!("SSLCertVerificationError: (1, '{why}')")
+                }
+                _ => why,
+            };
+            self.no_connection(kind, &why)
+        } else {
+            self.error(
+                ErrorKind::Connect,
+                texts.last().cloned().unwrap_or_default(),
+            )
+        };
+        known.because(without_url(error))
+    }
+
+    fn not_reached(&self, error: Option<&io::Error>) -> String {
+        if self.library == Library::Httpx {
+            return "All connection attempts failed".to_owned();
+        }
+        let (host, port) = self.next();
+        let tried = self.tried.get().copied().or_else(|| host.parse().ok());
+        let shown = tried.map(|ip| python_address(&SocketAddr::new(ip, port)));
+        let shown = shown.unwrap_or_default();
+        match (self.library, error.and_then(io::Error::raw_os_error)) {
+            (Library::Websockets, Some(number)) => {
+                format!("[Errno {number}] Connect call failed {shown}")
+            }
+            _ => format!("Connect call failed {shown}"),
+        }
+    }
+
+    fn refused_by_socks(&self, why: &str) -> String {
+        if !why.contains("support user/pass authentication") {
+            return format!("SOCKS error: {why}");
+        }
+        match self.library {
+            Library::Httpx => {
+                "Requested NO AUTHENTICATION REQUIRED from proxy server, but got NO ACCEPTABLE METHODS."
+            }
+            Library::Aiohttp | Library::Websockets => {
+                "No acceptable authentication methods were offered"
             }
         }
+        .to_owned()
+    }
+
+    /// The proxy did not make the tunnel.
+    pub(super) fn refused_by_proxy(&self, status: Option<u16>, reason: &str) -> WebError {
+        let shown = self.proxy.as_ref().map_or_default(Proxy::shown);
+        let Some(status) = status else {
+            return self.error(ErrorKind::Proxy, "The proxy made no tunnel");
+        };
+        let text = match self.library {
+            Library::Aiohttp => format!("{status}, message='{reason}', url='{shown}'"),
+            Library::Httpx => format!("{status} {reason}"),
+            Library::Websockets => format!("proxy rejected connection: HTTP {status}"),
+        };
+        self.error(ErrorKind::Proxy, text).with_status(status)
     }
 }
 
@@ -528,25 +418,9 @@ pub fn connect_error(error: io::Error, address: Option<&SocketAddr>) -> WebError
     WebError::new(Library::Websockets, kind, why).because(error)
 }
 
-/// The kind of the first address, then the other kind, and so on.
-fn in_turns(found: Vec<SocketAddr>) -> Vec<SocketAddr> {
-    let first = found.first().is_some_and(SocketAddr::is_ipv6);
-    let (some, others): (Vec<_>, Vec<_>) = found
-        .into_iter()
-        .partition(|address| address.is_ipv6() == first);
-    let longest = some.len().max(others.len());
-    (0..longest)
-        .flat_map(|at| [some.get(at), others.get(at)])
-        .flatten()
-        .copied()
-        .collect()
-}
-
 /// The words of OpenSSL for an error of TLS. Hermes looks for some of them, such as `CERTIFICATE_VERIFY_FAILED`.
 fn python_tls(error: &io::Error, host: &str) -> (ErrorKind, String) {
-    let inner = error
-        .get_ref()
-        .and_then(|error| error.downcast_ref::<rustls::Error>());
+    let inner = causes(error).find_map(|cause| cause.downcast_ref::<rustls::Error>());
     let certificate = match inner {
         Some(rustls::Error::InvalidCertificate(certificate)) => certificate,
         Some(rustls::Error::InvalidMessage(_)) => {
@@ -582,28 +456,4 @@ fn python_tls(error: &io::Error, host: &str) -> (ErrorKind, String) {
     let text =
         format!("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: {why} (_ssl.c:1082)");
     (ErrorKind::Certificate, text)
-}
-
-/// Gives a connection that is there already to the code for SOCKS.
-struct Ready(Option<TokioIo<BoxedWire>>);
-
-impl Service<hyper::Uri> for Ready {
-    type Response = TokioIo<BoxedWire>;
-    type Error = io::Error;
-    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
-
-    fn poll_ready(
-        &mut self,
-        _: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Result<(), Self::Error>> {
-        std::task::Poll::Ready(Ok(()))
-    }
-
-    fn call(&mut self, _: hyper::Uri) -> Self::Future {
-        let stream = self
-            .0
-            .take()
-            .ok_or_else(|| io::ErrorKind::NotConnected.into());
-        Box::pin(async { stream })
-    }
 }

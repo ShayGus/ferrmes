@@ -1,25 +1,37 @@
 //! The answer of a server.
 
-use std::{fmt, io};
-
-use http_body_util::BodyExt;
-use hyper::{
-    HeaderMap, Method, StatusCode,
-    body::{Body as _, Bytes, Incoming},
-    header,
+use std::{
+    error::Error,
+    fmt, io, mem,
+    pin::Pin,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
+
+use async_compression::tokio::bufread::{
+    BrotliDecoder, DeflateDecoder, GzipDecoder, ZlibDecoder, ZstdDecoder,
+};
+use futures_util::{Stream, StreamExt, TryStreamExt, stream};
+use hyper::{HeaderMap, Method, StatusCode, body::Bytes, header};
 use serde::de::DeserializeOwned;
-use tokio::time::{Instant, sleep_until};
+use tokio::{
+    io::{AsyncBufRead, AsyncBufReadExt, BufReader},
+    sync::OwnedSemaphorePermit,
+    time::{Instant, sleep_until},
+};
+use tokio_util::io::{ReaderStream, StreamReader};
 use url::Url;
 
 use super::{
-    activity::of_io,
-    client::{Last, Timeouts, reason},
+    client::{Answer, Last, Timeouts, reason},
     connect::late,
-    decode::Decoder,
-    error::{ErrorKind, Library, WebError},
-    pool::Lease,
+    error::{ErrorKind, Library, WebError, causes},
 };
+
+type Pieces = Pin<Box<dyn Stream<Item = io::Result<Bytes>> + Send + Sync>>;
+type Packed = Pin<Box<dyn AsyncBufRead + Send + Sync>>;
 
 /// A redirect with a longer body than this closes its connection.
 const MOST_TO_SKIP: usize = 64 * 1024;
@@ -33,15 +45,24 @@ pub struct Reply {
     url: Url,
     method: Method,
     history: Vec<(StatusCode, Url)>,
-    body: Incoming,
-    decoder: Decoder,
-    /// `None` when the body is at its end.
-    lease: Option<Lease>,
+    body: Content,
+    /// `Content-Encoding`. It is empty for a body that comes as it is.
+    encoding: String,
     timeouts: Timeouts,
     deadline: Option<Instant>,
     /// The bytes on the wire until now.
-    received: u64,
+    received: Arc<AtomicU64>,
     length: Option<u64>,
+}
+
+enum Content {
+    New(Answer),
+    Runs {
+        pieces: Pieces,
+        _place: Option<OwnedSemaphorePermit>,
+    },
+    /// The connection is free, or it is closed.
+    End,
 }
 
 impl fmt::Debug for Reply {
@@ -64,28 +85,25 @@ impl Reply {
             url,
             method,
             answer,
-            lease,
             history,
         } = last;
-        let reason = reason(&answer);
-        let (head, body) = answer.into_parts();
-        let encodings = head.headers.get_all(header::CONTENT_ENCODING).iter();
+        let head = &answer.answer;
+        let encodings = head.headers().get_all(header::CONTENT_ENCODING).iter();
         let encodings: Vec<_> = encodings.filter_map(|value| value.to_str().ok()).collect();
         Self {
             library,
-            status: head.status,
-            reason,
+            status: head.status(),
+            reason: reason(head),
             url,
             method,
             history,
-            length: body.size_hint().exact(),
-            body,
-            decoder: Decoder::new(&encodings.join(",")).unwrap_or(Decoder::Plain),
-            headers: head.headers,
-            lease: Some(lease),
+            length: head.content_length(),
+            encoding: encodings.join(",").to_ascii_lowercase(),
+            headers: head.headers().clone(),
+            body: Content::New(answer),
             timeouts: *timeouts,
             deadline,
-            received: 0,
+            received: Arc::default(),
         }
     }
 
@@ -123,7 +141,7 @@ impl Reply {
 
     /// From now on the body comes as the server sent it, for example still packed with `gzip`.
     pub fn leave_packed(&mut self) {
-        self.decoder = Decoder::Plain;
+        self.encoding.clear();
     }
 
     /// The redirects before this answer.
@@ -137,48 +155,50 @@ impl Reply {
 
     /// The next piece of the body, or `None` at its end.
     pub async fn chunk(&mut self) -> Result<Option<Bytes>, WebError> {
-        loop {
-            if self.lease.is_none() {
-                return Ok(None);
-            }
-            let now = Instant::now();
-            let read = self
-                .timeouts
-                .read
-                .map(|limit| (now + limit, ErrorKind::ReadTimeout));
-            let total = self.deadline.map(|at| (at, ErrorKind::TotalTimeout));
-            let limit = read.into_iter().chain(total).min_by_key(|(at, _)| *at);
-            let frame = match limit {
-                None => self.body.frame().await,
-                Some((at, kind)) => tokio::select! {
-                    frame = self.body.frame() => frame,
-                    () = sleep_until(at) => {
-                        self.lease = None;
-                        return Err(self.error(kind, late(self.library, kind, "")));
-                    }
-                },
-            };
-            let Some(frame) = frame else {
-                if let Some(lease) = self.lease.take() {
-                    lease.give_back().await;
+        self.body = match mem::replace(&mut self.body, Content::End) {
+            Content::New(Answer { answer, place }) => {
+                let pieces = unpacked(answer, &self.encoding, &self.received);
+                Content::Runs {
+                    pieces,
+                    _place: place,
                 }
-                return Ok(None);
-            };
-            let bytes = match frame {
-                Ok(frame) => frame.into_data().unwrap_or_default(),
-                Err(error) => {
-                    self.lease = None;
-                    return Err(self.broken(error));
-                }
-            };
-            self.received += bytes.len() as u64;
-            let decoded = self.decoder.decode(bytes).map_err(|error| {
-                self.lease = None;
-                self.undecodable(error)
-            })?;
-            if !decoded.is_empty() {
-                return Ok(Some(decoded));
             }
+            other => other,
+        };
+        let Content::Runs { pieces, .. } = &mut self.body else {
+            return Ok(None);
+        };
+        let now = Instant::now();
+        let read = self.timeouts.read;
+        let read = read.map(|limit| (now + limit, ErrorKind::ReadTimeout));
+        let total = self.deadline.map(|at| (at, ErrorKind::TotalTimeout));
+        let limit = read.into_iter().chain(total).min_by_key(|(at, _)| *at);
+        let next = match limit {
+            None => pieces.next().await,
+            Some((at, kind)) => tokio::select! {
+                next = pieces.next() => next,
+                () = sleep_until(at) => {
+                    self.body = Content::End;
+                    return Err(self.error(kind, late(self.library, kind, "")));
+                }
+            },
+        };
+        if let Some(Ok(piece)) = next {
+            return Ok(Some(piece));
+        }
+        self.body = Content::End;
+        match next.and_then(Result::err) {
+            None => Ok(None),
+            Some(error)
+                if error
+                    .get_ref()
+                    .is_some_and(<dyn Error + Send + Sync>::is::<reqwest::Error>) =>
+            {
+                Err(self.broken(error))
+            }
+            // Python takes what it could unpack.
+            Some(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok(None),
+            Some(error) => Err(self.undecodable(error)),
         }
     }
 
@@ -194,25 +214,22 @@ impl Reply {
         self.error(ErrorKind::Decode, text).because(error)
     }
 
-    fn broken(&self, error: hyper::Error) -> WebError {
-        let io =
-            std::error::Error::source(&error).and_then(|cause| cause.downcast_ref::<io::Error>());
-        let is_reset = io.is_some_and(|cause| cause.raw_os_error().is_some());
-        if let (Library::Httpx, Some(cause), true) = (self.library, io, is_reset) {
+    fn broken(&self, error: io::Error) -> WebError {
+        let cause = cause_of(&error).filter(|cause| cause.raw_os_error().is_some());
+        if let (Library::Httpx, Some(cause)) = (self.library, cause) {
             return of_io(self.library, cause).because(error);
         }
+        let received = self.received.load(Ordering::Relaxed);
         let text = match (self.library, self.length) {
             (Library::Httpx, Some(length)) => format!(
-                "peer closed connection without sending complete message body (received {} bytes, expected {length})",
-                self.received
+                "peer closed connection without sending complete message body (received {received} bytes, expected {length})"
             ),
             (Library::Httpx, None) => {
                 "peer closed connection without sending complete message body (incomplete chunked read)".to_owned()
             }
             (_, Some(length)) => format!(
                 "Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content \
-                 length header (received {} of {length} bytes).'>",
-                self.received
+                 length header (received {received} of {length} bytes).'>"
             ),
             (_, None) => "Response payload is not completed: <TransferEncodingError: 400, message='Not enough data to \
                           satisfy transfer length header.'>"
@@ -234,7 +251,7 @@ impl Reply {
         let mut all = Vec::from(first);
         loop {
             if all.len() > most {
-                self.lease = None;
+                self.body = Content::End;
                 return Err(self.error(
                     ErrorKind::TooLarge,
                     format!("The answer is larger than {most} bytes"),
@@ -267,4 +284,113 @@ impl Reply {
             tracing::trace!("The body of a redirect stopped: {error}");
         }
     }
+}
+
+/// The body without its packing: gzip, deflate, br and zstd. An unknown word changes nothing, as in Python.
+///
+/// `reqwest` can unpack too, but then it removes `Content-Encoding` and `Content-Length`, and Hermes reads them.
+fn unpacked(answer: reqwest::Response, encoding: &str, received: &Arc<AtomicU64>) -> Pieces {
+    let received = Arc::clone(received);
+    let pieces = answer.bytes_stream().map_err(io::Error::other);
+    let pieces = pieces.inspect_ok(move |piece| {
+        received.fetch_add(piece.len() as u64, Ordering::Relaxed);
+    });
+    let words = encoding.split(',').map(str::trim);
+    let known = |word: &&str| matches!(*word, "gzip" | "x-gzip" | "deflate" | "br" | "zstd");
+    let words: Vec<_> = words.filter(known).map(str::to_owned).collect();
+    if words.is_empty() {
+        return Box::pin(pieces);
+    }
+    let unpack = async move {
+        let mut packed: Packed = Box::pin(StreamReader::new(pieces));
+        // The server packed with the last one at the end.
+        for word in words.iter().rev() {
+            packed = match word.as_str() {
+                "br" => Box::pin(BufReader::new(BrotliDecoder::new(packed))),
+                "zstd" => Box::pin(BufReader::new(ZstdDecoder::new(packed))),
+                "deflate" => {
+                    // The first byte says if it has the frame of zlib. Some servers leave it out.
+                    let first = packed.fill_buf().await?.first().copied();
+                    if first.is_none_or(|first| first & 0x0F == 8) {
+                        Box::pin(BufReader::new(ZlibDecoder::new(packed)))
+                    } else {
+                        Box::pin(BufReader::new(DeflateDecoder::new(packed)))
+                    }
+                }
+                _ => {
+                    let mut gzip = GzipDecoder::new(packed);
+                    gzip.multiple_members(true);
+                    Box::pin(BufReader::new(gzip))
+                }
+            };
+        }
+        io::Result::Ok(ReaderStream::new(packed))
+    };
+    Box::pin(stream::once(unpack).try_flatten())
+}
+
+/// The answer never came.
+pub(super) fn without_answer(
+    library: Library,
+    error: impl Into<Box<dyn Error + Send + Sync>>,
+) -> WebError {
+    let error = error.into();
+    let is_parse = causes(&*error)
+        .find_map(|cause| cause.downcast_ref::<hyper::Error>())
+        .is_some_and(hyper::Error::is_parse);
+    let known = if is_parse {
+        let text = match library {
+            Library::Httpx => "illegal status line",
+            Library::Aiohttp => "400, message='Bad status line'",
+            Library::Websockets => "did not receive a valid HTTP response",
+        };
+        WebError::new(library, ErrorKind::Protocol, text)
+    } else if let Some(cause) = cause_of(&*error) {
+        // The body of the request can come with an error of its own.
+        let own = cause
+            .get_ref()
+            .and_then(|inner| inner.downcast_ref::<WebError>());
+        own.map_or_else(
+            || of_io(library, cause),
+            |own| WebError::new(library, own.kind(), own.to_string()),
+        )
+    } else {
+        let text = match library {
+            Library::Httpx => "Server disconnected without sending a response.",
+            Library::Aiohttp => "Server disconnected",
+            Library::Websockets => "did not receive a valid HTTP response",
+        };
+        WebError::new(library, ErrorKind::Disconnected, text)
+    };
+    known.because(without_url(error))
+}
+
+/// The error of `reqwest` shows the address, and a token can be in it.
+pub(super) fn without_url(error: Box<dyn Error + Send + Sync>) -> Box<dyn Error + Send + Sync> {
+    match error.downcast::<reqwest::Error>() {
+        Ok(error) => error.without_url().into(),
+        Err(error) => error,
+    }
+}
+
+/// The error of the system behind this one.
+fn cause_of<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a io::Error> {
+    causes(error)
+        .filter_map(|cause| cause.downcast_ref())
+        .last()
+}
+
+/// A connection that broke.
+fn of_io(library: Library, error: &io::Error) -> WebError {
+    let text = match (library, error.raw_os_error()) {
+        // `httpx` gives no text.
+        (Library::Httpx, _) => String::new(),
+        (_, Some(number)) => {
+            let text = error.to_string();
+            let text = text.split(" (os error").next().unwrap_or_default();
+            format!("[Errno {number}] {text}")
+        }
+        (_, None) => error.to_string(),
+    };
+    WebError::new(library, ErrorKind::Read, text)
 }

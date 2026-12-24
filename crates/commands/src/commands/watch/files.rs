@@ -37,6 +37,11 @@ pub(super) const RULES: &[Rule] = &[
         let home = home(&any).await;
         home.map(|home| changed(&items.iter().fold(home, |path, part| path.join(part))))
     }),
+    // The sign of `cron.changed` in the table of the looks.
+    function!("tui_gateway.change_watcher:<lambda>:938", |call| {
+        let read = Live::name(&call, "tui_gateway.server:_home_mtime_ns");
+        read.call::<Value>("", ["cron", "jobs.json"]).await
+    }),
     Rule::plain("tui_gateway.change_watcher:_newest_mtime_ns", &[], |call| {
         let Items(paths): Items<HermesPath> = call.get("paths")?;
         let newest = paths.iter().filter_map(|path| changed(&path.path)).max();

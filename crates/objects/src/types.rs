@@ -11,6 +11,7 @@ use crate::{
     format::{self, percent},
     steps::Items,
     value::{Dict, List, Set, lock},
+    world::base16,
 };
 
 /// The class of a value that is no object.
@@ -266,6 +267,13 @@ pub(crate) fn order(a: &Val, b: &Val) -> Option<Ordering> {
                 return Some(own.cmp(&other));
             }
             let (own, other) = (a.key()?, b.key()?);
+            // A time with a zone and one without a zone have no order.
+            if let (Val::Tuple(own), Val::Tuple(other)) = (&own, &other)
+                && let (Some(own @ Val::Bool(_)), Some(other)) = (own.get(1), other.get(1))
+                && !own.is_equal(other)
+            {
+                return None;
+            }
             (is_plain(&own) || is_ordered(a.class())).then(|| order(&own, &other))?
         }
         _ => match (a.int(), b.int()) {
@@ -1518,13 +1526,7 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
                 }
             }
         }
-        "hex" => {
-            let digit = |half: u8| char::from_digit(half.into(), 16);
-            let digits = bytes
-                .iter()
-                .flat_map(|byte| [digit(byte >> 4), digit(byte & 15)]);
-            digits.flatten().collect::<String>().into()
-        }
+        "hex" => base16(bytes).into(),
         "startswith" => bytes.starts_with(part).into(),
         "endswith" => bytes.ends_with(part).into(),
         "find" => find(bytes).map_or_else(|| (-1_i32).into(), Val::from),

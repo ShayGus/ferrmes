@@ -19,6 +19,7 @@ import sys
 from io import open
 from signal import SIGRTMAX, pthread_kill, signal
 from threading import Timer, main_thread
+from unittest.mock import NonCallableMock
 
 from ferrmes_rules import Rules
 import hkit_replaced
@@ -127,6 +128,16 @@ def follow_copies(content):
 
 
 class TestRules(Rules):
+    def install(self, module, content):
+        """A test can have a mock in place of a library. A class of Hermes that comes from it is no class then."""
+        names = self.of_modules.get(module, ())
+        here = [name for name in names if not isinstance(content.get(name.partition(":")[2].partition(".")[0]), NonCallableMock)]
+        self.of_modules[module] = here
+        try:
+            return super().install(module, content)
+        finally:
+            self.of_modules[module] = names
+
     def ask(self, name, args, home):
         return self.not_in_rust(name, args, home) if self.is_replaced(name) else super().ask(name, args, home)
 

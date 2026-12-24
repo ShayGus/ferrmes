@@ -15,6 +15,14 @@ pub(super) fn there<'a>(object: Option<Live<'a>>, what: &str) -> Step<Live<'a>> 
         .ok_or_else(|| HermesError::new("builtins:AttributeError", format!("{what} gave nothing")))
 }
 
+/// `bool(of.name)`, also for a name that has `None` or that is not there.
+pub(super) async fn is_on(of: &Live<'_>, name: &str) -> Step<bool> {
+    match of.child(name).await? {
+        Some(value) => value.is_true().await,
+        None => Ok(false),
+    }
+}
+
 /// `asyncio.create_task(work)` for the work that [`Live::later`] made.
 pub(super) async fn start<'a>(near: &Live<'a>, work: Option<Live<'a>>) -> Step<Live<'a>> {
     let make = near.other(&format!("{HERE}asyncio.create_task"));

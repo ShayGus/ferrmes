@@ -12,6 +12,7 @@ use crate::{
     turn::tools::tell,
 };
 
+pub(in crate::automation) mod child;
 pub(in crate::automation) mod frames;
 pub(in crate::automation) mod life;
 pub(in crate::automation) mod parent;

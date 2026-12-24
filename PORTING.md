@@ -17,14 +17,14 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Delivery and live text | 74 | 23,546 | 1,249 | 1,245 | 1,245 | 1,245 |
 | Queue and turns | 94 | 44,066 | 1,969 | 1,789 | 1,793 | 1,782 |
-| Who may write, and which chat | 50 | 18,531 | 1,050 | 901 | 1,038 | 901 |
-| Commands and chat control | 177 | 60,150 | 2,406 | 1,590 | 1,733 | 1,584 |
-| Chat apps | 183 | 62,909 | 3,318 | 2,695 | 3,301 | 2,695 |
-| Profiles and HTTP | 58 | 26,041 | 1,330 | 1,176 | 1,308 | 1,176 |
+| Who may write, and which chat | 50 | 18,531 | 1,030 | 1,018 | 1,018 | 1,018 |
+| Commands and chat control | 177 | 60,150 | 2,401 | 1,668 | 1,728 | 1,662 |
+| Chat apps | 183 | 62,909 | 3,318 | 2,714 | 3,301 | 2,714 |
+| Profiles and HTTP | 58 | 26,041 | 1,330 | 1,307 | 1,308 | 1,307 |
 | Relay | 20 | 6,970 | 320 | 304 | 310 | 304 |
 | Life of the gateway | 62 | 18,298 | 880 | 828 | 828 | 828 |
-| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,254 | 1,263 | 1,254 |
-| **All** | 793 | 285,706 | 13,898 | 11,782 | 12,819 | 11,769 |
+| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,262 | 1,263 | 1,259 |
+| **All** | 793 | 285,706 | 13,873 | 12,135 | 12,794 | 12,119 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -96,20 +96,24 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 
 ## Own code where a library exists
 
-A library does the work wherever one can. Here it cannot give the same behavior as Hermes, so the code is ours:
+A library does the work wherever one can. Each library here was tried with a small test, and then with a way around the fault. The code is ours only where the way around fails too, or where the library would replace nothing.
 
-| Our code | Library that we looked at | Why it does not fit |
+| App | Library | What the test shows |
 | --- | --- | --- |
-| `crates/telegram` | `teloxide-core` 0.13 | It knows Telegram up to version 9. `sendMessageDraft` and the rich messages, which Hermes uses, are not there |
-| `crates/telegram` | `frankenstein` 0.54 | One unknown kind of update makes it refuse the whole batch, it drops new fields that Hermes reads, and it has one time limit and no spare addresses. Hermes has four limits, two connection pools and spare addresses |
-| Files to Telegram as `multipart/form-data` | `form-data-builder` 1.0 | It does not protect a quote in the name of a file |
-| `crates/base/src/mimes.rs` | `mime_guess` 2.0 | It gives another kind than Python for about 60 of 198 endings, such as `audio/m4a` for `.m4a`. Hermes chooses voice, music or file with the kind |
-| IRC | `irc` 1.1 | It sends other lines at the login, and its own pings and answers |
-| LINE | `line-bot-sdk-rust` 3.0 | It has no proxy, and Hermes has one |
-| SMS | `twilio` 1.1 | It has no proxy |
-| Mattermost | `mattermost_api` 0.8 | It has no proxy, and its own rules for a new connection |
-| SimpleX | `simploxide-client` 0.14 | Its own rules for a new connection |
-| ntfy | `ntfy` 0.9 | Its own rules for a new connection |
+| All web requests | `reqwest` 0.13 | It fits, with a small addition in `crates/net` for the four time limits of `httpx`. So it does the work |
+| Telegram | `frankenstein` 0.54 | Its types refuse 3 of 41 updates. As plain JSON it gives all of them, but an answer without JSON loses its status, and a file loses its kind (`Content-Type`). There is no way around these two |
+| Telegram | `teloxide-core` 0.13 | As plain JSON it knows new methods too. After each fault of the server it waits 10 seconds, and nothing can switch that off |
+| Telegram | `rust-tg-bot-raw` 1.0 | The nearest one, a port of python-telegram-bot. It drops new fields, and 6 of 11 error texts differ, which Hermes reads. Its license is LGPL 3 |
+| Telegram | `telers-types` 10.5 | Only types. The gateway asks for a field by its name while it runs, and types do not have names then |
+| LINE | `line-bot-sdk-rust` 3.0 | It drops the fields of a message that it does not know, and it takes no plain JSON |
+| Mattermost | `mattermost_api` 0.8 | It drops each message with the word `seq_reply` in it, and each event with a shorter `broadcast`. The function is private |
+| ntfy | `ntfy` 0.9 | It does not give the id of a message that it sent, and Hermes gives this id to the agent |
+| SimpleX | `simploxide-ws-core` 0.4 | It sends no ping, so it does not notice a silent program. It drops an event with an empty `corrId` |
+| SMS | `twilio-openapi` 1.2 | It works. It needs a second and old copy of `reqwest` (0.11) for one request, and that request is one call of `reqwest` |
+| IRC | `irc` 1.1 | It works when we do its login ourselves and give it a list of 1,000 names. The answers to the server are then inside the library, and the Hermes tests check them one by one, so the lines are ours |
+| Kinds of files | `mime_guess` 2.0 | 39 of 154 endings have another kind than in Python, and it knows kinds that Python does not have. Hermes chooses voice, music or file with the kind |
+
+`crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
 
 ## Functions that stay in Python until the whole module is in Rust
 

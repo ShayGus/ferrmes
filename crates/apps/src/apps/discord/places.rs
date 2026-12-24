@@ -32,6 +32,37 @@ pub(super) const RULES: &[Rule] = &[
         |call| { find_people(&Live::argument(&call, "self")).await }
     ),
     function!(
+        "plugins.platforms.discord.adapter_thread_titles:SemanticThreadRenames.__init__",
+        |call| {
+            Live::argument(&call, "self")
+                .set("_records", json!({}))
+                .await
+        }
+    ),
+    function!(
+        "plugins.platforms.discord.adapter_thread_titles:SemanticThreadRenames.attempt",
+        |call| {
+            let (thread, old): (String, Value) = (call.get("thread_id")?, call.get("replaced")?);
+            let known = Live::argument(&call, "self");
+            async {
+                let record = remember(&known, &thread, &old).await?;
+                // The news of Discord about the new name can come before the answer to the request.
+                let Err(error) = call.give::<IgnoredAny>(Value::Null).await else {
+                    return Ok(());
+                };
+                if let Some(now) = known.make("_records.get", [&thread]).await?
+                    && now.same(&record).await?
+                {
+                    known
+                        .call::<IgnoredAny>("_records.__delitem__", [&thread])
+                        .await?;
+                }
+                Step::Err(error)
+            }
+            .await
+        }
+    ),
+    function!(
         "plugins.platforms.discord.adapter_thread_titles:SemanticThreadRenames.observe_event",
         |call| {
             let (thread, name): (String, String) = (call.get("thread_id")?, call.get("name")?);
@@ -198,6 +229,34 @@ pub(super) const RULES: &[Rule] = &[
         }
     ),
 ];
+
+/// How many new names of threads the bot remembers.
+const MOST_NAMES: usize = 2000;
+
+/// The bot gives the thread a new name. The oldest of these notes goes when there are too many.
+async fn remember<'a>(known: &Live<'a>, thread: &str, old: &Value) -> Step<Live<'a>> {
+    let record = known
+        .other("plugins.platforms.discord.adapter_thread_titles:_TitleRename")
+        .part_of_named(
+            "",
+            (old, known.given("title")),
+            json!({"last_event_name": old}),
+        )
+        .await?;
+    known
+        .call::<IgnoredAny>("_records.pop", (thread, Value::Null))
+        .await?;
+    known.put("_records", thread, &record).await?;
+    let all: Vec<String> = known
+        .function("builtins:list", [known.part("_records").await?])
+        .await?;
+    for thread in &all[..all.len().saturating_sub(MOST_NAMES)] {
+        known
+            .call::<IgnoredAny>("_records.__delitem__", [thread])
+            .await?;
+    }
+    Ok(record)
+}
 
 /// The name, the kind and the server of a chat.
 async fn about(me: &Live<'_>, chat: &str) -> Step<Value> {

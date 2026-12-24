@@ -4,17 +4,22 @@ mod api;
 mod authorities;
 mod bots;
 mod devices;
+mod forward;
 mod graph;
 mod graph_adapter;
 mod headers;
 mod host;
 mod http;
 mod http_limits;
+mod ingress;
 mod launch;
+mod launch_scopes;
 mod links;
 mod listen;
 pub mod prepared;
 mod regex;
+mod roster;
+mod scopes;
 pub mod secrets;
 mod served;
 mod webhook;
@@ -50,6 +55,7 @@ pub static RULES: &[&[Rule]] = &[
     api::messages::RULES,
     api::opened::RULES,
     api::options::RULES,
+    api::parts::RULES,
     api::platform_events::RULES,
     api::prefix::RULES,
     api::reply::RULES,
@@ -72,11 +78,15 @@ pub static RULES: &[&[Rule]] = &[
     api::session_stream::RULES,
     api::sessions::RULES,
     api::status::RULES,
+    api::steps::RULES,
     api::stores::RULES,
     api::turn::RULES,
+    api::watch::RULES,
     authorities::RULES,
     bots::environment::RULES,
+    bots::batch::RULES,
     bots::ledger::RULES,
+    bots::native::RULES,
     bots::plan::RULES,
     bots::plugins::RULES,
     bots::primary::RULES,
@@ -91,6 +101,7 @@ pub static RULES: &[&[Rule]] = &[
     graph::RULES,
     graph_adapter::RULES,
     host::decide::RULES,
+    host::ends::RULES,
     host::files::RULES,
     host::lock::RULES,
     host::owner::RULES,
@@ -98,7 +109,10 @@ pub static RULES: &[&[Rule]] = &[
     host::running::RULES,
     host::topology::RULES,
     http_limits::RULES,
+    forward::RULES,
+    ingress::RULES,
     launch::RULES,
+    launch_scopes::RULES,
     links::backoff::RULES,
     links::boot::RULES,
     links::claims::RULES,
@@ -115,11 +129,14 @@ pub static RULES: &[&[Rule]] = &[
     links::waves::RULES,
     links::wire::RULES,
     listen::address::RULES,
+    listen::runtime::RULES,
     listen::settings::RULES,
     listen::start::RULES,
     listen::token::RULES,
     listen::verbs::RULES,
     prepared::RULES,
+    roster::RULES,
+    scopes::RULES,
     served::homes::RULES,
     served::hooks::RULES,
     served::identity::RULES,

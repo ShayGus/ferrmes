@@ -11,21 +11,30 @@ mod http_server;
 mod httpx;
 mod reader;
 mod record;
+mod short;
 pub mod ssl;
 #[cfg(test)]
 mod tests;
+mod url_safety;
+mod urllib;
 mod web;
 mod websockets;
 
+use ferrmes_net::environment;
 use ferrmes_objects::Names;
+use ferrmes_stdlib::environ;
 
 /// The lists for [`ferrmes_objects::World::new`].
 pub fn names() -> impl Iterator<Item = Names> {
+    environment::read_with(environ::get);
     [
         aiohttp::NAMES,
         http_server::NAMES,
         httpx::NAMES,
+        short::NAMES,
         ssl::NAMES,
+        url_safety::NAMES,
+        urllib::NAMES,
         web::NAMES,
         websockets::NAMES,
     ]
