@@ -267,6 +267,13 @@ pub(crate) fn order(a: &Val, b: &Val) -> Option<Ordering> {
                 return Some(own.cmp(&other));
             }
             let (own, other) = (a.key()?, b.key()?);
+            // A time with a zone and one without a zone have no order.
+            if let (Val::Tuple(own), Val::Tuple(other)) = (&own, &other)
+                && let (Some(own @ Val::Bool(_)), Some(other)) = (own.get(1), other.get(1))
+                && !own.is_equal(other)
+            {
+                return None;
+            }
             (is_plain(&own) || is_ordered(a.class())).then(|| order(&own, &other))?
         }
         _ => match (a.int(), b.int()) {

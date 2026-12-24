@@ -60,7 +60,6 @@ let_underscore_must_use = "deny"
 ferrmes-base = { path = "crates/base" }
 ferrmes-objects = { path = "crates/objects" }
 ferrmes-slack = { path = "crates/slack" }
-ferrmes-discord = { path = "crates/discord" }
 ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
 ferrmes-web-objects = { path = "crates/web-objects" }
