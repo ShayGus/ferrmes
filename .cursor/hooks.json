@@ -2,7 +2,7 @@
   "hooks": {
     "postToolUse": [
       {
-        "command": "bd cursor-hook postToolUse"
+        "command": "BD_PRIME_DISABLED=false bd cursor-hook postToolUse"
       }
     ],
     "preCompact": [
@@ -12,7 +12,7 @@
     ],
     "sessionStart": [
       {
-        "command": "bd bootstrap --yes </dev/null >/dev/null 2>&1 && bd cursor-hook sessionStart"
+        "command": "bd bootstrap --yes </dev/null >/dev/null 2>&1 && BD_PRIME_DISABLED=false bd cursor-hook sessionStart"
       }
     ]
   },
