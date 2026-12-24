@@ -16,7 +16,7 @@ use crate::gateway::{
 };
 
 /// `str(value or "")`.
-pub(super) fn text_of(value: Option<&Value>) -> String {
+pub(in crate::gateway) fn text_of(value: Option<&Value>) -> String {
     let value = value.filter(|value| is_true(value));
     value.map_or_else(String::new, |value| {
         to_text(value).unwrap_or_else(|| repr(value))
@@ -24,38 +24,38 @@ pub(super) fn text_of(value: Option<&Value>) -> String {
 }
 
 /// `str(map.get(key) or "").strip()`.
-pub(super) fn word_of(map: &Map<String, Value>, key: &str) -> String {
+pub(in crate::gateway) fn word_of(map: &Map<String, Value>, key: &str) -> String {
     crate::gateway::python::strip(&text_of(map.get(key))).to_owned()
 }
 
 /// `bool(map.get(key))`.
-pub(super) fn is_set(map: &Map<String, Value>, key: &str) -> bool {
+pub(in crate::gateway) fn is_set(map: &Map<String, Value>, key: &str) -> bool {
     map.get(key).is_some_and(is_true)
 }
 
 /// `SendResult(...)`: what happened to a message.
-pub(super) fn sent(fields: &Value) -> Value {
+pub(in crate::gateway) fn sent(fields: &Value) -> Value {
     json!({"$new": "gateway.platforms.base:SendResult", "args": [], "named": fields})
 }
 
 /// `SendResult(success=False, error=...)`.
-pub(super) fn failed(problem: impl Serialize) -> Value {
+pub(in crate::gateway) fn failed(problem: impl Serialize) -> Value {
     sent(&json!({"success": false, "error": problem}))
 }
 
 /// `print(text)`.
-pub(super) async fn say(any: &Live<'_>, text: &str) -> Step<()> {
+pub(in crate::gateway) async fn say(any: &Live<'_>, text: &str) -> Step<()> {
     any.function("builtins:print", [text]).await
 }
 
 /// `print(text, flush=True)`.
-pub(super) async fn say_now(any: &Live<'_>, text: &str) -> Step<()> {
+pub(in crate::gateway) async fn say_now(any: &Live<'_>, text: &str) -> Step<()> {
     let print = any.other("builtins:print");
     print.call_named("", [text], json!({"flush": true})).await
 }
 
 /// `path.read_text(encoding="utf-8-sig")`.
-pub(super) fn read_text(path: &Path) -> io::Result<String> {
+pub(in crate::gateway) fn read_text(path: &Path) -> io::Result<String> {
     let text = fs::read_to_string(path)?;
     Ok(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned())
 }
@@ -68,12 +68,12 @@ const IN_ADDRESS: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'~');
 
 /// `quote(text, safe="")`.
-pub(super) fn quote(text: &str) -> String {
+pub(in crate::gateway) fn quote(text: &str) -> String {
     utf8_percent_encode(text, IN_ADDRESS).to_string()
 }
 
 /// `Path(name).suffix`: the ending of a file with its dot, or an empty text.
-pub(super) fn ending(name: &str) -> String {
+pub(in crate::gateway) fn ending(name: &str) -> String {
     let name = Path::new(name).file_name().unwrap_or_default();
     let name = name.to_string_lossy();
     let name = name.trim_start_matches('.');
@@ -82,7 +82,7 @@ pub(super) fn ending(name: &str) -> String {
 }
 
 /// The kind of a file for its name, such as `image/png`.
-pub(super) async fn mime_of(any: &Live<'_>, name: &str) -> Step<Option<String>> {
+pub(in crate::gateway) async fn mime_of(any: &Live<'_>, name: &str) -> Step<Option<String>> {
     let guess = any.function("mimetypes:guess_type", [name]).await?;
     let Tuple { items: (kind, _) }: Tuple<(Option<String>, Value)> = guess;
     Ok(kind.filter(|kind| !kind.is_empty()))

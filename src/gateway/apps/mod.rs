@@ -2,7 +2,7 @@
 
 mod documents;
 mod email;
-mod kit;
+pub(super) mod kit;
 mod mattermost;
 mod signal;
 mod whatsapp;

@@ -1029,7 +1029,6 @@ pub(super) const OFTEN: &[&str] = &[
     "tui_gateway.event_replay:_record_event",
     "tui_gateway.event_replay:_stamp_event",
     "tui_gateway.event_replay:latest_seq",
-    "tui_gateway.git_probe:",
     "tui_gateway.methods_display_watch:_mtime",
     "tui_gateway.methods_display_watch:_poll_idle_screens",
     "tui_gateway.methods_display_watch:_poll_lease_files",

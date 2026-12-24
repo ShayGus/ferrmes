@@ -19,12 +19,12 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Queue and turns | 94 | 44,066 | 1,969 | 1,700 | 1,793 | 1,693 |
 | Who may write, and which chat | 50 | 18,531 | 1,050 | 900 | 1,038 | 900 |
 | Commands and chat control | 177 | 60,150 | 2,406 | 1,373 | 1,733 | 1,368 |
-| Chat apps | 183 | 62,909 | 3,318 | 0 | 3,318 | 0 |
+| Chat apps | 183 | 62,909 | 3,318 | 372 | 3,318 | 372 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 808 | 1,308 | 808 |
 | Relay | 20 | 6,970 | 320 | 0 | 310 | 0 |
-| Life of the gateway | 62 | 18,298 | 880 | 39 | 880 | 39 |
+| Life of the gateway | 62 | 18,298 | 880 | 720 | 828 | 720 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 279 | 1,263 | 279 |
-| **All** | 793 | 285,706 | 13,898 | 6,258 | 12,888 | 6,246 |
+| **All** | 793 | 285,706 | 13,898 | 7,311 | 12,836 | 7,299 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -212,5 +212,23 @@ The older terminal server of Hermes (`tui_gateway`) can also run as a program of
 **It is for the group chats of the older server, and a gateway has its own.**
 
 - `tui_gateway.hosted_room_server_rpc`: HostedRoomServerRPC.__init__, HostedRoomServerRPC._call, HostedRoomServerRPC._session_record, HostedRoomServerRPC._submit, HostedRoomServerRPC.approve, HostedRoomServerRPC.create, HostedRoomServerRPC.history, HostedRoomServerRPC.info, HostedRoomServerRPC.interrupt, HostedRoomServerRPC.resolve_exact, HostedRoomServerRPC.resume, HostedRoomServerRPC.submit
+
+**It is a program of its own, and systemd starts it when the gateway ends.**
+
+- `gateway.cgroup_cleanup`: _live_gateway_among, _parent_is_systemd, _read_cgroup_pids, main, reap_cgroup, reap_foreground_scopes
+- `gateway.systemd_stop_mark`: _resolve_target_pid, main
+
+**It is for Windows only.**
+
+- `gateway.control_socket`: GatewayControlServer._start_windows, _PipeControlProtocol.__init__, _PipeControlProtocol.connection_made, _PipeControlProtocol.data_received, _query_windows_pipe, _query_windows_pipe_with_status, windows_pipe_name
+- `gateway.restart_launch`: spawn_windows_restart_watcher, windows_restart_plan
+- `gateway.run_shutdown`: GatewayShutdownMixin._spawn_windows_restart_watcher
+- `gateway.runtime_bootstrap_windows`: NativeControlServer.__init__, NativeControlServer._create_pipe, NativeControlServer._run, NativeControlServer.close, NativeControlServer.start, RefusedOwner.__init__, _accept, _api, _complete, _disconnect_pipe, _native, _peer_subject, _pipe_client_sid, _pipe_security, _pipe_server_session, _process_sid, _read_line, _remaining_ms, _server_subject, _session_of, _sid_text, _token_sid, _write, classify_refused_owner, judge_pipe_server, probe_refused_owner, query_runtime_control, refused_owner_remedy
+- `gateway.status_taskkill`: taskkill_tree
+- `gateway.windows_proactor_accept`: GuardedAccept.__call__, GuardedAccept.__init__, GuardedAccept._issue_accept, dropped_peer
+
+**Only tests of Hermes call it.**
+
+- `gateway.runtime_contract`: next_start_action
 
 <!-- end of the list -->

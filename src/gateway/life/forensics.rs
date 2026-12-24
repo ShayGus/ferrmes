@@ -496,7 +496,9 @@ mod tests {
         assert_eq!(parts_of_a_second("90"), Some(90_000_000));
         assert_eq!(parts_of_a_second("1h30min"), Some(5_400_000_000));
         assert_eq!(parts_of_a_second("infinity"), None);
-        assert_eq!(parts_of_a_second("5 parsecs"), None);
+        assert_eq!(parts_of_a_second("5parsecs"), None);
+        // As in Hermes, a unit without a number is not read.
+        assert_eq!(parts_of_a_second("5 parsecs"), Some(5_000_000));
         assert_eq!(parts_of_a_second(""), None);
     }
 

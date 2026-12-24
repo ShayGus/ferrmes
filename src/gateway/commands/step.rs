@@ -81,7 +81,7 @@ pub(super) async fn read_each<T: DeserializeOwned>(
 
 /// A new object of Python as an argument, for example of a class or of a function such as `builtins:map`.
 /// `args` is a tuple or a list.
-pub(super) fn new(class: &str, args: impl Serialize, named: impl Serialize) -> Value {
+pub(in crate::gateway) fn new(class: &str, args: impl Serialize, named: impl Serialize) -> Value {
     let args = match json!(args) {
         Value::Null => json!([]),
         args => args,
