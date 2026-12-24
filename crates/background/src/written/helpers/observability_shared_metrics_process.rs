@@ -1229,6 +1229,61 @@ fn report_dead_markers(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `hermes_cli.observability.shared_metrics_process:arm_turn`
+fn arm_turn(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let agent = locals.take("agent");
+        let mut done_1 = block(async {
+            let get_hermes_home = world.look_up("hermes_constants:get_hermes_home").await?;
+            world
+                .set(
+                    &agent,
+                    "_metrics_turn_home",
+                    call(
+                        world,
+                        "builtins:str",
+                        Args::new([world
+                            .call(&get_hermes_home, "__call__", Args::default())
+                            .await?]),
+                    )
+                    .await?,
+                )
+                .await?;
+            world
+                .set(&agent, "_metrics_watchdog_abort_counted", Val::Bool(false))
+                .await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        if let Err(error_2) = &done_1 {
+            let error_2 = error_2.clone();
+            if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
+                done_1 = block(async {
+                    world
+                        .call(
+                            &world
+                                .look_up("hermes_cli.observability.shared_metrics_process:logger")
+                                .await?,
+                            "debug",
+                            Args::new([text("Turn exit metrics not armed")])
+                                .with("exc_info", error_2.clone()),
+                        )
+                        .await?;
+                    Ok(Flow::Next)
+                })
+                .await;
+            }
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::None)
+    })
+}
+
 /// `hermes_cli.observability.shared_metrics_process:record_watchdog_turn_abort`
 fn record_watchdog_turn_abort(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -1371,6 +1426,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.observability.shared_metrics_process:_report_dead_markers",
         report_dead_markers
+    ),
+    code!(
+        "hermes_cli.observability.shared_metrics_process:arm_turn",
+        arm_turn
     ),
     code!(
         "hermes_cli.observability.shared_metrics_process:record_watchdog_turn_abort",

@@ -190,6 +190,15 @@ fn read_battery(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `agent.battery:clear_cache`
+fn clear_cache(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        put_global(world, "agent.battery", "_cache", Val::None).await?;
+        Ok(Val::None)
+    })
+}
+
 /// `agent.battery:battery_category`
 fn battery_category(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -242,5 +251,6 @@ pub(super) static NAMES: Names = &[
         read_battery_uncached
     ),
     code!("agent.battery:read_battery", read_battery),
+    code!("agent.battery:clear_cache", clear_cache),
     code!("agent.battery:battery_category", battery_category),
 ];

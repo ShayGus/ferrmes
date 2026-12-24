@@ -2,6 +2,8 @@
 
 #![allow(
     unused_assignments,
+    unused_parens,
+    unused_variables,
     reason = "a script writes these files, line by line from Python"
 )]
 
@@ -13,6 +15,7 @@ mod cli_commands_mixin;
 mod cli_commands_session_tools;
 mod cli_cron_lines;
 mod cli_info_lines;
+mod config_version_stamp;
 mod cron;
 mod default_plugins;
 mod delegation_context;
@@ -63,6 +66,7 @@ pub static NAMES: &[Names] = &[
     cli_commands_session_tools::NAMES,
     cli_cron_lines::NAMES,
     cli_info_lines::NAMES,
+    config_version_stamp::NAMES,
     cron::NAMES,
     default_plugins::NAMES,
     delegation_context::NAMES,

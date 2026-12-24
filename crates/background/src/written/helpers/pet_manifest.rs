@@ -2,6 +2,15 @@
 
 use ferrmes_stdlib::{code, code::*};
 
+/// `agent.pet.manifest:clear_cache`
+fn clear_cache(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        put_global(world, "agent.pet.manifest", "_cache", Val::None).await?;
+        Ok(Val::None)
+    })
+}
+
 /// `agent.pet.manifest:_cache_is_warm`
 fn cache_is_warm(locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -580,6 +589,7 @@ fn find_entry(mut locals: Locals) -> BoxFuture<'static, Result> {
 }
 
 pub(super) static NAMES: Names = &[
+    code!("agent.pet.manifest:clear_cache", clear_cache),
     code!("agent.pet.manifest:_cache_is_warm", cache_is_warm),
     code!("agent.pet.manifest:prefetch", prefetch),
     code!(

@@ -913,6 +913,238 @@ fn file_dirs(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `agent.session_worktrees:_store_ops`
+fn store_ops(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let root = locals.take("root");
+        let agent_interface = world
+            .look_up("agent.agent_init_session:agent_interface")
+            .await?;
+        let store = Shared::of(
+            world
+                .call(&agent_interface, "__call__", Args::new([root.clone()]))
+                .await?,
+        );
+        if !store.get().is_none() {
+            return Ok(Val::tuple([
+                world.closure(
+                    "agent.session_worktrees:_store_ops.<locals>.<lambda>",
+                    &[],
+                    store_ops_lambda,
+                    vec![Param {
+                        name: "sid",
+                        kind: "",
+                        default: None,
+                    }],
+                    &[("store", &store)],
+                ),
+                world.closure(
+                    "agent.session_worktrees:_store_ops.<locals>.<lambda>",
+                    &[],
+                    store_ops_lambda_2,
+                    vec![
+                        Param {
+                            name: "sid",
+                            kind: "",
+                            default: None,
+                        },
+                        Param {
+                            name: "value",
+                            kind: "",
+                            default: None,
+                        },
+                    ],
+                    &[("store", &store)],
+                ),
+            ]));
+        }
+        let db = call(
+            world,
+            "builtins:getattr",
+            Args::new([root.clone(), text("_session_db"), Val::None]),
+        )
+        .await?;
+        let [part_1, part_2] = unpack(
+            world,
+            &Val::tuple([
+                call(
+                    world,
+                    "builtins:getattr",
+                    Args::new([
+                        db.clone(),
+                        text("get_session_model_config_value"),
+                        Val::None,
+                    ]),
+                )
+                .await?,
+                call(
+                    world,
+                    "builtins:getattr",
+                    Args::new([db.clone(), text("patch_session_model_config"), Val::None]),
+                )
+                .await?,
+            ]),
+        )
+        .await?;
+        let read = Shared::of(part_1);
+        let patch = Shared::of(part_2);
+        if !(world
+            .is_true(&call(world, "builtins:callable", Args::new([patch.get()])).await?)
+            .await?)
+        {
+            return Ok(Val::None);
+        }
+        Ok(Val::tuple([
+            if world
+                .is_true(&call(world, "builtins:callable", Args::new([read.get()])).await?)
+                .await?
+            {
+                world.closure(
+                    "agent.session_worktrees:_store_ops.<locals>.<lambda>",
+                    &[],
+                    store_ops_lambda_3,
+                    vec![Param {
+                        name: "sid",
+                        kind: "",
+                        default: None,
+                    }],
+                    &[("read", &read)],
+                )
+            } else {
+                world.closure(
+                    "agent.session_worktrees:_store_ops.<locals>.<lambda>",
+                    &[],
+                    store_ops_lambda_4,
+                    vec![Param {
+                        name: "_sid",
+                        kind: "",
+                        default: None,
+                    }],
+                    &[],
+                )
+            },
+            world.closure(
+                "agent.session_worktrees:_store_ops.<locals>.<lambda>",
+                &[],
+                store_ops_lambda_5,
+                vec![
+                    Param {
+                        name: "sid",
+                        kind: "",
+                        default: None,
+                    },
+                    Param {
+                        name: "value",
+                        kind: "",
+                        default: None,
+                    },
+                ],
+                &[("patch", &patch)],
+            ),
+        ]))
+    })
+}
+
+/// `agent.session_worktrees:_store_ops.<locals>.<lambda>`
+fn store_ops_lambda(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let sid = locals.take("sid");
+        let store = locals.shared("store");
+        Ok(world
+            .call(
+                &world.get(&store.get(), "sessions").await?,
+                "get_model_config_value",
+                Args::new([
+                    sid.clone(),
+                    world
+                        .look_up("agent.session_worktrees:WORKTREES_MODEL_CONFIG_KEY")
+                        .await?,
+                ]),
+            )
+            .await?)
+    })
+}
+
+/// `agent.session_worktrees:_store_ops.<locals>.<lambda>`
+fn store_ops_lambda_2(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let sid = locals.take("sid");
+        let value = locals.take("value");
+        let store = locals.shared("store");
+        Ok(world
+            .call(
+                &world.get(&store.get(), "sessions").await?,
+                "patch_model_config_at_tip",
+                Args::new([sid.clone(), {
+                    let new_1 = NewDict::default();
+                    new_1.put(
+                        world
+                            .look_up("agent.session_worktrees:WORKTREES_MODEL_CONFIG_KEY")
+                            .await?,
+                        value.clone(),
+                    );
+                    new_1.done()
+                }]),
+            )
+            .await?)
+    })
+}
+
+/// `agent.session_worktrees:_store_ops.<locals>.<lambda>`
+fn store_ops_lambda_3(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let sid = locals.take("sid");
+        let read = locals.shared("read");
+        Ok(world
+            .call(
+                &read.get(),
+                "__call__",
+                Args::new([
+                    sid.clone(),
+                    world
+                        .look_up("agent.session_worktrees:WORKTREES_MODEL_CONFIG_KEY")
+                        .await?,
+                ]),
+            )
+            .await?)
+    })
+}
+
+/// `agent.session_worktrees:_store_ops.<locals>.<lambda>`
+fn store_ops_lambda_4(_: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move { Ok(Val::None) })
+}
+
+/// `agent.session_worktrees:_store_ops.<locals>.<lambda>`
+fn store_ops_lambda_5(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let sid = locals.take("sid");
+        let value = locals.take("value");
+        let patch = locals.shared("patch");
+        Ok(world
+            .call(
+                &patch.get(),
+                "__call__",
+                Args::new([sid.clone(), {
+                    let new_1 = NewDict::default();
+                    new_1.put(
+                        world
+                            .look_up("agent.session_worktrees:WORKTREES_MODEL_CONFIG_KEY")
+                            .await?,
+                        value.clone(),
+                    );
+                    new_1.done()
+                }]),
+            )
+            .await?)
+    })
+}
+
 /// `agent.session_worktrees:stored_entries`
 fn stored_entries(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -951,6 +1183,234 @@ fn stored_entries(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `agent.session_worktrees:_merge`
+fn merge(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let entries = locals.take("entries");
+        let rows = locals.take("rows");
+        let merged = call(world, "builtins:list", Args::new([entries.clone()])).await?;
+        let mut each_1 = Each::of(world, &rows).await?;
+        while let Some(thing_2) = each_1.next(world).await? {
+            let row = thing_2;
+            let key = Val::tuple([
+                item(world, &row, &text("path")).await?,
+                world
+                    .call(&row, "get", Args::new([text("subagent_id")]))
+                    .await?,
+            ]);
+            let index = {
+                let mut found_3 = None;
+                let mut each_5 = Each::of(
+                    world,
+                    &call(world, "builtins:enumerate", Args::new([merged.clone()])).await?,
+                )
+                .await?;
+                'search_4: while let Some(thing_6) = each_5.next(world).await? {
+                    let [part_7, part_8] = unpack(world, &thing_6).await?;
+                    let i = part_7;
+                    let known = part_8;
+                    if !(equal(
+                        world,
+                        &Val::tuple([
+                            item(world, &known, &text("path")).await?,
+                            world
+                                .call(&known, "get", Args::new([text("subagent_id")]))
+                                .await?,
+                        ]),
+                        &key,
+                    )
+                    .await?)
+                    {
+                        continue;
+                    }
+                    found_3 = Some(i.clone());
+                    break 'search_4;
+                }
+                match found_3 {
+                    Some(found_3) => found_3,
+                    None => Val::None,
+                }
+            };
+            let lane_last = {
+                let mut found_9 = None;
+                let mut each_11 = Each::of(
+                    world,
+                    &call(
+                        world,
+                        "builtins:range",
+                        Args::new([
+                            op(
+                                world,
+                                Op::Sub,
+                                &call(world, "builtins:len", Args::new([merged.clone()])).await?,
+                                &Val::Int(1),
+                            )
+                            .await?,
+                            Val::Int(-1),
+                            Val::Int(-1),
+                        ]),
+                    )
+                    .await?,
+                )
+                .await?;
+                'search_10: while let Some(thing_12) = each_11.next(world).await? {
+                    let i = thing_12;
+                    if !(equal(
+                        world,
+                        &world
+                            .call(
+                                &item(world, &merged, &i).await?,
+                                "get",
+                                Args::new([text("subagent_id")]),
+                            )
+                            .await?,
+                        &item(world, &key, &Val::Int(1)).await?,
+                    )
+                    .await?)
+                    {
+                        continue;
+                    }
+                    found_9 = Some(i.clone());
+                    break 'search_10;
+                }
+                match found_9 {
+                    Some(found_9) => found_9,
+                    None => Val::None,
+                }
+            };
+            if index.is_none() {
+                if ordered(
+                    world,
+                    &call(world, "builtins:len", Args::new([merged.clone()])).await?,
+                    &world.look_up("agent.session_worktrees:MAX_ENTRIES").await?,
+                    std::cmp::Ordering::is_lt,
+                )
+                .await?
+                {
+                    world
+                        .call(&merged, "append", Args::new([row.clone()]))
+                        .await?;
+                }
+            } else if (!item(world, &key, &Val::Int(1)).await?.is_none())
+                && (!equal(world, &index, &lane_last).await?)
+            {
+                world
+                    .call(
+                        &merged,
+                        "append",
+                        Args::new([world
+                            .call(&merged, "pop", Args::new([index.clone()]))
+                            .await?]),
+                    )
+                    .await?;
+            }
+        }
+        Ok(merged.clone())
+    })
+}
+
+/// `agent.session_worktrees:_record`
+fn record(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let root = locals.take("root");
+        let rows = locals.take("rows");
+        let session_id = call(
+            world,
+            "builtins:getattr",
+            Args::new([root.clone(), text("session_id"), Val::None]),
+        )
+        .await?;
+        if !world.is_true(&session_id).await?
+            || world
+                .is_true(
+                    &call(
+                        world,
+                        "builtins:getattr",
+                        Args::new([root.clone(), text("_persist_disabled"), Val::Bool(false)]),
+                    )
+                    .await?,
+                )
+                .await?
+        {
+            return Ok(Val::None);
+        }
+        let ops = call(
+            world,
+            "agent.session_worktrees:_store_ops",
+            Args::new([root.clone()]),
+        )
+        .await?;
+        if ops.is_none() {
+            return Ok(Val::None);
+        }
+        let [part_1, part_2] = unpack(world, &ops).await?;
+        let read = part_1;
+        let write = part_2;
+        let scope_3 = world.look_up("agent.session_worktrees:_lock").await?;
+        enter(world, &scope_3).await?;
+        let done_4 = block(async {
+            let mut state = call(
+                world,
+                "builtins:getattr",
+                Args::new([root.clone(), text("_session_worktrees"), Val::None]),
+            )
+            .await?;
+            if state.is_none()
+                || (!equal(
+                    world,
+                    &item(world, &state, &Val::Int(0)).await?,
+                    &session_id,
+                )
+                .await?)
+            {
+                state = Val::tuple([
+                    session_id.clone(),
+                    call(
+                        world,
+                        "agent.session_worktrees:stored_entries",
+                        Args::new([world
+                            .call(&read, "__call__", Args::new([session_id.clone()]))
+                            .await?]),
+                    )
+                    .await?,
+                ]);
+            }
+            let entries = call(
+                world,
+                "agent.session_worktrees:_merge",
+                Args::new([item(world, &state, &Val::Int(1)).await?, rows.clone()]),
+            )
+            .await?;
+            if !equal(world, &entries, &item(world, &state, &Val::Int(1)).await?).await? {
+                world
+                    .call(
+                        &write,
+                        "__call__",
+                        Args::new([session_id.clone(), entries.clone()]),
+                    )
+                    .await?;
+            }
+            world
+                .set(
+                    &root,
+                    "_session_worktrees",
+                    Val::tuple([session_id.clone(), entries.clone()]),
+                )
+                .await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        match leave(world, &scope_3, done_4).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::None)
+    })
+}
+
 pub(super) static NAMES: Names = &[
     code!("agent.session_worktrees:git_toplevel", git_toplevel),
     code!("agent.session_worktrees:_git_dir", git_dir),
@@ -966,5 +1426,8 @@ pub(super) static NAMES: Names = &[
     code!("agent.session_worktrees:_git_c_dir", git_c_dir),
     code!("agent.session_worktrees:_terminal_dirs", terminal_dirs),
     code!("agent.session_worktrees:_file_dirs", file_dirs),
+    code!("agent.session_worktrees:_store_ops", store_ops),
     code!("agent.session_worktrees:stored_entries", stored_entries),
+    code!("agent.session_worktrees:_merge", merge),
+    code!("agent.session_worktrees:_record", record),
 ];

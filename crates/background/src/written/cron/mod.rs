@@ -2,6 +2,8 @@
 
 #![allow(
     unused_assignments,
+    unused_parens,
+    unused_variables,
     reason = "a script writes these files, line by line from Python"
 )]
 
@@ -18,6 +20,7 @@ mod jobs_normalize;
 mod jobs_oneshot_diagnostics;
 mod jobs_tristate;
 mod lifecycle_guard;
+mod monitor;
 mod notepad;
 mod plugin_api;
 mod scheduler;
@@ -50,6 +53,7 @@ pub static NAMES: &[Names] = &[
     jobs_oneshot_diagnostics::NAMES,
     jobs_tristate::NAMES,
     lifecycle_guard::NAMES,
+    monitor::NAMES,
     notepad::NAMES,
     plugin_api::NAMES,
     scheduler::NAMES,

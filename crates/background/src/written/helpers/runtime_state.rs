@@ -649,6 +649,19 @@ fn lease_directory_release(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `hermes_cli.runtime_state:held_generations`
+fn held_generations(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        call(
+            world,
+            "builtins:list",
+            Args::new([world.look_up("hermes_cli.runtime_state:_HELD").await?]),
+        )
+        .await
+    })
+}
+
 /// `hermes_cli.runtime_state:_open_lease_probe`
 fn open_lease_probe(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -922,6 +935,10 @@ pub(super) static NAMES: Names = &[
     code!("hermes_cli.runtime_state:lease_dirs", lease_dirs),
     code!("hermes_cli.runtime_state:_make_lease_dirs", make_lease_dirs),
     code!("hermes_cli.runtime_state:lease_directory", lease_directory),
+    code!(
+        "hermes_cli.runtime_state:held_generations",
+        held_generations
+    ),
     code!(
         "hermes_cli.runtime_state:_open_lease_probe",
         open_lease_probe
