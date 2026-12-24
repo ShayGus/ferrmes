@@ -66,6 +66,7 @@ class Bridge:
             listener.listen(1)
             listener.settimeout(30)
             env = {"HKIT_BRIDGE": path, "HKIT_ACCOUNTS": self.accounts.name, "PATH": f"{CONF['kit']}/switch/bin:/usr/bin:/bin"}
+            env |= {name: os.environ[name] for name in ("HKIT_HELPERS",) if name in os.environ}  # see rules.py
             Popen(CONF["bridge"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, start_new_session=True)
             connection, _ = listener.accept()
         connection.settimeout(None)

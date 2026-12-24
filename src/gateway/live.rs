@@ -28,7 +28,6 @@ fn names() -> impl Iterator<Item = Names> {
     .into_iter()
     .chain(ferrmes_agent::NAMES.iter().copied())
     .chain(ferrmes_background::NAMES.iter().copied().flatten().copied())
-    .chain(ferrmes_storage::NAMES.iter().copied())
     .chain(ferrmes_stdlib::NAMES.iter().copied())
     .chain(ferrmes_storage::names())
     .chain(ferrmes_talk::NAMES.iter().copied())
@@ -37,6 +36,7 @@ fn names() -> impl Iterator<Item = Names> {
     .chain(ferrmes_google_chat::NAMES.iter().copied())
     .chain(ferrmes_matrix::NAMES.iter().copied())
     .chain(ferrmes_teams::NAMES.iter().copied())
+    .chain(ferrmes_shared::names())
 }
 
 /// Runs `hermes` with these arguments. Its Python code starts, and it asks for the gateway when it is ready for it. Then

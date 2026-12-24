@@ -17,13 +17,16 @@ use std::path::Path;
 use ferrmes_objects::World;
 use tokio::runtime::Runtime;
 
-use super::{Val, environ, names, pieces};
+use super::{Names, Val, environ, pieces};
 
 const HERMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/test-kit/hermes");
 
+fn names() -> impl Iterator<Item = Names> {
+    super::names().chain([run::fixed::NAMES])
+}
+
 fn world() -> World {
-    let names = names().chain([run::fixed::NAMES]);
-    let world = World::with_rules(names, pieces::with_helpers(), environ::get);
+    let world = World::with_rules(names(), pieces::with_helpers(), environ::get);
     world.set_root(HERMES);
     world
 }

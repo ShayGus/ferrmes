@@ -22,15 +22,18 @@ const HELPERS: Names = &[(
     Native::Function(|_, _| Box::pin(async { Ok(HERMES.into()) })),
 )];
 
-fn world() -> World {
-    let rules = ferrmes_background::cron::RULES.iter().copied().flatten();
+fn names() -> impl Iterator<Item = Names> {
     let own = ferrmes_background::NAMES.iter().copied().flatten().copied();
-    let names = [CONTEXT_NAMES, HELPERS]
+    [CONTEXT_NAMES, HELPERS]
         .into_iter()
         .chain(ferrmes_stdlib::NAMES.iter().copied())
         .chain(own)
-        .chain([run::fixed::NAMES]);
-    let world = World::with_rules(names, rules, ferrmes_stdlib::environ::get);
+        .chain([run::fixed::NAMES])
+}
+
+fn world() -> World {
+    let rules = ferrmes_background::cron::RULES.iter().copied().flatten();
+    let world = World::with_rules(names(), rules, ferrmes_stdlib::environ::get);
     world.set_root(HERMES);
     world
 }

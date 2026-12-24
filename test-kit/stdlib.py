@@ -24,7 +24,7 @@ import warnings
 import fixed
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PLACES = ["crates/background/tests/python", "crates/stdlib/tests/python", "src/gateway/live"]
+PLACES = ["crates/background/tests/python", "crates/shared/tests/python", "crates/stdlib/tests/python", "src/gateway/live"]
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parent / "hermes"))
 
 

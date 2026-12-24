@@ -88,6 +88,7 @@ ferrmes-profiles = { path = "crates/profiles" }
 ferrmes-web = { path = "crates/web" }
 ferrmes-life = { path = "crates/life" }
 ferrmes-helpers = { path = "crates/helpers" }
+ferrmes-shared = { path = "crates/shared" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
@@ -106,6 +107,7 @@ base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
 bech32 = "0.11.1"
 bytes = "1.12.2"
+caseless = "0.2.2"
 async-trait = "0.1.92"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
@@ -172,6 +174,7 @@ sha2 = "0.11.3"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 # `receive` does not build without `gateway`, which brings the package `dashmap`.
 songbird = { version = "0.6.1", default-features = false, features = ["driver", "gateway", "receive", "rustls", "tungstenite"] }
+shlex = "2.0.1"
 signal-hook = { version = "0.4.6", default-features = false }
 socket2 = { version = "0.6.7", features = ["all"] }
 subtle = "2.6.1"
@@ -216,6 +219,7 @@ ferrmes-profiles.workspace = true
 ferrmes-web.workspace = true
 ferrmes-life.workspace = true
 ferrmes-helpers.workspace = true
+ferrmes-shared.workspace = true
 ferrmes-clients.workspace = true
 ferrmes-automation.workspace = true
 ferrmes-background.workspace = true

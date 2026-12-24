@@ -226,12 +226,23 @@ class Module:
     def write(self):
         """The Rust code of all functions, and their names."""
         lines = [f"//! `{self.name}` of Hermes, written by `test-kit/port.py`.", "", f"use ferrmes_stdlib::{'{code, code::*}' if self.functions else 'code::*'};", ""]
-        for _, _, code in self.functions:
+        for _, _, code in self.used_functions():
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")
         lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in self.functions if "<locals>" not in name]
         lines += ["];", ""]
         return "\n".join(lines)
+
+    def used_functions(self):
+        """All functions but the inner ones that no other one names. A condition in Python can come out twice, with its
+        `lambda`, and then only the second one stays."""
+        functions = self.functions
+        while True:
+            words = Counter(word for *_, code in functions for word in set(re.findall(r"\w+", code)))
+            used = [function for function in functions if "<locals>" not in function[0] or words[function[1]] > 1]
+            if len(used) == len(functions):
+                return used
+            functions = used
 
     def outside(self):
         """All parts of the module outside of its functions and classes."""
