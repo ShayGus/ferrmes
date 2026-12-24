@@ -18,6 +18,11 @@ use crate::{
 };
 
 pub(super) const RULES: &[Rule] = &[
+    function!("gateway.session_local:profile_env_scope", |call| {
+        let home = Live::optional(&call, "home");
+        let any = Live::name(&call, "gateway.session_local:_");
+        with_env(&any, home.as_ref(), call.give::<Value>(Value::Null)).await
+    }),
     function!("gateway.session_local:stage_local_session", |call| {
         let authority = Live::argument(&call, "authority");
         let new = New {
@@ -572,8 +577,7 @@ async fn without_profile<'a>(params: &Live<'a>, model: Value) -> Step<Option<Liv
     make.make_named("", (params, copy), named).await
 }
 
-/// Does the work with the secrets of the profile, as `gateway.session_local:profile_env_scope` of Hermes. Without a
-/// home it is the active profile. A caller that has secrets already keeps them.
+/// Does the work with the secrets of the profile. Without a home it is the active profile. A caller that has secrets already keeps them.
 async fn with_env<T>(
     any: &Live<'_>,
     home: Option<&Live<'_>>,

@@ -19,7 +19,10 @@ struct Field {
     name: String,
     is_init: bool,
     is_shown: bool,
+    is_compared: bool,
+    is_only_named: bool,
     default: Val,
+    make: Val,
 }
 
 impl Object for Field {
@@ -32,7 +35,10 @@ impl Object for Field {
             "name" => Some(self.name.as_str().into()),
             "init" => Some(self.is_init.into()),
             "repr" => Some(self.is_shown.into()),
+            "compare" => Some(self.is_compared.into()),
+            "kw_only" => Some(self.is_only_named.into()),
             "default" => Some(self.default.clone()),
+            "default_factory" => Some(self.make.clone()),
             _ => None,
         }
     }
@@ -152,15 +158,18 @@ pub(crate) const NAMES: Names = &[
             let missing = world.name("dataclasses:MISSING")?;
             let fields = class.fields().iter().filter(|field| !field.is_only_init);
             Ok(Val::tuple(fields.map(|field| {
-                let default = field
-                    .default
-                    .as_ref()
-                    .map_or_else(|| missing.clone(), |default| world.read(default));
+                let read = |value: &Option<_>| {
+                    let value = value.as_ref().map(|value| world.read(value));
+                    value.unwrap_or_else(|| missing.clone())
+                };
                 Val::object(Field {
                     name: field.name.clone(),
                     is_init: field.init,
                     is_shown: field.repr,
-                    default,
+                    is_compared: field.compare,
+                    is_only_named: field.named,
+                    default: read(&field.default),
+                    make: read(&field.make),
                 })
             })))
         }),
