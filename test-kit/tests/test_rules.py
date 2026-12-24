@@ -266,6 +266,48 @@ class RulesTest(unittest.TestCase):
         self.rust = lambda message: [self.call("leave") if "name" in message else {"error": message["error"], "set": {}}]
         self.assertEqual(asyncio.run(run()), "still there")
 
+    def test_each_profile_has_its_own_copy_of_a_chat_app(self):
+        """Hermes gives the files of a chat app another name in each profile. A rule has the name of the file."""
+        app, part = "plugins.platforms.demo.adapter", "plugins.platforms.demo.part"
+        rule = {"in_step": False, "alone": False, "kept": []}
+        table = {f"{app}:size": {"needs": [f"{part}:LIMIT"], **rule}, f"{app}:late.<locals>.size": {"needs": [], **rule}}
+        rules.RULES = self.rules = rules.Rules(table, self.take)
+        copies = []
+        for limit, name in enumerate(("platforms__demo", "platforms__demo__home_0123456789ab"), 1):
+            for file in ("part", "adapter"):
+                module = types.ModuleType(f"hermes_plugins.{name}.{file}")
+                module.__file__, module.LIMIT = f"/hermes/plugins/platforms/demo/{file}.py", limit
+                exec("class Broken(Exception): ...\ndef size(): return LIMIT * 10", vars(module))
+                sys.modules[module.__name__] = module
+                self.addCleanup(sys.modules.pop, module.__name__)
+            self.rules.install(app, vars(module))
+            copies.append(module)
+
+        def rust(message):
+            if "name" in message:
+                yield {"call": 1, "on": {"$class": f"{part}:size"}, "do": "", "args": [], "named": {}}
+            elif message["result"] == 1:
+                yield {"call": 2, "on": {"$new": "ferrmes_rules:RULES.inner", "args": [f"{app}:late.<locals>.size", {}, []],
+                                         "named": {}}, "do": "", "args": [], "named": {}, "set": {}}
+            else:
+                yield {"error": message["error"], "set": {}}
+
+        for limit, module in enumerate(copies, 1):
+            self.sent, self.rust = [], lambda _: [{"python": True}]
+            self.assertEqual(module.size(), limit * 10)
+            self.assertEqual(self.sent[0]["needs"], {f"{part}:LIMIT": limit})
+
+            def end(message, module=module):
+                if message["name"].endswith("<locals>.size"):
+                    return [{"error": {"$": f"{part}:Broken", "args": ["bad"]}, "set": {}}]
+                return rust(message)
+
+            self.sent, self.rust = [], lambda message, end=end: end(message) if "name" in message else rust(message)
+            with self.assertRaises(sys.modules[module.__name__.replace("adapter", "part")].Broken):
+                module.size()
+            self.assertEqual([m["ok"] for m in self.sent if "ok" in m], [limit * 10])
+            self.assertEqual(self.sent[-1]["error"]["$"], f"{part}:Broken")
+
 
 if __name__ == "__main__":
     unittest.main()

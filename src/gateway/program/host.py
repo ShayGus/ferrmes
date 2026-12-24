@@ -87,7 +87,7 @@ class Changes:
         sys.meta_path.insert(0, self)
 
     def find_spec(self, name, path=None, target=None):
-        if name not in self.modules:
+        if name not in self.modules and not name.startswith("hermes_plugins."):
             return None
         finders = (finder for finder in sys.meta_path if finder is not self)
         spec = next(filter(None, (finder.find_spec(name, path, target) for finder in finders)), None)
@@ -100,23 +100,23 @@ class Changes:
         self.change(module)
 
     def change(self, module):
-        name = module.__name__
-        if name in self.with_rules and self._is_known(module):
+        name = ferrmes_rules.plain_name(vars(module))
+        if name in self.with_rules and self._is_known(name, module):
             self.rules.install(name, vars(module))
         if name in WITH_THE_PID_OF_THE_GATEWAY and "os" in vars(module):
             module.os = self.os
         if name in self.others:
             self.others[name](module)
 
-    def _is_known(self, module):
+    def _is_known(self, name, module):
         with open(module.__spec__.origin, "rb") as file:
-            if hashlib.sha256(file.read()).hexdigest()[:16] == self.sums[module.__name__]:
+            if hashlib.sha256(file.read()).hexdigest()[:16] == self.sums[name]:
                 return True
         log = logging.getLogger("ferrmes")
         if not self.warned:
             log.warning("This Hermes is not v1.0.8. Python does the work of each module that is different.")
         self.warned = True
-        log.info("%s is different from Hermes v1.0.8", module.__name__)
+        log.info("%s is different from Hermes v1.0.8", name)
         return False
 
     def _birth_of_the_gateway(self, module):
