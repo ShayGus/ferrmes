@@ -3,7 +3,7 @@
 use serde::de::IgnoredAny;
 use serde_json::{Map, Value, json};
 
-use super::{HERE, cards::say, settings::is_closed};
+use super::{HERE, cards::say};
 use crate::{
     apps::text::text_of,
     commands::{
@@ -53,10 +53,6 @@ pub(super) const RULES: &[Rule] = &[
                     .into(),
             )
         },
-    ),
-    function!(
-        "plugins.platforms.slack.adapter:SlackAdapter._slash_channel_gated",
-        |call| { is_closed(&Live::argument(&call, "self"), &call.get("channel_id")?).await }
     ),
     function!(
         "plugins.platforms.slack.adapter:SlackAdapter._handle_hermes_command",

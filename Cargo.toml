@@ -153,11 +153,11 @@ matrix-sdk = { version = "0.21.0", default-features = false, features = ["automa
 matrix-sdk-base = "0.21.0"
 num-bigint = "0.4.6"
 num-traits = "0.2.19"
+object = { version = "0.41.1", default-features = false, features = ["elf", "read_core", "std"] }
 oem_cp = "2.1.2"
 path-clean = "1.0.1"
 pathdiff = "0.2.3"
 opus2 = "0.4.0"
-object = { version = "0.41.1", default-features = false, features = ["elf", "read_core", "std"] }
 percent-encoding = "2.3.2"
 procfs = { version = "0.18.0", default-features = false }
 process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
