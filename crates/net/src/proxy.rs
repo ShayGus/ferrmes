@@ -1,12 +1,15 @@
 //! Through which proxy a request goes.
 
-use std::{env, net::IpAddr, str::FromStr};
+use std::{net::IpAddr, str::FromStr};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use percent_encoding::percent_decode_str;
 use url::Url;
 
-use super::error::{ErrorKind, Library, WebError};
+use super::{
+    environment::var,
+    error::{ErrorKind, Library, WebError},
+};
 
 /// The choice of the caller.
 #[derive(Clone, Debug, Default)]
@@ -121,7 +124,7 @@ impl Proxies {
             Self::Of(proxy) => Ok(Some(proxy.clone())),
             Self::SecureOnly if !matches!(url.scheme(), "https" | "wss") => Ok(None),
             Self::Environment | Self::SecureOnly => {
-                let found = in_environment(library, url, |name| env::var(name).ok());
+                let found = in_environment(library, url, var);
                 found.map(|text| Proxy::parse(library, &text)).transpose()
             }
         }
