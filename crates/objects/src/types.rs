@@ -259,9 +259,12 @@ pub(crate) fn order(a: &Val, b: &Val) -> Option<Ordering> {
         }
         (Val::Object(a), b) if !matches!(b, Val::Object(_)) => order(&a.key().filter(is_plain)?, b),
         (a, Val::Object(b)) if !matches!(a, Val::Object(_)) => order(a, &b.key().filter(is_plain)?),
-        (Val::Object(a), Val::Object(b)) if a.class() == b.class() => {
-            let is_ordered =
-                |class: &str| class.starts_with("pathlib:") || class.starts_with("datetime:");
+        (own @ Val::Object(a), other @ Val::Object(b)) if a.class() == b.class() => {
+            let is_ordered = |class: &str| class.starts_with("datetime:");
+            if let (Some(own), Some(other)) = (crate::Path::get(own), crate::Path::get(other)) {
+                // Python compares the parts of a path one after the other.
+                return Some(own.cmp(&other));
+            }
             let (own, other) = (a.key()?, b.key()?);
             (is_plain(&own) || is_ordered(a.class())).then(|| order(&own, &other))?
         }

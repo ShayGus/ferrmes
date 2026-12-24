@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Asks Python 3.14 for the right results of `crates/stdlib`.
+
+    test-kit/venv/bin/python test-kit/stdlib.py
+
+`crates/stdlib/tests/python/cases/NAME.py` has small pieces of Python with a blank line between them. The first one runs
+before each of the others. The value of the last line is the result, or the error that comes. `T` is an empty folder.
+This program runs all pieces and writes their results to `results.json`, together with the pieces as trees. The Rust test
+`crates/stdlib/tests/python` runs the trees with the functions in Rust and compares.
+"""
+
+import ast
+import asyncio
+import inspect
+import json
+import os
+import pathlib
+import re
+import sys
+import tempfile
+import warnings
+
+HERE = pathlib.Path(__file__).resolve().parent.parent / "crates/stdlib/tests/python"
+
+
+def tree(node):
+    if isinstance(node, ast.Constant):
+        kind = type(node.value).__name__
+        value = node.value.hex() if kind == "bytes" else str(node.value) if kind in ("int", "float") else node.value
+        return {"_": "Constant", "kind": kind, "value": None if kind == "ellipsis" else value}
+    if isinstance(node, ast.AST):
+        fields = {name: tree(value) for name, value in ast.iter_fields(node) if name not in ("ctx", "type_comment")}
+        return {"_": type(node).__name__} | fields
+    if isinstance(node, list):
+        return [tree(item) for item in node]
+    return node
+
+
+def run(first, piece, folder):
+    os.chdir(folder)
+    before = dict(os.environ)
+    names = {"T": folder, "__name__": "__main__"}
+    code = ast.parse(first + "\n" + piece)
+    last = code.body.pop() if isinstance(code.body[-1], ast.Expr) else None
+    flags = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
+
+    async def work():
+        done = eval(compile(code, "piece", "exec", flags), names)
+        if inspect.iscoroutine(done):
+            await done
+        if last is None:
+            return None
+        value = eval(compile(ast.Expression(last.value), "piece", "eval", flags), names)
+        if inspect.iscoroutine(value):
+            value = await value
+        return repr(value)
+
+    try:
+        result = asyncio.run(work())
+    except BaseException as error:
+        kind = type(error)
+        text = str(error)
+        result = f"{kind.__module__}:{kind.__qualname__}: {text}"
+    os.environ.clear()
+    os.environ.update(before)
+    return result if result is None else result.replace(folder, "$T")
+
+
+def main():
+    environment = {"HOME": "/home/somebody", "PATH": "/usr/bin:/bin", "TZ": "UTC", "LANG": "C.UTF-8"}
+    if dict(os.environ) != environment:
+        # Python reads some of them only when it starts.
+        os.execve(sys.executable, [sys.executable, *sys.argv], environment)
+    warnings.simplefilter("ignore")
+    results = []
+    for file in sorted((HERE / "cases").glob("*.py")):
+        first, *pieces = re.split(r"\n\s*\n(?=\S)", file.read_text().strip())
+        for piece in pieces:
+            with tempfile.TemporaryDirectory(prefix="stdlib-") as folder:
+                result = run(first, piece, os.path.realpath(folder))
+                os.chdir("/")
+            body = tree(ast.parse(first + "\n" + piece).body)
+            results.append({"file": file.stem, "piece": piece, "result": result, "tree": body})
+    lines = ",\n".join(json.dumps(result, ensure_ascii=False, separators=(",", ":")) for result in results)
+    (HERE / "results.json").write_text(f"[\n{lines}\n]\n")
+    print(len(results), "pieces", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
