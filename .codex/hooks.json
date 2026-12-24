@@ -28,7 +28,7 @@
       {
         "hooks": [
           {
-            "command": "bd bootstrap --yes </dev/null >/dev/null 2>&1 && bd codex-hook SessionStart",
+            "command": "bd bootstrap --yes </dev/null >/dev/null 2>&1 && BD_PRIME_DISABLED=false bd codex-hook SessionStart",
             "statusMessage": "Loading Beads context",
             "type": "command"
           }
@@ -40,7 +40,7 @@
       {
         "hooks": [
           {
-            "command": "bd codex-hook UserPromptSubmit",
+            "command": "BD_PRIME_DISABLED=false bd codex-hook UserPromptSubmit",
             "statusMessage": "Refreshing Beads context",
             "type": "command"
           }

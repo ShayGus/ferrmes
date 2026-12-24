@@ -4,7 +4,7 @@
       {
         "hooks": [
           {
-            "command": "bd bootstrap --yes </dev/null >/dev/null 2>&1 && bd prime --hook-json",
+            "command": "bd bootstrap --yes </dev/null >/dev/null 2>&1 && BD_PRIME_DISABLED=false bd prime --hook-json",
             "type": "command"
           }
         ],

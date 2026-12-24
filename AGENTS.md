@@ -65,7 +65,8 @@ Report the behavior changed, checks actually run and any gaps. Update the docume
 - The rules in this file win over the Beads text below and over the output of `bd prime`.
 - ferrmes is public, and so are its tasks and the notes of `bd remember`. Put no private data, local paths or personal details in them.
 - The first session in a new clone downloads the tasks (`bd bootstrap`). Without a network it makes an empty list instead. When `bd list` is empty, delete `.beads/embeddeddolt` and run `bd bootstrap`.
-- The session start hooks of Beads have `bd bootstrap` added in front. `bd setup <agent>` does not know this and adds its own hook again: remove that one.
+- `bd prime` prints nothing here. To read it, run `BD_PRIME_DISABLED=false bd prime`. `.beads/config.yaml` turns it off, because the Beads plugin for Claude Code runs it before a new clone has its tasks.
+- The hooks of Beads are changed: the session start hooks run `bd bootstrap` first, and the hooks that show the text of `bd prime` turn it on. `bd setup <agent>` does not know this and adds its own hook again: remove that one.
 - Keep `CLAUDE.md` as one line, `@AGENTS.md`. Without that line Claude Code reads `CLAUDE.md` only, and not this file.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:6ffdf896 -->

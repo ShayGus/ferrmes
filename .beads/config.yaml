@@ -73,3 +73,9 @@
 
 sync:
     remote: "git+https://github.com/ShayGus/ferrmes.git"
+
+# The Beads plugin for Claude Code runs a bare `bd prime` next to our own start hook.
+# In a new clone it makes an empty database before `bd bootstrap` gets the tasks.
+# Off here, it does nothing. Our own hooks turn it on for their call.
+prime:
+    disabled: true
