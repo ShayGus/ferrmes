@@ -129,9 +129,12 @@ def follow_copies(content):
 
 class TestRules(Rules):
     def install(self, module, content):
-        """A test can have a mock in place of a library. A class of Hermes that comes from it is no class then."""
+        """A test can have a mock in place of a library, or take it away. A class of Hermes that comes from it is no class then,
+        or it is not there."""
         names = self.of_modules.get(module, ())
-        here = [name for name in names if not isinstance(content.get(name.partition(":")[2].partition(".")[0]), NonCallableMock)]
+        first = lambda name: name.partition(":")[2].partition(".")[0]
+        is_away = content.get("DISCORD_AVAILABLE", True) is False
+        here = [name for name in names if not isinstance(content.get(first(name)), NonCallableMock) and not (is_away and first(name) not in content)]
         self.of_modules[module] = here
         try:
             return super().install(module, content)
