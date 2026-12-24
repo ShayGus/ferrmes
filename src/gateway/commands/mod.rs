@@ -62,7 +62,7 @@ mod retire;
 mod retry;
 mod rollback;
 mod save;
-mod server;
+pub(super) mod server;
 mod settings;
 mod status;
 pub(super) mod step;

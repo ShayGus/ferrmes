@@ -820,6 +820,10 @@ mod tests {
         let table = &Rules::new(PIECES, |_| {}).table;
         for name in OFTEN {
             assert!(table.contains_key(name), "{name}");
+            assert!(
+                !often::WHOLE.iter().any(|all| name.starts_with(all)),
+                "{name}"
+            );
         }
     }
 
