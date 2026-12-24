@@ -437,7 +437,7 @@ fn store_executor(locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
         enter(world, &scope_1).await?;
         let done_2 = block(async {
-            if &world
+            if world
                 .look_up("persistence.sqlite._backend:_executor")
                 .await?
                 .is_none()

@@ -488,7 +488,7 @@ fn delivery_obligation_verbs_release_runtime_obligation_claim(
         .await?;
         let pid = Shared::of(part_1);
         let started = Shared::of(part_2);
-        if &started.get().is_none() {
+        if started.get().is_none() {
             return Ok(Val::Bool(false));
         }
         let do_ = world.closure("persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.release_runtime_obligation_claim.<locals>._do", &[], delivery_obligation_verbs_release_runtime_obligation_claim_do, vec![Param { name: "conn", kind: "", default: None }], &[("error", &error), ("obligation_id", &obligation_id), ("pid", &pid), ("started", &started)]);
@@ -551,7 +551,7 @@ fn delivery_obligation_verbs_sweep_recoverable_obligations(
         let [part_1, part_2] = unpack(
             world,
             &Val::tuple([
-                if !&now.get().is_none() {
+                if !now.get().is_none() {
                     now.get()
                 } else {
                     call(world, "time:time", Args::default()).await?
@@ -661,9 +661,9 @@ fn delivery_obligation_verbs_sweep_recoverable_obligations_do(
 world.call(&conn, "execute", Args::new([text("UPDATE delivery_obligations\n                           SET state='abandoned', updated_at=? WHERE obligation_id=?"), Val::tuple([now.get(), oid.clone()])])).await?;
 continue;
 }
-            if (!&deliverable_platforms.get().is_none()
+            if (!deliverable_platforms.get().is_none()
                 && (!contains(world, &deliverable_platforms.get(), &platform).await?))
-                || (!&deliverable_targets.get().is_none()
+                || (!deliverable_targets.get().is_none()
                     && (!contains(
                         world,
                         &deliverable_targets.get(),
@@ -780,7 +780,7 @@ fn delivery_obligation_verbs_sweep_failed_obligations_for_runtime(
         let [part_1, part_2] = unpack(
             world,
             &Val::tuple([
-                if !&now.get().is_none() {
+                if !now.get().is_none() {
                     now.get()
                 } else {
                     call(world, "time:time", Args::default()).await?
@@ -796,7 +796,7 @@ fn delivery_obligation_verbs_sweep_failed_obligations_for_runtime(
         let [part_3, part_4] = unpack(world, &part_2).await?;
         let pid = Shared::of(part_3);
         let started = Shared::of(part_4);
-        if &started.get().is_none() {
+        if started.get().is_none() {
             return Ok(Val::tuple([]));
         }
         let expected_profile = Shared::of(
@@ -1000,7 +1000,7 @@ fn delivery_obligation_verbs_list_owned_failed_obligations(
         .await?;
         let pid = Shared::of(part_1);
         let started = Shared::of(part_2);
-        if &started.get().is_none() {
+        if started.get().is_none() {
             return Ok(Val::tuple([]));
         }
         let read = world.closure("persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.list_owned_failed_obligations.<locals>._read", &[], delivery_obligation_verbs_list_owned_failed_obligations_read, vec![Param { name: "conn", kind: "", default: None }], &[("pid", &pid), ("started", &started)]);

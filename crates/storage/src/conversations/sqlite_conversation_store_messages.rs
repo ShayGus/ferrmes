@@ -1847,7 +1847,7 @@ fn set_message_reaction(mut locals: Locals) -> BoxFuture<'static, Result> {
         let message_row_id = locals.shared("message_row_id");
         let emoji = locals.shared("emoji");
         let author = locals.shared("author");
-        if !world.is_true(&session_id).await? || &message_row_id.get().is_none() {
+        if !world.is_true(&session_id).await? || message_row_id.get().is_none() {
             return Ok(Val::None);
         }
         let [part_1, part_2] = unpack(

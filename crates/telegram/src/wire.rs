@@ -2,6 +2,8 @@
 
 use std::{fmt, time::Duration};
 
+use crate::form::Form;
+
 /// What went wrong with the connection, with the names of the Python library that Hermes uses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FaultKind {
@@ -110,7 +112,7 @@ pub struct Limits {
 pub struct Request {
     pub address: String,
     /// `None` is a request that only reads.
-    pub form: Option<(String, bytes::Bytes)>,
+    pub form: Option<Form>,
     pub limits: Limits,
 }
 

@@ -3595,7 +3595,7 @@ fn install_integrity_check_lease_on_progress(mut locals: Locals) -> BoxFuture<'s
                 )
                 .await?;
         }
-        if !&deadline_at.get().is_none()
+        if !deadline_at.get().is_none()
             && (ordered(world, &now, &deadline_at.get(), std::cmp::Ordering::is_ge).await?)
         {
             return Ok(Val::Int(1));

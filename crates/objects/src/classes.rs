@@ -8,7 +8,7 @@ use std::{
 use futures_util::future::BoxFuture;
 
 use crate::{
-    Args, Error, Object, Result, Table, Val, World,
+    Args, Dict, Error, Object, Result, Table, Val, World,
     enumeration::{Members, not_valid},
     function::{Bound, Function},
     hermes::{self, ClassText, FieldText, Kind, NameText, RecordText},
@@ -212,7 +212,8 @@ impl Class {
 /// An object of a class of Hermes.
 pub(crate) struct Instance {
     pub(crate) class: Arc<Class>,
-    fields: Mutex<Table>,
+    /// `__dict__`, which Hermes changes too.
+    fields: Arc<Dict>,
     /// The content of an object whose class comes from `dict`, `list` or a class of a library.
     pub(crate) content: Mutex<Option<Val>>,
 }
@@ -221,13 +222,13 @@ impl Instance {
     pub(crate) fn empty(class: &Arc<Class>) -> Arc<Self> {
         Arc::new(Self {
             class: Arc::clone(class),
-            fields: Mutex::default(),
+            fields: Arc::default(),
             content: Mutex::default(),
         })
     }
 
     pub(crate) fn fields(&self) -> std::sync::MutexGuard<'_, Table> {
-        lock(&self.fields)
+        self.fields.items()
     }
 
     pub(crate) fn field(&self, name: &str) -> Option<Val> {
@@ -331,14 +332,7 @@ impl Object for Instance {
             }
             match name {
                 "__class__" => return Ok(Some(Val::object(ClassObject(Arc::clone(&self.class))))),
-                "__dict__" => {
-                    let fields = self
-                        .fields()
-                        .iter()
-                        .map(|(name, value)| (name.0.clone(), value.clone()))
-                        .collect();
-                    return Ok(Some(fields));
-                }
+                "__dict__" => return Ok(Some(Val::Dict(Arc::clone(&self.fields)))),
                 "_fields" => {
                     return Ok(Some(Val::tuple(
                         self.class

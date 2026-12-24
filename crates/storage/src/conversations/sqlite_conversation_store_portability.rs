@@ -78,7 +78,7 @@ fn compact_session_cols(mut locals: Locals) -> BoxFuture<'static, Result> {
         let session_compact_excluded = world
             .look_up("persistence.sqlite.conversation._store.sessions:_SESSION_COMPACT_EXCLUDED")
             .await?;
-        if &world
+        if world
             .look_up("persistence.sqlite.conversation._store.portability:_session_compact_cols_sql")
             .await?
             .is_none()

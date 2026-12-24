@@ -1906,7 +1906,7 @@ fn sqlite_hosted_room_policy_repository_events_for_task_read(
         )
         .await?;
         let mut events = Val::None;
-        if !&input_context.get().is_none() {
+        if !input_context.get().is_none() {
             let context = call(
                 world,
                 "persistence.sqlite.gateway.hosted_room_policy:validate_task_input",

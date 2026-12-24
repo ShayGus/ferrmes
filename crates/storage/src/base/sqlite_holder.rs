@@ -699,7 +699,7 @@ fn apply_token_delta(mut locals: Locals) -> BoxFuture<'static, Result> {
         let holder = locals.take("holder");
         let session_id = locals.take("session_id");
         let kwargs = locals.take("kwargs");
-        if &world
+        if world
             .look_up("persistence.sqlite._holder:_token_delta_applier")
             .await?
             .is_none()
@@ -3087,7 +3087,7 @@ fn store_holder_transcript_read_snapshot(mut locals: Locals) -> BoxFuture<'stati
                 .call(&this.get(), "_pinned_read_conn", Args::default())
                 .await?,
         );
-        if !&pinned.get().is_none() {
+        if !pinned.get().is_none() {
             locals.give(call(world, "persistence.sqlite._holder:ReadCheck", Args::new([world.closure("persistence.sqlite._holder:StoreHolder.transcript_read_snapshot.<locals>.<lambda>", &[], store_holder_transcript_read_snapshot_lambda, vec![], &[("pinned", &pinned)])]).with("pinned", Val::Bool(true))).await?).await?;
             return Ok(Val::None);
         }
@@ -3101,7 +3101,7 @@ fn store_holder_transcript_read_snapshot(mut locals: Locals) -> BoxFuture<'stati
         let entered_3 = enter(world, &scope_1).await?;
         let done_2 = block(async {
 let conn = Shared::of(entered_3);
-if &conn.get().is_none() {
+if conn.get().is_none() {
 let start = Shared::of(world.call(&this.get(), "_write_generation", Args::default()).await?);
 locals.give(call(world, "persistence.sqlite._holder:ReadCheck", Args::new([world.closure("persistence.sqlite._holder:StoreHolder.transcript_read_snapshot.<locals>.<lambda>", &[], store_holder_transcript_read_snapshot_lambda_2, vec![], &[("self", &this), ("start", &start)])]).with("pinned", Val::Bool(false))).await?).await?;
 return Ok(Flow::Return(Val::None));
@@ -5565,7 +5565,7 @@ fn store_holder_queue_token_counts(mut locals: Locals) -> BoxFuture<'static, Res
         let this = locals.take("self");
         let session_id = locals.take("session_id");
         let kwargs = locals.take("kwargs");
-        if &world
+        if world
             .look_up("persistence.sqlite._holder:_token_delta_applier")
             .await?
             .is_none()

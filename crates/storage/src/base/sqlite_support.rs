@@ -1502,7 +1502,7 @@ fn enable_wal(mut locals: Locals) -> BoxFuture<'static, Result> {
         let require_wal = locals.take("require_wal");
         let current_mode = locals.shared("current_mode");
         let upgrading_existing_db = Shared::of({
-            let first_2 = Val::Bool(!&current_mode.get().is_none());
+            let first_2 = Val::Bool(!current_mode.get().is_none());
             if world.is_true(&first_2).await? {
                 {
                     let first_1 =
@@ -3225,7 +3225,7 @@ fn describe_holder_pid(mut locals: Locals) -> BoxFuture<'static, Result> {
             Args::new([pid.clone()]),
         )
         .await?;
-        if argv.is_none() && (!&world.look_up("sqlite_support:psutil").await?.is_none()) {
+        if argv.is_none() && (!world.look_up("sqlite_support:psutil").await?.is_none()) {
             let mut done_1 = block(async {
                 argv = {
                     let first_2 = world

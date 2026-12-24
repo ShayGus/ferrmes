@@ -338,7 +338,7 @@ fn schema_read_probe_statements(mut locals: Locals) -> BoxFuture<'static, Result
     Box::pin(async move {
         let world = &locals.world();
         let home = locals.take("home");
-        if &world
+        if world
             .look_up("persistence.sqlite._schema:_READ_PROBE_STATEMENTS")
             .await?
             .is_none()
@@ -6326,7 +6326,7 @@ fn reap_inactive_orphan_desktop_holders(mut locals: Locals) -> BoxFuture<'static
         if !(world
             .is_true(&call(world, "sys:platform.startswith", Args::new([text("linux")])).await?)
             .await?)
-            || (&world
+            || (world
                 .look_up("persistence.sqlite._schema:psutil")
                 .await?
                 .is_none())

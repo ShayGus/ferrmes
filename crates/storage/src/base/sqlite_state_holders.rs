@@ -86,7 +86,7 @@ fn describe_holder_pid(mut locals: Locals) -> BoxFuture<'static, Result> {
         )
         .await?;
         if argv.is_none()
-            && (!&world
+            && (!world
                 .look_up("persistence.sqlite._state.holders:psutil")
                 .await?
                 .is_none())
@@ -1904,7 +1904,7 @@ Ok(Flow::Next)
             done_12?;
             return Ok(holders.clone());
         }
-        if &world
+        if world
             .look_up("persistence.sqlite._state.holders:psutil")
             .await?
             .is_none()

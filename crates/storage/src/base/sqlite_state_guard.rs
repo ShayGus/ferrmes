@@ -274,7 +274,7 @@ fn process_looks_like_pytest(mut locals: Locals) -> BoxFuture<'static, Result> {
 fn has_pytest_ancestor(locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
         let world = &locals.world();
-        if !&world
+        if !world
             .look_up("persistence.sqlite._state.guard:_PYTEST_ANCESTOR")
             .await?
             .is_none()
@@ -284,7 +284,7 @@ fn has_pytest_ancestor(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
         }
         let mut found = Val::Bool(false);
-        if !&world
+        if !world
             .look_up("persistence.sqlite._state.guard:psutil")
             .await?
             .is_none()

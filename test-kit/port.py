@@ -919,8 +919,8 @@ class Function:
         if isinstance(operator, (ast.Is, ast.IsNot)):
             sign = "!" if isinstance(operator, ast.IsNot) else ""
             if isinstance(right, ast.Constant) and right.value is None:
-                own = self.ref(left) if isinstance(left, ast.Name) else self.value(left)
-                own = own[1:] if re.fullmatch(r"&\w+", own) else own
+                is_local = isinstance(left, ast.Name) and self.find(left.id)[0] == "local"
+                own = self.ref(left)[1:] if is_local else self.value(left)
                 return f"{sign}{own}.is_none()"
             if isinstance(right, ast.Constant) and isinstance(right.value, bool):
                 return f"{sign}matches!({self.value(left)}, Val::Bool({str(right.value).lower()}))"

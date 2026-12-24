@@ -6,6 +6,7 @@ use std::{
     sync::{Arc, LazyLock, Mutex},
 };
 
+use ferrmes_base::rules::Rule;
 use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
 use serde_json::Value;
@@ -13,24 +14,32 @@ use serde_json::Value;
 type Later<'a, T = Val> = BoxFuture<'a, Result<T>>;
 
 static WORLD: LazyLock<World> = LazyLock::new(|| {
-    let world = World::new(names());
+    let rules = RULES.iter().copied().flat_map(|part| part.iter());
+    let world = World::with_rules(
+        names(),
+        rules.copied().flatten(),
+        ferrmes_stdlib::environ::get,
+    );
     world.set_root(HERMES);
     world
 });
 
 const HERMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-kit/hermes");
 
-/// A helper of Hermes that is in a package above this one.
-const HELPERS: Names = &[(
-    "hermes_cli._startup_fast:project_root_str",
-    Native::Function(|_, _| Box::pin(async { Ok(HERMES.into()) })),
-)];
+/// The helpers of Hermes that the storage calls.
+static RULES: &[&&[&[Rule]]] = &[
+    &ferrmes_conversation::RULES,
+    &ferrmes_helpers::helpers::RULES,
+    &ferrmes_helpers::secrets::RULES,
+    &ferrmes_helpers::settings::RULES,
+];
 
 fn names() -> impl Iterator<Item = Names> {
-    let own = [CONTEXT_NAMES, HELPERS].into_iter();
+    let own = [CONTEXT_NAMES].into_iter();
     let library = ferrmes_stdlib::NAMES.iter().copied();
     own.chain(library)
         .chain(ferrmes_storage::names())
+        .chain([crate::fixed::NAMES])
 }
 
 /// The classes that a class comes from.
@@ -331,6 +340,7 @@ enum Flow {
 pub(crate) async fn run(tree: &[Value], folder: &str) -> Option<String> {
     let scope = Scope::new(None);
     scope.put("T", folder.into());
+    scope.put("at", named("fixed:at".to_owned(), false));
     let done = async {
         let (last, body) = tree.split_last().unwrap();
         block(body, &scope).await?;

@@ -670,7 +670,7 @@ fn transcript_segment_page_read(mut locals: Locals) -> BoxFuture<'static, Result
         let latest = locals.shared("latest");
         let segment = locals.shared("segment");
         let mut position = Val::None;
-        if !&after.get().is_none() {
+        if !after.get().is_none() {
             let found = call(
                 world,
                 "persistence.sqlite.conversation._store.stored_reads:_transcript_cursor_slot",

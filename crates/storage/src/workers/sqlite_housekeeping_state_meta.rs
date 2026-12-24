@@ -238,7 +238,7 @@ fn sqlite_state_meta_repository_set_at_admission_boundary_write(
             &Val::Int(0),
         )
         .await?;
-        if &expected.get().is_none() {
+        if expected.get().is_none() {
             world
                 .call(
                     &holder.get(),

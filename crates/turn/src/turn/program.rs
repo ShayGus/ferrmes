@@ -426,7 +426,7 @@ async fn main(start: &Live<'_>) -> Done<()> {
                 .action(ArgAction::SetTrue)
                 .help("Verbose output"),
         ]);
-    let args = arguments(&start, command, None).await?;
+    let args = arguments(start, command, None).await?;
     let mut config = None;
     let file = args.get_one::<String>("config");
     if let Some(file) = file.filter(|file| !file.is_empty()) {

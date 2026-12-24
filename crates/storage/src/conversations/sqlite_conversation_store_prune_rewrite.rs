@@ -806,7 +806,7 @@ fn rewrite_pruned_rows_do(mut locals: Locals) -> BoxFuture<'static, Result> {
         if world.is_true(&turn_lease_holder.get()).await? {
             call(world, "persistence.sqlite.conversation._store.prune_rewrite:_check_transcript_write_guards", Args::new([holder.get(), conn.clone(), session_id.get(), Val::None]).with("turn_lease_holder", turn_lease_holder.get()).with("turn_lease_ttl_seconds", turn_lease_ttl_seconds.get())).await?;
         }
-        let patch = Val::Bool(!&model_config_patch.get().is_none());
+        let patch = Val::Bool(!model_config_patch.get().is_none());
         let patched_model_config = if world.is_true(&patch).await? {
             call(
                 world,

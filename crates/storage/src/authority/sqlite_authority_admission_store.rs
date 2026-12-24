@@ -63,7 +63,7 @@ fn admit_session_input(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?,
         );
-        if !&hold_result.get().is_none() {
+        if !hold_result.get().is_none() {
             let value_3 = Val::Bool(false);
             let new_4 = value_3.clone();
             world.set(&hold_result.get(), "held", new_4).await?;
@@ -172,7 +172,7 @@ fn admit_session_input_write(mut locals: Locals) -> BoxFuture<'static, Result> {
         let session_id = locals.shared("session_id");
         let stored_payload = locals.shared("stored_payload");
         let supersedes = locals.shared("supersedes");
-        if !&hold_result.get().is_none() {
+        if !hold_result.get().is_none() {
             let value_1 = Val::Bool(false);
             let new_2 = value_1.clone();
             world.set(&hold_result.get(), "held", new_2).await?;
@@ -202,7 +202,7 @@ fn admit_session_input_write(mut locals: Locals) -> BoxFuture<'static, Result> {
             {
                 return Err(raised(world, &call(world, "persistence.sqlite.authority._admission_store:AuthorityRefusal", Args::new([text("admission_conflict")]).all_named(&world.look_up("persistence.sqlite.authority._admission_store:ADMITTED_REQUEST_CONFLICT").await?, world).await?).await?).await);
             }
-            if !&replaces.get().is_none() {
+            if !replaces.get().is_none() {
                 call(
                     world,
                     "persistence.sqlite.authority._admission_store:check_replaced_input",
@@ -313,7 +313,7 @@ fn admit_session_input_write(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await?;
             }
         }
-        if !&inherits_hold_from.get().is_none()
+        if !inherits_hold_from.get().is_none()
             && (contains(
                 world,
                 &call(
@@ -350,7 +350,7 @@ fn admit_session_input_write(mut locals: Locals) -> BoxFuture<'static, Result> {
                 first_8
             }
         };
-        if !&hold_result.get().is_none() {
+        if !hold_result.get().is_none() {
             let [part_9, part_10] = unpack(
                 world,
                 &Val::tuple([
@@ -1513,7 +1513,7 @@ fn settle_session_input_write(mut locals: Locals) -> BoxFuture<'static, Result> 
             Args::new([conn.clone(), row.clone(), epoch.get()]),
         )
         .await?;
-        if !&boundary.get().is_none() {
+        if !boundary.get().is_none() {
             call(
                 world,
                 "persistence.sqlite.authority._admission_store:close_discarded_turn",
@@ -1537,7 +1537,7 @@ fn settle_session_input_write(mut locals: Locals) -> BoxFuture<'static, Result> 
         let mut each_1 = Each::of(world, &members).await?;
         while let Some(thing_2) = each_1.next(world).await? {
             let member = thing_2;
-            if !&result.get().is_none() {
+            if !result.get().is_none() {
                 call(
                     world,
                     "persistence.sqlite.authority._admission_store:_store_result",
@@ -2947,7 +2947,7 @@ fn resolve_unknown_session_input_write(mut locals: Locals) -> BoxFuture<'static,
         }
         let mut outcome = text("interrupted");
         let mut member = Val::None;
-        if !&captured.get().is_none()
+        if !captured.get().is_none()
             && (equal(
                 world,
                 &item(world, &row, &text("owner_epoch")).await?,
@@ -2994,7 +2994,7 @@ fn resolve_unknown_session_input_write(mut locals: Locals) -> BoxFuture<'static,
                 holder.get(),
                 conn.clone(),
                 row.clone(),
-                if !&captured.get().is_none()
+                if !captured.get().is_none()
                     && (equal(
                         world,
                         &item(world, &row, &text("owner_epoch")).await?,

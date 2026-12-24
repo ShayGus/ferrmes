@@ -3528,7 +3528,7 @@ fn sqlite_hosted_room_repository_create_room(mut locals: Locals) -> BoxFuture<'s
             )
             .await?,
         );
-        if !&owner.get().is_none() && (!equal(world, &placement, &text("profile")).await?) {
+        if !owner.get().is_none() && (!equal(world, &placement, &text("profile")).await?) {
             return Err(raised(
                 world,
                 &call(
@@ -3583,7 +3583,7 @@ fn sqlite_hosted_room_repository_create_room_write(
         let now = locals.shared("now");
         let owner = locals.shared("owner");
         let room_id = locals.shared("room_id");
-        if !&owner.get().is_none() {
+        if !owner.get().is_none() {
             call(
                 world,
                 "persistence.sqlite.gateway.hosted_rooms:_claim_owner_locked",
@@ -4686,12 +4686,12 @@ fn sqlite_hosted_room_repository_save_room_settings_write(
             Args::new([
                 purpose.get(),
                 notes.get(),
-                if &routing.get().is_none() {
+                if routing.get().is_none() {
                     item(world, &current, &text("routing")).await?
                 } else {
                     routing.get()
                 },
-                if &lead_member_id.get().is_none() {
+                if lead_member_id.get().is_none() {
                     item(world, &current, &text("lead_member_id")).await?
                 } else {
                     lead_member_id.get()

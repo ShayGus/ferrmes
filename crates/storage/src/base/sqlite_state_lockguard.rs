@@ -7,7 +7,7 @@ fn supported(locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
         let world = &locals.world();
         Ok(Val::Bool(
-            !&world
+            !world
                 .look_up("persistence.sqlite._state.lockguard:_F_OFD_SETLK")
                 .await?
                 .is_none(),
@@ -78,8 +78,8 @@ fn ofd_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
         let start = locals.take("start");
         let length = locals.take("length");
         let cmd = locals.take("cmd");
-        if !((!&world.look_up("fcntl").await?.is_none())
-            && (!&world
+        if !((!world.look_up("fcntl").await?.is_none())
+            && (!world
                 .look_up("persistence.sqlite._state.lockguard:_F_OFD_SETLK")
                 .await?
                 .is_none()))

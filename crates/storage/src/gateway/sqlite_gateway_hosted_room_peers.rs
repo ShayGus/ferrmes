@@ -1155,7 +1155,7 @@ fn sqlite_hosted_room_peer_repository_retire_room_link_records_write(
                 ]),
             )
             .await?;
-        if !world.is_true(&owe_routes.get()).await? && !&revoked_digests.get().is_none() {
+        if !world.is_true(&owe_routes.get()).await? && !revoked_digests.get().is_none() {
             world.call(&conn, "executemany", Args::new([text("DELETE FROM hosted_room_owed_revokes\n                        WHERE room_id=? AND held=1 AND grant_digest=?"), list({ let mut all_3 = Vec::new();
 let mut each_4 = Each::of(world, &revoked_digests.get()).await?;
 while let Some(thing_5) = each_4.next(world).await? {
@@ -1425,7 +1425,7 @@ fn sqlite_hosted_room_peer_repository_settle_room_grant_revoke_write(
         let conn = locals.take("conn");
         let key = locals.shared("key");
         let retry_at = locals.shared("retry_at");
-        if &retry_at.get().is_none() {
+        if retry_at.get().is_none() {
             world.call(&conn, "execute", Args::new([text("DELETE FROM hosted_room_owed_revokes WHERE room_id=? AND member_id=? AND grant_digest=?"), key.get()])).await?;
         } else {
             world.call(&conn, "execute", Args::new([text("UPDATE hosted_room_owed_revokes SET attempts=attempts+1, next_attempt_at=?\n                                 WHERE room_id=? AND member_id=? AND grant_digest=?"), Val::tuple({ let mut all_1 = Vec::new();

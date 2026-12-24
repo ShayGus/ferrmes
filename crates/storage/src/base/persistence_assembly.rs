@@ -1007,10 +1007,10 @@ fn open_long_read(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Val::None
             },
         );
-        if !&path.get().is_none() {
+        if !path.get().is_none() {
             world.call(&db, "require_open", Args::default()).await?;
         }
-        if &path.get().is_none()
+        if path.get().is_none()
             || !(world
                 .is_true(&world.call(&path.get(), "is_file", Args::default()).await?)
                 .await?)

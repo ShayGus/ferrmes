@@ -584,7 +584,7 @@ fn fts_storage_optimizer_fts_rebuild_step(mut locals: Locals) -> BoxFuture<'stat
         .await?;
         let more = part_1;
         let covered = part_2;
-        if !&progress.get().is_none() {
+        if !progress.get().is_none() {
             let own_3 = progress.get();
             let new = change(
                 world,
@@ -671,7 +671,7 @@ fn fts_storage_optimizer_fts_rebuild_step_do(mut locals: Locals) -> BoxFuture<'s
         } else {
             Val::Int(0)
         };
-        if nth.is_none() && !&progress.get().is_none() {
+        if nth.is_none() && !progress.get().is_none() {
             covered = item(
                 world,
                 &world
@@ -1919,7 +1919,7 @@ fn fts_storage_optimizer_optimize_vacuum(mut locals: Locals) -> BoxFuture<'stati
         let mut ticker = part_1;
         let stop = Shared::of(part_2);
         let mut conn = Val::None;
-        if !&tick.get().is_none() {
+        if !tick.get().is_none() {
             let mut page_size = Val::None;
             let mut pages = Val::None;
             let mut free = Val::None;

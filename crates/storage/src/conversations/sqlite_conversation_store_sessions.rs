@@ -5049,7 +5049,7 @@ fn delete_session_do(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?;
         let target_ids = if world.is_true(&exclude_active_write_guards.get()).await?
-            || !&expected_ids.get().is_none()
+            || !expected_ids.get().is_none()
         {
             list({
                 let mut all_1 = Vec::new();
@@ -5092,7 +5092,7 @@ fn delete_session_do(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await);
         }
-        if !&expected_ids.get().is_none()
+        if !expected_ids.get().is_none()
             && !target_ids.is_none()
             && (!equal(
                 world,
@@ -5103,7 +5103,7 @@ fn delete_session_do(mut locals: Locals) -> BoxFuture<'static, Result> {
         {
             return Ok(Val::Bool(false));
         }
-        if !&expected_display_messages.get().is_none()
+        if !expected_display_messages.get().is_none()
             && {
                 let mut found_3 = false;
                 let mut each_5 = Each::of(
@@ -5598,7 +5598,7 @@ all_11 }).await?;
                 }
                 all_15
             });
-            if !&skipped_ids.get().is_none() {
+            if !skipped_ids.get().is_none() {
                 world
                     .call(
                         &skipped_ids.get(),

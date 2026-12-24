@@ -133,7 +133,7 @@ fn mutate_runtime_session(mut locals: Locals) -> BoxFuture<'static, Result> {
             Args::new([operation.get(), payload.get()]),
         )
         .await?;
-        if !&expected_generation.get().is_none()
+        if !expected_generation.get().is_none()
             && ((!is_same(
                 &call(
                     world,
@@ -178,7 +178,7 @@ fn mutate_runtime_session(mut locals: Locals) -> BoxFuture<'static, Result> {
             &operation.get(),
         )
         .await?)
-            && &expected_generation.get().is_none()
+            && expected_generation.get().is_none()
         {
             return Err(raised(
                 world,
@@ -370,7 +370,7 @@ fn mutate_runtime_session_write(mut locals: Locals) -> BoxFuture<'static, Result
             )
             .await);
         }
-        if !&expected_generation.get().is_none()
+        if !expected_generation.get().is_none()
             && (session.is_none()
                 || (!equal(
                     world,
@@ -390,7 +390,7 @@ fn mutate_runtime_session_write(mut locals: Locals) -> BoxFuture<'static, Result
             )
             .await);
         }
-        if !&live_guard.get().is_none() {
+        if !live_guard.get().is_none() {
             if equal(world, &operation.get(), &text("delete")).await? {
                 let delete_targets = world
                     .look_up("persistence.sqlite.authority._runtime_guards:delete_targets")
@@ -411,7 +411,7 @@ fn mutate_runtime_session_write(mut locals: Locals) -> BoxFuture<'static, Result
             )
             .await);
         }
-        if !&history.get().is_none() {
+        if !history.get().is_none() {
             call(
                 world,
                 "persistence.sqlite.authority._mutation:authorize_write",

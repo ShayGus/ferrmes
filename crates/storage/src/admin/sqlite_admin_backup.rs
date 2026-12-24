@@ -263,7 +263,7 @@ fn stepped_attempt_progress(mut locals: Locals) -> BoxFuture<'static, Result> {
             return Ok(Val::None);
         }
         let restarted = Val::Bool(
-            !&last_remaining.get().is_none()
+            !last_remaining.get().is_none()
                 && (ordered(
                     world,
                     &remaining,
@@ -286,7 +286,7 @@ fn stepped_attempt_progress(mut locals: Locals) -> BoxFuture<'static, Result> {
             world,
             Op::Add,
             &world.get(&own_4, "pages").await?,
-            &if &last_remaining.get().is_none() || world.is_true(&restarted).await? {
+            &if last_remaining.get().is_none() || world.is_true(&restarted).await? {
                 op(world, Op::Sub, &total, &remaining).await?
             } else {
                 op(world, Op::Sub, &last_remaining.get(), &remaining).await?

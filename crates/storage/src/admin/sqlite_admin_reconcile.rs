@@ -2060,7 +2060,7 @@ fn reconcile_drift_for_browse(mut locals: Locals) -> BoxFuture<'static, Result> 
             )
             .await?,
         );
-        if &reason.get().is_none() {
+        if reason.get().is_none() {
             return Ok(Val::Bool(false));
         }
         let mut exc = Val::None;

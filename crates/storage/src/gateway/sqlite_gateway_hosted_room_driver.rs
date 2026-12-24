@@ -1368,7 +1368,7 @@ fn sqlite_hosted_room_driver_repository_transition_txn(
         let replay = locals.shared("replay");
         let sql = locals.shared("sql");
         let stale = locals.shared("stale");
-        if !&lease.get().is_none() && world.is_true(&lease_first.get()).await? {
+        if !lease.get().is_none() && world.is_true(&lease_first.get()).await? {
             call(
                 world,
                 "persistence.sqlite.gateway.hosted_room_driver:_require_active_lease",
@@ -1383,7 +1383,7 @@ fn sqlite_hosted_room_driver_repository_transition_txn(
         )
         .await?;
         let mut replayed = Val::None;
-        if !&replay.get().is_none()
+        if !replay.get().is_none()
             && (!{
                 replayed = world
                     .call(&replay.get(), "__call__", Args::new([row.clone()]))
@@ -1394,7 +1394,7 @@ fn sqlite_hosted_room_driver_repository_transition_txn(
         {
             return Ok(replayed.clone());
         }
-        if !&lease.get().is_none() && !world.is_true(&lease_first.get()).await? {
+        if !lease.get().is_none() && !world.is_true(&lease_first.get()).await? {
             call(
                 world,
                 "persistence.sqlite.gateway.hosted_room_driver:_require_active_lease",
@@ -1404,7 +1404,7 @@ fn sqlite_hosted_room_driver_repository_transition_txn(
             )
             .await?;
         }
-        if !&guard.get().is_none() {
+        if !guard.get().is_none() {
             world
                 .call(&guard.get(), "__call__", Args::new([row.clone()]))
                 .await?;

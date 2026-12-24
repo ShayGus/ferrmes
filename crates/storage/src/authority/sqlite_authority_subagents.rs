@@ -1512,7 +1512,7 @@ fn subagent_ledger_verbs_put_subagent_do(mut locals: Locals) -> BoxFuture<'stati
             ]),
         )
         .await?;
-        if !&limits.get().is_none() {
+        if !limits.get().is_none() {
             call(
                 world,
                 "persistence.sqlite.authority.subagents:_apply_limits",
@@ -1889,7 +1889,7 @@ fn subagent_ledger_verbs_apply_subagent_limits_do(
             Args::new([conn.clone(), limits.get(), at.get()]),
         )
         .await?;
-        Ok(if &subagent_id.get().is_none() {
+        Ok(if subagent_id.get().is_none() {
             Val::None
         } else {
             call(
@@ -1984,7 +1984,7 @@ fn subagent_ledger_verbs_hand_back_subagent_do(mut locals: Locals) -> BoxFuture<
         let mut hand_promised = promised.get();
         let [part_1, part_2] = unpack(
             world,
-            &if !&owner_pid.get().is_none() {
+            &if !owner_pid.get().is_none() {
                 Val::tuple([
                     text(" AND owner_pid=?"),
                     Val::tuple([subagent_id.get(), owner_pid.get()]),
@@ -2882,7 +2882,7 @@ return world.get(&world.look_up("persistence.sqlite.authority.subagents:GiveUpOu
                 Args::default(),
             )
             .await?;
-        if &completion.get().is_none() {
+        if completion.get().is_none() {
             if !got.is_none() {
                 return Err(raised(
                     world,

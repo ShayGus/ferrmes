@@ -13,7 +13,7 @@ fn commit_local_session(mut locals: Locals) -> BoxFuture<'static, Result> {
         let created_source = locals.shared("created_source");
         let owner = locals.shared("owner");
         let request = Shared::of(client_request.clone());
-        if &request.get().is_none() {
+        if request.get().is_none() {
             if !world
                 .call(
                     &item(world, &receipt.get(), &text("policy")).await?,

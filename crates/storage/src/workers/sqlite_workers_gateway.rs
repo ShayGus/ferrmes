@@ -396,7 +396,7 @@ return Err(raised(world, &call(world, "persistence.sqlite.workers._gateway:Autho
         )
         .await?;
         world.call(&conn, "execute", Args::new([text("INSERT INTO worker_executions(execution_id,session_id,kind,owner_epoch,generation,status,adoption_digest) VALUES(?,?,'compute',?,?,'registered',?)"), Val::tuple([execution_id.clone(), sid.clone(), epoch.get(), generation.clone(), call(world, "persistence.sqlite.workers._gateway:_secret_digest", Args::new([claim.clone()])).await?])])).await?;
-        if !&detach_socket.get().is_none() {
+        if !detach_socket.get().is_none() {
             call(
                 world,
                 "persistence.sqlite.workers._gateway:declare_detached_worker",

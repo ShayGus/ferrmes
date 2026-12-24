@@ -1598,7 +1598,7 @@ fn sqlite_session_repository_create_exclusive_atomic(
             return Ok(Val::tuple([Val::None, conflict.clone()]));
         }
         world.call(&conn, "execute", Args::new([text("INSERT INTO sessions (\n                   id, source, model, model_config, system_prompt, started_at\n                ) VALUES (?, ?, ?, ?, ?, ?)"), Val::tuple([session_id.get(), source.get(), model.get(), if world.is_true(&model_config.get()).await? { call(world, "json:dumps", Args::new([model_config.get()])).await? } else { Val::None }, system_prompt.get(), call(world, "time:time", Args::default()).await?])])).await?;
-        if !&title.get().is_none() {
+        if !title.get().is_none() {
             let clean_title = call(
                 world,
                 "persistence.sqlite.conversation.sessions:sanitize_title",

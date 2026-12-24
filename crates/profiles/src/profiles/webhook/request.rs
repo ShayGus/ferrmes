@@ -16,6 +16,7 @@ use super::{
 };
 use crate::{
     profiles::{
+        api::events::without_halves,
         headers::Headers,
         http::{Halt, Made, Reply, ask, finish, or_python, served_profiles, tell},
     },
@@ -247,7 +248,8 @@ fn content(body: &[u8]) -> Result<Value, Halt> {
     let text = str::from_utf8(body).map_err(|_| Halt::ForPython)?;
     match parse(text) {
         Ok(value) => Ok(value),
-        Err(NoValue::OnlyPython) => Err(Halt::ForPython),
+        // A service that cuts a text at a number of letters can leave half of a picture letter.
+        Err(NoValue::OnlyPython) => parse(&without_halves(text)).map_err(|_| Halt::ForPython),
         Err(NoValue::Broken) => Ok(form(text).into()),
     }
 }
@@ -283,7 +285,9 @@ async fn handle(call: &Call) -> Result<Object, Halt> {
 struct Arrival {
     from: Accepted,
     payload: Value,
-    /// The kind of the event, such as `push`.
+    /// The kind of the event, such as `push`. Some services give a number.
+    named: Value,
+    /// Its text.
     kind: String,
     /// The name of the delivery, and the one that an earlier version of Hermes gave to it.
     id: String,
@@ -299,7 +303,8 @@ impl Arrival {
             return Err(Halt::ForPython);
         }
         let payload = content(&from.body)?;
-        let kind = event_kind(&headers, &payload)?;
+        let named = event_kind(&headers, &payload)?;
+        let kind = str_of(&named);
         let old_id = old_delivery_id(from.family, &headers)?;
         let family = from.family.map(Family::name);
         let there = Object::argument("request.headers");
@@ -308,6 +313,7 @@ impl Arrival {
         Ok(Self {
             from,
             payload,
+            named,
             kind,
             id,
             old_id,
@@ -384,9 +390,10 @@ impl Arrival {
     /// Stops an event that the route does not want.
     async fn check_filters(&self, call: &Call) -> Result<(), Halt> {
         let (route, kind) = (&self.from.route, &self.kind);
-        if !takes_kind(&self.from.settings, kind) {
+        if !takes_kind(&self.from.settings, &self.named) {
             tracing::debug!("[webhook] Ignoring event {kind} for route {route}");
-            return Err(Reply::new(200, json!({"status": "ignored", "event": kind})).into());
+            let body = json!({"status": "ignored", "event": self.named});
+            return Err(Reply::new(200, body).into());
         }
         let headers = Object::argument("request.headers");
         let args = json!([self.settings(), PlainRef(&self.payload), kind, headers]);
@@ -536,31 +543,28 @@ async fn release(
         .map(drop)
 }
 
-fn event_kind(headers: &Headers, payload: &Value) -> Result<String, Halt> {
+fn event_kind(headers: &Headers, payload: &Value) -> Result<Value, Halt> {
     if let Some(kind) = ["X-GitHub-Event", "X-GitLab-Event"]
         .iter()
         .find_map(|name| headers.filled(name))
     {
-        return kind.text().map(str::to_owned).ok_or(Halt::ForPython);
+        return or_python(kind.text()).map(Value::from);
     }
-    let payload = payload.as_object().ok_or(Halt::ForPython)?;
-    match ["event_type", "type"]
+    let payload = or_python(payload.as_object())?;
+    let kind = ["event_type", "type"]
         .iter()
-        .find_map(|name| payload.get(*name).filter(|kind| is_true(kind)))
-    {
-        Some(Value::String(kind)) => Ok(kind.clone()),
-        Some(_) => Err(Halt::ForPython),
-        None => Ok("unknown".to_owned()),
-    }
+        .find_map(|name| payload.get(*name).filter(|kind| is_true(kind)));
+    Ok(kind.cloned().unwrap_or_else(|| "unknown".into()))
 }
 
 /// Whether the route takes this kind of event. Without a list it takes each kind.
-fn takes_kind(settings: &Settings, kind: &str) -> bool {
+fn takes_kind(settings: &Settings, kind: &Value) -> bool {
+    let name = kind.as_str();
     match settings.get("events").filter(|events| is_true(events)) {
         None => true,
-        Some(Value::String(events)) => events.contains(kind),
-        Some(Value::Array(events)) => events.iter().any(|event| equal(event, &kind.into())),
-        Some(Value::Object(events)) => events.contains_key(kind),
+        Some(Value::String(events)) => name.is_some_and(|name| events.contains(name)),
+        Some(Value::Array(events)) => events.iter().any(|event| equal(event, kind)),
+        Some(Value::Object(events)) => name.is_some_and(|name| events.contains_key(name)),
         Some(_) => false,
     }
 }
@@ -713,6 +717,10 @@ mod tests {
         ] {
             assert_eq!(content(body.as_bytes()).ok().unwrap(), value, "{body}");
         }
+        assert_eq!(
+            content(br#"["a\ud83d"]"#).ok().unwrap(),
+            json!(["a\u{fffd}"])
+        );
         for body in [&b"\xff"[..], b"[NaN]", b"[100000000000000000000]"] {
             assert!(matches!(content(body), Err(Halt::ForPython)));
         }

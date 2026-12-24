@@ -5,8 +5,8 @@
 use std::{collections::VecDeque, path::PathBuf, time::Duration};
 
 use fallible_iterator::FallibleIterator;
-use futures_util::future::BoxFuture;
 use ferrmes_objects::Caller;
+use futures_util::future::BoxFuture;
 use rusqlite::{
     Batch, Connection, Error as Failure, InterruptHandle, OpenFlags, Statement,
     backup::{Backup, StepResult},
@@ -470,8 +470,8 @@ fn run(
         let mut found = statement.raw_query();
         while let Some(row) = found.next().map_err(error_of)? {
             let values = names.iter().enumerate();
-            let values =
-                values.map(|(place, name)| from_sql(row.get_ref(place).map_err(error_of)?, name, texts));
+            let values = values
+                .map(|(place, name)| from_sql(row.get_ref(place).map_err(error_of)?, name, texts));
             rows.push_back(values.collect::<Result<_>>()?);
         }
         drop(found);
@@ -727,7 +727,9 @@ async fn execute_many(args: Args, world: &World) -> Result {
     for given in world.items(args.need(2, "parameters")?).await? {
         all.push(Given::of(Some(&given), world).await?);
     }
-    cursor.execute(args.need(1, "sql")?, all, true, world).await?;
+    cursor
+        .execute(args.need(1, "sql")?, all, true, world)
+        .await?;
     Ok(Val::Object(cursor))
 }
 
@@ -790,7 +792,9 @@ async fn create_function(args: Args, world: &World) -> Result<()> {
         let database = args.me::<Database>()?;
         let Some(function) = args.get(3, "func").cloned() else {
             return database.with(|connection| {
-                connection.remove_function(name.as_str(), count).map_err(error_of)
+                connection
+                    .remove_function(name.as_str(), count)
+                    .map_err(error_of)
             });
         };
         let mut flags = FunctionFlags::SQLITE_UTF8;
@@ -799,7 +803,8 @@ async fn create_function(args: Args, world: &World) -> Result<()> {
             args.named("deterministic").is_some_and(Val::is_true),
         );
         let work = move |given: &rusqlite::functions::Context<'_>| {
-            let values = (0..given.len()).map(|place| from_sql(given.get_raw(place), "", &Texts::Text));
+            let values =
+                (0..given.len()).map(|place| from_sql(given.get_raw(place), "", &Texts::Text));
             let values = values.collect::<Result<Vec<_>>>()?;
             to_sql(&caller.call(&function, Args::new(values))?, 0)
         };
@@ -836,7 +841,9 @@ async fn set_progress_handler(args: Args, world: &World) -> Result<()> {
         let database = args.me::<Database>()?;
         let mut connection = lock(&database.connection);
         let connection = connection.as_mut().ok_or_else(closed)?;
-        connection.progress_handler(steps, handler).map_err(error_of)
+        connection
+            .progress_handler(steps, handler)
+            .map_err(error_of)
     })
     .await
 }
@@ -849,15 +856,25 @@ async fn backup(args: Args, world: &World) -> Result<()> {
         let target = args.need(1, "target")?;
         let target = target.as_object::<Database>().ok_or_else(|| {
             let class = class_name(target);
-            type_error(format!("backup() argument 1 must be sqlite3.Connection, not {class}"))
+            type_error(format!(
+                "backup() argument 1 must be sqlite3.Connection, not {class}"
+            ))
         })?;
         if Arc::ptr_eq(&source, &target) {
             return Err(value_error("target cannot be the same connection instance"));
         }
         let pages = args.named("pages").and_then(Val::int).unwrap_or(-1);
-        let pages = i32::try_from(pages).ok().filter(|pages| *pages != 0).unwrap_or(-1);
-        let progress = args.named("progress").filter(|function| !function.is_none());
-        let rest = args.named("sleep").and_then(crate::arguments::number_of).unwrap_or(0.25);
+        let pages = i32::try_from(pages)
+            .ok()
+            .filter(|pages| *pages != 0)
+            .unwrap_or(-1);
+        let progress = args
+            .named("progress")
+            .filter(|function| !function.is_none());
+        let rest = args
+            .named("sleep")
+            .and_then(crate::arguments::number_of)
+            .unwrap_or(0.25);
         let rest = Duration::try_from_secs_f64(rest).unwrap_or_default();
         let name = args.named("name").and_then(Val::text).unwrap_or("main");
         // Always in the same order, so that two copies at once do not wait for each other.
@@ -1031,13 +1048,13 @@ static NAMES: Names = &[
     ),
     ("sqlite3:connect", calls!(connect)),
     ("_sqlite3:connect", Native::Same("sqlite3:connect")),
-    (
-        CONNECTION,
-        class!(&[], crate::forms::calling!(connect)),
-    ),
+    (CONNECTION, class!(&[], crate::forms::calling!(connect))),
     ("sqlite3:Connection.__init__", calls!(init)),
     ("sqlite3:Connection.backup", calls!(backup)),
-    ("sqlite3:Connection.create_function", calls!(create_function)),
+    (
+        "sqlite3:Connection.create_function",
+        calls!(create_function),
+    ),
     (
         "sqlite3:Connection.set_progress_handler",
         calls!(set_progress_handler),

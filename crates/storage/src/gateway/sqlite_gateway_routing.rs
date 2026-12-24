@@ -905,7 +905,7 @@ fn sqlite_routing_repository_adopt_orphan_do(mut locals: Locals) -> BoxFuture<'s
                 },
             )
             .await?)
-            || (!&owner.get().is_none()
+            || (!owner.get().is_none()
                 && (!equal(
                     world,
                     &{
@@ -1575,7 +1575,7 @@ fn sqlite_routing_repository_bind_topic_do(mut locals: Locals) -> BoxFuture<'sta
         let session_key = locals.shared("session_key");
         let thread_id = locals.shared("thread_id");
         let user_id = locals.shared("user_id");
-        if !&expected_session_id.get().is_none() {
+        if !expected_session_id.get().is_none() {
             let current = world.call(&world.call(&conn, "execute", Args::new([text("SELECT session_id FROM telegram_dm_topic_bindings WHERE profile_name = ? AND chat_id = ? AND thread_id = ?"), Val::tuple([profile_name.get(), chat_id.get(), thread_id.get()])])).await?, "fetchone", Args::default()).await?;
             if current.is_none()
                 || (!equal(

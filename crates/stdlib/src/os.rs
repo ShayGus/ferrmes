@@ -19,7 +19,7 @@ use crate::{
     descriptors,
     errors::{self, InPython},
     forms::value,
-    iterate::{Source, iterator},
+    iterate::{Source, iterator, over},
     os_path,
     prelude::*,
 };
@@ -816,6 +816,16 @@ pub(crate) static NAMES: Names = &[
     ("os:O_CLOEXEC", value!(OFlags::CLOEXEC.bits())),
     ("os:O_NOFOLLOW", value!(OFlags::NOFOLLOW.bits())),
     ("os:O_DIRECTORY", value!(OFlags::DIRECTORY.bits())),
+    (
+        "os:makedev",
+        quick!(|args: &Args| {
+            let part = |place, name| {
+                Ok::<_, Error>(u32::try_from(args.need_whole(place, name)?).unwrap_or(u32::MAX))
+            };
+            Ok::<_, Error>(rustix::fs::makedev(part(0, "major")?, part(1, "minor")?))
+        }),
+    ),
+    ("os:O_PATH", value!(OFlags::PATH.bits())),
     ("os:EX_OK", value!(0)),
     ("os:EX_USAGE", value!(64)),
     ("os:EX_UNAVAILABLE", value!(69)),
@@ -844,6 +854,17 @@ pub(crate) static NAMES: Names = &[
             &["builtins:tuple"],
             quickly!(|_: &Args| Err::<Val, _>(type_error("os.stat gives it")))
         ),
+    ),
+    (
+        "os:stat_result.__iter__",
+        quick!(|args: &Args| {
+            let own = args.me::<Status>()?;
+            Ok::<_, Error>(over(own.numbers().map(Val::from).to_vec()))
+        }),
+    ),
+    (
+        "os:stat_result.__len__",
+        quick!(|_: &Args| Ok::<_, Error>(10)),
     ),
     (
         "os:stat_result.__getitem__",

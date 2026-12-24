@@ -3,7 +3,7 @@
 use std::{
     ffi::OsStr,
     io,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6, TcpListener},
     os::{
         fd::{AsFd, OwnedFd},
         unix::ffi::OsStrExt,
@@ -155,6 +155,17 @@ impl Socket {
             None => Ok(()),
         }
     }
+}
+
+/// The socket of a server or of a connection that somebody else reads and writes.
+pub(crate) fn of_file(file: OwnedFd) -> Result<Val> {
+    let family = rustix::net::sockopt::socket_domain(&file).here()?.as_raw();
+    Ok(Val::object(Socket::new(
+        file,
+        family.into(),
+        libc::SOCK_STREAM,
+        0,
+    )))
 }
 
 /// Waits until the system can read or write.
@@ -309,7 +320,7 @@ fn shown(address: &SockAddr) -> Val {
         .into()
 }
 
-fn tuple_of(address: SocketAddr) -> Val {
+pub(crate) fn tuple_of(address: SocketAddr) -> Val {
     let port = Val::Int(address.port().into());
     match address {
         SocketAddr::V4(address) => Val::tuple([address.ip().to_string().into(), port]),
@@ -555,6 +566,17 @@ fn bind(args: &Args) -> Result<()> {
     let socket = me(args)?;
     let address = address_of("bind", socket.family, args.need(1, "address")?)?;
     socket.ask(|file| SockRef::from(file).bind(&address))
+}
+
+/// The port of a `socket.socket`, for a server. It gets a number of its own, so both must close.
+pub fn listener(socket: &Val, backlog: i32) -> Result<TcpListener> {
+    let socket = socket.as_object::<Socket>();
+    let socket =
+        socket.ok_or_else(|| Error::new("builtins:TypeError", "a server needs a socket"))?;
+    socket.ask(|file| {
+        SockRef::from(file).listen(backlog)?;
+        Ok::<_, io::Error>(TcpListener::from(file.try_clone()?))
+    })
 }
 
 fn listen(args: &Args) -> Result<()> {

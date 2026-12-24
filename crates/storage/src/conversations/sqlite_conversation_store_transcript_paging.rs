@@ -212,7 +212,7 @@ fn read_lineage_page(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             next_cursor = world.call(&world.look_up("persistence.sqlite.conversation._store.transcript_paging:TranscriptCursor").await?, "for_lineage", Args::default().with("position", call(world, "builtins:int", Args::new([world.call(&sort_positions, "get", Args::new([oldest_id.clone(), oldest_id.clone()])).await?])).await?).with("durable_id", call(world, "persistence.sqlite.conversation._store.transcript_paging:MessageId", Args::new([call(world, "builtins:int", Args::new([world.call(&first_ids, "get", Args::new([oldest_id.clone(), oldest_id.clone()])).await?])).await?])).await?).with("view", view.clone()).with("lineage_root", call(world, "persistence.sqlite.conversation._store.transcript_paging:SessionId", Args::new([item(world, &session_ids, &Val::Int(0)).await?])).await?)).await?;
         }
-        if !&tool_preview_chars.get().is_none() && world.is_true(&selected).await? {
+        if !tool_preview_chars.get().is_none() && world.is_true(&selected).await? {
             let with_timestamp = world
                 .look_up("persistence.sqlite.conversation._store.uid_projection:with_timestamp")
                 .await?;
@@ -308,7 +308,7 @@ fn read_indexed_display_page(mut locals: Locals) -> BoxFuture<'static, Result> {
             let first_3 = with_pagination.get();
             if world.is_true(&first_3).await? {
                 {
-                    let first_2 = Val::Bool(!&limit.get().is_none());
+                    let first_2 = Val::Bool(!limit.get().is_none());
                     if world.is_true(&first_2).await? {
                         {
                             let first_1 = Val::Bool(
@@ -343,7 +343,7 @@ fn read_indexed_display_page(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         });
         let probe_limit = Shared::of(
-            if world.is_true(&want_more.get()).await? && !&limit.get().is_none() {
+            if world.is_true(&want_more.get()).await? && !limit.get().is_none() {
                 op(world, Op::Add, &limit.get(), &Val::Int(1)).await?
             } else {
                 limit.get()
@@ -375,7 +375,7 @@ fn read_indexed_display_page_read(mut locals: Locals) -> BoxFuture<'static, Resu
         let want_more = locals.shared("want_more");
         let with_pagination = locals.shared("with_pagination");
         let mut after_slot = Val::None;
-        if !&before_cursor.get().is_none() {
+        if !before_cursor.get().is_none() {
             let found = call(
                 world,
                 "persistence.sqlite.conversation._store.transcript_paging:_transcript_cursor_slot",
@@ -413,7 +413,7 @@ fn read_indexed_display_page_read(mut locals: Locals) -> BoxFuture<'static, Resu
             let first_2 = want_more.get();
             if world.is_true(&first_2).await? {
                 {
-                    let first_1 = Val::Bool(!&limit.get().is_none());
+                    let first_1 = Val::Bool(!limit.get().is_none());
                     if world.is_true(&first_1).await? {
                         Val::Bool(
                             ordered(
@@ -432,7 +432,7 @@ fn read_indexed_display_page_read(mut locals: Locals) -> BoxFuture<'static, Resu
                 first_2
             }
         };
-        let selected = if world.is_true(&has_more).await? && !&limit.get().is_none() {
+        let selected = if world.is_true(&has_more).await? && !limit.get().is_none() {
             if world.is_true(&latest.get()).await? {
                 item(
                     world,
@@ -540,24 +540,24 @@ fn read_plain_page(mut locals: Locals) -> BoxFuture<'static, Result> {
             limit.clone()
         });
         let mut raw = Val::None;
-        if !&tool_preview_chars.get().is_none() {
+        if !tool_preview_chars.get().is_none() {
             raw = world.call(&holder, "_read_retrying_ioerr", Args::new([world.closure("persistence.sqlite.conversation._store.transcript_paging:_read_plain_page.<locals>.<lambda>", &[], read_plain_page_lambda, vec![Param { name: "conn", kind: "", default: None }], &[("active_clause", &active_clause), ("after_id", &after_id), ("before_id", &before_id), ("extra_whole_tool_names", &extra_whole_tool_names), ("latest", &latest), ("offset", &offset), ("probe_limit", &probe_limit), ("session_id", &session_id), ("tool_preview_chars", &tool_preview_chars)])])).await?;
         } else {
-            let bound_clause = if !&after_id.get().is_none() {
+            let bound_clause = if !after_id.get().is_none() {
                 text(" AND id > ?")
             } else {
-                if !&before_id.get().is_none() {
+                if !before_id.get().is_none() {
                     text(" AND id < ?")
                 } else {
                     text("")
                 }
             };
             let params = list(vec![session_id.get()]);
-            if !&after_id.get().is_none() {
+            if !after_id.get().is_none() {
                 world
                     .call(&params, "append", Args::new([after_id.get()]))
                     .await?;
-            } else if !&before_id.get().is_none() {
+            } else if !before_id.get().is_none() {
                 world
                     .call(&params, "append", Args::new([before_id.get()]))
                     .await?;
@@ -581,14 +581,14 @@ fn read_plain_page(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await?;
                 Val::from(shown_4)
             };
-            if !&probe_limit.get().is_none() || world.is_true(&offset.get()).await? {
+            if !probe_limit.get().is_none() || world.is_true(&offset.get()).await? {
                 sql = change(world, Op::Add, &sql, &text(" LIMIT ? OFFSET ?")).await?;
                 world
                     .call(
                         &params,
                         "extend",
                         Args::new([list(vec![
-                            if &probe_limit.get().is_none() {
+                            if probe_limit.get().is_none() {
                                 Val::Int(-1)
                             } else {
                                 probe_limit.get()
