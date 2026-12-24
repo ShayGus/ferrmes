@@ -11,9 +11,7 @@ use super::super::{
     loose::{is_text, plain, text},
     step::{Step, except, is_a, new, reason},
 };
-use super::{
-    ledger::{Asked, CHECK, Given, List, OPEN, RELEASE, RESTORED, Record, TAKEN, end_old},
-};
+use super::ledger::{Asked, CHECK, Given, List, OPEN, RELEASE, RESTORED, Record, TAKEN, end_old};
 use crate::{
     python::strip,
     rules::{

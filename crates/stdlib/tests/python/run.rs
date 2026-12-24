@@ -6,12 +6,14 @@ use std::{
     fs,
     path::Path,
     sync::{Arc, LazyLock, Mutex},
+    time::Duration,
 };
 
 use ferrmes_objects::{Args, Error, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
 use serde::Deserialize;
 use serde_json::Value;
+use tokio::time::timeout;
 
 #[derive(Deserialize)]
 struct Piece {
@@ -22,8 +24,11 @@ struct Piece {
     tree: Vec<Value>,
 }
 
-/// Runs the pieces of this file, or only the ones with the name in `STDLIB_CASES`.
-pub(crate) async fn compare(results: &Path) {
+const LONGEST: Duration = Duration::from_secs(20);
+
+/// Runs the pieces of this file, or only the ones with the name in `STDLIB_CASES`. `stays` is for a store with a Python
+/// program, which does not see that this process goes to another folder. Gives what differs.
+pub(crate) async fn compare(results: &Path, stays: bool) -> String {
     let pieces: Vec<Piece> = serde_json::from_slice(&fs::read(results).unwrap()).unwrap();
     let only = std::env::var("STDLIB_CASES")
         .ok()
@@ -34,9 +39,9 @@ pub(crate) async fn compare(results: &Path) {
     }
     for (name, value) in [
         ("HOME", "/home/somebody"),
+        ("LANG", "C.UTF-8"),
         ("PATH", "/usr/bin:/bin"),
         ("TZ", "UTC"),
-        ("LANG", "C.UTF-8"),
     ] {
         ferrmes_stdlib::environ::set(name, Some(value));
     }
@@ -57,10 +62,12 @@ pub(crate) async fn compare(results: &Path) {
             .unwrap()
             .to_string_lossy()
             .into_owned();
-        std::env::set_current_dir(&place).unwrap();
-        let result = run(&piece.tree, &place)
-            .await
-            .map(|text| text.replace(&place, "$T"));
+        if !stays {
+            std::env::set_current_dir(&place).unwrap();
+        }
+        let result = timeout(LONGEST, run(&piece.tree, &place)).await;
+        let result = result.unwrap_or_else(|_| Some("it did not end".to_owned()));
+        let result = result.map(|text| text.replace(&place, "$T"));
         std::env::set_current_dir("/").unwrap();
         for (name, _) in ferrmes_stdlib::environ::all() {
             ferrmes_stdlib::environ::set(&name, None);
@@ -77,17 +84,29 @@ pub(crate) async fn compare(results: &Path) {
         }
     }
     assert!(count > 0, "no pieces");
-    assert!(
-        bad.is_empty(),
-        "{} of {count} results differ:\n{}",
-        bad.len(),
-        bad.join("\n")
-    );
+    if bad.is_empty() {
+        return String::new();
+    }
+    let (some, all) = (bad.len(), bad.join("\n"));
+    format!("{some} of {count} results differ:\n{all}")
+}
+
+/// `repr(value)`. A value that has objects of the Python program in it goes there for it.
+async fn shown(value: &Val) -> Result<String> {
+    let own = value.repr();
+    if !own.contains(" object at 0x") {
+        return Ok(own);
+    }
+    let Ok(call) = WORLD.look_up("_operator:call").await else {
+        return Ok(own);
+    };
+    let args = Args::new([WORLD.name("builtins:repr")?, value.clone()]);
+    Ok(WORLD.call(&call, "__call__", args).await?.to_text())
 }
 
 type Later<'a, T = Val> = BoxFuture<'a, Result<T>>;
 
-static WORLD: LazyLock<World> = LazyLock::new(super::world);
+pub(crate) static WORLD: LazyLock<World> = LazyLock::new(super::world);
 
 /// The classes that a class comes from.
 static BASES: LazyLock<HashMap<&str, &[&str]>> = LazyLock::new(|| {
@@ -394,9 +413,8 @@ async fn run(tree: &[Value], folder: &str) -> Option<String> {
         let (last, body) = tree.split_last().unwrap();
         block(body, &scope).await?;
         if last["_"] == "Expr" {
-            return eval(&last["value"], &scope)
-                .await
-                .map(|value| Some(value.repr()));
+            let value = eval(&last["value"], &scope).await?;
+            return shown(&value).await.map(Some);
         }
         statement(last, &scope).await.map(|_| None)
     };
@@ -876,10 +894,11 @@ fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
             "JoinedStr" => {
                 let mut text = String::new();
                 for part in lines(&tree["values"]) {
-                    text += &match part["_"].as_str().unwrap() {
-                        "Constant" => constant(part).to_text(),
-                        _ => eval(&part["value"], scope).await?.to_text(),
+                    let part = match part["_"].as_str().unwrap() {
+                        "Constant" => constant(part),
+                        _ => eval(&part["value"], scope).await?,
                     };
+                    text.push_str(&part.to_text());
                 }
                 text.into()
             }

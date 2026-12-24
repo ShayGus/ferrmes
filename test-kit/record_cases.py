@@ -241,7 +241,7 @@ def run_tests(tests, out):
                    "LANG": "C.UTF-8", "PYTHONHASHSEED": "0", OUT: out, "PYTHONPATH": str(KIT)}
     try:
         subprocess.run([sys.executable, "-m", "pytest", *tests, "-q", "--tb=no", "-m", "", "-p", "no:cacheprovider", "-p", "record_cases",
-                        f"--basetemp={home}/p"], cwd=HERMES, env=environment, timeout=900, stdout=subprocess.DEVNULL,
+                        f"--basetemp={home}/p"], cwd=HERMES, env=environment, timeout=300, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=False)
     except subprocess.TimeoutExpired:
         print("too slow:", *tests, file=sys.stderr)
@@ -256,15 +256,20 @@ def main():
     modules = {name.partition(":")[0] for name in names}
     tests = tests or tests_of(modules)
     print(len(names), "functions,", len(tests), "test files", file=sys.stderr)
-    calls = collections.defaultdict(dict)
     with tempfile.TemporaryDirectory(prefix="cases-") as out:
         (pathlib.Path(out) / "names").write_text(json.dumps(names))
         with concurrent.futures.ThreadPoolExecutor(3) as pool:
-            parts = [tests[start::24] for start in range(24)]
+            parts = [tests[start::40] for start in range(40)]
             list(pool.map(lambda part: part and run_tests(part, out), parts))
-        for file in sorted(pathlib.Path(out).glob("*.json")):
-            for module, path, found in json.loads(file.read_text()):
-                calls[f"{module}:{path}"] |= found
+        choose(name, names, pathlib.Path(out))
+
+
+def choose(name, names, out):
+    """Writes the pieces from the calls in this folder."""
+    calls = collections.defaultdict(dict)
+    for file in sorted(out.glob("*.json")):
+        for module, path, found in json.loads(file.read_text()):
+            calls[f"{module}:{path}"] |= found
     pieces = []
     for function in names:
         kinds = collections.defaultdict(list)
@@ -303,7 +308,7 @@ def stable(target, pieces):
 CHECK = """
 import json, os, pathlib, sys, time
 kit, target = sys.argv[1:]
-environment = {"HOME": "/home/somebody", "PATH": "/usr/bin:/bin", "TZ": "UTC", "LANG": "C.UTF-8"}
+environment = {"HOME": "/home/somebody", "LANG": "C.UTF-8", "PATH": "/usr/bin:/bin", "TZ": "UTC"}
 if dict(os.environ) != environment:
     os.execve(sys.executable, [sys.executable, "-c", open("/proc/self/cmdline").read().split("\\0")[2], kit, target], environment)
 sys.path.insert(0, kit)
