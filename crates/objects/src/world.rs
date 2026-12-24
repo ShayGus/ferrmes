@@ -1211,6 +1211,13 @@ impl World {
             let args = Args::new([name.into(), new]);
             return self.call(value, "__setattr__", args).await.map(drop);
         }
+        if let Some(module) = value.as_object::<Library>() {
+            let whole = format!("{}:{name}", module.0);
+            if self.0.natives.contains_key(whole.as_str()) || self.python().is_none() {
+                lock(&self.0.values).insert(whole, new);
+                return Ok(());
+            }
+        }
         match value {
             Val::Object(object) if object.set(name, new) => Ok(()),
             _ => Err(Error::no_field(&self.class_of(value), name)),
