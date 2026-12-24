@@ -149,6 +149,8 @@ fn at_the_start(place: &str) -> Val {
         "_REPLAY_EPOCH" => base16(&random::<[u8; 16]>()).into(),
         "_FFMPEG_PATH" => program("ffmpeg"),
         "_BACKEND_NONCE" => NONCE.as_str().into(),
+        "_PROCESS_ID" => base16(&random::<[u8; 16]>()).into(),
+        "_RELEASE_FUNCTION" => format!("_hermes_release_{}", base16(&random::<[u8; 8]>())).into(),
         "_start_time" => {
             let now = SystemTime::now().duration_since(UNIX_EPOCH);
             now.unwrap_or_default().as_secs_f64().into()
@@ -601,6 +603,31 @@ impl World {
 
     pub(crate) fn is_native(&self, name: &str) -> bool {
         self.0.natives.contains_key(name)
+    }
+
+    /// The Python program, for a function that the gateway shares with the agent.
+    pub(crate) fn outside_of_helper(&self, name: &str) -> Option<&Arc<dyn Outside>> {
+        self.0
+            .outside
+            .get()
+            .filter(|_| !hermes::is_gateway(module_of(name)))
+    }
+
+    /// How a class of a library reads this field, which depends on the class or on the object.
+    pub(crate) fn field_of_class(&self, name: &str) -> Option<fn(&Val, &Self) -> Result> {
+        match self.0.natives.get(name)? {
+            Native::Field(read) => Some(*read),
+            _ => None,
+        }
+    }
+
+    /// An object of a class of Hermes before its `__init__`, as `Class.__new__(Class)` makes it.
+    pub fn new_object(&self, class: &str) -> Result {
+        let found = self.class(class);
+        let found = found.ok_or_else(|| {
+            Error::new("builtins:NameError", format!("there is no class {class}"))
+        })?;
+        Ok(Val::Object(Instance::empty(&found)))
     }
 
     /// The function with this name. The store does not look whether there is one.

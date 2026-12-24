@@ -546,10 +546,15 @@ impl Object for ClassObject {
                     )),
                     "__base__" => class.bases().first().map(|base| world.class_value(base)),
                     // The methods of a class of a library or of `object`.
-                    _ => class
-                        .bases()
-                        .iter()
-                        .find_map(|base| world.name(&format!("{base}.{name}")).ok()),
+                    _ => {
+                        let names = class.bases().iter().map(|base| format!("{base}.{name}"));
+                        let names: Vec<_> = names.collect();
+                        let field = names.iter().find_map(|name| world.field_of_class(name));
+                        match field {
+                            Some(read) => Some(read(&Val::object(Self(Arc::clone(class))), world)?),
+                            None => names.iter().find_map(|name| world.name(name).ok()),
+                        }
+                    }
                 },
             })
         })

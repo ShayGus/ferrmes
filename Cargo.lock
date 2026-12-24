@@ -1837,6 +1837,7 @@ dependencies = [
  "ferrmes-busy",
  "ferrmes-clients",
  "ferrmes-commands",
+ "ferrmes-contracts",
  "ferrmes-conversation",
  "ferrmes-delivery",
  "ferrmes-discord",
@@ -2087,6 +2088,18 @@ dependencies = [
  "tracing",
  "unicode-normalization",
  "uuid",
+]
+
+[[package]]
+name = "ferrmes-contracts"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "futures-util",
+ "regex",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

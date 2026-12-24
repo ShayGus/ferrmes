@@ -31,6 +31,7 @@ the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, one of H
 import argparse
 import asyncio
 import collections
+import concurrent.futures
 import contextlib
 import contextvars
 import dataclasses
@@ -38,6 +39,7 @@ import enum
 import functools
 import importlib
 import inspect
+import ipaddress
 import itertools
 import json
 import logging
@@ -199,6 +201,12 @@ class Snapshot:
             return {"make": self.name(kind).replace("_weakrefset", "weakref"), "args": []}
         if isinstance(value, itertools.count):
             return {"make": "itertools:count", "args": [int(re.search(r"\d+", repr(value))[0])]}
+        if isinstance(value, concurrent.futures.ThreadPoolExecutor):
+            return {"make": "concurrent.futures:ThreadPoolExecutor", "args": [value._max_workers, value._thread_name_prefix]}
+        if kind is collections.Counter:
+            return {"make": "collections:Counter", "args": [], "dict": pairs()}
+        if kind in (ipaddress.IPv4Network, ipaddress.IPv6Network):
+            return {"make": "ipaddress:ip_network", "args": [str(value)]}
         if kind is types.SimpleNamespace:
             return {"make": "types:SimpleNamespace", "args": [], "fields": self.fields(value)}
         if kind.__module__ in ("_thread", "threading", "asyncio.locks", "_contextvars", "queue", "asyncio.queues", "_queue"):
