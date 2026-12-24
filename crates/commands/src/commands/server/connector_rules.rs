@@ -447,9 +447,9 @@ async fn effective(rules: &Live<'_>) -> Step<Value> {
     let all: Tuple<Vec<Value>> = read(rules, &names).await?;
     let mode = all.items[0].as_str().unwrap_or_default();
     let class = class(mode, "ConnectorPolicyEffective", "")?;
-    let mut named = fields(rules).await?;
-    named.extend(names.map(str::to_owned).into_iter().zip(all.items));
-    Ok(new(&class, (), named))
+    let mut answer = fields(rules).await?;
+    answer.extend(names.map(str::to_owned).into_iter().zip(all.items));
+    Ok(new(&class, (), answer))
 }
 
 /// Keeps the chat that a request belongs to, for a question that the app gets later.

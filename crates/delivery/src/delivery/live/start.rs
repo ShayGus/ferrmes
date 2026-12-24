@@ -128,23 +128,21 @@ pub(super) const RULES: &[Rule] = &[
 /// Sets all fields of a new object.
 async fn set_up(call: &Call) -> Result<()> {
     let this = Live::argument(call, "self");
-    let settings = match Live::optional(call, "config") {
-        Some(settings) => settings,
-        None => {
-            let class = this.other("gateway.stream_consumer:StreamConsumerConfig");
-            class.part_of("", ()).await?
-        }
+    let settings = if let Some(settings) = Live::optional(call, "config") {
+        settings
+    } else {
+        let class = this.other("gateway.stream_consumer:StreamConsumerConfig");
+        class.part_of("", ()).await?
     };
     let queue = this.other("gateway.stream_consumer:queue.Queue");
     let queue = queue.part_of("", ()).await?;
-    let goes_on = match Live::optional(call, "run_still_current") {
-        Some(goes_on) => goes_on,
+    let goes_on = if let Some(goes_on) = Live::optional(call, "run_still_current") {
+        goes_on
+    } else {
         // A function that always says yes.
-        None => {
-            let yes = this.other("functools:partial");
-            yes.part_of("", (Object::name("builtins:bool"), true))
-                .await?
-        }
+        let yes = this.other("functools:partial");
+        yes.part_of("", (Object::name("builtins:bool"), true))
+            .await?
     };
     let must_finish: Option<Value> = this
         .given("adapter")
