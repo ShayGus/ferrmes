@@ -1,0 +1,87 @@
+//! All functions of Hermes that Rust has.
+
+use super::rules::Rule;
+use ferrmes_access::access;
+use ferrmes_apps::apps;
+use ferrmes_automation::automation;
+use ferrmes_busy::busy;
+use ferrmes_clients::clients;
+use ferrmes_commands::commands;
+use ferrmes_delivery::delivery;
+use ferrmes_life::life;
+use ferrmes_profiles::profiles;
+use ferrmes_relay::relay;
+use ferrmes_turn::turn;
+use ferrmes_web::web;
+
+/// The functions of each part of the gateway. A part has one list for each of its files. These are the addresses of the
+/// lists: with their values, the compiler would make the code of all functions again in this package.
+static PIECES: &[&&[&[Rule]]] = &[
+    &access::RULES,
+    &apps::a2a::RULES,
+    &apps::alone::RULES,
+    &apps::bluebubbles::RULES,
+    &apps::buzz::RULES,
+    &apps::discord::RULES,
+    &apps::email::RULES,
+    &apps::google_chat::RULES,
+    &apps::irc::RULES,
+    &apps::line::RULES,
+    &apps::matrix::RULES,
+    &apps::mattermost::RULES,
+    &apps::ntfy::RULES,
+    &apps::photon::RULES,
+    &apps::raft::RULES,
+    &apps::signal::RULES,
+    &apps::simplex::RULES,
+    &apps::slack::RULES,
+    &apps::sms::RULES,
+    &apps::teams::RULES,
+    &apps::telegram::RULES,
+    &apps::whatsapp::RULES,
+    &apps::whatsapp_cloud::RULES,
+    &automation::RULES,
+    &busy::RULES,
+    &clients::RULES,
+    &commands::RULES,
+    &delivery::RULES,
+    &life::RULES,
+    &profiles::RULES,
+    &relay::RULES,
+    &relay::OF_ADAPTER,
+    &turn::RULES,
+    &web::RULES,
+];
+
+pub(super) fn all() -> impl Iterator<Item = &'static Rule> {
+    PIECES
+        .iter()
+        .flat_map(|piece| piece.iter())
+        .copied()
+        .flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        super::rules::{Rules, Which, often::OFTEN},
+        all,
+    };
+
+    /// The state of these is in Rust and Python cannot see it, so all their functions stay together in Rust.
+    const WHOLE: &[&str] = &[
+        "gateway.bot_loop_guard:BotLoopGuard.",
+        "plugins.platforms.a2a.protocol:RateLimiter.",
+        "plugins.platforms.a2a.protocol:TurnTracker.",
+        "tui_gateway.git_probe:",
+    ];
+
+    #[test]
+    fn rust_has_the_functions_that_python_calls_often() {
+        let table = Rules::new(all(), |_| {}).table(Which::All);
+        for name in OFTEN {
+            assert!(table.get(name).is_some(), "{name}");
+            assert!(!WHOLE.iter().any(|all| name.starts_with(all)), "{name}");
+        }
+    }
+}

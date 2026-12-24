@@ -1,0 +1,32 @@
+[package]
+name = "ferrmes-profiles"
+description = "A part of ferrmes. The profiles, the HTTP side and the webhooks."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-base.workspace = true
+ferrmes-access.workspace = true
+ferrmes-busy.workspace = true
+ferrmes-turn.workspace = true
+base16ct.workspace = true
+base64.workspace = true
+chrono.workspace = true
+fancy-regex.workspace = true
+percent-encoding.workspace = true
+regex.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+rusqlite.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true

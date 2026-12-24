@@ -21,6 +21,7 @@ git clone --depth 1 --branch v1.0.8 https://github.com/NousResearch/hermes-agent
 uv venv -p 3.14 venv && cd hermes
 VIRTUAL_ENV=$PWD/../venv uv pip install -e '.[messaging,slack,matrix,acp,anthropic,uvloop]'
 VIRTUAL_ENV=$PWD/../venv uv pip install --group dev --group test
+VIRTUAL_ENV=$PWD/../venv uv pip install -e '.[matrix-e2ee,google-chat,teams]' google-auth-oauthlib==1.5.0 PySocks
 cd .. && ./make_env.sh venv venv-rust hermes GATEWAY_PROGRAM [STORE_PROGRAM ARGS...]
 ```
 
@@ -48,7 +49,7 @@ One file: `python3 run_files.py hermes venv-rust/bin/python out.json tests/gatew
 
 ## What a store program must do
 
-- It listens on the Unix socket that it gets as its last argument, and answers one JSON line for each call. [`src/gateway/rules/wire.py`](../src/gateway/rules/wire.py) gives the full format.
+- It listens on the Unix socket that it gets as its last argument, and answers one JSON line for each call. [`crates/base/src/rules/wire.py`](../crates/base/src/rules/wire.py) gives the full format.
 - `switch/hkit_store_python.py` is the example: the Python store behind the same socket. With `--empty` no call works.
   To use it: `./make_env.sh venv venv-py-store hermes - $PWD/venv-py-store/bin/python -m hkit_store_python`.
 - The test's own SQL checks stay in Python and read the same `state.db`. So the Rust store must use the same tables.
@@ -78,9 +79,9 @@ This is a test tool; parity with Hermes is still the goal. The same Hermes tests
 A layer in the test environment turns the Python code of the gateway and the storage off, and sends each call to Rust:
 
 - `switch/hkit_layer.py` stops each Python function of the gateway and the storage at its start. The Python code never answers in the place of Rust.
-- `src/gateway/rules/` has the Hermes functions that Rust has, see [PORTING.md](../PORTING.md). `src/gateway/bridge.rs` is a test, not a part of the program. It adds the functions that the running gateway does not need from Python, and answers the calls of the layer. For each other function the answer is "not ported", and the test fails.
+- `crates/base/src/rules/` has the Hermes functions that Rust has, see [PORTING.md](../PORTING.md). `src/gateway/bridge.rs` is a test, not a part of the program. It adds the functions that the running gateway does not need from Python, and answers the calls of the layer. For each other function the answer is "not ported", and the test fails.
 - `switch/hkit_bridge.py` sends the calls: lines of JSON over a Unix socket.
-- `rules.py` runs a few test files with this layer. Without `--strict`, the functions that Rust does not have run in Python, as in the running gateway. This proves that the Rust functions do the same, but such a test does not count as ported.
+- `rules.py` runs a few test files with this layer. Without `--strict`, the functions that Rust does not have run in Python, as in the running gateway. This proves that the Rust functions do the same, but such a test does not count as ported. `rules.py changed` runs our own tests in `changed/`: they check what a test in `lists/rewrite_for_rust.txt` checks, but in a way that Rust does not go around.
 - `switch/hkit_definitions.py` is for the tests that call no function and only read definitions, such as a list of states. The layer asks Rust for each definition that such a test reads.
 - If a test passes without calling a function of the gateway or the storage, it runs a second time with all code of Hermes turned off, subject to the Python exceptions below.
 - A test that starts a Python program takes the layer with it into that program. The 583 runs in `results/gateway.json` start the Rust gateway itself, so they need no layer.
@@ -154,7 +155,7 @@ A text with both halves of a surrogate pair as two separate characters reaches R
 ## Known gaps in the three checks
 
 - 310 files that can start a program were not run (`lists/not_run.txt`). Some of them can hold more gateway tests.
-- For the tests in `lists/rewrite_for_rust.txt`, see the layer's [Python replacement limitation](#add-a-rust-function).
+- `lists/rewrite_for_rust.txt` has 36 tests that replace or watch a part of Python that Rust does not use, each with the reason. They cannot pass with the Rust function, so each one needs a test in Rust for the same behavior.
 - 29 whole-program files for updates and Windows are left out (`lists/left_out.txt`).
 - `tests/e2e/core/chaos/test_gateway_stop_queued_turn.py` depends on exact timing. It passes on Python, but not through the switch. It is not in the lists.
 - 94 more tests start or use a gateway, but also pass without one. They are not counted.

@@ -1,0 +1,17 @@
+[package]
+name = "ferrmes-objects"
+description = "A part of ferrmes. The live objects of the gateway: chats, connections, queues, locks and tasks."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-base.workspace = true
+futures-util.workspace = true
+indexmap.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
