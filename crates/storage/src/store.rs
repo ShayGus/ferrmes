@@ -38,6 +38,7 @@ impl Store {
         let conn = Connection::open_with_flags(path, flags)?;
         conn.busy_timeout(WAIT_TO_OPEN)?;
         conn.pragma_update(None, "foreign_keys", true)?;
+        configure_wal_companions(&conn)?;
         let mut store = Self {
             conn,
             profile: profile.map(str::to_owned),
@@ -71,6 +72,15 @@ impl Store {
     }
 }
 
+fn configure_wal_companions(conn: &Connection) -> rusqlite::Result<()> {
+    // Return unused journal space after large transactions, as Hermes does.
+    conn.pragma_update(None, "journal_size_limit", 64 * 1024 * 1024)?;
+    // macOS needs a full sync at checkpoints to keep them durable through shutdown.
+    #[cfg(target_os = "macos")]
+    conn.pragma_update(None, "checkpoint_fullfsync", true)?;
+    Ok(())
+}
+
 /// Lets others read while somebody writes. This is only for a new file: Hermes can have chosen another way to write an
 /// existing one, for example on a network disk.
 fn use_write_ahead_log(conn: &Connection) -> Result<(), StoreError> {
@@ -94,6 +104,27 @@ mod tests {
     use ferrmes_types::{NewSession, SessionId, Source};
 
     use super::*;
+
+    #[test]
+    fn new_and_reopened_connections_have_the_hermes_wal_settings() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        for _ in 0..2 {
+            let store = Store::open(&path, None).unwrap();
+            let pragma = |name| {
+                store
+                    .conn
+                    .pragma_query_value(None, name, |row| row.get::<_, i64>(0))
+                    .unwrap()
+            };
+            assert_eq!(pragma("journal_size_limit"), 67_108_864);
+            assert_eq!(
+                pragma("checkpoint_fullfsync"),
+                i64::from(cfg!(target_os = "macos"))
+            );
+            assert_eq!(pragma("synchronous"), 2);
+        }
+    }
 
     #[test]
     fn a_write_that_cannot_get_the_file_says_so() {
