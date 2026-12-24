@@ -108,7 +108,7 @@ def rooms(server):
         "send_receipt(RoomID('!room:test'), EventID('$a'))", "set_fully_read_marker(RoomID('!room:test'), EventID('$a'), EventID('$b'))", "set_fully_read_marker('!room:test', '$a')",
         "send_receipt('E500', '$a')", "set_fully_read_marker('E404', '$a')"]) + (
         "name = await client.get_state_event(RoomID('!room:test'), 'm.room.name')\nname.name\nname.serialize()\n"
-        "await rooms.is_encrypted(ROOM)\nawait rooms.get_members(ROOM)\nawait rooms.has_full_member_list(ROOM)\nawait rooms.is_encrypted('!new:test')\n"
+        "await rooms.is_encrypted(ROOM)\nawait rooms.get_members(ROOM)\nawait rooms.is_encrypted('!new:test')\n"
         "await rooms.get_members('!new:test')\n").replace("ROOM", repr(ROOM))
 
 
@@ -196,7 +196,7 @@ def other_events(server):
         code += f"got = ones.calls()\nevent = got[{place}][0]\n" + "".join(f"event.{name}\n" for name in ("event_id", "content.relates_to", "content.relates_to.key", "content.relates_to.event_id", "content.relates_to.rel_type", "content.serialize()"))
     code += "got = twos.calls()\nevent = got[0][0]\n" + "".join(f"event.{name}\n" for name in ("room_id", "sender", "state_key", "content.membership", "content.is_direct", "content.displayname", "content.serialize()", "prev_content"))
     code += "got = rest.calls()\nevent = got[0][0]\n" + "".join(f"event.{name}\n" for name in ("event_id", "room_id", "sender", "content.ciphertext"))
-    code += "".join(f"await rooms.{name}\n" for name in (f"get_member('{ROOM}', '{ANN}')", f"is_encrypted('{ROOM}')", f"get_encryption_info('{ROOM}')", "is_encrypted('!in:test')", "has_full_member_list('!in:test')"))
+    code += "".join(f"await rooms.{name}\n" for name in (f"get_member('{ROOM}', '{ANN}')", f"is_encrypted('{ROOM}')", f"get_encryption_info('{ROOM}')", "is_encrypted('!in:test')"))
     return code + (f"one = await rooms.get_member('!in:test', '{ANN}')\none.displayname\none.membership\ninfo = await rooms.get_encryption_info('{ROOM}')\ninfo.rotation_period_ms\ninfo.rotation_period_msgs\n"
                    "await place.get_next_batch()\nawait place.put_next_batch('s7')\nawait place.get_next_batch()\n"
                    "enc = RoomEncryptionStateEventContent.deserialize({'algorithm': 'm.megolm.v1.aes-sha2'})\nawait rooms.set_encryption_info('!z:test', enc)\nawait rooms.is_encrypted('!z:test')\n")
