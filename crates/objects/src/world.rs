@@ -562,6 +562,14 @@ impl World {
         let Some(module) = self.module(module) else {
             return match (self.name(name), self.0.outside.get()) {
                 (Err(_), Some(outside)) => outside.ask(None, name, None, Form::Value, self).await,
+                // A field or a method of a value, such as `sys.version.split`.
+                (Err(error), None) => match path.rsplit_once('.') {
+                    Some((value, field)) => {
+                        let value = self.name(&format!("{module}:{value}")).map_err(|_| error)?;
+                        self.get(&value, field).await
+                    }
+                    None => Err(error),
+                },
                 (found, _) => found,
             };
         };

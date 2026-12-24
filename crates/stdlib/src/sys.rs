@@ -102,6 +102,8 @@ pub(crate) static NAMES: Names = &[
     ),
     ("sys:maxsize", value!(i64::MAX)),
     ("sys:maxunicode", value!(0x0010_ffff)),
+    // The version of Python that this code acts as, for the files that Hermes writes.
+    ("sys:version", value!("3.14.6 (ferrmes)")),
     ("sys:version_info", value!(version())),
     ("sys:stdin", value!(INPUT.get())),
     ("sys:stdout", value!(OUTPUT.get())),

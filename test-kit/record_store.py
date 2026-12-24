@@ -218,8 +218,10 @@ def plugin():
 
         @functools.wraps(real)
         def new(*args, **kwargs):
-            line = lambda piece: (f"told(answers, lambda: {word(store, piece)}.{attribute}.{name}"
-                                  f"({', '.join(given(piece, args, kwargs))}))")
+            # Without the flush, the thread that writes the usage takes another time of the clock in each run.
+            line = lambda piece: (f"told(answers, lambda: {(own := word(store, piece))}.{attribute}.{name}"
+                                  f"({', '.join(given(piece, args, kwargs))}))"
+                                  + f"\n{own}.usage.flush_usage()" * (name == "queue_usage"))
             return call(line, lambda: real(*args, **kwargs))
         try:
             setattr(repository, name, new)

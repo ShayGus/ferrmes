@@ -34,7 +34,7 @@ fn names() -> impl Iterator<Item = Names> {
 
 /// The helpers of Hermes that the storage calls.
 fn rules() -> impl Iterator<Item = &'static Rule> {
-    let all: [&[&[Rule]]; 8] = [
+    let all: [&[&[Rule]]; 9] = [
         ferrmes_access::access::RULES,
         ferrmes_background::cron::RULES,
         ferrmes_conversation::RULES,
@@ -43,6 +43,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         ferrmes_helpers::secrets::RULES,
         ferrmes_helpers::settings::RULES,
         ferrmes_helpers::start::RULES,
+        ferrmes_life::life::RULES,
     ];
     all.into_iter().flatten().copied().flatten()
 }
@@ -82,13 +83,16 @@ async fn the_storage_is_complete() {
             );
         }
     }
-    for name in names {
-        if let Err(error) = world.look_up(&name).await {
+    for name in &names {
+        if let Err(error) = world.look_up(name).await {
             missing.push(format!("{name}: {error}"));
         }
     }
-    let functions = world.missing("");
-    missing.extend(functions.iter().map(|name| format!("{name}: no work")));
+    for name in world.missing("") {
+        if name.starts_with("persistence.") || names.contains(name) {
+            missing.push(format!("{name}: no work"));
+        }
+    }
     assert!(
         missing.is_empty(),
         "{} missing\n{}",

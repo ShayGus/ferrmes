@@ -54,6 +54,7 @@ import sys
 import tempfile
 import threading
 import types
+import typing
 import weakref
 from pathlib import Path, PurePath
 
@@ -103,7 +104,8 @@ class Fresh:
 
     # Other modules put themselves into these while they load.
     STAYS = {("agent.onboarding_record", "_ended_listeners"), ("persistence.sqlite._backend", "_CAPABILITY_OVERRIDES"),
-             ("persistence.sqlite._backend", "_REPOSITORY_FACTORIES")}
+             ("persistence.sqlite._backend", "_REPOSITORY_FACTORIES"),
+             ("persistence.sqlite._holder", "_token_delta_applier")}
 
     def __init__(self):
         self.modules = {}
@@ -201,6 +203,11 @@ class Snapshot:
             return {"$method": value.__name__, "of": self.value(owner)}
         if kind is types.MethodType:
             return {"$method": value.__func__.__name__, "of": self.value(value.__self__)}
+        if isinstance(value, typing._SpecialGenericAlias):
+            # `isinstance(value, typing.Mapping)`
+            return self.value(value.__origin__)
+        if kind is types.UnionType:
+            return {"$tuple": [self.value(item) for item in value.__args__]}
         if getattr(value, "__module__", None) == "typing" or kind.__module__ == "typing" or isinstance(value, (types.GenericAlias, types.UnionType)):
             return {"$type": str(value)}
         return {"$obj": self.object(value)}
