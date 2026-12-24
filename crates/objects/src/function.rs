@@ -177,6 +177,10 @@ impl Object for Function {
             if name == "__signature__" {
                 return Ok(signature(&self, world));
             }
+            if name == "__get__" {
+                let (of, name) = (Val::Object(self), name.to_owned());
+                return Ok(Some(Val::object(Method { of, name })));
+            }
             if name == "__get__" && !self.is_class {
                 return Ok(Some(Val::object(Method {
                     of: Val::Object(self),
@@ -224,6 +228,16 @@ impl Object for Function {
             if name == "cache_clear" {
                 world.forget(&self.name);
                 return Ok(Val::None);
+            }
+            if name == "__get__" {
+                let function = Val::Object(self);
+                return Ok(match args.get(0, "instance") {
+                    None | Some(Val::None) => function,
+                    Some(of) => Val::object(Bound {
+                        of: of.clone(),
+                        function,
+                    }),
+                });
             }
             if name == "__get__" && !self.is_class {
                 let function = Val::Object(self);
@@ -448,7 +462,7 @@ fn bind_to(name: &str, params: &[Bind<'_>], args: Args) -> Result<IndexMap<Strin
         // Python names the positional ones first, and the others only when none of those is missing.
         let kind = |param: &Bind<'_>| param.kind == "=";
         let is_named = missing.iter().all(|param| kind(param));
-        let names = missing
+        let quoted = missing
             .iter()
             .filter(|param| kind(param) == is_named)
             .map(|param| format!("'{}'", param.name))
@@ -458,7 +472,7 @@ fn bind_to(name: &str, params: &[Bind<'_>], args: Args) -> Result<IndexMap<Strin
         } else {
             "positional"
         };
-        let names = match names.as_slice() {
+        let list = match quoted.as_slice() {
             [] => format!("'{}'", first.name),
             [one] => one.clone(),
             [one, two] => format!("{one} and {two}"),
@@ -470,7 +484,7 @@ fn bind_to(name: &str, params: &[Bind<'_>], args: Args) -> Result<IndexMap<Strin
             .count();
         let end = if count == 1 { "" } else { "s" };
         return Err(wrong(format!(
-            "missing {count} required {kind} argument{end}: {names}"
+            "missing {count} required {kind} argument{end}: {list}"
         )));
     }
     Ok(bound)
@@ -564,7 +578,7 @@ pub(crate) async fn run(
     {
         return Ok(value);
     }
-    let way = way(&function.kinds, text);
+    let way = way(function.kinds, text);
     let is_async = matches!(way, Way::Async | Way::AsyncSteps | Way::AsyncScope);
     let work = frame::Work::new(world, function, bound, is_async)?;
     let value = match way {

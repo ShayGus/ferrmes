@@ -30,6 +30,10 @@ enum GatewayProblem {
     Program(#[from] program::ProgramError),
     #[error(transparent)]
     Agent(#[from] ferrmes_agent::ProgramError),
+    #[error(transparent)]
+    Launch(#[from] ferrmes_agent::launch::LaunchError),
+    #[error("cannot start the gateway of Hermes")]
+    OwnGateway(#[source] std::io::Error),
     #[error("the event loop of the gateway broke: {0}")]
     Loop(ferrmes_objects::Error),
 }

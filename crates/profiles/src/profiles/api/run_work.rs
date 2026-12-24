@@ -110,7 +110,6 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     Rule::flow(TOOL_END, &[], |call| {
         Box::pin(async move { Some(Answer::result(tool_ends(&call).await)) })
     }),
-    // `gateway.platforms.api_server:APIServerAdapter._make_run_event_callback` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_make_run_event_callback",
         &[],
@@ -143,7 +142,6 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         &[],
         |call| Box::pin(async move { finish(run_agent(&call).await) }),
     ),
-    // `gateway.platforms.api_server:APIServerAdapter.run_internal_session_turn` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:run_internal_session_turn",
         &[DELAYS],

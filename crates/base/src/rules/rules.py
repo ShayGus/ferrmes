@@ -46,7 +46,7 @@ import contextlib
 import dis
 import functools
 import gc
-import importlib
+import importlib.util
 import inspect
 import itertools
 import json
@@ -306,7 +306,8 @@ class Rules:
         name += f":{code.co_firstlineno}"
         if f"{name}:2" not in self.table:
             return name
-        whole = sys.modules[module].__spec__.loader.get_code(module)
+        file = importlib.util.spec_from_file_location(module, code.co_filename)
+        whole = file.loader.get_code(module)
         line = [other for other in lambdas(whole) if other.co_firstlineno == code.co_firstlineno]
         place = line.index(code) + 1
         return f"{name}:{place}" if place > 1 else name

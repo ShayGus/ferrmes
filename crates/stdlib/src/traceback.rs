@@ -42,6 +42,15 @@ async fn format_exception(args: Args, world: &World) -> Result<Vec<String>> {
     Ok(lines)
 }
 
+/// `traceback.print_exception(error, file=None)`, or with the old form `(class, error, traceback, limit, file)`.
+async fn print_exception(args: Args, world: &World) -> Result<()> {
+    let file = args.given(4, "file").filter(|file| !file.is_none());
+    let file = file.cloned().unwrap_or_else(crate::sys::errors);
+    let lines = format_exception(args, world).await?;
+    let text = Args::new([lines.concat().into()]);
+    world.call(&file, "write", text).await.map(drop)
+}
+
 fn list(lines: Vec<String>) -> Val {
     lines.into_iter().map(Val::from).collect()
 }
@@ -65,6 +74,10 @@ pub(crate) static NAMES: Names = &[
                 .map_or_else(|| args.need(0, "exc"), Ok)?;
             Ok::<_, Error>(list(vec![only(error)]))
         }),
+    ),
+    (
+        "traceback:print_exception",
+        calls!(async |args: Args, world: &World| print_exception(args, world).await),
     ),
     ("traceback:format_stack", nothing!()),
     ("traceback:extract_tb", nothing!()),

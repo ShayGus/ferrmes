@@ -314,7 +314,7 @@ async fn get_aiohttp(load: &Live<'_>) -> Step<Option<Tuple<(String, bool)>>> {
         Err(error) if !is_a(load, &error, &missing).await? => return Err(error),
         // The library is there and does not work. Only the user can repair it.
         Err(error) if !is_a(load, &error, &["builtins:ModuleNotFoundError"]).await? => {
-            return answer(error.text().to_string(), false);
+            return answer(error.text().clone(), false);
         }
         Err(_) => (),
     }
@@ -340,7 +340,7 @@ async fn get_aiohttp(load: &Live<'_>) -> Step<Option<Tuple<(String, bool)>>> {
         if !is_a(load, &error, &known).await? {
             return Err(error);
         }
-        let why = error.text().to_string();
+        let why = error.text().clone();
         let why = if why.is_empty() {
             error.class_name().to_owned()
         } else {
@@ -396,14 +396,13 @@ async fn begin_adapter(bot: &Live<'_>) -> Step<()> {
     begin(bot, bot.other("gateway.config:Platform.WHATSAPP")).await?;
     let class = own(bot, "WhatsAppAdapter");
     let folder: Option<HermesPath> = class.field("_DEFAULT_BRIDGE_DIR").await?;
-    let folder = match folder {
-        Some(folder) => folder,
-        None => {
-            let find = "gateway.platforms.whatsapp_common:resolve_whatsapp_bridge_dir";
-            let folder: HermesPath = bot.function(find, ()).await?;
-            class.set("_DEFAULT_BRIDGE_DIR", &folder).await?;
-            folder
-        }
+    let folder = if let Some(folder) = folder {
+        folder
+    } else {
+        let find = "gateway.platforms.whatsapp_common:resolve_whatsapp_bridge_dir";
+        let folder: HermesPath = bot.function(find, ()).await?;
+        class.set("_DEFAULT_BRIDGE_DIR", &folder).await?;
+        folder
     };
     let (extra, known) = settings_of(bot).await?;
     let setting = |key: &str| known.get(key).cloned().unwrap_or_default();

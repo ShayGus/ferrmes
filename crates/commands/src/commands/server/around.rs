@@ -335,10 +335,6 @@ async fn of_pet(around: &Around<'_>, name: String, has_slug: bool) -> Step<Value
 }
 
 /// What `_profile_scoped_rpc` of Hermes does for one request.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "these are the options of the decorator"
-)]
 struct Rules {
     /// The number in the answer for an error.
     code: i64,

@@ -1,6 +1,6 @@
 //! `threading` and `concurrent.futures`.
 //!
-//! A thread of Hermes is a task on the threads of tokio. Its functions wait without holding a real thread.
+//! A thread of Hermes is a task on a thread of the system, one of those that tokio has for work that blocks.
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -14,6 +14,7 @@ use std::{
 
 use futures_util::future::BoxFuture;
 use tokio::{
+    runtime::Handle,
     sync::{Notify, Semaphore},
     time::{sleep, timeout},
 };
@@ -133,7 +134,7 @@ impl Thread {
 /// Runs work on a thread of its own. The task is the one of `concurrent.futures`.
 pub(crate) fn start(
     world: &World,
-    thread: Arc<Thread>,
+    thread: &Arc<Thread>,
     done: Option<Arc<Task>>,
     work: impl FnOnce(World) -> BoxFuture<'static, Result> + Send + 'static,
 ) -> Arc<Task> {
@@ -141,7 +142,7 @@ pub(crate) fn start(
     *lock(&thread.done) = Some(Arc::clone(&task));
     let place = Place::take(world, |number| {
         *lock(&thread.number) = Some(number);
-        Arc::clone(&thread)
+        Arc::clone(thread)
     });
     let here = Here {
         thread: place.number,
@@ -149,7 +150,7 @@ pub(crate) fn start(
     };
     let (owner, own) = (world.clone(), Arc::clone(&task));
     let context = mem::take(&mut *lock(&thread.context));
-    tokio::spawn(context.scope(task::within(here, async move {
+    on_a_thread(context.scope(task::within(here, async move {
         let result = work(owner.clone()).await;
         drop(place);
         own.finish(result, &owner);
@@ -157,11 +158,18 @@ pub(crate) fn start(
     task
 }
 
+/// Does work on a thread of the system that does nothing else meanwhile. A function of Hermes can wait there for a file
+/// or for another program. On a thread that has other tasks too, this can stop the clock and the network of all.
+pub fn on_a_thread(work: impl Future<Output = ()> + Send + 'static) {
+    let runtime = Handle::current();
+    tokio::task::spawn_blocking(move || runtime.block_on(work));
+}
+
 /// Runs a function on a thread of the event loop, with these values of context variables.
 pub(crate) fn run(function: Val, args: Args, context: Arc<Context>, world: &World) -> Arc<Task> {
     let thread = Thread::new(Some("asyncio_0".to_owned()), None, true);
     *lock(&thread.context) = context;
-    start(world, Arc::new(thread), None, move |world| {
+    start(world, &Arc::new(thread), None, move |world| {
         Box::pin(async move { world.call(&function, "__call__", args).await })
     })
 }
@@ -222,7 +230,7 @@ impl Object for Thread {
                     let owner = lock(&self.owner)
                         .take()
                         .unwrap_or_else(|| Val::Object(Arc::clone(&self) as _));
-                    start(world, self, None, move |world| {
+                    start(world, &self, None, move |world| {
                         Box::pin(async move {
                             let result = world.call(&owner, "run", Args::default()).await;
                             if let Err(error) = &result {
@@ -688,7 +696,7 @@ impl Object for Timer {
             match name {
                 "start" => {
                     let thread = Arc::clone(&self.thread);
-                    start(world, thread, None, move |world| {
+                    start(world, &thread, None, move |world| {
                         Box::pin(async move {
                             let stop = self.stop.notified();
                             tokio::select! {
@@ -739,7 +747,7 @@ impl Pool {
         drop(jobs);
         let (own, places) = (Arc::clone(&future), Arc::clone(&self.places));
         let thread = Arc::new(Thread::new(Some(format!("{}_0", self.prefix)), None, true));
-        start(world, thread, Some(Arc::clone(&future)), move |world| {
+        start(world, &thread, Some(Arc::clone(&future)), move |world| {
             Box::pin(async move {
                 let _place = places.acquire_owned().await;
                 // Somebody can end it before its turn.

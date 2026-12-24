@@ -375,7 +375,7 @@ async fn stop_attempts<'a>(runner: &Live<'a>, all: &[Attempt<'a>], open: &Live<'
     for app in all {
         if open.call("__contains__", [&app.task]).await? {
             cut.push(app);
-        } else if !app.task.call::<bool>("cancelled", ()).await?
+        } else if !app.task.says("cancelled", ()).await?
             && app.task.make("exception", ()).await?.is_none()
         {
             let result = app.task.part_of("result", ()).await?;

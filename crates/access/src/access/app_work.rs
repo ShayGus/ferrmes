@@ -332,7 +332,7 @@ pub(super) const RULES: &[Rule] = &[
         async {
             let last = near.given("self").part("_tails").await?;
             match last.later("get", (chat,)).await? {
-                Some(last) => Ok(!last.call::<bool>("done", ()).await?),
+                Some(last) => Ok(!last.says("done", ()).await?),
                 None => Ok(false),
             }
         }
@@ -386,7 +386,7 @@ pub(super) const RULES: &[Rule] = &[
     .await),
     helper!("consume_detached_handler_exception", |near, _call| async {
         let task = near.given("task");
-        if task.call("cancelled", ()).await? {
+        if task.says("cancelled", ()).await? {
             return Ok(());
         }
         if let Some(error) = task.make("exception", ()).await? {
@@ -529,7 +529,7 @@ async fn keep_seen(near: &Live<'_>, old: &Live<'_>, new: &Live<'_>) -> Done<()> 
 
 /// Cancels a task and waits for its end, but not longer than `limit`. A task cannot wait for its own end.
 async fn end_task(near: &Live<'_>, task: &Live<'_>, limit: Option<Value>) -> Done<bool> {
-    if task.call("done", ()).await? {
+    if task.says("done", ()).await? {
         return Ok(true);
     }
     task.call::<Value>("cancel", ()).await?;
@@ -555,7 +555,7 @@ async fn end_task(near: &Live<'_>, task: &Live<'_>, limit: Option<Value>) -> Don
     let end = wait.make_named("", ([task],), named).await;
     task.call::<()>("add_done_callback", (forget,)).await?;
     end?;
-    task.call("done", ()).await
+    task.says("done", ()).await
 }
 
 /// Whether the writer of a message may see that the bot works on it. Hermes shows it before it knows if the writer
@@ -860,7 +860,7 @@ async fn in_order<'a>(near: &Live<'a>, chat: &Value, is_voice: &Value) -> Done<O
 async fn after(call: &Call, before: Option<Live<'_>>, is_voice: Truth, chat: &Value) -> Done<()> {
     let this = Live::argument(call, "self");
     if let Some(before) = before
-        && !before.call::<bool>("done", ()).await?
+        && !before.says("done", ()).await?
     {
         let wait = this.other("asyncio:wait");
         wait.make("", ([before],)).await?;

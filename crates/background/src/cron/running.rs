@@ -357,6 +357,22 @@ async fn forget_run(near: &Live<'_>, key: &Key) -> Done<()> {
     Ok(())
 }
 
+/// A job in a program of its own is over. `was_adopted`: the program said that it has the job.
+pub async fn forget_worker(near: &Live<'_>, id: &str, was_adopted: bool) -> Done<()> {
+    let key = key_of(near, id, None).await?;
+    locked(near, async {
+        let mut names = vec!["_restart_safe_waiter_job_ids"];
+        if was_adopted {
+            names.push("_scope_isolated_job_ids");
+        }
+        for name in names {
+            state(near, name).call::<Value>("discard", [&key]).await?;
+        }
+        Ok(())
+    })
+    .await
+}
+
 /// Keeps the future of a run that `owner` registered.
 pub async fn set_future(
     near: &Live<'_>,
@@ -517,7 +533,7 @@ async fn sweep(near: &Live<'_>, jobs: &[Job]) -> Done<Vec<String>> {
             let future = match entry(near, "_running_futures", &key).await? {
                 None => "missing",
                 Some(future) if future.same(&pending).await? => "pending",
-                Some(future) if future.call::<bool>("done", ()).await? => "finished",
+                Some(future) if future.says("done", ()).await? => "finished",
                 Some(_) => continue,
             };
             let run = latest.get(id.as_str());
@@ -587,7 +603,7 @@ async fn latest_runs(near: &Live<'_>) -> Done<Value> {
     for (id, future) in claims {
         let is_free = match future {
             None => true,
-            Some(future) => future.same(&pending).await? || future.call("done", ()).await?,
+            Some(future) => future.same(&pending).await? || future.says("done", ()).await?,
         };
         if is_free {
             free.push(id);

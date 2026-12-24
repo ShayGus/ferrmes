@@ -211,7 +211,7 @@ async fn disconnect(bot: &Live<'_>) -> Step<()> {
     let waiting = bot.other("builtins:list").part_of("", [waiting]).await?;
     for pair in waiting.items().await? {
         if let Some(task) = pair.item(1).await?
-            && !task.call::<Truth>("done", ()).await?.0
+            && !task.says("done", ()).await?
         {
             task.call::<IgnoredAny>("cancel", ()).await?;
         }

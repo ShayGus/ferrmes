@@ -61,8 +61,7 @@ fn effort_of(effort: &Value) -> Option<Value> {
             let level = parts
                 .get("effort")
                 .filter(|level| is_true(level))
-                .map(str_of)
-                .unwrap_or_default();
+                .map_or_default(str_of);
             let level = strip(&level);
             return (!level.is_empty()).then(|| json!({"enabled": true, "effort": level}));
         }

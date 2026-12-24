@@ -83,7 +83,7 @@ pub(super) const RULES: &[Rule] = &[
             let this = Live::argument(call, "self");
             let taking = this.given("taking");
             let has_lock = was_sender
-                || (!is_true(&taking.call("cancelled", ()).await?)
+                || (!taking.says("cancelled", ()).await?
                     && taking.make("exception", ()).await?.is_none()
                     && is_true(&taking.part_of("result", ()).await?.value(0).await?));
             if has_lock {
@@ -122,7 +122,7 @@ fn nothing() -> HermesError {
 /// The question about the lock that waits for its answer.
 async fn open_question<'a>(this: &Live<'a>) -> Step<Option<Live<'a>>> {
     match this.child("_confirming").await? {
-        Some(question) if !is_true(&question.call("done", ()).await?) => Ok(Some(question)),
+        Some(question) if !question.says("done", ()).await? => Ok(Some(question)),
         _ => Ok(None),
     }
 }

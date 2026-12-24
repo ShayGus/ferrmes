@@ -7,7 +7,6 @@ use std::{
 };
 
 use encoding_rs::Encoding;
-use ferrmes_base::python::is_space;
 use ferrmes_net::{
     body::Body,
     error::{Library, WebError},
@@ -16,7 +15,6 @@ use ferrmes_net::{
 use ferrmes_objects::{Args, Error, Result, Val, World};
 use futures_util::stream;
 use hyper::body::Bytes;
-use serde_json::Value;
 
 use crate::{errors::raised, headers::Headers, record::field};
 
@@ -117,61 +115,21 @@ pub(crate) fn as_pairs(pairs: &[(String, String)]) -> impl Iterator<Item = (&str
         .map(|(name, value)| (name.as_str(), value.as_str()))
 }
 
-/// JSON of a value that Hermes made.
-pub(crate) fn to_json(value: &Val) -> Result<Value> {
-    value.to_json().ok_or_else(|| {
-        let text = format!("{} is not JSON serializable", value.repr());
-        Error::new("builtins:TypeError", text)
-    })
+/// The text of `json.dumps(value)`. `httpx` and `starlette` make it short, and they refuse `NaN`.
+pub(crate) async fn to_json(value: &Val, is_short: bool, world: &World) -> Result<String> {
+    let mut args = Args::new([value.clone()]);
+    if is_short {
+        args = args
+            .with("ensure_ascii", false)
+            .with("allow_nan", false)
+            .with("separators", Val::tuple([",".into(), ":".into()]));
+    }
+    ferrmes_stdlib::json::dumps(args, world).await
 }
 
 /// `json.loads` for an answer from outside.
 pub(crate) fn from_json(text: &str) -> Result {
-    let error = match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
-        Ok(value) => return Ok(Val::from_json(value)),
-        Err(error) => error,
-    };
-    let start: String = text
-        .chars()
-        .take_while(|letter| is_space(*letter))
-        .collect();
-    let is_no_value = |rest: &str| {
-        !rest.starts_with(['{', '[', '"', '-', 't', 'f', 'n'])
-            && !rest.starts_with(|letter: char| letter.is_ascii_digit())
-    };
-    let (line, column, place) = if is_no_value(&text[start.len()..]) {
-        let line = start.matches('\n').count() + 1;
-        let column = start
-            .rsplit('\n')
-            .next()
-            .unwrap_or_default()
-            .chars()
-            .count()
-            + 1;
-        (line, column, start.chars().count())
-    } else {
-        let before: usize = text
-            .split_inclusive('\n')
-            .take(error.line().saturating_sub(1))
-            .map(|line| line.chars().count())
-            .sum();
-        (
-            error.line(),
-            error.column(),
-            (before + error.column()).saturating_sub(1),
-        )
-    };
-    let why = "Expecting value";
-    let error = Error::new(
-        "json.decoder:JSONDecodeError",
-        format!("{why}: line {line} column {column} (char {place})"),
-    );
-    Err(error
-        .with("msg", why)
-        .with("doc", text)
-        .with("pos", place)
-        .with("lineno", line)
-        .with("colno", column))
+    ferrmes_stdlib::json::read(text.trim_start_matches('\u{feff}'))
 }
 
 /// `proxy=` of a request or of a client. `None` means that the caller gave none.

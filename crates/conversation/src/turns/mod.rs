@@ -80,15 +80,15 @@ pub(super) const RULES: &[Rule] = &[
         .await
     }),
     Rule::plain("session_rules.turns:drop_stale_api_content", &[], |call| {
-        changed(&call, "msg", content::drop_stale)
+        changed(call, "msg", content::drop_stale)
     }),
     Rule::plain(
         "session_rules.turns:carry_summary_into_replay_sidecars",
         &[],
         |call| {
             let (before, after): (String, String) = (call.get("prefix")?, call.get("suffix")?);
-            changed(&call, "msg", |message| {
-                content::carry_summary(message, &before, &after)
+            changed(call, "msg", |message| {
+                content::carry_summary(message, &before, &after);
             })
         },
     ),
@@ -113,8 +113,8 @@ pub(super) const RULES: &[Rule] = &[
     }),
     Rule::plain("session_rules.turns:record_absorbed_message", &[], |call| {
         let (dropped, leads): (Message, bool) = (call.get("dropped")?, call.get("dropped_leads")?);
-        changed(&call, "survivor", |message| {
-            uids::absorb(message, &dropped, leads)
+        changed(call, "survivor", |message| {
+            uids::absorb(message, &dropped, leads);
         })
     }),
     plain!(
@@ -404,7 +404,7 @@ pub(super) const RULES: &[Rule] = &[
         &[],
         |call| {
             let content: Value = call.get("content")?;
-            changed(&call, "message", |message| spans::rewrite(message, content))
+            changed(call, "message", |message| spans::rewrite(message, content))
         },
     ),
     // The texts of skills.

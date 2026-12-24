@@ -81,7 +81,7 @@ pub(super) const RULES: &[Rule] = &[
                 wins: should_override,
                 warn: warn_legacy,
             };
-            resolve(&near, &ask, &base_env.unwrap_or_default()).await.map(|found| found.sent())
+            resolve(&near, &ask, &base_env.unwrap_or_default()).await.map(Resolved::sent)
         }
     )
     .alone(),

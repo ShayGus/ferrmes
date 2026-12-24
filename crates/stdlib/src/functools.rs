@@ -70,6 +70,23 @@ impl Object for Partial {
     }
 }
 
+/// The function that gives its argument back.
+struct Same;
+
+impl Object for Same {
+    fn class(&self) -> &'static str {
+        "builtins:function"
+    }
+
+    fn has(&self, name: &str) -> bool {
+        name == "__call__"
+    }
+
+    fn call<'a>(self: Arc<Self>, _: &'a str, args: Args, _: &'a World) -> BoxFuture<'a, Result> {
+        Box::pin(async move { args.need(0, "wrapper").cloned() })
+    }
+}
+
 /// The arguments that are known, and the new ones. A new one with the same name wins.
 fn joined(known: &Args, new: Args) -> Args {
     let mut all = known.clone();
@@ -255,4 +272,15 @@ pub(crate) static NAMES: Names = &[
         quick!(|args: &Args| Ok(cached(args.need(0, "user_function")?.clone(), None))),
     ),
     ("functools:reduce", calls!(reduce)),
+    // The names and the text that `wraps` copies are not in the store.
+    (
+        "functools:wraps",
+        quick!(|args: &Args| {
+            args.need(0, "wrapped")?;
+            Ok::<_, Error>(Val::object(Partial {
+                function: Val::object(Same),
+                args: Args::default(),
+            }))
+        }),
+    ),
 ];

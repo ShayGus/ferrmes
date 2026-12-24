@@ -679,9 +679,10 @@ type Layers = (Map<String, Value>, Map<String, Value>);
 
 /// The variables of the home, and those of the administrator, with the values of the names in them.
 pub(super) async fn layers(near: &Live<'_>, home: &Path, ask: Ask<'_>) -> Step<Layers> {
-    let managed = match ask.with_managed {
-        true => crate::settings::managed::folder(near).await?,
-        false => None,
+    let managed = if ask.with_managed {
+        crate::settings::managed::folder(near).await?
+    } else {
+        None
     };
     let own = if is_elsewhere(near, home).await? {
         None
@@ -692,49 +693,46 @@ pub(super) async fn layers(near: &Live<'_>, home: &Path, ask: Ask<'_>) -> Step<L
         return Ok(Layers::default());
     }
     let mut live = None;
-    let mut known = match ask.known {
-        Some(mut known) => {
-            if let Some(names) = &ask.live_names {
-                let mut now = locked_before_files(near).await?;
-                let mut of_live = Map::new();
-                for (name, value) in &now {
-                    if names.call("", [name]).await? {
-                        of_live.insert(name.clone(), value.clone());
-                    }
+    let mut known = if let Some(mut known) = ask.known {
+        if let Some(names) = &ask.live_names {
+            let mut now = locked_before_files(near).await?;
+            let mut of_live = Map::new();
+            for (name, value) in &now {
+                if names.call("", [name]).await? {
+                    of_live.insert(name.clone(), value.clone());
                 }
-                let mut kept = Map::new();
-                for (name, value) in known {
-                    if !names.call::<bool>("", [&name]).await? {
-                        kept.insert(name, value);
-                    }
-                }
-                known = kept;
-                known.extend(of_live);
-                known.insert("HERMES_HOME".to_owned(), text(home).into());
-                now.insert("HERMES_HOME".to_owned(), text(home).into());
-                live = Some(now);
             }
-            known
+            let mut kept = Map::new();
+            for (name, value) in known {
+                if !names.call::<bool>("", [&name]).await? {
+                    kept.insert(name, value);
+                }
+            }
+            known = kept;
+            known.extend(of_live);
+            known.insert("HERMES_HOME".to_owned(), text(home).into());
+            now.insert("HERMES_HOME".to_owned(), text(home).into());
+            live = Some(now);
         }
-        None => {
-            let is_process = match ask.is_process {
-                Some(is_process) => is_process,
-                None => is_of_process(near, home).await?,
-            };
-            if is_process {
-                locked_before_files(near).await?
-            } else {
-                let mut all = environ(near).await?;
-                all.retain(|name, _| is_global(name));
-                all.insert("HERMES_HOME".to_owned(), text(home).into());
-                all
-            }
+        known
+    } else {
+        let is_process = match ask.is_process {
+            Some(is_process) => is_process,
+            None => is_of_process(near, home).await?,
+        };
+        if is_process {
+            locked_before_files(near).await?
+        } else {
+            let mut all = environ(near).await?;
+            all.retain(|name, _| is_global(name));
+            all.insert("HERMES_HOME".to_owned(), text(home).into());
+            all
         }
     };
     let names = ask.live_names.as_ref();
     let own = layer(near, own, &mut known, &mut live, names).await?;
     for (name, value) in ask.fill {
-        let value_now = own.get(&name).map(str_of).unwrap_or_default();
+        let value_now = own.get(&name).map_or_default(str_of);
         if cleaned(&name, &value_now).is_empty() {
             known.insert(name, value);
         }
@@ -886,8 +884,7 @@ pub(super) async fn is_in_update(near: &Live<'_>) -> Step<bool> {
 fn backend_of(env: &Map<String, Value>) -> String {
     let name = env
         .get(BACKEND)
-        .map(str_of)
-        .unwrap_or_default()
+        .map_or_default(str_of)
         .trim_matches(is_space)
         .to_lowercase();
     if name.is_empty() {

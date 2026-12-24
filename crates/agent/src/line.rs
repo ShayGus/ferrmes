@@ -9,7 +9,9 @@ use std::{
     },
 };
 
-use ferrmes_objects::{Args, Context, Dict, Error, Form, Key, Place, Result, Val, World};
+use ferrmes_objects::{
+    Args, Context, Dict, Error, Form, Key, Place, Result, Val, World, on_a_thread,
+};
 use futures_util::FutureExt;
 use serde_json::{Map, Value, json};
 use tokio::{
@@ -460,7 +462,7 @@ impl Line {
         let own = world.clone();
         let work = Arc::clone(&context).scope(async move { question.run(&own).await });
         let answer = move |result: Result| {
-            let answer = line.answer(id, result, &args, &raw, &context, number, &world);
+            let answer = line.answer(id, &result, &args, &raw, &context, number, &world);
             line.send(answer);
         };
         let world = reader.world;
@@ -476,13 +478,13 @@ impl Line {
                 |place| place.number(),
             );
             let work = world.on_thread(number, work);
-            tokio::spawn(async move {
+            on_a_thread(async move {
                 answer(work.await);
                 drop(place);
             });
         } else if is_nested && !is_async {
             let work = world.on_thread(1, work);
-            tokio::spawn(async move { answer(work.await) });
+            on_a_thread(async move { answer(work.await) });
         } else {
             let task = world.start_on_loop(work);
             if is_async {
@@ -500,7 +502,7 @@ impl Line {
     fn answer(
         &self,
         id: u64,
-        result: Result,
+        result: &Result,
         args: &Args,
         raw: &[Option<Value>],
         context: &Arc<Context>,
@@ -510,7 +512,7 @@ impl Line {
         let mut writer = Writer::new(&self.objects, world);
         let mut parts = Map::new();
         parts.insert("re".to_owned(), id.into());
-        let (name, value) = match &result {
+        let (name, value) = match result {
             Ok(value) => ("ok", writer.value(value)),
             Err(error) if error.class() == "asyncio.exceptions:CancelledError" => {
                 ("cancelled", true.into())

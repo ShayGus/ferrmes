@@ -165,7 +165,7 @@ pub(in crate::life) const RULES: &[Rule] = &[
             let Some(task) = runner.child("_startup_warmup_task").await? else {
                 return Ok(());
             };
-            if task.call("done", ()).await? {
+            if task.says("done", ()).await? {
                 return Ok(());
             }
             let limit: f64 = runner.function(WARMUP_LIMIT, ()).await?;
@@ -251,7 +251,7 @@ pub(in crate::life) const RULES: &[Rule] = &[
     ),
     inner!(REPORT, |call, message: Value, level: Value| async {
         let task = Live::argument(call, "task");
-        if task.call("cancelled", ()).await? {
+        if task.says("cancelled", ()).await? {
             return Ok(());
         }
         if let Some(error) = task.make("exception", ()).await? {

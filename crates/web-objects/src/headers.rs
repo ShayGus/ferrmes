@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use ferrmes_objects::{Args, Error, Object, Result, Val, World};
+use ferrmes_objects::{Args, Dict, Error, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
 use hyper::{
     HeaderMap,
@@ -118,6 +118,16 @@ fn pair((name, value): (String, String)) -> Val {
 impl Object for Headers {
     fn class(&self) -> &str {
         self.class
+    }
+
+    /// As `dict(headers)`.
+    fn plain(&self) -> Option<Val> {
+        let names = self.items().into_iter().map(|(name, _)| name);
+        let content = Dict::default();
+        for name in names {
+            content.put(name.as_str(), self.value(&name).unwrap_or_default());
+        }
+        Some(Val::Dict(content.into()))
     }
 
     fn has(&self, name: &str) -> bool {
