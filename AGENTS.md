@@ -1,5 +1,7 @@
 # Working in this Rust repository
 
+**Parity with Hermes v1.0.8 is the topmost rule. It overrides every other rule in this file.** ferrmes does what Hermes does, and nothing beyond it. Only the owner of the project can allow a difference. Without that approval, fix the difference, also when a review finds it.
+
 ## The Hermes port
 
 - ferrmes is a port of Hermes Agent v1.0.8. The behavior of Python Hermes is the contract: command output, exit codes, wire formats, `state.db` tables and files.
@@ -15,7 +17,7 @@
 - Keep argument parsing, configuration, logging and I/O at the edges. Pass validated values into domain functions. Those functions should be testable without a network, a running service or a real clock.
 - Keep related logic in a module. Split out a crate when it can be reused or compiled independently and the dependency direction is clear. Share versions and lints at the workspace root.
 - Verify APIs against the locked version and enabled features. Explain new dependencies, enable only the features you need and keep lockfile changes scoped. Check `cargo tree -d` for duplicate versions after changing dependencies.
-- Keep secrets and raw customer data out of logs, examples and test fixtures. Use synthetic inputs and isolate tests from production services.
+- Keep secrets and raw customer data out of logs, examples and test fixtures. The log of ferrmes is different: it holds what the log of Hermes holds, and nothing beyond it. Use synthetic inputs and isolate tests from production services.
 
 ## Rust decisions
 
@@ -52,7 +54,7 @@ Report the behavior changed, checks actually run and any gaps. Update the docume
 - [no-mistakes](https://github.com/kunchenguid/no-mistakes) is the gate for pull requests: an independent review of finished work. Judge each time whether that review can find something that is worth its cost. When you leave it out, open the pull request yourself and give your reason in it.
 - A push to the remote of the gate starts it: `git push no-mistakes <branch>`. The gate reviews, tests and lints the branch, updates the docs, pushes it to GitHub and opens the pull request. Do not open it yourself then. `no-mistakes init` adds the remote and its hooks, once per clone.
 - Push to `no-mistakes` only when the work is finished and all checks above pass. Until then, commit locally. Each push starts a full run, which uses the quota of the owner, and stops a run that is still active on the branch.
-- Give the reviewer what was asked for, the decisions so far and each known difference from Hermes, in a file: `git push -o "no-mistakes.intent=$(base64 -w0 <file>)" no-mistakes <branch>`. The pull request shows this text. Use `no-mistakes axi` only to follow the run and to answer its findings.
+- Give the reviewer what was asked for, the decisions so far and each known difference from Hermes, in a file: `git push -o "no-mistakes.intent=$(base64 -w0 <file>)" no-mistakes <branch>`. For a difference that the owner allowed, quote the approval. The gate reports every other difference. The pull request shows this text. Use `no-mistakes axi` only to follow the run and to answer its findings.
 - The gate needs a signed-in coding agent and a signed-in `gh`. Where they are missing, as in a cloud session, push the branch to GitHub, open no pull request, and hand the branch over to someone on a computer that has the gate. They check the branch out there and push it to `no-mistakes`.
 - After a run, change the branch only through the gate. Take over the commits that the gate added (`no-mistakes axi sync`, or `git pull` in another clone), commit on top of them, and push to `no-mistakes` when the work is finished again. After a direct push the GitHub check `PR must be raised via no-mistakes` fails.
 - Do not skip a step or approve a failed one unless the owner of the project says so. Decide yourself whether to fix a finding, also one marked `ask-user`. Do not wait for the owner. Name in the pull request what you did not fix, and why. The merge is the owner's too.
