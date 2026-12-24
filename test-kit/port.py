@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes Python functions of Hermes as Rust functions that work on the values of the store.
 
-usage: port.py FOLDER MODULE...
+usage: port.py [--asked] FOLDER MODULE...
        port.py FOLDER...
 
 FOLDER is a folder of a package, such as `crates/storage/src/base`. Each module gives one file there, and `mod.rs` has
@@ -9,6 +9,8 @@ the list of all names (`NAMES`). `cargo fmt` runs over them. A function that the
 name and the line. The script leaves out each function that Rust has in another folder, such as a rule. So a function
 that needs other code than Python has gets it there, by hand. `persistence.core.*` is a module with all modules in it.
 Without a module, the script writes the modules of the last time again, and it takes more than one folder.
+With `--asked` it writes only the functions that other Rust code names, and those that they use: a module of the agent can
+have some that no gateway needs.
 
 The next steps for a new module: put it into `HELPERS` in `test-kit/snapshot.py` and run that script, give `NAMES` of the
 folder to `World::new`, and compare the functions with Python in `crates/stdlib/tests/python/cases`, see `stdlib.py`.
@@ -43,7 +45,7 @@ let loop macro match mod move mut override priv pub ref return self Self static 
 unsafe unsized use virtual where while yield abstract become""".split())
 # Names that the Rust code of each function uses itself.
 OWN_WORDS = {"world", "locals", "args", "text", "call", "item", "slice", "list", "set", "op", "equal", "ordered", "contains",
-             "block", "enter", "leave", "takes", "raised", "shown", "change", "unpack", "negative", "inverted", "code", "ok"}
+             "block", "enter", "leave", "takes", "raised", "shown", "change", "unpack", "negative", "inverted", "code", "ok", "unknown"}
 OPERATORS = {ast.Add: "Add", ast.Sub: "Sub", ast.Mult: "Mul", ast.Div: "Div", ast.FloorDiv: "Floor", ast.Mod: "Mod",
              ast.Pow: "Pow", ast.BitOr: "Or", ast.BitAnd: "And", ast.BitXor: "Xor", ast.LShift: "Left", ast.RShift: "Right"}
 ORDERS = {ast.Lt: "is_lt", ast.LtE: "is_le", ast.Gt: "is_gt", ast.GtE: "is_ge"}
@@ -54,6 +56,7 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
 FROM = "//! From: "
+ASKED = "--asked"
 
 
 class CannotWrite(Exception):
@@ -215,9 +218,12 @@ class Module:
         self.package = name if self.path.name == "__init__.py" else name.rpartition(".")[0]
         self.functions, self.taken = [], set()
 
+    def read(self):
+        self.walk(self.tree.body, "", None)
+        return self
+
     def write(self):
         """The Rust code of all functions, and their names."""
-        self.walk(self.tree.body, "", None)
         library = "ferrmes_stdlib::{code, code::*}" if self.functions else "ferrmes_objects::Names"
         lines = [f"//! `{self.name}` of Hermes, written by `test-kit/port.py`.", "", f"use {library};", ""]
         for _, _, code in self.functions:
@@ -226,6 +232,15 @@ class Module:
         lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in self.functions if "<locals>" not in name]
         lines += ["];", ""]
         return "\n".join(lines)
+
+    def outside(self):
+        """All parts of the module outside of its functions and classes."""
+        todo = list(self.tree.body)
+        while todo:
+            node = todo.pop()
+            yield node
+            if not isinstance(node, (*FUNCTIONS, ast.ClassDef)):
+                todo += ast.iter_child_nodes(node)
 
     def walk(self, body, owner, klass):
         for node in body:
@@ -585,7 +600,8 @@ class Function:
         lines = []
         for target in node.targets:
             if isinstance(target, ast.Name):
-                lines += self.assign(target, "Val::None")
+                if not self.find(target.id)[1].startswith("_"):  # else no line reads the name
+                    lines += self.assign(target, "Val::None")
             elif isinstance(target, ast.Attribute):
                 lines.append(f"remove_field(world, {self.ref(target.value)}, {rust_text(self.field(target.attr))}).await?;")
             elif isinstance(target, ast.Subscript):
@@ -607,10 +623,10 @@ class Function:
             lines += ["else {", *other, "}"]
         return lines, ends and other_ends
 
-    def loop(self, head, node, start=()):
+    def loop(self, head, node, start=(), is_endless=False):
         """A loop. `else` of a loop runs when no `break` ended it."""
         label = "'" + self.new("whole") if node.orelse else None
-        before, self.end = self.end, f"break {label} false" if label else "break"
+        before, self.end = self.end, "{}" if is_endless else f"break {label} false" if label else "break"
         body, _ = self.body(node.body)
         self.end = before
         lines = [f"{head} {{", *start, *body, "}"]
@@ -972,6 +988,9 @@ class Function:
             return f"world.name({rust_text(f'builtins:{node.id}')})?"
         if re.search(rf"(global {node.id}\b|^{node.id}\b)", self.module.path.read_text(), re.MULTILINE):
             return f"world.look_up({rust_text(f'{self.module.name}:{node.id}')}).await?"
+        if any(isinstance(part, ast.Name) and part.id == node.id and isinstance(part.ctx, ast.Store) or
+               isinstance(part, ast.alias) and (part.asname or part.name) == node.id for part in self.module.outside()):
+            return f"unknown({rust_text(node.id)})?"  # only another system has it, such as `msvcrt`
         self.fail(node, f"nobody knows the name `{node.id}`")
 
     def of_Attribute(self, node):
@@ -1248,15 +1267,61 @@ def modules(names):
             yield path.relative_to(HERMES).as_posix().removesuffix(".py").removesuffix("/__init__").replace("/", ".")
 
 
+def real_name(name):
+    """The name of a function in the module that has its code. Other modules can import it."""
+    module, _, path = name.partition(":")
+    try:
+        thing = importlib.import_module(module)
+        for part in path.split("."):
+            thing = getattr(thing, part)
+    except (AttributeError, ImportError, ValueError):
+        return name
+    return f"{getattr(thing, '__module__', module)}:{getattr(thing, '__qualname__', path)}"
+
+
+def leave_out(modules, folder):
+    """Leaves out the functions that nobody asks for. All methods of a class stay when somebody names the class, because a
+    call does not say the class of its object."""
+    texts = [path.read_text() for part in ("crates", "src") for path in (KIT.parent / part).rglob("*.rs")
+             if folder.resolve() not in path.parents]
+    words = set(re.findall(r'"([\w.]+(?::[\w.<>]+)?)"', "\n".join(texts)))
+    # The Rust code of a function has the names of the functions that it calls.
+    codes, classes = {}, {}
+    for module in modules:
+        for name, _, code in module.functions:
+            owner = name.split(".<locals>")[0]
+            if owner not in codes and "." in owner.split(":")[1] and "<lambda>" not in owner:
+                classes.setdefault(owner.rpartition(".")[0], []).append(owner)
+            codes.setdefault(owner, []).append(code)
+    outside = {f"{module.name}:{node.id}" for module in modules for node in module.outside() if isinstance(node, ast.Name)}
+    todo = {name for name in codes if "<lambda>" in name or name.split(":")[1] in words}
+    todo |= {real_name(name) for name in words | outside if ":" in name and name.split(":")[1]}
+    kept = set()
+    while todo:
+        name = todo.pop()
+        if name in kept:
+            continue
+        kept.add(name)
+        for code in codes.get(name, ()):
+            todo |= {real_name(text) for text in re.findall(r'"([\w.]+:[\w.]+)"', code)}
+        module, path = name.split(":", 1)
+        thing = getattr(sys.modules.get(module), path, None)
+        if isinstance(thing, type):
+            todo.update(classes.get(name, ()), (f"{base.__module__}:{base.__qualname__}" for base in thing.__mro__))
+    for module in modules:
+        module.functions = [part for part in module.functions if part[0].split(".<locals>")[0] in kept]
+
+
 def write(folder, names, done):
     folder.mkdir(parents=True, exist_ok=True)
     files = {}
-    for name in modules(names):
-        file = re.sub(r"_+", "_", name.split(".", 1)[-1].replace(".", "_")).strip("_")
-        module = Module(name, done)
-        code = module.write()
+    all_modules = [Module(name, done).read() for name in modules(names) if name != ASKED]
+    if ASKED in names:
+        leave_out(all_modules, folder)
+    for module in all_modules:
+        file = re.sub(r"_+", "_", module.name.split(".", 1)[-1].replace(".", "_")).strip("_")
         if module.functions:
-            files[file] = code
+            files[file] = module.write()
     for path in folder.glob("*.rs"):
         if path.stem not in files:
             path.unlink()

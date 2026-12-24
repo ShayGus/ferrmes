@@ -12,7 +12,7 @@ use ferrmes_base::{
     rules::{
         HermesError, Rule,
         live::Live,
-        macros::{flow, inner, plain},
+        macros::{flow, plain},
         values::{AnyPath, HermesPath, Plain, PlainRef, Truth, Tuple},
     },
 };
@@ -696,7 +696,7 @@ pub static RULES: &[Rule] = &[
         "cron.scheduler_authority:reconcile_pending",
         |call, allow_connect: Truth| async { reconcile_all(&near!(call), allow_connect.0).await }
     ),
-    inner!(RECOVER, |call, params: Plain| async {
+    flow!(RECOVER, |call, params: Plain| async {
         let near = near!(call);
         let scope = near
             .other("hermes_cli.gateway_client:connect_gateway")

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Asks Python 3.14 for the right results of `crates/stdlib`.
+"""Asks Python 3.14 for the right results of `crates/stdlib`, or of another package.
 
     test-kit/venv/bin/python test-kit/stdlib.py [FOLDER]
 
-`crates/stdlib/tests/python/cases/NAME.py` has small pieces of Python with a blank line between them. The first one runs
+`crates/PACKAGE/tests/python/cases/NAME.py` has small pieces of Python with a blank line between them. The first one runs
 before each of the others. The value of the last line is the result, or the error that comes. `T` is an empty folder.
 This program runs all pieces and writes their results to `results.json`, together with the pieces as trees. The Rust test
 `crates/stdlib/tests/python` runs the trees with the functions in Rust and compares. FOLDER has other pieces in its `cases`,
-such as the ones of `record_store.py`. `at(1700000000.5)` stops the clock there, see `fixed.py`.
+such as the ones of `record_store.py`, or of another package (`crates/background/tests/python`). `at(1700000000.5)` stops the clock there, see `fixed.py`.
 """
 
 import ast

@@ -18,32 +18,17 @@ mod classes;
 type Later<'a, T = Val> = BoxFuture<'a, Result<T>>;
 
 pub(crate) static WORLD: LazyLock<World> = LazyLock::new(|| {
-    let rules = RULES.iter().copied().flat_map(|part| part.iter());
-    let world = World::with_rules(
-        names(),
-        rules.copied().flatten(),
-        ferrmes_stdlib::environ::get,
-    );
+    let world = crate::world(names());
     world.set_root(HERMES);
     world
 });
 
 pub(crate) const HERMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-kit/hermes");
 
-/// The helpers of Hermes that the storage calls.
-static RULES: &[&&[&[Rule]]] = &[
-    &ferrmes_conversation::RULES,
-    &ferrmes_helpers::helpers::RULES,
-    &ferrmes_helpers::secrets::RULES,
-    &ferrmes_helpers::settings::RULES,
-];
-
 fn names() -> impl Iterator<Item = Names> {
-    let own = [CONTEXT_NAMES, super::OWN].into_iter();
+    let own = [CONTEXT_NAMES].into_iter();
     let library = ferrmes_stdlib::NAMES.iter().copied();
-    own.chain(library)
-        .chain(ferrmes_storage::names())
-        .chain(ferrmes_boards::NAMES.into_iter().flatten().copied())
+    own.chain(library).chain(crate::names())
 }
 
 /// The classes that a class comes from.
