@@ -19,6 +19,7 @@ import json
 import logging
 import os
 import pathlib
+import shutil
 import sys
 import threading
 import types
@@ -250,7 +251,7 @@ def forget_turn():
 
 async def serve_dashboard(path):
     """Serves the app of `hermes_cli.web_server` on this Unix socket until the end of the program, for ferrmes, which has
-    the listener that others reach. The folder of the socket must be private. ferrmes says in the header
+    the listener that others reach. The folder of the socket must be private, and it goes when ferrmes ends. ferrmes says in the header
     `x-ferrmes-scope` who asks: `{"client": [host, port], "server": [host, port], "scheme": "http"}`. The gateway has
     started the app before (`GatewayDashboardMount.ensure`)."""
     import uvicorn
@@ -274,7 +275,7 @@ async def serve_dashboard(path):
     server.lifespan = config.lifespan_class(config)
     await server.startup()  # not `serve`, because that also takes the signals of the process
     task = asyncio.create_task(server.main_loop())
-    DASHBOARDS.append((server, task))
+    DASHBOARDS.append((path, server, task))
 
 
 def main(connection, *, pid, parent, ask, state, variables, marks, start=None):
@@ -288,10 +289,15 @@ def main(connection, *, pid, parent, ask, state, variables, marks, start=None):
 
     def receive():
         line.receive_all()
+        for path, *_ in DASHBOARDS:
+            shutil.rmtree(os.path.dirname(path), ignore_errors=True)
         os._exit(1)  # ferrmes is dead, and a gateway that dies has no time for more
 
     async def start_gateway(*args, **named):
         line.begin(asyncio.get_running_loop())
+        home = str(pathlib.Path(sys.modules["gateway"].__file__).parents[1])
+        if not await line.call_async("ferrmes:takes", (home,), {"path": sys.path, "executable": sys.executable}):
+            os._exit(0)  # this Hermes is not v1.0.8, and ferrmes starts it again with its own gateway
         start = "gateway.run_bootstrap:start_gateway"
         if plugins := own_plugins():
             logging.getLogger("ferrmes").info("Python starts together with the gateway, because of these plugins: %s", ", ".join(plugins))
