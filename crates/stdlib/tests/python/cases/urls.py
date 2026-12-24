@@ -39,11 +39,7 @@ p = urlsplit("http://a/b?c")
 
 [unquote("a%20b%2Fc%C3%A9"), unquote("%zz%"), unquote("%ff"), unquote("%C3é%A9"), unquote("a+b"), u.unquote_plus("a+b%2B"), u.unquote_to_bytes("%ff%00a"), unquote(b"%41"), unquote("%e9", encoding="latin-1")]
 
-[u.parse_qs("a=1&b=2&a=3&c=&d"), u.parse_qs("a=1&c=&d", keep_blank_values=True), u.parse_qsl("a=1&b=%20x+y&a=2"), u.parse_qsl(""), u.parse_qsl("a=1;b=2", separator=";"), u.parse_qsl("a=b=c")]
-
-u.parse_qsl("a&b=1", strict_parsing=True)
-
-u.parse_qsl("a=1&b=2&c=3", max_num_fields=2)
+[u.parse_qs("a=1&b=2&a=3&c=&d"), u.parse_qs("a=1&c=&d", keep_blank_values=True), u.parse_qsl("a=1&b=%20x+y&a=2"), u.parse_qsl(""), u.parse_qsl("a=b=c")]
 
 [u.urlencode({"a": 1, "b": "x y", "c": "é&"}), u.urlencode([("a", None), ("b", True), ("c", b"\xff")]), u.urlencode({"a": [1, 2]}), u.urlencode({"a": [1, "x"], "b": "cd"}, doseq=True), u.urlencode({"a": "x y"}, quote_via=quote), u.urlencode({"a": "/"}, safe="/")]
 

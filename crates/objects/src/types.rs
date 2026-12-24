@@ -8,7 +8,9 @@ use futures_util::future::BoxFuture;
 use crate::{
     Args, Error, Key, Object, Result, Table, Val, World,
     classes::Instance,
-    format::{self, percent},
+    codec::Codec,
+    format,
+    percent::percent,
     steps::Items,
     value::{Dict, List, Set, lock},
     world::base16,
@@ -341,6 +343,16 @@ impl Slice {
 
 fn wrong(class: &str, text: impl Into<Val>) -> Error {
     Error::new(&format!("builtins:{class}"), text)
+}
+
+/// The encoding and the way with errors that `encode` and `decode` got.
+fn coding(args: &Args) -> Result<(Codec, String)> {
+    let name = args.get(0, "encoding").map(Val::to_text);
+    let errors = args.get(1, "errors").map(Val::to_text);
+    Ok((
+        Codec::named(name.as_deref().unwrap_or("utf-8"))?,
+        errors.unwrap_or_else(|| "strict".to_owned()),
+    ))
 }
 
 fn place(length: usize, index: i128) -> Option<usize> {
@@ -1277,23 +1289,10 @@ async fn text_method(text: &Arc<str>, name: &str, args: Args, world: &World) -> 
             }
         }
         "count" => text.matches(part(0).as_str()).count().into(),
-        "encode" => match args
-            .get(0, "encoding")
-            .map(|name| name.to_text().to_lowercase().replace('_', "-"))
-        {
-            Some(name) if name == "ascii" && !text.is_ascii() => {
-                return Err(wrong(
-                    "UnicodeEncodeError",
-                    "'ascii' codec can't encode a character: ordinal not in range(128)",
-                ));
-            }
-            Some(name) if name == "latin-1" || name == "iso-8859-1" => text
-                .chars()
-                .map(|letter| u8::try_from(u32::from(letter)).unwrap_or(b'?'))
-                .collect::<Vec<_>>()
-                .into(),
-            _ => text.as_bytes().to_vec().into(),
-        },
+        "encode" => {
+            let (codec, errors) = coding(&args)?;
+            codec.encode(text, &errors)?.into_owned().into()
+        }
         "format" => format::fill(text, &args, world).await?.into(),
         "format_map" => {
             let named = match first() {
@@ -1498,33 +1497,8 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
     };
     Ok(match name {
         "decode" => {
-            let way = args.get(1, "errors").map_or_default(Val::to_text);
-            match (std::str::from_utf8(bytes), way.as_str()) {
-                (Ok(text), _) => text.into(),
-                (_, "replace" | "surrogateescape" | "backslashreplace") => {
-                    String::from_utf8_lossy(bytes).into_owned().into()
-                }
-                (_, "ignore") => bytes
-                    .utf8_chunks()
-                    .map(|chunk| chunk.valid())
-                    .collect::<String>()
-                    .into(),
-                (Err(error), _) => {
-                    let place = error.valid_up_to();
-                    let text = format!(
-                        "'utf-8' codec can't decode byte {:#04x} in position {place}: invalid start byte",
-                        bytes[place]
-                    );
-                    let args = vec![
-                        "utf-8".into(),
-                        Val::Bytes(Arc::clone(bytes)),
-                        place.into(),
-                        (place + 1).into(),
-                        text.into(),
-                    ];
-                    return Err(Error::with_args("builtins:UnicodeDecodeError", args));
-                }
-            }
+            let (codec, errors) = coding(args)?;
+            codec.decode(bytes, &errors)?.into()
         }
         "hex" => base16(bytes).into(),
         "startswith" => bytes.starts_with(part).into(),

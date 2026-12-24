@@ -14,7 +14,6 @@
 mod arguments;
 pub mod atexit;
 mod clock;
-pub mod codec;
 mod collections;
 mod contextlib;
 mod copy;
@@ -34,7 +33,6 @@ mod operator;
 mod os;
 mod os_path;
 mod pathlib;
-mod percent;
 mod prelude;
 mod queue;
 mod random;
