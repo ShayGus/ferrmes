@@ -19,6 +19,7 @@ use tokio::{
 use crate::{
     Args, Error, Names, Native, Object, Result, Val, World,
     builtins::{class, work},
+    classes::Instance,
     task::{self, Cancel, Coroutine, Here, Task, at_the_end_of_a_task_stop, cancelled},
     threads,
     value::{Set, lock},
@@ -724,6 +725,18 @@ struct Queue {
 }
 
 impl Queue {
+    fn of(args: &Args) -> Self {
+        let limit = count(args, "maxsize", 0);
+        Self {
+            items: Mutex::default(),
+            ready: Semaphore::new(0),
+            free: (limit > 0).then(|| Semaphore::new(limit)),
+            limit,
+            open: Mutex::default(),
+            done: Notify::new(),
+        }
+    }
+
     fn push(&self, value: Val) {
         lock(&self.items).push_back(value);
         *lock(&self.open) += 1;
@@ -986,17 +999,16 @@ pub(crate) const NAMES: Names = &[
     ),
     (
         "asyncio:Queue",
-        class!([], |args, _| {
-            let limit = count(&args, "maxsize", 0);
-            let free = (limit > 0).then(|| Semaphore::new(limit));
-            Ok(Val::object(Queue {
-                items: Mutex::default(),
-                ready: Semaphore::new(0),
-                free,
-                limit,
-                open: Mutex::default(),
-                done: Notify::new(),
-            }))
+        class!([], |args, _| Ok(Val::object(Queue::of(&args)))),
+    ),
+    (
+        "asyncio:Queue.__init__",
+        work!(|mut args, _| {
+            let object = args.items.remove(0);
+            if let Some(object) = object.as_object::<Instance>() {
+                *lock(&object.content) = Some(Val::object(Queue::of(&args)));
+            }
+            Ok(Val::None)
         }),
     ),
     (
