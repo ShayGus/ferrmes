@@ -25,7 +25,7 @@ const STORE: &str = "gateway.session_worker_reservation:authority_persistence";
 
 pub(in crate::gateway::automation) const RULES: &[Rule] = &[
     flow!(VERIFY, |call, hello: Value| async {
-        let own = call.get::<Value>("$PID").unwrap_or_default();
+        let own = call.get::<Value>("$HERE").unwrap_or_default();
         verify(&Live::argument(call, "process"), &hello, &own).await
     })
     .keeps(KEPT),
