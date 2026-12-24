@@ -10,6 +10,7 @@ mod headers;
 mod httpx;
 mod reader;
 mod record;
+mod short;
 pub mod ssl;
 #[cfg(test)]
 mod tests;
@@ -28,6 +29,7 @@ pub fn names() -> impl Iterator<Item = Names> {
     [
         aiohttp::NAMES,
         httpx::NAMES,
+        short::NAMES,
         ssl::NAMES,
         url_safety::NAMES,
         urllib::NAMES,

@@ -4,20 +4,25 @@ use std::{
     fmt, io,
     path::PathBuf,
     pin::Pin,
-    sync::{Arc, Mutex, PoisonError},
-    task::{Context, Poll, ready},
+    sync::{Arc, Mutex},
+    task::{Context, Poll},
 };
 
-use futures_util::{Stream, StreamExt, TryStreamExt, stream};
-use hyper::body::{self, Bytes, Frame, SizeHint};
+use futures_util::{Stream, StreamExt};
+use hyper::{
+    body::Bytes,
+    header::{self, HeaderMap, HeaderValue},
+};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+use reqwest::multipart;
 use tokio::fs::File;
-use tokio_util::io::ReaderStream;
-use uuid::Uuid;
 
 use super::{activity::Activity, error::Library};
 
-type Pieces = Pin<Box<dyn Stream<Item = io::Result<Bytes>> + Send>>;
+pub(super) type Pieces = Pin<Box<dyn Stream<Item = io::Result<Bytes>> + Send>>;
+
+/// The connection takes so much in one step. A larger piece would hide that the server does not take it.
+const AT_ONCE: usize = 64 * 1024;
 
 /// The body of a request.
 #[derive(Clone, Default)]
@@ -47,90 +52,66 @@ impl Body {
         Self::Stream(Arc::new(Mutex::new(Some(Box::pin(pieces)))))
     }
 
-    /// The bytes for one connection. `None` means that the stream was used before.
-    pub(super) async fn frames(&self, activity: Arc<Activity>) -> io::Result<Option<Frames>> {
-        let (pieces, length): (Pieces, _) = match self {
-            Self::None => (Box::pin(stream::empty()), Some(0)),
-            Self::Bytes(bytes) => {
-                let length = bytes.len() as u64;
-                (Box::pin(stream::iter([Ok(bytes.clone())])), Some(length))
-            }
-            Self::Form(form) => (form.pieces(), Some(form.length().await?)),
-            Self::Stream(pieces) => {
-                let pieces = pieces.lock().unwrap_or_else(PoisonError::into_inner).take();
-                let Some(pieces) = pieces else {
-                    return Ok(None);
-                };
-                (pieces, None)
-            }
-        };
-        let is_empty = length == Some(0);
-        if is_empty {
-            activity.is_sent();
-        }
-        Ok(Some(Frames {
-            pieces,
-            length,
-            is_done: is_empty,
-            activity,
-        }))
+    pub(super) fn is_empty(&self) -> bool {
+        matches!(self, Self::None)
     }
 }
 
-/// The body on its way to the server. It tells the connection when the last byte is out.
+/// The body on its way to the server. The connection takes the next piece when it has room for it, so the body knows how
+/// far the request is.
 pub(super) struct Frames {
     pieces: Pieces,
+    /// The rest of the piece that goes out now.
+    piece: Bytes,
     /// What is left. `None` is an unknown length, and the body goes out in chunks.
     length: Option<u64>,
-    is_done: bool,
     activity: Arc<Activity>,
 }
 
-impl fmt::Debug for Frames {
-    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
-        to.debug_struct("Frames")
-            .field("length", &self.length)
-            .finish_non_exhaustive()
+impl Frames {
+    pub(super) fn new(pieces: Pieces, length: Option<u64>, activity: Arc<Activity>) -> Self {
+        Self {
+            pieces,
+            piece: Bytes::new(),
+            length,
+            activity,
+        }
     }
 }
 
-impl body::Body for Frames {
-    type Data = Bytes;
-    type Error = io::Error;
+impl Stream for Frames {
+    type Item = io::Result<Bytes>;
 
-    fn poll_frame(
-        mut self: Pin<&mut Self>,
-        context: &mut Context<'_>,
-    ) -> Poll<Option<io::Result<Frame<Bytes>>>> {
-        if self.is_done {
-            return Poll::Ready(None);
+    fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        while self.piece.is_empty() {
+            match self.pieces.poll_next_unpin(context) {
+                Poll::Pending => {
+                    self.activity.waits();
+                    return Poll::Pending;
+                }
+                Poll::Ready(Some(Ok(piece))) => self.piece = piece,
+                Poll::Ready(end) => {
+                    self.activity.is_sent();
+                    return Poll::Ready(end);
+                }
+            }
         }
-        let next = ready!(self.pieces.poll_next_unpin(context));
-        if let (Some(Ok(bytes)), Some(length)) = (&next, self.length) {
-            self.length = Some(length.saturating_sub(bytes.len() as u64));
-        }
-        if next.is_none() || self.length == Some(0) {
-            self.is_done = true;
+        let size = self.piece.len().min(AT_ONCE);
+        let piece = self.piece.split_to(size);
+        self.length = self.length.map(|left| left.saturating_sub(size as u64));
+        if self.length == Some(0) {
             self.activity.is_sent();
+        } else {
+            self.activity.writes();
         }
-        Poll::Ready(next.map(|piece| piece.map(Frame::data)))
-    }
-
-    fn is_end_stream(&self) -> bool {
-        self.is_done
-    }
-
-    fn size_hint(&self) -> SizeHint {
-        self.length
-            .map_or_else(SizeHint::default, SizeHint::with_exact)
+        Poll::Ready(Some(Ok(piece)))
     }
 }
 
-/// `aiohttp.FormData` with files, or `data` and `files` of `httpx`.
+/// `aiohttp.FormData` with files, or `data` and `files` of `httpx`. `reqwest` writes it.
 #[derive(Debug)]
 pub struct Form {
     library: Library,
-    boundary: String,
     parts: Vec<Part>,
     /// `aiohttp` writes the name of a field with `%` codes, unless `quote_fields` is `False`.
     has_plain_names: bool,
@@ -138,7 +119,9 @@ pub struct Form {
 
 #[derive(Clone, Debug)]
 struct Part {
-    head: String,
+    name: String,
+    file: Option<String>,
+    kind: Option<String>,
     content: Content,
 }
 
@@ -160,7 +143,6 @@ impl Form {
     pub fn new(library: Library) -> Self {
         Self {
             library,
-            boundary: Uuid::new_v4().simple().to_string(),
             parts: Vec::new(),
             has_plain_names: false,
         }
@@ -201,92 +183,72 @@ impl Form {
         kind: Option<&str>,
         content: Content,
     ) -> Self {
-        let kind = kind.map_or_else(String::new, |kind| format!("Content-Type: {kind}\r\n"));
-        let place = self.place(name, file);
-        let head = match self.library {
-            Library::Httpx => format!("{place}{kind}"),
-            Library::Aiohttp | Library::Websockets => format!("{kind}{place}"),
-        };
-        self.parts.push(Part { head, content });
+        self.parts.push(Part {
+            name: name.to_owned(),
+            file: file.map(str::to_owned),
+            kind: kind.map(str::to_owned),
+            content,
+        });
         self
     }
 
-    /// `Content-Disposition`
-    fn place(&self, name: &str, file: Option<&str>) -> String {
-        let mut line = "Content-Disposition: form-data".to_owned();
-        let mut add = |key: &str, text: &str| {
-            let slashed = || text.replace('\\', "\\\\").replace('"', "\\\"");
-            let is_simple = text
-                .chars()
-                .all(|letter| letter == '\t' || (' '..='~').contains(&letter));
-            let more = match self.library {
-                Library::Httpx => format!("; {key}=\"{}\"", as_html5(text)),
-                _ if self.has_plain_names => format!("; {key}=\"{}\"", without_lines(&slashed())),
-                _ if key == "filename" => {
-                    format!("; {key}=\"{}\"", utf8_percent_encode(text, PLAIN))
-                }
-                _ if is_simple => format!("; {key}=\"{}\"", slashed()),
-                _ => format!("; {key}*=utf-8''{}", utf8_percent_encode(text, PLAIN)),
-            };
-            line += &more;
+    /// The form for one request.
+    pub(super) async fn build(&self) -> io::Result<multipart::Form> {
+        let is_quoted = self.library != Library::Httpx && !self.has_plain_names;
+        let is_simple = |name: &str| {
+            let mut letters = name.chars();
+            letters.all(|letter| letter == '\t' || (' '..='~').contains(&letter))
         };
-        add("name", name);
-        if let Some(file) = file {
-            add("filename", file);
-        }
-        line + "\r\n"
-    }
-
-    pub(super) fn content_type(&self) -> String {
-        format!("multipart/form-data; boundary={}", self.boundary)
-    }
-
-    fn start(&self, part: &Part) -> String {
-        format!("--{}\r\n{}\r\n", self.boundary, part.head)
-    }
-
-    fn end(&self) -> String {
-        format!("--{}--\r\n", self.boundary)
-    }
-
-    async fn length(&self) -> io::Result<u64> {
-        let mut length = self.end().len() as u64;
-        for part in &self.parts {
-            let content = match &part.content {
-                Content::Bytes(bytes) => bytes.len() as u64,
-                Content::File(path) => tokio::fs::metadata(path).await?.len(),
-            };
-            length += self.start(part).len() as u64 + content + 2;
-        }
-        Ok(length)
-    }
-
-    fn pieces(&self) -> Pieces {
-        let mut pieces: Vec<Pieces> = Vec::new();
-        for part in &self.parts {
-            pieces.push(one(self.start(part)));
-            pieces.push(match &part.content {
-                Content::Bytes(bytes) => Box::pin(stream::iter([Ok(bytes.clone())])),
-                Content::File(path) => {
-                    let path = path.clone();
-                    let open = async move {
-                        Ok::<_, io::Error>(ReaderStream::with_capacity(
-                            File::open(path).await?,
-                            64 * 1024,
-                        ))
-                    };
-                    Box::pin(stream::once(open).try_flatten())
+        let form = multipart::Form::new();
+        let mut form = if is_quoted && !self.parts.iter().all(|part| is_simple(&part.name)) {
+            form.percent_encode_attr_chars()
+        } else {
+            form.percent_encode_noop()
+        };
+        for Part {
+            name,
+            file,
+            kind,
+            content,
+        } in &self.parts
+        {
+            let mut part = match content {
+                Content::Bytes(bytes) => {
+                    multipart::Part::stream_with_length(bytes.clone(), bytes.len() as u64)
                 }
-            });
-            pieces.push(one("\r\n".to_owned()));
+                Content::File(path) => {
+                    let file = File::open(path).await?;
+                    let length = file.metadata().await?.len();
+                    multipart::Part::stream_with_length(file, length)
+                }
+            };
+            if let Some(kind) = kind {
+                // `reqwest` takes only a right type here, and Python any text.
+                part = if multipart::Part::text("").mime_str(kind).is_ok() {
+                    part.mime_str(kind).map_err(io::Error::other)?
+                } else {
+                    let value = HeaderValue::from_str(kind).map_err(io::Error::other)?;
+                    part.headers(HeaderMap::from_iter([(header::CONTENT_TYPE, value)]))
+                };
+            }
+            if let Some(file) = file {
+                // `reqwest` puts the slashes before `"` and `\`.
+                part = part.file_name(match self.library {
+                    Library::Httpx => as_html5(file),
+                    _ if is_quoted => utf8_percent_encode(file, PLAIN).to_string(),
+                    _ => without_lines(file),
+                });
+            }
+            let slashed = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
+            let name = match self.library {
+                Library::Httpx => as_html5(name).replace('\\', "\\\\"),
+                _ if is_quoted && !is_simple(name) => name.clone(),
+                _ => without_lines(&slashed(name)),
+            };
+            form = form.part(name, part);
         }
-        pieces.push(one(self.end()));
-        Box::pin(stream::iter(pieces).flatten())
+        Ok(form)
     }
-}
-
-fn one(text: String) -> Pieces {
-    Box::pin(stream::iter([Ok(text.into())]))
 }
 
 /// A line end in the name of a file must not start a new line of the head.
@@ -298,7 +260,6 @@ fn without_lines(text: &str) -> String {
 fn as_html5(text: &str) -> String {
     let replaced = |letter| match letter {
         '"' => "%22".to_owned(),
-        '\\' => "\\\\".to_owned(),
         '\0'..='\u{1f}' if letter != '\u{1b}' => format!("%{:02X}", u32::from(letter)),
         letter => letter.to_string(),
     };

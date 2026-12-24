@@ -62,8 +62,9 @@ ferrmes-objects = { path = "crates/objects" }
 ferrmes-slack = { path = "crates/slack" }
 ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
-ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-stdlib = { path = "crates/stdlib" }
+ferrmes-discord = { path = "crates/discord" }
+ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }
@@ -78,17 +79,16 @@ ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
 ferrmes-apps = { path = "crates/apps" }
 ferrmes-relay = { path = "crates/relay" }
+async-compression = { version = "0.4.54", features = ["tokio", "brotli", "deflate", "gzip", "zlib", "zstd"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 ferrmes-google-chat = { path = "crates/google_chat" }
 ferrmes-matrix = { path = "crates/matrix" }
 ferrmes-teams = { path = "crates/teams" }
-axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
-brotli-decompressor = "6.4.2"
 bytes = "1.12.2"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
-cookie_store = "0.22.1"
 dns-lookup = "4.0.2"
 encoding_rs = "0.8.44"
 fallible-iterator = "0.3.0"
@@ -105,16 +105,16 @@ html-escape = "0.3.1"
 http = "1.6.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
+hyper-rustls = { version = "0.27.11", default-features = false, features = ["http1"] }
 hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "tokio"] }
 idna = "1.1.0"
 indexmap = "2.15.0"
 ipnet = "2.12.3"
 itertools = "0.16.0"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
-itertools = "0.16.0"
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
-ipnet = "2.12.3"
+libc = "0.2.192"
 libyaml-safer = "0.3.0"
 matchit = "0.8.4"
 matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwarding"] }
@@ -130,7 +130,7 @@ process-wrap = { version = "11.1.0", default-features = false, features = ["proc
 procfs = { version = "0.18.0", default-features = false }
 rand = "0.10.5"
 regex = "1.13.2"
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "cookies", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
 ruma = { version = "0.18.0", features = ["client-api-c"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "time"] }
 rustpython-format = { version = "0.4.0", default-features = false, features = ["num-bigint"] }
@@ -138,6 +138,7 @@ serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order", "raw_value"] }
 sha1 = "0.11.0"
 sha2 = "0.11.3"
+rust-netrc = "0.1.2"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 signal-hook = { version = "0.4.6", default-features = false }
 socket2 = { version = "0.6.7", features = ["all"] }
@@ -149,6 +150,7 @@ tokio-rustls = "0.26.6"
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
+tower-layer = "0.3.3"
 tower-service = "0.3.3"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["env-filter", "fmt", "std"] }
@@ -161,6 +163,7 @@ vodozemac = "0.12.0"
 zstd = "0.14.6"
 uzers = { version = "0.12.2", default-features = false }
 which = "8.0.7"
+
 [lints]
 workspace = true
 

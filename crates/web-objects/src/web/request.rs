@@ -278,7 +278,7 @@ impl Request {
 
 impl Object for Request {
     fn class(&self) -> &'static str {
-        "aiohttp.web:Request"
+        "aiohttp.web_request:Request"
     }
 
     fn get(&self, name: &str) -> Option<Val> {
