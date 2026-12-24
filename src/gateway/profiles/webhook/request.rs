@@ -120,6 +120,8 @@ struct Accepted {
 }
 
 /// Finds the route and checks the signature. The sender of a refused request gets an answer at once.
+/// `gateway.platforms.webhook:WebhookAdapter._resolve_route` of Hermes.
+/// `gateway.platforms.webhook:WebhookAdapter._read_authenticated_body` of Hermes.
 async fn accept(call: &Call, adapter: &str) -> Result<Accepted, Halt> {
     tell::<Value>(call, adapter, "_reload_dynamic_routes", json!([])).await?;
     let Place { route_name, .. } = or_python(call.need(PLACE))?;
@@ -239,6 +241,7 @@ async fn request_profile(call: &Call) -> Option<Answer> {
 }
 
 /// The content of a request: JSON, or the fields of a form.
+/// `gateway.platforms.webhook:WebhookAdapter._parse_body` of Hermes.
 fn content(body: &[u8]) -> Result<Value, Halt> {
     // Python guesses the encoding of other bytes.
     let text = str::from_utf8(body).map_err(|_| Halt::ForPython)?;

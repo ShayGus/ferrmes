@@ -110,6 +110,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
     Rule::flow(TOOL_END, &[], |call| {
         Box::pin(async move { Some(Answer::result(tool_ends(&call).await)) })
     }),
+    // `gateway.platforms.api_server:APIServerAdapter._make_run_event_callback` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_make_run_event_callback",
         &[],
@@ -142,6 +143,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         &[],
         |call| Box::pin(async move { finish(run_agent(&call).await) }),
     ),
+    // `gateway.platforms.api_server:APIServerAdapter.run_internal_session_turn` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:run_internal_session_turn",
         &[DELAYS],
@@ -646,6 +648,7 @@ fn is_known_text(value: &Value) -> bool {
 }
 
 /// The start of the result of a tool. The secrets go out first, so that no half of one stays at the end.
+/// `gateway.platforms.api_server_runs:_tool_completed_preview` of Hermes.
 async fn preview(call: &Call) -> Result<Value, HermesError> {
     let result: Value = call.get("result").unwrap_or_default();
     let text = match result {

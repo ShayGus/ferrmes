@@ -153,6 +153,9 @@ fn hermes_starts_ferrmes_until_the_swap_is_off() {
         own("--quiet", "start"),
         "Hermes got {'verbose': 2, 'force': True}\n"
     );
+    let mut find = Command::new("find");
+    let left = find.arg(hermes).args(["-name", "ferrmes*"]).output();
+    assert_eq!(String::from_utf8_lossy(&left.unwrap().stdout), "");
     // A second time changes nothing.
     swap(hermes, "off");
 }

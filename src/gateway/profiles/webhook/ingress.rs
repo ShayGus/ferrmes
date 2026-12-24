@@ -61,6 +61,10 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         Box::pin(async move { Some(Answer::result(save(&call).await)) })
     })
     .in_step(),
+    Rule::flow(ingress!("_prepared"), &[], |call| {
+        Box::pin(async move { Some(Answer::result(prepare(&call).await)) })
+    })
+    .in_step(),
     Rule::flow(ingress!("_release_preparation"), &[], |call| {
         Box::pin(async move { Some(Answer::result(forget_files(&call).await)) })
     }),
@@ -348,6 +352,30 @@ async fn save_idle(call: &Call, owner: &Live<'_>, event: &Live<'_>) -> Result<Va
     let save = Live::name(call, ingress!("_admit_native"));
     let saved = save.make_named("", json!([owner, event]), named).await?;
     Ok(json!(saved))
+}
+
+/// The event in the form for the list, and the name of its sender. A sender without a right gets an error here.
+async fn prepare(call: &Call) -> Result<Value, HermesError> {
+    let owner = Live::argument(call, "authority");
+    let media = |name: &str| owner.other(&format!("gateway.session_ingress_media:{name}"));
+    let envelope = |name: &str| owner.other(&format!("gateway.session_envelope:{name}"));
+    let scope = media("capture_lease").open("", [&owner], json!({})).await?;
+    let files = scope.object()?;
+    let work = async {
+        let args = json!([part_of(&owner, "runner"), Object::argument("event")]);
+        let done = envelope("prepare_native").part_of("", args).await;
+        if done.is_err() {
+            // Nothing in the list needs the files that came with the event.
+            media("abandon_capture").call::<Value>("", [&files]).await?;
+        }
+        done
+    };
+    let payload = scope.leave(work.await).await?;
+    let event = envelope("restore_native").part_of("", [&payload]).await?;
+    let sender = made(ingress!("_principal"), json!([part_of(&event, "source")]));
+    Ok(json!(Tuple {
+        items: (payload, sender),
+    }))
 }
 
 /// Saves the event, if it is not in the list yet and no plugin takes it.

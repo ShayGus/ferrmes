@@ -219,6 +219,7 @@ impl<'a> Parts<'a> {
     }
 
     /// The next part. `None` is the end of the turn.
+    /// `gateway.platforms.api_server_openai_routes:_iter_stream_items` of Hermes.
     pub(super) async fn next(&mut self) -> Result<Option<Part>, HermesError> {
         const TICK: f64 = 0.5;
         loop {

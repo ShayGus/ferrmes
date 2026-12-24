@@ -62,6 +62,7 @@ struct Page<'a> {
 
 impl<'a> Page<'a> {
     /// The error is a text for the client.
+    /// `gateway.platforms.api_server_store:_parse_api_before_cursor` of Hermes.
     fn read(query: &'a Map<String, Value>) -> Result<Self, &'static str> {
         let get = |name| query.get(name).and_then(Value::as_str);
         let order = get("order");
@@ -128,6 +129,7 @@ async fn wrong_place(call: &Call, error: HermesError) -> Halt {
     }
 }
 
+/// `gateway.platforms.api_server_store:read_session_messages_response` of Hermes.
 async fn page(call: &Call) -> Result<Answer, Halt> {
     let (id, _) = existing(call).await?;
     let (id, store) = newest(call, &id).await?;
@@ -185,6 +187,7 @@ async fn page(call: &Call) -> Result<Answer, Halt> {
     Ok(json!(Made::by("aiohttp.web:json_response", [body], json!({}))).into())
 }
 
+/// `gateway.platforms.api_server_store:read_session_single_message_response` of Hermes.
 async fn message(call: &Call) -> Result<Answer, Halt> {
     let not_there = || {
         let code = json!({"code": "message_not_found"});

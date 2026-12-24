@@ -2,6 +2,7 @@
 
 pub(super) mod decide;
 pub(super) mod files;
+pub(super) mod lock;
 pub(super) mod owner;
 pub(super) mod record;
 pub(super) mod running;

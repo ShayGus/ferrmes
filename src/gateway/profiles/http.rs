@@ -22,6 +22,7 @@ impl Reply {
     }
 
     /// `{"error": text}`.
+    /// `gateway.platforms.webhook:_json_error` of Hermes.
     pub(super) fn error(status: u16, text: impl Into<Value>) -> Self {
         Self::new(status, json!({"error": text.into()}))
     }

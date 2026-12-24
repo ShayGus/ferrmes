@@ -7,8 +7,11 @@ mod graph;
 mod headers;
 mod host;
 mod http;
+mod http_limits;
+mod launch;
 mod links;
 mod listen;
+pub(in crate::gateway) mod prepared;
 mod regex;
 pub(in crate::gateway) mod secrets;
 mod served;
@@ -20,6 +23,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     api::admission::RULES,
     api::agent_setup::RULES,
     api::agent_turn::RULES,
+    api::agents::RULES,
     api::answers::RULES,
     api::binding::RULES,
     api::bot_chat::RULES,
@@ -77,10 +81,13 @@ pub(super) const RULES: &[&[Rule]] = &[
     graph::RULES,
     host::decide::RULES,
     host::files::RULES,
+    host::lock::RULES,
     host::owner::RULES,
     host::record::RULES,
     host::running::RULES,
     host::topology::RULES,
+    http_limits::RULES,
+    launch::RULES,
     links::backoff::RULES,
     links::boot::RULES,
     links::claims::RULES,
@@ -101,6 +108,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     listen::start::RULES,
     listen::token::RULES,
     listen::verbs::RULES,
+    prepared::RULES,
     served::homes::RULES,
     served::hooks::RULES,
     served::identity::RULES,
@@ -120,6 +128,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     webhook::replay::RULES,
     webhook::request::RULES,
     webhook::routes::RULES,
+    webhook::seen::RULES,
     webhook::send::RULES,
     webhook::signature::RULES,
     webhook::template::RULES,

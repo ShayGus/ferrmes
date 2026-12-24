@@ -94,6 +94,7 @@ pub(super) fn delivery_id(
     headers: &Headers,
     body: &[u8],
 ) -> Option<String> {
+    // `gateway.platforms.webhook:_signed_content_id` of Hermes.
     let sum = |parts: &[&[u8]]| {
         let sum = parts.iter().fold(Sha256::new(), Sha256::chain_update);
         format!("sha256:{}", lower::encode_string(&sum.finalize()))

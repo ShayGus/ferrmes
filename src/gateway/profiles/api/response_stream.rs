@@ -139,6 +139,7 @@ impl Turn {
     }
 
     /// The chat with the message of this turn.
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream._history_with_user` of Hermes.
     fn chat(&self) -> Vec<Value> {
         let mut chat = self.before.clone();
         chat.push(json!({"role": "user", "content": self.message}));
@@ -249,6 +250,7 @@ impl<'a> Stream<'a> {
         Ok(stream)
     }
 
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream._item_id` of Hermes.
     fn new_id(&mut self, kind: &str, call_id: Option<&str>, is_comment: bool) -> String {
         let items = (kind.to_owned(), call_id.map(str::to_owned), is_comment);
         // Each kind that this file uses has an id.
@@ -256,6 +258,7 @@ impl<'a> Stream<'a> {
     }
 
     /// The place of a new item. All clients of one request get the same places.
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream._output_index` of Hermes.
     async fn next_place(&mut self, item: &str) -> Result<i64, HermesError> {
         let place = match &self.turn.key {
             Some((key, _)) => {
@@ -299,6 +302,7 @@ impl<'a> Stream<'a> {
     }
 
     /// Sends an event with its name and its number. A new piece of text goes out as it came.
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.write_event` of Hermes.
     async fn send_with(
         &mut self,
         event: &str,
@@ -344,6 +348,7 @@ impl<'a> Stream<'a> {
         self.events.send(event, &sent).await
     }
 
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.envelope` of Hermes.
     fn envelope(&self, status: &str) -> Map<String, Value> {
         fields(json!({
             "id": self.turn.id, "object": "response", "status": status, "created_at": self.turn.created,
@@ -352,6 +357,7 @@ impl<'a> Stream<'a> {
     }
 
     /// The whole answer at the end of the turn.
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.terminal_envelope` of Hermes.
     fn last_envelope(&self, status: &str, items: Vec<Value>, error: Option<&str>) -> Value {
         let mut envelope = self.envelope(status);
         envelope.insert("output".to_owned(), items.into());
@@ -367,6 +373,8 @@ impl<'a> Stream<'a> {
         envelope.into()
     }
 
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.persist_snapshot` of Hermes.
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream._persist_snapshot` of Hermes.
     async fn save(&self, envelope: &Value, chat: Vec<Value>) -> Result<(), HermesError> {
         if !self.turn.is_saved {
             return Ok(());
@@ -377,6 +385,7 @@ impl<'a> Stream<'a> {
     }
 
     /// Saves what is there when the client went away, so that it can continue the chat later.
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.persist_incomplete_if_needed` of Hermes.
     async fn save_unfinished(&self) -> Result<(), HermesError> {
         if !self.turn.is_saved || self.saver.field("terminal_snapshot_persisted").await? {
             return Ok(());
@@ -415,6 +424,8 @@ impl<'a> Stream<'a> {
     }
 
     /// Sends all parts of the agent until its end.
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream._batch_flush_after` of Hermes.
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.cancel_batch_timer` of Hermes.
     async fn read_all(&mut self) -> Result<(), HermesError> {
         let queue = ["stream_q", "agent_task"].map(|name| Live::argument(self.call, name));
         let wrong = || HermesError::new("builtins:TypeError", "the pause is no number");
@@ -455,6 +466,8 @@ impl<'a> Stream<'a> {
         }
     }
 
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.dispatch` of Hermes.
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.emit_status` of Hermes.
     async fn dispatch(&mut self, name: &str, given: &Named) -> Result<(), HermesError> {
         let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
         match name {
@@ -495,6 +508,7 @@ impl<'a> Stream<'a> {
         }
     }
 
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.flush_batch` of Hermes.
     async fn send_batch(&mut self) -> Result<(), HermesError> {
         match self.batch.take() {
             Some((text, _)) => self.send_text(&text).await,
@@ -502,6 +516,8 @@ impl<'a> Stream<'a> {
         }
     }
 
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream._open_message_item` of Hermes.
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.emit_text_delta` of Hermes.
     async fn send_text(&mut self, text: &WireText) -> Result<(), HermesError> {
         self.close_thoughts().await?;
         let place = if let Some(place) = self.message_place {
@@ -523,6 +539,7 @@ impl<'a> Stream<'a> {
             .await
     }
 
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.emit_reasoning_delta` of Hermes.
     async fn think(&mut self, text: &str) -> Result<(), HermesError> {
         if self.thoughts.is_none() {
             let id = self.new_id("reasoning", None, false);
@@ -554,6 +571,7 @@ impl<'a> Stream<'a> {
             .await
     }
 
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.close_reasoning_item` of Hermes.
     async fn close_thoughts(&mut self) -> Result<(), HermesError> {
         let Some(Thoughts { item, place, text }) = self.thoughts.take() else {
             return Ok(());
@@ -575,6 +593,7 @@ impl<'a> Stream<'a> {
     }
 
     /// A text between two tools is its own item, so that the last message has only the answer.
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.emit_commentary` of Hermes.
     async fn send_comment(&mut self, text: &str) -> Result<(), HermesError> {
         self.close_thoughts().await?;
         let id = self.new_id("message", None, true);
@@ -596,6 +615,7 @@ impl<'a> Stream<'a> {
         Ok(())
     }
 
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.emit_tool_started` of Hermes.
     async fn start_tool(
         &mut self,
         id: Option<&str>,
@@ -634,6 +654,7 @@ impl<'a> Stream<'a> {
         self.send("response.output_item.added", added).await
     }
 
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.emit_tool_completed` of Hermes.
     async fn end_tool(&mut self, id: &str, result: &Value) -> Result<(), HermesError> {
         let place = self.tools.iter().position(|tool| tool.call_id == id);
         // The client does not know a tool that never started.
@@ -664,6 +685,7 @@ impl<'a> Stream<'a> {
     }
 
     /// Waits for the end of the agent. Some models send the whole text only then.
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.collect_result` of Hermes.
     async fn collect(&mut self) -> Result<(), HermesError> {
         let call = self.call;
         let task = Live::argument(call, "agent_task");
@@ -718,6 +740,7 @@ impl<'a> Stream<'a> {
         Ok(())
     }
 
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.close_message_item` of Hermes.
     async fn close_message(&mut self) -> Result<(), HermesError> {
         self.close_thoughts().await?;
         let texts = [&self.other_answer, self.text.readable()];
@@ -740,6 +763,7 @@ impl<'a> Stream<'a> {
     }
 
     /// The items for the last event. A client that reads only this event sees the answer too.
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream._final_items` of Hermes.
     fn last_items(&self) -> Vec<Value> {
         let mut items = short_items(self.items.clone());
         let error = self.error.as_deref().unwrap_or_default();
@@ -752,6 +776,7 @@ impl<'a> Stream<'a> {
         items
     }
 
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.emit_failed` of Hermes.
     async fn send_failed(&mut self, error: &str) -> Result<(), HermesError> {
         let envelope = self.last_envelope("failed", self.last_items(), Some(error));
         let mut chat = self.turn.chat();
@@ -766,6 +791,7 @@ impl<'a> Stream<'a> {
             .await
     }
 
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.emit_completed` of Hermes.
     async fn send_completed(&mut self) -> Result<(), HermesError> {
         let call = self.call;
         let result = mem::take(&mut self.result);
@@ -826,6 +852,7 @@ impl<'a> Stream<'a> {
     }
 
     /// What the same request gets the next time. Only the client that saw the turn has all of its events.
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream._commit_terminal` of Hermes.
     async fn record(&self, status: &str, envelope: &Value) -> Result<Option<Value>, HermesError> {
         let Some((_, sum)) = self.turn.key.as_ref().filter(|_| !self.turn.is_replay) else {
             return Ok(None);
@@ -843,6 +870,7 @@ impl<'a> Stream<'a> {
         })))
     }
 
+    /// `gateway.platforms.api_server_openai_routes:_ResponsesStream.emit_crash` of Hermes.
     async fn send_crash(&mut self, error: &HermesError) -> Result<(), HermesError> {
         let text = text_of(self.call, error).await.into();
         let error = without_secrets(self.call, &text, Some(500)).await?;
