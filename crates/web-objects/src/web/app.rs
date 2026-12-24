@@ -190,7 +190,8 @@ impl Runner {
         let (request, answer) = Request::of(wire, self.app.most.clone());
         let own = Arc::clone(&self);
         let task = self.world.start_on_loop(async move {
-            own.work_on(request).await;
+            own.work_on(Arc::clone(&request)).await;
+            request.drop_rest().await;
             Ok(Val::None)
         });
         let (work, end, world) = (self.work.clone(), self.end.clone(), self.world.clone());
