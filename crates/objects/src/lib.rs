@@ -8,6 +8,7 @@
 mod above;
 mod asyncio;
 mod builtins;
+mod bytearray;
 mod calls;
 mod classes;
 mod code;

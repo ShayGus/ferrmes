@@ -1032,6 +1032,8 @@ class Function:
         self.fail(node, f"nobody knows the name `{node.id}`")
 
     def of_Attribute(self, node):
+        if ast.unparse(node) == "sys._getframe().f_code.co_name":
+            return f"text({rust_text(re.split("[.:]", self.name)[-1])})"
         if name := self.real(node):
             return f"world.look_up({rust_text(name)}).await?"
         path, own = [self.field(node.attr)], node.value

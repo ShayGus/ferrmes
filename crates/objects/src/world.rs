@@ -24,7 +24,9 @@ use tokio::{
 };
 
 use crate::{
-    Args, Body, Error, Key, Names, Native, Object, Path, Result, Val, builtins, calls,
+    Args, Body, Error, Key, Names, Native, Object, Path, Result, Val, builtins,
+    bytearray::ByteArray,
+    calls,
     classes::{Class, ClassObject, Instance},
     error::ErrorObject,
     function::{self, Bound, Function, Method, Remembered},
@@ -147,10 +149,9 @@ fn at_the_start(place: &str) -> Val {
     static NONCE: LazyLock<String> = LazyLock::new(|| base16(&random::<[u8; 4]>()));
     match place.rsplit('/').next().unwrap_or_default() {
         "_PROCESS_LOG_HASH_SALT" => random::<[u8; 32]>().to_vec().into(),
-        "_REPLAY_EPOCH" => base16(&random::<[u8; 16]>()).into(),
+        "_REPLAY_EPOCH" | "_PROCESS_ID" => base16(&random::<[u8; 16]>()).into(),
         "_FFMPEG_PATH" => program("ffmpeg"),
         "_BACKEND_NONCE" => NONCE.as_str().into(),
-        "_PROCESS_ID" => base16(&random::<[u8; 16]>()).into(),
         "_RELEASE_FUNCTION" => format!("_hermes_release_{}", base16(&random::<[u8; 8]>())).into(),
         "_start_time" => {
             let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -186,6 +187,20 @@ const OF_A_CLASS: &[&str] = &[
     "__len__",
     "__setitem__",
 ];
+
+/// A member of an enumeration of a library, such as `signal.SIGTERM`.
+fn member_of_library(value: &Val) -> Option<Record> {
+    let Val::Object(object) = value else {
+        return None;
+    };
+    let field = |name: &str| Some((name.to_owned(), object.get(name)?));
+    Some(Record {
+        kind: RecordKind::Member,
+        class: object.class().to_owned(),
+        is_frozen: true,
+        fields: vec![field("_name_")?, field("_value_")?],
+    })
+}
 
 impl World {
     /// A store with the names of these packages, and without the functions of Hermes.
@@ -429,11 +444,13 @@ impl World {
             // A method of a class of a library, such as `str.strip`. The first argument is the object.
             let object = args.items.remove(0);
             if method != "__init__" {
-                // A class of Hermes can have its own method with this name, and this call wants the one of the library.
+                // `__str__ = str.__str__` in a class that comes from `str` is about the text in the object.
                 let content = object
                     .as_object::<Instance>()
+                    .filter(|_| class != "object")
                     .and_then(|instance| instance.content());
-                return self.call(&content.unwrap_or(object), method, args).await;
+                let object = content.unwrap_or(object);
+                return self.call(&object, method, args).await;
             }
             if let Some(instance) = object.as_object::<Instance>() {
                 let content = make(args, self).await?;
@@ -467,6 +484,16 @@ impl World {
         ))
     }
 
+    /// The functions of Hermes whose module starts with `start` and that are not in Rust.
+    pub fn missing(&self, start: &str) -> Vec<&'static str> {
+        let functions = hermes::functions().filter(|name| name.starts_with(start));
+        let mut missing: Vec<_> = functions
+            .filter(|name| !self.has_code(&Val::object(Function::new(name))))
+            .collect();
+        missing.sort_unstable();
+        missing
+    }
+
     /// Whether the store can run this function, for a constructor that only some classes have.
     pub(crate) fn has_code(&self, function: &Val) -> bool {
         let function = function.as_object::<Function>();
@@ -475,6 +502,16 @@ impl World {
                 || function.body(self).is_some()
                 || self.0.natives.contains_key(function.name.as_str())
         })
+    }
+
+    /// Whether the store runs this function or has this object itself, and not only the Python program.
+    pub fn is_owner_of(&self, name: &str) -> bool {
+        let module = module_of(name);
+        let is_function = || hermes::function(name).is_some();
+        self.has_module(module)
+            && (hermes::is_gateway(module)
+                || !is_function()
+                || self.has_code(&Val::object(Function::new(name))))
     }
 
     pub(crate) fn rule(&self, name: &str) -> Option<&'static Rule> {
@@ -536,13 +573,12 @@ impl World {
     /// Writes a line into the log, with the logger of a module, or with the one that has this name.
     pub(crate) async fn log(&self, home: &str, level: &str, text: &str) {
         let line = async {
-            let logger = match self.look_up(&format!("{home}:logger")).await {
-                Ok(logger) => logger,
-                Err(_) => {
-                    let get = self.look_up("logging:getLogger").await?;
-                    let args = Args::new([home.into()]);
-                    self.call(&get, "__call__", args).await?
-                }
+            let logger = if let Ok(logger) = self.look_up(&format!("{home}:logger")).await {
+                logger
+            } else {
+                let get = self.look_up("logging:getLogger").await?;
+                let args = Args::new([home.into()]);
+                self.call(&get, "__call__", args).await?
             };
             let args = Args::new(["%s".into(), text.into()]);
             self.call(&logger, level, args).await
@@ -621,6 +657,14 @@ impl World {
         let Some(module) = self.module(module) else {
             return match (self.name(name), self.0.outside.get()) {
                 (Err(_), Some(outside)) => outside.ask(None, name, None, Form::Value, self).await,
+                // A field or a method of a value, such as `sys.version.split`.
+                (Err(error), None) => match path.rsplit_once('.') {
+                    Some((value, field)) => {
+                        let value = self.name(&format!("{module}:{value}")).map_err(|_| error)?;
+                        self.get(&value, field).await
+                    }
+                    None => Err(error),
+                },
                 (found, _) => found,
             };
         };
@@ -818,7 +862,13 @@ impl World {
                     Args::new([pattern, self.read(&fields["flags"])]),
                 )
             }
-            "$type" => Val::object(TypeName(name.to_owned())),
+            "$type" => Val::object(TypeName {
+                text: name.to_owned(),
+                args: fields.get("args").map(|args| {
+                    let args = args.as_array().into_iter().flatten();
+                    Val::tuple(args.map(|item| self.read(item)))
+                }),
+            }),
             "$changes" => at_the_start(name),
             _ => {
                 tracing::error!(tag, "a value of Hermes is not known");
@@ -1115,14 +1165,23 @@ impl World {
         let is_here = function.parameters.is_some()
             || self.0.natives.contains_key(name)
             || self.0.code.contains_key(name)
+            || self.is_method_of_native(name)
             || (self.0.rules.contains_key(name) && self.function_text(name).is_some())
             || hermes::is_gateway(module_of(name));
         if is_here { None } else { self.0.outside.get() }
     }
 
+    /// Whether it is a method of a class that the store has itself, such as `dict.__init__`.
+    fn is_method_of_native(&self, name: &str) -> bool {
+        let class = name.rsplit_once('.').map(|(class, _)| class);
+        class.is_some_and(|class| matches!(self.0.natives.get(class), Some(Native::Class { .. })))
+    }
+
     /// The class and the fields of a value that Hermes treats as plain data.
     pub fn record(&self, value: &Val) -> Option<Record> {
-        let object = value.as_object::<Instance>()?;
+        let Some(object) = value.as_object::<Instance>() else {
+            return member_of_library(value);
+        };
         let class = &object.class;
         let (kind, fields) = if class.is_enumeration() {
             let field = |name: &str| Some((name.to_owned(), object.field(name)?));
@@ -1327,6 +1386,11 @@ impl World {
                 lock(&self.0.values).insert(whole, new);
                 return Ok(());
             }
+            if let Some(outside) = self.python() {
+                let args = Some(Args::new([value.clone(), name.into(), new]));
+                let done = outside.ask(None, "builtins:setattr", args, Form::Value, self);
+                return done.await.map(drop);
+            }
         }
         match value {
             Val::Object(object) if object.set(name, new) => Ok(()),
@@ -1431,7 +1495,15 @@ impl World {
             return Ok(order);
         }
         let is_less = |a: Val, b: Val| async move {
-            Ok::<_, Error>(self.call(&a, "__lt__", Args::new([b])).await?.is_true())
+            // A number does not know its order with an amount of money, but the amount does.
+            let is_turned = matches!((&a, &b), (Val::Int(_) | Val::Float(_), Val::Object(_)))
+                && self.has(&b, "__gt__").await;
+            let answer = if is_turned {
+                self.call(&b, "__gt__", Args::new([a])).await?
+            } else {
+                self.call(&a, "__lt__", Args::new([b])).await?
+            };
+            Ok::<_, Error>(answer.is_true())
         };
         if is_less(a.clone(), b.clone()).await? {
             return Ok(Ordering::Less);
@@ -1445,6 +1517,9 @@ impl World {
 
     /// `bool(value)`.
     pub async fn is_true(&self, value: &Val) -> Result<bool> {
+        if let Some(bytes) = value.as_object::<ByteArray>() {
+            return Ok(!bytes.is_empty());
+        }
         if let Some(object) = value.as_object::<Instance>() {
             for name in ["__bool__", "__len__"] {
                 if object.class.has(name, self) {
@@ -1550,15 +1625,23 @@ impl Wake for Unpark {
 }
 
 /// A type that only a reader of the code needs, such as `typing.Any`.
-struct TypeName(String);
+struct TypeName {
+    text: String,
+    /// The types of `A | B`.
+    args: Option<Val>,
+}
 
 impl Object for TypeName {
     fn class(&self) -> &'static str {
         "typing:Any"
     }
 
+    fn get(&self, name: &str) -> Option<Val> {
+        self.args.clone().filter(|_| name == "__args__")
+    }
+
     fn repr(&self) -> Option<String> {
-        Some(self.0.clone())
+        Some(self.text.clone())
     }
 
     fn has(&self, name: &str) -> bool {

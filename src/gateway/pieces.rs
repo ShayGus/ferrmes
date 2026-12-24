@@ -82,6 +82,15 @@ pub(super) fn with_helpers() -> impl Iterator<Item = &'static Rule> {
     all().chain(rules_of(HELPERS))
 }
 
+/// The helpers with the part of [`live`](super::live) that their module belongs to, when nothing else gives it one.
+pub(super) fn by_part() -> impl Iterator<Item = (&'static str, &'static Rule)> {
+    static JOBS: &[&&[&[Rule]]] = &[&cron::RULES];
+    static TALK: &[&&[&[Rule]]] = &[&conversation::RULES, &turn::OF_HELPERS];
+    [("jobs", JOBS), ("talk", TALK), ("shared", HELPERS)]
+        .into_iter()
+        .flat_map(|(part, pieces)| rules_of(pieces).map(move |rule| (part, rule)))
+}
+
 fn rules_of(pieces: &'static [&&[&[Rule]]]) -> impl Iterator<Item = &'static Rule> {
     pieces
         .iter()

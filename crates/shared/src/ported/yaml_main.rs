@@ -723,18 +723,7 @@ fn yaml_parser(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
         let world = &locals.world();
         let this = locals.take("self");
-        let attr = op(
-            world,
-            Op::Add,
-            &text("_"),
-            &world
-                .get(
-                    &call(world, "sys:_getframe", Args::default()).await?,
-                    "f_code.co_name",
-                )
-                .await?,
-        )
-        .await?;
+        let attr = op(world, Op::Add, &text("_"), &text("parser")).await?;
         if !(world
             .is_true(
                 &call(
@@ -807,18 +796,7 @@ fn yaml_composer(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
         let world = &locals.world();
         let this = locals.take("self");
-        let attr = op(
-            world,
-            Op::Add,
-            &text("_"),
-            &world
-                .get(
-                    &call(world, "sys:_getframe", Args::default()).await?,
-                    "f_code.co_name",
-                )
-                .await?,
-        )
-        .await?;
+        let attr = op(world, Op::Add, &text("_"), &text("composer")).await?;
         if !(world
             .is_true(
                 &call(
@@ -861,18 +839,7 @@ fn yaml_constructor(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
         let world = &locals.world();
         let this = locals.take("self");
-        let attr = op(
-            world,
-            Op::Add,
-            &text("_"),
-            &world
-                .get(
-                    &call(world, "sys:_getframe", Args::default()).await?,
-                    "f_code.co_name",
-                )
-                .await?,
-        )
-        .await?;
+        let attr = op(world, Op::Add, &text("_"), &text("constructor")).await?;
         if !(world
             .is_true(
                 &call(
@@ -986,18 +953,7 @@ fn yaml_emitter(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
         let world = &locals.world();
         let this = locals.take("self");
-        let attr = op(
-            world,
-            Op::Add,
-            &text("_"),
-            &world
-                .get(
-                    &call(world, "sys:_getframe", Args::default()).await?,
-                    "f_code.co_name",
-                )
-                .await?,
-        )
-        .await?;
+        let attr = op(world, Op::Add, &text("_"), &text("emitter")).await?;
         if !(world
             .is_true(
                 &call(
@@ -1112,18 +1068,7 @@ fn yaml_serializer(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
         let world = &locals.world();
         let this = locals.take("self");
-        let attr = op(
-            world,
-            Op::Add,
-            &text("_"),
-            &world
-                .get(
-                    &call(world, "sys:_getframe", Args::default()).await?,
-                    "f_code.co_name",
-                )
-                .await?,
-        )
-        .await?;
+        let attr = op(world, Op::Add, &text("_"), &text("serializer")).await?;
         if !(world
             .is_true(
                 &call(
@@ -1172,18 +1117,7 @@ fn yaml_representer(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
         let world = &locals.world();
         let this = locals.take("self");
-        let attr = op(
-            world,
-            Op::Add,
-            &text("_"),
-            &world
-                .get(
-                    &call(world, "sys:_getframe", Args::default()).await?,
-                    "f_code.co_name",
-                )
-                .await?,
-        )
-        .await?;
+        let attr = op(world, Op::Add, &text("_"), &text("representer")).await?;
         if !(world
             .is_true(
                 &call(

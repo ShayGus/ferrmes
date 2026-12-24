@@ -13,6 +13,7 @@ use crate::{
     Args, Error, Names, Native, Object, Result, Val, World,
     above::Above,
     asyncio,
+    bytearray::ByteArray,
     classes::{ClassObject, Instance, class_name, short},
     codec::Codec,
     error::ErrorObject,
@@ -20,13 +21,12 @@ use crate::{
     frame::number_of,
     function::Function,
     records,
-    steps::Items,
+    steps::{Answers, Items},
     threads,
     types::{self, Lazy, Slice},
     value::Set,
 };
 
-/// All names of this package.
 /// `object.__setattr__(value, name, new)`: a property or a descriptor of the class counts first.
 async fn set_field(args: Args, world: &World) -> Result {
     let name = args.text(1, "name")?;
@@ -41,6 +41,7 @@ async fn set_field(args: Args, world: &World) -> Result {
     }
 }
 
+/// All names of this package.
 pub(crate) const NAMES: &[Names] = &[
     OWN,
     ERRORS,
@@ -93,7 +94,11 @@ async fn all_items(args: &Args, world: &World) -> Result<Vec<Val>> {
 
 /// `hash(value)`.
 pub(crate) fn hash(value: &Val) -> i64 {
-    if let Some(number) = value.int() {
+    let key = match value {
+        Val::Object(object) => object.key(),
+        _ => None,
+    };
+    if let Some(number) = key.as_ref().unwrap_or(value).int() {
         return i64::try_from(number).unwrap_or_default();
     }
     let mut state = DefaultHasher::new();
@@ -186,10 +191,19 @@ const OWN: Names = &[
         }),
     ),
     (
+        "builtins:str.__new__",
+        work!(|args, world| crate::classes::new_text(args, world).await),
+    ),
+    (
         "builtins:bytes",
         class!([], |args, world| bytes(&args, world).await),
     ),
-    ("builtins:bytearray", Native::Same("builtins:bytes")),
+    (
+        "builtins:bytearray",
+        class!(["collections.abc:MutableSequence"], |args, world| {
+            ByteArray::make(&args, world).await
+        }),
+    ),
     ("builtins:memoryview", Native::Same("builtins:bytes")),
     (
         "builtins:bytes.fromhex",
@@ -468,7 +482,13 @@ const OWN: Names = &[
     ),
     (
         "builtins:iter",
-        work!(|args, world| world.iterator(&first(&args)).await),
+        work!(|args, world| match args.items.get(1) {
+            Some(end) => Ok(Val::object(Answers {
+                function: first(&args),
+                end: end.clone(),
+            })),
+            None => world.iterator(&first(&args)).await,
+        }),
     ),
     (
         "builtins:reversed",
@@ -530,7 +550,14 @@ const OWN: Names = &[
         work!(|args, world| {
             let mut sum = given(&args, 1, "start").unwrap_or_else(|| 0.into());
             for item in world.items(&first(&args)).await? {
-                sum = world.call(&sum, "__add__", Args::new([item])).await?;
+                // A number does not know how to add an amount, but the amount does.
+                let is_turned =
+                    !matches!(sum, Val::Object(_)) && has_method(&item, "__radd__", world).await;
+                sum = if is_turned {
+                    world.call(&item, "__radd__", Args::new([sum])).await?
+                } else {
+                    world.call(&sum, "__add__", Args::new([item])).await?
+                };
             }
             Ok(sum)
         }),
@@ -558,7 +585,17 @@ const OWN: Names = &[
         "builtins:abs",
         work!(|args, world| world.call(&first(&args), "__abs__", Args::default()).await),
     ),
-    ("builtins:round", work!(|args, _| round(&args))),
+    (
+        "builtins:round",
+        work!(|args, world| {
+            let value = first(&args);
+            if has_method(&value, "__round__", world).await {
+                let places = args.get(1, "ndigits").cloned();
+                return world.call(&value, "__round__", Args::new(places)).await;
+            }
+            round(&args)
+        }),
+    ),
     (
         "builtins:divmod",
         work!(|args, world| {
@@ -804,10 +841,17 @@ async fn int(args: &Args, world: &World) -> Result {
         }
         Some(Val::Bytes(bytes)) => {
             let text = String::from_utf8_lossy(&bytes).into_owned();
-            text.trim().parse::<i128>().map(Val::from).map_err(|_| {
+            let base = args.get(1, "base").and_then(Val::int).unwrap_or(10);
+            let number = u32::try_from(base)
+                .ok()
+                .and_then(|base| i128::from_str_radix(text.trim(), base).ok());
+            number.map(Val::from).ok_or_else(|| {
                 wrong(
                     "ValueError",
-                    format!("invalid literal for int() with base 10: {}", value.repr()),
+                    format!(
+                        "invalid literal for int() with base {base}: {}",
+                        value.repr()
+                    ),
                 )
             })
         }
@@ -876,7 +920,7 @@ async fn float(args: &Args, world: &World) -> Result {
     ))
 }
 
-async fn bytes(args: &Args, world: &World) -> Result {
+pub(crate) async fn bytes(args: &Args, world: &World) -> Result {
     let value = first(args);
     match &value {
         Val::Bytes(_) => Ok(value),
@@ -946,6 +990,11 @@ async fn best(args: Args, is_max: bool, world: &World) -> Result {
         )
     };
     found.map(|(_, item)| item).or(default).ok_or_else(empty)
+}
+
+/// Whether this is an object with its own way to do it, such as an amount of money.
+async fn has_method(value: &Val, name: &str, world: &World) -> bool {
+    matches!(value, Val::Object(_)) && world.has(value, name).await
 }
 
 fn round(args: &Args) -> Result {
@@ -1098,13 +1147,12 @@ const ERRORS: Names = &[
         work!(|args, world| {
             let error = args.need(0, "self")?;
             let note = args.need(1, "note")?.clone();
-            let notes = match world.look(error, "__notes__").await? {
-                Some(notes) => notes,
-                None => {
-                    let notes = Val::List(Arc::default());
-                    world.set(error, "__notes__", notes.clone()).await?;
-                    notes
-                }
+            let notes = if let Some(notes) = world.look(error, "__notes__").await? {
+                notes
+            } else {
+                let notes = Val::List(Arc::default());
+                world.set(error, "__notes__", notes.clone()).await?;
+                notes
             };
             world.call(&notes, "append", Args::new([note])).await
         }),

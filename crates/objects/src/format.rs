@@ -221,7 +221,12 @@ pub(crate) async fn format(value: &Val, rule: &str, world: &World) -> Result<Str
 }
 
 /// `text.format(...)`.
-pub(crate) async fn fill(text: &str, args: &Args, world: &World) -> Result<String> {
+pub(crate) async fn fill(
+    text: &str,
+    args: &Args,
+    table: Option<&Val>,
+    world: &World,
+) -> Result<String> {
     let mut result = String::new();
     let mut rest = text;
     let mut next = 0;
@@ -251,9 +256,9 @@ pub(crate) async fn fill(text: &str, args: &Args, world: &World) -> Result<Strin
         rest = &rest[end + 1..];
         let (field, rule) = field.split_once(':').unwrap_or((field, ""));
         let (field, way) = field.split_once('!').unwrap_or((field, ""));
-        let value = field_value(field, args, &mut next, world).await?;
+        let value = field_value(field, args, table, &mut next, world).await?;
         let rule = if rule.contains('{') {
-            Box::pin(fill(rule, args, world)).await?
+            Box::pin(fill(rule, args, table, world)).await?
         } else {
             rule.to_owned()
         };
@@ -267,10 +272,20 @@ pub(crate) async fn fill(text: &str, args: &Args, world: &World) -> Result<Strin
     Ok(result + rest)
 }
 
-async fn field_value(field: &str, args: &Args, next: &mut usize, world: &World) -> Result {
+async fn field_value(
+    field: &str,
+    args: &Args,
+    table: Option<&Val>,
+    next: &mut usize,
+    world: &World,
+) -> Result {
     let end = field.find(['.', '[']).unwrap_or(field.len());
     let (name, mut path) = field.split_at(end);
-    let mut value = if name.is_empty() || name.bytes().all(|sign| sign.is_ascii_digit()) {
+    let mut value = if let Some(table) = table {
+        world
+            .call(table, "__getitem__", Args::new([name.into()]))
+            .await?
+    } else if name.is_empty() || name.bytes().all(|sign| sign.is_ascii_digit()) {
         let place = name.parse().unwrap_or(*next);
         *next += usize::from(name.is_empty());
         let missing = || {

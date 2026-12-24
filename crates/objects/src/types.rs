@@ -131,6 +131,7 @@ const BYTES: &[&str] = &[
     "hex",
     "index",
     "join",
+    "ljust",
     "lower",
     "lstrip",
     "partition",
@@ -139,6 +140,7 @@ const BYTES: &[&str] = &[
     "replace",
     "rfind",
     "rindex",
+    "rjust",
     "rpartition",
     "rsplit",
     "rstrip",
@@ -146,6 +148,7 @@ const BYTES: &[&str] = &[
     "splitlines",
     "startswith",
     "strip",
+    "translate",
     "upper",
 ];
 const LIST: &[&str] = &[
@@ -273,7 +276,8 @@ pub(crate) fn order(a: &Val, b: &Val) -> Option<Ordering> {
         (Val::Bytes(a), Val::Bytes(b)) => Some(a.cmp(b)),
         (Val::Tuple(a), Val::Tuple(b)) => all(a, b),
         (Val::List(a), Val::List(b)) => {
-            let (a, b) = (a.items().clone(), b.items().clone());
+            let a = a.items().clone();
+            let b = b.items().clone();
             all(&a, &b)
         }
         (Val::Object(a), b) if !matches!(b, Val::Object(_)) => order(&a.key().filter(is_plain)?, b),
@@ -401,7 +405,7 @@ fn whole(value: &Val) -> Result<i128> {
 
 fn short(value: &Val) -> String {
     match value {
-        Val::Object(object) => crate::classes::short(object.class()).to_owned(),
+        Val::Object(object) => Error::shown_class(object.class()),
         other => crate::classes::short(class(other)).to_owned(),
     }
 }
@@ -697,8 +701,12 @@ async fn dict_method(
             let keys = dict.items().keys().rev().map(|key| key.0.clone()).collect();
             Items::of(keys)
         }
-        // "keys"
-        _ => dict.items().keys().map(|key| key.0.clone()).collect(),
+        // "keys": `a.keys() - b` and `a.keys() == b` work as with a set.
+        _ => {
+            let items = dict.items();
+            let keys = items.keys().map(|key| (key.clone(), Val::None));
+            Val::Set(Arc::new(Set::new(keys.collect(), true)))
+        }
     })
 }
 
@@ -1220,13 +1228,17 @@ async fn text_method(text: &Arc<str>, name: &str, args: Args, world: &World) -> 
             };
             text.chars().map(swap).collect::<String>().into()
         }
-        "startswith" => texts(&first())
-            .iter()
-            .any(|start| text.starts_with(start.as_str()))
+        "startswith" => window(text, &args)
+            .is_some_and(|(_, text)| {
+                let mut starts = texts(&first()).into_iter();
+                starts.any(|start| text.starts_with(start.as_str()))
+            })
             .into(),
-        "endswith" => texts(&first())
-            .iter()
-            .any(|end| text.ends_with(end.as_str()))
+        "endswith" => window(text, &args)
+            .is_some_and(|(_, text)| {
+                let mut ends = texts(&first()).into_iter();
+                ends.any(|end| text.ends_with(end.as_str()))
+            })
             .into(),
         "removeprefix" => text.strip_prefix(part(0).as_str()).unwrap_or(text).into(),
         "removesuffix" => text.strip_suffix(part(0).as_str()).unwrap_or(text).into(),
@@ -1290,54 +1302,33 @@ async fn text_method(text: &Arc<str>, name: &str, args: Args, world: &World) -> 
         }
         "find" | "index" | "rfind" | "rindex" => {
             let sign = part(0);
-            let whole = |index| border(text.chars().count(), index);
-            let start = count_of(1).map(whole).unwrap_or_default();
-            let skipped = text
-                .char_indices()
-                .nth(start)
-                .map_or(text.len(), |(byte, _)| byte);
-            let end = count_of(2).map(whole);
-            let end = end.and_then(|end| text.char_indices().nth(end));
-            let end = end.map_or(text.len(), |(byte, _)| byte);
-            let rest = text.get(skipped..end).unwrap_or_default();
-            let found = if name.starts_with('r') {
-                rest.rfind(sign.as_str())
-            } else {
-                rest.find(sign.as_str())
-            };
+            let found = window(text, &args).and_then(|(start, rest)| {
+                let byte = if name.starts_with('r') {
+                    rest.rfind(sign.as_str())
+                } else {
+                    rest.find(sign.as_str())
+                };
+                byte.map(|byte| start + rest[..byte].chars().count())
+            });
             match found {
-                Some(byte) => (start + rest[..byte].chars().count()).into(),
+                Some(place) => place.into(),
                 None if name.ends_with("index") => {
                     return Err(wrong("ValueError", "substring not found"));
                 }
                 None => (-1_i32).into(),
             }
         }
-        "count" => text.matches(part(0).as_str()).count().into(),
+        "count" => window(text, &args)
+            .map_or(0, |(_, text)| text.matches(part(0).as_str()).count())
+            .into(),
         "encode" => {
             let (codec, errors) = coding(&args)?;
             codec.encode(text, &errors)?.into_owned().into()
         }
-        "format" => format::fill(text, &args, world).await?.into(),
+        "format" => format::fill(text, &args, None, world).await?.into(),
         "format_map" => {
-            let named = match first() {
-                Val::Dict(dict) => dict
-                    .items()
-                    .iter()
-                    .map(|(name, value)| (name.0.to_text(), value.clone()))
-                    .collect(),
-                _ => Vec::new(),
-            };
-            format::fill(
-                text,
-                &Args {
-                    items: Vec::new(),
-                    named,
-                },
-                world,
-            )
-            .await?
-            .into()
+            let table = first();
+            format::fill(text, &args, Some(&table), world).await?.into()
         }
         "ljust" | "rjust" | "center" | "zfill" => {
             let width = count_of(0)
@@ -1524,7 +1515,9 @@ fn split_bytes(
         (Some(sign), false) => bytes.splitn_str(count, sign).map(<[u8]>::to_vec).collect(),
         (Some(sign), true) => bytes.rsplitn_str(count, sign).map(<[u8]>::to_vec).collect(),
         (None, _) => {
-            let (mut rest, mut parts) = (cut_ends(bytes, true, true, is_byte_space), Vec::new());
+            // The part that is left at the limit keeps its spaces at the other end.
+            let mut rest = cut_ends(bytes, !is_from_end, is_from_end, is_byte_space);
+            let mut parts = Vec::new();
             while !rest.is_empty() && parts.len() + 1 < count {
                 let place = if is_from_end {
                     rest.rfind_byteset(SPACES)
@@ -1560,6 +1553,37 @@ fn is_byte_space(letter: char) -> bool {
 }
 
 /// The place of the part in `bytes[start:end]`.
+/// The part of a text between the second and the third argument, as `text.find(sign, start, end)` takes it, and the
+/// number of the letters before it. There is none when the start is behind the end of the text.
+fn window<'a>(text: &'a str, args: &Args) -> Option<(usize, &'a str)> {
+    let given = |at: usize| args.items.get(at).and_then(Val::int);
+    if given(1).is_none() && given(2).is_none() {
+        return Some((0, text));
+    }
+    let length = text.chars().count();
+    let (start, end) = borders(length, given(1), given(2))?;
+    let byte = |place| {
+        let found = text.char_indices().nth(place);
+        found.map_or(text.len(), |(byte, _)| byte)
+    };
+    Some((start, text.get(byte(start)..byte(end))?))
+}
+
+/// The same for bytes.
+fn byte_window<'a>(bytes: &'a [u8], args: &Args) -> Option<(usize, &'a [u8])> {
+    let given = |at: usize| args.items.get(at).and_then(Val::int);
+    let (start, end) = borders(bytes.len(), given(1), given(2))?;
+    Some((start, bytes.get(start..end)?))
+}
+
+fn borders(length: usize, start: Option<i128>, end: Option<i128>) -> Option<(usize, usize)> {
+    let is_behind =
+        start.is_some_and(|start| usize::try_from(start).is_ok_and(|start| start > length));
+    let start = start.map_or(0, |start| border(length, start));
+    let end = end.map_or(length, |end| border(length, end));
+    (!is_behind && start <= end).then_some((start, end))
+}
+
 fn find_bytes(bytes: &[u8], args: &Args, is_from_end: bool) -> Option<usize> {
     let byte: [u8; 1];
     let first = args.items.first()?;
@@ -1569,10 +1593,7 @@ fn find_bytes(bytes: &[u8], args: &Args, is_from_end: bool) -> Option<usize> {
     } else {
         first.bytes()?
     };
-    let given = |at: usize| args.items.get(at).and_then(Val::int);
-    let start = given(1).map_or(0, |start| border(bytes.len(), start));
-    let end = given(2).map_or(bytes.len(), |end| border(bytes.len(), end));
-    let inside = bytes.get(start..end)?;
+    let (start, inside) = byte_window(bytes, args)?;
     let found = if is_from_end {
         inside.rfind(part)
     } else {
@@ -1589,6 +1610,7 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
         Some(letters) => u8::try_from(letter).is_ok_and(|byte| letters.contains(&byte)),
         None => is_byte_space(letter),
     };
+    let inside = byte_window(bytes, args).map(|(_, inside)| inside);
     let starts = |test: &dyn Fn(&[u8]) -> bool| match &first {
         Val::Tuple(items) => items.iter().filter_map(Val::bytes).any(test),
         _ => test(part),
@@ -1599,8 +1621,8 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
             codec.decode(bytes, &errors)?.into()
         }
         "hex" => base16(bytes).into(),
-        "startswith" => starts(&|part| bytes.starts_with(part)).into(),
-        "endswith" => starts(&|part| bytes.ends_with(part)).into(),
+        "startswith" => starts(&|part| inside.is_some_and(|bytes| bytes.starts_with(part))).into(),
+        "endswith" => starts(&|part| inside.is_some_and(|bytes| bytes.ends_with(part))).into(),
         "find" | "index" | "rfind" | "rindex" => {
             match find_bytes(bytes, args, name.starts_with('r')) {
                 Some(place) => place.into(),
@@ -1610,15 +1632,35 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
                 None => (-1_i32).into(),
             }
         }
-        "count" => bytes.find_iter(part).count().into(),
+        "count" => inside
+            .map_or(0, |bytes| bytes.find_iter(part).count())
+            .into(),
         "__contains__" => find_bytes(bytes, args, false).is_some().into(),
         "strip" => cut_ends(bytes, true, true, is_cut).to_vec().into(),
         "lstrip" => cut_ends(bytes, true, false, is_cut).to_vec().into(),
         "rstrip" => cut_ends(bytes, false, true, is_cut).to_vec().into(),
         "removeprefix" => bytes.strip_prefix(part).unwrap_or(bytes).to_vec().into(),
         "removesuffix" => bytes.strip_suffix(part).unwrap_or(bytes).to_vec().into(),
+        "translate" => {
+            let removed = args
+                .get(1, "delete")
+                .and_then(Val::bytes)
+                .unwrap_or_default();
+            let kept = bytes.iter().filter(|byte| !removed.contains(byte));
+            let table = first.bytes();
+            kept.map(|byte| {
+                table
+                    .and_then(|table| table.get(usize::from(*byte)))
+                    .unwrap_or(byte)
+            })
+            .copied()
+            .collect::<Vec<_>>()
+            .into()
+        }
         "lower" => bytes.to_ascii_lowercase().into(),
         "upper" => bytes.to_ascii_uppercase().into(),
+        "ljust" => [bytes, &*missing_bytes(bytes, args)].concat().into(),
+        "rjust" => [&*missing_bytes(bytes, args), bytes].concat().into(),
         "__add__" => [&**bytes, part].concat().into(),
         "__mul__" => {
             let count = usize::try_from(first.int().unwrap_or_default()).unwrap_or_default();
@@ -1676,6 +1718,14 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
             })?
         }
     })
+}
+
+/// What `bytes.ljust(width, fill)` adds.
+fn missing_bytes(bytes: &[u8], args: &Args) -> Vec<u8> {
+    let width = args.items.first().and_then(Val::int);
+    let width = width.and_then(|width| usize::try_from(width).ok());
+    let fill = args.items.get(1).and_then(Val::bytes).unwrap_or(b" ");
+    fill.repeat(width.unwrap_or_default().saturating_sub(bytes.len()))
 }
 
 /// `bytes.strip()` and its two halves.

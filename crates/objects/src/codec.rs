@@ -6,6 +6,10 @@ use encoding_rs::{DecoderResult, EncoderResult, Encoding, UTF_16BE, UTF_16LE};
 
 use crate::{Error, Result, Val};
 
+/// The mark at the start of a text in UTF-8.
+const MARK: &[u8] = b"\xef\xbb\xbf";
+const HALF_LETTERS: u32 = 0x0010_ff00;
+
 /// An encoding. The crate `encoding_rs` does the work, except for UTF-8, ASCII and Latin-1: it reads
 /// the last two as Windows-1252, and it does not tell what Python tells about a wrong byte of UTF-8.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +25,8 @@ pub enum Codec {
     Utf16Be,
     /// `unicode_escape`, only for writing.
     Escape,
+    /// `raw_unicode_escape`, only for writing.
+    RawEscape,
     Other(&'static Encoding),
 }
 
@@ -38,6 +44,7 @@ impl Codec {
             "utf_16_le" | "utf_16le" => Self::Utf16Le,
             "utf_16_be" | "utf_16be" => Self::Utf16Be,
             "unicode_escape" => Self::Escape,
+            "raw_unicode_escape" => Self::RawEscape,
             known => {
                 let label = match known {
                     "cp932" => "shift_jis",
@@ -67,6 +74,7 @@ impl Codec {
             Self::Utf16Le => "utf-16-le",
             Self::Utf16Be => "utf-16-be",
             Self::Escape => "unicodeescape",
+            Self::RawEscape => "rawunicodeescape",
             Self::Other(encoding) if encoding.is_single_byte() => "charmap",
             Self::Other(encoding) => encoding.name(),
         };
@@ -84,11 +92,7 @@ impl Codec {
             }),
             Self::Utf8 => self.decode_parts(bytes, 0, errors, utf_8),
             Self::Utf8Sig => {
-                let start = if bytes.starts_with(b"\xef\xbb\xbf") {
-                    3
-                } else {
-                    0
-                };
+                let start = if bytes.starts_with(MARK) { 3 } else { 0 };
                 self.decode_parts(bytes, start, errors, utf_8)
             }
             Self::Utf16 => {
@@ -102,9 +106,9 @@ impl Codec {
             Self::Utf16Le => self.decode_parts(bytes, 0, errors, other(UTF_16LE)),
             Self::Utf16Be => self.decode_parts(bytes, 0, errors, other(UTF_16BE)),
             Self::Other(encoding) => self.decode_parts(bytes, 0, errors, other(encoding)),
-            Self::Escape => Err(Error::new(
+            Self::Escape | Self::RawEscape => Err(Error::new(
                 "builtins:NotImplementedError",
-                "the gateway cannot decode unicode_escape",
+                format!("the gateway cannot decode {}", self.name()),
             )),
         }
     }
@@ -132,11 +136,13 @@ impl Codec {
                     let bytes = bytes[at..end].iter();
                     text.extend(bytes.map(|byte| format!("\\x{byte:02x}")));
                 }
-                // A Rust text cannot hold the half letters of `surrogateescape`.
+                "surrogateescape" => {
+                    text.extend(bytes[at..end].iter().map(|&byte| half_letter(byte)));
+                }
                 "surrogatepass" if !matches!(bytes[at..], [0xed, 0xa0..=0xbf, ..]) => {
                     return Err(self.decode_error(bytes, at, end, why));
                 }
-                "replace" | "surrogateescape" | "surrogatepass" => {
+                "replace" | "surrogatepass" => {
                     text.push(char::REPLACEMENT_CHARACTER);
                 }
                 _ => return Err(self.decode_error(bytes, at, end, why)),
@@ -169,8 +175,18 @@ impl Codec {
     pub fn encode<'a>(self, text: &'a str, errors: &str) -> Result<Cow<'a, [u8]>> {
         let wide = |to_bytes: fn(u16) -> [u8; 2]| text.encode_utf16().flat_map(to_bytes);
         Ok(match self {
+            Self::Utf8 | Self::Utf8Sig if text.contains(is_half) => {
+                let bytes = self.encode_parts(text, errors, |letter, bytes| {
+                    if !is_half(letter) {
+                        bytes.extend(letter.encode_utf8(&mut [0; 4]).bytes());
+                    }
+                    !is_half(letter)
+                })?;
+                let mark: &[u8] = if self == Self::Utf8 { b"" } else { MARK };
+                [mark, &bytes].concat().into()
+            }
             Self::Utf8 => text.as_bytes().into(),
-            Self::Utf8Sig => [b"\xef\xbb\xbf", text.as_bytes()].concat().into(),
+            Self::Utf8Sig => [MARK, text.as_bytes()].concat().into(),
             Self::Ascii => self.encode_parts(text, errors, |letter, bytes| {
                 bytes.extend(u8::try_from(letter).ok().filter(u8::is_ascii));
                 letter.is_ascii()
@@ -186,6 +202,16 @@ impl Codec {
                 .collect(),
             Self::Utf16Le => wide(u16::to_le_bytes).collect(),
             Self::Utf16Be => wide(u16::to_be_bytes).collect(),
+            Self::RawEscape => {
+                let mut bytes = Vec::with_capacity(text.len());
+                for letter in text.chars() {
+                    match u8::try_from(letter) {
+                        Ok(byte) => bytes.push(byte),
+                        Err(_) => bytes.extend(escaped(letter).bytes()),
+                    }
+                }
+                bytes.into()
+            }
             Self::Escape => {
                 let parts = text.chars().map(|letter| match letter {
                     '\\' | '\n' | '\r' | '\t' => letter.escape_default().to_string(),
@@ -225,6 +251,7 @@ impl Codec {
             }
             match errors {
                 "ignore" => {}
+                "surrogateescape" if is_half(letter) => bytes.push(half_byte(letter)),
                 "replace" => bytes.push(b'?'),
                 "backslashreplace" => bytes.extend(escaped(letter).bytes()),
                 "xmlcharrefreplace" => bytes.extend(format!("&#{};", u32::from(letter)).bytes()),
@@ -242,6 +269,7 @@ impl Codec {
     fn encode_error(self, text: &str, letter: char, start: usize, end: usize) -> Error {
         let name = self.name();
         let why = match self {
+            Self::Utf8 | Self::Utf8Sig => "surrogates not allowed",
             Self::Ascii => "ordinal not in range(128)",
             Self::Latin1 => "ordinal not in range(256)",
             Self::Other(encoding) if !encoding.is_single_byte() => "illegal multibyte sequence",
@@ -263,6 +291,20 @@ impl Codec {
         ];
         unicode_error("builtins:UnicodeEncodeError", args, shown)
     }
+}
+
+/// Python reads a wrong byte with `surrogateescape` as a half letter (`\udc80` to `\udcff`), and can write the same byte
+/// again. A Rust text cannot hold half letters, so the last letters for private use stand for them.
+fn half_letter(byte: u8) -> char {
+    char::from_u32(HALF_LETTERS + u32::from(byte)).unwrap_or(char::REPLACEMENT_CHARACTER)
+}
+
+fn is_half(letter: char) -> bool {
+    u32::from(letter) >= HALF_LETTERS + 0x80
+}
+
+fn half_byte(letter: char) -> u8 {
+    u32::from(letter).to_le_bytes()[0]
 }
 
 /// The good bytes of UTF-8 at the start, and what Python says about the first wrong one.
@@ -329,6 +371,7 @@ fn unicode_error(class: &str, args: [(&str, Val); 5], shown: String) -> Error {
 /// The letter as `\xe9`, `\u20ac` or `\U0001f600`.
 fn escaped(letter: char) -> String {
     match u32::from(letter) {
+        _ if is_half(letter) => format!("\\udc{:02x}", half_byte(letter)),
         code @ 0..=0xff => format!("\\x{code:02x}"),
         code @ 0x100..=0xffff => format!("\\u{code:04x}"),
         code => format!("\\U{code:08x}"),

@@ -13,6 +13,9 @@ def wrong(text):
     except yaml.YAMLError as error:
         return [type(error).__name__, str(error)]
 
+out = io.StringIO()
+[hasattr(out, "write"), hasattr(out, "open"), b"abcb".translate(None, b"b"), b"ab".translate(bytes(range(1, 256)) + b"0")]
+
 again("a: 1\n")
 
 again("# one\na: 1 # two\n# three\nb:\n  - 1\n  # four\n  - 2\n\n\nc: x\n")
