@@ -22,6 +22,7 @@ mod turns;
 mod typing;
 mod voice;
 
+pub(in crate::gateway) use pending::with_caption;
 use serde_json::{Value, json};
 
 use super::{

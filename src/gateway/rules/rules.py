@@ -37,6 +37,7 @@ the answer to a call. Rust can write `{"$arg": "event.source"}` for a field of a
 things that the function reads, see `Rule` in `mod.rs`. Rust can write `{"$need": name}` for the object itself.
 """
 import asyncio
+import contextlib
 import functools
 import gc
 import importlib
@@ -416,8 +417,10 @@ class Rules:
             try:
                 values.found[need] = self._look_up(values, need)
                 needs[need] = values.enc(values.found[need])
-            except (AttributeError, KeyError):
-                pass  # an object of a test does not always have all fields
+            except RecursionError:  # a value with too many levels goes as an object
+                needs[need] = values.keep(values.found[need])
+            except (AttributeError, KeyError, RuntimeError):
+                pass  # an object of a test does not always have all fields, and a test not always an event loop
         return needs
 
     def _answer(self, way, number, name, values, message, answer):
@@ -428,6 +431,12 @@ class Rules:
 
     @staticmethod
     def _look_up(values, need):
+        need, _, fields = need.partition("[")
+        if fields:
+            return [fields_of(item, fields[:-1].split(",")) for item in Rules._look_up(values, need) or ()]
+        need, _, method = need.partition("().")
+        if method:  # such as `asyncio:get_running_loop().time()`
+            return getattr(Rules._look_up(values, f"{need}()"), method.removesuffix("()"))()
         module, colon, path = need.removesuffix("()").rpartition(":")
         if module == "$env":
             return os.environ[path]
@@ -529,6 +538,15 @@ def follow(content, path):
     """The object at the end of `path`. The first name is a key of `content`, and the others are fields."""
     first, *rest = path.split(".")
     return functools.reduce(getattr, rest, content[first])
+
+
+def fields_of(thing, names):
+    """The value of each field that the object has. A name can have dots."""
+    fields = {}
+    for name in names:
+        with contextlib.suppress(AttributeError):
+            fields[name] = functools.reduce(getattr, name.split("."), thing)
+    return fields
 
 
 def handler(content, method):

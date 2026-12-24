@@ -1,5 +1,3 @@
 //! The chat apps.
 
-use super::rules::Rule;
-
-pub(super) const RULES: &[&[Rule]] = &[];
+pub(super) mod telegram;

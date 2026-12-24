@@ -587,9 +587,12 @@ async fn as_list(near: &Live<'_>, lines: &[&str]) -> Done<String> {
     Ok(groups.join("\n\n"))
 }
 
+/// The line of dashes below the head of a table.
+pub(in crate::gateway) static DASHES: Pattern =
+    Pattern::new(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*){1,}\|?\s*$", "");
+
 /// The text with a list in the place of each table. A table in a block of code stays.
-async fn with_lists(near: &Live<'_>, text: &str) -> Done<String> {
-    static DASHES: Pattern = Pattern::new(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*){1,}\|?\s*$", "");
+pub(in crate::gateway) async fn with_lists(near: &Live<'_>, text: &str) -> Done<String> {
     if !text.contains('|') || !text.contains('-') {
         return Ok(text.to_owned());
     }
