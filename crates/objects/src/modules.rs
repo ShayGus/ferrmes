@@ -64,6 +64,16 @@ impl Object for ModuleObject {
                         (None, None) => None,
                     }
                 }
+                None if !name.starts_with("__") => {
+                    let own = self.0.get("__getattr__", world);
+                    let Some(own) = own.filter(|own| world.has_code(own)) else {
+                        return Ok(None);
+                    };
+                    match world.call(&own, "__call__", Args::new([name.into()])).await {
+                        Err(error) if error.class() == "builtins:AttributeError" => None,
+                        value => Some(value?),
+                    }
+                }
                 value => value,
             })
         })

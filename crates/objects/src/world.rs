@@ -443,11 +443,13 @@ impl World {
             // A method of a class of a library, such as `str.strip`. The first argument is the object.
             let object = args.items.remove(0);
             if method != "__init__" {
-                // A class of Hermes can have its own method with this name, and this call wants the one of the library.
+                // `__str__ = str.__str__` in a class that comes from `str` is about the text in the object.
                 let content = object
                     .as_object::<Instance>()
+                    .filter(|_| class != "object")
                     .and_then(|instance| instance.content());
-                return self.call(&content.unwrap_or(object), method, args).await;
+                let object = content.unwrap_or(object);
+                return self.call(&object, method, args).await;
             }
             if let Some(instance) = object.as_object::<Instance>() {
                 let content = make(args, self).await?;
@@ -481,6 +483,16 @@ impl World {
         ))
     }
 
+    /// The functions of Hermes whose module starts with `start` and that are not in Rust.
+    pub fn missing(&self, start: &str) -> Vec<&'static str> {
+        let functions = hermes::functions().filter(|name| name.starts_with(start));
+        let mut missing: Vec<_> = functions
+            .filter(|name| !self.has_code(&Val::object(Function::new(name))))
+            .collect();
+        missing.sort_unstable();
+        missing
+    }
+
     /// Whether the store can run this function, for a constructor that only some classes have.
     pub(crate) fn has_code(&self, function: &Val) -> bool {
         let function = function.as_object::<Function>();
@@ -489,6 +501,16 @@ impl World {
                 || function.body(self).is_some()
                 || self.0.natives.contains_key(function.name.as_str())
         })
+    }
+
+    /// Whether the store runs this function or has this object itself, and not only the Python program.
+    pub fn is_owner_of(&self, name: &str) -> bool {
+        let module = module_of(name);
+        let is_function = || hermes::function(name).is_some();
+        self.has_module(module)
+            && (hermes::is_gateway(module)
+                || !is_function()
+                || self.has_code(&Val::object(Function::new(name))))
     }
 
     pub(crate) fn rule(&self, name: &str) -> Option<&'static Rule> {
@@ -635,6 +657,14 @@ impl World {
         let Some(module) = self.module(module) else {
             return match (self.name(name), self.0.outside.get()) {
                 (Err(_), Some(outside)) => outside.ask(None, name, None, Form::Value, self).await,
+                // A field or a method of a value, such as `sys.version.split`.
+                (Err(error), None) => match path.rsplit_once('.') {
+                    Some((value, field)) => {
+                        let value = self.name(&format!("{module}:{value}")).map_err(|_| error)?;
+                        self.get(&value, field).await
+                    }
+                    None => Err(error),
+                },
                 (found, _) => found,
             };
         };
@@ -832,7 +862,13 @@ impl World {
                     Args::new([pattern, self.read(&fields["flags"])]),
                 )
             }
-            "$type" => Val::object(TypeName(name.to_owned())),
+            "$type" => Val::object(TypeName {
+                text: name.to_owned(),
+                args: fields.get("args").map(|args| {
+                    let args = args.as_array().into_iter().flatten();
+                    Val::tuple(args.map(|item| self.read(item)))
+                }),
+            }),
             "$changes" => at_the_start(name),
             _ => {
                 tracing::error!(tag, "a value of Hermes is not known");
@@ -1459,7 +1495,15 @@ impl World {
             return Ok(order);
         }
         let is_less = |a: Val, b: Val| async move {
-            Ok::<_, Error>(self.call(&a, "__lt__", Args::new([b])).await?.is_true())
+            // A number does not know its order with an amount of money, but the amount does.
+            let is_turned = matches!((&a, &b), (Val::Int(_) | Val::Float(_), Val::Object(_)))
+                && self.has(&b, "__gt__").await;
+            let answer = if is_turned {
+                self.call(&b, "__gt__", Args::new([a])).await?
+            } else {
+                self.call(&a, "__lt__", Args::new([b])).await?
+            };
+            Ok::<_, Error>(answer.is_true())
         };
         if is_less(a.clone(), b.clone()).await? {
             return Ok(Ordering::Less);
@@ -1578,15 +1622,23 @@ impl Wake for Unpark {
 }
 
 /// A type that only a reader of the code needs, such as `typing.Any`.
-struct TypeName(String);
+struct TypeName {
+    text: String,
+    /// The types of `A | B`.
+    args: Option<Val>,
+}
 
 impl Object for TypeName {
     fn class(&self) -> &'static str {
         "typing:Any"
     }
 
+    fn get(&self, name: &str) -> Option<Val> {
+        self.args.clone().filter(|_| name == "__args__")
+    }
+
     fn repr(&self) -> Option<String> {
-        Some(self.0.clone())
+        Some(self.text.clone())
     }
 
     fn has(&self, name: &str) -> bool {

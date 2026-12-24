@@ -14,6 +14,7 @@ import asyncio
 import contextlib
 import functools
 import importlib.machinery
+import importlib.util
 import inspect
 import json
 import logging
@@ -121,7 +122,7 @@ class Changes:
     def adapter(self, name, path):
         """The adapter of a chat app, when the app comes with Hermes. The name of its package can be another one."""
         app = pathlib.Path(next(iter(path)))
-        if app.parent != pathlib.Path(sys.modules["gateway"].__file__).parents[1] / "plugins/platforms":
+        if app.parent != pathlib.Path(importlib.util.find_spec("gateway").origin).parents[1] / "plugins/platforms":
             return None
         real = f"plugins.platforms.{app.name}.{name.rpartition('.')[2]}"
         return importlib.machinery.ModuleSpec(name, AdapterOfRust(self.line, name, real))

@@ -98,9 +98,14 @@ pub(crate) async fn start(
         .filter(|(name, _)| variable(name, world).is_some())
         .map(|(name, place)| ((*name).to_owned(), Value::from(*place)))
         .collect();
+    // The program asks Rust only for what Rust has.
+    let own = |names: &[&'static str]| -> Vec<_> {
+        let names = names.iter().copied();
+        names.filter(|name| world.is_owner_of(name)).collect()
+    };
     let first = json!({
         "python": PYTHON, "pid": process::id(), "parent": parent_id(), "start": start,
-        "ask": names::ASK, "state": names::STATE, "variables": variables, "marks": names::MARKS,
+        "ask": own(names::ASK), "state": own(names::STATE), "variables": variables, "marks": names::MARKS,
     });
     let line = format!("{first}\n");
     output

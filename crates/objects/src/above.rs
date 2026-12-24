@@ -95,11 +95,21 @@ pub(crate) async fn find<'a>(
     let bound = |of, function| Some(Val::object(Bound { of, function }));
     for base in line {
         let Some(class) = world.class(base) else {
+            // A member of an enumeration of texts looks like one of `Enum`, not like a text.
+            if of.is_enumeration() && ["__repr__", "__str__"].contains(&name) {
+                continue;
+            }
             // A class of a library.
             let function = format!("{base}.{name}");
             let is_class = world.is_native(base) && !base.starts_with("abc:");
             if world.is_native(&function) || is_class && base != "builtins:object" {
-                return Ok(bound(object.clone(), world.name(&function)?));
+                let function = world.name(&function)?;
+                // `__new__` gets the class as a usual argument.
+                return Ok(if name == "__new__" {
+                    Some(function)
+                } else {
+                    bound(object.clone(), function)
+                });
             }
             continue;
         };
