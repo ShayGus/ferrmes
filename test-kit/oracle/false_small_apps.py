@@ -338,7 +338,7 @@ class Photon(SmallApp):
         assert self.headers["x-hermes-sidecar-token"] == "token-1"
         if method == "GET":
             return 200, self.talk_for_ever
-        if path != "typing":  # the time decides how often the bot says this
+        if path not in ("typing", "healthz"):  # the time decides how often these come
             self.note(path, **given)
         return 200, {"ok": True, "messageId": f"bot-{self.next()}"}
 

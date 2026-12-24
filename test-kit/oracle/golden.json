@@ -3498,6 +3498,72 @@
    ]
   ]
  },
+ "a_person_writes_in_photon": {
+  "messages": [
+   {
+    "do": "send",
+    "spaceId": "+15550000007",
+    "text": "📬 No home channel is set for Photon. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip.",
+    "format": "markdown"
+   },
+   {
+    "do": "send",
+    "spaceId": "+15550000007",
+    "text": "Hi there.",
+    "format": "markdown"
+   },
+   {
+    "do": "send",
+    "spaceId": "+15550000007",
+    "text": "⚠️ **Hermes wants to run a command that needs your OK**\n\nReply `/approve` to run it once, `/approve session` to allow this pattern for the rest of this session, `/approve always` to allow it permanently, or `/deny` to cancel.\nIf you don't answer within 5 minutes it will NOT run.\n\nWhy it was flagged: delete in root path\n```\nrm -rf /tmp/hko-nothing && echo it-works-$((40+2))\n```",
+    "format": "markdown"
+   },
+   {
+    "do": "send",
+    "spaceId": "+15550000007",
+    "text": "✅ Command approved. The agent is resuming...",
+    "format": "markdown"
+   },
+   {
+    "do": "send",
+    "spaceId": "+15550000007",
+    "text": "It is gone.",
+    "format": "markdown"
+   },
+   {
+    "do": "send",
+    "spaceId": "+15550000007",
+    "text": "📊 **Hermes Gateway Status**\n\n**Session ID:** `<chat>`\n**Title:** Side answer\n**Created:** <time>\n**Last Activity:** <time>\n**Model:** `fake` (custom)\n**Context:** 103 / 200,000 (0%) (pinned)\n**Lifetime tokens billed:** 336 _(not your current context size; use `/context`)_\n**Agent Running:** No\n\n**Connected Platforms:** photon",
+    "format": "markdown"
+   },
+   {
+    "do": "send",
+    "spaceId": "+15550000007",
+    "text": "I remember.",
+    "format": "markdown"
+   }
+  ],
+  "signs": {},
+  "exit code": 0,
+  "questions": [
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it",
+    "Again"
+   ]
+  ]
+ },
  "a_person_writes_in_simplex": {
   "messages": [
    {
@@ -5407,6 +5473,95 @@
   "exit_reason": "auto-started gateway idle for 1s (gateway.unmanaged_idle_exit_seconds)",
   "restart_requested": false,
   "active_agents": 0
+ },
+ "raft_wakes_the_bot": {
+  "messages": [
+   {
+    "do": "bridge",
+    "words": [
+     "--profile",
+     "ann",
+     "agent",
+     "bridge",
+     "--wake-adapter",
+     "wake-channel",
+     "--wake-channel-endpoint"
+    ]
+   },
+   {
+    "do": "activity",
+    "schema": "raft-activity.v1",
+    "hookEventName": "SessionStart",
+    "status": "ok"
+   },
+   {
+    "do": "activity",
+    "schema": "raft-activity.v1",
+    "hookEventName": "UserPromptSubmit",
+    "status": "ok"
+   },
+   {
+    "do": "activity",
+    "schema": "raft-activity.v1",
+    "hookEventName": "PreToolUse",
+    "status": "ok",
+    "toolName": "terminal",
+    "toolInput": "{\"command\": \"echo read-$((40+2))\"}"
+   },
+   {
+    "do": "activity",
+    "schema": "raft-activity.v1",
+    "hookEventName": "PostToolUse",
+    "status": "ok",
+    "toolName": "terminal",
+    "toolInput": "{\"command\": \"echo read-$((40+2))\"}",
+    "toolOutput": "{\"output\": \"read-42\", \"exit_code\": 0, \"error\": null}"
+   },
+   {
+    "do": "activity",
+    "schema": "raft-activity.v1",
+    "hookEventName": "Stop",
+    "status": "ok"
+   },
+   {
+    "do": "bridge",
+    "words": [
+     "--profile",
+     "ann",
+     "agent",
+     "bridge",
+     "--wake-adapter",
+     "wake-channel",
+     "--wake-channel-endpoint"
+    ]
+   },
+   {
+    "do": "activity",
+    "schema": "raft-activity.v1",
+    "hookEventName": "UserPromptSubmit",
+    "status": "ok"
+   },
+   {
+    "do": "activity",
+    "schema": "raft-activity.v1",
+    "hookEventName": "Stop",
+    "status": "ok"
+   }
+  ],
+  "signs": {},
+  "exit code": 0,
+  "questions": [
+   [
+    "Raft wake hint received. New Raft messages may be pending. If you have not read the Raft manual in this session, run `raft manual get raft-cli-overview` before using Raft commands."
+   ],
+   [
+    "Raft wake hint received. New Raft messages may be pending. If you have not read the Raft manual in this session, run `raft manual get raft-cli-overview` before using Raft commands."
+   ],
+   [
+    "Raft wake hint received. New Raft messages may be pending. If you have not read the Raft manual in this session, run `raft manual get raft-cli-overview` before using Raft commands.",
+    "Raft wake hint received. New Raft messages may be pending. If you have not read the Raft manual in this session, run `raft manual get raft-cli-overview` before using Raft commands."
+   ]
+  ]
  },
  "settings_of_another_gateway_stay_in_the_state_file": {
   "first": {
