@@ -140,7 +140,7 @@ pub(crate) static NAMES: Names = &[
     ("types:MethodType", only_compared!()),
     ("types:BuiltinFunctionType", only_compared!()),
     ("types:CoroutineType", only_compared!()),
-    ("types:GeneratorType", only_compared!()),
+    ("types:GeneratorType", Native::Same("builtins:generator")),
     ("types:TracebackType", only_compared!()),
     ("types:CellType", only_compared!()),
 ];
