@@ -1,3 +1,4 @@
+_colorize
 agent.account_usage
 agent.account_usage_nous
 agent.async_utils
@@ -57,6 +58,7 @@ agent.turn_explainers
 agent.turn_facade_lease
 agent.turn_failure_copy
 approval.slash_confirm
+argparse
 bots.delivery_status
 bots.desktop.lease
 bots.desktop.runtime
@@ -252,6 +254,7 @@ terminal_backends.local
 terminal_backends.local_env_policy
 terminal_backends.path_utils
 terminal_backends.terminal_scope
+textwrap
 utils
 utils.atomic_rename
 utils.env

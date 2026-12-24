@@ -3,8 +3,9 @@
 
 mod boards;
 mod old_core;
+mod python;
 
 use ferrmes_objects::Names;
 
-/// The functions of both folders, for `World::new`.
-pub static NAMES: [&[Names]; 2] = [boards::NAMES, old_core::NAMES];
+/// The functions of all folders, for `World::new`.
+pub static NAMES: [&[Names]; 3] = [boards::NAMES, old_core::NAMES, python::NAMES];

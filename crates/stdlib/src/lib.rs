@@ -23,6 +23,7 @@ mod fcntl;
 mod fnmatch;
 mod forms;
 mod functools;
+mod gettext;
 mod hashlib;
 mod inspect;
 mod io;
@@ -55,6 +56,7 @@ mod texts;
 mod time;
 mod traceback;
 mod types;
+mod unicodedata;
 mod urllib_parse;
 mod weakref;
 
@@ -73,6 +75,7 @@ pub static NAMES: &[Names] = &[
     fcntl::NAMES,
     fnmatch::NAMES,
     functools::NAMES,
+    gettext::NAMES,
     hashlib::NAMES,
     inspect::NAMES,
     io::NAMES,
@@ -94,15 +97,6 @@ pub static NAMES: &[Names] = &[
     sqlite3::ALL[1],
     socket::CONSTANTS,
     socket::NAMES,
-    socket::CONSTANTS,
-    socket::NAMES,
-    signal::NAMES,
-    sqlite3::ALL[0],
-    sqlite3::ALL[1],
-    socket::CONSTANTS,
-    socket::NAMES,
-    sqlite3::ALL[0],
-    sqlite3::ALL[1],
     stat::NAMES,
     streams::NAMES,
     subprocess::NAMES,
@@ -114,6 +108,7 @@ pub static NAMES: &[Names] = &[
     time::NAMES,
     traceback::NAMES,
     types::NAMES,
+    unicodedata::NAMES,
     urllib_parse::NAMES,
     weakref::NAMES,
 ];

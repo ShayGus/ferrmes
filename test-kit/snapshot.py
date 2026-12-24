@@ -36,7 +36,7 @@ import contextvars
 import dataclasses
 import enum
 import functools
-import importlib
+import importlib.util
 import inspect
 import itertools
 import json
@@ -49,6 +49,7 @@ import tempfile
 import threading
 import types
 import weakref
+from annotationlib import Format
 from pathlib import Path, PurePath
 
 import pieces
@@ -69,9 +70,8 @@ def helpers():
     done = pieces.in_rust()
 
     def is_done(module):
-        path = HERMES / (module.replace(".", "/") + ".py")
-        names = pieces.functions(path if path.exists() else path.with_suffix("") / "__init__.py")
-        return done.issuperset(f"{module}:{name}" for name in names)
+        path = Path(importlib.util.find_spec(module).origin)
+        return done.issuperset(f"{module}:{name}" for name in pieces.functions(path))
 
     return frozenset(filter(is_done, HELPERS))
 
@@ -91,7 +91,7 @@ def is_ours(name):
 @functools.cache
 def is_hermes(name):
     file = getattr(sys.modules.get(name), "__file__", None)
-    return bool(file) and Path(file).is_relative_to(HERMES)
+    return bool(file) and Path(file).is_relative_to(HERMES) or name in helpers()  # `argparse` is one of them
 
 
 @functools.cache
@@ -270,7 +270,7 @@ class Snapshot:
             around = around.__wrapped__
         entry["is"] = kinds
         entry["params"] = [[p.name, KINDS[p.kind]] + ([] if p.default is p.empty else [self.value(p.default)])
-                           for p in inspect.signature(inner, follow_wrapped=False).parameters.values()]
+                           for p in inspect.signature(inner, follow_wrapped=False, annotation_format=Format.FORWARDREF).parameters.values()]
         if cells:
             entry["around"] = {key: self.cell(cell) for key, cell in cells.items()}
         return value

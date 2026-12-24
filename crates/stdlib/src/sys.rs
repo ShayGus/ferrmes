@@ -89,6 +89,41 @@ fn version() -> Val {
     Val::object(Record::new("sys:version_info", names, items))
 }
 
+/// `sys.flags` of a Python that starts without options.
+fn flags() -> Val {
+    let names = &[
+        "debug",
+        "inspect",
+        "interactive",
+        "optimize",
+        "dont_write_bytecode",
+        "no_user_site",
+        "no_site",
+        "ignore_environment",
+        "verbose",
+        "bytes_warning",
+        "quiet",
+        "hash_randomization",
+        "isolated",
+        "dev_mode",
+        "utf8_mode",
+        "warn_default_encoding",
+        "safe_path",
+        "int_max_str_digits",
+    ];
+    let value = |name: &&str| match *name {
+        "hash_randomization" => 1.into(),
+        "dev_mode" | "safe_path" => false.into(),
+        "int_max_str_digits" => 4300.into(),
+        _ => 0.into(),
+    };
+    Val::object(Record::new(
+        "sys:flags",
+        names,
+        names.iter().map(value).collect(),
+    ))
+}
+
 pub(crate) static NAMES: Names = &[
     ("importlib.util:find_spec", slow!(find_spec)),
     ("sys:platform", value!("linux")),
@@ -103,6 +138,7 @@ pub(crate) static NAMES: Names = &[
     ("sys:maxsize", value!(i64::MAX)),
     ("sys:maxunicode", value!(0x0010_ffff)),
     ("sys:version_info", value!(version())),
+    ("sys:flags", value!(flags())),
     ("sys:stdin", value!(INPUT.get())),
     ("sys:stdout", value!(OUTPUT.get())),
     ("sys:stderr", value!(ERRORS.get())),
