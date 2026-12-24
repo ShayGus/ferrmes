@@ -452,7 +452,7 @@ impl Frame {
             Some(_) => Form::Object,
         };
         let (value, is_ready) = self.world.ask(&on, path, args, wanted).await?;
-        let value = if is_ready || !self.is_async {
+        let value = if is_ready || !self.is_async || task::is_of_thread(&value) {
             value
         } else {
             self.world.wait(value).await?
@@ -664,6 +664,11 @@ impl Frame {
                 .iter()
                 .map(|(name, value)| (name.clone(), self.encode(value)));
             return json!({"$": object.class(), "f": parts.collect::<Map<_, _>>()});
+        }
+        if let Some(Record { class, fields, .. }) = self.world.record(value)
+            && let Some((_, value)) = fields.iter().find(|(name, _)| name == "_value_")
+        {
+            return json!({"$enum": class, "v": self.encode(value)});
         }
         if object.class() == "datetime:datetime"
             && let Some(text) = DateTime::write(value)
