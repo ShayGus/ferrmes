@@ -14,11 +14,11 @@ use futures_util::FutureExt;
 use serde_json::{Map, Value, json};
 use tokio::{
     io::{AsyncWrite, AsyncWriteExt},
-    sync::{mpsc, oneshot},
+    sync::{mpsc, oneshot, watch},
 };
 
 use crate::{
-    contexts::{Contexts, News},
+    contexts::{Contexts, News, variable},
     environ::Environ,
     objects::{Objects, lock},
     values::{Reader, Writer},
@@ -39,6 +39,8 @@ pub(crate) struct Line {
     threads: Mutex<HashMap<i64, Arc<Place>>>,
     /// The threads of the store that have one in Python.
     known: Mutex<HashSet<u64>>,
+    /// The start of a gateway that the program does not wait for.
+    wanted: watch::Sender<Option<Wanted>>,
     /// The work for the questions of `async` functions of Python. The bool says that Python asked for its end.
     tasks: Mutex<HashMap<u64, (Val, bool)>>,
 }
@@ -98,6 +100,29 @@ fn cancelled() -> Error {
     Error::with_args("asyncio:CancelledError", Vec::new())
 }
 
+/// The gateway that a `hermes` command wants: the arguments of `gateway.run_bootstrap:start_gateway`, and the context
+/// variables that the command has set.
+#[derive(Clone, Default)]
+pub struct Wanted {
+    pub args: Args,
+    variables: Vec<(String, Val)>,
+}
+
+impl Wanted {
+    /// The context for the gateway in this store.
+    pub fn context(&self, world: &World) -> Arc<Context> {
+        let context = Arc::<Context>::default();
+        Arc::clone(&context).sync_scope(|| {
+            for (name, value) in &self.variables {
+                if let Some(variable) = variable(name, world) {
+                    variable.set(value.clone());
+                }
+            }
+        });
+        context
+    }
+}
+
 impl Line {
     pub(crate) fn new() -> (Arc<Self>, mpsc::UnboundedReceiver<Message>) {
         let (messages, receiver) = mpsc::unbounded_channel();
@@ -110,6 +135,7 @@ impl Line {
             pending: Mutex::default(),
             threads: Mutex::default(),
             known: Mutex::default(),
+            wanted: watch::Sender::new(None),
             tasks: Mutex::default(),
         });
         (line, receiver)
@@ -131,12 +157,13 @@ impl Line {
         &self,
         output: &mut (impl AsyncWrite + Unpin),
         messages: &mut mpsc::UnboundedReceiver<Message>,
+        world: &World,
     ) -> io::Result<()> {
         let mut all = Vec::new();
         while messages.recv_many(&mut all, 64).await > 0 {
             let gone = self.objects.dropped();
             let (contexts, snapshots) = self.contexts.left();
-            let environ = self.environ.news();
+            let (environ, globals) = (self.environ.news(), self.environ.globals(world));
             if let Some(first) = all.first_mut() {
                 let mut add = |name: &str, value: Value, is_empty: bool| {
                     if !is_empty {
@@ -147,6 +174,7 @@ impl Line {
                 add("leave", json!(contexts), contexts.is_empty());
                 add("drop_snap", json!(snapshots), snapshots.is_empty());
                 add("env", json!(environ), environ.is_empty());
+                add("globals", json!(globals), globals.is_empty());
             }
             let mut text = Vec::new();
             for message in &all {
@@ -160,6 +188,14 @@ impl Line {
     }
 
     // The questions of Rust.
+
+    /// Waits until the program wants a gateway without itself.
+    pub(crate) async fn wanted(&self) -> Wanted {
+        let mut wanted = self.wanted.subscribe();
+        let wanted = wanted.wait_for(Option::is_some).await;
+        // The sender is in this object, so an error cannot come.
+        wanted.map_or_else(|_| None, |wanted| wanted.clone()).unwrap_or_default()
+    }
 
     /// The thread of Python that does a question of this thread.
     fn thread(&self, world: &World) -> i64 {
@@ -399,6 +435,13 @@ impl Line {
             None => (Arc::default(), None),
         };
         self.contexts.take(&context, number, news, reader.world);
+        if message.contains_key("alone") {
+            self.wanted.send_replace(Some(Wanted {
+                args: question.args.unwrap_or_default(),
+                variables: context.all(),
+            }));
+            return;
+        }
         let is_nested = message.get("in").and_then(Value::as_u64).is_some_and(|id| {
             let pending = lock(&self.pending);
             pending.get(&id).is_some_and(|asked| asked.is_in_step)

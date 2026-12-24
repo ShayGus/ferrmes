@@ -12,20 +12,30 @@ mod modules;
 mod names;
 mod objects;
 mod program;
+mod scope;
 mod values;
 
 use std::{process::ExitStatus, sync::Arc};
 
 use ferrmes_objects::{Args, Error, Form, Outside, Result, Val, World};
 use futures_util::future::BoxFuture;
-use tokio::sync::{OnceCell, oneshot, watch};
+use tokio::sync::{Notify, OnceCell, oneshot, watch};
 
 use launch::{Launch, LaunchError};
 use line::Line;
 use program::{Program, Work};
 
+pub use line::Wanted;
 pub use modules::NAMES;
 pub use program::ProgramError;
+
+/// What came out of the `hermes` command.
+pub enum Outcome {
+    /// It ended. When it wanted a gateway, the gateway has ended too.
+    Ended(ExitStatus),
+    /// It wants a gateway, and nothing in Python has to run for it now. So the program is gone, and its memory too.
+    Wanted(Wanted),
+}
 
 type Launcher = Box<dyn Fn() -> std::result::Result<Launch, LaunchError> + Send + Sync>;
 
@@ -34,6 +44,7 @@ pub struct Agent {
     launch: Launcher,
     line: OnceCell<Arc<Line>>,
     end: watch::Sender<Option<ExitStatus>>,
+    stop: Arc<Notify>,
 }
 
 impl Agent {
@@ -45,21 +56,35 @@ impl Agent {
             launch: Box::new(launch),
             line: OnceCell::new(),
             end: watch::Sender::new(None),
+            stop: Arc::default(),
         }
     }
 
-    /// Runs the `hermes` command in the program. It asks for `gateway.run_bootstrap:start_gateway` when it is ready for
-    /// the gateway, and it does what is left after that function. Returns when the program ends.
+    /// Runs the `hermes` command in the program, up to the start of the gateway. With plugins of a person, the program
+    /// stays: it asks for `gateway.run_bootstrap:start_gateway`, and it does what is left after that function.
     pub async fn run_command(
         &self,
         world: &World,
-    ) -> std::result::Result<ExitStatus, ProgramError> {
-        self.line
+    ) -> std::result::Result<Outcome, ProgramError> {
+        let line = self
+            .line
             .get_or_try_init(|| self.start(Work::Command, world))
             .await?;
+        tokio::select! {
+            wanted = line.wanted() => {
+                self.stop.notify_one();
+                self.ended().await;
+                Ok(Outcome::Wanted(wanted))
+            }
+            status = self.ended() => Ok(Outcome::Ended(status)),
+        }
+    }
+
+    /// Waits for the end of the program.
+    async fn ended(&self) -> ExitStatus {
         let mut end = self.end.subscribe();
         let end = end.wait_for(Option::is_some).await;
-        Ok(end.ok().and_then(|end| *end).unwrap_or_default())
+        end.ok().and_then(|end| *end).unwrap_or_default()
     }
 
     async fn line(&self, world: &World) -> Result<&Arc<Line>> {
@@ -91,10 +116,10 @@ impl Agent {
         let (line, mut messages) = Line::new();
         // Python reads the first line in another way, so nothing can come after it before Python says something.
         let (begin, has_begun) = oneshot::channel::<()>();
-        let writer = Arc::clone(&line);
+        let (writer, own) = (Arc::clone(&line), world.clone());
         tokio::spawn(async move {
             if has_begun.await.is_ok()
-                && let Err(error) = writer.write(&mut output, &mut messages).await
+                && let Err(error) = writer.write(&mut output, &mut messages, &own).await
             {
                 tracing::debug!(%error, "the agent program does not read any more");
             }
@@ -121,9 +146,16 @@ impl Agent {
             }
             reader.end();
         });
-        let end = self.end.clone();
+        let (end, stop) = (self.end.clone(), Arc::clone(&self.stop));
         tokio::spawn(async move {
-            match child.wait().await {
+            let ended = tokio::select! {
+                ended = child.wait() => ended,
+                () = stop.notified() => match child.start_kill() {
+                    Ok(()) => child.wait().await,
+                    Err(error) => Err(error),
+                },
+            };
+            match ended {
                 Ok(status) => drop(end.send_replace(Some(status))),
                 Err(error) => {
                     tracing::error!(%error, "nobody knows how the agent program ended");

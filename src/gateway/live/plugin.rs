@@ -3,7 +3,9 @@
 use std::{fs, time::Duration};
 
 use ferrmes_objects::{Args, Error, Native, Result};
-use serde_json::json;
+use serde_json::{Value, json};
+
+use tracing_subscriber::EnvFilter;
 
 use super::{turn::Home, *};
 
@@ -59,11 +61,13 @@ const NAMES: Names = &[(
     }),
 )];
 
-/// Runs work with a home that has the plugin.
+/// Runs work with a home that has the plugin. The model gives these replies.
 fn with_plugin<W: Future<Output = Result> + Send + 'static>(
+    replies: &Value,
     work: impl FnOnce(World) -> W + Send + 'static,
 ) -> Val {
-    let home = Home::new(&json!([]));
+    show_log();
+    let home = Home::new(replies);
     let folder = home.folder.path().join("plugins/mine");
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("plugin.yaml"), "name: mine\nversion: 1.0.0\n").unwrap();
@@ -86,6 +90,13 @@ fn with_plugin<W: Future<Output = Result> + Send + 'static>(
     world.block_on(&Runtime::new().unwrap(), work).unwrap()
 }
 
+/// Shows what the store does when `FERRMES_LOG` asks for it, as in the program.
+fn show_log() {
+    let filter = EnvFilter::from_env("FERRMES_LOG");
+    let log = tracing_subscriber::fmt().with_env_filter(filter);
+    log.with_writer(std::io::stderr).try_init().ok();
+}
+
 async fn run(world: &World, name: &str, args: Args) -> Result {
     let function = world.look_up(name).await?;
     world.run(&function, args).await
@@ -94,7 +105,7 @@ async fn run(world: &World, name: &str, args: Args) -> Result {
 #[test]
 #[ignore = "needs the Hermes of test-kit/make_env.sh"]
 fn a_chat_app_of_a_person_answers() {
-    let result = with_plugin(|world| async move {
+    let result = with_plugin(&json!([]), |world| async move {
         let registry = world.name("gateway.platform_registry:platform_registry")?;
         let config = run(
             &world,
@@ -132,7 +143,7 @@ fn a_chat_app_of_a_person_answers() {
 #[test]
 #[ignore = "needs the Hermes of test-kit/make_env.sh"]
 fn a_hook_and_a_command_of_a_person_answer() {
-    let result = with_plugin(|world| async move {
+    let result = with_plugin(&json!([]), |world| async move {
         let source = Args::default()
             .with("platform", world.name("gateway.config:Platform.TELEGRAM")?)
             .with("chat_id", "5")
@@ -154,4 +165,53 @@ fn a_hook_and_a_command_of_a_person_answer() {
     });
     let expected = json!([[{"action": "rewrite", "text": "hi from Ada"}], "Hello Bob"]);
     assert_eq!(result.to_json(), Some(expected));
+}
+
+#[test]
+#[ignore = "needs the Hermes of test-kit/make_env.sh"]
+fn a_message_goes_to_the_agent_and_back() {
+    let replies = json!([["text", "Good morning"]]);
+    let result = with_plugin(&replies, |world| async move {
+        let config = run(
+            &world,
+            "gateway.config:load_gateway_config",
+            Args::default(),
+        )
+        .await?;
+        let runner = run(
+            &world,
+            "gateway.run:GatewayRunner",
+            Args::new([config.clone()]),
+        )
+        .await?;
+        let platform = Args::new(["mychat".into()]);
+        let platform = run(&world, "gateway.config:Platform", platform).await?;
+        let own = run(
+            &world,
+            "gateway.config:PlatformConfig",
+            Args::default().with("enabled", true),
+        )
+        .await?;
+        let args = Args::new([platform.clone(), own]);
+        let chat = world.call(&runner, "_create_adapter", args).await?;
+        let args = Args::new([chat.clone()]);
+        world.call(&runner, "_wire_adapter_handlers", args).await?;
+        let all = world.get(&runner, "adapters").await?;
+        let args = Args::new([platform, chat.clone()]);
+        world.call(&all, "__setitem__", args).await?;
+        let is_there = world.call(&chat, "connect", Args::default()).await?;
+        assert!(world.wait(is_there).await?.is_true());
+        let work = world
+            .call(&chat, "arrive", Args::new(["Hello one".into()]))
+            .await?;
+        world.wait(work).await?;
+        loop {
+            let sent = world.get(&chat, "sent").await?;
+            if world.is_true(&sent).await? {
+                return Ok(sent);
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    assert_eq!(result.to_json(), Some(json!([["9", "Good morning", "7"]])));
 }

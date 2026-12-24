@@ -63,12 +63,21 @@ static HELPERS: &[&&[&[Rule]]] = &[&conversation::RULES, &helpers::RULES];
 pub(super) fn of_gateway() -> impl Iterator<Item = &'static Rule> {
     rules_of(PIECES)
 }
+/// The helpers of Hermes that the gateway calls. The agent uses them too, so the Python program keeps its own ones: a way
+/// through Rust would only make them slower there.
+static HELPERS: &[&&[&[Rule]]] = &[&helpers::RULES];
 
 pub(super) fn all() -> impl Iterator<Item = &'static Rule> {
     of_gateway().chain(rules_of(HELPERS))
 }
 
 fn rules_of(pieces: &'static [&&[&[Rule]]]) -> impl Iterator<Item = &'static Rule> {
+/// The same with the helpers, for a gateway without Python.
+pub(super) fn with_helpers() -> impl Iterator<Item = &'static Rule> {
+    rules(PIECES).chain(rules(HELPERS))
+}
+
+fn rules(pieces: &'static [&&[&[Rule]]]) -> impl Iterator<Item = &'static Rule> {
     pieces
         .iter()
         .flat_map(|piece| piece.iter())
