@@ -2,6 +2,7 @@
 
 use std::{
     any::Any,
+    fmt,
     hash::{Hash, Hasher},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
@@ -177,6 +178,12 @@ impl Val {
             }
             _ => None,
         }
+    }
+}
+
+impl fmt::Debug for Val {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        to.write_str(&self.repr())
     }
 }
 
