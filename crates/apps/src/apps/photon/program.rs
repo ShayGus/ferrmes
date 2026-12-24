@@ -252,10 +252,7 @@ async fn get_node(bot: &Live<'_>) -> Step<()> {
         let args = (bot.other("pm:ensure"), "node");
         let thread = own(bot, "asyncio.to_thread");
         thread.call::<IgnoredAny>("", args).await?;
-        let package = bot
-            .other("pm:installed_package")
-            .make("", ["node"])
-            .await?;
+        let package = bot.other("pm:installed_package").make("", ["node"]).await?;
         let program = match package {
             Some(package) => package.field::<Option<HermesPath>>("binary").await?,
             None => None,
@@ -426,9 +423,7 @@ async fn listen(bot: &Live<'_>) -> Step<()> {
     }
     let code: Value = program.call("poll", ()).await?;
     let code = repr(&code);
-    tracing::error!(
-        "[photon] sidecar exited unexpectedly (code {code}) — triggering reconnect"
-    );
+    tracing::error!("[photon] sidecar exited unexpectedly (code {code}) — triggering reconnect");
     let why = format!("Photon sidecar exited unexpectedly (code {code})");
     bot.call_named::<IgnoredAny>(
         "_set_fatal_error",

@@ -55,18 +55,21 @@ pub(super) const RULES: &[Rule] = &[
             .await
     }),
     // The lock ends with this program, also when it breaks.
-    flow!("plugins.platforms.photon.adapter:_exclusive_lock", |call| async {
-        let file = Live::argument(call, "handle");
-        let change = async |way: &str| {
-            let number: i64 = file.call("fileno", ()).await?;
-            let args = (number, file.other(way));
-            file.function::<IgnoredAny>("fcntl:flock", args).await
-        };
-        change("fcntl:LOCK_EX").await?;
-        let done = call.give::<IgnoredAny>(Value::Null).await;
-        change("fcntl:LOCK_UN").await?;
-        done.map(drop)
-    }),
+    flow!(
+        "plugins.platforms.photon.adapter:_exclusive_lock",
+        |call| async {
+            let file = Live::argument(call, "handle");
+            let change = async |way: &str| {
+                let number: i64 = file.call("fileno", ()).await?;
+                let args = (number, file.other(way));
+                file.function::<IgnoredAny>("fcntl:flock", args).await
+            };
+            change("fcntl:LOCK_EX").await?;
+            let done = call.give::<IgnoredAny>(Value::Null).await;
+            change("fcntl:LOCK_UN").await?;
+            done.map(drop)
+        }
+    ),
     file!("_ensure_sidecar_deps_blocking", |near| async {
         prepare(near).await
     }),
@@ -105,7 +108,10 @@ async fn check_node(near: &Live<'_>, node: &Value, flags: &Value) -> Step<()> {
         "timeout": 10, "creationflags": flags, "env": env, "check": true,
     });
     let run = own(near, "subprocess.run");
-    let done = match run.part_of_named("", [json!([node, "--version"])], named).await {
+    let done = match run
+        .part_of_named("", [json!([node, "--version"])], named)
+        .await
+    {
         Err(error) if is_a(near, &error, &[OS_ERROR, "subprocess:SubprocessError"]).await? => {
             let text = format!(
                 "Cannot run {}: {}. Install Node 24+ or correct PHOTON_NODE_BIN.",
@@ -180,7 +186,10 @@ async fn is_ready(near: &Live<'_>) -> Step<bool> {
 async fn prepare(near: &Live<'_>) -> Step<()> {
     let folder = folder(near).await?;
     let place = folder.path.display();
-    if own(near, "_is_in_sealed_bundle").call("", [&folder]).await? {
+    if own(near, "_is_in_sealed_bundle")
+        .call("", [&folder])
+        .await?
+    {
         if is_there(near).await? {
             return Ok(());
         }

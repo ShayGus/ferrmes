@@ -129,7 +129,10 @@ fn is_old(folder: &Path) -> bool {
 }
 
 async fn find(near: &Live<'_>) -> Step<HermesPath> {
-    let given = near.given("source_dir").field::<Option<HermesPath>>("").await?;
+    let given = near
+        .given("source_dir")
+        .field::<Option<HermesPath>>("")
+        .await?;
     let source = match given {
         Some(source) => source,
         None => own(near, "SOURCE_SIDECAR_DIR").field("").await?,
@@ -152,7 +155,9 @@ async fn find(near: &Live<'_>) -> Step<HermesPath> {
     {
         return Ok(source);
     }
-    let home: HermesPath = near.function("hermes_constants:get_hermes_home", ()).await?;
+    let home: HermesPath = near
+        .function("hermes_constants:get_hermes_home", ())
+        .await?;
     let copy = HermesPath {
         path: home.path.join("photon/sidecar"),
     };

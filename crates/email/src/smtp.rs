@@ -10,7 +10,8 @@ use lettre::transport::smtp::{
     Error as SmtpError,
     authentication::{Credentials, Mechanism},
     client::{AsyncSmtpConnection, Certificate, CertificateStore, TlsParameters},
-    extension::ClientId,
+    commands::{Data, Mail, Rcpt, Rset},
+    extension::{ClientId, Extension, MailBodyParameter, MailParameter},
     response::Response,
 };
 use md5::Md5;
@@ -117,13 +118,68 @@ impl Sender {
         Ok(answer(220, "ready"))
     }
 
+    /// The steps of `smtp.send`, but each of them has its own error in Python.
     async fn send(&self, smtp: &mut AsyncSmtpConnection, mail: &Draft) -> Result {
         let mail = mail.message()?;
-        let done = smtp.send(mail.envelope(), &mail.formatted()).await;
-        done.map_err(|error| wrong(&error, &self.host, "SMTPResponseException"))?;
-        // The people that the server did not take.
-        let nobody: [(&str, Val); 0] = [];
-        Ok(nobody.into_iter().collect())
+        let (people, text) = (mail.envelope(), mail.formatted());
+        let mut about = Vec::new();
+        let mut addresses = people.from().into_iter().chain(people.to());
+        if !addresses.all(|address| address.as_ref().is_ascii()) {
+            if !smtp.server_info().supports_feature(Extension::SmtpUtfEight) {
+                let text = "One or more source or delivery addresses require internationalized email support, but the \
+                            server does not advertise the required SMTPUTF8 capability";
+                return Err(Error::new("smtplib:SMTPNotSupportedError", text));
+            }
+            about.push(MailParameter::SmtpUtfEight);
+        }
+        if !text.is_ascii() {
+            about.push(MailParameter::Body(MailBodyParameter::EightBitMime));
+        }
+        let start = smtp.command(Mail::new(people.from().cloned(), about));
+        if let Err(why) = start.await {
+            let error = wrong(&why, &self.host, "SMTPSenderRefused");
+            let sender = people.from().map(ToString::to_string).unwrap_or_default();
+            let error = match refusal(&why) {
+                Some([number, text]) => with_answer(
+                    Error::with_args(error.class(), vec![number.clone(), text.clone(), sender.into()]),
+                    [number, text],
+                ),
+                None => error,
+            };
+            return Err(self.reset(smtp, error).await);
+        }
+        let mut refused = Vec::new();
+        for address in people.to() {
+            let ask = smtp.command(Rcpt::new(address.clone(), Vec::new()));
+            if let Err(why) = ask.await {
+                let Some(answer) = refusal(&why) else {
+                    return Err(wrong(&why, &self.host, "SMTPException"));
+                };
+                refused.push((address.to_string(), Val::tuple(answer)));
+            }
+        }
+        if refused.len() == people.to().len() {
+            let refused: Val = refused.into_iter().collect();
+            let error = Error::with_args("smtplib:SMTPRecipientsRefused", vec![refused.clone()]);
+            let error = error.with("recipients", refused);
+            return Err(self.reset(smtp, error).await);
+        }
+        let done = match smtp.command(Data).await {
+            Ok(_) => smtp.message(&text).await,
+            no => no,
+        };
+        if let Err(why) = done {
+            let error = wrong(&why, &self.host, "SMTPDataError");
+            return Err(self.reset(smtp, error).await);
+        }
+        Ok(refused.into_iter().collect())
+    }
+
+    /// Ends a mail that the server did not take.
+    async fn reset(&self, smtp: &mut AsyncSmtpConnection, error: Error) -> Error {
+        // The first error is the one that counts.
+        smtp.command(Rset).await.ok();
+        error
     }
 }
 
@@ -136,20 +192,25 @@ fn wrong(error: &SmtpError, host: &str, class: &str) -> Error {
         return lost(&format!(": {}", error.text()));
     }
     let text = std::error::Error::source(error).map_or_else(String::new, ToString::to_string);
-    if let Some(number) = error.status() {
-        let number = Val::from(i64::from(u16::from(number)));
-        let text = Val::from(text.into_bytes());
-        return Error::with_args(
-            &format!("smtplib:{class}"),
-            vec![number.clone(), text.clone()],
-        )
-        .with("smtp_code", number)
-        .with("smtp_error", text);
+    if let Some(answer) = refusal(error) {
+        let error = Error::with_args(&format!("smtplib:{class}"), answer.to_vec());
+        return with_answer(error, answer);
     }
     if error.is_response() && text == "incomplete response" {
         return lost("");
     }
     Error::new("smtplib:SMTPException", text)
+}
+
+/// The number and the text of a server that says no.
+fn refusal(error: &SmtpError) -> Option<[Val; 2]> {
+    let number = i64::from(u16::from(error.status()?));
+    let text = std::error::Error::source(error).map_or_else(String::new, ToString::to_string);
+    Some([number.into(), text.into_bytes().into()])
+}
+
+fn with_answer(error: Error, [number, text]: [Val; 2]) -> Error {
+    error.with("smtp_code", number).with("smtp_error", text)
 }
 
 fn lost(why: &str) -> Error {

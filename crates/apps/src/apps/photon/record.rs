@@ -34,7 +34,9 @@ macro_rules! file {
 
 pub(super) const RULES: &[Rule] = &[
     file!("_runtime_record_path", |near| async {
-        let home: HermesPath = near.function("hermes_constants:get_hermes_home", ()).await?;
+        let home: HermesPath = near
+            .function("hermes_constants:get_hermes_home", ())
+            .await?;
         let name: String = own(near, "_RUNTIME_RECORD_NAME").field("").await?;
         Ok(HermesPath {
             path: home.path.join(name),

@@ -312,7 +312,10 @@ mod tests {
             "'text/plain'",
         ];
         assert_eq!(of_all("get_content_type")?, kinds);
-        assert_eq!(of_all("get_filename")?, ["None", "None", "'a b.pdf'", "None"]);
+        assert_eq!(
+            of_all("get_filename")?,
+            ["None", "None", "'a b.pdf'", "None"]
+        );
         let charsets = ["None", "'iso-8859-1'", "None", "None"];
         assert_eq!(of_all("get_content_charset")?, charsets);
         let bytes = ["None", r"b'<p>caf\xe9</p>'", "b'hello'", "b'hello'"];

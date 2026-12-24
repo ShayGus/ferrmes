@@ -5,7 +5,6 @@ use serde_json::Value;
 use super::record::own;
 use crate::{
     apps::kit::read_text,
-    commands::step::Step,
     python::is_true,
     rules::{
         HermesError, Rule,
@@ -58,7 +57,10 @@ pub(super) const RULES: &[Rule] = &[
         "plugins.platforms.photon.auth:_pool_first",
         &[],
         |_call, auth: Plain, key: String| {
-            let pool = auth.0.get("credential_pool").and_then(|pool| pool.get(&key));
+            let pool = auth
+                .0
+                .get("credential_pool")
+                .and_then(|pool| pool.get(&key));
             pool.and_then(|pool| pool.get(0)).cloned().map(Plain)
         }
     ),

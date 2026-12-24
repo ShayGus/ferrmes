@@ -34,17 +34,14 @@ pub(super) const RULES: &[Rule] = &[
         "plugins.platforms.photon.adapter:PhotonAdapter.__init__",
         |call| async { begin_adapter(&Live::argument(call, "self")).await }
     ),
-    file!(
-        "PhotonAdapter._compile_mention_patterns",
-        |near| async {
-            let named = json!({
-                "log_prefix": "photon", "defaults": own(near, "_DEFAULT_MENTION_PATTERNS"),
-                "logger_": own(near, "logger"),
-            });
-            let make = own(near, "compile_mention_patterns");
-            make.part_of_named("", [near.given("raw")], named).await
-        }
-    ),
+    file!("PhotonAdapter._compile_mention_patterns", |near| async {
+        let named = json!({
+            "log_prefix": "photon", "defaults": own(near, "_DEFAULT_MENTION_PATTERNS"),
+            "logger_": own(near, "logger"),
+        });
+        let make = own(near, "compile_mention_patterns");
+        make.part_of_named("", [near.given("raw")], named).await
+    }),
     file!("validate_config", |near| async {
         let extra: Option<Dict> = near.given("cfg").field("extra").await?;
         let Dict(extra) = extra.unwrap_or_default();
@@ -277,4 +274,3 @@ line as plain text so it copies and runs. Write links as bare URLs; a message th
 preview card. You can send files natively: write MEDIA:/absolute/path/to/file in your response (images and video \
 appear inline, audio as voice notes, other files as attachments). Recipient identifiers are E.164 phone numbers; \
 never expose them in responses unless the user asked.";
-

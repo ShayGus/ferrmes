@@ -100,10 +100,7 @@ pub(super) const RULES: &[Rule] = &[
     app!("_notify_fatal_error_logged", |bot| async {
         let tell = bot.call::<IgnoredAny>("_notify_fatal_error", ()).await;
         if let Err(error) = except(tell)? {
-            tracing::warn!(
-                "[photon] fatal-error notification failed: {}",
-                error.text()
-            );
+            tracing::warn!("[photon] fatal-error notification failed: {}", error.text());
         }
         Ok(())
     }),
@@ -151,7 +148,8 @@ async fn connect(bot: &Live<'_>) -> Step<bool> {
         return Ok(false);
     }
     if !is_set(bot, "_project_id").await? || !is_set(bot, "_project_secret").await? {
-        let why = "PHOTON_PROJECT_ID and PHOTON_PROJECT_SECRET are required. Run: hermes photon setup";
+        let why =
+            "PHOTON_PROJECT_ID and PHOTON_PROJECT_SECRET are required. Run: hermes photon setup";
         refuse(bot, "MISSING_CREDENTIALS", why, false).await?;
         return Ok(false);
     }
@@ -270,7 +268,9 @@ async fn read_all(bot: &Live<'_>, answer: &Live<'_>, pause: &mut f64) -> Step<()
         return Err(HermesError::new("builtins:RuntimeError", text));
     }
     *pause = 1.0;
-    let lines = own(bot, "_aiter_ndjson_lines").part_of("", [answer]).await?;
+    let lines = own(bot, "_aiter_ndjson_lines")
+        .part_of("", [answer])
+        .await?;
     loop {
         let line = match lines.call::<String>("__anext__", ()).await {
             Err(error) if error.is("builtins:StopAsyncIteration") => return Ok(()),
@@ -394,7 +394,8 @@ async fn start_again(bot: &Live<'_>, why: &str) -> Step<()> {
             let text = "[photon] failed to respawn sidecar; watchdog will retry";
             return log_error(bot, MODULE, "error", text, &error).await;
         }
-        bot.call::<IgnoredAny>("_note_upstream_activity", ()).await?;
+        bot.call::<IgnoredAny>("_note_upstream_activity", ())
+            .await?;
         tracing::info!("[photon] presence watchdog: sidecar respawned, gRPC stream renewed");
         Ok(())
     };
@@ -464,7 +465,10 @@ async fn call<'a>(bot: &Live<'a>, path: &Value) -> Step<Live<'a>> {
     let ask = async {
         let address: Value = bot.call("_sidecar_url", [path]).await?;
         let named = json!({"json": bot.given("body"), "headers": bot.part_of("_sidecar_headers", ()).await?});
-        scope.object()?.part_of_named("post", [address], named).await
+        scope
+            .object()?
+            .part_of_named("post", [address], named)
+            .await
     };
     let done = ask.await;
     let answer = scope.leave(done).await?;
