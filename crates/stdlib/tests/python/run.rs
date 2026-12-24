@@ -6,29 +6,42 @@ use std::{
     sync::{Arc, LazyLock, Mutex},
 };
 
-use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Native, Object, Result, Val, World};
+use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
 use serde_json::Value;
 
 type Later<'a, T = Val> = BoxFuture<'a, Result<T>>;
 
 static WORLD: LazyLock<World> = LazyLock::new(|| {
-    let own = [CONTEXT_NAMES];
-    World::new(own.into_iter().chain(ferrmes_stdlib::NAMES.iter().copied()))
+    let world = World::new(names());
+    world.set_root(HERMES);
+    world
 });
+
+const HERMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-kit/hermes");
+
+/// A helper of Hermes that is in a package above this one.
+const HELPERS: Names = &[(
+    "hermes_cli._startup_fast:project_root_str",
+    Native::Function(|_, _| Box::pin(async { Ok(HERMES.into()) })),
+)];
+
+fn names() -> impl Iterator<Item = Names> {
+    let own = [CONTEXT_NAMES, HELPERS].into_iter();
+    let library = ferrmes_stdlib::NAMES.iter().copied();
+    own.chain(library)
+        .chain(ferrmes_storage::NAMES.iter().copied())
+}
 
 /// The classes that a class comes from.
 static BASES: LazyLock<HashMap<&str, &[&str]>> = LazyLock::new(|| {
-    let own = [CONTEXT_NAMES];
-    let all = own
-        .into_iter()
-        .chain(ferrmes_stdlib::NAMES.iter().copied())
-        .flatten();
-    all.filter_map(|(name, native)| match native {
-        Native::Class { bases, .. } | Native::Error(bases) => Some((*name, *bases)),
-        _ => None,
-    })
-    .collect()
+    names()
+        .flatten()
+        .filter_map(|(name, native)| match native {
+            Native::Class { bases, .. } | Native::Error(bases) => Some((*name, *bases)),
+            _ => None,
+        })
+        .collect()
 });
 
 /// The names of a piece or of a function in it.
@@ -108,9 +121,8 @@ fn named(name: String, is_module: bool) -> Val {
 }
 
 fn is_module(name: &str) -> bool {
-    let all = ferrmes_stdlib::NAMES.iter().copied().flatten();
-    let mut all = all
-        .chain(CONTEXT_NAMES)
+    let mut all = names()
+        .flatten()
         .map(|(name, _)| name.split_once(':').unwrap_or_default().0);
     name == "builtins"
         || all.any(|module| {

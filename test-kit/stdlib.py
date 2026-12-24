@@ -21,6 +21,7 @@ import tempfile
 import warnings
 
 HERE = pathlib.Path(__file__).resolve().parent.parent / "crates/stdlib/tests/python"
+sys.path.insert(1, str(pathlib.Path(__file__).resolve().parent / "hermes"))
 
 
 def tree(node):

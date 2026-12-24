@@ -11,7 +11,7 @@ use crate::{
     Args, Error, Object, Result, Table, Val, World,
     enumeration::{Members, not_valid},
     function::{Bound, Function},
-    hermes::{self, ClassText, FieldText, Kind, RecordText},
+    hermes::{self, ClassText, FieldText, Kind, NameText, RecordText},
     mixins,
     steps::Items,
     table::of_name,
@@ -99,6 +99,11 @@ impl Class {
         })
     }
 
+    /// The text of a name that the class has itself.
+    pub(crate) fn own_name(&self, name: &str) -> Option<&NameText> {
+        self.text.names.get(name)
+    }
+
     pub(crate) fn has(self: &Arc<Self>, name: &str, world: &World) -> bool {
         self.owner(name, world).is_some()
     }
@@ -117,6 +122,21 @@ impl Class {
         let (owner, kind) = self.owner(name, world)?;
         let function = &owner.text.names.get(name)?.set;
         (kind == Kind::Property && !function.is_null()).then(|| world.read(function))
+    }
+
+    /// An object in the class that reads and writes the field of its objects, see `__get__` in Python.
+    pub(crate) fn descriptor(
+        self: &Arc<Self>,
+        name: &str,
+        method: &str,
+        world: &World,
+    ) -> Option<Val> {
+        let (_, kind) = self.owner(name, world)?;
+        let value = (kind == Kind::Value).then(|| self.value(name, world))??;
+        let has = value
+            .as_object::<Instance>()
+            .is_some_and(|value| value.class.has(method, world));
+        has.then_some(value)
     }
 
     /// The value with this name in the class or in one that it comes from.
@@ -267,6 +287,11 @@ impl Object for Instance {
                     .call(&get, "__call__", Args::new([Val::Object(self)]))
                     .await
                     .map(Some);
+            }
+            if let Some(field) = self.class.descriptor(name, "__get__", world) {
+                let class = Val::object(ClassObject(Arc::clone(&self.class)));
+                let args = Args::new([Val::Object(self), class]);
+                return world.call(&field, "__get__", args).await.map(Some);
             }
             if let Some(value) = self.field(name) {
                 return Ok(Some(value));
