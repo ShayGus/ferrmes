@@ -1,7 +1,7 @@
 //! This side of the line to the Python program. `python/line.py` has the messages.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io,
     sync::{
         Arc, Mutex,
@@ -37,6 +37,8 @@ pub(crate) struct Line {
     pending: Mutex<HashMap<u64, Pending>>,
     /// The threads that only Python has.
     threads: Mutex<HashMap<i64, Arc<Place>>>,
+    /// The threads of the store that have one in Python.
+    known: Mutex<HashSet<u64>>,
     /// The work for the questions of `async` functions of Python. The bool says that Python asked for its end.
     tasks: Mutex<HashMap<u64, (Val, bool)>>,
 }
@@ -107,6 +109,7 @@ impl Line {
             messages,
             pending: Mutex::default(),
             threads: Mutex::default(),
+            known: Mutex::default(),
             tasks: Mutex::default(),
         });
         (line, receiver)
@@ -158,6 +161,28 @@ impl Line {
 
     // The questions of Rust.
 
+    /// The thread of Python that does a question of this thread.
+    fn thread(&self, world: &World) -> i64 {
+        // Work that no thread of the store does belongs to the event loop.
+        let number = world.thread().max(1);
+        let threads = lock(&self.threads);
+        let own = threads.iter().find(|(_, place)| place.number() == number);
+        own.map_or_else(
+            || {
+                lock(&self.known).insert(number);
+                number.cast_signed()
+            },
+            |(own, _)| *own,
+        )
+    }
+
+    /// Python gives its thread to another one of the store.
+    pub(crate) fn end_thread(&self, number: u64) {
+        if lock(&self.known).remove(&number) {
+            self.send(json!({"end": number}).into());
+        }
+    }
+
     /// Reads a field or calls something, see [`ferrmes_objects::Outside::ask`].
     pub(crate) async fn ask(
         &self,
@@ -206,8 +231,7 @@ impl Line {
     ) -> Result {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         parts.insert("id".to_owned(), id.into());
-        // Work that no thread of the store does belongs to the event loop.
-        parts.insert("thread".to_owned(), world.thread().max(1).into());
+        parts.insert("thread".to_owned(), self.thread(world).into());
         let context = Context::current();
         self.contexts.write(&context, &mut parts, &mut writer);
         let is_in_step = world.is_in_step();

@@ -511,9 +511,10 @@ class ContextOfRust:
 
 class Line:
     """This side of the line. `connection` is a socket. `variables` has the module and the name of each context variable
-    that both sides have, and `marks` has the names of the objects that Hermes compares with `is`."""
+    that both sides have, and `marks` has the names of the objects that Hermes compares with `is`. A thread calls
+    `clean` before it works for another thread of Rust."""
 
-    def __init__(self, connection, variables, marks):
+    def __init__(self, connection, variables, marks, clean):
         self.connection, self.lock = connection, threading.RLock()
         self.loop, self.on_loop = None, Thread(1)
         self.is_loop_ready = False
@@ -528,7 +529,7 @@ class Line:
         self.variables, self.found = variables, {}  # the found ones are the objects, when their module is loaded
         self.marks, self.names = marks, {}  # `_UNSET` is one of the marks
         self.environ = None  # as Rust knows it
-        self.logs = SimpleQueue()
+        self.logs, self.clean = SimpleQueue(), clean
 
     # Sending and receiving.
 
@@ -659,6 +660,11 @@ class Line:
         self.local.thread = worker
         while (message := worker.box.get()) is not None:
             if "end" in message:
+                try:
+                    self.clean()
+                except Exception:
+                    logging.getLogger(__name__).warning("a thread is not clean, so it ends", exc_info=True)
+                    return
                 self.idle.append(worker)
                 continue
             worker.number = message["thread"]
