@@ -62,6 +62,7 @@ static HELPERS: &[&&[&[Rule]]] = &[
     &conversation::RULES,
     &helpers::RULES,
     &pm::RULES,
+    &profiles::PASSED_ON,
     &secrets::RULES,
     &settings::RULES,
 ];
