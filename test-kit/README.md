@@ -22,7 +22,8 @@ uv venv -p 3.14 venv && cd hermes
 VIRTUAL_ENV=$PWD/../venv uv pip install -e '.[messaging,slack,matrix,acp,anthropic,uvloop]'
 VIRTUAL_ENV=$PWD/../venv uv pip install --group dev --group test
 VIRTUAL_ENV=$PWD/../venv uv pip install -e '.[matrix-e2ee,google-chat,teams]' google-auth-oauthlib==1.5.0 PySocks
-cd .. && ./make_env.sh venv venv-rust hermes GATEWAY_PROGRAM [STORE_PROGRAM ARGS...]
+cd .. && HERMES_HOME=$(mktemp -d) HERMES_RUNTIME_DIR=$PWD/tools venv/bin/hermes pm install node
+./make_env.sh venv venv-rust hermes GATEWAY_PROGRAM [STORE_PROGRAM ARGS...]
 ```
 
 Use `-` for GATEWAY_PROGRAM to keep the Python gateway (for example, to test only the store).
