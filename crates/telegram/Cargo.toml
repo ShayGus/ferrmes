@@ -15,19 +15,15 @@ ferrmes-net.workspace = true
 ferrmes-objects.workspace = true
 bytes.workspace = true
 futures-util.workspace = true
-http-body-util.workspace = true
-hyper.workspace = true
-hyper-util.workspace = true
 percent-encoding.workspace = true
 serde_json.workspace = true
-socket2.workspace = true
 subtle.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
+url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
-url.workspace = true

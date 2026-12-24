@@ -169,7 +169,7 @@ const KEPT: &AsciiSet = &NON_ALPHANUMERIC
 /// The most chats that the bot remembers.
 const MOST_CHATS: usize = 500;
 
-fn quote(text: &str) -> String {
+pub(super) fn quote(text: &str) -> String {
     utf8_percent_encode(text, KEPT).to_string()
 }
 
@@ -181,7 +181,7 @@ fn number_of_now() -> String {
 }
 
 /// The text of a problem without the password, which is in each address.
-async fn in_words(me: &Live<'_>, error: &HermesError) -> Step<String> {
+pub(super) async fn in_words(me: &Live<'_>, error: &HermesError) -> Step<String> {
     let args = (error, me.given("self.server_url"));
     me.function(&format!("{HERE}_safe_error"), args).await
 }

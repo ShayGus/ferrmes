@@ -5,6 +5,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+use ferrmes_net::server::Server;
 use ferrmes_objects::{Args, Error, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
 use serde_json::Value;
@@ -15,8 +16,7 @@ use super::{
 };
 use crate::{
     form::Field,
-    hook,
-    listen::Listener,
+    hook, listen,
     poll::{self, Again, Begin, Hook, Place},
     things::Thing,
 };
@@ -42,7 +42,7 @@ struct Work {
     end: CancellationToken,
     /// Hermes puts an own function here, when the last question to Telegram must not go out.
     last_question: Val,
-    server: Option<Listener>,
+    server: Option<Server>,
 }
 
 /// `asyncio.Event`, as far as Hermes uses the one of the library.
@@ -246,7 +246,7 @@ impl Updater {
             Ok(())
         };
         let host = text("listen").unwrap_or_default();
-        let server = Listener::start(&host, port, path, take).await;
+        let server = listen::start(&host, port, path, take).await;
         let server = server.map_err(|error| {
             Error::new("builtins:OSError", error.to_string())
                 .with("errno", error.raw_os_error().unwrap_or_default())

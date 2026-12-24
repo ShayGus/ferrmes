@@ -19,12 +19,12 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Queue and turns | 94 | 44,066 | 1,969 | 1,789 | 1,793 | 1,782 |
 | Who may write, and which chat | 50 | 18,531 | 1,030 | 1,018 | 1,018 | 1,018 |
 | Commands and chat control | 177 | 60,150 | 2,401 | 1,668 | 1,728 | 1,662 |
-| Chat apps | 183 | 62,909 | 3,318 | 2,714 | 3,301 | 2,714 |
+| Chat apps | 183 | 62,909 | 3,318 | 2,930 | 3,301 | 2,930 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 1,307 | 1,308 | 1,307 |
 | Relay | 20 | 6,970 | 320 | 304 | 310 | 304 |
 | Life of the gateway | 62 | 18,298 | 880 | 828 | 828 | 828 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,262 | 1,263 | 1,259 |
-| **All** | 793 | 285,706 | 13,873 | 12,135 | 12,794 | 12,119 |
+| **All** | 793 | 285,706 | 13,873 | 12,351 | 12,794 | 12,335 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -92,6 +92,8 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `nix` | The rights and the owner of files |
 | `procfs` | What Linux says about a program: its start, its parent, its memory |
 | `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
+| `image`, `jpeg-encoder` | To make pictures smaller for Telegram and SimpleX. Hermes uses Pillow |
+| `sha1` | To check the signature of an SMS |
 | `signal-hook` | The signals that stop or restart the gateway |
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
@@ -104,6 +106,26 @@ These parts are our own code, although a library has something like it:
 | `helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` also takes `${NAME:-other}`, which Hermes leaves as it is |
 | `delivery/voice/alike.rs`: how alike two texts are | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
 | `delivery/media/kinds.rs`: file endings for kinds of files | Hermes has a short list of its own, and the result is the name of a file that people see |
+## Own code where a library exists
+
+A library does the work wherever one can. Here it cannot give the same behavior as Hermes, so the code is ours:
+
+| Our code | Library that we looked at | Why it does not fit |
+| --- | --- | --- |
+| `crates/telegram` | `teloxide-core` 0.13 | It knows Telegram up to version 9. `sendMessageDraft` and the rich messages, which Hermes uses, are not there |
+| `crates/telegram` | `frankenstein` 0.54 | One unknown kind of update makes it refuse the whole batch, it drops new fields that Hermes reads, and it has one time limit and no spare addresses. Hermes has four limits, two connection pools and spare addresses |
+| Files to Telegram as `multipart/form-data` | `form-data-builder` 1.0 | It does not protect a quote in the name of a file |
+| `crates/base/src/mimes.rs` | `mime_guess` 2.0 | It gives another kind than Python for about 60 of 198 endings, such as `audio/m4a` for `.m4a`. Hermes chooses voice, music or file with the kind |
+| IRC | `irc` 1.1 | It sends other lines at the login, and its own pings and answers |
+| LINE | `line-bot-sdk-rust` 3.0 | It has no proxy, and Hermes has one |
+| SMS | `twilio` 1.1 | It has no proxy |
+| Mattermost | `mattermost_api` 0.8 | It has no proxy, and its own rules for a new connection |
+| SimpleX | `simploxide-client` 0.14 | Its own rules for a new connection |
+| ntfy | `ntfy` 0.9 | Its own rules for a new connection |
+| `crates/helpers/src/yaml`: what a text such as `yes`, `010` or `1:30` means | the crates for YAML | They follow version 1.2 of YAML, and Hermes version 1.1, where these texts have another meaning. `libyaml-safer` reads the file |
+| `crates/helpers/src/helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` | It also takes `${NAME:-other}`, which Hermes leaves as it is |
+| `crates/delivery/src/delivery/voice/alike.rs`: how alike two texts are | `similar`, `difflib` | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
+| `crates/delivery/src/delivery/media/kinds.rs`: file endings for kinds of files | `mime_guess` 2.0 | Hermes has a short list of its own, and the result is the name of a file that people see |
 
 ## Functions that stay in Python until the whole module is in Rust
 

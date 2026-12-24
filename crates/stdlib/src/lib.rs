@@ -41,6 +41,7 @@ mod re;
 mod record;
 mod shutil;
 mod signal;
+mod socket;
 mod sqlite3;
 mod stat;
 mod subprocess;
@@ -87,6 +88,8 @@ pub static NAMES: &[Names] = &[
     signal::NAMES,
     sqlite3::ALL[0],
     sqlite3::ALL[1],
+    socket::CONSTANTS,
+    socket::NAMES,
     stat::NAMES,
     subprocess::NAMES,
     sys::NAMES,

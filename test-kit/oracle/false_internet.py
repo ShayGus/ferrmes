@@ -3,7 +3,9 @@ this server as its proxy, and a certificate that it trusts. So neither the code 
 import atexit
 import base64
 import json
+import select
 import shutil
+import socket
 import ssl
 import subprocess
 import tempfile
@@ -15,7 +17,8 @@ from pathlib import Path
 from false_small_apps import SmallApp, free_port
 
 HOSTS = ("chat.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com", "accounts.google.com",
-         "login.microsoftonline.com", "login.botframework.com", "smba.trafficmanager.net", "graph.facebook.com", "localhost")
+         "login.microsoftonline.com", "login.botframework.com", "smba.trafficmanager.net", "graph.facebook.com",
+         "pubsub.googleapis.com", "localhost")
 
 
 @cache
@@ -88,6 +91,8 @@ class FalseInternet(SmallApp):
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.flush()
+                if self.host == "pubsub.googleapis.com":
+                    return server.lead(self.connection, place)
                 self.connection = safe.wrap_socket(self.connection, server_side=True)
                 self.rfile, self.wfile = self.connection.makefile("rb"), self.connection.makefile("wb", 0)
                 self.close_connection = False
@@ -111,6 +116,20 @@ class FalseInternet(SmallApp):
         ca = str(place / "ca.pem")
         self.env = {"HTTPS_PROXY": self.url, "https_proxy": self.url, "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
                     **dict.fromkeys(("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "HTTPLIB2_CA_CERTS"), ca)}
+
+    def lead(self, near, place):
+        """Connects a program that asks for Pub/Sub, which speaks gRPC, with `false_pubsub.py`."""
+        safe = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        safe.load_cert_chain(place / "host.pem", place / "host.key")
+        safe.set_alpn_protocols(["h2"])
+        near.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        with safe.wrap_socket(near, server_side=True) as near, socket.create_connection(("127.0.0.1", self.pubsub_port)) as far:
+            while True:
+                for side in [near] if near.pending() else select.select([near, far], [], [])[0]:
+                    data = side.recv(65536)
+                    if not data:
+                        return
+                    (far if side is near else near).sendall(data)
 
     @staticmethod
     def parts(kind, body):
@@ -140,7 +159,7 @@ class GoogleChat(FalseInternet):
         self.pubsub = subprocess.Popen([kit.parent / "venv/bin/python3", kit / "false_pubsub.py"], stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                                        env={"PATH": "/usr/bin:/bin"})
-        port = json.loads(self.pubsub.stdout.readline())["port"]
+        port = self.pubsub_port = json.loads(self.pubsub.stdout.readline())["port"]
         self.account = folder() / f"account-{self.port}.json"
         self.account.write_text(json.dumps({
             "type": "service_account", "project_id": GOOGLE_PROJECT, "private_key_id": "key-1",

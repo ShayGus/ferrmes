@@ -1,16 +1,17 @@
-//! Mails: how they are written and read (MIME), and the servers for them (IMAP and SMTP). In the place of `email`,
-//! `imaplib` and `smtplib` of Python.
+//! Mails and the servers for them, in the place of `email`, `imaplib` and `smtplib` of Python: [`NAMES`].
+//!
+//! The work is done by other packages: `mail-parser` reads a mail (with `oem_cp` for the charsets of DOS and
+//! `uuencoding` for old files), `lettre` writes and sends one, and `async-imap` talks to a mailbox. Here are only the
+//! arguments, the fields, the methods and the errors that Hermes knows.
 
-pub mod address;
-pub mod charset;
-pub mod coding;
-pub mod imap;
-pub mod message;
-mod name;
-pub mod names;
-pub mod parse;
-pub mod smtp;
-pub mod text;
-pub mod wire;
-pub mod words;
-pub mod write;
+mod address;
+mod charset;
+mod draft;
+mod imap;
+mod names;
+mod received;
+mod smtp;
+mod wire;
+
+pub use charset::decode;
+pub use names::NAMES;

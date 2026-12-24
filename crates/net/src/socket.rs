@@ -5,6 +5,7 @@ use std::{fmt, time::Duration};
 use futures_util::{SinkExt, StreamExt};
 use hyper::body::Bytes;
 use tokio::{
+    io::{AsyncRead, AsyncWrite},
     sync::{mpsc, oneshot, watch},
     time::{Instant, sleep_until, timeout},
 };
@@ -18,7 +19,11 @@ use tokio_tungstenite::{
 };
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-use super::{connect::BoxedWire, error::Library};
+use super::error::Library;
+
+pub(super) trait Wire: AsyncRead + AsyncWrite + Send + Unpin {}
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> Wire for T {}
+pub(super) type BoxedWire = Box<dyn Wire>;
 
 /// So many frames wait for a slow reader. Then the other side has to wait too.
 const WAITING: usize = 16;
