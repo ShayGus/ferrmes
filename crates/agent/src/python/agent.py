@@ -15,6 +15,7 @@ import contextlib
 import functools
 import importlib.machinery
 import inspect
+import json
 import os
 import pathlib
 import sys
@@ -47,6 +48,9 @@ WITH_THE_PID_OF_THE_GATEWAY = {
     "hermes_cli.web_server",
     "hermes_startup_watchdog",
 }
+
+
+DASHBOARDS = []  # an event loop holds its tasks only weakly
 
 
 class GatewayOs(types.ModuleType):
@@ -222,6 +226,35 @@ def end_program(code):
         with contextlib.suppress(Exception):
             step()
     os._exit(code)
+
+
+async def serve_dashboard(path):
+    """Serves the app of `hermes_cli.web_server` on this Unix socket until the end of the program, for ferrmes, which has
+    the listener that others reach. The folder of the socket must be private. ferrmes says in the header
+    `x-ferrmes-scope` who asks: `{"client": [host, port], "server": [host, port], "scheme": "http"}`. The gateway has
+    started the app before (`GatewayDashboardMount.ensure`)."""
+    import uvicorn
+    from hermes_cli.web_server import app
+    from hermes_cli.web_server_boundary import _DESKTOP_ATTACHMENT_WS_MAX_BYTES
+
+    async def for_the_client(scope, receive, send):
+        about = [value for name, value in scope["headers"] if name == b"x-ferrmes-scope"]
+        parts = {name: tuple(value) if type(value) is list else value for name, value in json.loads(about[-1]).items()}
+        if scope["type"] == "websocket":
+            parts["scheme"] = parts["scheme"].replace("http", "ws")
+        headers = [header for header in scope["headers"] if header[0] != b"x-ferrmes-scope"]
+        await app({**scope, **parts, "headers": headers}, receive, send)
+
+    # The listener of ferrmes does the pings and the compression, and the gateway starts and ends the app.
+    config = uvicorn.Config(for_the_client, uds=path, log_config=None, log_level="warning", access_log=False,
+                            proxy_headers=False, lifespan="off", ws_ping_interval=None, ws_per_message_deflate=False,
+                            ws_max_size=_DESKTOP_ATTACHMENT_WS_MAX_BYTES)
+    config.load()
+    server = uvicorn.Server(config)
+    server.lifespan = config.lifespan_class(config)
+    await server.startup()  # not `serve`, because that also takes the signals of the process
+    task = asyncio.create_task(server.main_loop())
+    DASHBOARDS.append((server, task))
 
 
 def main(connection, *, pid, parent, ask, state, variables, marks, start=None):
