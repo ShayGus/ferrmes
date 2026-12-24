@@ -29,7 +29,56 @@ const FIELDS: &[&str] = &[
     PAUSE,
 ];
 
+/// The work on a message that the app can still send again. A task that runs longer than this work must see that.
+async fn while_not_taken(call: &Call) -> Result<(), HermesError> {
+    let class = Live::name(call, "gateway.parked_route_refusal:_RetryableIngress");
+    let scope = class.part_of("", ()).await?;
+    let now = class.other("gateway.parked_route_refusal:_retryable_ingress");
+    let token = now.part_of("set", [&scope]).await?;
+    let done = call.give::<Value>(&scope).await;
+    scope.set("open", false).await?;
+    now.run("reset", [token]).await?;
+    done.map(drop)
+}
+
 pub(super) const RULES: &[Rule] = &[
+    function!(
+        "gateway.parked_route_refusal:ParkedRouteRefused.__init__",
+        &[],
+        |call| {
+            let error = Live::argument(&call, "self");
+            let text = "The routed profile is not being served right now; retry this delivery";
+            let init = error.other("builtins:Exception.__init__");
+            init.run("", (&error, text)).await.map(|()| Value::Null)
+        }
+    ),
+    function!(
+        "gateway.parked_route_refusal:ParkedProfileRefusal.__init__",
+        &[],
+        |call| async {
+            let error = Live::argument(&call, "self");
+            let init = error.other("persistence.core.errors:AuthorityRefusal.__init__");
+            let named = json!({"field": "profile", "detail": "the routed profile is parked"});
+            init.run_named("", (&error, "runtime_draining"), named)
+                .await?;
+            error.set("profile", error.given("profile")).await?;
+            Ok::<_, HermesError>(Value::Null)
+        }
+        .await
+    ),
+    Rule::plain(
+        "gateway.parked_route_refusal:_RetryableIngress.__init__",
+        &[],
+        |_| {
+            let done = Answer::from(Value::Null).changes("self.open", true);
+            Some(done.changes("self.refused", false))
+        },
+    ),
+    function!(
+        "gateway.parked_route_refusal:retryable_ingress",
+        &[],
+        |call| while_not_taken(&call).await.map(|()| Value::Null)
+    ),
     Rule::flow(
         "gateway.parked_route_refusal:_notice_due",
         &[PAUSE],

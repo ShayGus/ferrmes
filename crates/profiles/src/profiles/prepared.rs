@@ -10,8 +10,8 @@ use crate::{
     access::ask::{Done, is_a, must},
     busy::made,
     rules::{
-        HermesError, Rule,
-        live::Live,
+        Call, HermesError, Rule,
+        live::{Live, Scope},
         macros::{flow, inner},
         values::{Object, Tuple},
     },
@@ -41,8 +41,12 @@ const PREPARE_CHECK: &str = prefetch!("with_authorization_prepare.<locals>.prepa
 /// gateway.
 const UNAVAILABLE: &str = "hermes_cli.config_backend:ConfigBackendUnavailable";
 
+const REMEMBER: &str = prefetch!("remember_prepared");
+const PROFILE_SCOPE: &str = "gateway.run:_profile_runtime_scope";
+
 const KEPT: &[&str] = &[
     "profile_home",
+    "profile_homes",
     "check",
     "runner",
     "source",
@@ -124,6 +128,36 @@ pub(super) const RULES: &[Rule] = &[
         let wait = Live::name(call, prefetch!("await_authorization_ready"));
         tell(&wait, "", [Object::argument("profile_home")]).await
     })
+    .keeps(KEPT),
+    flow!(SCOPE, |call, hydrate_secrets: bool, snapshot: bool| async {
+        authorization_scope(call, hydrate_secrets, snapshot).await
+    })
+    .keeps(KEPT),
+    flow!(prefetch!("prepared_profile_runtime_scope"), |call| async {
+        let home = Live::argument(call, "profile_home");
+        let prepared = home.other(PREPARE).part_of("", [&home]).await?;
+        let terminal = json!({"prepared_terminal_scope": part(&prepared, 1)});
+        let scope = home.other(PROFILE_SCOPE);
+        let known = home.other(REMEMBER);
+        let work = known.within("", (&home, read(&prepared), part(&prepared, 2)), body(call));
+        let place = (path(&home), part(&prepared, 0));
+        scope.within_named("", place, terminal, work).await
+    })
+    .keeps(KEPT),
+    flow!(
+        prefetch!("prefetched_profile_scopes"),
+        |call, launch: bool, fresh: bool| async {
+            let mut scopes = Vec::new();
+            let mut done = Box::pin(prefetch(call, launch, fresh, &mut scopes)).await;
+            if done.is_ok() {
+                done = body(call).await;
+            }
+            for scope in scopes.into_iter().rev() {
+                done = scope.leave(done).await;
+            }
+            done
+        }
+    )
     .keeps(KEPT),
     flow!(
         prefetch!("under_authorization_home"),
@@ -380,12 +414,131 @@ async fn authorize_prepared<'a>(run: &Live<'a>) -> Done<Option<Live<'a>>> {
             };
         }
     };
-    let part = |index: u8| made("operator:getitem", &(&prepared, index));
-    let read = Tuple {
-        items: (part(0), part(1)),
+    let known = (&home, read(&prepared), part(&prepared, 2));
+    run.other(REMEMBER).within("", known, check()).await
+}
+
+/// One of the three things that [`prepare`] gives.
+fn part(prepared: &Live<'_>, index: u8) -> Value {
+    made("operator:getitem", &(prepared, index))
+}
+
+/// The keys and the settings of the terminal.
+fn read(prepared: &Live<'_>) -> Tuple<(Value, Value)> {
+    Tuple {
+        items: (part(prepared, 0), part(prepared, 1)),
+    }
+}
+
+/// The work of the caller inside of a scope.
+async fn body(call: &Call) -> Done<()> {
+    call.give::<Value>(Value::Null).await.map(drop)
+}
+
+/// The scope for a check of a person that cannot wait. While the keys of the profile come from a service, the last known
+/// ones answer, and another thread reads the new ones.
+async fn authorization_scope(call: &Call, hydrate: bool, use_last: bool) -> Done<()> {
+    let home = Live::argument(call, "profile_home");
+    let home = must(home.made_by("pathlib:Path", [&home]).await?)?;
+    let key: Value = home.function(KEY, [&home]).await?;
+    let (lock, known, epochs) = (home.other(LOCK), home.other(LAST), home.other(EPOCHS));
+    let epoch: u64 = lock.hold("", epochs.call("get", (&key, 0))).await?;
+    let is_ready: bool = home.function(IS_READY, [&home]).await?;
+    let last = if is_ready || !use_last {
+        None
+    } else {
+        home.made_by(prefetch!("_last_prepared"), [&home]).await?
     };
-    let remember = run.other(prefetch!("remember_prepared"));
-    remember.within("", (&home, read, part(2)), check()).await
+    if last.is_some() {
+        let refresh = home.other(prefetch!("_refresh_off_loop"));
+        refresh.later("", [&home]).await?;
+    }
+    let of_last = |index| last.as_ref().map(|last| part(last, index));
+    let pull = hydrate || !(is_ready || use_last);
+    let work = async {
+        let is_new = last.is_none() && (is_ready || pull);
+        if is_new && home.function(prefetch!("_on_loop"), ()).await? {
+            let bound = home.other("hermes_scope:current_state");
+            let bound = bound.part_of("", ()).await?;
+            if let Some(secrets) = bound.child("secrets").await? {
+                let secrets = made("builtins:dict", &[secrets.part("mapping").await?]);
+                let items = (secrets, bound.child("terminal").await?);
+                let keep = async {
+                    if epochs.call::<u64>("get", (&key, 0)).await? == epoch {
+                        known.put("", &key, Tuple { items }).await?;
+                    }
+                    Ok(())
+                };
+                lock.hold("", keep).await?;
+            }
+        }
+        body(call).await
+    };
+    let named = json!({"hydrate_secrets": pull, "prepared_terminal_scope": of_last(1)});
+    let scope = home.other(PROFILE_SCOPE);
+    scope
+        .within_named("", (&home, of_last(0)), named, work)
+        .await
+}
+
+/// Reads the settings of several profiles for the work of the caller. A profile that fails has its error later, where
+/// the work needs its settings.
+async fn prefetch<'a>(
+    call: &'a Call,
+    with_launch: bool,
+    is_fresh: bool,
+    scopes: &mut Vec<Scope<'a>>,
+) -> Done<()> {
+    let homes = Live::argument(call, "profile_homes");
+    let known = homes.other(REMEMBER);
+    let mut seen = Vec::new();
+    for home in homes.items().await? {
+        let name: Value = home.field("").await?;
+        if seen.contains(&name) {
+            continue;
+        }
+        seen.push(name);
+        let named = json!({"fresh": is_fresh});
+        let prepared = home.other(PREPARE).part_of_named("", [path(&home)], named);
+        let prepared = prepared.await;
+        let scope = match contained(&home, prepared).await? {
+            Ok(prepared) => (&home, json!(read(&prepared)), part(&prepared, 2)),
+            Err(error) => {
+                home.function::<()>(CLEAR, [&home]).await?;
+                let name = shown(&home).await?;
+                tracing::debug!(
+                    "Off-loop scope preparation for {name} failed; the body binds it inline: {error}"
+                );
+                if !is_fresh {
+                    continue;
+                }
+                // The old settings must not answer either.
+                let number = made(prefetch!("scope_generation"), &json!([]));
+                (&home, Value::Null, number)
+            }
+        };
+        scopes.push(known.open("", scope, json!({})).await?);
+    }
+    if with_launch {
+        let launch = homes.other("tui_gateway.launch_profile_policy:prepare_launch_profile_scope");
+        let launch = launch.make("", ()).await;
+        match contained(&homes, launch).await? {
+            Ok(Some(launch)) => {
+                let scope = (
+                    part(&launch, 0),
+                    part(&launch, 1),
+                    part(&launch, 2),
+                    "launch",
+                );
+                scopes.push(known.open("", scope, json!({})).await?);
+            }
+            Ok(None) => {}
+            Err(error) => tracing::debug!(
+                "Off-loop launch scope preparation failed; the body binds it inline: {error}"
+            ),
+        }
+    }
+    Ok(())
 }
 
 /// The settings that an answer needs: those of the bot, those of the profile of the chat and those of the gateway.

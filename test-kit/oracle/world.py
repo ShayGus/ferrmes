@@ -25,7 +25,7 @@ from fake_llm import FakeLLM, text  # noqa: E402, F401
 PATIENCE = 90
 HERMES = Path(__file__).resolve().parent.parent / "venv/bin"  # the installed Hermes
 # With this variable, ferrmes also uses the functions that it leaves to Python for speed.
-ALL_FUNCTIONS = {name: os.environ[name] for name in ("FERRMES_ALL_FUNCTIONS",) if name in os.environ}
+ALL_FUNCTIONS = {name: os.environ[name] for name in ("FERRMES_ALL_FUNCTIONS", "FERRMES_LIVE") if name in os.environ}
 CASES, LOCK = {}, threading.Lock()
 
 

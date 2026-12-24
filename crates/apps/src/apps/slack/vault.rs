@@ -245,6 +245,8 @@ async fn ask(me: &Live<'_>, site: &str, hint: &str, seconds: f64) -> Step<Value>
     .await?;
     let text = format!("*{}*\n{text}", escaped(&title));
     let text = first_letters(&text, LONGEST_SECTION);
+    // A quick person can press the button right after the message is there. So little may happen between the two.
+    let cards = me.part_of("_vault_code_cards", ()).await?;
     let known = json!({"self": me, "token": token, "site": site, "text": text});
     let build = me.callback(BUILD, known, &[]).await?;
     let args = (
@@ -256,8 +258,10 @@ async fn ask(me: &Live<'_>, site: &str, hint: &str, seconds: f64) -> Step<Value>
     let result = me
         .part_of_named("_send_interactive_prompt", args, json!({"sanitize": false}))
         .await?;
-    let time: Value = result.field("message_id").await?;
-    if !result.is_on("success").await? || !is_true(&time) {
+    let Tuple {
+        items: (time, is_sent),
+    }: Tuple<(Value, Value)> = read(&result, &["message_id", "success"]).await?;
+    if !is_true(&is_sent) || !is_true(&time) {
         return Ok(json!(result));
     }
     let channel = match result.child("raw_response").await? {
@@ -273,7 +277,6 @@ async fn ask(me: &Live<'_>, site: &str, hint: &str, seconds: f64) -> Step<Value>
         "submit": me.given("submit"), "user_id": str_of(&user), "team_id": text_of(Some(&team)), "site": site,
         "channel_id": str_of(&channel), "message_ts": time, "text": text, "expires_at": now + seconds,
     });
-    let cards = me.part_of("_vault_code_cards", ()).await?;
     cards
         .put("", &token, new(&format!("{FILE}_CodeCard"), (), card))
         .await?;

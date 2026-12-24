@@ -1,0 +1,81 @@
+//! The standard library of Python, as far as the gateway of Hermes uses it.
+//!
+//! The rules name a function of Python by its module, such as `os.path:join`. [`NAMES`] has these functions in Rust, and
+//! a store of live objects ([`ferrmes_objects::World`]) finds them there. Each result is the same as the one of
+//! Python 3.14, and `tests/python.rs` compares them.
+//!
+//! A method of an object is a name too: `pathlib:Path.exists` gets the path as its first argument.
+
+#![expect(
+    dead_code,
+    reason = "the parts for processes, JSON and patterns use them"
+)]
+
+mod arguments;
+pub mod atexit;
+mod clock;
+pub mod codec;
+mod collections;
+mod contextlib;
+mod copy;
+mod datetime;
+mod descriptors;
+pub mod environ;
+mod errors;
+mod fnmatch;
+mod forms;
+mod functools;
+mod io;
+mod iterate;
+mod itertools;
+pub mod json;
+mod operator;
+mod os;
+mod os_path;
+mod pathlib;
+mod percent;
+mod prelude;
+mod queue;
+mod random;
+mod re;
+mod record;
+mod shutil;
+mod stat;
+pub mod sys;
+mod tempfile;
+mod time;
+mod types;
+mod urllib_parse;
+mod weakref;
+
+use ferrmes_objects::Names;
+
+/// All lists of names, for [`ferrmes_objects::World::new`].
+pub static NAMES: &[Names] = &[
+    atexit::NAMES,
+    collections::NAMES,
+    contextlib::NAMES,
+    copy::NAMES,
+    datetime::NAMES,
+    environ::NAMES,
+    fnmatch::NAMES,
+    functools::NAMES,
+    io::NAMES,
+    itertools::NAMES,
+    json::NAMES,
+    operator::NAMES,
+    os::NAMES,
+    os_path::NAMES,
+    pathlib::NAMES,
+    queue::NAMES,
+    random::NAMES,
+    re::NAMES,
+    shutil::NAMES,
+    stat::NAMES,
+    sys::NAMES,
+    tempfile::NAMES,
+    time::NAMES,
+    types::NAMES,
+    urllib_parse::NAMES,
+    weakref::NAMES,
+];

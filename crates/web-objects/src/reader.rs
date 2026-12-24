@@ -6,20 +6,34 @@ use std::{
 };
 
 use encoding_rs::{CoderResult, Decoder, Encoding, UTF_8};
-use ferrmes_net::{error::Library, reply::Reply};
+use ferrmes_net::{
+    error::Library,
+    reply::Reply,
+    server::{
+        self,
+        axum::body::{Body, BodyDataStream, HttpBody as _},
+    },
+};
 use ferrmes_objects::{Args, Error, Object, Result, Val, World};
-use futures_util::future::BoxFuture;
+use futures_util::{StreamExt as _, future::BoxFuture};
 use hyper::body::Bytes;
 use tokio::sync::Mutex as Turn;
 
-use crate::common::{answer, itself, lock, lost};
+use crate::common::{answer, itself, lock, lost, raise};
 
 pub(crate) struct Reader {
     library: Library,
     url: String,
-    reply: Turn<Option<Reply>>,
+    source: Turn<Option<Source>>,
     /// What came, and what nobody took yet.
     kept: Mutex<Bytes>,
+}
+
+/// Where the bytes come from.
+enum Source {
+    Reply(Box<Reply>),
+    /// A request to our own server.
+    Request(BodyDataStream),
 }
 
 impl Reader {
@@ -28,7 +42,7 @@ impl Reader {
         Self {
             library,
             url,
-            reply: Turn::new(Some(reply)),
+            source: Turn::new(Some(Source::Reply(Box::new(reply)))),
             kept: Mutex::default(),
         }
     }
@@ -39,7 +53,7 @@ impl Reader {
         Self {
             library: Library::Httpx,
             url: String::new(),
-            reply: Turn::new(None),
+            source: Turn::new(None),
             kept,
         }
     }
@@ -48,28 +62,52 @@ impl Reader {
         Self::of_bytes(b"")
     }
 
+    /// The body of a request to our own server.
+    pub(crate) fn of_body(body: Body) -> Self {
+        let source = (!body.is_end_stream()).then(|| Source::Request(body.into_data_stream()));
+        Self {
+            library: Library::Aiohttp,
+            source: Turn::new(source),
+            ..Self::empty()
+        }
+    }
+
     /// The next bytes. `None` is the end.
     pub(crate) async fn more(&self) -> Result<Option<Bytes>> {
         let kept = std::mem::take(&mut *lock(&self.kept));
         if !kept.is_empty() {
             return Ok(Some(kept));
         }
-        let mut reply = self.reply.lock().await;
-        let Some(open) = reply.as_mut() else {
-            return Ok(None);
+        let mut source = self.source.lock().await;
+        let next = match source.as_mut() {
+            None => return Ok(None),
+            Some(Source::Reply(reply)) => {
+                let next = reply.chunk().await;
+                next.map_err(|error| lost(&error, self.library, &self.url))
+            }
+            Some(Source::Request(body)) => {
+                let next = body.next().await.transpose();
+                next.map_err(|_| raise("aiohttp:ClientConnectionResetError", "Connection lost"))
+            }
         };
-        let next = open.chunk().await;
         if !matches!(next, Ok(Some(_))) {
             // The connection can take the next request, or it is broken.
-            *reply = None;
+            *source = None;
         }
-        next.map_err(|error| lost(&error, self.library, &self.url))
+        next
     }
 
     /// Gives the bytes as they came, also when they are packed.
     pub(crate) async fn leave_packed(&self) {
-        if let Some(reply) = self.reply.lock().await.as_mut() {
+        if let Some(Source::Reply(reply)) = self.source.lock().await.as_mut() {
             reply.leave_packed();
+        }
+    }
+
+    /// Nobody wants the rest of the body of a request.
+    pub(crate) async fn drop_rest(&self) {
+        if let Some(Source::Request(body)) = self.source.lock().await.take() {
+            server::drop_rest(body);
         }
     }
 
@@ -126,11 +164,11 @@ impl Reader {
 
     /// Ends the connection if the rest of the body did not come yet.
     pub(crate) async fn close(&self) {
-        *self.reply.lock().await = None;
+        *self.source.lock().await = None;
     }
 
     pub(crate) fn is_at_end(&self) -> bool {
-        lock(&self.kept).is_empty() && self.reply.try_lock().is_ok_and(|reply| reply.is_none())
+        lock(&self.kept).is_empty() && self.source.try_lock().is_ok_and(|source| source.is_none())
     }
 }
 

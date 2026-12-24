@@ -191,15 +191,18 @@ pub(super) const RULES: &[Rule] = &[
     .keeps(&["owned"]),
     flow!(runner!("async_session_store"), |call| async {
         let this = Live::argument(call, "self");
-        let store = this.part("session_store").await?;
+        // Both can be `None`: a gateway without a store has one object for that too.
+        let store = inside(&this, "session_store");
         if let Some(ready) = this.child("_async_session_store").await?
-            && ready.part("_store").await?.same(&store).await?
+            && this
+                .function::<bool>("operator:is_", (inside(&ready, "_store"), &store))
+                .await?
         {
             return Ok(ready);
         }
         let new = this
             .other(run!("AsyncSessionStore"))
-            .part_of("", [&store])
+            .part_of("", [store])
             .await?;
         this.set("_async_session_store", &new).await?;
         Ok::<_, HermesError>(new)
