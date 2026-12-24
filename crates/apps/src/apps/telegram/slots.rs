@@ -131,36 +131,53 @@ async fn on_its_way(call: &Call) -> Done<()> {
     done.map(drop)
 }
 
-/// The function for a message with a file. Its album knows that it is on its way, and a text that waits for it can go
-/// on at the end.
-async fn with_file(call: &Call) -> Done<Value> {
+/// Puts one of the next two functions around the function for a message with a file.
+async fn around<'a>(handler: &Live<'a>, name: &str) -> Done<Option<Live<'a>>> {
+    let known = json!({"handler": handler});
+    handler
+        .callback(name, known, &["adapter", "update", "context"])
+        .await
+}
+
+/// Lets a text that waits for this message with a file go on at the end.
+async fn with_text(call: &Call) -> Done<Value> {
     let [adapter, update, handler] =
         ["adapter", "update", "handler"].map(|name| Live::argument(call, name));
     let context = Live::optional(call, "context");
     let message = adapter.make("_effective_update_message", [&update]).await?;
-    let args = (&adapter, &update, context);
-    let work = handler.call::<Value>("", args);
+    let done = handler
+        .call::<Value>("", (&adapter, &update, context))
+        .await;
+    if let Some(message) = &message {
+        let number: Value = adapter.function("builtins:id", [message]).await?;
+        let claims = table(&adapter, "_photo_text_claims").await?;
+        let claim = claims.make("pop", (number, None::<()>)).await?;
+        if let Some(claim) = claim
+            && let Some(event) = claim.item(2).await?
+        {
+            event.call::<()>("set", ()).await?;
+        }
+    }
+    done
+}
+
+/// Tells the album of this message that a file is on its way, until the message is done.
+async fn in_album(call: &Call) -> Done<Value> {
+    let [adapter, update, handler] =
+        ["adapter", "update", "handler"].map(|name| Live::argument(call, name));
+    let context = Live::optional(call, "context");
+    let message = adapter.make("_effective_update_message", [&update]).await?;
     let scope = adapter.other(&format!("{ALBUMS}:tracking_album_item"));
+    let args = (&adapter, &update, context);
     scope
-        .within("", (&adapter, &message), async {
-            let done = work.await;
-            if let Some(message) = &message {
-                let number: Value = adapter.function("builtins:id", [message]).await?;
-                let claims = table(&adapter, "_photo_text_claims").await?;
-                let claim = claims.make("pop", (number, None::<()>)).await?;
-                if let Some(claim) = claim
-                    && let Some(event) = claim.item(2).await?
-                {
-                    event.call::<()>("set", ()).await?;
-                }
-            }
-            done
-        })
+        .within("", (&adapter, &message), handler.call::<Value>("", args))
         .await
 }
 
-const WITH_FILE: &str =
+const WITH_TEXT: &str =
     "plugins.platforms.telegram.telegram_text_photo_pairing:tracking_media_items.<locals>.wrapper";
+const IN_ALBUM: &str =
+    "plugins.platforms.telegram.telegram_media_group:tracking_album_items.<locals>.wrapper";
 const CLEANUP: &str =
     "plugins.platforms.telegram.adapter:_await_with_thread_deadline.<locals>.cleanup";
 
@@ -353,18 +370,20 @@ pub(super) const RULES: &[Rule] = &[
         "plugins.platforms.telegram.telegram_media_group:tracking_album_item",
         |call| async { on_its_way(call).await }
     ),
-    inner!(WITH_FILE, |call| async { with_file(call).await }),
+    inner!(WITH_TEXT, |call| async { with_text(call).await }),
+    inner!(IN_ALBUM, |call| async { in_album(call).await }),
+    flow!(
+        "plugins.platforms.telegram.telegram_media_group:tracking_album_items",
+        |call| async { around(&Live::argument(call, "handler"), IN_ALBUM).await }
+    ),
     flow!(
         "plugins.platforms.telegram.telegram_text_photo_pairing:tracking_media_items",
         |call| async {
             let handler = Live::argument(call, "handler");
-            handler
-                .callback(
-                    WITH_FILE,
-                    json!({"handler": handler}),
-                    &["adapter", "update", "context"],
-                )
-                .await
+            let handler = around(&handler, WITH_TEXT).await?;
+            let handler = handler.ok_or_else(crate::rules::macros::for_python)?;
+            let name = format!("{ALBUMS}:tracking_album_items");
+            handler.other(&name).make("", [&handler]).await
         }
     ),
     flow!(

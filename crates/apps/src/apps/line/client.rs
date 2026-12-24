@@ -1,9 +1,7 @@
 //! The calls to LINE, and the check that an event comes from LINE.
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use hmac::{Hmac, KeyInit as _, Mac as _};
 use serde_json::{Value, json};
-use sha2::Sha256;
 
 use super::HERE;
 use crate::{
@@ -16,6 +14,7 @@ use crate::{
         macros::{flow, plain},
         values::Bytes,
     },
+    secrets::{hmac_sha256, is_same},
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -175,12 +174,8 @@ fn is_from_line(secret: &str, body: &[u8], sign: &str) -> bool {
     if secret.is_empty() {
         return false;
     }
-    let Ok(sign) = STANDARD.decode(sign) else {
-        return false;
-    };
-    let mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes());
-    // This comparison takes the same time for each wrong sign.
-    mac.is_ok_and(|mac| mac.chain_update(body).verify_slice(&sign).is_ok())
+    let sign = STANDARD.decode(sign);
+    sign.is_ok_and(|sign| is_same(&sign, &hmac_sha256(secret.as_bytes(), &[body])))
 }
 
 #[cfg(test)]
