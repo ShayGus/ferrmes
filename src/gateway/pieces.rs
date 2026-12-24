@@ -69,6 +69,7 @@ static HELPERS: &[&&[&[Rule]]] = &[
     &secrets::RULES,
     &settings::RULES,
     &start::RULES,
+    &turn::OF_HELPERS,
 ];
 
 /// The functions of the gateway. The Python program can ask for these.
@@ -91,8 +92,13 @@ fn rules_of(pieces: &'static [&&[&[Rule]]]) -> impl Iterator<Item = &'static Rul
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use super::{
-        super::rules::{Rules, Which, often::OFTEN},
+        super::{
+            program::SUMS,
+            rules::{Rules, Which, often::OFTEN},
+        },
         all,
     };
 
@@ -103,6 +109,21 @@ mod tests {
         "plugins.platforms.a2a.protocol:TurnTracker.",
         "tui_gateway.git_probe:",
     ];
+
+    #[test]
+    fn python_knows_the_module_of_each_function() {
+        let modules = SUMS.lines().filter_map(|line| line.split_once('\t'));
+        let modules: HashSet<_> = modules.map(|(module, _)| module).collect();
+        let unknown = all().filter(|rule| {
+            let module = rule.name.split(':').next().unwrap_or_default();
+            !modules.contains(module)
+        });
+        let unknown: Vec<_> = unknown.map(|rule| rule.name).collect();
+        assert_eq!(
+            unknown, [""; 0],
+            "the Python gateway does not start with them"
+        );
+    }
 
     #[test]
     fn rust_has_the_functions_that_python_calls_often() {
