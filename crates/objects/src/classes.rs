@@ -119,6 +119,21 @@ impl Class {
         (kind == Kind::Property && !function.is_null()).then(|| world.read(function))
     }
 
+    /// An object in the class that reads and writes the field of its objects, see `__get__` in Python.
+    pub(crate) fn descriptor(
+        self: &Arc<Self>,
+        name: &str,
+        method: &str,
+        world: &World,
+    ) -> Option<Val> {
+        let (_, kind) = self.owner(name, world)?;
+        let value = (kind == Kind::Value).then(|| self.value(name, world))??;
+        let has = value
+            .as_object::<Instance>()
+            .is_some_and(|value| value.class.has(method, world));
+        has.then_some(value)
+    }
+
     /// The value with this name in the class or in one that it comes from.
     fn value(self: &Arc<Self>, name: &str, world: &World) -> Option<Val> {
         let (owner, _) = self.owner(name, world)?;
@@ -267,6 +282,11 @@ impl Object for Instance {
                     .call(&get, "__call__", Args::new([Val::Object(self)]))
                     .await
                     .map(Some);
+            }
+            if let Some(field) = self.class.descriptor(name, "__get__", world) {
+                let class = Val::object(ClassObject(Arc::clone(&self.class)));
+                let args = Args::new([Val::Object(self), class]);
+                return world.call(&field, "__get__", args).await.map(Some);
             }
             if let Some(value) = self.field(name) {
                 return Ok(Some(value));
