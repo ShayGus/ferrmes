@@ -4,6 +4,7 @@
 
 mod alive;
 mod chats;
+mod ending;
 mod files;
 mod idle;
 mod notices;
@@ -24,6 +25,7 @@ use crate::rules::{Rule, live::Live, values::HermesPath};
 
 pub(super) const OF_ALIVE: &[Rule] = alive::RULES;
 pub(super) const OF_CHATS: &[Rule] = chats::RULES;
+pub(super) const OF_ENDING: &[Rule] = ending::RULES;
 pub(super) const OF_FILES: &[Rule] = files::RULES;
 pub(super) const OF_IDLE: &[Rule] = idle::RULES;
 pub(super) const OF_NOTICES: &[Rule] = notices::RULES;

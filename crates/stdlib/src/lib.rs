@@ -43,6 +43,7 @@ mod re;
 mod record;
 mod shutil;
 mod signal;
+mod socket;
 mod stat;
 mod subprocess;
 pub mod sys;
@@ -77,6 +78,8 @@ pub static NAMES: &[Names] = &[
     re::NAMES,
     shutil::NAMES,
     signal::NAMES,
+    socket::CONSTANTS,
+    socket::NAMES,
     stat::NAMES,
     subprocess::NAMES,
     sys::NAMES,

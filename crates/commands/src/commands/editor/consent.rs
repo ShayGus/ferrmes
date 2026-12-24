@@ -1,5 +1,6 @@
 //! The question of an editor before the agent changes a file.
 
+use serde::de::IgnoredAny;
 use serde_json::{Value, json};
 
 use super::super::{
@@ -7,8 +8,9 @@ use super::super::{
     step::{Step, new, read},
 };
 use crate::rules::{
-    Rule,
+    Call, Rule,
     live::Live,
+    macros::inner,
     values::{Tuple, is_true},
 };
 
@@ -31,11 +33,31 @@ pub(super) const RULES: &[Rule] = &[
         }
         .await
     }),
+    inner!("gateway.session_local_editor:editor_scope", |call| async {
+        give_asker(call, &Live::argument(call, "policy")).await
+    }),
     function!(MAY_EDIT, |call| {
         let proposal = Live::argument(&call, "proposal");
         may_edit(&proposal, &Live::argument(&call, "policy")).await
     }),
 ];
+
+/// The time of an answer in which the changes of files ask this way. Only an editor has its own question.
+async fn give_asker(call: &Call, policy: &Live<'_>) -> Step<()> {
+    let ask = if policy.field::<Value>("source").await? == "acp" {
+        let ask = "gateway.session_local_editor:_policy_requester";
+        policy.made_by(ask, [policy]).await?
+    } else {
+        None
+    };
+    let of = |name| policy.other(&format!("acp_adapter.edit_approval:{name}"));
+    let before = of("set_edit_approval_requester").part_of("", [ask]).await?;
+    let done = call.give::<IgnoredAny>(Value::Null).await;
+    of("reset_edit_approval_requester")
+        .call::<IgnoredAny>("", [before])
+        .await?;
+    done.map(drop)
+}
 
 const ASK: &str = "gateway.session_local_editor:request_editor_edit";
 const MAY_EDIT: &str = "gateway.session_local_editor:_policy_requester.<locals>.request";

@@ -25,6 +25,11 @@ pub(super) const RULES: &[Rule] = &[
         ))
         .await
     }),
+    function!("tui_gateway.methods_session:_pet_display_cfg", |call| {
+        let settings = Live::name(&call, "hermes_cli.config:load_config");
+        let settings = except(display(&settings).await);
+        settings.map(|settings| settings.unwrap_or_else(|_| json!({})))
+    }),
     function!("tui_gateway.methods_session:_pet_kitty_cells", |call| {
         let (pet, settings) = (Live::argument(&call, "pet"), call.get("pet_cfg")?);
         let (state, scale, terminal) = (
@@ -100,6 +105,14 @@ async fn active_pet<'a>(request: &Request<'a>) -> Step<Option<(Live<'a>, Value)>
         return Ok(None);
     };
     Ok(Some((pet, active.value(1).await?)))
+}
+
+/// The settings of the pet. There are none if a person wrote something else in their place.
+async fn display(load: &Live<'_>) -> Step<Value> {
+    let settings = load.part_of("", ()).await?;
+    let mut display: Value = settings.call("get", ["display"]).await?;
+    let pet = display.get_mut("pet").map(Value::take);
+    Ok(pet.filter(Value::is_object).unwrap_or_else(|| json!({})))
 }
 
 /// The pet with its pictures.

@@ -36,13 +36,6 @@ const LIBRARY: Library = Library::Websockets;
 
 pub(crate) const NAMES: Names = &[
     (
-        "websockets:connect",
-        Native::Class {
-            bases: &[],
-            make: |args, world| Box::pin(async move { Ok(Dial::of(args, world, false)) }),
-        },
-    ),
-    (
         "websockets.asyncio.client:connect",
         Native::Class {
             bases: &[],
@@ -53,7 +46,7 @@ pub(crate) const NAMES: Names = &[
     (
         "gateway.relay.ws_transport:_LoopbackConnect",
         Native::Class {
-            bases: &["websockets:connect"],
+            bases: &["websockets.asyncio.client:connect"],
             make: |args, world| Box::pin(async move { Ok(Dial::of(args, world, true)) }),
         },
     ),
@@ -233,7 +226,7 @@ fn random_part() -> f64 {
 
 impl Object for Dial {
     fn class(&self) -> &'static str {
-        "websockets:connect"
+        "websockets.asyncio.client:connect"
     }
 
     fn has(&self, name: &str) -> bool {
@@ -262,7 +255,7 @@ impl Object for Dial {
                 }),
                 "__aiter__" => itself(&self),
                 "__anext__" => world.later(async move { self.again().await }),
-                _ => return Err(no_field("websockets:connect", name)),
+                _ => return Err(no_field("websockets.asyncio.client:connect", name)),
             })
         })
     }
@@ -512,7 +505,7 @@ impl Message {
 
 impl Object for Message {
     fn class(&self) -> &'static str {
-        "aiohttp:WSMessage"
+        "aiohttp._websocket.models:WSMessage"
     }
 
     fn get(&self, name: &str) -> Option<Val> {
@@ -533,7 +526,7 @@ impl Object for Message {
             if name == "json" {
                 from_json(&text_of(&self.data))
             } else {
-                Err(no_field("aiohttp:WSMessage", name))
+                Err(no_field("aiohttp._websocket.models:WSMessage", name))
             }
         })
     }
@@ -607,8 +600,9 @@ impl AiohttpSocket {
                 match (&closed.error, &closed.sent) {
                     // A wrong frame came, and this side said so.
                     (Some(text), Some((code, _))) => {
-                        let error = Error::new("aiohttp:WebSocketError", text.as_str())
-                            .with("code", usize::from(*code));
+                        let error =
+                            Error::new("aiohttp._websocket.models:WebSocketError", text.as_str())
+                                .with("code", usize::from(*code));
                         let error = Val::from(error);
                         *lock(&self.problem) = error.clone();
                         Message::of(ERROR, error, Val::None)
@@ -636,7 +630,7 @@ impl AiohttpSocket {
     async fn send(&self, frame: Frame) -> Result {
         let lost = |_| {
             Error::new(
-                "aiohttp:ClientConnectionResetError",
+                "aiohttp.client_exceptions:ClientConnectionResetError",
                 "Cannot write to closing transport",
             )
         };
@@ -659,7 +653,10 @@ impl AiohttpSocket {
             message.kind,
             message.data.repr()
         );
-        Err(Error::new("aiohttp:WSMessageTypeError", text))
+        Err(Error::new(
+            "aiohttp.client_exceptions:WSMessageTypeError",
+            text,
+        ))
     }
 
     async fn work(self: Arc<Self>, name: &str, args: Args) -> Result {
@@ -712,7 +709,7 @@ impl AiohttpSocket {
 
 impl Object for AiohttpSocket {
     fn class(&self) -> &'static str {
-        "aiohttp:ClientWebSocketResponse"
+        "aiohttp.client_ws:ClientWebSocketResponse"
     }
 
     fn get(&self, name: &str) -> Option<Val> {
@@ -762,7 +759,7 @@ impl Object for AiohttpSocket {
                     let name = name.to_owned();
                     Ok(world.later(async move { self.work(&name, args).await }))
                 }
-                name => Err(no_field("aiohttp:ClientWebSocketResponse", name)),
+                name => Err(no_field("aiohttp.client_ws:ClientWebSocketResponse", name)),
             }
         })
     }

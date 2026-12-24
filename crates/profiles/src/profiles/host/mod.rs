@@ -1,6 +1,7 @@
 //! One gateway serves all profiles of a user of this computer. Here a second one finds the first.
 
 pub(super) mod decide;
+pub(super) mod ends;
 pub(super) mod files;
 pub(super) mod lock;
 pub(super) mod owner;

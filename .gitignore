@@ -6,4 +6,5 @@ target/
 # The test kit setup makes these. See test-kit/README.md.
 /test-kit/hermes/
 /test-kit/venv*/
+/test-kit/tools/
 __pycache__/

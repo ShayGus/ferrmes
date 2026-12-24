@@ -364,14 +364,13 @@ async fn drain(runner: &Live<'_>, known: &Known<'_>, timeout: &Value) -> Step<()
         Ok::<_, HermesError>((jobs, requests, workers, helpers(runner).await?))
     };
     let (jobs, requests, workers, helpers) = counts().await?;
-    let jobs_wish = match runner.known_field::<Value>("_cron_drain_timeout").await? {
-        Some(wish) => wish,
-        None => {
-            runner
-                .other("gateway.run_shutdown:DEFAULT_GATEWAY_CRON_DRAIN_TIMEOUT")
-                .field("")
-                .await?
-        }
+    let jobs_wish = if let Some(wish) = runner.known_field::<Value>("_cron_drain_timeout").await? {
+        wish
+    } else {
+        runner
+            .other("gateway.run_shutdown:DEFAULT_GATEWAY_CRON_DRAIN_TIMEOUT")
+            .field("")
+            .await?
     };
     let limit = json!({
         "watchdog_delay": float(leash_for(runner, timeout).await?), "elapsed": known.elapsed().await?,
