@@ -311,6 +311,10 @@ impl Object for Method {
         }
     }
 
+    fn has(&self, name: &str) -> bool {
+        name == "__call__"
+    }
+
     fn key(&self) -> Option<Val> {
         let Val::Object(object) = &self.of else {
             return None;

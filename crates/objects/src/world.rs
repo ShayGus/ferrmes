@@ -344,7 +344,9 @@ impl World {
             }
             _ => {}
         }
-        if let Some(text) = self.function_text(name) {
+        if let Some(text) = self.function_text(name)
+            && self.outside_function(function).is_none()
+        {
             // A decorator of Hermes: Rust has the function around, with the function in it as the first argument.
             let mut around = text
                 .kinds
@@ -946,7 +948,8 @@ impl World {
             .map_or("", |(module, _)| module);
         let is_here = function.parameters.is_some()
             || self.0.natives.contains_key(function.name.as_str())
-            || hermes::has_module(module);
+            || self.0.rules.contains_key(function.name.as_str())
+            || hermes::is_gateway(module);
         if is_here { None } else { self.0.outside.get() }
     }
 
@@ -1145,6 +1148,12 @@ impl World {
                 .call(&function, "__call__", Args::new([value.clone(), new]))
                 .await
                 .map(drop);
+        }
+        if let Some(object) = value.as_object::<Instance>()
+            && let Some(field) = object.class.descriptor(name, "__set__", self)
+        {
+            let args = Args::new([value.clone(), new]);
+            return self.call(&field, "__set__", args).await.map(drop);
         }
         if self.outside(value).is_some() {
             let args = Args::new([name.into(), new]);
