@@ -44,3 +44,4 @@ tests/tui_gateway/test_goal_command.py  test_real_queued_prompt_preempts_goal_co
 tests/tui_gateway/test_goal_command.py  test_second_consecutive_exhaustion_pauses_goal_instead_of_looping
 tests/tui_gateway/test_hosted_room_revoke_deadline.py  test_blocked_resolvers_bound_outstanding_attempts_and_drain[targets0-4]  The test replaces `socket.getaddrinfo` of Python, and Rust does this step itself
 tests/tui_gateway/test_hosted_room_revoke_deadline.py  test_blocked_resolvers_bound_outstanding_attempts_and_drain[targets1-1]  The test replaces `socket.getaddrinfo` of Python, and Rust does this step itself
+tests/tui_gateway/test_tui_gateway_server.py  test_tui_verbose_tool_details_are_capped_before_emit  The test replaces the two limits of the module, and Rust has them as constants. The Rust test in `crates/commands/src/commands/tui/todo.rs` checks the same with the real limits
