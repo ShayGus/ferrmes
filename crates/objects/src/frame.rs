@@ -35,7 +35,7 @@ use crate::{
     path::Path,
     task::{self, Cancel},
     value::{Set, lock},
-    world::Form,
+    world::{Form, Record, RecordKind},
 };
 
 /// A call that is ready to start.
@@ -823,24 +823,18 @@ impl Frame {
             ("$float", _, Some(text)) => text.parse::<f64>().ok().map(Val::from),
             ("$int", _, Some(text)) => text.parse::<i128>().ok().map(Val::from),
             ("$class", _, Some(text)) => self.named(text).await.ok(),
-            ("$enum", _, Some(class)) if fields.contains_key("v") => {
+            ("$enum", _, Some(name)) if fields.contains_key("v") => {
                 let value = self.decode(fields["v"].clone()).await?;
-                match self
-                    .world
-                    .class(class)
-                    .filter(|class| class.is_enumeration())
-                {
-                    Some(class) => Some(
-                        self.world
-                            .call(
-                                &Val::object(ClassObject(class)),
-                                "__call__",
-                                Args::new([value]),
-                            )
-                            .await?,
-                    ),
-                    None => None,
-                }
+                let class = match self.world.class(name) {
+                    Some(class) => Val::object(ClassObject(class)),
+                    // Python has the class.
+                    None => self.world.look_up(name).await?,
+                };
+                Some(
+                    self.world
+                        .call(&class, "__call__", Args::new([value]))
+                        .await?,
+                )
             }
             ("$", _, Some(class))
                 if fields.contains_key("args")
@@ -856,7 +850,20 @@ impl Frame {
                     }
                     Some(Val::Object(object))
                 }
-                _ => None,
+                Some(_) => None,
+                // Python has the class. It gets these fields and makes the object.
+                None => {
+                    let mut parts = Vec::new();
+                    for (name, value) in fields["f"].as_object().into_iter().flatten() {
+                        parts.push((name.clone(), self.decode(value.clone()).await?));
+                    }
+                    Some(self.world.make_record(Record {
+                        kind: RecordKind::Data,
+                        class: class.to_owned(),
+                        is_frozen: true,
+                        fields: parts,
+                    }))
+                }
             },
             _ => None,
         })
