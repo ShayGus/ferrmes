@@ -5,12 +5,16 @@ import hmac
 import http.client
 import json
 import socket
+import tempfile
 import threading
 import time
 import urllib.parse
 from datetime import UTC, datetime
+from pathlib import Path
 
 from chat_server import PATIENCE, ChatServer
+from fake_llm import tools
+from world import text
 
 
 def free_port():
@@ -21,6 +25,7 @@ def free_port():
 
 class SmallApp(ChatServer):
     TIMES = r"(?!)"  # these servers count their names, so they are the same in each run
+    MESSAGES = ""  # all that the bot does is in one list
 
     def __init__(self):
         super().__init__()
@@ -33,12 +38,6 @@ class SmallApp(ChatServer):
     def permits(self):
         self.says("/approve")
 
-    def rest(self):
-        """Waits until the bot sent nothing for some time, because one answer can have many messages."""
-        with self.change:
-            while self.change.wait_for(lambda count=len(self.sent): len(self.sent) > count, 2):
-                pass
-
     def delivers(self, url, body, **headers):
         """Sends an event to the gateway, which can still be on its way up."""
         parts, end = urllib.parse.urlsplit(url), time.monotonic() + PATIENCE
@@ -47,7 +46,7 @@ class SmallApp(ChatServer):
             try:
                 connection.request("POST", f"{parts.path}?{parts.query}", body, headers)
                 answer = connection.getresponse()
-                assert answer.status == 200, answer.read()
+                assert answer.status in (200, 202), answer.read()
                 return
             except ConnectionRefusedError:
                 assert time.monotonic() < end, "the gateway did not open its port"
@@ -259,6 +258,7 @@ class Matrix(SmallApp):
     """The bot asks for new events again and again, and each answer waits for the next event."""
 
     ROOM, ANN, BOT = "!room:test", "@ann:test", "@bot:test"
+    MESSAGES = "m.room."
     MISSING = 404, {"errcode": "M_NOT_FOUND", "error": "there is nothing"}
 
     def __init__(self):
@@ -320,3 +320,98 @@ class Matrix(SmallApp):
     def close(self):
         self.line = None
         super().close()
+
+
+class Photon(SmallApp):
+    """The helper program of iMessage. Hermes starts it with Node.js, or talks to one that runs already."""
+
+    def __init__(self):
+        super().__init__()
+        self.folder = tempfile.TemporaryDirectory(prefix="hko.")
+        Path(self.folder.name, "node_modules/spectrum-ts").mkdir(parents=True)
+        self.settings = {"enabled": True}
+        self.env = {"PHOTON_PROJECT_ID": "project-1", "PHOTON_PROJECT_SECRET": "secret-1", "PHOTON_SIDECAR_AUTOSTART": "false",
+                    "PHOTON_NODE_BIN": "node",
+                    "PHOTON_SIDECAR_DIR": self.folder.name, "PHOTON_SIDECAR_PORT": str(self.port), "PHOTON_SIDECAR_TOKEN": "token-1"}
+
+    def answer(self, method, path, given):
+        assert self.headers["x-hermes-sidecar-token"] == "token-1"
+        if method == "GET":
+            return 200, self.talk_for_ever
+        if path != "typing":  # the time decides how often the bot says this
+            self.note(path, **given)
+        return 200, {"ok": True, "messageId": f"bot-{self.next()}"}
+
+    def talk_for_ever(self, output):
+        with self.change:
+            self.line = output
+            self.change.notify_all()
+            self.change.wait_for(lambda: self.line is not output)
+
+    def says(self, text):
+        person = {"id": "+15550000007"}
+        event = {"messageId": f"ann-{self.next()}", "platform": "iMessage", "space": {**person, "type": "dm", "phone": person["id"]},
+                 "sender": person, "content": {"type": "text", "text": text}, "timestamp": datetime.now(UTC).isoformat()}
+        with self.change:
+            assert self.change.wait_for(lambda: self.line, PATIENCE), "the gateway did not connect"
+            self.line.write(json.dumps(event).encode() + b"\n")
+
+    def close(self):
+        with self.change:
+            self.line = None
+            self.change.notify_all()
+        super().close()
+        self.folder.cleanup()
+
+
+class Raft(SmallApp):
+    """Raft only says that there is something to read. Then the agent uses the program `raft`. The gateway starts the same
+    program as a bridge, and the bridge asks the gateway what the agent does."""
+
+    NEW = "eventId", "sessionId", "occurredAt", "durationMs"
+    REPLIES = {"Raft wake hint": [tools(("terminal", {"command": "echo read-$((40+2))"})), text("I read it.")]}
+
+    def __init__(self):
+        super().__init__()
+        self.folder = tempfile.TemporaryDirectory(prefix="hko.")
+        self.programs = self.folder.name
+        program = Path(self.programs, "raft")
+        program.write_text(f'#!/bin/sh\necho "$RAFT_CHANNEL_TOKEN $*" > {self.programs}/new\nmv {self.programs}/new {self.programs}/bridge\n'
+                           "exec sleep 1000\n")
+        program.chmod(0o755)
+        self.settings, self.env = {"enabled": True}, {"RAFT_PROFILE": "ann"}
+
+    def bridge(self):
+        """The key and the address that the gateway gives to its bridge."""
+        file, end = Path(self.programs, "bridge"), time.monotonic() + PATIENCE
+        while not file.exists():
+            assert time.monotonic() < end, "the gateway did not start the bridge"
+            time.sleep(0.1)
+        key, *words = file.read_text().split()
+        self.note("bridge", words=words[:-1])
+        file.unlink()
+        self.line = key, words[-1]
+
+    def wakes(self):
+        key, address = self.line
+        body = json.dumps({"eventId": f"e{self.next()}", "reason": "message"})
+        self.delivers(address, body, **{"x-raft-bridge-token": key})
+
+    def looks(self, last):
+        """Asks what the agent does until this event comes. The names and times of an event are new in each run."""
+        key, address = self.line
+        end = time.monotonic() + PATIENCE
+        while time.monotonic() < end:
+            connection = http.client.HTTPConnection("127.0.0.1", urllib.parse.urlsplit(address).port, timeout=PATIENCE)
+            connection.request("GET", "/activity/drain", headers={"x-raft-bridge-token": key})
+            for event in json.loads(connection.getresponse().read())["events"]:
+                self.note("activity", **{name: value for name, value in event.items() if name not in self.NEW})
+                if event["hookEventName"] == last:
+                    return
+            time.sleep(0.1)
+        raise AssertionError(f"{last!r} did not come: {self.sent}")
+
+    def close(self):
+        self.line = None
+        super().close()
+        self.folder.cleanup()

@@ -56,6 +56,8 @@ class ChatServer:
 
     TIMES = None  # the pattern of the names that this server makes from the time
     MESSAGES = ()  # how the names of the requests begin that send or change a message
+    REPLIES = {}  # what the model says to a text that only this app has
+    programs = None  # a folder with the programs of this app
 
     def __init__(self):
         self.change, self.sent, self.names, self.line = threading.Condition(), [], {}, None
@@ -137,6 +139,13 @@ class ChatServer:
         with self.change:
             assert self.change.wait_for(found, PATIENCE), f"the bot did not send {text!r}: {self.sent}"
             return found()[0]
+
+    def rest(self):
+        """Waits until the bot sent nothing for some time. An answer can have many messages, and its last signs come after
+        its text, so a person who writes at once sees them in another order each time."""
+        with self.change:
+            while self.change.wait_for(lambda count=len(self.sent): len(self.sent) > count, 2):
+                pass
 
     def event(self, message):
         with self.change:

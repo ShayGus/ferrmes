@@ -2531,6 +2531,7 @@
     "Body": "I remember."
    }
   ],
+  "signs": {},
   "exit code": 0,
   "questions": [
    [
@@ -2720,7 +2721,7 @@
     "enforce_nonce": true,
     "message_reference": {
      "type": 0,
-     "message_id": "<5>",
+     "message_id": "<6>",
      "channel_id": 700000000000000003,
      "fail_if_not_exists": false
     },
@@ -2800,24 +2801,34 @@
      "do": "PUT channels/<hex>/messages/<2>/reactions/%E2%9C%85/@me"
     }
    ],
-   "PUT channels/700000000000000003/messages/<5>/reactions/%F0%9F%91%80/@me": [
+   "PUT channels/700000000000000003/messages/<6>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "PUT channels/<hex>/messages/<5>/reactions/%F0%9F%91%80/@me"
+     "do": "PUT channels/<hex>/messages/<6>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "DELETE channels/700000000000000003/messages/<5>/reactions/%F0%9F%91%80/@me": [
+   "DELETE channels/700000000000000003/messages/<6>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "DELETE channels/<hex>/messages/<5>/reactions/%F0%9F%91%80/@me"
+     "do": "DELETE channels/<hex>/messages/<6>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "PUT channels/700000000000000003/messages/<5>/reactions/%E2%9C%85/@me": [
+   "PUT channels/700000000000000003/messages/<6>/reactions/%E2%9C%85/@me": [
     {
-     "do": "PUT channels/<hex>/messages/<5>/reactions/%E2%9C%85/@me"
+     "do": "PUT channels/<hex>/messages/<6>/reactions/%E2%9C%85/@me"
     }
    ],
    "PUT channels/700000000000000003/messages/<21>/reactions/%F0%9F%91%80/@me": [
     {
      "do": "PUT channels/<hex>/messages/<21>/reactions/%F0%9F%91%80/@me"
+    }
+   ],
+   "DELETE channels/700000000000000003/messages/<21>/reactions/%F0%9F%91%80/@me": [
+    {
+     "do": "DELETE channels/<hex>/messages/<21>/reactions/%F0%9F%91%80/@me"
+    }
+   ],
+   "PUT channels/700000000000000003/messages/<21>/reactions/%E2%9C%85/@me": [
+    {
+     "do": "PUT channels/<hex>/messages/<21>/reactions/%E2%9C%85/@me"
     }
    ]
   },
@@ -2885,7 +2896,7 @@
     "chatGuid": "iMessage;-;+15550000007",
     "message": "✅ Command approved. The agent is resuming...",
     "method": "private-api",
-    "selectedMessageGuid": "ann-9",
+    "selectedMessageGuid": "ann-10",
     "partIndex": 0
    },
    {
@@ -2935,6 +2946,7 @@
     "partIndex": 0
    }
   ],
+  "signs": {},
   "exit code": 0,
   "questions": [
    [
@@ -2999,11 +3011,11 @@
    },
    {
     "do": "PRIVMSG",
-    "text": "ann :✅ Command approved. The agent is resuming..."
+    "text": "ann :`"
    },
    {
     "do": "PRIVMSG",
-    "text": "ann :`"
+    "text": "ann :✅ Command approved. The agent is resuming..."
    },
    {
     "do": "PRIVMSG",
@@ -3078,6 +3090,7 @@
     "text": "ann :I remember."
    }
   ],
+  "signs": {},
   "exit code": 0,
   "questions": [
    [
@@ -3171,6 +3184,7 @@
     ]
    }
   ],
+  "signs": {},
   "exit code": 0,
   "questions": [
    [
@@ -3194,14 +3208,6 @@
  "a_person_writes_in_matrix": {
   "messages": [
    {
-    "do": "m.reaction",
-    "m.relates_to": {
-     "rel_type": "m.annotation",
-     "event_id": "$ann-0",
-     "key": "👀"
-    }
-   },
-   {
     "do": "m.room.message",
     "msgtype": "m.text",
     "body": "📬 No home channel is set for Matrix. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip.",
@@ -3219,22 +3225,6 @@
     }
    },
    {
-    "do": "m.reaction",
-    "m.relates_to": {
-     "rel_type": "m.annotation",
-     "event_id": "$ann-0",
-     "key": "✅"
-    }
-   },
-   {
-    "do": "m.reaction",
-    "m.relates_to": {
-     "rel_type": "m.annotation",
-     "event_id": "$ann-1",
-     "key": "👀"
-    }
-   },
-   {
     "do": "m.room.message",
     "msgtype": "m.text",
     "body": "⚠️ **Hermes wants to run a command that needs your OK**\n```\nrm -rf /tmp/hko-nothing && echo it-works-$((40+2))\n```\nWhy it was flagged: delete in root path\n\nIf you don't answer within 5 minutes it will NOT run.\n\nReply `!approve session` to approve this pattern for the session, `!approve always` to approve permanently, `!approve` to execute once, or `!deny` to cancel.\n\nYou can also click the reaction to approve:\n✅ = approve once\n🌀 = approve for this session\n♾️ = approve always\n❎ = deny",
@@ -3242,36 +3232,11 @@
     "formatted_body": "<p>⚠️ <strong>Hermes wants to run a command that needs your OK</strong></p>\n<pre><code>rm -rf /tmp/hko-nothing &amp;&amp; echo it-works-$((40+2))\n</code></pre>\n<p>Why it was flagged: delete in root path</p>\n<p>If you don&#x27;t answer within 5 minutes it will NOT run.</p>\n<p>Reply <code>!approve session</code> to approve this pattern for the session, <code>!approve always</code> to approve permanently, <code>!approve</code> to execute once, or <code>!deny</code> to cancel.</p>\n<p>You can also click the reaction to approve:<br>\n✅ = approve once<br>\n🌀 = approve for this session<br>\n♾️ = approve always<br>\n❎ = deny</p>"
    },
    {
-    "do": "m.reaction",
-    "m.relates_to": {
-     "rel_type": "m.annotation",
-     "event_id": "$m.room.message-3",
-     "key": "✅"
-    }
-   },
-   {
-    "do": "m.reaction",
-    "m.relates_to": {
-     "rel_type": "m.annotation",
-     "event_id": "$m.room.message-3",
-     "key": "🌀"
-    }
-   },
-   {
-    "do": "m.reaction",
-    "m.relates_to": {
-     "rel_type": "m.annotation",
-     "event_id": "$m.room.message-3",
-     "key": "♾️"
-    }
-   },
-   {
-    "do": "m.reaction",
-    "m.relates_to": {
-     "rel_type": "m.annotation",
-     "event_id": "$m.room.message-3",
-     "key": "❌"
-    }
+    "do": "m.room.message",
+    "msgtype": "m.text",
+    "body": "💻 terminal\n```\nrm -rf /tmp/hko-nothing && echo it-wo...\n```",
+    "format": "org.matrix.custom.html",
+    "formatted_body": "💻 terminal\n<pre><code>rm -rf /tmp/hko-nothing &amp;&amp; echo it-wo...\n</code></pre>"
    },
    {
     "do": "m.room.message",
@@ -3286,34 +3251,11 @@
    {
     "do": "m.room.message",
     "msgtype": "m.text",
-    "body": "💻 terminal\n```\nrm -rf /tmp/hko-nothing && echo it-wo...\n```",
-    "format": "org.matrix.custom.html",
-    "formatted_body": "💻 terminal\n<pre><code>rm -rf /tmp/hko-nothing &amp;&amp; echo it-wo...\n</code></pre>"
-   },
-   {
-    "do": "m.room.message",
-    "msgtype": "m.text",
     "body": "It is gone.",
     "m.relates_to": {
      "m.in_reply_to": {
       "event_id": "$ann-1"
      }
-    }
-   },
-   {
-    "do": "m.reaction",
-    "m.relates_to": {
-     "rel_type": "m.annotation",
-     "event_id": "$ann-1",
-     "key": "✅"
-    }
-   },
-   {
-    "do": "m.reaction",
-    "m.relates_to": {
-     "rel_type": "m.annotation",
-     "event_id": "$ann-3",
-     "key": "👀"
     }
    },
    {
@@ -3329,34 +3271,6 @@
     }
    },
    {
-    "do": "m.reaction",
-    "m.relates_to": {
-     "rel_type": "m.annotation",
-     "event_id": "$ann-3",
-     "key": "✅"
-    }
-   },
-   {
-    "do": "redact",
-    "reason": "processing complete"
-   },
-   {
-    "do": "redact",
-    "reason": "processing complete"
-   },
-   {
-    "do": "redact",
-    "reason": "processing complete"
-   },
-   {
-    "do": "m.reaction",
-    "m.relates_to": {
-     "rel_type": "m.annotation",
-     "event_id": "$ann-4",
-     "key": "👀"
-    }
-   },
-   {
     "do": "m.room.message",
     "msgtype": "m.text",
     "body": "I remember.",
@@ -3365,16 +3279,114 @@
       "event_id": "$ann-4"
      }
     }
-   },
-   {
-    "do": "m.reaction",
-    "m.relates_to": {
-     "rel_type": "m.annotation",
-     "event_id": "$ann-4",
-     "key": "✅"
-    }
    }
   ],
+  "signs": {
+   "m.reaction": [
+    {
+     "do": "m.reaction",
+     "m.relates_to": {
+      "rel_type": "m.annotation",
+      "event_id": "$ann-0",
+      "key": "👀"
+     }
+    },
+    {
+     "do": "m.reaction",
+     "m.relates_to": {
+      "rel_type": "m.annotation",
+      "event_id": "$ann-0",
+      "key": "✅"
+     }
+    },
+    {
+     "do": "m.reaction",
+     "m.relates_to": {
+      "rel_type": "m.annotation",
+      "event_id": "$ann-1",
+      "key": "👀"
+     }
+    },
+    {
+     "do": "m.reaction",
+     "m.relates_to": {
+      "rel_type": "m.annotation",
+      "event_id": "$m.room.message-3",
+      "key": "✅"
+     }
+    },
+    {
+     "do": "m.reaction",
+     "m.relates_to": {
+      "rel_type": "m.annotation",
+      "event_id": "$m.room.message-3",
+      "key": "🌀"
+     }
+    },
+    {
+     "do": "m.reaction",
+     "m.relates_to": {
+      "rel_type": "m.annotation",
+      "event_id": "$m.room.message-3",
+      "key": "♾️"
+     }
+    },
+    {
+     "do": "m.reaction",
+     "m.relates_to": {
+      "rel_type": "m.annotation",
+      "event_id": "$m.room.message-3",
+      "key": "❌"
+     }
+    },
+    {
+     "do": "m.reaction",
+     "m.relates_to": {
+      "rel_type": "m.annotation",
+      "event_id": "$ann-1",
+      "key": "✅"
+     }
+    },
+    {
+     "do": "m.reaction",
+     "m.relates_to": {
+      "rel_type": "m.annotation",
+      "event_id": "$ann-3",
+      "key": "👀"
+     }
+    },
+    {
+     "do": "m.reaction",
+     "m.relates_to": {
+      "rel_type": "m.annotation",
+      "event_id": "$ann-3",
+      "key": "✅"
+     }
+    },
+    {
+     "do": "m.reaction",
+     "m.relates_to": {
+      "rel_type": "m.annotation",
+      "event_id": "$ann-4",
+      "key": "👀"
+     }
+    },
+    {
+     "do": "m.reaction",
+     "m.relates_to": {
+      "rel_type": "m.annotation",
+      "event_id": "$ann-4",
+      "key": "✅"
+     }
+    }
+   ],
+   "redact": [
+    {
+     "do": "redact",
+     "reason": "processing complete"
+    }
+   ]
+  },
   "exit code": 0,
   "questions": [
    [
@@ -3446,6 +3458,7 @@
     "tags": "hermes-agent"
    }
   ],
+  "signs": {},
   "exit code": 0,
   "questions": [
    [
@@ -3513,6 +3526,7 @@
     "text": "/_send @7 json [{\"msgContent\": {\"type\": \"text\", \"text\": \"I remember.\"}}]"
    }
   ],
+  "signs": {},
   "exit code": 0,
   "questions": [
    [
@@ -3691,6 +3705,12 @@
     {
      "do": "reactions.add",
      "channel": "D1",
+     "name": "white_check_mark",
+     "timestamp": "<str>"
+    },
+    {
+     "do": "reactions.add",
+     "channel": "D1",
      "name": "eyes",
      "timestamp": "<str>"
     },
@@ -3703,13 +3723,13 @@
     {
      "do": "reactions.add",
      "channel": "D1",
-     "name": "white_check_mark",
+     "name": "eyes",
      "timestamp": "<str>"
     },
     {
      "do": "reactions.add",
      "channel": "D1",
-     "name": "eyes",
+     "name": "white_check_mark",
      "timestamp": "<str>"
     }
    ],
@@ -3765,6 +3785,12 @@
     {
      "do": "agents.sessions.setStatus",
      "channel_id": "D1",
+     "status": "is thinking...",
+     "thread_ts": "<4>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
      "status": "",
      "thread_ts": "<4>"
     },
@@ -3821,9 +3847,45 @@
      "channel_id": "D1",
      "status": "",
      "thread_ts": "<8>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<8>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<8>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<8>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<8>"
+    },
+    {
+     "do": "agents.sessions.setStatus",
+     "channel_id": "D1",
+     "status": "",
+     "thread_ts": "<8>"
     }
    ],
    "reactions.remove": [
+    {
+     "do": "reactions.remove",
+     "name": "eyes",
+     "channel": "D1",
+     "timestamp": "<str>"
+    },
     {
      "do": "reactions.remove",
      "name": "eyes",

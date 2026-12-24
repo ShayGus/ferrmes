@@ -1,6 +1,7 @@
 """Slack and Discord: a person writes, permits a command, uses a command of Hermes, and goes on after a restart."""
 import contextlib
 import json
+import os
 from pathlib import Path
 
 import cases_apps
@@ -17,7 +18,9 @@ class App:
     def __init__(self, command, name, server):
         self.server = server
         env = {**server.env, "PYTHONPATH": str(HOSTS), "GATEWAY_ALLOW_ALL_USERS": "true"}
-        self.world = World(command, cases_apps.REPLIES, env=env)
+        self.world = World(command, {**cases_apps.REPLIES, **server.REPLIES}, env=env)
+        if server.programs:
+            self.world.more_env["PATH"] = f"{self.world.bin}:{server.programs}:{os.environ['PATH']}"
         settings = {"approvals": {"mode": "manual"}, "platforms": {name: server.settings}}
         self.world.config("".join(f"{key}: {json.dumps(value)}\n" for key, value in settings.items()))
 
@@ -48,20 +51,29 @@ def case(name, server):
 def talk(app, chat, status):
     chat.says("Hello bot")
     chat.wait("Hi there")
+    chat.rest()
     chat.says("Delete it")
     chat.wait("rm -rf")
+    chat.rest()
     chat.presses("Once")
     chat.wait("It is gone")
+    chat.rest()
     status()
     chat.wait("Gateway Status")
+    chat.rest()
     code = app.restart()
     chat.says("Again")
     chat.wait("I remember")
-    questions = [[m["content"] for m in body["messages"] if m["role"] == "user"] for body in app.world.model.bodies]
+    chat.rest()
+    return seen(app, chat, code)
+
+
+def seen(app, chat, code):
     messages, signs = [], {}
     for sent in chat.sent:
         # A reaction and a message do not wait for each other, so only the order of the same kind counts.
         (messages if sent["do"].startswith(chat.MESSAGES) else signs.setdefault(sent["do"], [])).append(sent)
+    questions = [[m["content"] for m in body["messages"] if m["role"] == "user"] for body in app.world.model.bodies]
     return {"messages": messages, "signs": signs, "exit code": code, "questions": questions}
 
 
