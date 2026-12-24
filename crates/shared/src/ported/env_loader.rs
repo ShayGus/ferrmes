@@ -135,11 +135,7 @@ fn get_secret_source_record(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::tuple([
             values.clone(),
             call(
@@ -232,11 +228,7 @@ fn hydrate_profile_secret_sources(mut locals: Locals) -> BoxFuture<'static, Resu
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let scope_3 = home_lock.clone();
         enter(world, &scope_3).await?;
         let done_4 = block(async {
@@ -281,9 +273,8 @@ fn hydrate_profile_secret_sources(mut locals: Locals) -> BoxFuture<'static, Resu
         })
         .await;
         match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -328,9 +319,8 @@ fn secret_sources_ready(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut cfg = Val::None;
         let mut done_3 = block(async {
@@ -362,9 +352,8 @@ fn secret_sources_ready(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(!world.is_true(&cfg).await?))
     })
@@ -515,9 +504,8 @@ fn record_hydrated_sources(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_6, done_7).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         publish_secret_source_values = world
             .look_up("agent.redact_secret_sources:publish_secret_source_values")
@@ -604,11 +592,7 @@ fn reset_secret_source_cache(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_1, done_2).await?;
             world
                 .call(
                     &world
@@ -703,11 +687,7 @@ fn reset_secret_source_cache(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_5, done_6).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_5, done_6).await?;
         Ok(Val::None)
     })
 }
@@ -760,9 +740,8 @@ fn format_secret_source_suffix(mut locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok({
             let mut shown_4 = String::new();
@@ -905,11 +884,7 @@ fn revoke_secret_source_writes(mut locals: Locals) -> BoxFuture<'static, Result>
                 .await;
             }
         }
-        match done_5? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_5?;
         call(
             world,
             "hermes_cli.env_loader:_revoke_value_writes",
@@ -1028,9 +1003,8 @@ fn apply_external_secret_sources(mut locals: Locals) -> BoxFuture<'static, Resul
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&cfg).await? {
             call(
@@ -1077,11 +1051,11 @@ fn apply_external_secret_sources(mut locals: Locals) -> BoxFuture<'static, Resul
                 Each::of(world, &world.call(&cfg, "values", Args::default()).await?).await?;
             'search_4: while let Some(thing_6) = each_5.next(world).await? {
                 let v = thing_6;
-                if (world.is_instance(&v, &world.name("builtins:dict")?).await?
+                if world.is_instance(&v, &world.name("builtins:dict")?).await?
                     && matches!(
                         world.call(&v, "get", Args::new([text("enabled")])).await?,
                         Val::Bool(true)
-                    ))
+                    )
                 {
                     found_3 = true;
                     break 'search_4;
@@ -1150,9 +1124,8 @@ fn apply_external_secret_sources(mut locals: Locals) -> BoxFuture<'static, Resul
             }
         }
         match done_7? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let active = Shared::of(Val::None);
         let mut done_9 = block(async {
@@ -1178,11 +1151,7 @@ fn apply_external_secret_sources(mut locals: Locals) -> BoxFuture<'static, Resul
                 .await;
             }
         }
-        match done_9? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_9?;
         if !active.get().is_none() {
             call(
                 world,
@@ -1262,9 +1231,8 @@ fn apply_external_secret_sources(mut locals: Locals) -> BoxFuture<'static, Resul
             }
         }
         match done_12? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !(world.is_true(&world.get(&report, "sources").await?).await?) {
             call(
@@ -1428,11 +1396,7 @@ fn apply_external_secret_sources(mut locals: Locals) -> BoxFuture<'static, Resul
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_21, done_22).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_21, done_22).await?;
         call(
             world,
             "hermes_cli.env_loader:_publish_live_source_values",
@@ -1759,9 +1723,8 @@ fn remediation_hint(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1845,9 +1808,8 @@ fn load_secrets_config(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let mut done_5 = block(async {
@@ -1878,9 +1840,8 @@ fn load_secrets_config(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok({
             let first_8 = world

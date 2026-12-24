@@ -17,6 +17,7 @@ import json
 import os
 import pathlib
 import re
+import signal
 import sys
 import tempfile
 import warnings
@@ -25,7 +26,8 @@ import fixed
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LONGEST = 1_000_000  # letters of a result
-PLACES = ["crates/shared/tests/python", "crates/stdlib/tests/python", "src/gateway/live"]
+SECONDS = 20  # for one piece
+PLACES = ["crates/background/tests/python", "crates/shared/tests/python", "crates/stdlib/tests/python", "src/gateway/live"]
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parent / "hermes"))
 
 
@@ -61,12 +63,20 @@ def run(first, piece, folder):
             value = await value
         return repr(value)
 
+    def stop(*_):
+        raise TimeoutError("it did not end")
+
+    signal.signal(signal.SIGALRM, stop)
+    signal.alarm(SECONDS)
     try:
         result = asyncio.run(work())
     except BaseException as error:
         kind = type(error)
         text = str(error)
         result = f"{kind.__module__}:{kind.__qualname__}: {text}"
+        if text == "it did not end":
+            print(text, piece, file=sys.stderr)
+    signal.alarm(0)
     os.environ.clear()
     os.environ.update(before)
     return result if result is None else result.replace(folder, "$T")
@@ -74,7 +84,7 @@ def run(first, piece, folder):
 
 def results_of(file):
     # The Python program behind the gateway does not see that the gateway goes to another folder.
-    stays = file.parent.parent == ROOT / "crates/shared/tests/python"
+    stays = file.parent.parent == ROOT / PLACES[-1]
     first, *pieces = re.split(r"\n\s*\n(?=\S)", file.read_text().strip())
     for piece in pieces:
         with tempfile.TemporaryDirectory(prefix="stdlib-") as folder:

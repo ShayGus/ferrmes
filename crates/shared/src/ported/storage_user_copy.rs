@@ -528,11 +528,7 @@ fn set_last_init_error(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -618,12 +614,12 @@ fn format_session_db_unavailable(mut locals: Locals) -> BoxFuture<'static, Resul
                 .await?;
                 'search_8: while let Some(thing_10) = each_9.next(world).await? {
                     let m = thing_10;
-                    if (contains(
+                    if contains(
                         world,
                         &world.call(&cause, "lower", Args::default()).await?,
                         &m,
                     )
-                    .await?)
+                    .await?
                     {
                         found_7 = true;
                         break 'search_8;

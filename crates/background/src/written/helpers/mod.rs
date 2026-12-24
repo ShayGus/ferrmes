@@ -1,4 +1,6 @@
 //! Functions of Hermes that `test-kit/port.py` wrote. Change the script and not these files.
+//!
+//! From: --asked agent.battery hermes_cli.blueprint_cmd hermes_cli.catalog_platform_listing hermes_cli.catalog_platforms hermes_cli.cli_commands_mixin hermes_cli.cli_commands_session_tools hermes_cli.cli_cron_lines hermes_cli.cli_info_lines hermes_cli.cron hermes_cli.default_plugins agent.delegation_context hermes_cli.memory_provider_migration hermes_cli.models_validate agent.monitoring.cron_health hermes_cli.observability.shared_metrics_busy hermes_cli.observability.shared_metrics_events hermes_cli.observability.shared_metrics_gateway hermes_cli.observability.shared_metrics.install_origin hermes_cli.observability.shared_metrics_model hermes_cli.observability.shared_metrics_process hermes_cli.observability.shared_metrics_sender hermes_cli.observability.shared_metrics_setup hermes_cli.observability.shared_metrics_startup agent.outbound_webhooks agent.pet.constants agent.pet.manifest agent.pet.render agent.pet.store hermes_cli.pets hermes_cli.plugin_catalog hermes_cli.plugin_identity hermes_cli.plugins_cmd_install hermes_cli.plugins_discovery hermes_cli.projects_db hermes_cli.prune_advisor hermes_cli.runtime_state agent.session_worktrees agent.shell_hooks.spec agent.shell_hooks.wire hermes_cli.steward hermes_cli.suggestions_cmd approval.threat_patterns hermes_cli.update_receipt hermes_cli.worktree_ops hermes_cli.worktree_registry
 
 #![allow(
     unused_assignments,
@@ -15,7 +17,6 @@ mod cli_commands_mixin;
 mod cli_commands_session_tools;
 mod cli_cron_lines;
 mod cli_info_lines;
-mod config_version_stamp;
 mod cron;
 mod default_plugins;
 mod delegation_context;
@@ -66,7 +67,6 @@ pub static NAMES: &[Names] = &[
     cli_commands_session_tools::NAMES,
     cli_cron_lines::NAMES,
     cli_info_lines::NAMES,
-    config_version_stamp::NAMES,
     cron::NAMES,
     default_plugins::NAMES,
     delegation_context::NAMES,

@@ -82,7 +82,7 @@ fn has_interface_address(mut locals: Locals) -> BoxFuture<'static, Result> {
                     {
                         continue;
                     }
-                    if (equal(
+                    if equal(
                         world,
                         &world
                             .call(
@@ -104,7 +104,7 @@ fn has_interface_address(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await?,
                         &wanted,
                     )
-                    .await?)
+                    .await?
                     {
                         found_1 = true;
                         break 'search_2;
@@ -378,11 +378,7 @@ fn native_arch(locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
             return call(
                 world,
                 "hermes_platform.host.facts:windows_native_arch",
@@ -528,9 +524,8 @@ fn read_text(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
@@ -545,9 +540,8 @@ fn read_text(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -590,11 +584,7 @@ fn winreg_str(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -608,9 +598,8 @@ fn winreg_str(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .call(
@@ -991,9 +980,8 @@ fn parse_cpuinfo_vendor(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_9? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1184,9 +1172,8 @@ fn ram_total_bytes(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -1213,9 +1200,9 @@ fn classify_gpu_vendors(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_3 = Each::of(world, &vendor_ids).await?;
                 'search_2: while let Some(thing_4) = each_3.next(world).await? {
                     let v = thing_4;
-                    if (world
+                    if world
                         .is_true(&world.call(&v, "strip", Args::default()).await?)
-                        .await?)
+                        .await?
                     {
                         found_1 = true;
                         break 'search_2;
@@ -1328,9 +1315,8 @@ fn linux_gpu_vendor_ids(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let cards = item(
             world,
@@ -1533,10 +1519,8 @@ fn windows_display_adapters(locals: Locals) -> BoxFuture<'static, Result> {
                         }
                     }
                     match done_7? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
                         Flow::Break => break,
-                        Flow::Continue => continue,
+                        Flow::Next | Flow::Return(_) | Flow::Continue => {}
                     }
                     let path = {
                         let mut shown_9 = String::new();
@@ -1578,11 +1562,7 @@ fn windows_display_adapters(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -1596,9 +1576,8 @@ fn windows_display_adapters(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -1729,9 +1708,8 @@ fn gpu_class(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(if vendors.is_none() {
             text("unknown")
@@ -1828,9 +1806,8 @@ fn pci_id(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1930,9 +1907,8 @@ fn linux_nvidia_gpus(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let gpus = world.iterator(&list({ let mut all_3 = Vec::new();
 let mut each_4 = Each::of(world, &buses).await?;
@@ -2025,9 +2001,8 @@ fn nvidia_gpus(locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         Ok(
@@ -2126,9 +2101,8 @@ fn windows_session_id_2(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2211,9 +2185,8 @@ fn interactive_session(locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         if world

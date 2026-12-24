@@ -52,9 +52,8 @@ fn cached_read(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let key = call(
             world,
@@ -87,9 +86,8 @@ fn cached_read(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut parsed = Val::None;
         let mut done_5 = block(async {
@@ -113,9 +111,8 @@ return Ok(Flow::Return(Val::None));
             }
         }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let scope_7 = world
             .look_up("hermes_cli.managed_scope:_CACHE_LOCK")
@@ -137,11 +134,7 @@ return Ok(Flow::Return(Val::None));
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_7, done_8).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_7, done_8).await?;
         Ok(parsed.clone())
     })
 }

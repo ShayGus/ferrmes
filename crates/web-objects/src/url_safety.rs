@@ -216,7 +216,7 @@ fn is_of_proxy(ip: IpAddr, ranges: &[IpNet]) -> bool {
 }
 
 /// Why nobody may go to this address.
-fn refusal(ip: IpAddr, allows_private: bool, ranges: &[IpNet]) -> Option<&'static str> {
+pub(crate) fn refusal(ip: IpAddr, allows_private: bool, ranges: &[IpNet]) -> Option<&'static str> {
     if has_keys(ip) {
         Some("cloud metadata address")
     } else if !allows_private && is_private(ip) && !is_of_proxy(ip, ranges) {

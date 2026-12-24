@@ -38,6 +38,14 @@ class Recorder:
             info = item._fixtureinfo
             spec = getattr(item, "callspec", None)
             indices = dict(spec.indices) if spec else {}
+            # With two `parametrize`, pytest counts the tests here and not the values.
+            for mark in item.iter_markers("parametrize"):
+                names, values, *_ = [*mark.args, *(mark.kwargs[name] for name in ("argnames", "argvalues") if name in mark.kwargs)]
+                names = [name.strip() for name in names.split(",")] if isinstance(names, str) else list(names)
+                for place, value in enumerate(values if isinstance(values, (list, tuple)) else ()):
+                    parts = value.values if hasattr(value, "marks") else [value] if len(names) == 1 else value
+                    if all(spec.params.get(name) is part for name, part in zip(names, parts)):
+                        indices[names[0]] = place
             # What the test asks for, and what these fixtures ask for.
             asked, names = set(), list(info.argnames)
             while names:
@@ -61,9 +69,21 @@ class Recorder:
                 file = str(file.relative_to(HERMES))
                 fixtures.append({"name": name, "file": file, "path": function.__qualname__, "args": list(found.argnames),
                                  "index": indices.get(name)})
+            # A fixture that another one uses comes first.
+            known, ordered = {one["name"]: one for one in fixtures}, []
+
+            def put(one):
+                for name in one["args"]:
+                    if name != one["name"] and name in known:
+                        put(known[name])
+                if one not in ordered:
+                    ordered.append(one)
+
+            for one in fixtures:
+                put(one)
             self.items[item.nodeid] = {
                 "name": item.nodeid, "file": str(item.path.relative_to(HERMES)), "class": item.cls and item.cls.__name__,
-                "function": item.originalname, "args": list(info.argnames), "fixtures": fixtures, "indices": indices,
+                "function": item.originalname, "args": list(info.argnames), "fixtures": ordered, "indices": indices,
                 "marks": sorted({mark.name for mark in item.iter_markers()}),
             }
 

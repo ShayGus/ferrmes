@@ -57,9 +57,8 @@ fn failure_count(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if world
@@ -146,12 +145,104 @@ fn note_failure(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
+    })
+}
+
+/// `hermes_cli.memory_provider_migration:_failed_recently`
+fn failed_recently(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let home = locals.take("home");
+        let plugin = locals.take("plugin");
+        let stamp = call(
+            world,
+            "hermes_cli.memory_provider_migration:_failure_stamp",
+            Args::new([home.clone(), plugin.clone()]),
+        )
+        .await?;
+        let mut age = Val::None;
+        let mut done_1 = block(async {
+            age = op(
+                world,
+                Op::Sub,
+                &call(world, "time:time", Args::default()).await?,
+                &world
+                    .get(
+                        &world.call(&stamp, "stat", Args::default()).await?,
+                        "st_mtime",
+                    )
+                    .await?,
+            )
+            .await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        if let Err(error_2) = &done_1 {
+            let error_2 = error_2.clone();
+            if takes(world, &error_2, &world.name("builtins:OSError")?).await? {
+                done_1 = block(async {
+                    return Ok(Flow::Return(Val::Bool(false)));
+                })
+                .await;
+            }
+        }
+        match done_1? {
+            Flow::Return(value) => return Ok(value),
+            Flow::Next | Flow::Break | Flow::Continue => {}
+        }
+        let failures = call(
+            world,
+            "builtins:min",
+            Args::new([
+                call(
+                    world,
+                    "hermes_cli.memory_provider_migration:_failure_count",
+                    Args::new([stamp.clone()]),
+                )
+                .await?,
+                Val::Int(32),
+            ]),
+        )
+        .await?;
+        Ok(Val::Bool(
+            ordered(
+                world,
+                &age,
+                &call(
+                    world,
+                    "builtins:min",
+                    Args::new([
+                        op(
+                            world,
+                            Op::Mul,
+                            &world
+                                .look_up(
+                                    "hermes_cli.memory_provider_migration:STARTUP_RETRY_SECONDS",
+                                )
+                                .await?,
+                            &op(
+                                world,
+                                Op::Pow,
+                                &Val::Int(2),
+                                &op(world, Op::Sub, &failures, &Val::Int(1)).await?,
+                            )
+                            .await?,
+                        )
+                        .await?,
+                        world
+                            .look_up(
+                                "hermes_cli.memory_provider_migration:STARTUP_RETRY_MAX_SECONDS",
+                            )
+                            .await?,
+                    ]),
+                )
+                .await?,
+                std::cmp::Ordering::is_lt,
+            )
+            .await?,
+        ))
     })
 }
 
@@ -174,6 +265,29 @@ fn note_success(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?;
         Ok(Val::None)
+    })
+}
+
+/// `hermes_cli.memory_provider_migration:catalog_source`
+fn catalog_source(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let name = locals.take("name");
+        let get_live_catalog_entry = world
+            .look_up("hermes_cli.plugin_catalog:get_live_catalog_entry")
+            .await?;
+        let entry = world
+            .call(
+                &get_live_catalog_entry,
+                "__call__",
+                Args::new([name.clone()]),
+            )
+            .await?;
+        Ok(if !entry.is_none() {
+            world.get(&entry, "name").await?
+        } else {
+            Val::None
+        })
     })
 }
 
@@ -352,6 +466,112 @@ fn kept_off_sentence(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `hermes_cli.memory_provider_migration:_interactive`
+fn interactive(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        Ok({
+            let first_3 = Val::Bool(!world.look_up("sys:stdin").await?.is_none());
+            if world.is_true(&first_3).await? {
+                {
+                    let first_2 = Val::Bool(!world.look_up("sys:stdout").await?.is_none());
+                    if world.is_true(&first_2).await? {
+                        {
+                            let first_1 = call(world, "sys:stdin.isatty", Args::default()).await?;
+                            if world.is_true(&first_1).await? {
+                                call(world, "sys:stdout.isatty", Args::default()).await?
+                            } else {
+                                first_1
+                            }
+                        }
+                    } else {
+                        first_2
+                    }
+                }
+            } else {
+                first_3
+            }
+        })
+    })
+}
+
+/// `hermes_cli.memory_provider_migration:_unattended_consent`
+fn unattended_consent(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let lazy_installs_allowed = world.look_up("pm.install:lazy_installs_allowed").await?;
+        Ok({
+            let first_1 = Val::Bool(
+                !(world
+                    .is_true(
+                        &call(
+                            world,
+                            "hermes_cli.memory_provider_migration:_interactive",
+                            Args::default(),
+                        )
+                        .await?,
+                    )
+                    .await?),
+            );
+            if world.is_true(&first_1).await? {
+                world
+                    .call(&lazy_installs_allowed, "__call__", Args::default())
+                    .await?
+            } else {
+                first_1
+            }
+        })
+    })
+}
+
+/// `hermes_cli.memory_provider_migration:_home_consent`
+fn home_consent(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let home = locals.take("home");
+        let reset_hermes_home_override = world
+            .look_up("hermes_constants:reset_hermes_home_override")
+            .await?;
+        let set_hermes_home_override = world
+            .look_up("hermes_constants:set_hermes_home_override")
+            .await?;
+        let token = world
+            .call(
+                &set_hermes_home_override,
+                "__call__",
+                Args::new([home.clone()]),
+            )
+            .await?;
+        let done_1 = block(async {
+            return Ok(Flow::Return(
+                call(
+                    world,
+                    "hermes_cli.memory_provider_migration:_unattended_consent",
+                    Args::default(),
+                )
+                .await?,
+            ));
+        })
+        .await;
+        block(async {
+            world
+                .call(
+                    &reset_hermes_home_override,
+                    "__call__",
+                    Args::new([token.clone()]),
+                )
+                .await?;
+            Ok(Flow::Next)
+        })
+        .await?;
+        match done_1? {
+            Flow::Return(value) => return Ok(value),
+            Flow::Next | Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::None)
+    })
+}
+
 /// `hermes_cli.memory_provider_migration:_home_label`
 fn home_label(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -395,8 +615,16 @@ pub(super) static NAMES: Names = &[
         note_failure
     ),
     code!(
+        "hermes_cli.memory_provider_migration:_failed_recently",
+        failed_recently
+    ),
+    code!(
         "hermes_cli.memory_provider_migration:_note_success",
         note_success
+    ),
+    code!(
+        "hermes_cli.memory_provider_migration:catalog_source",
+        catalog_source
     ),
     code!(
         "hermes_cli.memory_provider_migration:_install_command",
@@ -409,6 +637,18 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.memory_provider_migration:kept_off_sentence",
         kept_off_sentence
+    ),
+    code!(
+        "hermes_cli.memory_provider_migration:_interactive",
+        interactive
+    ),
+    code!(
+        "hermes_cli.memory_provider_migration:_unattended_consent",
+        unattended_consent
+    ),
+    code!(
+        "hermes_cli.memory_provider_migration:_home_consent",
+        home_consent
     ),
     code!(
         "hermes_cli.memory_provider_migration:_home_label",

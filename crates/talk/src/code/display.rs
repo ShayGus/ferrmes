@@ -61,9 +61,8 @@ fn http_url(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if (contains(
@@ -443,11 +442,7 @@ fn diff_ansi(locals: Locals) -> BoxFuture<'static, Result> {
                 done_13 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_13? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_13?;
         put_global(
             world,
             "agent.display",
@@ -2962,9 +2957,8 @@ fn display_diff_path(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3135,11 +3129,7 @@ fn cached_env_is_local(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok({
             let first_3 = Val::Bool(env.is_none());
             if world.is_true(&first_3).await? {
@@ -3466,9 +3456,8 @@ fn emit_inline_diff(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3759,9 +3748,8 @@ fn kawaii_spinner_skin_spinner_list(mut locals: Locals) -> BoxFuture<'static, Re
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3933,11 +3921,7 @@ fn kawaii_spinner_write(mut locals: Locals) -> BoxFuture<'static, Result> {
                     done_1 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
             return Ok(Val::None);
         }
         let mut done_3 = block(async {
@@ -3971,11 +3955,7 @@ fn kawaii_spinner_write(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_3 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         Ok(Val::None)
     })
 }
@@ -4022,9 +4002,8 @@ fn kawaii_spinner_is_tty(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4056,9 +4035,8 @@ fn kawaii_spinner_is_patch_stdout_proxy(mut locals: Locals) -> BoxFuture<'static
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5180,9 +5158,8 @@ fn get_tool_row_parts(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5348,11 +5325,7 @@ fn cute_todo_list(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_2 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         let progress = call(
             world,
             "agent.display:t",
@@ -7279,9 +7252,8 @@ fn get_cute_tool_message_2(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -7341,6 +7313,10 @@ pub(super) static NAMES: Names = &[
     ),
     code!("agent.display:_preview_todo_list", preview_todo_list),
     code!("agent.display:_preview_shell", preview_shell),
+    code!(
+        "agent.display:_preview_shell.<locals>._build",
+        preview_shell_build
+    ),
     code!("agent.display:_preview_read_file", preview_read_file),
     code!("agent.display:_memory_first_op", memory_first_op),
     code!("agent.display:_preview_memory", preview_memory),
@@ -7348,6 +7324,10 @@ pub(super) static NAMES: Names = &[
     code!("agent.display:_preview_skill_view", preview_skill_view),
     code!("agent.display:_preview_clarify", preview_clarify),
     code!("agent.display:_preview_bridge_call", preview_bridge_call),
+    code!(
+        "agent.display:_preview_bridge_call.<locals>._build",
+        preview_bridge_call_build
+    ),
     code!("agent.display:<lambda>:487", lambda),
     code!("agent.display:_primary_arg_preview", primary_arg_preview),
     code!("agent.display:_tool_verb", tool_verb),

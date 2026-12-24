@@ -71,11 +71,11 @@ ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
 ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-storage = { path = "crates/storage" }
+ferrmes-talk = { path = "crates/talk" }
 ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-email = { path = "crates/email" }
 ferrmes-contracts = { path = "crates/contracts" }
 ferrmes-boards = { path = "crates/boards" }
-ferrmes-talk = { path = "crates/talk" }
 ferrmes-storage-authority = { path = "crates/storage-authority" }
 ferrmes-storage-base = { path = "crates/storage-base" }
 ferrmes-storage-chats = { path = "crates/storage-chats" }
@@ -92,6 +92,7 @@ ferrmes-web = { path = "crates/web" }
 ferrmes-life = { path = "crates/life" }
 ferrmes-helpers = { path = "crates/helpers" }
 ferrmes-shared = { path = "crates/shared" }
+ferrmes-spare = { path = "crates/spare" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
@@ -109,7 +110,8 @@ azure_identity = { version = "1.0.0", default-features = false }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 bstr = "1.14.0"
 base64 = "0.22.1"
-bech32 = "0.12.0"
+bech32 = "0.11.1"
+blake2 = "0.11.0"
 bytes = "1.12.2"
 caseless = "0.2.2"
 async-trait = "0.1.92"
@@ -123,6 +125,7 @@ fallible-iterator = "0.3.0"
 fancy-regex = "0.22.0"
 fastrand = "2.5.0"
 form_urlencoded = "1.2.2"
+flate2 = { version = "1.1.11", features = ["zlib-rs"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 glob = "0.3.4"
 google-cloud-auth = { version = "1.20.0", features = ["idtoken"] }
@@ -146,7 +149,6 @@ jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
 md-5 = "0.11.0"
-blake2 = "0.11.0"
 lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs", "builder", "hostname", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
 libc = "0.2.192"
 libyaml-safer = "0.3.0"
@@ -203,7 +205,6 @@ twilight-model = "0.18.0"
 unicode-normalization = "0.1.26"
 unicode-width = "0.2.3"
 url = { version = "2.5.9", features = ["serde"] }
-uuencoding = "0.3.1"
 uuid = { version = "1.29.3", features = ["v4", "v5"] }
 zstd = "0.14.6"
 uzers = { version = "0.12.2", default-features = false }
@@ -226,6 +227,7 @@ ferrmes-web.workspace = true
 ferrmes-life.workspace = true
 ferrmes-helpers.workspace = true
 ferrmes-shared.workspace = true
+ferrmes-spare.workspace = true
 ferrmes-clients.workspace = true
 ferrmes-automation.workspace = true
 ferrmes-background.workspace = true

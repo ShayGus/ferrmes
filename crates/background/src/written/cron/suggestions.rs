@@ -102,11 +102,7 @@ fn load_raw(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_3, done_4).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -144,9 +140,8 @@ fn load_raw(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world
             .is_instance(&data, &world.name("builtins:dict")?)
@@ -411,9 +406,184 @@ fn set_status(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::None)
+    })
+}
+
+/// `cron.suggestions:dismiss_suggestion`
+fn dismiss_suggestion(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let ref_ = locals.take("ref");
+        let s = call(
+            world,
+            "cron.suggestions:get_suggestion",
+            Args::new([ref_.clone()]),
+        )
+        .await?;
+        Ok({
+            let first_1 = call(world, "builtins:bool", Args::new([s.clone()])).await?;
+            if world.is_true(&first_1).await? {
+                call(
+                    world,
+                    "cron.suggestions:_set_status",
+                    Args::new([
+                        item(world, &s, &text("id")).await?,
+                        world.look_up("cron.suggestions:_STATUS_DISMISSED").await?,
+                    ]),
+                )
+                .await?
+            } else {
+                first_1
+            }
+        })
+    })
+}
+
+/// `cron.suggestions:accept_suggestion`
+fn accept_suggestion(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let ref_ = locals.take("ref");
+        let origin = locals.take("origin");
+        let s = call(
+            world,
+            "cron.suggestions:get_suggestion",
+            Args::new([ref_.clone()]),
+        )
+        .await?;
+        if !world.is_true(&s).await?
+            || (!equal(
+                world,
+                &world.call(&s, "get", Args::new([text("status")])).await?,
+                &world.look_up("cron.suggestions:_STATUS_PENDING").await?,
+            )
+            .await?)
+        {
+            return Ok(Val::None);
+        }
+        let cronschedulerregistrationerror = world
+            .look_up("cron.scheduler:CronSchedulerRegistrationError")
+            .await?;
+        let create_job_with_scheduler_registration = world
+            .look_up("cron.scheduler:create_job_with_scheduler_registration")
+            .await?;
+        let spec = call(
+            world,
+            "builtins:dict",
+            Args::new([{
+                let first_1 = world.call(&s, "get", Args::new([text("job_spec")])).await?;
+                if world.is_true(&first_1).await? {
+                    first_1
+                } else {
+                    NewDict::default().done()
+                }
+            }]),
+        )
+        .await?;
+        if !origin.is_none() && (!contains(world, &spec, &text("origin")).await?) {
+            put_item(world, &spec, &text("origin"), origin.clone()).await?;
+        }
+        let mut job = Val::None;
+        let mut done_2 = block(async {
+            job = world
+                .call(
+                    &create_job_with_scheduler_registration,
+                    "__call__",
+                    Args::default().all_named(&spec, world).await?,
+                )
+                .await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        if let Err(error_3) = &done_2 {
+            let error_3 = error_3.clone();
+            if takes(world, &error_3, &cronschedulerregistrationerror).await? {
+                done_2 = block(async {
+                    call(
+                        world,
+                        "cron.suggestions:_set_status",
+                        Args::new([
+                            item(world, &s, &text("id")).await?,
+                            world.look_up("cron.suggestions:_STATUS_ACCEPTED").await?,
+                        ]),
+                    )
+                    .await?;
+                    return Err(error_3.clone());
+                })
+                .await;
+            }
+        }
+        done_2?;
+        call(
+            world,
+            "cron.suggestions:_set_status",
+            Args::new([
+                item(world, &s, &text("id")).await?,
+                world.look_up("cron.suggestions:_STATUS_ACCEPTED").await?,
+            ]),
+        )
+        .await?;
+        Ok(job.clone())
+    })
+}
+
+/// `cron.suggestions:clear_resolved`
+fn clear_resolved(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let scope_1 = world.look_up("cron.suggestions:_suggestions_lock").await?;
+        enter(world, &scope_1).await?;
+        let done_2 = block(async {
+            let suggestions = world
+                .call(
+                    &call(world, "cron.suggestions:_load_raw", Args::default()).await?,
+                    "get",
+                    Args::new([text("suggestions"), list(vec![])]),
+                )
+                .await?;
+            let kept = list({
+                let mut all_3 = Vec::new();
+                let mut each_4 = Each::of(world, &suggestions).await?;
+                while let Some(thing_5) = each_4.next(world).await? {
+                    let s = thing_5;
+                    if !(!equal(
+                        world,
+                        &world.call(&s, "get", Args::new([text("status")])).await?,
+                        &world.look_up("cron.suggestions:_STATUS_ACCEPTED").await?,
+                    )
+                    .await?)
+                    {
+                        continue;
+                    }
+                    all_3.push(s.clone());
+                }
+                all_3
+            });
+            let removed = op(
+                world,
+                Op::Sub,
+                &call(world, "builtins:len", Args::new([suggestions.clone()])).await?,
+                &call(world, "builtins:len", Args::new([kept.clone()])).await?,
+            )
+            .await?;
+            if world.is_true(&removed).await? {
+                call(
+                    world,
+                    "cron.suggestions:_save_raw",
+                    Args::new([kept.clone()]),
+                )
+                .await?;
+            }
+            return Ok(Flow::Return(removed.clone()));
+        })
+        .await;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Return(value) => return Ok(value),
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -432,4 +602,7 @@ pub(super) static NAMES: Names = &[
     code!("cron.suggestions:list_pending", list_pending),
     code!("cron.suggestions:get_suggestion", get_suggestion),
     code!("cron.suggestions:_set_status", set_status),
+    code!("cron.suggestions:dismiss_suggestion", dismiss_suggestion),
+    code!("cron.suggestions:accept_suggestion", accept_suggestion),
+    code!("cron.suggestions:clear_resolved", clear_resolved),
 ];

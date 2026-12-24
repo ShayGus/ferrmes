@@ -327,6 +327,25 @@ fn zero() -> Error {
 /// The answer for two values of Python itself. `None` means that they do not fit.
 fn known(operator: Operator, a: &Val, b: &Val) -> Result<Option<Val>> {
     let sign = operator.2;
+    // The keys of a dictionary are a list here, and Python can take them for a set.
+    if matches!(
+        (a, b),
+        (Val::List(_), Val::Set(_) | Val::List(_)) | (Val::Set(_), Val::List(_))
+    ) && matches!(sign, "&" | "|" | "-" | "^")
+    {
+        let as_set = |value: &Val| match value {
+            Val::List(list) => {
+                let keys = list
+                    .items()
+                    .iter()
+                    .map(|key| (Key(key.clone()), Val::None))
+                    .collect();
+                Val::Set(Arc::new(ferrmes_objects::Set::new(keys, false)))
+            }
+            other => other.clone(),
+        };
+        return known(operator, &as_set(a), &as_set(b));
+    }
     match (a, b, sign) {
         (Val::Text(a), Val::Text(b), "+") => return Ok(Some(format!("{a}{b}").into())),
         (Val::Bytes(a), Val::Bytes(b), "+") => return Ok(Some([&**a, b].concat().into())),
@@ -579,7 +598,22 @@ pub(crate) async fn equal(a: &Val, b: &Val, world: &World) -> Result<bool> {
             }
         }
     }
-    Ok(a.is_equal(b))
+    let is_equal = a.is_equal(b);
+    let (a, b) = match (a, b) {
+        (Val::List(a), Val::List(b)) => (a.items().clone(), b.items().clone()),
+        (Val::Tuple(a), Val::Tuple(b)) => (a.to_vec(), b.to_vec()),
+        _ => return Ok(is_equal),
+    };
+    if is_equal || a.len() != b.len() {
+        return Ok(is_equal);
+    }
+    // The things in it can have their own `__eq__` too.
+    for (a, b) in a.iter().zip(&b) {
+        if !Box::pin(equal(a, b, world)).await? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// `a < b` for sets is about their content.

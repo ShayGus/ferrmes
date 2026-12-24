@@ -5,6 +5,7 @@
 use crate::error::{Error, Kind, Result};
 use crate::net::{Frame, Net, Socket};
 use futures_util::{SinkExt, StreamExt};
+use serde_json::{Map, Value};
 use std::net::Ipv4Addr;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{broadcast, watch};
@@ -98,6 +99,23 @@ impl Door {
     }
 }
 
+/// The voice model of songbird (`serenity-voice-model` 0.3.0) stops to read at `d`. So a message of Discord with its
+/// number (`seq`) behind `d` is an error for it.
+fn with_data_last(text: String) -> String {
+    match serde_json::from_str::<Map<String, Value>>(&text) {
+        Ok(mut message) if message.keys().next_back().is_some_and(|last| last != "d") => {
+            match message.shift_remove("d") {
+                Some(data) => {
+                    message.insert("d".to_owned(), data);
+                    Value::Object(message).to_string()
+                }
+                None => text,
+            }
+        }
+        _ => text,
+    }
+}
+
 /// Passes the frames on in both directions. `more` comes to this side too. An error is an end without a close.
 async fn join(
     near: TcpStream,
@@ -111,7 +129,7 @@ async fn join(
     loop {
         tokio::select! {
             frame = far.next() => match frame {
-                Frame::Text(text) => near.send(Message::text(text)).await?,
+                Frame::Text(text) => near.send(Message::text(with_data_last(text))).await?,
                 Frame::Binary(data) => near.send(Message::binary(data)).await?,
                 Frame::Closed { code: BROKEN, .. } => return Err(Broken::ConnectionClosed),
                 Frame::Closed { code, reason } => {
@@ -139,6 +157,30 @@ async fn join(
                     tracing::debug!("The connection to Discord ended.");
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_data_last;
+
+    #[test]
+    fn the_data_of_a_message_is_its_last_part() {
+        let given = [
+            (
+                r#"{"op": 5, "d": {"b": 1, "a": 2}, "seq": 3}"#,
+                r#"{"op":5,"seq":3,"d":{"b":1,"a":2}}"#,
+            ),
+            (
+                r#"{"seq": 3, "op": 5, "d": null}"#,
+                r#"{"seq": 3, "op": 5, "d": null}"#,
+            ),
+            (r#"{"op": 9, "seq": 3}"#, r#"{"op": 9, "seq": 3}"#),
+            ("no json", "no json"),
+        ];
+        for (text, wanted) in given {
+            assert_eq!(with_data_last(text.to_owned()), wanted);
         }
     }
 }

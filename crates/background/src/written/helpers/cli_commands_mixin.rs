@@ -55,9 +55,8 @@ fn attempt(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -176,9 +175,8 @@ fn print_lightpanda_engine_status(locals: Locals) -> BoxFuture<'static, Result> 
             }
         }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -788,11 +786,7 @@ fn browser_disconnect(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         call(
             world,
             "hermes_cli.cli_commands_mixin:_say_block",
@@ -1026,11 +1020,7 @@ fn browser_status(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_2, done_3).await?;
             let mut done_4 = block(async {
                 let socket = world.look_up("socket").await?;
                 world
@@ -1103,11 +1093,7 @@ fn browser_status(locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_4? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_4?;
         } else {
             let provider = call(
                 world,

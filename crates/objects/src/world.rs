@@ -147,10 +147,9 @@ fn at_the_start(place: &str) -> Val {
     static NONCE: LazyLock<String> = LazyLock::new(|| base16(&random::<[u8; 4]>()));
     match place.rsplit('/').next().unwrap_or_default() {
         "_PROCESS_LOG_HASH_SALT" => random::<[u8; 32]>().to_vec().into(),
-        "_REPLAY_EPOCH" => base16(&random::<[u8; 16]>()).into(),
+        "_REPLAY_EPOCH" | "_PROCESS_ID" => base16(&random::<[u8; 16]>()).into(),
         "_FFMPEG_PATH" => program("ffmpeg"),
         "_BACKEND_NONCE" => NONCE.as_str().into(),
-        "_PROCESS_ID" => base16(&random::<[u8; 16]>()).into(),
         "_RELEASE_FUNCTION" => format!("_hermes_release_{}", base16(&random::<[u8; 8]>())).into(),
         "_start_time" => {
             let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -572,13 +571,12 @@ impl World {
     /// Writes a line into the log, with the logger of a module, or with the one that has this name.
     pub(crate) async fn log(&self, home: &str, level: &str, text: &str) {
         let line = async {
-            let logger = match self.look_up(&format!("{home}:logger")).await {
-                Ok(logger) => logger,
-                Err(_) => {
-                    let get = self.look_up("logging:getLogger").await?;
-                    let args = Args::new([home.into()]);
-                    self.call(&get, "__call__", args).await?
-                }
+            let logger = if let Ok(logger) = self.look_up(&format!("{home}:logger")).await {
+                logger
+            } else {
+                let get = self.look_up("logging:getLogger").await?;
+                let args = Args::new([home.into()]);
+                self.call(&get, "__call__", args).await?
             };
             let args = Args::new(["%s".into(), text.into()]);
             self.call(&logger, level, args).await

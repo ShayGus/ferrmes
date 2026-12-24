@@ -192,9 +192,8 @@ fn parse_int(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         world.look_up("hermes_cli.config_schema:_BAD").await
@@ -234,9 +233,8 @@ fn parse_float(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             return Ok(
                 if world
@@ -290,9 +288,8 @@ fn parse_float(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             return Ok(
                 if world
@@ -1358,7 +1355,7 @@ fn section_schema_parse(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?;
         }
-        let unknown = {
+        let unknown_ = {
             let new_5 = NewDict::default();
             let mut each_6 =
                 Each::of(world, &world.call(&source, "items", Args::default()).await?).await?;
@@ -1390,7 +1387,7 @@ fn section_schema_parse(mut locals: Locals) -> BoxFuture<'static, Result> {
                 call(
                     world,
                     "hermes_cli.config_schema:MappingProxyType",
-                    Args::new([unknown.clone()]),
+                    Args::new([unknown_.clone()]),
                 )
                 .await?,
             ]),

@@ -13,7 +13,7 @@ use crate::{
     rules::{
         HermesError, Rule,
         live::Live,
-        macros::{flow, inner},
+        macros::flow,
         values::{HermesPath, Set, Tuple},
     },
     turn::tools::{all_of, each_of},
@@ -45,7 +45,7 @@ pub const RULES: &[Rule] = &[
             wrap.part_of("", [guarded]).await
         }
     ),
-    inner!(GUARDED, |call| async {
+    flow!(GUARDED, |call| async {
         let method = Live::argument(call, "method");
         let args = method.given("args");
         let mut all = each_of(&args).await?;

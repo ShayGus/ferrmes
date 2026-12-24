@@ -22,7 +22,7 @@ use crate::{
     pattern::Pattern,
     python::{strip, whole_number},
     rules::{
-        HermesError, Rule,
+        Call, HermesError, Rule,
         live::Live,
         macros::{flow, for_python, plain},
         values::{HermesPath, Object, Tuple, is_true, to_text},
@@ -1310,10 +1310,29 @@ const STICKER: &[&str] = needs!(
     ),
 );
 
+const ANSWERED: &[&str] = fields!(
+    ".msg.",
+    "reply_to_message",
+    "reply_to_message.voice",
+    "reply_to_message.from_user.is_bot"
+);
+
+/// Takes the file of the message that a person answers into the event.
+async fn file_of_answered(call: &Call, adapter: &Adapter<'_>) -> Done<()> {
+    let message = Message::new(call, ".msg.");
+    if message.get("reply_to_message")?.is_null() {
+        return Ok(());
+    }
+    let is_spoken = !message.get("reply_to_message.voice")?.is_null()
+        && !message.has("reply_to_message.from_user.is_bot")?;
+    adapter
+        .keep_answered(&Live::argument(call, "event"), is_spoken)
+        .await
+}
+
 /// These functions also do the work of the helpers that only they call:
 /// - `plugins.platforms.telegram.adapter:TelegramAdapter._append_observed_note` of Hermes
 /// - `plugins.platforms.telegram.adapter:TelegramAdapter._attach_cached` of Hermes
-/// - `plugins.platforms.telegram.adapter:TelegramAdapter._cache_replied_media` of Hermes
 /// - `plugins.platforms.telegram.adapter:TelegramAdapter._ext_from_path` of Hermes
 /// - `plugins.platforms.telegram.adapter:TelegramAdapter._int_or_zero` of Hermes
 /// - `plugins.platforms.telegram.adapter:TelegramAdapter._note_instead_of_media` of Hermes
@@ -1353,26 +1372,13 @@ pub(super) const RULES: &[Rule] = &[
     ),
     flow!(
         "plugins.platforms.telegram.telegram_media_fetch:cache_replied_media",
-        needs!(
-            settings!(".adapter.", "_max_doc_bytes"),
-            fields!(
-                ".msg.",
-                "reply_to_message",
-                "reply_to_message.voice",
-                "reply_to_message.from_user.is_bot"
-            ),
-        ),
-        |call| async {
-            let message = Message::new(call, ".msg.");
-            if message.get("reply_to_message")?.is_null() {
-                return Ok(());
-            }
-            let is_spoken = !message.get("reply_to_message.voice")?.is_null()
-                && !message.has("reply_to_message.from_user.is_bot")?;
-            Adapter::given(call)
-                .keep_answered(&Live::argument(call, "event"), is_spoken)
-                .await
-        }
+        needs!(settings!(".adapter.", "_max_doc_bytes"), ANSWERED),
+        |call| async { file_of_answered(call, &Adapter::given(call)).await }
+    ),
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter._cache_replied_media",
+        needs!(settings!("", "_max_doc_bytes"), ANSWERED),
+        |call| async { file_of_answered(call, &Adapter::of(call)).await }
     ),
     flow!(
         "plugins.platforms.telegram.telegram_group_observe:observed_media_note",

@@ -2,16 +2,19 @@
 """Writes Python functions of Hermes as Rust functions that work on the values of the store.
 
 usage: port.py [--asked] FOLDER MODULE...
+       port.py --behind FOLDER LIST
        port.py FOLDER...
 
-FOLDER is a folder of a package, such as `crates/storage-base/src/base`. Each module gives one file there, and `mod.rs` has
+FOLDER is a folder of a package, such as `crates/storage/src/base`. Each module gives one file there, and `mod.rs` has
 the list of all names (`NAMES`). `cargo fmt` runs over them. A function that the script cannot write stops it, with the
 name and the line. The script leaves out each function that Rust has in another folder, such as a rule. So a function
 that needs other code than Python has gets it there, by hand. `persistence.core.*` is a module with all modules in it.
 Without a module, the script writes the modules of the last time again, and it takes more than one folder.
-
 With `--asked` it writes only the functions that other Rust code names, and those that they use: a module of the agent can
 have some that no gateway needs.
+
+LIST is the name of a file in `test-kit/lists` with one `module:function` in a line. Each of them has a rule that knows only
+the usual arguments. The script writes it nevertheless, and the store runs this code when the rule has no answer.
 
 The next steps for a new module: put it into `HELPERS` in `test-kit/snapshot.py` and run that script, give `NAMES` of the
 folder to `World::new`, and compare the functions with Python in `crates/stdlib/tests/python/cases`, see `stdlib.py`.
@@ -26,6 +29,7 @@ name without a value is `None` and no `NameError`.
 """
 import ast
 import builtins
+import functools
 import importlib
 import inspect
 import json
@@ -58,6 +62,7 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 FROM = "//! From: "
 ASKED = "--asked"
+BEHIND = "--behind"
 
 
 class CannotWrite(Exception):
@@ -210,15 +215,25 @@ def is_generator(function):
     return False
 
 
+@functools.cache
+def known_inside():
+    """The functions in other functions that the store calls by their name: what a decorator of Hermes puts around
+    others, and those that a module holds."""
+    text = (KIT.parent / "crates/objects/src/hermes.json").read_text()
+    functions = json.loads(text)["functions"].values()
+    around = {kind[3:] for function in functions for kind in function["is"] if kind.startswith("in ")}
+    return around | set(re.findall(r'"\$fn": ?"([^"]*<locals>[^"]*)"', text))
+
+
 class Module:
-    def __init__(self, name, done):
-        self.name, self.done = name, done
+    def __init__(self, name, is_done):
+        self.name, self.is_done = name, is_done
         self.real = importlib.import_module(name)
         self.path = Path(self.real.__file__)
         self.tree = ast.parse(self.path.read_text())
         self.package = name if self.path.name == "__init__.py" else name.rpartition(".")[0]
-        self.functions, self.taken, self.lines = [], set(), {}
-        self.written = {}  # the Rust names of the functions, because a line can ask for one two times
+        self.functions, self.taken = [], set()
+        self.written = {}  # the Rust names of the functions, a line can ask for one two times
 
     def read(self):
         self.walk(self.tree.body, "", None)
@@ -231,16 +246,22 @@ class Module:
         for _, _, code in self.used_functions():
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")
-        made = self.makers()
+        nodes = {rust: node for node, rust in self.written.items()}
         for name, rust, _ in self.functions:
-            if "<locals>" not in name:
+            name += self.place(nodes[rust]) if name.endswith(".<lambda>") else ""
+            if "<locals>" not in name or (name in known_inside() and not self.is_done(name)):
                 lines.append(f"    code!({rust_text(name)}, {rust}),")
-            elif name.partition(".<locals>")[0] in made:
-                line = f":{self.lines[rust]}" if name.endswith("<lambda>") else ""
-                lines.append(f"    code!({rust_text(name + line)}, {rust}),")
         lines += ["];", ""]
         return "\n".join(lines)
 
+    def outside(self):
+        """All parts of the module outside of its functions and classes."""
+        todo = list(self.tree.body)
+        while todo:
+            node = todo.pop()
+            yield node
+            if not isinstance(node, (*FUNCTIONS, ast.ClassDef)):
+                todo += ast.iter_child_nodes(node)
     def used_functions(self):
         """All functions but the inner ones that no other one names. A condition in Python can come out twice, with its
         `lambda`, and then only the second one stays."""
@@ -252,34 +273,13 @@ class Module:
                 return used
             functions = used
 
-    def outside(self):
-        """All parts of the module outside of its functions and classes."""
-        todo = list(self.tree.body)
-        while todo:
-            node = todo.pop()
-            yield node
-            if not isinstance(node, (*FUNCTIONS, ast.ClassDef)):
-                todo += ast.iter_child_nodes(node)
-
-    def makers(self):
-        """The functions that run while the module loads. A function that one of them makes can be a value of the module,
-        so the store must find it by its name."""
-        todo, found = list(self.tree.body), set()
-        while todo:
-            node = todo.pop()
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-                found.add(f"{self.name}:{node.func.id}")
-            if not isinstance(node, FUNCTIONS):
-                todo += ast.iter_child_nodes(node)
-        return found
-
     def walk(self, body, owner, klass):
         for node in body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 decorators = {ast.unparse(part).rpartition(".")[2] for part in node.decorator_list}
                 end = next((f".{part}" for part in decorators if part in ("setter", "deleter")), "")
                 name = f"{self.name}:{owner}{node.name}{end}"
-                if "overload" not in decorators and name not in self.done | ONLY_WINDOWS:
+                if "overload" not in decorators and not self.is_done(name) and name not in ONLY_WINDOWS:
                     self.function(node, name, klass, None)
                 self.lambdas([*node.decorator_list, node.args], owner, klass)
             elif isinstance(node, ast.ClassDef):
@@ -298,11 +298,15 @@ class Module:
         """The functions without a name outside of all functions. They have the names of `snapshot.py`."""
         for node in nodes:
             for part in self.outer_lambdas(node):
-                line = [other for other in ast.walk(self.tree) if isinstance(other, ast.Lambda) and other.lineno == part.lineno]
-                place = sorted(line, key=lambda other: other.col_offset).index(part) + 1
-                name = f"{self.name}:{owner}<lambda>:{part.lineno}" + (f":{place}" if place > 1 else "")
-                if name not in self.done:
+                name = f"{self.name}:{owner}<lambda>{self.place(part)}"
+                if not self.is_done(name):
                     self.function(part, name, klass, None)
+
+    def place(self, node):
+        """The end of the name of a `lambda`: its line, and which one it is there."""
+        line = [other for other in ast.walk(self.tree) if isinstance(other, ast.Lambda) and other.lineno == node.lineno]
+        place = sorted(line, key=lambda other: other.col_offset).index(node) + 1
+        return f":{node.lineno}" + (f":{place}" if place > 1 else "")
 
     def outer_lambdas(self, node):
         if isinstance(node, ast.Lambda):
@@ -327,7 +331,6 @@ class Module:
         if node in self.written:
             return self.written[node]
         rust = self.written[node] = self.rust_name(name)
-        self.lines[rust] = node.lineno
         place = len(self.functions)
         self.functions.append(None)
         try:
@@ -657,10 +660,10 @@ class Function:
             lines += ["else {", *other, "}"]
         return lines, ends and other_ends
 
-    def loop(self, head, node, start=()):
+    def loop(self, head, node, start=(), is_endless=False):
         """A loop. `else` of a loop runs when no `break` ended it."""
         label = "'" + self.new("whole") if node.orelse else None
-        before, self.end = self.end, f"break {label} false" if label else "break"
+        before, self.end = self.end, "{}" if is_endless else f"break {label} false" if label else "break"
         body, _ = self.body(node.body)
         self.end = before
         lines = [f"{head} {{", *start, *body, "}"]
@@ -1321,7 +1324,7 @@ def leave_out(modules, folder):
     """Leaves out the functions that nobody asks for. All methods of a class stay when somebody names the class, because a
     call does not say the class of its object."""
     texts = [path.read_text() for part in ("crates", "src") for path in (KIT.parent / part).rglob("*.rs")
-             if folder not in path.parents]
+             if folder.resolve() not in path.parents]
     words = set(re.findall(r'"([\w.]+(?::[\w.<>]+)?)"', "\n".join(texts)))
     # The Rust code of a function has the names of the functions that it calls.
     codes, classes = {}, {}
@@ -1353,14 +1356,18 @@ def leave_out(modules, folder):
 def write(folder, names, done):
     folder.mkdir(parents=True, exist_ok=True)
     files = {}
-    all_ = [Module(name, done).read() for name in modules(names) if name != "--asked"]
-    if "--asked" in names:
-        leave_out(all_, folder)
-    short = Counter(file_name(module.name.split(".", 1)[-1]) for module in all_)
-    for module in all_:
+    wanted, is_done = [name for name in names if name != ASKED], done.__contains__
+    if BEHIND in names:
+        behind = {line for name in names if name != BEHIND for line in (KIT / f"lists/{name}.txt").read_text().split()}
+        wanted, is_done = sorted({name.partition(":")[0] for name in behind}), lambda name: name not in behind
+    all_modules = [Module(name, is_done).read() for name in modules(wanted)]
+    if ASKED in names:
+        leave_out(all_modules, folder)
+    short = Counter(file_name(module.name.split(".", 1)[-1]) for module in all_modules)
+    for module in all_modules:
+        file = file_name(module.name.split(".", 1)[-1])
         # Two modules can have the same last part, such as `hermes_cli.config` and `terminal_backends.config`, or the same
         # name without `_`, such as `authority.runtime` and `authority._runtime`.
-        file = file_name(module.name.split(".", 1)[-1])
         file = file if short[file] == 1 else file_name(module.name)
         while file in files:
             file += "_too"
@@ -1384,10 +1391,10 @@ def write(folder, names, done):
 def main():
     folders = [Path(name).resolve() for name in sys.argv[1:] if "/" in name]
     names = [name for name in sys.argv[1:] if "/" not in name]
-    if not folders or names and len(folders) > 1 or names == ["--asked"]:
+    if not folders or names and len(folders) > 1:
         sys.exit(__doc__)
     sys.path.insert(0, str(HERMES))
-    done = pieces.in_rust(without=folders, comments_in=[folder.parent for folder in folders])
+    done = pieces.in_rust(without=folders)
     for folder in folders:
         known = names or re.search(rf"^{re.escape(FROM)}(.*)", (folder / "mod.rs").read_text(), re.MULTILINE)[1].split()
         write(folder, known, done)

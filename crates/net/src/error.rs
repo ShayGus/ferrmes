@@ -58,6 +58,8 @@ pub enum ErrorKind {
     TooManyRedirects,
     /// The server did not switch to the web socket.
     Handshake,
+    /// The server wants an extension of web sockets that this side did not ask for.
+    Extension,
     /// Something else, for example a file of the request that cannot be read.
     Other,
 }
@@ -113,9 +115,11 @@ impl ErrorKind {
                 Self::Proxy | Self::Socks => "httpx:ProxyError",
                 Self::Write => "httpx:WriteError",
                 Self::Read => "httpx:ReadError",
-                Self::Disconnected | Self::Protocol | Self::Incomplete | Self::Handshake => {
-                    "httpx:RemoteProtocolError"
-                }
+                Self::Disconnected
+                | Self::Protocol
+                | Self::Incomplete
+                | Self::Handshake
+                | Self::Extension => "httpx:RemoteProtocolError",
                 Self::Decode => "httpx:DecodingError",
                 Self::TooManyRedirects => "httpx:TooManyRedirects",
                 Self::TooLarge | Self::Other => "builtins:ValueError",
@@ -143,7 +147,9 @@ impl ErrorKind {
                 Self::Protocol => "aiohttp.client_exceptions:ClientResponseError",
                 Self::Incomplete | Self::Decode => "aiohttp.client_exceptions:ClientPayloadError",
                 Self::TooManyRedirects => "aiohttp.client_exceptions:TooManyRedirects",
-                Self::Handshake => "aiohttp.client_exceptions:WSServerHandshakeError",
+                Self::Handshake | Self::Extension => {
+                    "aiohttp.client_exceptions:WSServerHandshakeError"
+                }
                 Self::TooLarge | Self::Other => "builtins:ValueError",
             },
             Library::Websockets => match self {
@@ -168,6 +174,7 @@ impl ErrorKind {
                 Self::TooLarge => "websockets.exceptions:PayloadTooBig",
                 Self::TooManyRedirects => "websockets.exceptions:SecurityError",
                 Self::Handshake => "websockets.exceptions:InvalidStatus",
+                Self::Extension => "websockets.exceptions:NegotiationError",
                 Self::Other => "builtins:ValueError",
             },
         }

@@ -212,6 +212,67 @@ pub(crate) const VARIABLES: &[(&str, &str)] = &[
     ("unattended_turn", "gateway.session_finite:_unattended_turn"),
     ("viewer_turn", "gateway.session_ingress:viewer_turn"),
     // The ones of the helpers that both programs have.
+    (
+        "session_auxiliary",
+        "agent.auxiliary_task_config:_SESSION_AUXILIARY",
+    ),
+    (
+        "hermes_delegated_child_context",
+        "agent.delegation_context:_DELEGATED_CHILD_CONTEXT",
+    ),
+    (
+        "hermes_delegation_id",
+        "agent.delegation_context:_DELEGATION_ID",
+    ),
+    (
+        "hermes_non_dispatcher_owned_context",
+        "agent.delegation_context:_NON_DISPATCHER_OWNED_CONTEXT",
+    ),
+    (
+        "hermes_current_turn_token",
+        "agent.message_metadata:_CURRENT_TURN_TOKEN",
+    ),
+    (
+        "muted_notification_surface",
+        "agent.notification_presentation:_muted_surface",
+    ),
+    ("session_client_env", "agent.session_client_env:_BOUND"),
+    (
+        "session_worktrees_calling_agent",
+        "agent.session_worktrees:_calling_agent",
+    ),
+    ("turn_trace", "agent.stream_diag:TURN_TRACE"),
+    ("hermes_cron_execution", "cron.execution_identity:_CURRENT"),
+    ("cron_store_override", "cron.jobs:_cron_store_override"),
+    ("self_removal_delivery", "cron.jobs:_self_removal_delivery"),
+    (
+        "refuse_restart_wait",
+        "hermes_cli.gateway_client:_REFUSE_RESTART_WAIT",
+    ),
+    (
+        "hermes_kanban_current_board_override",
+        "hermes_cli.kanban_db:_CURRENT_BOARD_OVERRIDE",
+    ),
+    (
+        "hermes_kanban_pin_first_board_resolution",
+        "hermes_cli.kanban_db:_PIN_FIRST_BOARD_RESOLUTION",
+    ),
+    (
+        "hermes_extension_install_origin",
+        "hermes_cli.observability.shared_metrics.install_origin:_ORIGIN",
+    ),
+    (
+        "hermes_plugin_discovery_suppressed",
+        "hermes_cli.plugins_discovery:_discovery_suppressed",
+    ),
+    (
+        "update_receipt_current",
+        "hermes_cli.update_receipt:_current",
+    ),
+    (
+        "update_receipt_scope_terminal",
+        "hermes_cli.update_receipt:_scope_terminal",
+    ),
     ("HERMES_SESSION_CWD", "agent.runtime_cwd:_SESSION_CWD"),
     (
         "_MULTIPLEX_CONTEXT",

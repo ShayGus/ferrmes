@@ -104,11 +104,7 @@ fn platform_gates(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             let table = world
                 .call(
                     &world
@@ -167,11 +163,7 @@ fn platform_gates(locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         put_global(world, "pm.extras", "_PLATFORM_GATES", gates.clone()).await?;
         Ok(gates.clone())
     })
@@ -272,9 +264,8 @@ fn extra_supported(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_7? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_9 = block(async {
             return Ok(Flow::Return(
@@ -305,9 +296,8 @@ fn extra_supported(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_9? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -381,9 +371,8 @@ fn evaluate_in_runtime(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !equal(
             world,
@@ -469,7 +458,7 @@ fn suppress_interactive_install_prompts_scope(locals: Locals) -> BoxFuture<'stat
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             put_global(
                 world,
                 "pm.extras",
@@ -488,16 +477,7 @@ fn suppress_interactive_install_prompts_scope(locals: Locals) -> BoxFuture<'stat
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -655,11 +635,7 @@ Ok(Flow::Next)
                     .await;
                 }
             }
-            match done_2? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_2?;
             if world.is_true(&answer).await?
                 && (!contains(
                     world,
@@ -856,9 +832,8 @@ fn ensure_and_bind(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut bindings = Val::None;
         let mut done_3 = block(async {
@@ -891,9 +866,8 @@ fn ensure_and_bind(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .call(&target_globals, "update", Args::new([bindings.clone()]))
@@ -991,7 +965,7 @@ fn installed_in(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_4: while let Some(thing_6) = each_5.next(world).await? {
                 let entry = thing_6;
-                if (contains(
+                if contains(
                     world,
                     &set(world, vec![text("py"), text("so"), text("pyd")]).await?,
                     &item(
@@ -1007,7 +981,7 @@ fn installed_in(mut locals: Locals) -> BoxFuture<'static, Result> {
                     )
                     .await?,
                 )
-                .await?)
+                .await?
                 {
                     found_3 = true;
                     break 'search_4;
@@ -1125,9 +1099,8 @@ fn declined_extras(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let names = if world
             .is_instance(&data, &world.name("builtins:dict")?)
@@ -1437,9 +1410,8 @@ fn declined_reasons(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let notes = if world
             .is_instance(&data, &world.name("builtins:dict")?)
@@ -1547,11 +1519,7 @@ fn droppable_extras(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let table = world
             .call(
                 &project,
@@ -1809,9 +1777,8 @@ fn built_by_pm(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let cfg = {
             let new_3 = NewDict::default();
@@ -1951,10 +1918,8 @@ fn built_by_pm(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_15? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if world
                 .is_instance(&packages, &world.name("builtins:dict")?)
@@ -2010,7 +1975,7 @@ fn legacy_selection(mut locals: Locals) -> BoxFuture<'static, Result> {
                         let mut each_6 = Each::of(world, &trees).await?;
                         'search_5: while let Some(thing_7) = each_6.next(world).await? {
                             let tree = thing_7;
-                            if ({
+                            if {
                                 let mut found_8 = true;
                                 let mut each_10 = Each::of(
                                     world,
@@ -2036,7 +2001,7 @@ fn legacy_selection(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     }
                                 }
                                 found_8
-                            }) {
+                            } {
                                 found_4 = true;
                                 break 'search_5;
                             }
@@ -2219,9 +2184,8 @@ fn covered_extras(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let nested = world.closure(
             "pm.extras:_covered_extras.<locals>.nested",
@@ -2552,9 +2516,8 @@ fn committed_generation_extras(mut locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if venv.is_none()
             || !(world
@@ -2628,7 +2591,7 @@ if !((!contains(world, &set(world, vec![text("messaging"), text("voice"), text("
 let mut each_13 = Each::of(world, &trees).await?;
 'search_12: while let Some(thing_14) = each_13.next(world).await? {
 let tree = thing_14;
-if ({ let mut found_15 = true;
+if { let mut found_15 = true;
 let mut each_17 = Each::of(world, &call(world, "pm.extras:_anchors", Args::new([extra.clone()])).await?).await?;
 'search_16: while let Some(thing_18) = each_17.next(world).await? {
 let anchor = thing_18;
@@ -2637,7 +2600,7 @@ found_15 = false;
 break 'search_16;
 }
 }
-found_15 }) {
+found_15 } {
 found_11 = true;
 break 'search_12;
 }

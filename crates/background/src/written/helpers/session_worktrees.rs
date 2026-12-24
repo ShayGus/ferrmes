@@ -44,9 +44,8 @@ fn git_toplevel(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !(world
             .is_true(&world.call(&current, "is_dir", Args::default()).await?)
@@ -251,9 +250,8 @@ fn head_branch(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let prefix = text("ref: refs/heads/");
         Ok(
@@ -367,10 +365,9 @@ fn registered_checkout(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_3? {
-                    Flow::Next => {}
                     Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
                     Flow::Continue => continue,
+                    Flow::Next | Flow::Break => {}
                 }
             }
         }
@@ -435,9 +432,8 @@ fn main_checkout(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let registered = call(
             world,
@@ -495,9 +491,8 @@ fn git_c_operands(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let [part_3, part_4] = unpack(world, &Val::tuple([list(vec![]), Val::Int(0)])).await?;
         let found = part_3;
@@ -670,9 +665,8 @@ fn finished_in(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if world
@@ -1402,11 +1396,7 @@ fn record(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         Ok(Val::None)
     })
 }

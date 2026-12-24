@@ -190,3 +190,17 @@ r
 isinstance(ValueError("a"), types.new_class("Empty", (ValueError,))) or True
 
 [hashlib.blake2b(b"abc").hexdigest(), hashlib.blake2b(b"abc", digest_size=12).hexdigest(), hashlib.blake2b(digest_size=16).name, hashlib.blake2b(digest_size=16).digest_size]
+
+["a.b".rfind(".", 0, 0), "a.b.c".rfind(".", 0, 2), "a.b".find(".", 1), "a.b".find(".", 2), "äbä".find("ä", 1), "abc".find("", 3), "abc".find("", 4), "abc".rfind("", 0, 2), "abab".count("a", 1), "abab".count("a", -2, None), "abab".count("a", 9), "abc".startswith("b", 1), "abc".startswith("", 4), "abc".endswith("b", 0, 2), "abc".startswith(("x", "b"), 1, 2), "abc".find("c", -1), "abc".index("c", 0, 3)]
+
+"abc".index("c", 0, 2)
+
+[b"a.b".rfind(b".", 0, 0), b"a.b.c".rfind(b"."), b"a.b".find(b".", 2), b"abab".count(b"a", 1), b"abc".startswith(b"b", 1), b"abc".endswith((b"x", b"c")), b"abc".index(b"c")]
+
+[b" \t a b\x0b ".strip(), b"xxaxx".strip(b"x"), b"xxaxx".lstrip(b"x"), b"xx".rstrip(b"x"), b"xxaxx".rstrip(b"x"), b"  ".strip(), b"\n a".lstrip()]
+
+[b"a  b c ".split(), b"a,b,,c".split(b","), b"a,b,,c".split(b",", 1), b"a\r\nb\rc\n\nd".splitlines(), b"a\r\nb\rc\n".splitlines(True), b"".splitlines(), b"aXbX".replace(b"X", b"--"), b"aXbX".replace(b"X", b"", 1)]
+
+[b"Ab".lower(), b"Ab".upper(), b"abc".removeprefix(b"a"), b"abc".removesuffix(b"c"), b"a=b=c".partition(b"="), b"a=b=c".rpartition(b"="), b"abc".partition(b"="), b"abc".rpartition(b"=")]
+
+b"abc".index(b"x")

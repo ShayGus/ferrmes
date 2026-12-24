@@ -14,11 +14,13 @@ pub(super) const RULES: &[Rule] = &[
     })
     .alone(),
     Rule::plain("gateway.status:_get_process_start_time", &[], |call| {
-        start(call.get("pid")?).map(Into::into)
+        // `None` is an answer too: there is no such process.
+        Some(start(call.get("pid")?).into())
     })
     .alone(),
     Rule::plain("gateway.status:get_process_start_time", &[], |call| {
-        start(call.get("pid")?).map(Into::into)
+        // `None` is an answer too: there is no such process.
+        Some(start(call.get("pid")?).into())
     })
     .alone(),
 ];

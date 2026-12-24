@@ -32,9 +32,8 @@ fn resolve_local_pid_namespace(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let match_ = call(
             world,
@@ -297,9 +296,8 @@ fn holder_process_is_dead(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_2? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         if equal(world, &world.look_up("os:name").await?, &text("nt")).await? {
@@ -334,9 +332,8 @@ fn holder_process_is_dead(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_4? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(false))
     })

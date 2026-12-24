@@ -52,6 +52,15 @@ pub fn draft(args: &Args) -> Result<Draft> {
     Ok(draft)
 }
 
+/// The arguments of a message in a chat. `discord.py` always sends a list of buttons with it, also an empty one.
+pub fn message(args: &Args) -> Result<Draft> {
+    let mut draft = draft(args)?;
+    if draft.view.is_missing() {
+        draft.view = Field::Nothing;
+    }
+    Ok(draft)
+}
+
 /// The arguments that change a message. `None` takes a part away.
 pub fn changes(args: &Args) -> Result<Draft> {
     let mut draft = Draft::default();

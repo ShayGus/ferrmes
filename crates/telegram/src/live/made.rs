@@ -19,6 +19,26 @@ pub(super) struct Class {
     fixed: &'static [(&'static str, Fixed)],
 }
 
+impl Class {
+    /// The library writes the fields of a class by name, then those of the class above it, then the unknown ones.
+    fn place<'a>(&self, name: &'a str) -> (u8, &'a str) {
+        let is_known =
+            self.fields.contains(&name) || self.fixed.iter().any(|(own, _)| *own == name);
+        let is_from_above = match self.name {
+            "telegram:InlineQueryResultArticle" => matches!(name, "id" | "type"),
+            "telegram:InputMediaPhoto" => {
+                !matches!(name, "has_spoiler" | "show_caption_above_media")
+            }
+            _ => false,
+        };
+        match (is_known, is_from_above) {
+            (true, false) => (0, name),
+            (true, true) => (1, name),
+            (false, _) => (2, ""),
+        }
+    }
+}
+
 enum Fixed {
     Text(&'static str),
     Yes,
@@ -232,7 +252,7 @@ impl Made {
             .clone()
     }
 
-    /// The object as a field of a request. A field that is not set stays out.
+    /// The object as a field of a request. A field that is not set stays out. The library writes them in this order.
     pub(super) async fn field(&self, world: &World) -> Result<Field> {
         let mut fields = Vec::new();
         for (name, value) in self.fields() {
@@ -246,6 +266,7 @@ impl Made {
             };
             fields.push((name, value));
         }
+        fields.sort_by(|one, other| self.class.place(&one.0).cmp(&self.class.place(&other.0)));
         Ok(whole(fields))
     }
 }
@@ -311,7 +332,7 @@ impl Object for Made {
             .into_iter()
             .filter(|(_, value)| !value.is_none());
         let mut fields: Vec<_> = fields.collect();
-        fields.sort_by(|one, other| one.0.cmp(&other.0));
+        fields.sort_by(|one, other| self.class.place(&one.0).cmp(&self.class.place(&other.0)));
         let fields = fields
             .into_iter()
             .map(|(name, value)| Val::tuple([name.into(), value]));

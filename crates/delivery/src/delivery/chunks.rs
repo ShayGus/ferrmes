@@ -25,7 +25,11 @@ use crate::rules::{
 const NUMBER_ROOM: i64 = 12;
 const FENCE_END: &str = "\n```";
 
-pub const COUNTS: &[&str] = &["builtins:len", "gateway.platforms.base:utf16_len"];
+pub const COUNTS: &[&str] = &[
+    "builtins:len",
+    "gateway.platforms.base:utf16_len",
+    "plugins.platforms.matrix.adapter:_utf8_len",
+];
 
 pub(super) const RULES: &[Rule] = &[
     Rule::plain(
@@ -253,11 +257,13 @@ pub enum Measure {
     Letters,
     /// `utf16_len`: an emoji counts as two, as Telegram does it.
     Utf16,
+    /// `_utf8_len` of Matrix.
+    Bytes,
 }
 
 impl Measure {
     /// The function that Hermes gives as this argument. `None` is a function that only Python has. The rule needs
-    /// `builtins:len` and `gateway.platforms.base:utf16_len`.
+    /// [`COUNTS`].
     pub fn of(call: &Call, name: &str) -> Option<Self> {
         Self::from(call, call.get::<Option<Object>>(name)?.as_ref())
     }
@@ -274,6 +280,8 @@ impl Measure {
             Some(Self::Letters)
         } else if is(COUNTS[1]) {
             Some(Self::Utf16)
+        } else if is(COUNTS[2]) {
+            Some(Self::Bytes)
         } else {
             None
         }
@@ -283,6 +291,7 @@ impl Measure {
         count(match self {
             Self::Letters => len(text),
             Self::Utf16 => text.chars().map(char::len_utf16).sum(),
+            Self::Bytes => text.len(),
         })
     }
 
@@ -293,6 +302,7 @@ impl Measure {
             size += match self {
                 Self::Letters => 1,
                 Self::Utf16 => count(letter.len_utf16()),
+                Self::Bytes => count(letter.len_utf8()),
             };
             size > most
         });
@@ -381,7 +391,7 @@ fn cut_between_words(text: &str, free: i64, measure: Measure) -> usize {
     let region = measure.start(text, free);
     let limit = match measure {
         Measure::Letters => free,
-        Measure::Utf16 => letters(region),
+        Measure::Utf16 | Measure::Bytes => letters(region),
     };
     let mut cut = region
         .rfind('\n')

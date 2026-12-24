@@ -97,7 +97,7 @@ async fn the_storage_is_complete() {
     );
 }
 
-/// Runs all pieces.
+/// Runs all pieces, or the ones of the file in `STDLIB_CASES`.
 #[tokio::test(flavor = "multi_thread")]
 async fn each_result_is_the_one_of_python() {
     ferrmes_conversation::NEW_UID.get_or_init(|| compare::fixed::uuid);

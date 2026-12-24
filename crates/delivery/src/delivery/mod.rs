@@ -112,7 +112,6 @@ pub static RULES: &[&[Rule]] = &[
     adapter::RULES[14],
     adapter::RULES[15],
     adapter::RULES[16],
-    adapter::RULES[17],
     address::RULES,
     approval::RULES,
     approval_notice::RULES,

@@ -79,11 +79,7 @@ fn served_env(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let served = call(world, "builtins:set", Args::default()).await?;
         let mut item_ = Val::None;
         let mut name = Val::None;
@@ -584,11 +580,7 @@ let done_25 = block(async {
 outcome = world.call(&install_defaults, "__call__", Args::new([home.clone()]).with("say", world.closure("hermes_cli.catalog_platforms:_recover.<locals>.<lambda>", &[], recover_lambda, vec![Param { name: "message", kind: "", default: None }], &[("report", &report)])).with("entries", unattended.clone())).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_24, done_25).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_24, done_25).await?;
 Ok(Flow::Next)
 }).await;
 if let Err(error_26) = &done_23 {
@@ -630,9 +622,8 @@ return Ok(Flow::Return(list(vec![])));
 }
 }
 match done_23? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 return Ok(Flow::Return(call(world, "builtins:list", Args::new([item(world, &outcome, &text("installed")).await?])).await?));
 }).await;
@@ -659,9 +650,8 @@ return Ok(Flow::Return(call(world, "builtins:list", Args::new([item(world, &outc
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

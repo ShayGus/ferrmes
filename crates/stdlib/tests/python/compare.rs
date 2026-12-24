@@ -7,11 +7,13 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::LazyLock,
+    time::Duration,
 };
 
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::Value;
+use tokio::time::timeout;
 
 #[derive(Deserialize)]
 struct Piece {
@@ -40,12 +42,21 @@ fn sorted(text: &str) -> String {
     all
 }
 
+const LONGEST: Duration = Duration::from_secs(20);
+
 /// Runs all pieces of the folder, or the ones of the file in `STDLIB_CASES`. `STDLIB_FOLDER` has other pieces, such as the ones of
 /// `test-kit/record_store.py`.
 pub(crate) async fn compare(own: &Path) {
     let filter = tracing_subscriber::EnvFilter::from_env("FERRMES_LOG");
     let log = tracing_subscriber::fmt().with_env_filter(filter);
     log.with_writer(std::io::stderr).init();
+    let bad = differences(own, false).await;
+    assert!(bad.is_empty(), "{bad}");
+}
+
+/// The same as a text with all differences. `stays` is for a store with a Python program, which does not see that this
+/// process goes to another folder.
+pub(crate) async fn differences(own: &Path, stays: bool) -> String {
     let folder = std::env::var("STDLIB_FOLDER").map(PathBuf::from);
     let folder = folder.unwrap_or_else(|_| own.to_owned());
     let here = folder.join("results.json");
@@ -82,11 +93,13 @@ pub(crate) async fn compare(own: &Path) {
             .unwrap()
             .to_string_lossy()
             .into_owned();
-        std::env::set_current_dir(&place).unwrap();
+        if !stays {
+            std::env::set_current_dir(&place).unwrap();
+        }
         fixed::end();
-        let result = super::run::run(&piece.tree, &place)
-            .await
-            .map(|text| sorted(&text.replace(&place, "$T")));
+        let result = timeout(LONGEST, super::run::run(&piece.tree, &place)).await;
+        let result = result.unwrap_or_else(|_| Some("it did not end".to_owned()));
+        let result = result.map(|text| sorted(&text.replace(&place, "$T")));
         let python = piece.result.as_deref().map(sorted);
         std::env::set_current_dir("/").unwrap();
         for (name, _) in ferrmes_stdlib::environ::all() {
@@ -104,10 +117,12 @@ pub(crate) async fn compare(own: &Path) {
         }
     }
     assert!(count > 0, "no pieces");
-    assert!(
-        bad.is_empty(),
+    if bad.is_empty() {
+        return String::new();
+    }
+    format!(
         "{} of {count} results differ:\n{}",
         bad.len(),
         bad.join("\n")
-    );
+    )
 }

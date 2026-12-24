@@ -19,12 +19,12 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Queue and turns | 94 | 44,066 | 1,969 | 1,789 | 1,793 | 1,782 |
 | Who may write, and which chat | 50 | 18,531 | 1,030 | 1,020 | 1,018 | 1,017 |
 | Commands and chat control | 177 | 60,150 | 2,401 | 1,668 | 1,728 | 1,662 |
-| Chat apps | 183 | 62,909 | 3,318 | 3,100 | 3,290 | 3,100 |
+| Chat apps | 183 | 62,909 | 3,318 | 3,187 | 3,290 | 3,184 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 1,307 | 1,308 | 1,307 |
 | Relay | 20 | 6,970 | 320 | 304 | 310 | 304 |
 | Life of the gateway | 62 | 18,298 | 880 | 828 | 828 | 828 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,262 | 1,263 | 1,259 |
-| **All** | 793 | 285,706 | 13,873 | 12,523 | 12,783 | 12,504 |
+| **All** | 793 | 285,706 | 13,873 | 12,610 | 12,783 | 12,588 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -47,11 +47,14 @@ With `FERRMES_LIVE=1`, `ferrmes gateway run` does not start the Python gateway. 
 - **The store** (`crates/objects`) holds the live objects of the gateway: the instances of its classes, their fields, tasks and locks. The Rust functions are the same ones as in the mixed gateway. There they ask Python for `self.queue`; here they ask the store.
 - **The picture of Hermes** (`crates/objects/src/hermes.json`) has the classes, functions, signatures and constants of the gateway of Hermes, without their code. `test-kit/venv/bin/python test-kit/snapshot.py` writes it. Run it after each merge, and never merge this file by hand. `test-kit/lists/helpers.txt` names the modules outside the gateway that belong to it too.
 - **The libraries** (`crates/stdlib`, `crates/web`, `crates/storage` and the clients of the chat apps) give the names that the code of Hermes takes from Python, such as `asyncio:Lock`. `names()` in `src/gateway/live.rs` joins their lists, and a name may be there one time only.
+- **The parts that the gateway shares with the agent** (`crates/storage*`, `crates/boards`, `crates/background`, `crates/shared`, `crates/talk`) are functions of Hermes outside the gateway. The store runs a part when `READY` in `src/gateway/live.rs` names it, and else the Python of the agent does. `FERRMES_PARTS=storage,boards`, or `all`, chooses other parts for one run. The store always runs the methods of plain data and errors, and functions that another function made, because Python cannot do these for it.
 - **The line to the agent** (`crates/agent`) starts the Python of Hermes with the agent, and carries its calls in both directions. A function of the gateway that is not in Rust stops with the text "is not in Rust yet". It never runs in Python without a word.
 
 `FERRMES_LOG` chooses what the program writes to stderr, in the form of `RUST_LOG`. `FERRMES_LOG=warn,ferrmes_objects=debug` names each rule that ends with an error.
 
 `FERRMES_LIVE=1 python3 test-kit/oracle/report.py FERRMES LIST.tsv` runs all cases of `test-kit/oracle/` this way, and writes the result and the first fault of each.
+
+The Hermes tests that start a real gateway run this way too: `cd test-kit; FERRMES_LIVE=1 ./make_env.sh venv FOLDER hermes FERRMES`, then `./full.sh FOLDER hermes gateway`.
 
 ## How a function moves to Rust
 
@@ -98,6 +101,13 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | Library | For what |
 | --- | --- |
 | `base64`, `percent-encoding` | Files, signatures and web addresses as text |
+| `reqwest`, `hyper-util`, `hyper-rustls`, `tokio-rustls`, `url`, `idna` | All web requests of the gateway (`aiohttp`, `httpx`, `urllib`), and IRC with TLS |
+| `tokio-tungstenite` | All web sockets (`websockets`, and those of `aiohttp`) |
+| `flate2` with `zlib-rs` | The compression of web sockets (`permessage-deflate`). The part `zlib-rs` can limit the window as Hermes does, the usual part cannot. With it, all users of `flate2` in the program use `zlib-rs` |
+| `axum`, `hyper`, `matchit`, `tower-http` | The HTTP server for the API, the web hooks and the `hermes` program (`aiohttp.web`, `uvicorn`). `matchit` finds the function for an address, `tower-http` gives out files |
+| `async-compression`, `encoding_rs` | Compressed answers, and texts that are not UTF-8 |
+| `ipnet`, `dns-lookup`, `libc`, `socket2` | Private networks, the names of computers, and the options of a connection |
+| `rust-netrc` | The logins in the file `.netrc` |
 | `blake2`, `sha2` | The names of folders and locks that Hermes makes from a longer text, and the stamp of a set of secrets |
 | `blake2`, `md-5`, `sha1`, `sha2` | `hashlib`, and the signature of an SMS |
 | `bstr` | The methods of `bytes`, such as `split` and `find` |
@@ -159,10 +169,16 @@ A library does the work wherever one can. Each library here was tried with a sma
 | `crates/delivery/src/delivery/voice/alike.rs`: how alike two texts are | `similar`, `difflib` | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
 | `crates/delivery/src/delivery/media/kinds.rs`: file endings for kinds of files | `mime_guess` 2.0 | Hermes has a short list of its own, and the result is the name of a file that people see |
 | All web requests | `reqwest` 0.13 | It fits, with a small addition in `crates/net` for the four time limits of `httpx`. So it does the work |
+| Compression of web sockets | `tokio-tungstenite` 0.30, `yawc` 0.5, `ferrum-anvil-tungstenite` 0.30, `ws-pmd` 0.1 | `tungstenite` has none. `yawc` ends a broken connection with other codes and texts than Hermes. The other two are a few weeks or months old, and almost nobody uses them. So `crates/net/src/deflate.rs` is an addition to `tungstenite`, and `flate2` compresses |
+| Redirects and `no_proxy` in `crates/net` | `reqwest` 0.13 | Hermes checks each redirect before the gateway follows it, and `reqwest` takes only a function that cannot wait for that. `reqwest` also reads `no_proxy` in another way than Python. So `reqwest` sends each request, and these two rules are ours |
+| The door to the dashboard in `crates/web-objects/src/asgi` | `claviron-asgi`, `gufi-asgi`, `parviocula`, `vetis-asgi` | The dashboard is an application of Python (ASGI). These crates put Python into the process of the gateway (`pyo3`), and here Python is a program of its own. `axum` takes the requests, and this code hands them on. `uvicorn-rs` is for applications in Rust |
+| Which addresses a link may lead to, in `crates/web-objects/src/url_safety.rs` | `ipnet` 2.12 | `IpAddr::is_global` of Rust is not stable yet. `ipnet` does the calculation, and the list of networks is the one of Python 3.14 |
+| Names of `aiohttp`, `httpx`, `websockets` and `starlette` in `crates/web-objects` | none found | The code of Hermes reads the fields and the errors of these Python libraries. The Rust libraries above do the work behind the names |
 | Telegram | `frankenstein` 0.54 | Its types refuse 3 of 41 updates. As plain JSON it gives all of them, but an answer without JSON loses its status, and a file loses its kind (`Content-Type`). There is no way around these two |
 | Telegram | `teloxide-core` 0.13 | As plain JSON it knows new methods too. After each fault of the server it waits 10 seconds, and nothing can switch that off |
 | Telegram | `rust-tg-bot-raw` 1.0 | The nearest one, a port of python-telegram-bot. It drops new fields, and 6 of 11 error texts differ, which Hermes reads. Its license is LGPL 3 |
 | Telegram | `telers-types` 10.5 | Only types. The gateway asks for a field by its name while it runs, and types do not have names then |
+| Marks of a Telegram text as HTML | `teloxide` 0.17 | It writes other tags for a spoiler and for a program with the name of its language, and it leaves quotes as they are |
 | LINE | `line-bot-sdk-rust` 3.0 | It drops the fields of a message that it does not know, and it takes no plain JSON |
 | Mattermost | `mattermost_api` 0.8 | It drops each message with the word `seq_reply` in it, and each event with a shorter `broadcast`. The function is private |
 | ntfy | `ntfy` 0.9 | It does not give the id of a message that it sent, and Hermes gives this id to the agent |
@@ -199,8 +215,6 @@ A library does the work wherever one can. Each library here was tried with a sma
 The five packages `crates/storage*` have the storage of Hermes (`persistence/` and the rules that it needs). The script `test-kit/port.py` writes them from the Python code, one function for each function. The script is own code, because the ready program for this, `depyler` 4.1.3, failed on 4 files of the storage: its Rust does not compile, and it changes what the code does. `crates/storage/src/by_hand.rs` has the few functions that the script does not write.
 
 `crates/pm` reads the store and the environments that the package tool of Hermes (`pm/`) makes. The format of these files is from Hermes, so no crate reads them. `object` reads the head of a program (its loader and its processor), `configparser` reads `pip.conf`, and `shlex` writes a command for a person. The glibc version comes from the system program `getconf`, because Rust has no safe call for it. The downloads and the new environments stay in the worker program of Hermes, `pm/worker.py`, as in Hermes itself: the gateway starts it and talks JSON lines with it.
-
-`crates/slack` is own code, on `ferrmes-net`. `slack-morphism` 2.35.0 did 52 of the 55 saved cases of the live connection. In the other three a function answers a click or a command late: the library reads nothing else until then. Its live connection also goes past the proxy, and it writes the secret address into the log when Slack refuses it. The ways round both need a second server and a web client of our own around it. No other crate with a live connection takes a proxy.
 
 ## Functions that stay in Python until the whole module is in Rust
 

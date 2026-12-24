@@ -389,7 +389,9 @@ impl Object for Channel {
                 return no_method(self.class(), name);
             }
             Ok(match name {
-                "send" => world.later(async move { Ok(same(&self.send(draft(&args)?).await?)) }),
+                "send" => {
+                    world.later(async move { Ok(same(&self.send(super::message(&args)?).await?)) })
+                }
                 "history" => {
                     let limit = if given(&args, "limit").is_some_and(Val::is_none) {
                         None
