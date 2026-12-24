@@ -121,6 +121,11 @@ impl Reply {
         &self.url
     }
 
+    /// From now on the body comes as the server sent it, for example still packed with `gzip`.
+    pub fn leave_packed(&mut self) {
+        self.decoder = Decoder::Plain;
+    }
+
     /// The redirects before this answer.
     pub fn history(&self) -> &[(StatusCode, Url)] {
         &self.history

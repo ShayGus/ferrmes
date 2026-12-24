@@ -739,6 +739,7 @@ dependencies = [
  "ferrmes-base",
  "ferrmes-net",
  "ferrmes-objects",
+ "ferrmes-web-objects",
  "futures-util",
  "hmac",
  "indexmap",
@@ -886,6 +887,22 @@ dependencies = [
  "ferrmes-turn",
  "serde_json",
  "tracing",
+]
+
+[[package]]
+name = "ferrmes-web-objects"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "encoding_rs",
+ "ferrmes-base",
+ "ferrmes-net",
+ "ferrmes-objects",
+ "futures-util",
+ "hyper",
+ "serde_json",
+ "tokio",
+ "url",
 ]
 
 [[package]]

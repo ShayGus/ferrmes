@@ -7,6 +7,7 @@ use std::{
 
 use ferrmes_net::trust::Trust;
 use ferrmes_objects::{Args, Error, Object, Result, Val, World};
+use ferrmes_web_objects::ssl::trust_of;
 use tokio::sync::Mutex as Turn;
 
 use super::{Made, mail::Mail, wrong_type};
@@ -18,16 +19,7 @@ use crate::{
 
 /// Whom the connection trusts, out of the settings that `ssl` made.
 fn trust(context: Option<&Val>) -> Result<Trust> {
-    let context = context.ok_or_else(|| wrong_type("the connection has no settings for TLS"))?;
-    let is_checked = match context {
-        Val::Object(context) => context.get("check_hostname"),
-        _ => None,
-    };
-    let is_checked = is_checked.ok_or_else(|| wrong_type("these are no settings for TLS"))?;
-    Ok(Trust {
-        accepts_any: !is_checked.is_true(),
-        ..Trust::default()
-    })
+    trust_of(context).ok_or_else(|| wrong_type("the connection has no settings for TLS"))
 }
 
 /// The server in the first two arguments. `default` is its port when Hermes gives none.
