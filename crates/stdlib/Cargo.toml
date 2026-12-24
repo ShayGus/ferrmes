@@ -55,6 +55,14 @@ which.workspace = true
 
 [dev-dependencies]
 ferrmes-access.workspace = true
+ferrmes-agent.workspace = true
+ferrmes-automation.workspace = true
+ferrmes-busy.workspace = true
+ferrmes-commands.workspace = true
+ferrmes-delivery.workspace = true
+ferrmes-life.workspace = true
+ferrmes-profiles.workspace = true
+ferrmes-turn.workspace = true
 ferrmes-background.workspace = true
 ferrmes-conversation.workspace = true
 ferrmes-pm.workspace = true

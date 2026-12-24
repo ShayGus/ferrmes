@@ -21,7 +21,6 @@ pub(super) fn world() -> World {
 fn names() -> impl Iterator<Item = Names> {
     [
         CONTEXT_NAMES,
-        ferrmes_email::NAMES,
         ferrmes_slack::objects::NAMES,
         ferrmes_telegram::live::NAMES,
     ]
@@ -33,6 +32,7 @@ fn names() -> impl Iterator<Item = Names> {
     .chain(ferrmes_storage::names())
     .chain(ferrmes_talk::NAMES.iter().copied())
     .chain(ferrmes_web_objects::names())
+    .chain(ferrmes_email::names())
     .chain(ferrmes_discord::objects::NAMES.iter().copied())
     .chain(ferrmes_google_chat::NAMES.iter().copied())
     .chain(ferrmes_matrix::NAMES.iter().copied())

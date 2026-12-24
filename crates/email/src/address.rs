@@ -1,4 +1,4 @@
-//! Names and addresses of people in a header (RFC 5322). `lettre` reads them.
+//! The people in the headers of a new mail (RFC 5322). `lettre` reads them.
 
 use ferrmes_base::pattern::{Pattern, group};
 use lettre::message::{Mailbox, Mailboxes};
@@ -6,17 +6,7 @@ use lettre::message::{Mailbox, Mailboxes};
 /// A name and an address. Both are empty when the header is wrong.
 pub type Person = (String, String);
 
-/// `email.utils.parseaddr`: the one person in a header.
-pub fn parse_one(header: &str) -> Person {
-    let mut all = people(header).unwrap_or_default();
-    if all.len() == 1 {
-        all.remove(0)
-    } else {
-        Person::default()
-    }
-}
-
-/// `email.utils.getaddresses`: all people in these headers.
+/// All people in these headers. A wrong one leaves one person without a name and an address.
 pub fn parse_all<'a>(headers: impl IntoIterator<Item = &'a str>) -> Vec<Person> {
     let headers: Vec<_> = headers.into_iter().collect();
     people(&headers.join(", ")).unwrap_or_else(|| vec![Person::default()])
@@ -51,7 +41,6 @@ fn without_notes(header: &str) -> String {
 mod tests {
     use super::*;
 
-    /// What Python gives for each of these. The address decides who may write to the bot.
     #[test]
     fn an_address_is_what_python_takes_for_it() {
         let cases = [
@@ -60,7 +49,6 @@ mod tests {
             (r#""A, B" <a@b.c>"#, ("A, B", "a@b.c")),
             ("me@bank.com <evil@x.y>", ("", "")),
             ("<a@b.c> <d@e.f>", ("", "")),
-            ("a@b.c, d@e.f", ("", "")),
             ("a@b@c", ("", "")),
             ("root@b.c (Cron (Daemon))", ("", "root@b.c")),
             (r#""a (b" <c@d.e>"#, ("a (b", "c@d.e")),
@@ -69,7 +57,7 @@ mod tests {
         ];
         for (header, (name, address)) in cases {
             let person = (name.to_owned(), address.to_owned());
-            assert_eq!(parse_one(header), person, "{header}");
+            assert_eq!(parse_all([header]), [person], "{header}");
         }
     }
 }
