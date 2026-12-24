@@ -34,7 +34,7 @@ cannot read them and Python does the work. An object that is no plain value is `
 the answer to a call. Rust can write `{"$arg": "event.source"}` for a field of an argument,
 `{"$name": "agent.i18n:t"}` for a name of a module, and
 `{"$new": "aiohttp.web:Response", "args": [...], "named": {...}}` for the result of a call. `needs` has the other
-things that the function reads, see `Rule` in `mod.rs`. Rust can write `{"$need": name}` for the object itself. The three
+things that the function reads, see `Rule` in `mod.rs`. Rust can write `{"$need": name}` for the object itself. The
 names `$arg`, `$name`, `$need` and `$new` end with a secret of the process, see `Rules.trust`.
 """
 import asyncio
