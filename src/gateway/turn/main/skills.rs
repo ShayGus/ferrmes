@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use super::super::tools::quiet;
 use crate::gateway::{
     access::ask::Done,
+    commands::loose::split_lines,
     delivery::objects::translated,
     python::{str_of, strip},
     rules::{
@@ -51,8 +52,8 @@ fn name_in(file: &Path) -> Option<String> {
     let content = content.trim_start_matches('\u{feff}').replace("\r\n", "\n");
     let head = content.strip_prefix("---")?;
     let head = &head[..head.find("\n---")?];
-    let line = head
-        .lines()
+    let line = split_lines(head)
+        .into_iter()
         .find_map(|line| strip(line).strip_prefix("name:"))?;
     let line = strip(line);
     let inner = ['"', '\''].into_iter().find_map(|mark| {

@@ -6,6 +6,7 @@ use super::super::tools::{all_of, or_nothing, quiet, some, tell};
 use crate::gateway::{
     access::{ask::Done, dictionary::Dictionary},
     busy::values,
+    commands::loose::split_lines,
     delivery::objects::translated,
     python::{first_letters, number, str_of, strip, words},
     rules::{
@@ -199,8 +200,8 @@ fn time(seconds: f64) -> String {
 
 /// The end of the output: at most five lines and 500 letters.
 fn last_lines(output: &str) -> String {
-    let lines: Vec<_> = strip(output)
-        .lines()
+    let lines: Vec<_> = split_lines(strip(output))
+        .into_iter()
         .filter(|line| !strip(line).is_empty())
         .collect();
     let end = lines[lines.len().saturating_sub(5)..].join("\n");

@@ -153,7 +153,7 @@ fn flag(value: &Value, default: bool) -> bool {
         Value::Bool(value) => return *value,
         _ => {}
     }
-    let text = to_text(value).unwrap_or_default();
+    let text = shown(value);
     let text = strip(strip(&text).trim_matches(['"', '\''])).to_lowercase();
     match text.as_str() {
         "1" | "true" | "yes" | "on" => true,

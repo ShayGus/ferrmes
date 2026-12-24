@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::{adapters::text, dictionary::field};
 use crate::gateway::{
+    commands::loose::split_lines,
     python::{is_space, strip},
     rules::{
         Answer, Call, HermesError, Rule,
@@ -135,7 +136,7 @@ async fn mark(sent: &Live<'_>, app: &Value, chat: &Value, report: &str) -> Resul
     ids.push(raw("last_message_id"));
     ids.extend(list(&raw(more)));
     ids.extend(list(&raw(delivered)));
-    let header = report.lines().next().unwrap_or_default();
+    let header = split_lines(report).first().copied().unwrap_or_default();
     let store = sent.other("gateway.rich_sent_store:record_marker");
     let args = json!([key_of_chat(sent, app, chat).await?, ids, MARK, header]);
     store.call::<Value>("", args).await.map(drop)

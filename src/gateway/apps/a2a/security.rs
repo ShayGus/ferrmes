@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 use super::{messages::json_text, security};
 use crate::gateway::{
     commands::step::{Step, except, is_a, log_error},
+    pattern::Pattern,
     profiles::secrets::hex_hmac,
     python::{first_letters, is_space, pattern, quoted, sorted, str_of, strip},
     rules::{
@@ -485,7 +486,7 @@ fn refusal_of_browser(
 
 /// The text of another agent without the signs and the sentences that try to give orders to a model.
 fn without_orders(text: String) -> String {
-    static ORDERS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+    static ORDERS: LazyLock<[Pattern; 8]> = LazyLock::new(|| {
         let orders = [
             r"<\|im_(start|end)\|>",
             r"<\|(system|user|assistant|end|endoftext)\|>",
@@ -497,12 +498,10 @@ fn without_orders(text: String) -> String {
             r"</?(?:system|assistant|tool)[^>]*>",
         ];
         // For Python, two letters of Turkish are the letter i too.
-        let orders =
-            orders.map(|order| Regex::new(&format!("(?i){}", order.replace(['i', 'I'], "[iIİı]"))));
-        orders.into_iter().flatten().collect()
+        orders.map(|order| Pattern::built(order.replace(['i', 'I'], "[iIİı]"), "i"))
     });
     ORDERS.iter().fold(text, |text, order| {
-        order.replace_all(&text, "[filtered]").into_owned()
+        order.replace(&text, |_| "[filtered]".to_owned())
     })
 }
 

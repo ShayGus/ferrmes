@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 
 use super::command::whole_number;
 use crate::gateway::{
-    python::strip,
+    python::{known_repr, strip},
     rules::values::{self, Set, Tuple, is_true},
 };
 
@@ -18,9 +18,10 @@ pub(in crate::gateway) fn text(value: &Value) -> String {
     }
 }
 
-/// The text of `str(value)` where the value is no list and no dictionary.
+/// The text of `str(value)`. For a list with an object of Python in it, Rust does not know the text and gives the JSON.
 pub(in crate::gateway) fn to_text(value: &Value) -> String {
-    values::to_text(value).unwrap_or_else(|| value.to_string())
+    let text = values::to_text(value).or_else(|| known_repr(value));
+    text.unwrap_or_else(|| value.to_string())
 }
 
 /// The value itself, and for a member of an enumeration its value. In Python a `StrEnum` member is equal to its text.

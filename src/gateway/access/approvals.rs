@@ -113,9 +113,9 @@ pub(super) const RULES: &[Rule] = &[
     ),
     Rule::flow("gateway.approval_actor:_authority_refusal", &[], |call| {
         Box::pin(async move {
-            Some(Answer::result(
-                Question::of(&call).await?.of_authority(&call).await?,
-            ))
+            let question = Question::of(&call).await?;
+            let authority = call.get("authority")?;
+            Some(Answer::result(question.of_any(&call, &authority).await?))
         })
     }),
     Rule::flow(
@@ -348,7 +348,8 @@ impl Question {
     }
 
     async fn of_authority(&self, call: &Call) -> Option<Result<Refusal, HermesError>> {
-        self.of_any(call, &call.get("authority")?).await
+        let Dict(authority) = call.get("authority")?;
+        self.refusal(call, &authority).await
     }
 
     /// Without any rule for the question, everybody who may write can answer.

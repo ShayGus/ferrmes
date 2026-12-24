@@ -32,10 +32,13 @@ use super::{
     sent::Sent,
     values::{dictionary, is_true},
 };
-use crate::gateway::rules::{
-    Answer, Call, Needs, Rule,
-    live::Live,
-    values::{Object, Tuple, to_text},
+use crate::gateway::{
+    commands::loose::to_text,
+    rules::{
+        Answer, Call, Needs, Rule,
+        live::Live,
+        values::{Object, Tuple},
+    },
 };
 
 /// The message is on the screen, but the chat app gave no number for it. So nobody can change it.
@@ -94,7 +97,7 @@ async fn with_file<T>(
 
 /// `str(value)`.
 pub(super) fn text_of(value: &Value) -> String {
-    to_text(value).unwrap_or_else(|| value.to_string())
+    to_text(value)
 }
 
 /// Whether Python can call it.

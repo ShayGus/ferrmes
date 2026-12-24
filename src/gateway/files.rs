@@ -222,4 +222,23 @@ mod tests {
         std::os::unix::fs::symlink(real.join("a"), real.join("b")).unwrap();
         assert_eq!(resolve(&real.join("b/x/../y")), real.join("a/y"));
     }
+
+    /// Hermes has a test for this too, but it watches `os.open` of Python.
+    #[test]
+    fn a_private_file_is_private_before_it_has_any_text() {
+        let folder = TempDir::new().unwrap();
+        let path = folder.path().join("keys.json");
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        for _ in 0..2 {
+            replace_private_file(&path, |file| {
+                assert_eq!(file.path().parent(), Some(folder.path()));
+                assert_eq!(mode(file.path()), 0o600);
+                file.write_all(b"secret")
+            })
+            .unwrap();
+            assert_eq!(mode(&path), 0o600);
+            // Also a file that everybody could read before.
+            fs::set_permissions(&path, Permissions::from_mode(0o644)).unwrap();
+        }
+    }
 }

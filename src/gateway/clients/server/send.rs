@@ -11,7 +11,10 @@ use serde_json::{Value, json};
 use super::own;
 use crate::gateway::{
     busy::NONE,
-    commands::step::{Step, except},
+    commands::{
+        loose::split_lines,
+        step::{Step, except},
+    },
     python::{is_true, strip},
     rules::{
         Rule,
@@ -321,7 +324,8 @@ async fn crash(
         let _written = blocking(move || append(Path::new(&path), &text)).await;
     }
     let about: String = error.function("builtins:str", [error]).await?;
-    let first = strip(&about).lines().next().filter(|line| !line.is_empty());
+    let lines = split_lines(strip(&about));
+    let first = lines.first().copied().filter(|line| !line.is_empty());
     let first = first.unwrap_or(&name);
     let who = thread.map(|thread| format!("thread {thread} raised "));
     let line = format!("[gateway-crash] {}{name}: {first}", who.unwrap_or_default());

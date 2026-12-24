@@ -22,6 +22,7 @@ use super::{
 };
 use crate::gateway::rules::values::NEW;
 use crate::gateway::{
+    commands::loose::split_lines,
     delivery::caught,
     python::{first_letters, integer, repr, str_of, strip, whole_number},
     rules::{
@@ -894,8 +895,8 @@ impl Mail {
             Ok((code, errors)) => {
                 let errors = String::from_utf8_lossy(&errors);
                 let (errors, code) = (strip(&errors), str_of(&code));
-                let line = match errors.lines().last() {
-                    Some(line) => line.to_owned(),
+                let line = match split_lines(errors).last() {
+                    Some(line) => (*line).to_owned(),
                     None => words(near, "gmail_triage.exit_code", json!({"code": code})).await?,
                 };
                 let named = json!({"verb": action, "detail": first_letters(&line, 80)});

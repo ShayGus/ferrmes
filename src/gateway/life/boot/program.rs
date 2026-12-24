@@ -4,7 +4,10 @@ use serde_json::{Value, json};
 
 use super::{TO_THREAD, best, give_up, leaves, objects::is_on, quiet};
 use crate::gateway::{
-    commands::step::{Step, except, is_a},
+    commands::{
+        loose::split_lines,
+        step::{Step, except, is_a},
+    },
     life::homes::{AnyPath, as_path},
     python::{is_true, str_of, strip},
     rules::{
@@ -397,7 +400,8 @@ async fn refuse(runner: &Live<'_>, error: &HermesError) -> Step<HermesError> {
     let code: Value = get.call("", (error, "exit_status")).await?;
     let text: Value = get.call("", (error, "code")).await?;
     let text = str_of(&text);
-    let first = strip(&text).lines().next().unwrap_or_default();
+    let lines = split_lines(strip(&text));
+    let first = lines.first().copied().unwrap_or_default();
     tracing::error!("Gateway exiting {}: {first}", str_of(&code));
     let named = json!({"file": runner.other("sys:stderr"), "flush": true});
     let say = runner.other("builtins:print");

@@ -43,7 +43,8 @@ pub(super) const RULES: &[Rule] = &[
                     .into(),
             )
         },
-    ),
+    )
+    .keeps(&["self"]), // Rust gets an error with its text, and this makes the text
     Rule::plain(
         "gateway.profile_routing:ProfileRoute.specificity",
         &[],
