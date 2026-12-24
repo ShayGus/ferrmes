@@ -181,6 +181,8 @@ mod callback;
 mod cases;
 mod hermes;
 #[cfg(test)]
+mod alone;
+#[cfg(test)]
 mod plugin;
 #[cfg(test)]
 mod turn;
