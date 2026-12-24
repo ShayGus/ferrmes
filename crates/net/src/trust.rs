@@ -37,6 +37,8 @@ const FOLDER: &str = "/etc/ssl/certs";
 pub struct Trust {
     /// Only the certificates of this file count, and not those of the system.
     pub only: Option<PathBuf>,
+    /// Also trust the certificates of these files.
+    pub also: Vec<PathBuf>,
     /// Offer only the key exchange X25519. Some networks break the larger one (`tls_classic_key_exchange` of Hermes).
     pub classic: bool,
     /// Talk to any server, also to one that is not who it says. Only for a server that the person chose this for.
@@ -77,7 +79,7 @@ impl Trust {
             return Vec::new();
         }
         if let Some(only) = &self.only {
-            return vec![only.clone()];
+            return [only].into_iter().chain(&self.also).cloned().collect();
         }
         let mut files: Vec<PathBuf> = match FILES.iter().map(Path::new).find(|file| file.is_file())
         {
@@ -89,6 +91,7 @@ impl Trust {
         }
         let more = env::var("SSL_CERT_FILE").unwrap_or_default();
         files.extend(Some(PathBuf::from(more.trim())).filter(|file| file.is_file()));
+        files.extend_from_slice(&self.also);
         files
     }
 

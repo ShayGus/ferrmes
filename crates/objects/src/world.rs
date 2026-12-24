@@ -37,7 +37,7 @@ impl World {
 
     /// `await value`. A value that is no work of an `async` function comes back as it is.
     pub async fn wait(&self, value: Val) -> Result {
-        task::wait(value).await
+        task::wait(value, self).await
     }
 
     /// Calls a function that Hermes gave, for example the one for a new message, and waits for its work.
