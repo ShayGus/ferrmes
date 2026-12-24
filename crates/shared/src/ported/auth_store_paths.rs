@@ -36,9 +36,8 @@ fn resolved_key(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -93,9 +92,8 @@ fn same_dir(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !(world.is_true(&world.get(&a, "st_ino").await?).await?
             && world.is_true(&world.get(&b, "st_ino").await?).await?)
@@ -270,9 +268,8 @@ fn open_lock_file(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

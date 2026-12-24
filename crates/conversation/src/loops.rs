@@ -310,7 +310,7 @@ pub const RULES: &[Rule] = &[
                 Ok(goals.call::<bool>("is_active", ()).await?
                     && !goals.call::<bool>("is_waiting", ()).await?)
             };
-            except(work.await).map(|blocks| blocks.unwrap_or_default())
+            except(work.await).map(std::result::Result::unwrap_or_default)
         }
         .await
     }),

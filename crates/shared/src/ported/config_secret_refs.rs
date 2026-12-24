@@ -631,7 +631,7 @@ fn env_still_referenced(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await?;
                     'search_2: while let Some(thing_4) = each_3.next(world).await? {
                         let b = thing_4;
-                        if (equal(
+                        if equal(
                             world,
                             &world
                                 .call(
@@ -656,7 +656,7 @@ fn env_still_referenced(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 .await?,
                             &value,
                         )
-                        .await?)
+                        .await?
                         {
                             found_1 = true;
                             break 'search_2;
@@ -762,7 +762,7 @@ fn other_endpoint_reads(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let b = thing_4;
-                if ((!is_same(&b, &own))
+                if (!is_same(&b, &own))
                     && world
                         .is_true(
                             &call(
@@ -788,7 +788,7 @@ fn other_endpoint_reads(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await?,
                         &mine,
                     )
-                    .await?))
+                    .await?)
                 {
                     found_1 = true;
                     break 'search_2;
@@ -1739,11 +1739,7 @@ fn config_set_secret_value(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !equal(world, &stored, &value).await? {
             call(
                 world,

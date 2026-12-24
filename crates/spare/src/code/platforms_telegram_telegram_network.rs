@@ -40,9 +40,8 @@ fn describe_transport_error(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -319,11 +318,7 @@ fn proxy_target_hosts(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_2? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_2?;
             let mut host = {
                 let first_5 = world.get(&parts, "hostname").await?;
                 if world.is_true(&first_5).await? {
@@ -500,9 +495,8 @@ fn resolve_system_dns(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -540,11 +534,7 @@ Val::from(shown_8) }])).await?).await);
 }
 Ok(Flow::Next)
 }).await;
-match leave_async(world, &scope_3, done_4).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave_async(world, &scope_3, done_4).await?;
 let data = call(world, "json:loads", Args::new([body.clone()])).await?;
 let ips = list(vec![]);
 let mut each_9 = Each::of(world, &world.call(&data, "get", Args::new([text("Answer"), list(vec![])])).await?).await?;
@@ -567,10 +557,8 @@ return Ok(Flow::Continue);
 }
 }
 match done_11? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-Flow::Break => break,
 Flow::Continue => continue,
+Flow::Next | Flow::Return(_) | Flow::Break => {}
 }
 world.call(&ips, "append", Args::new([raw.clone()])).await?;
 }
@@ -600,9 +588,8 @@ return Ok(Flow::Return(ips.clone()));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

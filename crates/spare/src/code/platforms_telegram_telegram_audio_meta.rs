@@ -37,11 +37,7 @@ if world.is_true(&first_5).await? { first_5 } else { Val::Int(0) } };
 secs = if world.is_true(&rate).await? { call(world, "plugins.platforms.telegram.telegram_audio_meta:_coerce_duration_seconds", Args::new([op(world, Op::Div, &world.call(&wf, "getnframes", Args::default()).await?, &call(world, "builtins:float", Args::new([rate.clone()])).await?).await?])).await? } else { Val::None };
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_2, done_3).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_2, done_3).await?;
 if !secs.is_none() {
 return Ok(Flow::Return(secs.clone()));
 }
@@ -54,9 +50,8 @@ Ok(Flow::Next)
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let mut done_7 = block(async {
@@ -100,9 +95,8 @@ Ok(Flow::Next)
             }
         }
         match done_7? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_9 = block(async {
 let shutil = world.look_up("shutil").await?;
@@ -122,9 +116,8 @@ Ok(Flow::Next)
             }
         }
         match done_9? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -219,9 +212,8 @@ fn audio_player_fields(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let tags = {
             let new_4 = NewDict::default();
@@ -320,14 +312,14 @@ fn audio_player_fields(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_16: while let Some(thing_18) = each_17.next(world).await? {
                 let s = thing_18;
-                if (equal(
+                if equal(
                     world,
                     &world
                         .call(&s, "get", Args::new([text("codec_type")]))
                         .await?,
                     &text("video"),
                 )
-                .await?)
+                .await?
                 {
                     found_15 = true;
                     break 'search_16;
@@ -506,9 +498,8 @@ fn probe_video_geometry(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

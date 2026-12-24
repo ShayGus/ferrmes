@@ -76,7 +76,6 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         &[PLACE],
         |call| Box::pin(async move { finish(rejection(&call).await) }),
     ),
-    // `gateway.platforms.api_server:APIServerAdapter._resolve_request_profile` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_profile_prefix:resolve_request_profile",
         &[PLACE, SERVES_MANY, REJECTED],

@@ -41,7 +41,6 @@ const TABLES: [&str; 6] = [
 ];
 
 pub(in crate::profiles) const RULES: &[Rule] = &[
-    // `gateway.platforms.api_server:APIServerAdapter._handle_runs` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_handle_runs",
         &[HEADERS, LONGEST_NAME, OWN_NAME, PROFILE],

@@ -25,7 +25,7 @@ fn is_stale_query_error(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let phrase = thing_4;
-                if (contains(world, &text_, &phrase).await?) {
+                if contains(world, &text_, &phrase).await? {
                     found_1 = true;
                     break 'search_2;
                 }
@@ -50,9 +50,8 @@ fn is_stale_query_error(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(world.is_instance(&exc, &badrequest).await?))
     })
@@ -166,11 +165,7 @@ fn answer_or_note(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }

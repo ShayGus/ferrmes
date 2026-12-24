@@ -135,12 +135,7 @@ fn run_sweep(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_5? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_5?;
             }
             Ok(Flow::Next)
         })
@@ -164,7 +159,7 @@ fn run_sweep(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        let end_8 = block(async {
+        block(async {
             call(
                 world,
                 "cron.scheduler_worktree_maintenance:release_sweep_slot",
@@ -174,15 +169,9 @@ fn run_sweep(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_8 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

@@ -182,7 +182,7 @@ impl<'a> Chat<'a> {
         let is = "operator:is_";
         let task = made("builtins:getattr", &(&self.live, "task"));
         if self.owner.function(is, (&task, Value::Null)).await?
-            || self.live.call("task.done", ()).await?
+            || self.live.says("task.done", ()).await?
         {
             return Ok(false);
         }

@@ -398,10 +398,9 @@ return Ok(Flow::Return(call(world, "plugins.platforms.telegram.telegram_flood_wi
                 }
             }
             match done_7? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Break => {}
             }
         }
         call(

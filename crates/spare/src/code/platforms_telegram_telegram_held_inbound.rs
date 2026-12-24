@@ -161,7 +161,7 @@ if world.is_true(&first_1).await? { first_1 } else { text("") } }])).await?])).a
             let mut each_6 = Each::of(world, &held).await?;
             'search_5: while let Some(thing_7) = each_6.next(world).await? {
                 let existing = thing_7;
-                if (is_same(&existing, &event)) {
+                if is_same(&existing, &event) {
                     found_4 = true;
                     break 'search_5;
                 }

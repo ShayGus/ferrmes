@@ -173,11 +173,7 @@ fn windows_job_init(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_6? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_6?;
         Ok(Val::None)
     })
 }
@@ -274,11 +270,7 @@ fn windows_job_close(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -310,12 +302,12 @@ fn server_child_env(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await?;
                     'search_7: while let Some(thing_9) = each_8.next(world).await? {
                         let marker = thing_9;
-                        if (contains(
+                        if contains(
                             world,
                             &world.call(&key, "upper", Args::default()).await?,
                             &marker,
                         )
-                        .await?)
+                        .await?
                         {
                             found_6 = true;
                             break 'search_7;
@@ -436,13 +428,13 @@ fn spawn_server(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    let end_4 = block(async {
+                    block(async {
                         let done_5 = block(async {
                             world.call(&job, "close", Args::default()).await?;
                             Ok(Flow::Next)
                         })
                         .await;
-                        let end_6 = block(async {
+                        block(async {
                             if !proc.is_none() {
                                 let mut each_7 = Each::of(
                                     world,
@@ -470,38 +462,19 @@ fn spawn_server(mut locals: Locals) -> BoxFuture<'static, Result> {
                             Ok(Flow::Next)
                         })
                         .await?;
-                        match end_6 {
-                            Flow::Next => {}
-                            flow @ Flow::Return(_) => return Ok(flow),
-                            flow => return Ok(flow),
-                        }
-                        match done_5? {
-                            Flow::Next => {}
-                            flow @ Flow::Return(_) => return Ok(flow),
-                            flow => return Ok(flow),
-                        }
+                        done_5?;
                         Ok(Flow::Next)
                     })
                     .await?;
-                    match end_4 {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
-                    match done_3? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    done_3?;
                     return Err(error_2.clone());
                 })
                 .await;
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

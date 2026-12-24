@@ -31,9 +31,9 @@ fn waiting(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await?;
                 'search_4: while let Some(thing_6) = each_5.next(world).await? {
                     let p = thing_6;
-                    if ((equal(world, &world.get(&p, "session_id").await?, &session_id).await?)
+                    if (equal(world, &world.get(&p, "session_id").await?, &session_id).await?)
                         && (is_same(&world.get(&p, "events").await?, &events))
-                        && (equal(world, &world.get(&p, "method").await?, &method).await?))
+                        && (equal(world, &world.get(&p, "method").await?, &method).await?)
                     {
                         found_3 = true;
                         break 'search_4;
@@ -44,9 +44,8 @@ fn waiting(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -137,9 +136,8 @@ fn open_requests(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -205,11 +203,7 @@ fn withdraw(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let mut each_8 = Each::of(world, &settled).await?;
         while let Some(thing_9) = each_8.next(world).await? {
             let pending = thing_9;
@@ -324,9 +318,8 @@ fn lock_answer(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&remaining).await? {
             world
@@ -435,11 +428,7 @@ fn ask(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         let frame = {
             let new_6 = NewDict::default();
             new_6.put(text("jsonrpc"), text("2.0"));
@@ -472,11 +461,7 @@ fn ask(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_7, done_8).await? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break | Flow::Continue => {}
-                }
+                leave(world, &scope_7, done_8).await?;
                 return Ok(Val::None);
             }
         } else {
@@ -506,11 +491,7 @@ fn ask(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_9, done_10).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_9, done_10).await?;
             world
                 .call(
                     &world.get(&events, "fanout").await?,
@@ -606,12 +587,7 @@ fn ask(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_11, done_12).await? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                leave(world, &scope_11, done_12).await?;
                 if world.is_true(&gone).await? {
                     reason = text("interrupted");
                     break;
@@ -661,11 +637,7 @@ fn ask(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_13, done_14).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_13, done_14).await?;
         if world.is_true(&still_open).await? {
             let scope_15 = call(
                 world,
@@ -692,11 +664,7 @@ fn ask(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_15, done_16).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_15, done_16).await?;
             world
                 .call(
                     &session_prompt_hooks,
@@ -737,11 +705,7 @@ fn ask(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_18, done_19).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_18, done_19).await?;
         world
             .call(
                 &session_prompt_hooks,

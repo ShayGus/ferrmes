@@ -316,9 +316,8 @@ fn verify_binding(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -445,9 +444,8 @@ fn exists(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -583,7 +581,7 @@ fn systemd(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_5 = Each::of(world, &installed).await?;
             'search_4: while let Some(thing_6) = each_5.next(world).await? {
                 let p = thing_6;
-                if (world
+                if world
                     .is_true(
                         &call(
                             world,
@@ -592,7 +590,7 @@ fn systemd(mut locals: Locals) -> BoxFuture<'static, Result> {
                         )
                         .await?,
                     )
-                    .await?)
+                    .await?
                 {
                     found_3 = true;
                     break 'search_4;
@@ -928,10 +926,8 @@ fn systemd(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_16? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             world
                 .call(
@@ -1057,11 +1053,7 @@ fn s6(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !world.is_true(&container_home).await? {
             return Err(raised(
                 world,
@@ -1619,7 +1611,7 @@ fn windows(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_10 = Each::of(world, &rows).await?;
             'search_9: while let Some(thing_11) = each_10.next(world).await? {
                 let row = thing_11;
-                if ((equal(
+                if (equal(
                     world,
                     &call(world, "builtins:len", Args::new([row.clone()])).await?,
                     &Val::Int(3),
@@ -1636,7 +1628,7 @@ fn windows(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await?,
                         &name,
                     )
-                    .await?))
+                    .await?)
                 {
                     found_8 = true;
                     break 'search_9;
@@ -1812,9 +1804,8 @@ Val::from(shown_7) })).await?, &Val::None).await);
                 }
             }
             match done_5? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             if world
                 .is_true(
@@ -2061,9 +2052,8 @@ fn discover_existing_gateway_service(mut locals: Locals) -> BoxFuture<'static, R
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2150,11 +2140,7 @@ fn start_existing_gateway_service(mut locals: Locals) -> BoxFuture<'static, Resu
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
             return Ok(Val::None);
         }
         let mut result = Val::None;
@@ -2205,11 +2191,7 @@ fn start_existing_gateway_service(mut locals: Locals) -> BoxFuture<'static, Resu
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         if world
             .is_true(&world.get(&result, "returncode").await?)
             .await?

@@ -85,9 +85,8 @@ Val::from(shown_4) }])).await?, &exc).await);
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -197,11 +196,7 @@ fn normalize_grace_minutes(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         if world
             .is_instance(&value, &world.name("builtins:float")?)
             .await?
@@ -382,11 +377,7 @@ fn normalize_jitter_seconds(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         if world
             .is_instance(&value, &world.name("builtins:float")?)
             .await?
@@ -494,9 +485,8 @@ fn grace_seconds_override(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(if minutes.is_none() {
             Val::None

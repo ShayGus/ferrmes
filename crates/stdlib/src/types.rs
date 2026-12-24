@@ -127,14 +127,13 @@ pub(crate) static NAMES: Names = &[
             quickly!(|args: &Args| args.need(0, "mapping").cloned())
         ),
     ),
+    // The names that these classes have in Python.
     (
         "builtins:mappingproxy",
-        class!(
-            &["types:MappingProxyType"],
-            quickly!(|args: &Args| args.need(0, "mapping").cloned())
-        ),
+        Native::Same("types:MappingProxyType"),
     ),
-    ("builtins:traceback", only_compared!()),
+    ("builtins:NoneType", Native::Same("types:NoneType")),
+    ("builtins:traceback", Native::Same("types:TracebackType")),
     ("types:NoneType", class!(&[], quickly!(|_: &Args| Ok(())))),
     ("types:FunctionType", only_compared!()),
     ("types:LambdaType", only_compared!()),

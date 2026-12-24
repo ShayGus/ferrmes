@@ -186,7 +186,7 @@ fn prefer_dotenv_proxy_env(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let name = thing_4;
-                if (world
+                if world
                     .is_true(
                         &world
                             .call(
@@ -196,7 +196,7 @@ fn prefer_dotenv_proxy_env(mut locals: Locals) -> BoxFuture<'static, Result> {
                             )
                             .await?,
                     )
-                    .await?)
+                    .await?
                 {
                     found_1 = true;
                     break 'search_2;

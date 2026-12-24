@@ -44,6 +44,12 @@ pub async fn call(world: &World, name: &str, args: Args) -> Result {
     world.call(&function, "__call__", args).await
 }
 
+/// A name that the module does not have on this system.
+pub fn unknown(name: &str) -> Result {
+    let text = format!("name '{name}' is not defined");
+    Err(Error::new("builtins:NameError", text))
+}
+
 /// `name = value` for a name of the module.
 pub async fn put_global(world: &World, module: &str, name: &str, value: Val) -> Result<()> {
     world.set(&world.name(module)?, name, value).await
@@ -228,8 +234,8 @@ pub async fn remove_item(world: &World, value: &Val, index: &Val) -> Result<()> 
 }
 
 /// `a:b:c` between brackets.
-pub async fn slice(world: &World, start: Val, stop: Val, step: Val) -> Result {
-    call(world, "builtins:slice", Args::new([start, stop, step])).await
+pub async fn slice(world: &World, from: Val, to: Val, step: Val) -> Result {
+    call(world, "builtins:slice", Args::new([from, to, step])).await
 }
 
 /// `del value.name`.
@@ -300,7 +306,10 @@ impl Each {
     pub async fn of(world: &World, value: &Val) -> Result<Self> {
         Ok(match value {
             Val::List(list) => Self::List(Arc::clone(list), 0),
-            Val::Tuple(items) => Self::Known(items.to_vec().into_iter()),
+            Val::Tuple(items) => {
+                let items = items.to_vec();
+                Self::Known(items.into_iter())
+            }
             Val::Object(_) => Self::Steps(world.iterator(value).await?),
             _ => Self::Known(world.items(value).await?.into_iter()),
         })

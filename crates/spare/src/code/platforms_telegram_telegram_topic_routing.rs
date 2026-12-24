@@ -423,9 +423,8 @@ fn telegram_topic_routing_mixin_topic_gates_pass(mut locals: Locals) -> BoxFutur
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         Ok(Val::None)
@@ -605,7 +604,7 @@ fn telegram_topic_routing_mixin_continues_lobby_split(
                     .await?;
                     'search_2: while let Some(thing_4) = each_3.next(world).await? {
                         let event = thing_4;
-                        if ((equal(
+                        if (equal(
                             world,
                             &call(
                                 world,
@@ -631,7 +630,7 @@ fn telegram_topic_routing_mixin_continues_lobby_split(
                                 &world.get(&this, "_SPLIT_THRESHOLD").await?,
                                 std::cmp::Ordering::is_ge,
                             )
-                            .await?))
+                            .await?)
                         {
                             found_1 = true;
                             break 'search_2;
@@ -1007,11 +1006,7 @@ fn telegram_topic_routing_mixin_merge_saved_dm_topic_ids(
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let ids = {
             let new_4 = NewDict::default();
             let mut each_5 = Each::of(world, &saved).await?;

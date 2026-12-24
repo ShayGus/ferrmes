@@ -102,12 +102,7 @@ fn apply_clear_env(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_3?;
         }
         Ok(Val::None)
     })
@@ -179,11 +174,7 @@ fn apply_make_dir(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -274,10 +265,8 @@ fn apply_strip_soul_protocol(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
         }
         if world.is_true(&cleaned).await? {
@@ -628,7 +617,7 @@ fn effects_need_writable_home(mut locals: Locals) -> BoxFuture<'static, Result> 
             let mut each_3 = Each::of(world, &effects).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let eff = thing_4;
-                if (!(world
+                if !(world
                     .is_instance(
                         &call(
                             world,
@@ -640,7 +629,7 @@ fn effects_need_writable_home(mut locals: Locals) -> BoxFuture<'static, Result> 
                             .look_up("hermes_cli.config_migrations:PrintNotice")
                             .await?,
                     )
-                    .await?))
+                    .await?)
                 {
                     found_1 = true;
                     break 'search_2;
@@ -755,12 +744,7 @@ fn finish_migration_effects(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_3?;
         }
         Ok(Val::None)
     })
@@ -1261,12 +1245,7 @@ fn migrate_to_12(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_6? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_6?;
             }
             let base_key = key.clone();
             let mut suffix = migrated_count.clone();
@@ -1937,11 +1916,7 @@ fn installed_user_plugins(mut locals: Locals) -> BoxFuture<'static, Result> {
                             Ok(Flow::Next)
                         })
                         .await;
-                        match leave(world, &scope_5, done_6).await? {
-                            Flow::Next => {}
-                            flow @ Flow::Return(_) => return Ok(flow),
-                            flow => return Ok(flow),
-                        }
+                        leave(world, &scope_5, done_6).await?;
                         Ok(Flow::Next)
                     })
                     .await;
@@ -1955,12 +1930,7 @@ fn installed_user_plugins(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await;
                         }
                     }
-                    match done_4? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        Flow::Break => break,
-                        Flow::Continue => continue,
-                    }
+                    done_4?;
                     let name = {
                         let first_10 = world
                             .call(&manifest, "get", Args::new([text("name")]))
@@ -1991,9 +1961,8 @@ fn installed_user_plugins(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(found.clone())
     })
@@ -2449,11 +2418,7 @@ fn migrate_to_33(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !old_async_i.is_none()
             && (ordered(world, &old_async_i, &Val::Int(3), std::cmp::Ordering::is_gt).await?)
         {
@@ -2493,11 +2458,7 @@ fn migrate_to_33(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_3?;
             if ordered(
                 world,
                 &old_async_i,
@@ -2978,12 +2939,12 @@ fn migrate_to_45(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_7 = Each::of(world, &toolsets).await?;
                 'search_6: while let Some(thing_8) = each_7.next(world).await? {
                     let ts = thing_8;
-                    if (contains(
+                    if contains(
                         world,
                         &explicit_keys,
                         &call(world, "builtins:str", Args::new([ts.clone()])).await?,
                     )
-                    .await?)
+                    .await?
                     {
                         found_5 = true;
                         break 'search_6;
@@ -3543,7 +3504,7 @@ fn migrate_to_54(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await?;
                         'search_3: while let Some(thing_5) = each_4.next(world).await? {
                             let line = thing_5;
-                            if (world.is_true(&world.call(&world.look_up("hermes_cli.config_migrations:_TEMPLATE_CACHE_TTL_LINE").await?, "fullmatch", Args::new([line.clone()])).await?).await?) {
+                            if world.is_true(&world.call(&world.look_up("hermes_cli.config_migrations:_TEMPLATE_CACHE_TTL_LINE").await?, "fullmatch", Args::new([line.clone()])).await?).await? {
 found_2 = true;
 break 'search_3;
 }
@@ -3590,7 +3551,7 @@ break 'search_3;
                         .await?;
                         'search_8: while let Some(thing_10) = each_9.next(world).await? {
                             let line = thing_10;
-                            if (world.is_true(&world.call(&world.look_up("hermes_cli.config_migrations:_TEMPLATE_CACHE_TTL_LINE").await?, "fullmatch", Args::new([line.clone()])).await?).await?) {
+                            if world.is_true(&world.call(&world.look_up("hermes_cli.config_migrations:_TEMPLATE_CACHE_TTL_LINE").await?, "fullmatch", Args::new([line.clone()])).await?).await? {
 found_7 = true;
 break 'search_8;
 }
@@ -3937,7 +3898,7 @@ fn disable_suspicious_mcp_servers(mut locals: Locals) -> BoxFuture<'static, Resu
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             world
                 .call(
                     &world
@@ -3950,16 +3911,7 @@ fn disable_suspicious_mcp_servers(mut locals: Locals) -> BoxFuture<'static, Resu
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -4008,9 +3960,8 @@ fn disable_suspicious_mcp_servers_2(mut locals: Locals) -> BoxFuture<'static, Re
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut mcp_touched = Val::Bool(false);
         let mut issue = Val::None;
@@ -4731,7 +4682,7 @@ fn execute_migration_pass(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_12 = block(async {
+        block(async {
             world
                 .call(
                     &world
@@ -4744,16 +4695,7 @@ fn execute_migration_pass(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_12 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_4? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_4?;
         Ok(Val::tuple([
             config.clone(),
             stamp_to.clone(),
@@ -5068,27 +5010,19 @@ world.call(&effects, "extend", Args::new([call(world, "hermes_cli.config_migrati
 Ok(Flow::Next)
 }).await;
 }
-let end_10 = block(async {
+block(async {
 world.call(&world.look_up("hermes_cli.config_migrations:_KEPT").await?, "reset", Args::new([kept_token.clone()])).await?;
 world.call(&world.look_up("hermes_cli.config_migrations:_EFFECTS").await?, "reset", Args::new([effect_token.clone()])).await?;
 Ok(Flow::Next)
 }).await?;
-match end_10 {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-Flow::Break => break,
-Flow::Continue => continue,
-}
 match done_6? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
 Flow::Break => break,
-Flow::Continue => continue,
+Flow::Next | Flow::Return(_) | Flow::Continue => {}
 }
 }
 return Ok(Flow::Return(working.clone()));
 }).await;
-        let end_11 = block(async {
+        block(async {
             world
                 .call(
                     &world
@@ -5101,15 +5035,9 @@ return Ok(Flow::Return(working.clone()));
             Ok(Flow::Next)
         })
         .await?;
-        match end_11 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

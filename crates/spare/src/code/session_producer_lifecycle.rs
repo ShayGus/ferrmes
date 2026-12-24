@@ -391,11 +391,7 @@ fn open(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave_async(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave_async(world, &scope_2, done_3).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -429,11 +425,7 @@ fn open(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(bracket.clone())
     })
 }

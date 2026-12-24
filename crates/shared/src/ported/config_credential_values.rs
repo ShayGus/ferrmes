@@ -490,7 +490,7 @@ fn is_mask_write_back(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let mut each_6 = Each::of(world, &olds).await?;
                     'search_5: while let Some(thing_7) = each_6.next(world).await? {
                         let old = thing_7;
-                        if (contains(
+                        if contains(
                             world,
                             &call(
                                 world,
@@ -500,7 +500,7 @@ fn is_mask_write_back(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await?,
                             &candidate,
                         )
-                        .await?)
+                        .await?
                         {
                             found_4 = true;
                             break 'search_5;
@@ -590,11 +590,7 @@ fn stored_env_values(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::tuple([
             world
                 .call(
@@ -1047,7 +1043,7 @@ fn holds_mask(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let [part_5, part_6] = unpack(world, &thing_4).await?;
                     let k = part_5;
                     let v = part_6;
-                    if (world
+                    if world
                         .is_true(
                             &call(
                                 world,
@@ -1059,7 +1055,7 @@ fn holds_mask(mut locals: Locals) -> BoxFuture<'static, Result> {
                             )
                             .await?,
                         )
-                        .await?)
+                        .await?
                     {
                         found_1 = true;
                         break 'search_2;
@@ -1077,7 +1073,7 @@ fn holds_mask(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_9 = Each::of(world, &value).await?;
                 'search_8: while let Some(thing_10) = each_9.next(world).await? {
                     let v = thing_10;
-                    if (world
+                    if world
                         .is_true(
                             &call(
                                 world,
@@ -1086,7 +1082,7 @@ fn holds_mask(mut locals: Locals) -> BoxFuture<'static, Result> {
                             )
                             .await?,
                         )
-                        .await?)
+                        .await?
                     {
                         found_7 = true;
                         break 'search_8;
@@ -1118,7 +1114,7 @@ fn refuse_redacted_config_sets(mut locals: Locals) -> BoxFuture<'static, Result>
                 let [part_5, part_6] = unpack(world, &thing_4).await?;
                 let key = part_5;
                 let value_2 = part_6;
-                if (world
+                if world
                     .is_true(
                         &call(
                             world,
@@ -1127,7 +1123,7 @@ fn refuse_redacted_config_sets(mut locals: Locals) -> BoxFuture<'static, Result>
                         )
                         .await?,
                     )
-                    .await?)
+                    .await?
                 {
                     found_1 = true;
                     break 'search_2;

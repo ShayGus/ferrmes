@@ -62,9 +62,8 @@ fn collect_inline_catalog(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_3 = block(async {
             let mut each_4 = Each::of(
@@ -104,11 +103,7 @@ fn collect_inline_catalog(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         let mut done_9 = block(async {
             let [part_10, part_11] = unpack(
                 world,
@@ -167,11 +162,7 @@ fn collect_inline_catalog(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_9? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_9?;
         Ok(catalog.get())
     })
 }
@@ -313,11 +304,7 @@ fn build_inline_results(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         let next_offset = if ordered(
             world,
             &call(world, "builtins:len", Args::new([matches.clone()])).await?,

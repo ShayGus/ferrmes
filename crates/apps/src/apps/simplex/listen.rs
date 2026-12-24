@@ -102,7 +102,7 @@ async fn disconnect(me: &Live<'_>) -> Step<()> {
         let waiting = me.other("builtins:list").part_of("", [waiting]).await?;
         for number in 0..waiting.length().await? {
             if let Some(task) = waiting.item(number).await?
-                && !task.call::<bool>("done", ()).await?
+                && !task.says("done", ()).await?
             {
                 task.call::<Value>("cancel", ()).await?;
             }

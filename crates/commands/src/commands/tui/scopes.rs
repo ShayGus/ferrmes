@@ -158,7 +158,7 @@ async fn give_database(call: &Call, session: &Live<'_>, problem: &str) -> Step<(
         };
         match except(open.await)? {
             Ok(database) => {
-                own = database.clone();
+                own.clone_from(&database);
                 database
             }
             Err(error) => {

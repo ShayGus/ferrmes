@@ -21,11 +21,7 @@ fn write_tty(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             return Ok(Flow::Return(Val::None));
         })
         .await;
@@ -36,9 +32,8 @@ fn write_tty(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_6 = block(async {
             call(world, "sys:stdout.write", Args::new([seq.clone()])).await?;
@@ -52,11 +47,7 @@ fn write_tty(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_6 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_6? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_6?;
         Ok(Val::None)
     })
 }
@@ -945,9 +936,9 @@ fn warp_supported(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let [part_5, part_6] = unpack(world, &thing_4).await?;
                     let channel = part_5;
                     let last_broken = part_6;
-                    if ((contains(world, &client, &channel).await?)
+                    if (contains(world, &client, &channel).await?)
                         && (ordered(world, &client, &last_broken, std::cmp::Ordering::is_le)
-                            .await?))
+                            .await?)
                     {
                         found_1 = true;
                         break 'search_2;
@@ -992,11 +983,7 @@ fn warp_osc777(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let cwd = call(world, "os:getcwd", Args::default()).await?;
         let payload = {
             let new_3 = NewDict::default();

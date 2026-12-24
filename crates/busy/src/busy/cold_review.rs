@@ -134,7 +134,7 @@ pub(super) const RULES: &[Rule] = &[
         let Err(error) = except(refine(&gateway, &started).await)? else {
             return Ok(());
         };
-        if started.call("done", ()).await? {
+        if started.says("done", ()).await? {
             tracing::warn!("cold /refine failed after it started: {}", error.text());
             return Ok(());
         }

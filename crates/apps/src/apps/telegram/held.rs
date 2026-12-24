@@ -264,7 +264,7 @@ impl<'a> Adapter<'a> {
                 if is_running(Some(task)).await? {
                     continue;
                 }
-                if task.call::<bool>("cancelled", ()).await? {
+                if task.says("cancelled", ()).await? {
                     let text = "Telegram delayed inbound dispatch was cancelled during settlement";
                     return Err(broken(text));
                 }

@@ -86,9 +86,8 @@ fn one_override_scope_per_read_wrapper(mut locals: Locals) -> BoxFuture<'static,
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

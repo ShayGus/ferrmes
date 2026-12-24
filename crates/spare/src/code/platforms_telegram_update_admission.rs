@@ -241,12 +241,7 @@ Ok(Flow::Next)
                     .await;
                 }
             }
-            match done_9? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_9?;
         }
         Ok(Val::None)
     })
@@ -406,18 +401,13 @@ fn per_chat_update_processor_do_process_update(mut locals: Locals) -> BoxFuture<
                         .await;
                     }
                 }
-                match done_13? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_13?;
             }
             world.wait(coroutine.clone()).await?;
             Ok(Flow::Next)
         })
         .await;
-        let end_15 = block(async {
+        block(async {
 let waiting = Shared::of(list({ let mut all_16 = Vec::new();
 let mut each_17 = Each::of(world, &prevs).await?;
 while let Some(thing_18) = each_17.next(world).await? {
@@ -437,16 +427,7 @@ world.call(&prev, "add_done_callback", Args::new([release.clone()])).await?;
 }
 Ok(Flow::Next)
 }).await?;
-        match end_15 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_10? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_10?;
         Ok(Val::None)
     })
 }
@@ -469,9 +450,9 @@ fn per_chat_update_processor_do_process_update_release(
                 let mut each_3 = Each::of(world, &waiting.get()).await?;
                 'search_2: while let Some(thing_4) = each_3.next(world).await? {
                     let prev = thing_4;
-                    if (!(world
+                    if !(world
                         .is_true(&world.call(&prev, "done", Args::default()).await?)
-                        .await?))
+                        .await?)
                     {
                         found_1 = true;
                         break 'search_2;
@@ -613,7 +594,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        let end_5 = block(async {
+        block(async {
             world
                 .call(
                     &world.get(&this, "_current_claim").await?,
@@ -627,16 +608,7 @@ Ok(Flow::Next)
             Ok(Flow::Next)
         })
         .await?;
-        match end_5 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         Ok(Val::None)
     })
 }

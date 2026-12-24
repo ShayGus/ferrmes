@@ -33,12 +33,7 @@ let done_6 = block(async {
 call(world, "subprocess:run", Args::new([list(vec![text("taskkill"), text("/PID"), call(world, "builtins:str", Args::new([pid.clone()])).await?, text("/F")])]).with("capture_output", Val::Bool(true)).with("stdin", world.look_up("subprocess:DEVNULL").await?).with("timeout", Val::Int(5)).with("creationflags", world.call(&windows_hide_flags, "__call__", Args::default()).await?).with("check", Val::Bool(false))).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_5, done_6).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-Flow::Break => break,
-Flow::Continue => continue,
-}
+leave(world, &scope_5, done_6).await?;
 }
 else {
 let scope_7 = call(world, "plugins.platforms.whatsapp.adapter:suppress", Args::new([world.name("builtins:OSError")?])).await?;
@@ -48,21 +43,12 @@ call(world, "os:kill", Args::new([pid.clone(), world.look_up("signal:SIGTERM").a
 world.call(&signalled, "append", Args::new([pid.clone()])).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_7, done_8).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-Flow::Break => break,
-Flow::Continue => continue,
-}
+leave(world, &scope_7, done_8).await?;
 }
 }
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if !world.is_true(&signalled).await? {
             return Ok(Val::None);
         }
@@ -101,12 +87,7 @@ call(world, "os:kill", Args::new([pid.clone(), world.look_up("plugins.platforms.
 world.call(&world.look_up("plugins.platforms.whatsapp.adapter:logger").await?, "warning", Args::new([text("[whatsapp] SIGKILLed node bridge PID %d on port %d after it ignored SIGTERM"), pid.clone(), port.clone()])).await?;
 Ok(Flow::Next)
 }).await;
-            match leave(world, &scope_11, done_12).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            leave(world, &scope_11, done_12).await?;
         }
         call(
             world,
@@ -198,9 +179,8 @@ fn terminate_bridge_process(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             if !equal(
                 world,
@@ -308,12 +288,7 @@ fn terminate_bridge_process(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_11, done_12).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                leave(world, &scope_11, done_12).await?;
             }
             world
                 .call(
@@ -330,11 +305,7 @@ fn terminate_bridge_process(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_7, done_8).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_7, done_8).await?;
         Ok(Val::None)
     })
 }
@@ -449,17 +420,15 @@ fn authenticated_bridge_health(mut locals: Locals) -> BoxFuture<'static, Result>
                 }
             }
             match done_6? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
         .await;
         match leave_async(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let expected = world
             .call(
@@ -560,17 +529,15 @@ fn authenticated_bridge_health(mut locals: Locals) -> BoxFuture<'static, Result>
                 }
             }
             match done_12? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
         .await;
         match leave_async(world, &scope_8, done_9).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

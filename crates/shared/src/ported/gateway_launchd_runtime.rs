@@ -89,9 +89,8 @@ fn launchctl(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -325,11 +324,7 @@ fn gateway_job_record_gateway_pid(mut locals: Locals) -> BoxFuture<'static, Resu
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         world
             .set(
                 &this,
@@ -587,11 +582,7 @@ fn start_gateway_job(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_6, done_7).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_6, done_7).await?;
             done = call(
                 world,
                 "hermes_cli.gateway_launchd_runtime:_launchctl",
@@ -625,7 +616,7 @@ fn start_gateway_job(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_11 = block(async {
+        block(async {
             world
                 .call(
                     &plist,
@@ -636,16 +627,7 @@ fn start_gateway_job(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_11 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_5? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_5?;
         Ok(
             if !done.is_none()
                 && (equal(world, &world.get(&done, "returncode").await?, &Val::Int(0)).await?)

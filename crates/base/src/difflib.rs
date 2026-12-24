@@ -211,6 +211,6 @@ mod tests {
         assert_eq!(made, "--- a/x\n+++ b/x\n@@ -0,0 +1,2 @@\n+one\n+two\n");
         let gone = unified_diff(&lines("one\n"), &[], "a/x", "b/x").concat();
         assert_eq!(gone, "--- a/x\n+++ b/x\n@@ -1 +0,0 @@\n-one\n");
-        assert!(unified_diff(&text, &text, "a/x", "b/x").is_empty());
+        assert_eq!(unified_diff(&text, &text, "a/x", "b/x").concat(), "");
     }
 }

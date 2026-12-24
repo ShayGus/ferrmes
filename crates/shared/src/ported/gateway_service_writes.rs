@@ -155,9 +155,8 @@ fn timeout_config(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if world
@@ -729,10 +728,8 @@ fn open_launcher_dirs(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             let made = call(world, "os:lstat", Args::new([path.clone()])).await?;
             let fd = call(
@@ -814,23 +811,12 @@ fn open_launcher_dirs(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            let end_10 = block(async {
+            block(async {
                 call(world, "os:close", Args::new([fd.clone()])).await?;
                 Ok(Flow::Next)
             })
             .await?;
-            match end_10 {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
-            match done_8? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_8?;
         }
         Ok(Val::None)
     })

@@ -281,11 +281,7 @@ fn show_model_section(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         if !env_ghost.is_none()
             && (!equal(
                 world,
@@ -397,11 +393,7 @@ fn show_display_section(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let on_off = world.closure(
             "hermes_cli.config_show:_show_display_section.<locals>.<lambda>",
             &[],
@@ -1235,11 +1227,7 @@ fn show_compression_section(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_3 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         call(
             world,
             "builtins:print",
@@ -1632,9 +1620,8 @@ fn show_skill_settings(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

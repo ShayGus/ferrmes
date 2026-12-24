@@ -214,7 +214,7 @@ fn verify_sender_authentication(mut locals: Locals) -> BoxFuture<'static, Result
                 let [part_8, part_9] = unpack(world, &thing_7).await?;
                 let r = part_8;
                 let props = part_9;
-                if ((equal(world, &r, &text("pass")).await?)
+                if (equal(world, &r, &text("pass")).await?)
                     && world
                         .is_true(
                             &world
@@ -226,7 +226,7 @@ fn verify_sender_authentication(mut locals: Locals) -> BoxFuture<'static, Result
                                 )
                                 .await?,
                         )
-                        .await?)
+                        .await?
                 {
                     found_4 = true;
                     break 'search_5;
@@ -295,7 +295,7 @@ fn verify_sender_authentication(mut locals: Locals) -> BoxFuture<'static, Result
                 let [part_14, part_15] = unpack(world, &thing_13).await?;
                 let r = part_14;
                 let props = part_15;
-                if ((equal(world, &r, &text("pass")).await?)
+                if (equal(world, &r, &text("pass")).await?)
                     && world
                         .is_true(
                             &world
@@ -314,7 +314,7 @@ fn verify_sender_authentication(mut locals: Locals) -> BoxFuture<'static, Result
                                                     unpack(world, &thing_19).await?;
                                                 let p = part_20;
                                                 let _unused = part_21;
-                                                if (equal(world, &p, &text("header.d")).await?) {
+                                                if equal(world, &p, &text("header.d")).await? {
                                                     found_16 = true;
                                                     break 'search_17;
                                                 }
@@ -329,7 +329,7 @@ fn verify_sender_authentication(mut locals: Locals) -> BoxFuture<'static, Result
                                 )
                                 .await?,
                         )
-                        .await?)
+                        .await?
                 {
                     found_10 = true;
                     break 'search_11;

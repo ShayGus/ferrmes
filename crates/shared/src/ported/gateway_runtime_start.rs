@@ -148,9 +148,8 @@ fn daemon_python(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .call(&get_python_path, "__call__", Args::default())
@@ -536,11 +535,7 @@ fn spawn_unmanaged_gateway(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_9? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_9?;
         let mut child = Val::None;
         let scope_11 = output.clone();
         enter(world, &scope_11).await?;
@@ -613,19 +608,11 @@ fn spawn_unmanaged_gateway(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_13? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_13?;
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_11, done_12).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_11, done_12).await?;
         call(
             world,
             "hermes_cli.gateway_runtime_start:reap_in_background",
@@ -789,9 +776,8 @@ fn start_detached_replacement(mut locals: Locals) -> BoxFuture<'static, Result> 
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -855,9 +841,8 @@ fn stdio_log_size(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -921,11 +906,7 @@ fn startup_failure_report(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -939,11 +920,7 @@ fn startup_failure_report(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let mut lines = item(
             world,
             &list({

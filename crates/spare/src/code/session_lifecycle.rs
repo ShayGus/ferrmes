@@ -27,9 +27,8 @@ fn session_lifecycle_mixin_is_session_ended_in_db(
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let [part_3, part_4] = unpack(
             world,
@@ -115,9 +114,8 @@ fn session_lifecycle_mixin_update_entry(mut locals: Locals) -> BoxFuture<'static
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if save.is_none() {
             world.call(&this, "_ensure_loaded", Args::default()).await?;
@@ -130,11 +128,7 @@ fn session_lifecycle_mixin_update_entry(mut locals: Locals) -> BoxFuture<'static
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_3, done_4).await?;
         }
         world
             .call(
@@ -179,9 +173,8 @@ fn session_lifecycle_mixin_update_entry_metadata(mut locals: Locals) -> BoxFutur
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .call(&this, "_save_entry", Args::new([session_key.clone()]))
@@ -282,11 +275,7 @@ fn session_lifecycle_mixin_update_all_entries_locked(
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if !save.is_none() {
             world
                 .call(
@@ -670,9 +659,8 @@ fn session_lifecycle_mixin_turn_strikes(mut locals: Locals) -> BoxFuture<'static
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1135,11 +1123,7 @@ fn session_lifecycle_mixin_prune_old_entries(mut locals: Locals) -> BoxFuture<'s
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if !save.is_none() {
             world
                 .call(

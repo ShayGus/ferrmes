@@ -62,9 +62,8 @@ fn fanout_transport_drain(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             let mut done_5 = block(async {
 write_current = call(world, "builtins:getattr", Args::new([world.get(&peer.get(), "transport").await?, text("write_many_if_current_async"), Val::None])).await?;
@@ -118,9 +117,8 @@ Ok(Flow::Next)
                 }
             }
             match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => continue,
+                Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if !world.is_true(&ok_).await? {
                 let scope_13 = world.get(&this.get(), "_lock").await?;
@@ -144,9 +142,8 @@ Ok(Flow::Next)
                 })
                 .await;
                 match leave(world, &scope_13, done_14).await? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break | Flow::Continue => continue,
+                    Flow::Continue => continue,
+                    Flow::Next | Flow::Return(_) | Flow::Break => {}
                 }
                 return Ok(Val::None);
             }

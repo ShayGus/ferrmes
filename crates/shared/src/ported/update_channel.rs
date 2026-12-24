@@ -832,9 +832,8 @@ fn packaged_channel_from_stamp(mut locals: Locals) -> BoxFuture<'static, Result>
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         if tag.is_none() {
@@ -916,14 +915,14 @@ fn channel_build_branding(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let [part_5, part_6] = unpack(world, &thing_4).await?;
                 let key = part_5;
                 let value = part_6;
-                if (equal(
+                if equal(
                     world,
                     &world
                         .call(&identity, "get", Args::new([key.clone()]))
                         .await?,
                     &value,
                 )
-                .await?)
+                .await?
                 {
                     found_1 = true;
                     break 'search_2;
@@ -1302,9 +1301,8 @@ fn tracks_official_origin(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut in_origin = Val::Bool(false);
         let mut match_ = Val::None;
@@ -1702,11 +1700,7 @@ fn handle_metadata_args(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         call(
             world,
             "builtins:print",
@@ -1817,7 +1811,7 @@ fn channel_write_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                let end_7 = block(async {
+                block(async {
                     if equal(world, &world.look_up("os:name").await?, &text("nt")).await? {
                         world.call(&lock, "seek", Args::new([Val::Int(0)])).await?;
                         world
@@ -1846,32 +1840,15 @@ fn channel_write_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await?;
-                match end_7 {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
-                match done_6? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                done_6?;
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_3, done_4).await?;
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -1977,9 +1954,8 @@ fn write_channel_record(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2265,12 +2241,7 @@ fn stale_channel_records(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_5?;
         }
         Ok(stale.clone())
     })

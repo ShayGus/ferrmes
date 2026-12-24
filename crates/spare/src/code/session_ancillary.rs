@@ -54,13 +54,13 @@ fn subagent_control(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await?;
                 'search_2: while let Some(thing_4) = each_3.next(world).await? {
                     let k = thing_4;
-                    if (!(world
+                    if !(world
                         .is_instance(
                             &world.call(&params, "get", Args::new([k.clone()])).await?,
                             &world.name("builtins:str")?,
                         )
                         .await?)
-                        || !(world.is_true(&item(world, &params, &k).await?).await?))
+                        || !(world.is_true(&item(world, &params, &k).await?).await?)
                     {
                         found_1 = true;
                         break 'search_2;
@@ -182,11 +182,7 @@ fn subagent_control(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_7, done_8).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_7, done_8).await?;
         if !world.is_true(&steer).await? && child.is_none() {
             let stop_unregistered_continue = world
                 .look_up("agent.subagents.auto_resume:stop_unregistered_continue")
@@ -296,9 +292,8 @@ fn subagent_control(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_15, done_16).await? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             if child.is_none() && recorded.is_none() {
                 return Err(raised(
@@ -404,11 +399,7 @@ fn subagent_control(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_25, done_26).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_25, done_26).await?;
         Ok({
             let new_31 = NewDict::default();
             new_31.put(
@@ -819,11 +810,7 @@ fn show_tools_build(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok({
             let new_13 = NewDict::default();
             new_13.put(
@@ -1170,17 +1157,15 @@ fn reload_skills_rescan(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1237,9 +1222,9 @@ fn attach_file(mut locals: Locals) -> BoxFuture<'static, Result> {
                     if !(!equal(world, &key, &text("staged_upload")).await?) {
                         continue;
                     }
-                    if (!(world
+                    if !(world
                         .is_instance(&value, &world.name("builtins:str")?)
-                        .await?))
+                        .await?)
                     {
                         found_1 = true;
                         break 'search_2;
@@ -1499,11 +1484,7 @@ fn attach_file(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_7? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_7?;
         let ref_path = if !policy.get().is_none() {
             world
                 .call(
@@ -1723,11 +1704,7 @@ fn messaging_attachment_cwd(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !equal(world, &routed, &home).await? {
             return Err(raised(
                 world,
@@ -1789,11 +1766,7 @@ fn messaging_attachment_cwd(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         if !world.is_true(&cwd).await? {
             return Err(raised(
                 world,
@@ -1866,9 +1839,8 @@ fn messaging_attachment_cwd(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1956,7 +1928,7 @@ fn reachable_upload_home(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_8 = Each::of(world, &homes).await?;
                 'search_7: while let Some(thing_9) = each_8.next(world).await? {
                     let home = thing_9;
-                    if (equal(
+                    if equal(
                         world,
                         &world
                             .call(
@@ -1969,7 +1941,7 @@ fn reachable_upload_home(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await?,
                         &target,
                     )
-                    .await?)
+                    .await?
                     {
                         found_6 = true;
                         break 'search_7;
@@ -1998,9 +1970,8 @@ fn reachable_upload_home(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2142,11 +2113,7 @@ fn approvals(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if world.is_true(&ack).await? {
             let ack_gateway_approval = world.look_up("approval.gate:ack_gateway_approval").await?;
             let route = {
@@ -2579,9 +2546,8 @@ fn while_live(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2622,9 +2588,8 @@ fn locked_projection(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2916,9 +2881,8 @@ fn owned_targets_targets(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_5, done_6).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3702,9 +3666,8 @@ fn reload_mcp_reconcile(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4028,11 +3991,7 @@ fn require_current_route(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -4410,9 +4369,8 @@ fn subagent_records(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_2, done_3).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4466,7 +4424,7 @@ fn below_owned(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_3 = Each::of(world, &owned).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let r = thing_4;
-                if (world
+                if world
                     .is_true(
                         &world
                             .call(
@@ -4481,7 +4439,7 @@ fn below_owned(mut locals: Locals) -> BoxFuture<'static, Result> {
                             )
                             .await?,
                     )
-                    .await?)
+                    .await?
                 {
                     found_1 = true;
                     break 'search_2;
@@ -4852,11 +4810,7 @@ fn read_tail_file(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_3, done_4).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -4870,9 +4824,8 @@ fn read_tail_file(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok({
             let new_7 = NewDict::default();
@@ -4950,11 +4903,7 @@ fn process_lineage(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         call(
             world,
             "gateway.session_ancillary:_compression_lineage",
@@ -5241,9 +5190,8 @@ fn process_snapshot(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

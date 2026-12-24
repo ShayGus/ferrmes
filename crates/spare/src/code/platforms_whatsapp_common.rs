@@ -260,9 +260,8 @@ fn resolve_whatsapp_bridge_dir(locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         if world
@@ -310,11 +309,7 @@ fn resolve_whatsapp_bridge_dir(locals: Locals) -> BoxFuture<'static, Result> {
                     done_3 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_3?;
             return Ok(hermes_home_bridge.clone());
         }
         let mut done_5 = block(async {
@@ -354,9 +349,8 @@ return Ok(Flow::Return(install_bridge.clone()));
             }
         }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

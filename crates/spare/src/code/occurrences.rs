@@ -51,9 +51,8 @@ fn scheduled_instant(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -105,11 +104,7 @@ let conn = entered_4;
 rows = world.call(&world.call(&conn, "execute", Args::new([text("SELECT id, finished_at, claimed_at FROM executions WHERE job_id=? AND scheduled_instant=? AND status='completed'"), Val::tuple([call(world, "builtins:str", Args::new([item(world, &job, &text("id")).await?])).await?, instant.clone()])])).await?, "fetchall", Args::default()).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_2, done_3).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_2, done_3).await?;
 let mut each_5 = Each::of(world, &rows).await?;
 while let Some(thing_6) = each_5.next(world).await? {
 let row = thing_6;
@@ -144,9 +139,8 @@ return Ok(Flow::Return(Val::Bool(false)));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

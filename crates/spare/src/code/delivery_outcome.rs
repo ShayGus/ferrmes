@@ -74,9 +74,8 @@ Ok(Flow::Next)
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -120,9 +119,9 @@ fn reported_outcomes(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
             all_4
         });
-        let mut unknown = Val::None;
+        let mut unknown_ = Val::None;
         let mut done_9 = block(async {
-            unknown = call(
+            unknown_ = call(
                 world,
                 "cron.delivery_outcome:_unknown_deliveries",
                 Args::new([candidates.clone()]),
@@ -159,11 +158,10 @@ new_11.done() }));
             }
         }
         match done_9? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
-        let mut each_16 = Each::of(world, &unknown).await?;
+        let mut each_16 = Each::of(world, &unknown_).await?;
         while let Some(thing_17) = each_16.next(world).await? {
             let key = thing_17;
             put_item(world, &outcomes, &key, text("unknown")).await?;
@@ -221,9 +219,8 @@ fn previous_output_delivery_note(mut locals: Locals) -> BoxFuture<'static, Resul
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let note = world
             .call(

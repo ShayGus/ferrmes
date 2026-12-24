@@ -67,9 +67,8 @@ row = world.call(&world.call(&conn, "execute", Args::new([text("SELECT * FROM de
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(world, "builtins:dict", Args::new([row.clone()])).await
     })
@@ -134,12 +133,7 @@ fn drain(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            leave(world, &scope_3, done_4).await?;
             let done_5 = block(async {
                 let mut done_6 = block(async {
                     error = world
@@ -190,11 +184,7 @@ fn drain(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_6? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                done_6?;
                 if world
                     .is_true(
                         &call(
@@ -284,7 +274,7 @@ fn drain(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            let end_9 = block(async {
+            block(async {
                 let scope_10 = world.look_up("cron.delivery_queue:_lock").await?;
                 enter(world, &scope_10).await?;
                 let done_11 = block(async {
@@ -300,26 +290,11 @@ fn drain(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_10, done_11).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_10, done_11).await?;
                 Ok(Flow::Next)
             })
             .await?;
-            match end_9 {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_5?;
             processed = change(world, Op::Add, &processed, &Val::Int(1)).await?;
         }
         Ok(processed.clone())
@@ -357,9 +332,8 @@ call(world, "cron.delivery_queue:_prune_terminal_unlocked", Args::new([conn.clon
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if row.is_none() {
             return Ok(text("timed out waiting for live gateway delivery"));
@@ -641,11 +615,7 @@ fn enqueue_and_wait_terminal_row(mut locals: Locals) -> BoxFuture<'static, Resul
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         Ok(
             if world.is_true(&row).await?

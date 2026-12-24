@@ -1832,7 +1832,9 @@ dependencies = [
  "ferrmes-agent",
  "ferrmes-apps",
  "ferrmes-automation",
+ "ferrmes-background",
  "ferrmes-base",
+ "ferrmes-boards",
  "ferrmes-busy",
  "ferrmes-clients",
  "ferrmes-commands",
@@ -1864,6 +1866,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "signal-hook",
  "tempfile",
  "thiserror 2.0.21",
@@ -1989,6 +1992,8 @@ dependencies = [
  "ferrmes-access",
  "ferrmes-base",
  "ferrmes-delivery",
+ "ferrmes-objects",
+ "ferrmes-stdlib",
  "jiff 1.1.1",
  "regex",
  "rusqlite",
@@ -2027,6 +2032,14 @@ dependencies = [
  "tracing-subscriber",
  "unicode-normalization",
  "uuid",
+]
+
+[[package]]
+name = "ferrmes-boards"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
 ]
 
 [[package]]
@@ -2398,7 +2411,7 @@ dependencies = [
  "ferrmes-base",
  "ferrmes-busy",
  "ferrmes-turn",
- "percent-encoding",
+ "form_urlencoded",
  "regex",
  "rusqlite",
  "rustix",
@@ -2483,9 +2496,17 @@ dependencies = [
  "dns-lookup",
  "fallible-iterator",
  "fancy-regex",
+ "ferrmes-access",
+ "ferrmes-background",
  "ferrmes-base",
+ "ferrmes-boards",
+ "ferrmes-conversation",
+ "ferrmes-helpers",
  "ferrmes-objects",
+ "ferrmes-pm",
+ "ferrmes-shared",
  "ferrmes-storage",
+ "ferrmes-talk",
  "form_urlencoded",
  "futures-util",
  "glob",
@@ -2498,6 +2519,7 @@ dependencies = [
  "jiff 1.1.1",
  "libc",
  "md-5",
+ "nix",
  "path-clean",
  "pathdiff",
  "percent-encoding",
@@ -2634,6 +2656,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-rustls 0.26.6",
  "tokio-util",
  "tracing",
  "url",

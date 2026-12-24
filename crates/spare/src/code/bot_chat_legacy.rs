@@ -362,10 +362,8 @@ fn drain_legacy_pending(locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if equal(
                 world,

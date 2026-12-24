@@ -157,12 +157,7 @@ fn running_named_slots(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_4? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_4?;
         }
         Ok(up.clone())
     })
@@ -302,11 +297,7 @@ fn set_down_marker(mut locals: Locals) -> BoxFuture<'static, Result> {
                         done_2 = block(async { Ok(Flow::Next) }).await;
                     }
                 }
-                match done_2? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                done_2?;
                 return Ok(Flow::Return(Val::None));
             }
             let flags = op(
@@ -363,9 +354,8 @@ fn set_down_marker(mut locals: Locals) -> BoxFuture<'static, Result> {
                             }
                         }
                         match done_6? {
-                            Flow::Next => {}
                             flow @ Flow::Return(_) => return Ok(flow),
-                            flow => return Ok(flow),
+                            Flow::Next | Flow::Break | Flow::Continue => {}
                         }
                         call(
                             world,
@@ -386,9 +376,8 @@ fn set_down_marker(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_4? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             let done_8 = block(async {
                 let account = world
@@ -409,38 +398,23 @@ fn set_down_marker(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            let end_9 = block(async {
+            block(async {
                 call(world, "os:close", Args::new([fd.clone()])).await?;
                 Ok(Flow::Next)
             })
             .await?;
-            match end_9 {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
-            match done_8? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_8?;
             Ok(Flow::Next)
         })
         .await;
-        let end_10 = block(async {
+        block(async {
             call(world, "os:close", Args::new([slot_fd.clone()])).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_10 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -501,11 +475,7 @@ fn wait_down(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }

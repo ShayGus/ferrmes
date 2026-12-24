@@ -33,9 +33,8 @@ fn owner_is_live(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if started_at.is_none() {
             return Ok(Val::Bool(
@@ -97,11 +96,7 @@ world.call(&conn, "execute", Args::new([text("INSERT INTO executions\n          
 record = call(world, "cron.executions:_fetch", Args::new([conn.clone(), execution_id.clone()])).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if !!record.is_none() {
             return Err(raised(
                 world,
@@ -136,11 +131,7 @@ return Err(raised(world, &call(world, "builtins:RuntimeError", Args::new([text("
 }
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -163,9 +154,8 @@ record = call(world, "cron.executions:_fetch", Args::new([conn.clone(), executio
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -209,9 +199,8 @@ record = call(world, "cron.executions:_fetch", Args::new([conn.clone(), executio
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -262,11 +251,7 @@ call(world, "cron.executions:_prune_unlocked", Args::new([conn.clone()])).await?
 record = call(world, "cron.executions:_fetch", Args::new([conn.clone(), execution_id.clone()])).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         call(
             world,
             "cron.executions:_emit_execution_state",
@@ -326,9 +311,8 @@ record = call(world, "cron.executions:_fetch", Args::new([conn.clone(), executio
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -402,11 +386,7 @@ call(world, "cron.executions:_prune_unlocked", Args::new([conn.clone()])).await?
 }
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let mut each_6 = Each::of(world, &recovered).await?;
         while let Some(thing_7) = each_6.next(world).await? {
             record = thing_7;
@@ -462,9 +442,8 @@ call(world, "cron.executions:_prune_unlocked", Args::new([conn.clone()])).await?
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -503,9 +482,8 @@ call(world, "cron.executions:_prune_unlocked", Args::new([conn.clone()])).await?
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -615,11 +593,7 @@ shown_10.push_str(") AND status IN ('claimed', 'running')\n               ORDER 
 Val::from(shown_10) }, clean.clone()])).await?, "fetchall", Args::default()).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_7, done_8).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_7, done_8).await?;
         let live = NewDict::default().done();
         let mut each_11 = Each::of(world, &rows).await?;
         while let Some(thing_12) = each_11.next(world).await? {
@@ -707,11 +681,7 @@ shown_10.push_str("))\n                  WHERE rn=1)");
 Val::from(shown_10) }, clean.clone()])).await?, "fetchall", Args::default()).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_7, done_8).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_7, done_8).await?;
         Ok({
             let new_11 = NewDict::default();
             let mut each_12 = Each::of(world, &rows).await?;

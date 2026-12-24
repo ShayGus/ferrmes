@@ -113,7 +113,7 @@ fn section<'a>(config: &'a Value, name: &str) -> &'a Value {
 
 fn offers_profile(config: &Value) -> bool {
     let mode = section(config, "profile_build").as_str();
-    !mode.is_some_and(|mode| strip(mode).to_lowercase() == "off")
+    mode.is_none_or(|mode| strip(mode).to_lowercase() != "off")
 }
 
 fn is_seen(config: &Value, flag: &str) -> bool {
@@ -142,7 +142,7 @@ async fn first_note(near: &Live<'_>, is_first: bool, config: &Value) -> Step<Opt
                     &[],
                     &error,
                 )
-                .await?
+                .await?;
             }
         }
     }

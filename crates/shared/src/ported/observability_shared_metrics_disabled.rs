@@ -49,9 +49,8 @@ fn current_surface(locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         Ok(surface.clone())
@@ -140,9 +139,8 @@ fn bundled_plugin_names(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -425,10 +423,10 @@ fn setting_transitions(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Each::of(world, &Val::tuple([before.clone(), after.clone()])).await?;
                 'search_6: while let Some(thing_8) = each_7.next(world).await? {
                     let value = thing_8;
-                    if (world
+                    if world
                         .is_instance(&value, &world.name("builtins:str")?)
                         .await?
-                        && (contains(world, &value, &text("${")).await?))
+                        && (contains(world, &value, &text("${")).await?)
                     {
                         found_5 = true;
                         break 'search_6;
@@ -934,12 +932,7 @@ fn config_transitions(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_3?;
         }
         Ok(found.clone())
     })
@@ -1000,7 +993,7 @@ fn hermes_applied_write(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             world
                 .call(
                     &world
@@ -1013,16 +1006,7 @@ fn hermes_applied_write(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1085,7 +1069,7 @@ fn record(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        let end_3 = block(async {
+        block(async {
             world
                 .call(
                     &reset_hermes_home_override,
@@ -1096,16 +1080,7 @@ fn record(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_3 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1203,9 +1178,8 @@ return Ok(Val::None);
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1263,9 +1237,8 @@ return Ok(Val::None);
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1391,9 +1364,8 @@ fn record_skill_removed(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

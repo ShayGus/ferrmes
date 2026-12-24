@@ -177,9 +177,8 @@ fn standalone_send(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let cli_path = call(
             world,
@@ -390,9 +389,8 @@ Ok(Flow::Next)
             }
         }
         match done_10? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !equal(world, &code_, &Val::Int(0)).await? {
             return call(

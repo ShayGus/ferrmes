@@ -101,7 +101,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        let end_3 = block(async {
+        block(async {
             let mut done_4 = block(async {
                 call(world, "os:unlink", Args::new([wav_path.clone()])).await?;
                 Ok(Flow::Next)
@@ -113,23 +113,13 @@ Ok(Flow::Next)
                     done_4 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_4? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_4?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_3 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

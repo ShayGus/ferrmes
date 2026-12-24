@@ -48,9 +48,8 @@ world.call(&conn, "execute", Args::new([text("UPDATE cron_incidents SET state=? 
 return Ok(Flow::Return(Val::Bool(true)));
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

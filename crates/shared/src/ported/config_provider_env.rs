@@ -172,11 +172,7 @@ fn provider_entries(locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
             put_global(
                 world,
                 "hermes_cli.config_provider_env",

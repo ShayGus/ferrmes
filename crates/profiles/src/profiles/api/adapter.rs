@@ -543,6 +543,7 @@ fn addresses(has_cron: bool) -> Value {
 }
 
 /// The settings of the interface, and everything empty that it holds while it runs.
+#[expect(clippy::too_many_lines, reason = "it is one list of fields")]
 async fn start(this: &Live<'_>) -> Done<()> {
     let config = this.given("config");
     let app = json!(Object::name(api!("Platform.API_SERVER")));
@@ -580,7 +581,6 @@ async fn start(this: &Live<'_>) -> Done<()> {
         .part_of("", [&extra])
         .await?;
     let [host, port] = [0, 1].map(|place| made("operator:getitem", &(&address, place)));
-    let dict = made("builtins:dict", &NONE);
     set_all(
         this,
         &[
@@ -626,6 +626,13 @@ async fn start(this: &Live<'_>) -> Done<()> {
         ],
     )
     .await?;
+    start_state(this).await
+}
+
+/// The databases of the interface and its counts, all empty.
+async fn start_state(this: &Live<'_>) -> Done<()> {
+    let own = |method: &str| made("operator:call", &[given(&format!("self.{method}"))]);
+    let dict = made("builtins:dict", &NONE);
     let home = made("hermes_constants:get_hermes_home", &NONE);
     let gate = json!({"drain_gate": given("self._drain_gate")});
     set_all(
@@ -664,10 +671,7 @@ async fn start(this: &Live<'_>) -> Done<()> {
             // The last model that worked, for each key of a chat. It helps when the settings give no model for a moment.
             ("_last_resolved_model", dict.clone()),
             ("_session_db_lock", Value::Null),
-            (
-                "_max_concurrent_runs",
-                own("_resolve_max_concurrent_runs", Vec::new()),
-            ),
+            ("_max_concurrent_runs", own("_resolve_max_concurrent_runs")),
             ("_history_tool_output_max_chars", output),
             ("_inflight_agent_runs", 0.into()),
             ("_shutdown_interruptible_agents", dict),
@@ -677,7 +681,7 @@ async fn start(this: &Live<'_>) -> Done<()> {
             ),
             ("gateway_runner", Value::Null),
             ("_pending_agent_requests", 0.into()),
-            ("_metrics_day", own("_metrics_day_key", Vec::new())),
+            ("_metrics_day", own("_metrics_day_key")),
             ("_metrics_requests_today", 0.into()),
             ("_metrics_messages_today", 0.into()),
             ("_metrics_tokens_today", 0.into()),
@@ -708,7 +712,7 @@ async fn fire(own: &Live<'_>) -> Done<Value> {
     let begin: f64 = clock.call("time", ()).await?;
     let request = own.given("request");
     let login: String = request.call("headers.get", ("Authorization", "")).await?;
-    let token = login.strip_prefix("Bearer ").map(strip).unwrap_or_default();
+    let token = login.strip_prefix("Bearer ").map_or_default(strip);
     let verify = |name: &str| own.other(&format!("plugins.cron_providers.chronos.verify:{name}"));
     let verifier = verify("get_fire_verifier").make("", ()).await?;
     let mut named = Dictionary::default();

@@ -102,11 +102,7 @@ fn wstransport_write(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_2, done_3).await?;
             return Ok(Val::Bool(
                 !(world.is_true(&world.get(&this, "_closed").await?).await?),
             ));
@@ -164,9 +160,8 @@ fn wstransport_write(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_4, done_5).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_8 = block(async {
             world
@@ -225,9 +220,8 @@ return Ok(Flow::Return(Val::Bool(!(world.is_true(&world.get(&this, "_closed").aw
             }
         }
         match done_8? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -289,18 +283,16 @@ return Ok(Flow::Return(Val::None));
 }
 }
 match done_7? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-Flow::Break => break,
 Flow::Continue => continue,
+Flow::Next | Flow::Break => {}
 }
 }
 Ok(Flow::Next)
 }).await;
         match leave_async(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

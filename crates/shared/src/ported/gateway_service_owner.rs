@@ -26,11 +26,7 @@ fn pinned_home(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_2, done_3).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_2, done_3).await?;
                 Ok(Flow::Next)
             })
             .await;
@@ -56,9 +52,8 @@ fn pinned_home(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             let env = if world
                 .is_instance(&data, &world.name("builtins:dict")?)
@@ -158,9 +153,8 @@ fn resolve(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -262,9 +256,8 @@ fn service_home_for_unit(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -404,11 +397,7 @@ fn unit_belongs_to_caller(mut locals: Locals) -> BoxFuture<'static, Result> {
                     done_1 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         let belongs = call(
             world,
@@ -506,9 +495,8 @@ fn foreign_systemd_unit_home(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if equal(world, &unit, &mine).await? {
             return Ok(Val::None);
@@ -578,7 +566,7 @@ fn service_operation(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             world
                 .call(
                     &world
@@ -613,16 +601,7 @@ fn service_operation(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -645,7 +624,7 @@ fn separate_service_operations(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             world
                 .call(
                     &world
@@ -658,16 +637,7 @@ fn separate_service_operations(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -861,13 +831,13 @@ fn note_system_unit_home(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_8 = Each::of(world, &records).await?;
             'search_7: while let Some(thing_9) = each_8.next(world).await? {
                 let record_2 = thing_9;
-                if (world.is_true(&record_2).await?
+                if world.is_true(&record_2).await?
                     && (!equal(
                         world,
                         &item(world, &record_2, &Val::Int(1)).await?,
                         &call(world, "builtins:str", Args::new([home.clone()])).await?,
                     )
-                    .await?))
+                    .await?)
                 {
                     found_6 = true;
                     break 'search_7;
@@ -1035,9 +1005,8 @@ fn unit_account(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if equal(
@@ -1606,19 +1575,16 @@ fn temp_home_in_service_definition(mut locals: Locals) -> BoxFuture<'static, Res
                 }
             }
             match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if {
                 let mut found_5 = false;
                 let mut each_7 = Each::of(world, &temp_roots).await?;
                 'search_6: while let Some(thing_8) = each_7.next(world).await? {
                     let root = thing_8;
-                    if ((equal(world, &resolved, &root).await?)
-                        || (contains(world, &world.get(&resolved, "parents").await?, &root)
-                            .await?))
+                    if (equal(world, &resolved, &root).await?)
+                        || (contains(world, &world.get(&resolved, "parents").await?, &root).await?)
                     {
                         found_5 = true;
                         break 'search_6;

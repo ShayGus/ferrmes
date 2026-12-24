@@ -53,7 +53,7 @@ fn is_legacy_template_soul(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let t = thing_4;
-                if (equal(
+                if equal(
                     world,
                     &normalized,
                     &call(
@@ -63,7 +63,7 @@ fn is_legacy_template_soul(mut locals: Locals) -> BoxFuture<'static, Result> {
                     )
                     .await?,
                 )
-                .await?)
+                .await?
                 {
                     found_1 = true;
                     break 'search_2;

@@ -33,7 +33,7 @@ fn topic_gone(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_3 = Each::of(world, &markers).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let m = thing_4;
-                if (contains(
+                if contains(
                     world,
                     &world
                         .call(
@@ -44,7 +44,7 @@ fn topic_gone(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await?,
                     &m,
                 )
-                .await?)
+                .await?
                 {
                     found_1 = true;
                     break 'search_2;

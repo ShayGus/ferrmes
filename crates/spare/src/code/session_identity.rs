@@ -61,9 +61,8 @@ fn canonical_identity(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -446,11 +445,7 @@ fn resolve_identity(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_10? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_10?;
             world
                 .set(&source, "profile", {
                     let first_13 = routed.clone();
@@ -532,11 +527,7 @@ fn resolve_identity(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_15? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_15?;
         identity = call(
             world,
             "gateway.session_identity:RoutingIdentity",

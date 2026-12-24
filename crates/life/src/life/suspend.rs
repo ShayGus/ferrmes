@@ -485,7 +485,7 @@ async fn is_idle(runner: &Live<'_>) -> Step<bool> {
         };
         if let Some(tasks) = tasks {
             for task in things(&tasks).await? {
-                if !task.call::<bool>("done", ()).await? {
+                if !task.says("done", ()).await? {
                     return Ok(true);
                 }
             }

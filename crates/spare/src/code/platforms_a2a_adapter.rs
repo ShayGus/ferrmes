@@ -181,9 +181,8 @@ return Ok(Flow::Return(Val::tuple([world.get(&world.look_up("plugins.platforms.a
 }
 }
 match done_3? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 }
 Ok(Flow::Next)
@@ -196,9 +195,8 @@ Ok(Flow::Next)
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
     })

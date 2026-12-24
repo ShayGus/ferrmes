@@ -111,9 +111,8 @@ fn verify_one(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !(world
             .is_instance(&header, &world.name("builtins:dict")?)
@@ -251,10 +250,9 @@ return Ok(Flow::Continue);
                 }
             }
             match done_10? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Break => {}
             }
         }
         Ok(Val::Bool(false))
@@ -374,9 +372,8 @@ fn verify_card_signatures(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut each_5 = Each::of(world, &signatures).await?;
         while let Some(thing_6) = each_5.next(world).await? {

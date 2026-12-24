@@ -316,11 +316,7 @@ fn special(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_5, done_6).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_5, done_6).await?;
             if world.is_true(&world.get(&mgr, "superseded").await?).await? {
                 world.call(&mgr, "refresh", Args::default()).await?;
                 return Ok({
@@ -509,11 +505,7 @@ fn invoke(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let state = world.get(&mgr, "state").await?;
         put_item(
             world,

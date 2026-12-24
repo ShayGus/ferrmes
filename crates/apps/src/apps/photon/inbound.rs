@@ -329,7 +329,7 @@ async fn no_longer_waits(me: &Live<'_>, chat: &Value) -> Step<bool> {
     let Some(task) = waiting.item(1).await? else {
         return Ok(false);
     };
-    if task.call("done", ()).await? {
+    if task.says("done", ()).await? {
         return Ok(false);
     }
     task.call::<IgnoredAny>("cancel", ()).await?;

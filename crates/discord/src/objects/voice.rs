@@ -234,7 +234,7 @@ async fn to_wav(world: &World, sound: &[u8], file: &str) -> Result<()> {
 fn open_file(args: Args, _: &World) -> BoxFuture<'_, Result> {
     Box::pin(async move {
         let program = args.named("executable").map(Val::to_text);
-        let options = args.named("options").map(Val::to_text).unwrap_or_default();
+        let options = args.named("options").map_or_default(Val::to_text);
         let options: Vec<&str> = options.split_whitespace().collect();
         let program = program.as_deref().unwrap_or("ffmpeg");
         let file = File::open(program, &args.need(0, "source")?.to_text(), &options);

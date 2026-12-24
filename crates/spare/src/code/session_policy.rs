@@ -682,7 +682,7 @@ fn build_policy(mut locals: Locals) -> BoxFuture<'static, Result> {
                 )
                 .await;
         }
-        let unknown = call(
+        let unknown_ = call(
             world,
             "builtins:sorted",
             Args::new([op(
@@ -696,7 +696,7 @@ fn build_policy(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?]),
         )
         .await?;
-        if world.is_true(&unknown).await?
+        if world.is_true(&unknown_).await?
             || !(world
                 .is_instance(&source, &world.name("builtins:str")?)
                 .await?)
@@ -711,19 +711,23 @@ fn build_policy(mut locals: Locals) -> BoxFuture<'static, Result> {
                 world,
                 "gateway.session_policy:_refuse",
                 Args::new([
-                    if world.is_true(&unknown).await? {
+                    if world.is_true(&unknown_).await? {
                         {
                             let mut shown_1 = String::new();
                             shown_1.push_str("params.");
-                            shown_1 +=
-                                &shown(world, &item(world, &unknown, &Val::Int(0)).await?, ' ', "")
-                                    .await?;
+                            shown_1 += &shown(
+                                world,
+                                &item(world, &unknown_, &Val::Int(0)).await?,
+                                ' ',
+                                "",
+                            )
+                            .await?;
                             Val::from(shown_1)
                         }
                     } else {
                         text("source")
                     },
-                    if world.is_true(&unknown).await? {
+                    if world.is_true(&unknown_).await? {
                         text("unknown create field")
                     } else {
                         {
@@ -1323,11 +1327,7 @@ fn build_policy(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_16? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_16?;
             rules = call(
                 world,
                 "json:dumps",
@@ -2213,9 +2213,8 @@ return Ok(Flow::Return(Val::Bool(false)));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3225,7 +3224,7 @@ fn adopt_stored_policy(mut locals: Locals) -> BoxFuture<'static, Result> {
         {
             return Ok(data.clone());
         }
-        let unknown = call(
+        let unknown_ = call(
             world,
             "builtins:tuple",
             Args::new([call(
@@ -3244,7 +3243,7 @@ fn adopt_stored_policy(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?]),
         )
         .await?;
-        if !world.is_true(&unknown).await? {
+        if !world.is_true(&unknown_).await? {
             return Ok(data.clone());
         }
         if !contains(
@@ -3252,7 +3251,7 @@ fn adopt_stored_policy(mut locals: Locals) -> BoxFuture<'static, Result> {
             &world
                 .look_up("gateway.session_policy:_ADOPTED_KEY_SETS")
                 .await?,
-            &unknown,
+            &unknown_,
         )
         .await?
         {
@@ -3262,10 +3261,10 @@ fn adopt_stored_policy(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .look_up("gateway.session_policy:_ADOPTED_KEY_SETS")
                         .await?,
                     "add",
-                    Args::new([unknown.clone()]),
+                    Args::new([unknown_.clone()]),
                 )
                 .await?;
-            world.call(&world.look_up("gateway.session_policy:logger").await?, "warning", Args::new([text("restore_policy: adopting a stored receipt whose keys this build dropped: %s"), world.call(&text(", "), "join", Args::new([unknown.clone()])).await?])).await?;
+            world.call(&world.look_up("gateway.session_policy:logger").await?, "warning", Args::new([text("restore_policy: adopting a stored receipt whose keys this build dropped: %s"), world.call(&text(", "), "join", Args::new([unknown_.clone()])).await?])).await?;
         }
         Ok({
             let new_1 = NewDict::default();
@@ -3584,9 +3583,9 @@ fn restore_policy(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Each::of(world, &world.get(&policy, "toolsets").await?).await?;
                     'search_3: while let Some(thing_5) = each_4.next(world).await? {
                         let name_2 = thing_5;
-                        if (!(world
+                        if !(world
                             .is_instance(&name_2, &world.name("builtins:str")?)
-                            .await?))
+                            .await?)
                         {
                             found_2 = true;
                             break 'search_3;
@@ -3922,12 +3921,7 @@ fn restore_policy(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_8? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_8?;
                 if !(world
                     .is_instance(&value, &world.name("builtins:dict")?)
                     .await?)
@@ -4064,9 +4058,8 @@ fn restore_policy(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4104,9 +4097,8 @@ fn valid_client_env(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok({
             let first_13 = Val::Bool(
@@ -4401,11 +4393,7 @@ fn recover_workspace(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -4431,9 +4419,8 @@ fn recover_workspace(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if path.is_none()
             || !(world
@@ -4890,7 +4877,7 @@ fn turn_model(mut locals: Locals) -> BoxFuture<'static, Result> {
             ));
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             world
                 .call(
                     &world
@@ -4903,15 +4890,9 @@ fn turn_model(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

@@ -121,9 +121,8 @@ return Ok(Flow::Return(Val::None));
 }
 }
 match done_5? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 if world.is_true(&code_).await? {
 world.call(&world.look_up("hermes_constants_scratch_detach:logger").await?, "debug", Args::new([text("scratch prune: the pass for %s was not started (the intermediate exited %s)"), scratch.clone(), code_.clone()])).await?;
@@ -170,9 +169,8 @@ Ok(Flow::Next)
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -368,11 +366,7 @@ fn run(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }

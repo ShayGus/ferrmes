@@ -95,11 +95,7 @@ fn note_writable(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if record.is_none() {
             return Ok(Val::None);
         }
@@ -155,7 +151,7 @@ fn outage_covers(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let r = thing_4;
-                if (!r.is_none()
+                if !r.is_none()
                     && (ordered(
                         world,
                         &world.get(&r, "since").await?,
@@ -170,7 +166,7 @@ fn outage_covers(mut locals: Locals) -> BoxFuture<'static, Result> {
                             &world.get(&r, "recovered_at").await?,
                             std::cmp::Ordering::is_le,
                         )
-                        .await?)))
+                        .await?))
                 {
                     found_1 = true;
                     break 'search_2;
@@ -211,11 +207,7 @@ fn end_recovery_window(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_1, done_2).await?;
         }
         Ok(Val::None)
     })
@@ -292,11 +284,7 @@ fn recheck_idle(locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_2, done_3).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_2, done_3).await?;
                 return Ok(Flow::Return(Val::None));
             })
             .await;
@@ -312,9 +300,8 @@ fn recheck_idle(locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let scope_5 = world.look_up("cron.store_health:_lock").await?;
@@ -335,11 +322,7 @@ fn recheck_idle(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_5, done_6).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_5, done_6).await?;
         Ok(Val::None)
     })
 }
@@ -385,11 +368,7 @@ fn probe_report(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         call(
             world,
             "cron.store_health:_report_fields",
@@ -448,11 +427,7 @@ fn probe_store(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let mut each_3 = Each::of(
             world,
             &Val::tuple([
@@ -564,11 +539,7 @@ fn probe_store(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_8, done_9).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_8, done_9).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -582,7 +553,7 @@ fn probe_store(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        let end_14 = block(async {
+        block(async {
             if !tmp.is_none() {
                 let scope_15 = call(
                     world,
@@ -596,24 +567,14 @@ fn probe_store(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_15, done_16).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_15, done_16).await?;
             }
             Ok(Flow::Next)
         })
         .await?;
-        match end_14 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

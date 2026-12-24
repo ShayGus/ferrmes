@@ -233,9 +233,10 @@ async fn predicate(call: &Call) -> Done<Option<Live<'_>>> {
     let mut settings: Value = call.get("yaml_cfg").unwrap_or_default();
     if let Some(home) = home.as_ref().filter(|_| settings.is_null()) {
         let read = "gateway.config_loader:read_yaml_layers";
-        match except(near.function(read, [home]).await)? {
-            Ok(read) => settings = read,
-            Err(_) => tracing::debug!("platform activation: config.yaml unreadable"),
+        if let Ok(read) = except(near.function(read, [home]).await)? {
+            settings = read
+        } else {
+            tracing::debug!("platform activation: config.yaml unreadable")
         }
     }
     let mut blocks: Set<String> = mine("_yaml_block_names").call("", [settings]).await?;

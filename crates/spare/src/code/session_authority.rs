@@ -585,12 +585,12 @@ fn session_authority_handle(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_3 = Each::of(world, &pending).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let r = thing_4;
-                if (equal(
+                if equal(
                     world,
                     &item(world, &r, &text("status")).await?,
                     &text("unknown"),
                 )
-                .await?)
+                .await?
                 {
                     found_1 = true;
                     break 'search_2;
@@ -605,12 +605,12 @@ fn session_authority_handle(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_7 = Each::of(world, &pending).await?;
                 'search_6: while let Some(thing_8) = each_7.next(world).await? {
                     let r = thing_8;
-                    if (equal(
+                    if equal(
                         world,
                         &item(world, &r, &text("status")).await?,
                         &text("started"),
                     )
-                    .await?)
+                    .await?
                     {
                         found_5 = true;
                         break 'search_6;
@@ -701,9 +701,8 @@ fn session_authority_unless_deleted(mut locals: Locals) -> BoxFuture<'static, Re
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -911,10 +910,8 @@ fn session_authority_attach(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
                 match leave(world, &scope_4, done_5).await? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
                     Flow::Break => break 'whole_3 false,
-                    Flow::Continue => continue,
+                    Flow::Next | Flow::Return(_) | Flow::Continue => {}
                 }
             }
             true
@@ -1184,7 +1181,7 @@ fn session_authority_detach(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    let end_7 = block(async {
+                    block(async {
                         let own_8 = live.clone();
                         let new = change(
                             world,
@@ -1197,18 +1194,7 @@ fn session_authority_detach(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await?;
-                    match end_7 {
-                        Flow::Next => {}
-                        Flow::Return(value) => return Ok(value),
-                        Flow::Break => break,
-                        Flow::Continue => continue,
-                    }
-                    match done_6? {
-                        Flow::Next => {}
-                        Flow::Return(value) => return Ok(value),
-                        Flow::Break => break,
-                        Flow::Continue => continue,
-                    }
+                    done_6?;
                     if world.is_true(&end_reason).await? {
                         close_viewer_session = world
                             .look_up("gateway.session_viewer_close:close_viewer_session")
@@ -1356,11 +1342,7 @@ fn session_authority_schedule_pending_retry(mut locals: Locals) -> BoxFuture<'st
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if loop_.get().is_none()
             || world
                 .is_true(
@@ -1429,9 +1411,8 @@ fn session_authority_schedule_pending_retry(mut locals: Locals) -> BoxFuture<'st
         })
         .await;
         match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let retry = Shared::of(world.closure(
             "gateway.session_authority:SessionAuthority._schedule_pending_retry.<locals>.retry",
@@ -1484,21 +1465,13 @@ fn session_authority_schedule_pending_retry(mut locals: Locals) -> BoxFuture<'st
                         Ok(Flow::Next)
                     })
                     .await;
-                    match leave(world, &scope_11, done_12).await? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    leave(world, &scope_11, done_12).await?;
                     Ok(Flow::Next)
                 })
                 .await;
             }
         }
-        match done_9? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_9?;
         Ok(Val::None)
     })
 }
@@ -1545,9 +1518,8 @@ world.call(&world.get(&this.get(), "_pending_retry_tasks").await?, "add", Args::
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let done = world.closure("gateway.session_authority:SessionAuthority._schedule_pending_retry.<locals>.retry.<locals>._done", &[], session_authority_schedule_pending_retry_retry_done, vec![Param { name: "done_task", kind: "", default: None }], &[("live", &live), ("logging", &logging), ("ref", &ref_), ("self", &this)]);
         world
@@ -1639,11 +1611,7 @@ fn session_authority_schedule_pending_retry_retry_run_tracked(
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         world.wait(done.get()).await?;
         Ok(Val::None)
     })
@@ -1702,11 +1670,7 @@ world.call(&loop_.get(), "call_soon_threadsafe", Args::new([world.closure("gatew
 Ok(Flow::Next)
 }).await;
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1822,11 +1786,7 @@ fn session_authority_schedule_pending_retry_retry_done(
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if !(world
             .is_true(&world.call(&done_task, "cancelled", Args::default()).await?)
             .await?)
@@ -1937,9 +1897,8 @@ fn session_authority_schedule_pending_retry_arm_timer(
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2666,11 +2625,7 @@ fn session_authority_admit_native_write(mut locals: Locals) -> BoxFuture<'static
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_1, done_2).await?;
         }
         let mut done_4 = block(async {
             payload = world
@@ -2755,11 +2710,7 @@ fn session_authority_admit_native_write(mut locals: Locals) -> BoxFuture<'static
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_7, done_8).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_7, done_8).await?;
             }
             return Ok(Flow::Return(
                 call(
@@ -2791,7 +2742,7 @@ fn session_authority_admit_native_write(mut locals: Locals) -> BoxFuture<'static
                 .await;
             }
         }
-        let end_12 = block(async {
+        block(async {
             if world.is_true(&publishing).await? {
                 let scope_13 = world.get(&this, "_raw_lock").await?;
                 enter(world, &scope_13).await?;
@@ -2820,24 +2771,14 @@ fn session_authority_admit_native_write(mut locals: Locals) -> BoxFuture<'static
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_13, done_14).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_13, done_14).await?;
             }
             Ok(Flow::Next)
         })
         .await?;
-        match end_12 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_4? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2871,9 +2812,8 @@ fn session_authority_queued_after_relay_command(mut locals: Locals) -> BoxFuture
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2919,9 +2859,8 @@ fn session_authority_take_admission_raw(mut locals: Locals) -> BoxFuture<'static
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3108,17 +3047,15 @@ fn session_authority_submit(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
         .await;
         match leave_async(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3595,9 +3532,8 @@ fn session_authority_submit_admit(mut locals: Locals) -> BoxFuture<'static, Resu
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3754,9 +3690,8 @@ fn session_authority_cancel_or_claimed(mut locals: Locals) -> BoxFuture<'static,
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let row = call(
             world,
@@ -3865,7 +3800,7 @@ fn session_authority_settle_cancelled(mut locals: Locals) -> BoxFuture<'static, 
                 Ok(Flow::Next)
             })
             .await;
-            let end_7 = block(async {
+            block(async {
                 let new_8 = running.clone();
                 world
                     .set(&world.get(&live, "event_stream").await?, "execution", new_8)
@@ -3873,24 +3808,11 @@ fn session_authority_settle_cancelled(mut locals: Locals) -> BoxFuture<'static, 
                 Ok(Flow::Next)
             })
             .await?;
-            match end_7 {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
-            match done_5? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_5?;
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         world
             .call(
                 &world.get(&this, "cancel_obligations").await?,
@@ -4303,11 +4225,7 @@ fn session_authority_resolved_unknown(mut locals: Locals) -> BoxFuture<'static, 
                         Ok(Flow::Next)
                     })
                     .await;
-                    match leave(world, &scope_5, done_6).await? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    leave(world, &scope_5, done_6).await?;
                 }
                 world
                     .wait(
@@ -4334,7 +4252,7 @@ fn session_authority_resolved_unknown(mut locals: Locals) -> BoxFuture<'static, 
                 Ok(Flow::Next)
             })
             .await;
-            let end_8 = block(async {
+            block(async {
                 world
                     .call(
                         &release_media_after_delivery,
@@ -4345,16 +4263,7 @@ fn session_authority_resolved_unknown(mut locals: Locals) -> BoxFuture<'static, 
                 Ok(Flow::Next)
             })
             .await?;
-            match end_8 {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
-            match done_4? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_4?;
         } else {
             let hand_collection_to_drain = world
                 .look_up("gateway.session_settlement_recovery:hand_collection_to_drain")
@@ -4574,11 +4483,7 @@ fn session_authority_interrupt(mut locals: Locals) -> BoxFuture<'static, Result>
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_3, done_4).await?;
             let wait_for_hold_stop = world
                 .look_up("gateway.session_managed_worker:wait_for_hold_stop")
                 .await?;
@@ -4833,11 +4738,7 @@ fn session_authority_adopt_agent(mut locals: Locals) -> BoxFuture<'static, Resul
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -4929,9 +4830,8 @@ fn session_authority_with_running_generation(mut locals: Locals) -> BoxFuture<'s
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_3 = block(async {
 return Ok(Flow::Return(world.call(&world.get(&live, "event_stream").await?, "read_then_lock", Args::new([world.closure("gateway.session_authority:SessionAuthority.with_running_generation.<locals>.<lambda>", &[], session_authority_with_running_generation_lambda, vec![], &[("generation", &generation), ("self", &this), ("session_id", &session_id)]), world.closure("gateway.session_authority:SessionAuthority.with_running_generation.<locals>.<lambda>", &[], session_authority_with_running_generation_lambda_2, vec![Param { name: "_", kind: "", default: None }], &[("apply", &apply)])])).await?));
@@ -4962,9 +4862,8 @@ return Ok(Flow::Return(world.call(&world.get(&live, "event_stream").await?, "rea
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5044,9 +4943,8 @@ fn session_authority_with_running_generation_async(
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_3 = block(async {
 return Ok(Flow::Return(world.wait(world.call(&world.get(&live, "event_stream").await?, "read_then_lock_async", Args::new([world.closure("gateway.session_authority:SessionAuthority.with_running_generation_async.<locals>.<lambda>", &[], session_authority_with_running_generation_async_lambda, vec![], &[("generation", &generation), ("self", &this), ("session_id", &session_id)]), world.closure("gateway.session_authority:SessionAuthority.with_running_generation_async.<locals>.<lambda>", &[], session_authority_with_running_generation_async_lambda_2, vec![Param { name: "_", kind: "", default: None }], &[("apply", &apply)])])).await?).await?));
@@ -5077,9 +4975,8 @@ return Ok(Flow::Return(world.wait(world.call(&world.get(&live, "event_stream").a
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5226,9 +5123,8 @@ fn session_authority_publish_execution(mut locals: Locals) -> BoxFuture<'static,
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5336,11 +5232,7 @@ fn session_authority_respond(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_2, done_3).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_2, done_3).await?;
         let answer = Shared::of(world.closure(
             "gateway.session_authority:SessionAuthority.respond.<locals>.answer",
             &[],
@@ -5516,12 +5408,12 @@ fn session_authority_claim_next(mut locals: Locals) -> BoxFuture<'static, Result
                     let mut each_10 = Each::of(world, &pending).await?;
                     'search_9: while let Some(thing_11) = each_10.next(world).await? {
                         let row_2 = thing_11;
-                        if (equal(
+                        if equal(
                             world,
                             &item(world, &row_2, &text("status")).await?,
                             &text("unknown"),
                         )
-                        .await?)
+                        .await?
                         {
                             found_8 = true;
                             break 'search_9;
@@ -6072,17 +5964,15 @@ fn session_authority_claim_next(mut locals: Locals) -> BoxFuture<'static, Result
             })
             .await;
             match leave_async(world, &scope_3, done_4).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
         .await;
         match leave_async(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -6200,11 +6090,7 @@ fn session_authority_stamp_claim(mut locals: Locals) -> BoxFuture<'static, Resul
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_1, done_2).await?;
             world
                 .call(&this, "_publish_pending", Args::new([ref_.clone()]))
                 .await?;
@@ -6299,9 +6185,8 @@ return Ok(Flow::Return(Val::None));
 }
 }
 match done_8? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+flow @ (Flow::Return(_) | Flow::Continue) => return Ok(flow),
+Flow::Next | Flow::Break => {}
 }
 Ok(Flow::Next)
 }).await;
@@ -6375,9 +6260,9 @@ return Ok(Flow::Continue);
                 }
             }
             match done_7? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => continue,
+                Flow::Continue => continue,
+                Flow::Next | Flow::Break => {}
             }
             let [part_16, part_17, part_18] = unpack(
                 world,
@@ -6544,7 +6429,7 @@ fn session_authority_execute_claimed(mut locals: Locals) -> BoxFuture<'static, R
                 ])));
             })
             .await;
-            let end_3 = block(async {
+            block(async {
                 let scope_4 = world.get(&live, "event_stream.lock").await?;
                 enter(world, &scope_4).await?;
                 let done_5 = block(async {
@@ -6558,23 +6443,13 @@ fn session_authority_execute_claimed(mut locals: Locals) -> BoxFuture<'static, R
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_4, done_5).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_4, done_5).await?;
                 Ok(Flow::Next)
             })
             .await?;
-            match end_3 {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
             match done_2? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
@@ -6601,11 +6476,7 @@ fn session_authority_execute_claimed(mut locals: Locals) -> BoxFuture<'static, R
                         Ok(Flow::Next)
                     })
                     .await;
-                    match leave(world, &scope_7, done_8).await? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    leave(world, &scope_7, done_8).await?;
                     world
                         .call(
                             &world.get(&this, "pending_stops").await?,
@@ -6697,9 +6568,8 @@ fn session_authority_execute_claimed(mut locals: Locals) -> BoxFuture<'static, R
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -6927,11 +6797,7 @@ fn session_authority_resolve_settled_waiter(mut locals: Locals) -> BoxFuture<'st
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_2, done_3).await?;
         }
         Ok(Val::None)
     })
@@ -6999,9 +6865,8 @@ fn backfill_legacy_session_owners(mut locals: Locals) -> BoxFuture<'static, Resu
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world.is_true(&stamped).await? {
             world
@@ -7078,9 +6943,8 @@ fn backfill_compression_created_sources(mut locals: Locals) -> BoxFuture<'static
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world.is_true(&stamped).await? {
             world

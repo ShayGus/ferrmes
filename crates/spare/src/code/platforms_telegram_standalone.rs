@@ -153,9 +153,8 @@ Ok(Flow::Next)
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .call(
@@ -272,11 +271,7 @@ fn telegram_send_one_media(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_4, done_5).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_4, done_5).await?;
         }
         let mut thumb_path = Val::None;
         if contains(
@@ -340,11 +335,7 @@ fn telegram_send_one_media(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_7, done_8).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_7, done_8).await?;
         }
         let scaled_budgets = world
             .look_up("plugins.platforms.telegram.telegram_media_budget:scaled_budgets")
@@ -408,20 +399,18 @@ return Ok(Flow::Return(world.wait(world.call(&upload, "__call__", Args::default(
 }
 }
 match done_14? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 Ok(Flow::Next)
 }).await;
 match leave(world, &scope_11, done_12).await? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 Ok(Flow::Next)
 }).await;
-        let end_17 = block(async {
+        block(async {
             if world.is_true(&thumb_path).await? {
                 let scope_18 = call(
                     world,
@@ -435,24 +424,14 @@ Ok(Flow::Next)
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_18, done_19).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_18, done_19).await?;
             }
             Ok(Flow::Next)
         })
         .await?;
-        match end_17 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_10? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -741,12 +720,7 @@ Ok(Flow::Next)
 }).await;
 }
 }
-match done_42? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-Flow::Break => break,
-Flow::Continue => continue,
-}
+done_42?;
 }
 continue;
 }
@@ -764,12 +738,7 @@ Ok(Flow::Next)
 }).await;
 }
 }
-match done_44? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-Flow::Break => break,
-Flow::Continue => continue,
-}
+done_44?;
 }
 if last_msg.is_none() {
 return Ok(Flow::Return({ let new_46 = NewDict::default();
@@ -863,9 +832,8 @@ new_48.done() } } else { NewDict::default().done() }, world).await?.all_named(&w
             }
         }
         match done_6? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

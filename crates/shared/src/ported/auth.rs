@@ -59,9 +59,8 @@ fn is_actual_local_base_url(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(
             contains(
@@ -162,9 +161,8 @@ fn normalize_actual_base_url(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if (contains(world, &set(world, vec![text(""), text("/")]).await?, &path).await?)
             && ((equal(world, &host, &text("api.actual.inc")).await?)
@@ -586,9 +584,8 @@ fn model_level_key_env(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !(world
             .is_instance(&model_cfg, &world.name("builtins:dict")?)
@@ -798,11 +795,7 @@ fn resolve_api_key_provider_secret(mut locals: Locals) -> BoxFuture<'static, Res
                         done_5 = block(async { Ok(Flow::Next) }).await;
                     }
                 }
-                match done_5? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                done_5?;
                 let mut each_13 = Each::of(world, &candidates).await?;
                 while let Some(thing_14) = each_13.next(world).await? {
                     entry = thing_14;
@@ -845,9 +838,8 @@ fn resolve_api_key_provider_secret(mut locals: Locals) -> BoxFuture<'static, Res
             }
         }
         match done_4? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::tuple([text(""), text("")]))
     })
@@ -1140,9 +1132,8 @@ fn global_auth_file_path(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if world
@@ -1226,11 +1217,7 @@ fn load_global_auth_store(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let cached = world
             .look_up("hermes_cli.auth:_global_auth_store_cache")
             .await?;
@@ -1334,9 +1321,8 @@ fn load_global_auth_store(locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let mut store = Val::None;
@@ -1367,9 +1353,8 @@ fn load_global_auth_store(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !cache_key.is_none() {
             put_global(
@@ -1428,9 +1413,8 @@ fn same_path(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1473,9 +1457,8 @@ fn is_same_auth_store(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1513,9 +1496,8 @@ fn auth_lock_holder_for(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1650,9 +1632,8 @@ fn lock_holder_hint(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if (ordered(world, &pid, &Val::Int(0), std::cmp::Ordering::is_le).await?)
             || (equal(
@@ -1724,11 +1705,7 @@ fn stamp_lock_holder_pid(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1760,11 +1737,7 @@ fn clear_stamped_lock_holder_pid(mut locals: Locals) -> BoxFuture<'static, Resul
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1804,7 +1777,7 @@ fn file_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            let end_3 = block(async {
+            block(async {
                 let own_4 = holder.clone();
                 let new = change(
                     world,
@@ -1817,16 +1790,7 @@ fn file_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await?;
-            match end_3 {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
-            match done_2? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_2?;
             return Ok(Val::None);
         }
         call(
@@ -1887,11 +1851,7 @@ fn file_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                             done_8 = block(async { Ok(Flow::Next) }).await;
                         }
                     }
-                    match done_8? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    done_8?;
                 }
                 lock_file = world
                     .call(
@@ -2024,10 +1984,8 @@ fn file_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                         }
                     }
                     match done_10? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
                         Flow::Break => break,
-                        Flow::Continue => continue,
+                        Flow::Next | Flow::Return(_) | Flow::Continue => {}
                     }
                 }
             }
@@ -2048,7 +2006,7 @@ fn file_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            let end_16 = block(async {
+            block(async {
                 let [part_17, part_18] =
                     unpack(world, &Val::tuple([Val::Int(0), Val::None])).await?;
                 world.set(&holder, "depth", part_17).await?;
@@ -2076,33 +2034,16 @@ fn file_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                             done_19 = block(async { Ok(Flow::Next) }).await;
                         }
                     }
-                    match done_19? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    done_19?;
                 }
                 Ok(Flow::Next)
             })
             .await?;
-            match end_16 {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
-            match done_15? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_15?;
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_5, done_6).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_5, done_6).await?;
         Ok(Val::None)
     })
 }
@@ -2152,11 +2093,7 @@ fn auth_store_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -2239,20 +2176,15 @@ Ok(Flow::Next)
 }).await;
 }
 }
-match done_4? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_4?;
 world.call(&world.look_up("hermes_cli.auth:logger").await?, "warning", Args::new([text("auth: failed to parse %s (%s), starting with empty store. %s %s"), auth_file.clone(), exc.clone(), if world.is_true(&preserved).await? { text("Corrupt file preserved at") } else { text("A copy could NOT be preserved at") }, corrupt_path.clone()])).await?;
 return Ok(Flow::Return(call(world, "hermes_cli.auth:_empty_auth_store", Args::default()).await?));
 }).await;
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world
             .is_instance(&raw, &world.name("builtins:dict")?)
@@ -2651,18 +2583,13 @@ fn provider_state_transaction(mut locals: Locals) -> BoxFuture<'static, Result> 
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_5, done_6).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_5, done_6).await?;
             Ok(Flow::Next)
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2754,9 +2681,8 @@ fn save_active_provider_state(mut locals: Locals) -> BoxFuture<'static, Result> 
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2806,9 +2732,8 @@ fn persist_provider_state_to_store(mut locals: Locals) -> BoxFuture<'static, Res
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2911,11 +2836,7 @@ fn mark_provider_active_if_unset(mut locals: Locals) -> BoxFuture<'static, Resul
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -3084,9 +3005,8 @@ fn is_runtime_provider_routable(mut locals: Locals) -> BoxFuture<'static, Result
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(true))
     })
@@ -3681,9 +3601,8 @@ fn merge_disk_cooldown_state(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3952,9 +3871,8 @@ fn write_credential_pool(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_6, done_7).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4042,11 +3960,7 @@ fn suppress_credential_source(mut locals: Locals) -> BoxFuture<'static, Result> 
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -4098,9 +4012,8 @@ fn is_source_suppressed(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4135,9 +4048,8 @@ fn suppressed_credential_sources(mut locals: Locals) -> BoxFuture<'static, Resul
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let listed = if world
             .is_instance(&section, &world.name("builtins:dict")?)
@@ -4235,9 +4147,8 @@ fn unsuppress_credential_source(mut locals: Locals) -> BoxFuture<'static, Result
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4292,9 +4203,8 @@ fn nous_token_has_billing_scope(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let scope = world
             .call(&state, "get", Args::new([text("scope")]))
@@ -4468,7 +4378,7 @@ fn config_selects_provider(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await?;
                 'search_2: while let Some(thing_4) = each_3.next(world).await? {
                     let s = thing_4;
-                    if (world
+                    if world
                         .is_true(
                             &call(
                                 world,
@@ -4477,7 +4387,7 @@ fn config_selects_provider(mut locals: Locals) -> BoxFuture<'static, Result> {
                             )
                             .await?,
                         )
-                        .await?)
+                        .await?
                     {
                         found_1 = true;
                         break 'search_2;
@@ -4529,13 +4439,13 @@ fn config_selects_provider(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let mut each_7 = Each::of(world, &presets).await?;
                     'search_6: while let Some(thing_8) = each_7.next(world).await? {
                         let p = thing_8;
-                        if (world
+                        if world
                             .is_true(
                                 &world
                                     .call(&moa_block_matches, "__call__", Args::new([p.clone()]))
                                     .await?,
                             )
-                            .await?)
+                            .await?
                         {
                             found_5 = true;
                             break 'search_6;
@@ -4577,7 +4487,7 @@ fn config_selects_provider_moa_block_matches(mut locals: Locals) -> BoxFuture<'s
                         .await?;
                         'search_3: while let Some(thing_5) = each_4.next(world).await? {
                             let s = thing_5;
-                            if (world
+                            if world
                                 .is_true(
                                     &call(
                                         world,
@@ -4586,7 +4496,7 @@ fn config_selects_provider_moa_block_matches(mut locals: Locals) -> BoxFuture<'s
                                     )
                                     .await?,
                                 )
-                                .await?)
+                                .await?
                             {
                                 found_2 = true;
                                 break 'search_3;
@@ -4636,7 +4546,7 @@ fn explicit_pool_entry_present(mut locals: Locals) -> BoxFuture<'static, Result>
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let entry = thing_4;
-                if (world
+                if world
                     .is_true(
                         &call(
                             world,
@@ -4645,7 +4555,7 @@ fn explicit_pool_entry_present(mut locals: Locals) -> BoxFuture<'static, Result>
                         )
                         .await?,
                     )
-                    .await?)
+                    .await?
                 {
                     found_1 = true;
                     break 'search_2;
@@ -4729,12 +4639,12 @@ fn explicit_env_credentials_present(mut locals: Locals) -> BoxFuture<'static, Re
                     {
                         continue;
                     }
-                    if (world
+                    if world
                         .is_true(
                             &call(world, "hermes_cli.auth:_env_secret", Args::new([v.clone()]))
                                 .await?,
                         )
-                        .await?)
+                        .await?
                     {
                         found_1 = true;
                         break 'search_2;
@@ -5055,10 +4965,8 @@ fn is_provider_explicitly_configured(mut locals: Locals) -> BoxFuture<'static, R
                 }
             }
             match done_6? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         Ok(Val::Bool(false))
@@ -5131,9 +5039,8 @@ fn clear_provider_auth(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5158,11 +5065,7 @@ fn deactivate_provider(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -5212,9 +5115,8 @@ fn refuse_env_adoption_if_config_corrupt(locals: Locals) -> BoxFuture<'static, R
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         return Err(raised(world, &call(world, "hermes_cli.auth:AuthError", Args::new([{ let mut shown_3 = String::new();
 shown_3.push_str("config.yaml at ");
@@ -5264,11 +5166,7 @@ fn plugin_aliases(locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(aliases.clone())
     })
 }
@@ -5294,9 +5192,8 @@ return Ok(Flow::Return(world.closure("hermes_cli.auth:_scoped_key_env_reader.<lo
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5413,9 +5310,8 @@ fn openrouter_auto_detected(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5515,9 +5411,8 @@ fn logged_in_oauth_active_provider(mut locals: Locals) -> BoxFuture<'static, Res
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5691,9 +5586,8 @@ return Ok(Flow::Return(Val::tuple([Val::None, Val::None])));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -6019,9 +5913,8 @@ fn resolve_provider(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_6? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let mut done_8 = block(async {
@@ -6070,9 +5963,8 @@ fn resolve_provider(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_8? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         return Err(raised(world, &call(world, "hermes_cli.auth:AuthError", Args::new([{ let first_11 = call(world, "hermes_cli.auth:no_provider_message_for_profile", Args::default()).await?;
 if world.is_true(&first_11).await? { first_11 } else { { let mut shown_10 = String::new();
@@ -6168,9 +6060,8 @@ fn parse_iso_timestamp(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world.get(&parsed, "tzinfo").await?.is_none() {
             parsed = world
@@ -6363,9 +6254,8 @@ fn coerce_ttl_seconds(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -6493,11 +6383,7 @@ fn resolve_nous_access_token_2(mut locals: Locals) -> BoxFuture<'static, Result>
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_1, done_2).await?;
             if !cached.is_none()
                 && (ordered(
                     world,
@@ -6735,11 +6621,7 @@ fn resolve_nous_access_token_2(mut locals: Locals) -> BoxFuture<'static, Result>
                         Ok(Flow::Next)
                     })
                     .await;
-                    match leave(world, &scope_16, done_17).await? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    leave(world, &scope_16, done_17).await?;
                     world.call(&persist, "__call__", Args::default()).await?;
                     call(
                         world,
@@ -6878,11 +6760,7 @@ fn resolve_nous_access_token_2(mut locals: Locals) -> BoxFuture<'static, Result>
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_21, done_22).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_21, done_22).await?;
                 call(
                     world,
                     "hermes_cli.auth:_apply_nous_refreshed_tokens",
@@ -6919,17 +6797,15 @@ fn resolve_nous_access_token_2(mut locals: Locals) -> BoxFuture<'static, Result>
             })
             .await;
             match leave(world, &scope_9, done_10).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
         .await;
         match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -6964,11 +6840,7 @@ fn resolve_nous_access_token_memo(mut locals: Locals) -> BoxFuture<'static, Resu
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_1, done_2).await?;
         }
         Ok(token.clone())
     })
@@ -7035,9 +6907,8 @@ fn auth_file_cache_key(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -7145,7 +7016,9 @@ fn oauth_provider_flow_resolve(mut locals: Locals) -> BoxFuture<'static, Result>
             .call(
                 &item(
                     world,
-                    &world.look_up("hermes_cli.auth:__dict__").await?,
+                    &world
+                        .get(&world.name("hermes_cli.auth")?, "__dict__")
+                        .await?,
                     &world.get(&this, "resolve_fn").await?,
                 )
                 .await?,
@@ -7165,7 +7038,9 @@ fn oauth_provider_flow_status(mut locals: Locals) -> BoxFuture<'static, Result> 
             .call(
                 &item(
                     world,
-                    &world.look_up("hermes_cli.auth:__dict__").await?,
+                    &world
+                        .get(&world.name("hermes_cli.auth")?, "__dict__")
+                        .await?,
                     &world.get(&this, "status_fn").await?,
                 )
                 .await?,
@@ -7720,11 +7595,7 @@ fn external_process_spec(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         let command_env_vars = call(
             world,
             "builtins:tuple",
@@ -7955,9 +7826,8 @@ fn get_aws_sdk_auth_status(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -8021,7 +7891,9 @@ fn get_auth_status(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .call(
                     &item(
                         world,
-                        &world.look_up("hermes_cli.auth:__dict__").await?,
+                        &world
+                            .get(&world.name("hermes_cli.auth")?, "__dict__")
+                            .await?,
                         &status_fn_name,
                     )
                     .await?,
@@ -8050,7 +7922,9 @@ fn get_auth_status(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .call(
                     &item(
                         world,
-                        &world.look_up("hermes_cli.auth:__dict__").await?,
+                        &world
+                            .get(&world.name("hermes_cli.auth")?, "__dict__")
+                            .await?,
                         &item(
                             world,
                             &world
@@ -8106,11 +7980,7 @@ fn get_azure_foundry_auth_status(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         let mut model_cfg = if world
             .is_instance(&cfg, &world.name("builtins:dict")?)
             .await?
@@ -8220,11 +8090,7 @@ Ok(Flow::Next)
                     .await;
                 }
             }
-            match done_7? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_7?;
             return Ok(info.clone());
         }
         let mut api_key = Val::None;
@@ -8261,11 +8127,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        match done_11? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_11?;
         put_item(
             world,
             &info,
@@ -8640,11 +8502,7 @@ fn update_config_for_provider(mut locals: Locals) -> BoxFuture<'static, Result> 
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let config = call(world, "hermes_cli.auth:read_raw_config", Args::default()).await?;
         let current_model = world
             .call(&config, "get", Args::new([text("model")]))
@@ -8758,9 +8616,8 @@ fn get_config_provider(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let model = if world.is_true(&config).await? {
             world
@@ -9029,11 +8886,7 @@ fn get_minimax_oauth_auth_status(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         Ok({
             let new_4 = NewDict::default();
             new_4.put(text("logged_in"), token_valid.clone());

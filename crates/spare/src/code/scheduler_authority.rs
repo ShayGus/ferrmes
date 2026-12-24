@@ -426,11 +426,7 @@ Ok(Flow::Next)
 }).await;
 }
 }
-match done_9? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_9?;
 if is_same(&current, &loop_) {
 return Err(raised(world, &call(world, "builtins:RuntimeError", Args::new([text("cron synchronous execution must run off the owner event loop")])).await?).await);
 }
@@ -509,9 +505,8 @@ return Ok(Flow::Return(call(world, "asyncio:run", Args::new([world.call(&remote,
             }
         }
         match done_6? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -781,9 +776,8 @@ fn run_canonical_job_observe(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let new_10 = receipt.clone();
         put_item(world, &record.get(), &text("receipt"), new_10).await?;
@@ -1028,7 +1022,7 @@ fn run_canonical_job_remote(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                let end_7 = block(async {
+                block(async {
                     world
                         .call(
                             &marker,
@@ -1039,16 +1033,7 @@ fn run_canonical_job_remote(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await?;
-                match end_7 {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
-                match done_6? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                done_6?;
                 if (equal(
                     world,
                     &world
@@ -1097,9 +1082,8 @@ fn run_canonical_job_remote(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave_async(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1605,11 +1589,7 @@ fn reconcile_pending(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_15, done_16).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_15, done_16).await?;
                 if world
                     .is_true(
                         &world
@@ -1669,10 +1649,8 @@ fn reconcile_pending(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
         }
         Ok(Val::None)
@@ -1728,9 +1706,8 @@ fn reconcile_pending_observe(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave_async(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

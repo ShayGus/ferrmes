@@ -1,6 +1,12 @@
 //! `persistence.core.canonical` of Hermes, written by `test-kit/port.py`.
 
-use ferrmes_stdlib::{code, code::*};
+use ferrmes_stdlib::{
+    code,
+    code::{
+        Args, BoxFuture, Flow, Locals, Names, Result, Val, block, call, raised, raised_from, takes,
+        text,
+    },
+};
 
 /// `persistence.core.canonical:canonical_dumps`
 fn canonical_dumps(mut locals: Locals) -> BoxFuture<'static, Result> {
@@ -64,7 +70,7 @@ fn canonical_json(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?
             {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     return Err(raised_from(
                         world,
@@ -82,9 +88,8 @@ fn canonical_json(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

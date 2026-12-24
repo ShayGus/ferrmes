@@ -23,11 +23,7 @@ fn resolve_display_language(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         world
             .call(&reset_language_cache, "__call__", Args::default())
             .await?;

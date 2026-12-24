@@ -209,17 +209,15 @@ fn standalone_send(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
                 match leave_async(world, &scope_11, done_12).await? {
-                    Flow::Next => {}
                     flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
+                    Flow::Next | Flow::Break | Flow::Continue => {}
                 }
                 Ok(Flow::Next)
             })
             .await;
             match leave_async(world, &scope_8, done_9).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
@@ -266,9 +264,8 @@ fn standalone_send(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

@@ -269,12 +269,7 @@ fn stream_fallback_mixin_send_fallback_final(mut locals: Locals) -> BoxFuture<'s
                 })
                 .await;
             }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_5?;
             if world.is_true(&shown_).await? {
                 world
                     .call(&this, "_ceiling_note_unknown", Args::default())

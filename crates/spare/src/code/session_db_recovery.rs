@@ -161,9 +161,8 @@ fn recoverable_handle_cache_last_error(mut locals: Locals) -> BoxFuture<'static,
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -243,11 +242,7 @@ fn recoverable_handle_cache_close_all(mut locals: Locals) -> BoxFuture<'static, 
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let mut each_4 = Each::of(world, &handles).await?;
         while let Some(thing_5) = each_4.next(world).await? {
             let handle = thing_5;
@@ -265,12 +260,7 @@ fn recoverable_handle_cache_close_all(mut locals: Locals) -> BoxFuture<'static, 
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_6, done_7).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            leave(world, &scope_6, done_7).await?;
         }
         let scope_8 = world
             .look_up("gateway.session_db_recovery:_health_lock")
@@ -299,11 +289,7 @@ fn recoverable_handle_cache_close_all(mut locals: Locals) -> BoxFuture<'static, 
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_8, done_9).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_8, done_9).await?;
         Ok(Val::None)
     })
 }

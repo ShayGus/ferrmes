@@ -342,7 +342,7 @@ return Err(raised_from(world, &call(world, "gateway.turn_lease:TurnLeaseTimeoutE
 }).await;
             }
         }
-        let end_4 = block(async {
+        block(async {
             let own_5 = lease.clone();
             let new = change(
                 world,
@@ -355,16 +355,7 @@ return Err(raised_from(world, &call(world, "gateway.turn_lease:TurnLeaseTimeoutE
             Ok(Flow::Next)
         })
         .await?;
-        match end_4 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         world.set(&lease, "holder", token.clone()).await?;
         let value_6 = call(world, "time:time", Args::default()).await?;
         world.set(&lease, "acquired_at", value_6.clone()).await?;

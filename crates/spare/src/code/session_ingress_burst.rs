@@ -638,7 +638,7 @@ fn when_returned_inputs_durable_later(mut locals: Locals) -> BoxFuture<'static, 
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             latest = world
                 .call(
                     &world.get(&adapter.get(), "__dict__").await?,
@@ -649,16 +649,7 @@ fn when_returned_inputs_durable_later(mut locals: Locals) -> BoxFuture<'static, 
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         world
             .wait(world.call(&latest, "__call__", Args::default()).await?)
             .await?;

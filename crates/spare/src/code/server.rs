@@ -60,22 +60,13 @@ fn read_spawn_tree_index(mut locals: Locals) -> BoxFuture<'static, Result> {
                             Ok(Flow::Next)
                         })
                         .await;
-                        match leave(world, &scope_7, done_8).await? {
-                            Flow::Next => {}
-                            flow @ Flow::Return(_) => return Ok(flow),
-                            Flow::Break => break,
-                            Flow::Continue => continue,
-                        }
+                        leave(world, &scope_7, done_8).await?;
                     }
                 }
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -89,9 +80,8 @@ fn read_spawn_tree_index(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(out.clone())
     })

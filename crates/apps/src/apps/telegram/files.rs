@@ -788,7 +788,7 @@ pub(super) const RULES: &[Rule] = &[
         "plugins.platforms.telegram.telegram_media_flood:_discard_finished_copy",
         |call| async {
             let copying = Live::argument(call, "copying");
-            if !copying.call::<bool>("cancelled", ()).await?
+            if !copying.says("cancelled", ()).await?
                 && copying
                     .call::<Option<HermesError>>("exception", ())
                     .await?

@@ -86,9 +86,8 @@ fn provider_plugin_snapshot_dir(mut locals: Locals) -> BoxFuture<'static, Result
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -243,9 +242,8 @@ fn directory_identity(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::tuple([
             world.get(&st, "st_dev").await?,
@@ -352,11 +350,7 @@ fn is_proxy_token_under(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok({
             let first_3 = Val::Bool(!parts.is_none());
             if world.is_true(&first_3).await? {
@@ -400,7 +394,7 @@ fn external_lands_on_proxy_token(mut locals: Locals) -> BoxFuture<'static, Resul
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let root = thing_4;
-                if (world
+                if world
                     .is_true(
                         &call(
                             world,
@@ -409,7 +403,7 @@ fn external_lands_on_proxy_token(mut locals: Locals) -> BoxFuture<'static, Resul
                         )
                         .await?,
                     )
-                    .await?)
+                    .await?
                 {
                     found_1 = true;
                     break 'search_2;

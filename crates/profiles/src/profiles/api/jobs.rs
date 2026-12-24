@@ -91,7 +91,6 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         &[HIS_LONGEST_NAME],
         |call| Box::pin(async move { finish(wrong_change(&call).await) }),
     ),
-    // `gateway.platforms.api_server:APIServerAdapter._handle_update_job` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_cron_jobs:handle_update_job",
         &[FIELDS, UPDATE],

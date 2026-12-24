@@ -221,9 +221,8 @@ fn s6_running(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok({
             let first_3 = Val::Bool(equal(world, &comm, &text("s6-svscan")).await?);
@@ -689,11 +688,7 @@ fn write_gateway_desired_state(mut locals: Locals) -> BoxFuture<'static, Result>
                     .await;
                 }
             }
-            match done_2? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_2?;
             put_item(world, &data, &text("desired_state"), desired_state.clone()).await?;
             put_item(
                 world,
@@ -756,9 +751,8 @@ fn write_gateway_desired_state(mut locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -896,9 +890,8 @@ fn s6_service_up(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(
             (equal(
@@ -965,9 +958,8 @@ fn root_hermes_account(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1157,11 +1149,7 @@ fn root_staging_dir(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_5 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_5? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_5?;
         let st = call(
             world,
             "hermes_cli.service_manager:_require_root_controlled",
@@ -1837,11 +1825,7 @@ fn s6_service_manager_run_svc(mut locals: Locals) -> BoxFuture<'static, Result> 
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1977,9 +1961,8 @@ fn s6_service_manager_supervised_pid(mut locals: Locals) -> BoxFuture<'static, R
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if ordered(world, &pid, &Val::Int(0), std::cmp::Ordering::is_gt).await? {
@@ -2021,11 +2004,7 @@ fn s6_service_manager_stop(mut locals: Locals) -> BoxFuture<'static, Result> {
                     done_1 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         world
             .call(
@@ -2351,11 +2330,7 @@ fn s6_service_manager_register_profile_gateway(mut locals: Locals) -> BoxFuture<
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         let result = world
             .call(
                 &this,

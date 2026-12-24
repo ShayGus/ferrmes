@@ -86,9 +86,8 @@ Ok(Flow::Next)
 }).await;
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let own_3 = this.clone();
         let new = change(
@@ -211,9 +210,8 @@ fn stream_transport_mixin_first_send(mut locals: Locals) -> BoxFuture<'static, R
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !(world.is_true(&world.get(&result, "success").await?).await?) {
             if world

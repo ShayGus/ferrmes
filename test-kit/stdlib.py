@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Asks Python 3.14 for the right results of `crates/stdlib`, and Hermes for the ones of the gateway.
 
-    test-kit/venv/bin/python test-kit/stdlib.py [FOLDER]
+    test-kit/venv/bin/python test-kit/stdlib.py [FOLDER...]
 
 `cases/NAME.py` in each of the folders has small pieces of Python with a blank line between them. The first one runs
 before each of the others. The value of the last line is the result, or the error that comes. `T` is an empty folder.
 This program runs all pieces and writes their results to `results.json`, together with the pieces as trees. The Rust tests
-`crates/*/tests/python` and `src/gateway/live/cases.rs` run the trees with the functions in Rust and compare.
+`tests/python` of the packages and `src/gateway/live/cases.rs` run the trees with the functions in Rust and compare.
+FOLDER can also have the pieces of `record_store.py`. `at(1700000000.5)` stops the clock there, see `fixed.py`.
 """
 
 import ast
@@ -20,8 +21,10 @@ import sys
 import tempfile
 import warnings
 
+import fixed
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PLACES = ["crates/stdlib/tests/python", "crates/shared/tests/python", "src/gateway/live"]
+PLACES = ["crates/stdlib/tests/python", "crates/shared/tests/python", "crates/background/tests/python", "src/gateway/live"]
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parent / "hermes"))
 
 
@@ -40,7 +43,8 @@ def tree(node):
 
 def run(first, piece, folder):
     before = dict(os.environ)
-    names = {"T": folder, "__name__": "__main__"}
+    names = {"T": folder, "__name__": "__main__", "at": fixed.at}
+    fixed.end()
     code = ast.parse(first + "\n" + piece)
     last = code.body.pop() if isinstance(code.body[-1], ast.Expr) else None
     flags = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
@@ -85,6 +89,7 @@ def main():
         # Python reads some of them only when it starts.
         os.execve(sys.executable, [sys.executable, *sys.argv], environment)
     warnings.simplefilter("ignore")
+    fixed.install()
     for place in sys.argv[1:] or PLACES:
         results = [result for file in sorted((ROOT / place / "cases").glob("*.py")) for result in results_of(file)]
         lines = ",\n".join(json.dumps(result, ensure_ascii=False, separators=(",", ":")) for result in results)

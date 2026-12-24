@@ -405,9 +405,8 @@ fn resume_rich_parts(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave_async(world, &scope_5, done_6).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

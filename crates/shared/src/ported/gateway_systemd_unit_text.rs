@@ -518,9 +518,8 @@ fn unit_service_user(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let [part_3, part_4, part_5, part_6] = unpack(
             world,
@@ -733,7 +732,7 @@ fn unit_service_user(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await?;
                     'search_21: while let Some(thing_23) = each_22.next(world).await? {
                         let k = thing_23;
-                        if (!contains(
+                        if !contains(
                             world,
                             &world
                                 .look_up("hermes_cli.gateway_systemd_unit_text:_SYSTEMD_FALSE")
@@ -742,7 +741,7 @@ fn unit_service_user(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 .call(&values, "get", Args::new([k.clone(), text("no")]))
                                 .await?,
                         )
-                        .await?)
+                        .await?
                         {
                             found_20 = true;
                             break 'search_21;
@@ -856,11 +855,7 @@ fn passwd(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         item(world, &memo, &account).await
     })
@@ -927,11 +922,7 @@ fn account_identity(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         Ok(Val::tuple([
             account.clone(),
             group.clone(),
@@ -1039,9 +1030,8 @@ fn resolved_unit_account(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(if world.is_true(&group).await? {
             Val::tuple([account.clone(), uid.clone()])

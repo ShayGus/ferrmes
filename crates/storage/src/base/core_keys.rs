@@ -1,6 +1,9 @@
 //! `persistence.core.keys` of Hermes, written by `test-kit/port.py`.
 
-use ferrmes_stdlib::{code, code::*};
+use ferrmes_stdlib::{
+    code,
+    code::{Args, BoxFuture, Locals, Names, Result, Val, call, equal, item, ordered, text},
+};
 
 /// `persistence.core.keys:profile_from_session_key_namespace`
 fn profile_from_session_key_namespace(mut locals: Locals) -> BoxFuture<'static, Result> {

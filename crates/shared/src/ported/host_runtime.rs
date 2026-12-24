@@ -42,9 +42,8 @@ fn read_proc(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
@@ -59,9 +58,8 @@ fn read_proc(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -84,7 +82,7 @@ fn proc_file_has_marker(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_3 = Each::of(world, &markers).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let marker = thing_4;
-                if (contains(world, &content, &marker).await?) {
+                if contains(world, &content, &marker).await? {
                     found_1 = true;
                     break 'search_2;
                 }
@@ -254,7 +252,7 @@ fn root_mount_has_marker(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_8 = Each::of(world, &markers).await?;
                 while let Some(thing_9) = each_8.next(world).await? {
                     let marker = thing_9;
-                    if (contains(world, &line, &marker).await?) {
+                    if contains(world, &line, &marker).await? {
                         found_4 = true;
                         break 'search_5;
                     }

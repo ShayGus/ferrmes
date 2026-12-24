@@ -37,7 +37,7 @@ fn bind_terminal_task(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             world
                 .call(
                     &world
@@ -50,16 +50,7 @@ fn bind_terminal_task(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -220,9 +211,8 @@ fn deferred_terminal_policy_resolve(mut locals: Locals) -> BoxFuture<'static, Re
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -564,11 +554,7 @@ fn build_profile_terminal_scope(mut locals: Locals) -> BoxFuture<'static, Result
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
             let dotenv = world
                 .call(
                     &world
@@ -704,11 +690,7 @@ fn build_profile_terminal_scope(mut locals: Locals) -> BoxFuture<'static, Result
                 .await;
             }
         }
-        match done_14? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_14?;
         let mut raw_terminal = Val::None;
         if world.is_true(&has_config).await? {
             let read_config_doc_readonly = world
@@ -753,11 +735,7 @@ fn build_profile_terminal_scope(mut locals: Locals) -> BoxFuture<'static, Result
                     .await;
                 }
             }
-            match done_17? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_17?;
             if world.is_true(&raw).await?
                 && !(world
                     .is_instance(&raw, &world.name("builtins:dict")?)
@@ -972,9 +950,8 @@ fn prepare_profile_terminal_scope(mut locals: Locals) -> BoxFuture<'static, Resu
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1049,7 +1026,7 @@ fn install_and_reset_profile_terminal_scope(mut locals: Locals) -> BoxFuture<'st
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             call(
                 world,
                 "terminal_backends.terminal_scope:reset_terminal_scope",
@@ -1059,16 +1036,7 @@ fn install_and_reset_profile_terminal_scope(mut locals: Locals) -> BoxFuture<'st
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }

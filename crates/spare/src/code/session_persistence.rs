@@ -45,9 +45,8 @@ fn fails_only_on_platform(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_3 = block(async {
             world
@@ -85,9 +84,8 @@ fn fails_only_on_platform(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(true))
     })
@@ -216,11 +214,7 @@ fn session_persistence_mixin_retire_runtime_sessions(
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -310,11 +304,7 @@ fn session_persistence_mixin_strip_retired_mirror_routes(
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_3, done_4).await?;
             if !(world
                 .is_instance(&data, &world.name("builtins:dict")?)
                 .await?)
@@ -395,9 +385,8 @@ fn session_persistence_mixin_strip_retired_mirror_routes(
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -471,11 +460,7 @@ fn session_persistence_mixin_profile_home_for_key(
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !home.is_none() {
             put_item(world, &cache, &profile, home.clone()).await?;
         }
@@ -527,9 +512,8 @@ fn session_persistence_mixin_owner_key_for_session_id(
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .call(
@@ -576,9 +560,8 @@ fn session_persistence_mixin_ensure_loaded(mut locals: Locals) -> BoxFuture<'sta
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let scope_3 = world.get(&this, "_state.load_lock").await?;
         enter(world, &scope_3).await?;
@@ -624,9 +607,8 @@ fn session_persistence_mixin_ensure_loaded(mut locals: Locals) -> BoxFuture<'sta
             })
             .await;
             match leave(world, &scope_5, done_6).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             if !world.is_true(&loaded).await? {
                 world
@@ -649,9 +631,8 @@ fn session_persistence_mixin_ensure_loaded(mut locals: Locals) -> BoxFuture<'sta
         })
         .await;
         match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -755,9 +736,8 @@ fn session_persistence_mixin_cold_load_unlocked(mut locals: Locals) -> BoxFuture
         })
         .await;
         match leave(world, &scope_8, done_9).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let deferred_reopens = list(vec![]);
         let pre_prune_entries =
@@ -971,9 +951,8 @@ fn session_persistence_mixin_cold_load_unlocked(mut locals: Locals) -> BoxFuture
         })
         .await;
         match leave(world, &scope_15, done_16).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world
             .is_true(
@@ -1001,11 +980,7 @@ fn session_persistence_mixin_cold_load_unlocked(mut locals: Locals) -> BoxFuture
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_44, done_45).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_44, done_45).await?;
         }
         if !save.is_none() {
             world
@@ -1045,11 +1020,7 @@ Ok(Flow::Next)
 }).await;
                 }
             }
-            match done_46? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_46?;
         }
         Ok(Val::None)
     })
@@ -1101,12 +1072,7 @@ Ok(Flow::Next)
 }).await;
                 }
             }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_5?;
         }
         if !world.is_true(&reopens).await? {
             return Ok(Val::Bool(false));
@@ -1187,11 +1153,7 @@ Ok(Flow::Next)
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_7, done_8).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_7, done_8).await?;
         call(world, "builtins:bool", Args::new([failed.clone()])).await
     })
 }
@@ -1221,11 +1183,7 @@ fn session_persistence_mixin_reconcile_recovered_routing_unlocked(
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let done_4 = block(async {
             world
                 .call(
@@ -1237,7 +1195,7 @@ fn session_persistence_mixin_reconcile_recovered_routing_unlocked(
             Ok(Flow::Next)
         })
         .await;
-        let end_5 = block(async {
+        block(async {
             let scope_6 = world.get(&this, "_lock").await?;
             enter(world, &scope_6).await?;
             let done_7 = block(async {
@@ -1259,24 +1217,11 @@ fn session_persistence_mixin_reconcile_recovered_routing_unlocked(
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_6, done_7).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_6, done_7).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_5 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_4? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_4?;
         Ok(Val::None)
     })
 }
@@ -1327,9 +1272,8 @@ fn session_persistence_mixin_reconcile_durable_rows_unlocked(
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let parsed = list(vec![]);
         let parsed_entries = list(vec![]);
@@ -1416,11 +1360,7 @@ fn session_persistence_mixin_reconcile_durable_rows_unlocked(
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_7, done_8).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_7, done_8).await?;
         let healed_fallback = NewDict::default().done();
         let mut sid = Val::None;
         let mut origin = Val::None;
@@ -1503,11 +1443,7 @@ fn session_persistence_mixin_reconcile_durable_rows_unlocked(
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_19, done_20).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_19, done_20).await?;
         if !save.is_none() {
             let mut saved = Val::None;
             let mut done_27 = block(async {
@@ -1532,11 +1468,7 @@ Ok(Flow::Next)
 }).await;
                 }
             }
-            match done_27? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_27?;
             if !world.is_true(&saved).await? {
                 let scope_29 = world.get(&this, "_state.save_lock").await?;
                 enter(world, &scope_29).await?;
@@ -1551,11 +1483,7 @@ Ok(Flow::Next)
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_29, done_30).await? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break | Flow::Continue => {}
-                }
+                leave(world, &scope_29, done_30).await?;
             }
         }
         Ok(Val::None)
@@ -1620,10 +1548,8 @@ fn session_persistence_mixin_merge_recovered_routing_locked(
                     })
                     .await;
                     match leave(world, &scope_6, done_7).await? {
-                        Flow::Next => {}
-                        Flow::Return(value) => return Ok(value),
-                        Flow::Break => break,
                         Flow::Continue => continue,
+                        Flow::Next | Flow::Return(_) | Flow::Break => {}
                     }
                 }
                 if (!contains(world, &world.get(&this, "_entries").await?, &key).await?)
@@ -1741,9 +1667,8 @@ fn session_persistence_mixin_routing_scope(mut locals: Locals) -> BoxFuture<'sta
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1925,9 +1850,8 @@ fn session_persistence_mixin_load_routing_rows_into(
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1981,11 +1905,7 @@ fn session_persistence_mixin_keep_unparsed_route(mut locals: Locals) -> BoxFutur
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -2113,11 +2033,7 @@ fn session_persistence_mixin_ensure_loaded_locked(
                         .await;
                     }
                 }
-                match done_1? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break | Flow::Continue => {}
-                }
+                done_1?;
             }
             return Ok(Val::None);
         }
@@ -2224,11 +2140,7 @@ Ok(Flow::Next)
 }).await;
                     }
                 }
-                match done_5? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break | Flow::Continue => {}
-                }
+                done_5?;
             }
         }
         world
@@ -2304,11 +2216,7 @@ let f = entered_4;
 data = call(world, "json:load", Args::new([f.clone()])).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_2, done_3).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_2, done_3).await?;
 let mut imported = Val::Int(0);
 let mut store = Val::None;
 let mut each_5 = Each::of(world, &world.call(&data, "items", Args::default()).await?).await?;
@@ -2347,10 +2255,8 @@ Ok(Flow::Next)
 }
 }
 match done_9? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-Flow::Break => break,
 Flow::Continue => continue,
+Flow::Next | Flow::Return(_) | Flow::Break => {}
 }
 }
 if world.is_true(&imported).await? && world.is_true(&db_had_entries).await? {
@@ -2379,11 +2285,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(retired.clone())
     })
 }
@@ -2466,9 +2368,8 @@ return Ok(Flow::Return(Val::tuple([list(vec![]), Val::Int(0)])));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut each_7 = Each::of(world, &stale_keys).await?;
         while let Some(thing_8) = each_7.next(world).await? {
@@ -2617,9 +2518,8 @@ return Ok(Flow::Return(Val::None));
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         if !recovered_entry.is_none()
@@ -2721,9 +2621,8 @@ fn session_persistence_mixin_reconcile_recovered_routing_locked(
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let parsed = list({
             let mut all_3 = Vec::new();
@@ -2888,11 +2787,7 @@ Ok(Flow::Next)
 }).await;
 }
 }
-match done_24? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_24?;
 }
 let mut db_failed = { let first_36 = db_due.clone();
 if world.is_true(&first_36).await? { Val::Bool(!world.is_true(&db_saved).await?) } else { first_36 } };
@@ -2942,12 +2837,7 @@ Ok(Flow::Next)
 }).await;
 }
 }
-match done_49? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-Flow::Break => break,
-Flow::Continue => continue,
-}
+done_49?;
 }
 put_item(world, &data, &key, call(world, "json:loads", Args::new([entry_json.clone()])).await?).await?;
 put_item(world, &mirrored, &key, revision.clone()).await?;
@@ -2984,9 +2874,8 @@ remove_item(world, &fast_persisted, &key).await?;
 return Ok(Flow::Return(Val::Bool(!world.is_true(&db_failed).await?)));
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3050,11 +2939,7 @@ fn session_persistence_mixin_save_entries(mut locals: Locals) -> BoxFuture<'stat
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         world
             .call(
                 &this,
@@ -3127,9 +3012,8 @@ fn session_persistence_mixin_save_entry(mut locals: Locals) -> BoxFuture<'static
             })
             .await;
             match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let state = world.get(&this, "_state").await?;
@@ -3157,9 +3041,8 @@ fn session_persistence_mixin_save_entry(mut locals: Locals) -> BoxFuture<'static
             })
             .await;
             match leave(world, &scope_5, done_6).await? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             let fences = world.get(&state, "key_persistence_fences").await?;
             let mut done_7 = block(async {
@@ -3260,9 +3143,8 @@ fn session_persistence_mixin_save_entry(mut locals: Locals) -> BoxFuture<'static
                 })
                 .await;
                 match leave(world, &scope_8, done_9).await? {
-                    Flow::Next => {}
                     flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
+                    Flow::Next | Flow::Break | Flow::Continue => {}
                 }
                 return Ok(Flow::Return(Val::Bool(true)));
             })
@@ -3278,9 +3160,8 @@ Ok(Flow::Next)
                 }
             }
             match done_7? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         if !entry_data.is_none() {
@@ -3325,9 +3206,8 @@ Ok(Flow::Next)
             })
             .await;
             match leave(world, &scope_11, done_12).await? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             put_item(
                 world,
@@ -3377,11 +3257,7 @@ fn session_persistence_mixin_publish_external_route(
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -3456,9 +3332,8 @@ fn session_persistence_mixin_persist_entry_candidate(
                 })
                 .await;
                 match leave(world, &scope_3, done_4).await? {
-                    Flow::Next => {}
                     flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break | Flow::Continue => continue,
+                    Flow::Next | Flow::Break | Flow::Continue => {}
                 }
                 let saved = world
                     .call(
@@ -3530,17 +3405,16 @@ fn session_persistence_mixin_persist_entry_candidate(
                 })
                 .await;
                 match leave(world, &scope_8, done_9).await? {
-                    Flow::Next => {}
                     flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break | Flow::Continue => continue,
+                    Flow::Continue => continue,
+                    Flow::Next | Flow::Break => {}
                 }
             }
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

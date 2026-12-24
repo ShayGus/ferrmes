@@ -190,6 +190,7 @@ const OWN: Names = &[
         class!([], |args, world| bytes(&args, world).await),
     ),
     ("builtins:bytearray", Native::Same("builtins:bytes")),
+    ("builtins:memoryview", Native::Same("builtins:bytes")),
     (
         "builtins:bytes.fromhex",
         work!(|args, _| {

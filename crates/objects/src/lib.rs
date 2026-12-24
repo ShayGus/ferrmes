@@ -44,4 +44,4 @@ pub use path::Path;
 pub use table::{Key, Table};
 pub use threads::Place;
 pub use value::{Dict, List, Set, Val};
-pub use world::{Form, Outside, Record, RecordKind, World};
+pub use world::{Caller, Form, Outside, Record, RecordKind, World};

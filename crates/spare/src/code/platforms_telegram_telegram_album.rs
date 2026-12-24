@@ -62,11 +62,7 @@ fn send_photo_album(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         let chunks = if world.is_true(&inputmediaphoto).await? {
             list({
                 let mut all_4 = Vec::new();
@@ -176,17 +172,14 @@ Ok(Flow::Next)
 }
 }
 match done_17? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+flow @ Flow::Continue => return Ok(flow),
+Flow::Next | Flow::Return(_) | Flow::Break => {}
 }
 Ok(Flow::Next)
 }).await;
             match leave(world, &scope_11, done_12).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if world.is_true(&per_photo_fallback).await? {
                 let [part_20, part_21] = unpack(

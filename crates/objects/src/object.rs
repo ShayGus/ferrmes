@@ -177,6 +177,8 @@ pub enum Native {
     Error(&'static [&'static str]),
     /// Another value, such as `signal:SIGTERM`. The store makes it one time.
     Value(fn() -> Val),
+    /// A value that the program can change, such as `sys:stdout`. The store asks for it each time.
+    Changing(fn() -> Val),
     /// A field of a class that needs a call, such as `pathlib:PurePath.parent`.
     Field(fn(&Val, &World) -> Result),
     /// The code of a function of Hermes, see [`Body`]. The store knows its parameters from the list of Hermes.

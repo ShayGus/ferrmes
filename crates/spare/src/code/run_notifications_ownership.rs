@@ -116,10 +116,8 @@ fn gateway_notification_ownership_mixin_lookup_completion_owner(
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             if row.is_none() {
                 return Ok(Val::tuple([
@@ -298,10 +296,9 @@ Ok(Flow::Next)
                     }
                 }
                 match done_10? {
-                    Flow::Next => {}
                     Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
                     Flow::Continue => continue,
+                    Flow::Next | Flow::Break => {}
                 }
             }
             if world.is_true(&proof_route).await?
@@ -607,9 +604,8 @@ fn gateway_notification_ownership_mixin_healed_owner_verdict(
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::tuple([
             if equal(world, &restored, &session_id).await? {

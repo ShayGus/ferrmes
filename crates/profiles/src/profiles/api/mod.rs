@@ -34,6 +34,7 @@ pub(super) mod messages;
 pub(super) mod opened;
 pub(super) mod options;
 pub(super) mod parts;
+pub(super) mod passed_on;
 pub(super) mod platform_events;
 pub(super) mod prefix;
 pub(super) mod reply;

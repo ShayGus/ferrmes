@@ -62,9 +62,9 @@ fn readiness(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await?;
                 'search_2: while let Some(thing_4) = each_3.next(world).await? {
                     let value = thing_4;
-                    if (!(world
+                    if !(world
                         .is_instance(&value, &world.name("builtins:str")?)
-                        .await?))
+                        .await?)
                     {
                         found_1 = true;
                         break 'search_2;
@@ -133,11 +133,7 @@ fn readiness(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_5?;
             if !equal(
                 world,
                 &home,
@@ -287,17 +283,15 @@ fn readiness_probe(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

@@ -83,8 +83,8 @@ fn list_(mut locals: Locals) -> BoxFuture<'static, Result> {
                         let mut all_5 = Vec::new();
                         let mut each_6 = Each::of(world, &items).await?;
                         while let Some(thing_7) = each_6.next(world).await? {
-                            let item__2 = thing_7;
-                            all_5.push(item(world, &item__2, &text("unread")).await?);
+                            let item_2 = thing_7;
+                            all_5.push(item(world, &item_2, &text("unread")).await?);
                         }
                         all_5
                     })]),
@@ -524,11 +524,7 @@ fn continue_if_inbox(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_4, done_5).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_4, done_5).await?;
         world
             .wait(
                 call(
@@ -650,11 +646,7 @@ fn continue_if_inbox(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_6? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_6?;
         Ok(Val::None)
     })
 }

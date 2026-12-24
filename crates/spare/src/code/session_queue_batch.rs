@@ -380,14 +380,14 @@ fn ready_batch(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_6 = Each::of(world, &queued).await?;
             'search_5: while let Some(thing_7) = each_6.next(world).await? {
                 let row_2 = thing_7;
-                if (equal(
+                if equal(
                     world,
                     &world
                         .call(&row_2, "get", Args::new([text("intent")]))
                         .await?,
                     &text("redirect"),
                 )
-                .await?)
+                .await?
                 {
                     found_4 = true;
                     break 'search_5;
@@ -597,10 +597,8 @@ fn ready_batch(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_14? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
                 Flow::Break => break,
-                Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Continue => {}
             }
             world
                 .call(&batch, "append", Args::new([row.clone()]))
@@ -726,7 +724,7 @@ fn compile_claim(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_8 = Each::of(world, &prompts).await?;
                 'search_7: while let Some(thing_9) = each_8.next(world).await? {
                     let r = thing_9;
-                    if (contains(
+                    if contains(
                         world,
                         &world
                             .call(
@@ -737,7 +735,7 @@ fn compile_claim(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await?,
                         &text("api_text"),
                     )
-                    .await?)
+                    .await?
                     {
                         found_6 = true;
                         break 'search_7;
@@ -905,14 +903,14 @@ fn compile_claim(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_32 = Each::of(world, &descriptors).await?;
                 'search_31: while let Some(thing_33) = each_32.next(world).await? {
                     let d = thing_33;
-                    if (!equal(
+                    if !equal(
                         world,
                         &world
                             .call(&d, "get", Args::new([text("notification_category")]))
                             .await?,
                         &text("diagnostic"),
                     )
-                    .await?)
+                    .await?
                     {
                         found_30 = true;
                         break 'search_31;
@@ -940,9 +938,9 @@ fn compile_claim(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let mut each_38 = Each::of(world, &descriptors).await?;
                     'search_37: while let Some(thing_39) = each_38.next(world).await? {
                         let d = thing_39;
-                        if (world
+                        if world
                             .is_true(&world.call(&d, "get", Args::new([flag.clone()])).await?)
-                            .await?)
+                            .await?
                         {
                             found_36 = true;
                             break 'search_37;
@@ -958,7 +956,7 @@ fn compile_claim(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_42 = Each::of(world, &descriptors).await?;
                 'search_41: while let Some(thing_43) = each_42.next(world).await? {
                     let d = thing_43;
-                    if (world
+                    if world
                         .is_true(
                             &world
                                 .call(&d, "get", Args::new([text("resumes_parent")]))
@@ -971,7 +969,7 @@ fn compile_claim(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     .call(&d, "get", Args::new([text("wakes_parent")]))
                                     .await?,
                             )
-                            .await?))
+                            .await?)
                     {
                         found_40 = true;
                         break 'search_41;
@@ -1290,9 +1288,8 @@ fn refresh_resumes(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -1351,7 +1348,7 @@ fn claim_ready(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await?;
                     'search_2: while let Some(thing_4) = each_3.next(world).await? {
                         let r = thing_4;
-                        if (world
+                        if world
                             .is_true(
                                 &world
                                     .call(
@@ -1370,7 +1367,7 @@ fn claim_ready(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     )
                                     .await?,
                             )
-                            .await?)
+                            .await?
                         {
                             found_1 = true;
                             break 'search_2;
@@ -1559,11 +1556,7 @@ fn claim_ready_stamp(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
             if world
                 .is_true(
                     &world
@@ -1582,7 +1575,7 @@ fn claim_ready_stamp(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let mut each_5 = Each::of(world, &batch.get()).await?;
                     'search_4: while let Some(thing_6) = each_5.next(world).await? {
                         let r = thing_6;
-                        if (world
+                        if world
                             .is_true(
                                 &world
                                     .call(
@@ -1599,7 +1592,7 @@ fn claim_ready_stamp(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     )
                                     .await?,
                             )
-                            .await?)
+                            .await?
                         {
                             found_3 = true;
                             break 'search_4;

@@ -15,7 +15,7 @@ use crate::{
         step::{Step, except},
     },
     python::{is_space, strip},
-    rules::{HermesError, Rule, live::Live, macros::flow},
+    rules::{HermesError, Rule, live::Live, macros::flow, values::Tuple},
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -48,7 +48,13 @@ async fn printed(helper: &Live<'_>) -> Step<Value> {
         |name: &str| helper.other(&format!("plugins.platforms.google_chat.setup_files:{name}"));
     let paper = own("io.StringIO").part_of("", ()).await?;
     let mut args = vec![json!(helper)];
-    args.extend(helper.given("args").field::<Vec<Value>>("").await?);
+    args.extend(
+        helper
+            .given("args")
+            .field::<Tuple<Vec<Value>>>("")
+            .await?
+            .items,
+    );
     let work = async { own("asyncio.to_thread").call::<IgnoredAny>("", args).await };
     own("contextlib.redirect_stdout")
         .within("", [&paper], work)

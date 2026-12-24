@@ -82,11 +82,7 @@ fn failure_streak_nudge(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         if ordered(world, &threshold, &Val::Int(0), std::cmp::Ordering::is_le).await? {
             return Ok(text(""));
         }
@@ -387,11 +383,7 @@ fn summarize_cron_failure_for_delivery(mut locals: Locals) -> BoxFuture<'static,
                     .await;
                 }
             }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_5?;
             if !skew.is_none() {
                 let [part_7, part_8] = unpack(world, &skew).await?;
                 let boot_rev = part_7;
@@ -478,9 +470,8 @@ fn repeat_alert_withheld(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(
             ordered(
@@ -547,9 +538,8 @@ fn get_running_job_ids(locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -658,9 +648,8 @@ fn get_running_job_details(locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -765,11 +754,7 @@ fn wedged_inflight_keys(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if !world.is_true(&ages).await? {
             return call(world, "builtins:frozenset", Args::default()).await;
         }
@@ -827,11 +812,7 @@ fn wedged_inflight_keys(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_14, done_15).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_14, done_15).await?;
             let local_home = call(
                 world,
                 "cron.scheduler:hermes_home_key",
@@ -911,11 +892,7 @@ fn wedged_inflight_keys(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_19, done_20).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_19, done_20).await?;
         }
         call(
             world,
@@ -1001,11 +978,7 @@ fn get_restart_wait_cron_counts(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         wedged = op(world, Op::And, &wedged, &inflight).await?;
         Ok({
             let new_3 = NewDict::default();
@@ -1069,9 +1042,8 @@ fn is_job_running(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1104,11 +1076,7 @@ fn note_restart_safe_waiter(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_1, done_2).await?;
         }
         Ok(Val::None)
     })
@@ -1153,11 +1121,7 @@ fn record_external_cron_worker(mut locals: Locals) -> BoxFuture<'static, Result>
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_3, done_4).await?;
             if world.is_true(&scope_isolated).await? && world.is_true(&executes_in_worker).await? {
                 world
                     .call(
@@ -1172,11 +1136,7 @@ fn record_external_cron_worker(mut locals: Locals) -> BoxFuture<'static, Result>
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -1261,17 +1221,15 @@ fn try_register_running_job(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_4, done_5).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1366,9 +1324,8 @@ fn release_running_job(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1449,11 +1406,7 @@ fn cron_interval_minutes(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if !result.is_none() || world.is_true(&ok_).await? {
             let new_3 = result.clone();
             put_item(
@@ -1549,9 +1502,8 @@ fn job_interval_minutes(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1637,9 +1589,8 @@ fn get_inflight_guard_stats(locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1909,11 +1860,7 @@ fn sweep_stale_inflight(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_10, done_11).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_10, done_11).await?;
         let mut each_18 = Each::of(world, &stale).await?;
         while let Some(thing_19) = each_18.next(world).await? {
             let [part_20, part_21, part_22, part_23, part_24] = unpack(world, &thing_19).await?;
@@ -2128,11 +2075,7 @@ fn mark_running_jobs_interrupted(mut locals: Locals) -> BoxFuture<'static, Resul
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let marked = list(vec![]);
         let mut e = Val::None;
         let mut each_34 = Each::of(world, &active_fires).await?;
@@ -2178,11 +2121,7 @@ fn mark_running_jobs_interrupted(mut locals: Locals) -> BoxFuture<'static, Resul
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_41, done_42).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_41, done_42).await?;
                 Ok(Flow::Next)
             })
             .await;
@@ -2207,12 +2146,7 @@ fn mark_running_jobs_interrupted(mut locals: Locals) -> BoxFuture<'static, Resul
                     .await;
                 }
             }
-            match done_40? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_40?;
         }
         Ok(marked.clone())
     })
@@ -2254,9 +2188,8 @@ fn is_interrupted(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2315,9 +2248,8 @@ fn consume_interrupted_flag(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2553,9 +2485,8 @@ return Ok(Flow::Return(Val::Bool(true)));
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if matches!(owns_fire_claim.clone(), Val::Bool(false)) {
             world
@@ -2629,7 +2560,7 @@ return Ok(Flow::Return(Val::Bool(true)));
             ));
         })
         .await;
-        let end_6 = block(async {
+        block(async {
             world.call(&stop.get(), "set", Args::default()).await?;
             world
                 .call(
@@ -2641,15 +2572,9 @@ return Ok(Flow::Return(Val::Bool(true)));
             Ok(Flow::Next)
         })
         .await?;
-        match end_6 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2700,11 +2625,7 @@ fn run_with_fire_claim_heartbeat_finish_unstarted(
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -2818,10 +2739,9 @@ Ok(Flow::Next)
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Break => {}
             }
         }
         Ok(Val::None)
@@ -3046,11 +2966,7 @@ fn run_one_job(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     Ok(Flow::Next)
                                 })
                                 .await;
-                                match leave(world, &scope_8, done_9).await? {
-                                    Flow::Next => {}
-                                    flow @ Flow::Return(_) => return Ok(flow),
-                                    flow => return Ok(flow),
-                                }
+                                leave(world, &scope_8, done_9).await?;
                             }
                             let is_retry_run =
                                 world.look_up("cron.unreachable_retry:is_retry_run").await?;
@@ -3105,7 +3021,7 @@ fn run_one_job(mut locals: Locals) -> BoxFuture<'static, Result> {
                             Ok(Flow::Next)
                         })
                         .await;
-                        let end_14 = block(async {
+                        block(async {
                             call(
                                 world,
                                 "cron.scheduler:finish_execution",
@@ -3118,25 +3034,15 @@ fn run_one_job(mut locals: Locals) -> BoxFuture<'static, Result> {
                             Ok(Flow::Next)
                         })
                         .await?;
-                        match end_14 {
-                            Flow::Next => {}
-                            flow @ Flow::Return(_) => return Ok(flow),
-                            flow => return Ok(flow),
-                        }
-                        match done_7? {
-                            Flow::Next => {}
-                            flow @ Flow::Return(_) => return Ok(flow),
-                            flow => return Ok(flow),
-                        }
+                        done_7?;
                         return Ok(Flow::Return(Val::Bool(true)));
                     })
                     .await;
                 }
             }
             match done_2? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             if world.is_true(&handed_off).await? {
                 record_unknown_worker_outcome = world
@@ -3237,11 +3143,7 @@ fn run_one_job(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_16, done_17).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_16, done_17).await?;
         let done_20 = block(async {
             let scope_21 = call(
                 world,
@@ -3283,14 +3185,13 @@ fn run_one_job(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_21, done_22).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
         .await;
-        let end_23 = block(async {
+        block(async {
             let scope_24 = world.look_up("cron.scheduler:_running_lock").await?;
             enter(world, &scope_24).await?;
             let done_25 = block(async {
@@ -3322,23 +3223,13 @@ fn run_one_job(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_24, done_25).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_24, done_25).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_23 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_20? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3790,11 +3681,7 @@ fn save_compose_deliver(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if world.is_true(&verbose).await? && !output_file.is_none() {
             world
                 .call(
@@ -4057,11 +3944,7 @@ fn save_compose_deliver(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_10, done_11).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_10, done_11).await?;
             put_item(world, &job, &text("last_delivery_queued"), {
                 let new_13 = NewDict::default();
                 new_13.put(text("canonical"), {
@@ -4115,11 +3998,7 @@ fn save_compose_deliver(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_16, done_17).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_16, done_17).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -4162,11 +4041,7 @@ fn save_compose_deliver(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_15? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_15?;
         Ok(Val::None)
     })
 }
@@ -4261,11 +4136,7 @@ fn deliver_crash_failure(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         let unresolved_origin = {
             let first_5 = Val::Bool(!world.is_true(&delivery_error).await?);
             if world.is_true(&first_5).await? {
@@ -4495,23 +4366,14 @@ Ok(Flow::Next)
 }).await;
 }
 }
-let end_12 = block(async {
+block(async {
 let [part_13, part_14] = unpack(world, &Val::tuple([world.get(&d, "delivery_attempted").await?, world.get(&d, "delivery_error").await?])).await?;
 delivery_attempted = part_13;
 delivery_error = part_14;
 world.call(&teardown_deferred, "__call__", Args::default()).await?;
 Ok(Flow::Next)
 }).await?;
-match end_12 {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
-match done_10? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_10?;
 if world.is_true(&world.get(&d, "side_effect_ownership_lost").await?).await? {
 call(world, "cron.scheduler:_record_fire_ownership_lost", Args::new([job.get(), fire_owner.clone(), execution_id.clone()])).await?;
 return Ok(Flow::Return(Val::Bool(true)));
@@ -4785,11 +4647,7 @@ return Ok(Flow::Return(world.call(&finish_completed_run, "__call__", Args::new([
                             .await;
                         }
                     }
-                    match done_20? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    done_20?;
                     let mut done_22 = block(async {
                         call(
                             world,
@@ -4826,11 +4684,7 @@ return Ok(Flow::Return(world.call(&finish_completed_run, "__call__", Args::new([
                             .await;
                         }
                     }
-                    match done_22? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    done_22?;
                     if !world.is_true(&contained).await? {
                         return Err(error_15.clone());
                     }
@@ -4839,7 +4693,7 @@ return Ok(Flow::Return(world.call(&finish_completed_run, "__call__", Args::new([
                 .await;
             }
         }
-        let end_24 = block(async {
+        block(async {
             call(
                 world,
                 "cron.scheduler:clear_cancel",
@@ -4875,15 +4729,9 @@ return Ok(Flow::Return(world.call(&finish_completed_run, "__call__", Args::new([
             Ok(Flow::Next)
         })
         .await?;
-        match end_24 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4940,11 +4788,7 @@ fn worktree_maintenance_repos(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let scope_3 = call(
             world,
             "contextlib:suppress",
@@ -4984,11 +4828,7 @@ fn worktree_maintenance_repos(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         let scope_5 = call(
             world,
             "contextlib:suppress",
@@ -5122,20 +4962,14 @@ fn worktree_maintenance_repos(locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_10? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
                     Flow::Continue => continue,
+                    Flow::Next | Flow::Return(_) | Flow::Break => {}
                 }
             }
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_5, done_6).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_5, done_6).await?;
         Ok(list({
             let mut all_12 = Vec::new();
             let mut each_13 = Each::of(
@@ -5244,11 +5078,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         Ok(Val::None)
     })
 }
@@ -5367,9 +5197,8 @@ fn process_due_job(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&claimed).await? {
             call(
@@ -5598,9 +5427,8 @@ fn submit_with_guard(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let run_and_release = world.closure(
             "cron.scheduler:_submit_with_guard.<locals>._run_and_release",
@@ -5701,9 +5529,8 @@ fn submit_with_guard(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_4? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let scope_7 = world.look_up("cron.scheduler:_running_lock").await?;
         enter(world, &scope_7).await?;
@@ -5738,11 +5565,7 @@ fn submit_with_guard(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_7, done_8).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_7, done_8).await?;
         Ok(fut.clone())
     })
 }
@@ -5791,11 +5614,7 @@ Ok(Flow::Next)
 }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -5836,7 +5655,7 @@ fn submit_with_guard_run_and_release(mut locals: Locals) -> BoxFuture<'static, R
             ));
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             call(
                 world,
                 "cron.scheduler:release_running_job",
@@ -5848,15 +5667,9 @@ fn submit_with_guard_run_and_release(mut locals: Locals) -> BoxFuture<'static, R
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

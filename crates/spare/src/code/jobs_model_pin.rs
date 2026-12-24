@@ -79,11 +79,7 @@ fn main_model_pin(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let model_cfg = {
             let first_4 = world.call(&cfg, "get", Args::new([text("model")])).await?;
             if world.is_true(&first_4).await? {
@@ -269,21 +265,13 @@ fn main_model_pin(locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    match leave(world, &scope_8, done_9).await? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    leave(world, &scope_8, done_9).await?;
                 }
             }
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_6, done_7).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_6, done_7).await?;
         Ok(Val::tuple([
             if world.is_true(&provider).await? {
                 world.call(&provider, "lower", Args::default()).await?

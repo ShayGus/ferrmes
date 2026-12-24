@@ -103,9 +103,8 @@ fn pending_controls_settle_restored(mut locals: Locals) -> BoxFuture<'static, Re
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -280,9 +279,8 @@ fn pending_controls_register(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -396,9 +394,8 @@ fn pending_controls_register_clarify(mut locals: Locals) -> BoxFuture<'static, R
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -424,7 +421,7 @@ if !((contains(world, &world.get(&this, "remote_responders").await?, &prompt_id)
 let mut each_12 = Each::of(world, &call(world, "gateway.session_pending_controls:list_gateway_approvals", Args::new([route.clone()])).await?).await?;
 'search_11: while let Some(thing_13) = each_12.next(world).await? {
 let p = thing_13;
-if (equal(world, &item(world, &p, &text("request_id")).await?, &prompt_id).await?) {
+if equal(world, &item(world, &p, &text("request_id")).await?, &prompt_id).await? {
 found_10 = true;
 break 'search_11;
 }
@@ -435,9 +432,8 @@ all_3.push(item(world, &prompt, &text("kind")).await?);
 all_3 }).await?])).await?));
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -522,12 +518,12 @@ fn pending_controls_snapshot(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 .await?;
                                 'search_10: while let Some(thing_12) = each_11.next(world).await? {
                                     let p = thing_12;
-                                    if (equal(
+                                    if equal(
                                         world,
                                         &item(world, &p, &text("request_id")).await?,
                                         &prompt_id,
                                     )
-                                    .await?)
+                                    .await?
                                     {
                                         found_9 = true;
                                         break 'search_10;
@@ -624,9 +620,8 @@ fn pending_controls_snapshot(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -925,9 +920,8 @@ fn pending_controls_respond(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

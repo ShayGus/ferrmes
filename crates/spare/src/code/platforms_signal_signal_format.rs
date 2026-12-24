@@ -159,7 +159,7 @@ fn markdown_to_signal(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let [part_15, part_16] = unpack(world, &thing_14).await?;
                     let cs = part_15;
                     let ce = part_16;
-                    if ('compare: {
+                    if 'compare: {
                         let side_19 = cs.clone();
                         let side_17 = ms.clone();
                         if !(ordered(world, &side_19, &side_17, std::cmp::Ordering::is_le).await?) {
@@ -170,7 +170,7 @@ fn markdown_to_signal(mut locals: Locals) -> BoxFuture<'static, Result> {
                             break 'compare false;
                         }
                         true
-                    }) {
+                    } {
                         found_11 = true;
                         break 'search_12;
                     }
@@ -435,8 +435,8 @@ fn markdown_to_signal(mut locals: Locals) -> BoxFuture<'static, Result> {
                         let [part_59, part_60] = unpack(world, &thing_58).await?;
                         let os = part_59;
                         let oe = part_60;
-                        if ((ordered(world, &ms, &oe, std::cmp::Ordering::is_lt).await?)
-                            && (ordered(world, &me, &os, std::cmp::Ordering::is_gt).await?))
+                        if (ordered(world, &ms, &oe, std::cmp::Ordering::is_lt).await?)
+                            && (ordered(world, &me, &os, std::cmp::Ordering::is_gt).await?)
                         {
                             found_55 = true;
                             break 'search_56;

@@ -28,11 +28,7 @@ fn gateway_session_agent_mixin_cached_sid_is_dead(
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_1, done_2).await?;
             if world.is_true(&entry).await?
                 && (ordered(
                     world,
@@ -69,11 +65,7 @@ fn gateway_session_agent_mixin_cached_sid_is_dead(
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_3, done_4).await?;
         }
         Ok(Val::tuple([peek_sid.clone(), dead.clone()]))
     })
@@ -128,11 +120,7 @@ let done_4 = block(async {
 world.call(&cache, "move_to_end", Args::new([world.get(&ctx, "session_key").await?])).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_3, done_4).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_3, done_4).await?;
 }
 world.call(&world.get(&this, "_runner").await?, "_init_cached_agent_for_turn", Args::new([world.get(&out, "agent").await?, world.get(&ctx, "_interrupt_depth").await?])).await?;
 let new_5 = max_iterations.clone();
@@ -145,9 +133,8 @@ world.set(&out, "evicted", world.call(&this, "_pop_cached_agent_for_eviction", A
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(out.clone())
     })
@@ -465,11 +452,7 @@ fn gateway_session_agent_mixin_build_fresh_agent(mut locals: Locals) -> BoxFutur
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_7, done_8).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_7, done_8).await?;
         }
         Ok(agent.clone())
     })
@@ -650,11 +633,7 @@ fn gateway_session_agent_mixin_resolve_turn_agent(
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_7, done_8).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_7, done_8).await?;
         }
         if world.is_true(&world.get(&found, "reused").await?).await? && !agent.is_none() {
             world
@@ -750,19 +729,11 @@ fn gateway_session_agent_mixin_resolve_turn_agent(
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_11, done_12).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_11, done_12).await?;
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_9, done_10).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_9, done_10).await?;
             if world.is_true(&cache_lock).await? && !cache.is_none() {
                 let scope_13 = cache_lock.clone();
                 enter(world, &scope_13).await?;
@@ -786,11 +757,7 @@ fn gateway_session_agent_mixin_resolve_turn_agent(
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_13, done_14).await? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break | Flow::Continue => {}
-                }
+                leave(world, &scope_13, done_14).await?;
             }
             world
                 .call(

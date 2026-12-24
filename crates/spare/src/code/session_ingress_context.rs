@@ -600,11 +600,7 @@ fn reauthorize_roles(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave_async(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave_async(world, &scope_1, done_2).await?;
         call(
             world,
             "gateway.session_ingress_context:restore_provenance",

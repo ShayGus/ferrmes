@@ -107,9 +107,8 @@ fn tick(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -176,9 +175,8 @@ fn acquire_tick_lock_or_degrade(mut locals: Locals) -> BoxFuture<'static, Result
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -288,9 +286,8 @@ fn advance_or_drop_recurring(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -382,9 +379,8 @@ fn tick_admitted(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             if !can_dispatch.is_none()
                 && !(world
@@ -443,11 +439,7 @@ fn tick_admitted(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_5? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_5?;
             let mut due_jobs = world
                 .call(&sched.get(), "get_due_jobs", Args::default())
                 .await?;
@@ -672,12 +664,7 @@ fn tick_admitted(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await;
                         }
                     }
-                    match done_11? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        Flow::Break => break,
-                        Flow::Continue => continue,
-                    }
+                    done_11?;
                 }
                 world
                     .call(&sched.get(), "_sweep_mcp_orphans", Args::default())
@@ -698,7 +685,7 @@ fn tick_admitted(mut locals: Locals) -> BoxFuture<'static, Result> {
             ));
         })
         .await;
-        let end_13 = block(async {
+        block(async {
             world
                 .call(
                     &sched.get(),
@@ -709,15 +696,9 @@ fn tick_admitted(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_13 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

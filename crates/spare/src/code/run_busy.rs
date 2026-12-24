@@ -381,11 +381,7 @@ fn gateway_busy_session_mixin_take_steer_before_eviction(
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_4, done_5).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_4, done_5).await?;
         let drain = {
             let first_7 = call(
                 world,
@@ -644,9 +640,8 @@ return Ok(Flow::Return(Val::tuple([Val::None, Val::None])));
 Ok(Flow::Next)
 }).await;
             match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         Ok(Val::tuple([pending_event.clone(), pending.clone()]))
@@ -1186,9 +1181,8 @@ return Ok(Flow::Return(head.clone()));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1358,9 +1352,8 @@ fn gateway_busy_session_mixin_agent_has_active_subagents(
             })
             .await;
             match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
@@ -1375,9 +1368,8 @@ fn gateway_busy_session_mixin_agent_has_active_subagents(
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1434,11 +1426,7 @@ fn gateway_busy_session_mixin_steer_active_subagents(
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -1452,9 +1440,8 @@ fn gateway_busy_session_mixin_steer_active_subagents(
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut accepted = Val::Int(0);
         let mut exc = Val::None;
@@ -1521,12 +1508,7 @@ fn gateway_busy_session_mixin_steer_active_subagents(
                     .await;
                 }
             }
-            match done_7? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_7?;
         }
         Ok(accepted.clone())
     })
@@ -1568,11 +1550,7 @@ fn gateway_busy_session_mixin_lookup_session_id_under_store_lock(
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(if !entry.is_none() {
             call(
                 world,
@@ -2183,11 +2161,7 @@ fn gateway_busy_session_mixin_steer_text_with_origin(
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_10, done_11).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_10, done_11).await?;
         if world
             .is_true(
                 &world
@@ -2439,9 +2413,8 @@ Ok(Flow::Next)
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(false))
     })
@@ -2823,11 +2796,7 @@ fn gateway_busy_session_mixin_interrupt_running_agent_for_busy_event(
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -4479,9 +4448,8 @@ fn gateway_busy_session_mixin_handle_suggestions_command(
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4573,9 +4541,8 @@ fn gateway_busy_session_mixin_handle_blueprint_command(
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

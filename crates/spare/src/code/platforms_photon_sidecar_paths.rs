@@ -75,10 +75,8 @@ fn is_in_sealed_bundle(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_4? {
-                    Flow::Next => {}
                     Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
+                    Flow::Next | Flow::Break | Flow::Continue => {}
                 }
                 return Ok({
                     let first_6 = Val::Bool(

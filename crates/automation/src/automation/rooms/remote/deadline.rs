@@ -170,7 +170,7 @@ impl Guard for Search {
 
 /// Asks the other gateway, and reads its answer to the end. A refusal is an error with the answer in it. It never goes
 /// on to another address, because the request has a secret.
-async fn open_url<'a>(call: &'a Call, timeout: f64) -> Done<Live<'a>> {
+async fn open_url(call: &Call, timeout: f64) -> Done<Live<'_>> {
     let request = Live::argument(call, "request");
     let limit = Duration::try_from_secs_f64(timeout).map_err(|_| late())?;
     let address: String = request.field("full_url").await?;

@@ -40,9 +40,9 @@ pub(super) const RULES: &[Rule] = &[
             let timeout = json!({"timeout": timeout});
             let _: Value = wait.call_named("wait", [&senders], timeout).await?;
             for sender in senders {
-                if !sender.call::<bool>("done", ()).await? {
+                if !sender.says("done", ()).await? {
                     sender.call::<Value>("cancel", ()).await?;
-                } else if !sender.call::<bool>("cancelled", ()).await?
+                } else if !sender.says("cancelled", ()).await?
                     && sender.make("exception", ()).await?.is_some()
                 {
                     tracing::debug!("Bubble sender failed at handoff");

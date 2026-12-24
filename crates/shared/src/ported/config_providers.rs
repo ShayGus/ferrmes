@@ -179,12 +179,7 @@ fn pick_provider_base_url(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_3?;
             if world.is_true(&parsed).await?
                 && world.is_true(&world.get(&parsed, "scheme").await?).await?
                 && world.is_true(&world.get(&parsed, "netloc").await?).await?
@@ -372,7 +367,7 @@ if world.is_true(&first_7).await? { first_7 } else { text("?") } }, camel.clone(
                 put_item(world, &entry.get(), &snake, new_8).await?;
             }
         }
-        let unknown = op(
+        let unknown_ = op(
             world,
             Op::Sub,
             &op(
@@ -405,7 +400,7 @@ if world.is_true(&first_7).await? { first_7 } else { text("?") } }, camel.clone(
             .await?,
         )
         .await?;
-        if world.is_true(&unknown).await? {
+        if world.is_true(&unknown_).await? {
             call(
                 world,
                 "hermes_cli.config_providers:_warn_once_per_provider",
@@ -422,7 +417,7 @@ if world.is_true(&first_7).await? { first_7 } else { text("?") } }, camel.clone(
                                 Args::new([call(
                                     world,
                                     "builtins:sorted",
-                                    Args::new([unknown.clone()]),
+                                    Args::new([unknown_.clone()]),
                                 )
                                 .await?]),
                             )
@@ -445,7 +440,7 @@ if world.is_true(&first_7).await? { first_7 } else { text("?") } }, camel.clone(
                             Args::new([call(
                                 world,
                                 "builtins:sorted",
-                                Args::new([unknown.clone()]),
+                                Args::new([unknown_.clone()]),
                             )
                             .await?]),
                         )
@@ -1288,11 +1283,7 @@ fn entries_for_route(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         if !world.is_true(&base_url).await?
             || !(world
@@ -2012,9 +2003,8 @@ fn get_custom_provider_context_length(mut locals: Locals) -> BoxFuture<'static, 
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let positive_int = world.closure(
@@ -2120,9 +2110,8 @@ fn get_custom_provider_context_length_positive_int(
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if ordered(world, &ctx, &Val::Int(0), std::cmp::Ordering::is_gt).await? {
@@ -2182,9 +2171,8 @@ fn get_custom_provider_model_capability(mut locals: Locals) -> BoxFuture<'static
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let mut each_3 = Each::of(

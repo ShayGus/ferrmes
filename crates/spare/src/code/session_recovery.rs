@@ -90,9 +90,8 @@ fn session_recovery_mixin_claim_legacy_slack_key(mut locals: Locals) -> BoxFutur
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -253,9 +252,8 @@ fn session_recovery_mixin_create_entry_from_recovered_row_ts(
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -587,11 +585,7 @@ fn session_recovery_mixin_adopt_legacy_slack_entry(
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if !migrated.is_none() && !save.is_none() {
             world
                 .call(
@@ -636,11 +630,7 @@ fn session_recovery_mixin_row_settled(mut locals: Locals) -> BoxFuture<'static, 
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -726,11 +716,7 @@ fn session_recovery_mixin_create_session_row(mut locals: Locals) -> BoxFuture<'s
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }

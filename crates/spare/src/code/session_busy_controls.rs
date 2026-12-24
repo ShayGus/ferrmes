@@ -728,11 +728,7 @@ fn service_tier_config(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if tier.is_none() {
             return Err(raised(
                 world,
@@ -1369,11 +1365,7 @@ fn correct(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let spoken = Shared::of(if world.is_true(&voice.get()).await? {
             {
                 let new_3 = NewDict::default();

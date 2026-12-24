@@ -166,12 +166,7 @@ fn build_hermes_repo_root_aliases(mut locals: Locals) -> BoxFuture<'static, Resu
                     done_3 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_3?;
         }
         let mut each_5 = Each::of(world, &home_candidates).await?;
         while let Some(thing_6) = each_5.next(world).await? {
@@ -216,12 +211,7 @@ fn build_hermes_repo_root_aliases(mut locals: Locals) -> BoxFuture<'static, Resu
                     done_7 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_7? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_7?;
         }
         let aliases = list(vec![]);
         let mut each_9 = Each::of(world, &candidates).await?;
@@ -232,7 +222,7 @@ fn build_hermes_repo_root_aliases(mut locals: Locals) -> BoxFuture<'static, Resu
                 let mut each_13 = Each::of(world, &aliases).await?;
                 'search_12: while let Some(thing_14) = each_13.next(world).await? {
                     let existing = thing_14;
-                    if (world
+                    if world
                         .is_true(
                             &call(
                                 world,
@@ -241,7 +231,7 @@ fn build_hermes_repo_root_aliases(mut locals: Locals) -> BoxFuture<'static, Resu
                             )
                             .await?,
                         )
-                        .await?)
+                        .await?
                     {
                         found_11 = true;
                         break 'search_12;
@@ -322,11 +312,7 @@ fn validated_runtime_venv(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !shipped.is_none()
             && world
                 .is_true(
@@ -383,7 +369,7 @@ fn validated_runtime_venv(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await?;
                 'search_5: while let Some(thing_7) = each_6.next(world).await? {
                     let root_2 = thing_7;
-                    if (world
+                    if world
                         .is_true(
                             &call(
                                 world,
@@ -395,7 +381,7 @@ fn validated_runtime_venv(mut locals: Locals) -> BoxFuture<'static, Result> {
                             )
                             .await?,
                         )
-                        .await?)
+                        .await?
                     {
                         found_4 = true;
                         break 'search_5;
@@ -437,9 +423,8 @@ fn validated_runtime_venv(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_8? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -499,11 +484,7 @@ fn get_hermes_site_packages(mut locals: Locals) -> BoxFuture<'static, Result> {
                         done_1 = block(async { Ok(Flow::Next) }).await;
                     }
                 }
-                match done_1? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break | Flow::Continue => {}
-                }
+                done_1?;
                 if !world.is_true(&result).await? {
                     let pyver = {
                         let mut shown_6 = String::new();
@@ -635,7 +616,7 @@ fn get_hermes_site_packages(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_9 = Each::of(world, &result).await?;
                 'search_8: while let Some(thing_10) = each_9.next(world).await? {
                     let existing = thing_10;
-                    if (world
+                    if world
                         .is_true(
                             &call(
                                 world,
@@ -644,7 +625,7 @@ fn get_hermes_site_packages(mut locals: Locals) -> BoxFuture<'static, Result> {
                             )
                             .await?,
                         )
-                        .await?)
+                        .await?
                     {
                         found_7 = true;
                         break 'search_8;
@@ -756,7 +737,7 @@ fn strip_hermes_owned_pythonpath(mut locals: Locals) -> BoxFuture<'static, Resul
                     let mut each_7 = Each::of(world, &owned_paths).await?;
                     'search_6: while let Some(thing_8) = each_7.next(world).await? {
                         let p = thing_8;
-                        if (world
+                        if world
                             .is_true(
                                 &call(
                                     world,
@@ -773,7 +754,7 @@ fn strip_hermes_owned_pythonpath(mut locals: Locals) -> BoxFuture<'static, Resul
                                 )
                                 .await?,
                             )
-                            .await?)
+                            .await?
                         {
                             found_5 = true;
                             break 'search_6;

@@ -287,9 +287,8 @@ fn forget_finished_closes(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world.is_true(&forgotten).await? {
             world
@@ -687,7 +686,7 @@ fn resolve_abandoned_unknown(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await?,
             )
             .await?;
-        let unknown = list({
+        let unknown_ = list({
             let mut all_1 = Vec::new();
             let mut each_2 = Each::of(world, &rows).await?;
             while let Some(thing_3) = each_2.next(world).await? {
@@ -699,7 +698,7 @@ fn resolve_abandoned_unknown(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
             all_1
         });
-        if !world.is_true(&unknown).await? {
+        if !world.is_true(&unknown_).await? {
             return Ok(Val::Bool(true));
         }
         if contains(
@@ -725,7 +724,7 @@ fn resolve_abandoned_unknown(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?;
         let mut exc = Val::None;
-        let mut each_4 = Each::of(world, &unknown).await?;
+        let mut each_4 = Each::of(world, &unknown_).await?;
         while let Some(thing_5) = each_4.next(world).await? {
             let row = thing_5;
             if !(world
@@ -796,10 +795,8 @@ fn resolve_abandoned_unknown(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_6? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             world.call(&world.look_up("gateway.session_viewer_close:logger").await?, "info", Args::new([text("Unknown turn %s resolved interrupted: its session %s was closed by its last viewer"), world.get(&row, "admission_id").await?, session_id.clone()])).await?;
         }

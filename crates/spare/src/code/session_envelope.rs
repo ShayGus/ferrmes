@@ -135,9 +135,8 @@ fn native_metadata(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_9? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             if ordered(
                 world,
@@ -808,11 +807,7 @@ fn check_native_route(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave_async(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave_async(world, &scope_1, done_2).await?;
         let route = item(
             world,
             &item(world, &payload, &text("native_text_v1")).await?,

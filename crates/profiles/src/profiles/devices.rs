@@ -80,7 +80,8 @@ pub(super) const RULES: &[Rule] = &[
         request(&Live::argument(call, "self")).await
     }),
     flow!(bridge!("_key"), |call| async {
-        key(&Live::argument(call, "authority"), &given("session_id")).await
+        let owner = Live::argument(call, "authority");
+        Done::Ok(key(&owner, &given("session_id")))
     }),
     flow!(bridge!("_draining"), |call| async {
         let near = Live::name(call, bridge!("_owner_draining"));
@@ -300,11 +301,11 @@ async fn key_of(owner: &Live<'_>, id: &Value) -> Done<Tuple<(String, String)>> {
     owner.function(bridge!("_key"), (owner, id)).await
 }
 
-async fn key(owner: &Live<'_>, id: &Value) -> Done<Value> {
+fn key(owner: &Live<'_>, id: &Value) -> Value {
     let profile = made("builtins:str", &[inside(owner, "profile_id")]);
-    Ok(json!(Tuple {
+    json!(Tuple {
         items: (profile, made("builtins:str", &[id]))
-    }))
+    })
 }
 
 async fn allows(owner: &Live<'_>, id: Value) -> Done<bool> {
@@ -352,9 +353,7 @@ impl<'a> News<'a> {
         let connection = device.and_then(|device| device.named("connection_id"));
         Self {
             device,
-            id: device
-                .map(|device| device.value("device_id"))
-                .unwrap_or_default(),
+            id: device.map_or_default(|device| device.value("device_id")),
             connection: connection
                 .cloned()
                 .unwrap_or_else(|| device.map_or(Value::Null, |_| "".into())),
@@ -617,7 +616,7 @@ async fn own_route<'a>(turn: &Live<'a>) -> Done<Option<Live<'a>>> {
 async fn bind<'a>(turn: &Live<'a>) -> Done<Option<Live<'a>>> {
     let route = own_route(turn).await?;
     let task: Option<Value> = turn.known_field("_ctx.session_id").await?;
-    let mut task = task.as_ref().map(or_nothing).unwrap_or_default();
+    let mut task = task.as_ref().map_or_default(or_nothing);
     if task.is_empty()
         && let Some(owner) = turn.made_by(bridge!("_owner"), [turn]).await?
     {

@@ -128,22 +128,16 @@ return Ok(Flow::Return(world.look_up("gateway.session_ingress:QUEUE_FULL_REPLY")
 }).await;
             }
         }
-        let end_7 = block(async {
+        block(async {
             world
                 .call(&messaging_admission, "reset", Args::new([ingress.clone()]))
                 .await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_7 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if equal(
             world,
@@ -358,7 +352,7 @@ return Ok(Flow::Return(call(world, "gateway.session_ingress:pause_notice", Args:
 }).await;
             }
         }
-        let end_12 = block(async {
+        block(async {
             if is_same(
                 &world
                     .call(
@@ -379,15 +373,9 @@ return Ok(Flow::Return(call(world, "gateway.session_ingress:pause_notice", Args:
             Ok(Flow::Next)
         })
         .await?;
-        match end_12 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_9? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -984,19 +972,11 @@ fn fire_post_delivery(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_8, done_9).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_8, done_9).await?;
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_6, done_7).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_6, done_7).await?;
         Ok(Val::None)
     })
 }
@@ -1167,9 +1147,8 @@ fn execute_admission(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1733,19 +1712,11 @@ fn execute_claimed(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    match leave(world, &scope_10, done_11).await? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    leave(world, &scope_10, done_11).await?;
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_8, done_9).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_8, done_9).await?;
                 let mut result = world
                     .call(
                         &captured,
@@ -1904,14 +1875,13 @@ fn execute_claimed(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave_async(world, &scope_3, done_4).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
         .await;
-        let end_21 = block(async {
+        block(async {
             if !world.is_true(&native).await? {
                 call(
                     world,
@@ -1975,15 +1945,9 @@ fn execute_claimed(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_21 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2156,19 +2120,11 @@ fn deliver_settled(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_9, done_10).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_9, done_10).await?;
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_7, done_8).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_7, done_8).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -2192,7 +2148,7 @@ fn deliver_settled(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        let end_12 = block(async {
+        block(async {
             world
                 .call(
                     &world.get(&authority, "pending_deliveries").await?,
@@ -2245,16 +2201,7 @@ fn deliver_settled(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_12 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_6? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_6?;
         Ok(Val::None)
     })
 }
@@ -2364,15 +2311,11 @@ fn dispatch_shared_busy(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_8, done_9).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_8, done_9).await?;
             Ok(Flow::Next)
         })
         .await;
-        let end_10 = block(async {
+        block(async {
             world
                 .call(
                     &world
@@ -2392,16 +2335,7 @@ fn dispatch_shared_busy(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_10 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_6? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_6?;
         world
             .call(
                 &world.get(&adapter.get(), "_background_tasks").await?,
@@ -2476,11 +2410,7 @@ fn dispatch_shared_busy(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_11? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_11?;
         if world
             .is_true(&world.call(&task, "done", Args::default()).await?)
             .await?
@@ -2604,7 +2534,7 @@ fn dispatch_shared_busy_observe(mut locals: Locals) -> BoxFuture<'static, Result
                 .await;
             }
         }
-        let end_5 = block(async {
+        block(async {
             call(
                 world,
                 "gateway.session_ingress:settle_busy_arrival",
@@ -2656,16 +2586,7 @@ fn dispatch_shared_busy_observe(mut locals: Locals) -> BoxFuture<'static, Result
             Ok(Flow::Next)
         })
         .await?;
-        match end_5 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         Ok(Val::None)
     })
 }

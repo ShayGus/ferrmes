@@ -21,24 +21,23 @@ pub(super) async fn read<'a>(near: &Live<'a>, path: &Path) -> Step<Option<Live<'
         Some(row) if row.value::<Tuple<Vec<Value>>>(0).await?.items == version => Ok(Some(row)),
         _ => Ok::<_, HermesError>(None),
     };
-    let row = match of_file().await? {
-        Some(row) => Some(row),
-        None => {
-            let value: Value = read_file(near, path).await?;
-            let version = Tuple {
-                items: version.clone(),
-            };
-            table
-                .put(
-                    "",
-                    &name,
-                    Tuple {
-                        items: (version, value),
-                    },
-                )
-                .await?;
-            of_file().await?
-        }
+    let row = if let Some(row) = of_file().await? {
+        Some(row)
+    } else {
+        let value: Value = read_file(near, path).await?;
+        let version = Tuple {
+            items: version.clone(),
+        };
+        table
+            .put(
+                "",
+                &name,
+                Tuple {
+                    items: (version, value),
+                },
+            )
+            .await?;
+        of_file().await?
     };
     match row {
         Some(row) => row.item(1).await,

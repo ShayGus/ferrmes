@@ -71,9 +71,8 @@ Ok(Flow::Next)
                     }
                 }
                 match done_1? {
-                    Flow::Next => {}
                     Flow::Return(value) => return Ok(value),
-                    Flow::Break | Flow::Continue => {}
+                    Flow::Next | Flow::Break | Flow::Continue => {}
                 }
             }
             put_item(world, &sources, &session_id, source.clone()).await?;
@@ -239,12 +238,12 @@ fn pending_rows(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_3 = Each::of(world, &pending).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let row_2 = thing_4;
-                if (equal(
+                if equal(
                     world,
                     &item(world, &row_2, &text("status")).await?,
                     &text("unknown"),
                 )
-                .await?)
+                .await?
                 {
                     found_1 = true;
                     break 'search_2;
@@ -316,11 +315,7 @@ fn pending_rows(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_8, done_9).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_8, done_9).await?;
         } else {
             let entry = world
                 .call(
@@ -880,7 +875,7 @@ fn replace_queued(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        let end_16 = block(async {
+        block(async {
             let old = world
                 .call(
                     &world.get(&store, "admissions").await?,
@@ -923,16 +918,7 @@ fn replace_queued(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_16 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_14? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_14?;
         let release_admission_media = world
             .look_up("gateway.session_ingress_media:release_admission_media")
             .await?;

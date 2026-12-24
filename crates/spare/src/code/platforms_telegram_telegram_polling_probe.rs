@@ -150,9 +150,8 @@ fn telegram_pending_probe_mixin_probe_pending_updates(
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let pending = call(
             world,

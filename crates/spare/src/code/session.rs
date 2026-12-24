@@ -211,9 +211,8 @@ fn session_store_has_any_sessions(mut locals: Locals) -> BoxFuture<'static, Resu
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         world.call(&this, "_ensure_loaded", Args::default()).await?;
@@ -237,9 +236,8 @@ fn session_store_has_any_sessions(mut locals: Locals) -> BoxFuture<'static, Resu
         })
         .await;
         match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -294,9 +292,8 @@ fn session_store_adopt_compression_child(mut locals: Locals) -> BoxFuture<'stati
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .call(
@@ -374,9 +371,8 @@ fn session_store_update_session(mut locals: Locals) -> BoxFuture<'static, Result
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .call(&this, "_save_entry", Args::new([session_key.clone()]))
@@ -427,9 +423,8 @@ fn session_store_get_session_metadata(mut locals: Locals) -> BoxFuture<'static, 
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -664,9 +659,8 @@ fn session_store_get_model_override(mut locals: Locals) -> BoxFuture<'static, Re
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -788,9 +782,8 @@ fn session_store_reset_session(mut locals: Locals) -> BoxFuture<'static, Result>
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world.is_true(&local).await? {
             let reset_local_session = world
@@ -834,23 +827,14 @@ fn session_store_reset_session(mut locals: Locals) -> BoxFuture<'static, Result>
             Ok(Flow::Next)
         })
         .await;
-        let end_7 = block(async {
+        block(async {
             world
                 .call(&this, "_row_settled", Args::new([session_id.clone()]))
                 .await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_7 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_6? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_6?;
         world
             .call(
                 &this,
@@ -1294,11 +1278,7 @@ fn session_store_rekey_profile_routing(mut locals: Locals) -> BoxFuture<'static,
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_7, done_8).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_7, done_8).await?;
         if !save.is_none() {
             world
                 .call(
@@ -1423,11 +1403,7 @@ fn session_store_purge_profile_routing(mut locals: Locals) -> BoxFuture<'static,
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_2, done_3).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_2, done_3).await?;
         if !save.is_none() {
             world
                 .call(
@@ -1485,11 +1461,7 @@ fn session_store_remove_by_session_id(mut locals: Locals) -> BoxFuture<'static, 
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if !save.is_none() {
             world
                 .call(
@@ -1565,9 +1537,8 @@ fn session_store_release_route(mut locals: Locals) -> BoxFuture<'static, Result>
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .call(
@@ -1628,9 +1599,8 @@ fn session_store_restore_route(mut locals: Locals) -> BoxFuture<'static, Result>
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .call(
@@ -1699,11 +1669,7 @@ fn session_store_list_sessions(mut locals: Locals) -> BoxFuture<'static, Result>
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if !active_minutes.is_none() {
             let cutoff = op(
                 world,
@@ -1826,9 +1792,8 @@ fn session_store_lookup_by_session_id(mut locals: Locals) -> BoxFuture<'static, 
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1859,9 +1824,8 @@ fn session_store_lookup_by_session_key(mut locals: Locals) -> BoxFuture<'static,
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1895,9 +1859,8 @@ fn session_store_peek_session_id(mut locals: Locals) -> BoxFuture<'static, Resul
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

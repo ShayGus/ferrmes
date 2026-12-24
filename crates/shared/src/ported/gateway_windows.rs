@@ -69,9 +69,8 @@ fn schtasks_encoding(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -156,10 +155,8 @@ fn windows_console_encodings(locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if (ordered(world, &code_page, &Val::Int(0), std::cmp::Ordering::is_gt).await?)
                 && (!contains(world, &pages, &{
@@ -237,9 +234,8 @@ fn decode_schtasks_output(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let mut each_3 = Each::of(
@@ -292,10 +288,9 @@ fn decode_schtasks_output(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_6? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Break => {}
             }
         }
         world
@@ -487,7 +482,7 @@ fn hermes_owns_windows_service(mut locals: Locals) -> BoxFuture<'static, Result>
                 if !world.is_true(&root).await? {
                     continue;
                 }
-                if (world
+                if world
                     .is_true(
                         &world
                             .call(
@@ -508,7 +503,7 @@ fn hermes_owns_windows_service(mut locals: Locals) -> BoxFuture<'static, Result>
                             )
                             .await?,
                     )
-                    .await?)
+                    .await?
                 {
                     found_4 = true;
                     break 'search_5;
@@ -607,9 +602,8 @@ fn preserve_hermes_home_path(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(world, "builtins:str", Args::new([candidate.clone()])).await
     })
@@ -824,9 +818,8 @@ fn exec_schtasks(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1027,9 +1020,8 @@ fn launch_elevated_gateway_command(mut locals: Locals) -> BoxFuture<'static, Res
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if ordered(world, &result, &Val::Int(32), std::cmp::Ordering::is_le).await? {
             call(
@@ -1150,7 +1142,7 @@ fn launch_elevated_install(mut locals: Locals) -> BoxFuture<'static, Result> {
             ));
         })
         .await;
-        let end_13 = block(async {
+        block(async {
             let mut each_14 =
                 Each::of(world, &world.call(&saved, "items", Args::default()).await?).await?;
             while let Some(thing_15) = each_14.next(world).await? {
@@ -1167,15 +1159,9 @@ fn launch_elevated_install(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_13 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_12? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1574,9 +1560,8 @@ fn stable_gateway_working_dir(mut locals: Locals) -> BoxFuture<'static, Result> 
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(world, "builtins:str", Args::new([project_root.clone()])).await
     })
@@ -2458,9 +2443,8 @@ fn launcher_script_drift(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut current = Val::None;
         let mut each_3 = Each::of(world, &scripts).await?;
@@ -2493,12 +2477,7 @@ fn launcher_script_drift(locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_8? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_8?;
             if !world.is_true(&current).await? {
                 world
                     .call(
@@ -2537,7 +2516,7 @@ fn atomic_write(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             let mut done_3 = block(async {
                 world
                     .call(
@@ -2555,24 +2534,11 @@ fn atomic_write(mut locals: Locals) -> BoxFuture<'static, Result> {
                     done_3 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_3?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -2876,7 +2842,7 @@ fn install_scheduled_task(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_16 = block(async {
+        block(async {
             let mut done_17 = block(async {
                 world
                     .call(
@@ -2894,23 +2860,13 @@ fn install_scheduled_task(mut locals: Locals) -> BoxFuture<'static, Result> {
                     done_17 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_17? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_17?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_16 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_7? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world.is_true(&delete_detail).await? {
             last_err = {
@@ -3008,11 +2964,7 @@ fn install_startup_entry(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(entry.clone())
     })
 }
@@ -3088,12 +3040,7 @@ fn remove_startup_entries(locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_3?;
         }
         Ok(Val::tuple([done.clone(), warnings.clone()]))
     })
@@ -3229,9 +3176,8 @@ fn reconcile_autostart_launchers(locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             if world
                 .is_true(&world.call(&legacy, "exists", Args::default()).await?)
@@ -3342,11 +3288,7 @@ fn resolve_detached_python(mut locals: Locals) -> BoxFuture<'static, Result> {
                     done_1 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         Ok(Val::tuple([
             python_exe.clone(),
@@ -3561,9 +3503,8 @@ fn windowless_gateway_restart_spec(mut locals: Locals) -> BoxFuture<'static, Res
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut hermes_home = Val::None;
         let mut done_6 = block(async {
@@ -3609,11 +3550,7 @@ fn windowless_gateway_restart_spec(mut locals: Locals) -> BoxFuture<'static, Res
                 .await;
             }
         }
-        match done_6? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_6?;
         let env_overlay = {
             let new_9 = NewDict::default();
             new_9.put(text("PYTHONIOENCODING"), text("utf-8"));
@@ -3820,11 +3757,7 @@ Ok(Flow::Next)
 }).await;
             }
         }
-        match done_5? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_5?;
         world.get(&proc, "pid").await
     })
 }
@@ -3878,9 +3811,8 @@ fn spawn_detached_popen(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4524,11 +4456,7 @@ fn install(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_4? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_4?;
         let mut done_7 = block(async {
             world
                 .call(
@@ -4551,11 +4479,7 @@ fn install(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_7 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_7? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_7?;
         if world.is_true(&force).await? {
             let remove_legacy_launchers = world
                 .look_up("hermes_cli.gateway_windows_legacy:remove_legacy_launchers")
@@ -5127,11 +5051,7 @@ fn write_start_attestation(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -5163,11 +5083,7 @@ fn clear_start_attestation(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -5251,9 +5167,8 @@ fn attestation_within_horizon(mut locals: Locals) -> BoxFuture<'static, Result> 
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5369,9 +5284,8 @@ fn read_start_attestation(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5520,9 +5434,8 @@ fn attested_pid_exited_cleanly(mut locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !(world
             .is_instance(&data, &world.name("builtins:dict")?)
@@ -5606,7 +5519,7 @@ fn attested_dead(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let mut each_3 = Each::of(world, &attested).await?;
                     'search_2: while let Some(thing_4) = each_3.next(world).await? {
                         let pid = thing_4;
-                        if (world
+                        if world
                             .is_true(
                                 &call(
                                     world,
@@ -5624,7 +5537,7 @@ fn attested_dead(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 )
                                 .await?,
                             )
-                            .await?)
+                            .await?
                         {
                             found_1 = true;
                             break 'search_2;
@@ -5747,9 +5660,8 @@ fn check_start_attestation(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         call(
@@ -5889,9 +5801,8 @@ fn task_run_hint(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5940,9 +5851,8 @@ fn print_start_attestation_warning(locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world.is_true(&warning).await? {
             call(world, "builtins:print", Args::new([warning.clone()])).await?;
@@ -6389,12 +6299,7 @@ fn uninstall(locals: Locals) -> BoxFuture<'static, Result> {
                     done_14 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_14? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_14?;
         }
         let remove_legacy_launchers = world
             .look_up("hermes_cli.gateway_windows_legacy:remove_legacy_launchers")
@@ -6760,9 +6665,8 @@ fn task_xml_leaf_values(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let values = Shared::of({
             let new_3 = NewDict::default();
@@ -7254,9 +7158,8 @@ fn reconcile_scheduled_task(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let [part_5, part_6] = unpack(
             world,
@@ -7588,9 +7491,8 @@ fn probe_pid_file(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -7663,11 +7565,7 @@ fn probe_lock_file(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -7721,9 +7619,8 @@ fn probe_running_pid(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -7794,11 +7691,7 @@ fn probe_pid_exists(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -7894,11 +7787,7 @@ fn probe_state_file(mut locals: Locals) -> BoxFuture<'static, Result> {
                         done_2 = block(async { Ok(Flow::Next) }).await;
                     }
                 }
-                match done_2? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                done_2?;
             }
             call(
                 world,
@@ -7947,11 +7836,7 @@ fn probe_state_file(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -8020,11 +7905,7 @@ fn probe_exit_diag(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             let last_event = {
                 let mut found_5 = None;
                 let mut each_7 = Each::of(
@@ -8138,11 +8019,7 @@ fn probe_exit_diag(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_10? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_10?;
             Ok(Flow::Next)
         })
         .await;
@@ -8168,9 +8045,8 @@ fn probe_exit_diag(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -8719,9 +8595,8 @@ fn drain_gateway_pid(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_3 = block(async {
             world
@@ -8740,11 +8615,7 @@ fn drain_gateway_pid(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_3 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         world
             .call(
                 &wait_for_pid_exit,
@@ -8800,11 +8671,7 @@ fn windows_stop_drain_timeout(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         call(
             world,
             "builtins:max",
@@ -8853,9 +8720,8 @@ fn gateway_pid_identities(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok({
             let new_6 = NewDict::default();
@@ -8901,9 +8767,8 @@ fn force_terminate_known_gateway_pids(mut locals: Locals) -> BoxFuture<'static, 
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let own_pid = call(world, "os:getpid", Args::default()).await?;
         let mut killed = Val::Int(0);
@@ -8991,10 +8856,8 @@ fn force_terminate_known_gateway_pids(mut locals: Locals) -> BoxFuture<'static, 
                 }
             }
             match done_7? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
         }
         Ok(killed.clone())
@@ -9044,11 +8907,7 @@ fn collect_gateway_stop_pids(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(pids.clone())
     })
 }

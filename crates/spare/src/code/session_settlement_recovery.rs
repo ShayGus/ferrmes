@@ -83,9 +83,8 @@ fn transfers(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -664,11 +663,7 @@ fn commit_and_publish(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_2, done_3).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_2, done_3).await?;
         let transfers = call(
             world,
             "gateway.session_settlement_recovery:_transfers",
@@ -770,15 +765,11 @@ fn commit_and_publish(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_11, done_12).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_11, done_12).await?;
             Ok(Flow::Next)
         })
         .await;
-        let end_16 = block(async {
+        block(async {
             let scope_17 = world.get(&live, "event_stream.lock").await?;
             enter(world, &scope_17).await?;
             let done_18 = block(async {
@@ -817,24 +808,11 @@ fn commit_and_publish(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_17, done_18).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_17, done_18).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_16 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_8? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_8?;
         Ok(Val::None)
     })
 }
@@ -937,10 +915,9 @@ Ok(Flow::Next)
                 }
             }
             match done_4? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
                 Flow::Break => break,
-                Flow::Continue => continue,
+                Flow::Next | Flow::Continue => {}
             }
         }
         world
@@ -1090,11 +1067,7 @@ fn settle_when_space_returns(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_6, done_7).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_6, done_7).await?;
         if is_same(
             &world
                 .call(
@@ -1177,9 +1150,8 @@ Ok(Flow::Next)
                 }
             }
             match done_14? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
     })
@@ -1224,11 +1196,7 @@ fn publish_terminal(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         world
             .call(&authority, "_publish_pending", Args::new([ref_.clone()]))
             .await?;

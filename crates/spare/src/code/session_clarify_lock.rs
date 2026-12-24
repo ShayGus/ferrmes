@@ -129,11 +129,7 @@ fn clarify_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_5? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_5?;
         if remaining.is_none() {
             return Ok({
                 let new_7 = NewDict::default();

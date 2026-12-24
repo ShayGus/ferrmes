@@ -176,11 +176,7 @@ fn events_since(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(list({
             let mut all_10 = Vec::new();
             let mut each_11 = Each::of(world, &snapshots).await?;

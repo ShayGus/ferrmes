@@ -72,7 +72,7 @@ fn primary_routes_pass(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             world.set(&shared, "open", Val::Bool(false)).await?;
             world
                 .call(
@@ -86,16 +86,7 @@ fn primary_routes_pass(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -146,9 +137,8 @@ fn resolved_profile_dir(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -293,20 +283,12 @@ fn primary_route_tables_for_current_home(locals: Locals) -> BoxFuture<'static, R
                                             Ok(Flow::Next)
                                         })
                                         .await;
-                                        match leave(world, &scope_8, done_9).await? {
-                                            Flow::Next => {}
-                                            flow @ Flow::Return(_) => return Ok(flow),
-                                            flow => return Ok(flow),
-                                        }
+                                        leave(world, &scope_8, done_9).await?;
                                         Ok(Flow::Next)
                                     })
                                     .await;
                                 }
-                                match done_6? {
-                                    Flow::Next => {}
-                                    flow @ Flow::Return(_) => return Ok(flow),
-                                    flow => return Ok(flow),
-                                }
+                                done_6?;
                             }
                             Ok(Flow::Next)
                         })
@@ -324,20 +306,12 @@ fn primary_route_tables_for_current_home(locals: Locals) -> BoxFuture<'static, R
                             Ok(Flow::Next)
                         })
                         .await;
-                        match leave(world, &scope_10, done_11).await? {
-                            Flow::Next => {}
-                            flow @ Flow::Return(_) => return Ok(flow),
-                            flow => return Ok(flow),
-                        }
+                        leave(world, &scope_10, done_11).await?;
                         Ok(Flow::Next)
                     })
                     .await;
                 }
-                match done_4? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                done_4?;
             }
             return Ok(Flow::Return(Val::tuple([
                 list({
@@ -400,9 +374,8 @@ fn primary_route_tables_for_current_home(locals: Locals) -> BoxFuture<'static, R
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -467,11 +440,7 @@ fn primary_routes(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let mut routes_raw = world
             .call(&layered, "get", Args::new([text("profile_routes")]))
             .await?;
@@ -571,7 +540,7 @@ fn shared_route_adapters_owns(mut locals: Locals) -> BoxFuture<'static, Result> 
                 .await?;
                 'search_2: while let Some(thing_4) = each_3.next(world).await? {
                     let p = thing_4;
-                    if (equal(
+                    if equal(
                         world,
                         &call(
                             world,
@@ -581,7 +550,7 @@ fn shared_route_adapters_owns(mut locals: Locals) -> BoxFuture<'static, Result> 
                         .await?,
                         &platform_key,
                     )
-                    .await?)
+                    .await?
                     {
                         found_1 = true;
                         break 'search_2;
@@ -615,7 +584,7 @@ fn shared_route_adapters_owns(mut locals: Locals) -> BoxFuture<'static, Result> 
                             .await?;
                             'search_6: while let Some(thing_8) = each_7.next(world).await? {
                                 let p = thing_8;
-                                if (equal(
+                                if equal(
                                     world,
                                     &call(
                                         world,
@@ -625,7 +594,7 @@ fn shared_route_adapters_owns(mut locals: Locals) -> BoxFuture<'static, Result> 
                                     .await?,
                                     &platform_key,
                                 )
-                                .await?)
+                                .await?
                                 {
                                     found_5 = true;
                                     break 'search_6;
@@ -904,7 +873,7 @@ fn has_credential_platform(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await?;
                     'search_2: while let Some(thing_4) = each_3.next(world).await? {
                         let platform = thing_4;
-                        if (!equal(
+                        if !equal(
                             world,
                             &call(
                                 world,
@@ -914,7 +883,7 @@ fn has_credential_platform(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await?,
                             &text("local"),
                         )
-                        .await?)
+                        .await?
                         {
                             found_1 = true;
                             break 'search_2;
@@ -1000,9 +969,8 @@ fn shared_route_serves(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let platform_key = call(
             world,

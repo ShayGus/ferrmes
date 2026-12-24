@@ -77,6 +77,12 @@ OF_THE_GATEWAY = {
     "gateway.systemd_stop_mark": (BY_SYSTEMD, None),
     "gateway.windows_proactor_accept": (WINDOWS, "dropped_peer GuardedAccept.__init__ GuardedAccept.__call__ "
                                         "GuardedAccept._issue_accept"),
+    "plugins.platforms.google_chat.oauth": ("It is a program of its own, for a person at a terminal", "main"),
+    "plugins.platforms.matrix.adapter_html": (
+        "Only _sanitize_matrix_html calls it, and in Rust that function does the whole work with html5gum",
+        " ".join(f"_MatrixHtmlSanitizer.{name}" for name in (
+            "__init__", "_safe_url", "_safe_attrs", "handle_starttag", "handle_endtag", "_emit", "handle_data",
+            "handle_entityref", "handle_charref", "get_html"))),
 }
 OF_THE_SETUP = "Only the command `hermes gateway setup` calls it, and that is no gateway"
 # Only code for a turn or for an open chat uses these: the agent for the tests of Hermes, the computer of the person that

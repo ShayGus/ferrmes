@@ -124,9 +124,8 @@ fn coerce_number(mut locals: Locals) -> BoxFuture<'static, Result> {
                         }
                     }
                     match done_3? {
-                        Flow::Next => {}
                         flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
+                        Flow::Next | Flow::Break | Flow::Continue => {}
                     }
                     Ok(Flow::Next)
                 })
@@ -134,9 +133,8 @@ fn coerce_number(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if ((is_same(&cast, &world.name("builtins:float")?))
             && !(world
@@ -640,11 +638,7 @@ fn reference_slots(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         if !(world
             .is_instance(&raw_refs, &world.name("builtins:list")?)

@@ -176,7 +176,7 @@ impl Owner {
     async fn find(&self, store: &Live<'_>, names: &[String]) -> Step<String> {
         if !self.id.is_empty() {
             let found = store.make("sessions.get", [&self.id]).await?;
-            return Ok(found.map(|_| self.id.clone()).unwrap_or_default());
+            return Ok(found.map_or_default(|_| self.id.clone()));
         }
         let parts: Vec<_> = self.route.split(':').collect();
         let ["agent", name, app, ..] = parts[..] else {
@@ -185,9 +185,9 @@ impl Owner {
         if !names.iter().any(|known| known == name) {
             return Ok(String::new());
         }
-        let named = json!({"source": app, "session_key": self.route});
+        let peer = json!({"source": app, "session_key": self.route});
         let find = "routing.latest_session_for_peer";
-        let Some(found) = store.make_named(find, (), named).await? else {
+        let Some(found) = store.make_named(find, (), peer).await? else {
             return Ok(String::new());
         };
         let id: Value = found.field("session.session_id").await?;

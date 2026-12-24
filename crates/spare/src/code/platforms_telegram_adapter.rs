@@ -85,11 +85,7 @@ fn shutdown_abandoned_app(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let bot = call(
             world,
             "builtins:getattr",
@@ -163,12 +159,7 @@ fn shutdown_abandoned_app(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_6? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_6?;
         }
         Ok(Val::None)
     })
@@ -407,9 +398,8 @@ Ok(Flow::Next)
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let decision = world
@@ -549,9 +539,8 @@ Ok(Flow::Next)
                 }
             }
             match done_2? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let extra = {
@@ -775,11 +764,7 @@ fn telegram_adapter_is_user_authorized_from_message(
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_9, done_10).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_9, done_10).await?;
         }
         if authorized.is_none() {
             let auth_fn = world
@@ -845,11 +830,7 @@ Ok(Flow::Next)
 }).await;
                         }
                     }
-                    match done_11? {
-                        Flow::Next => {}
-                        Flow::Return(value) => return Ok(value),
-                        Flow::Break | Flow::Continue => {}
-                    }
+                    done_11?;
                 }
             }
         }
@@ -966,16 +947,14 @@ Ok(Flow::Next)
 }
 }
 match done_3? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-Flow::Break | Flow::Continue => continue,
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 }
 }).await;
         match leave_async(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1012,9 +991,8 @@ fn telegram_adapter_drain_polling_connections(mut locals: Locals) -> BoxFuture<'
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !(world
             .is_true(
@@ -1104,9 +1082,8 @@ fn telegram_adapter_bounded_request_step(mut locals: Locals) -> BoxFuture<'stati
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1185,9 +1162,8 @@ fn telegram_adapter_orphan_and_rebuild_polling_client(
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world.call(&world.look_up("plugins.platforms.telegram.adapter:logger").await?, "warning", Args::new([text("[%s] Replaced wedged getUpdates HTTP client after drain timeout (likely CLOSE-WAIT socket)"), world.get(&this.get(), "name").await?])).await?;
         let orphan_aclose = world.closure("plugins.platforms.telegram.adapter:TelegramAdapter._orphan_and_rebuild_polling_client.<locals>._orphan_aclose", &["async"], telegram_adapter_orphan_and_rebuild_polling_client_orphan_aclose, vec![], &[("old", &old), ("self", &this)]);
@@ -1232,11 +1208,7 @@ fn telegram_adapter_orphan_and_rebuild_polling_client(
                 done_3 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         Ok(Val::None)
     })
 }
@@ -1303,9 +1275,8 @@ fn telegram_adapter_orphan_and_rebuild_polling_client_orphan_aclose(
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1448,9 +1419,8 @@ fn telegram_adapter_observe_polling_request_result(
             }
         }
         match done_6? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world
             .is_instance(&envelope, &world.name("builtins:dict")?)
@@ -1564,9 +1534,8 @@ fn telegram_adapter_drain_general_connections_after_pool_timeout(
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let scope_3 = world
             .call(&this, "_get_general_request_drain_lock", Args::default())
@@ -1579,11 +1548,7 @@ world.call(&world.look_up("plugins.platforms.telegram.adapter:logger").await?, "
 }
 Ok(Flow::Next)
 }).await;
-        match leave_async(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave_async(world, &scope_3, done_4).await?;
         Ok(Val::None)
     })
 }
@@ -1700,9 +1665,8 @@ return Ok(Flow::Return(Val::Bool(false)));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1746,7 +1710,7 @@ Val::from(shown_3) }])).await?, &exc).await);
 }).await;
             }
         }
-        let end_4 = block(async {
+        block(async {
             let mut each_5 = Each::of(
                 world,
                 &Val::tuple([progress_wait.clone(), error_wait.clone()]),
@@ -1775,16 +1739,7 @@ Val::from(shown_3) }])).await?, &exc).await);
             Ok(Flow::Next)
         })
         .await?;
-        match end_4 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if world.is_true(&strict_error).await?
             && !(world
                 .is_true(&world.call(&progress, "is_set", Args::default()).await?)
@@ -1942,9 +1897,8 @@ return Err(error_4.clone());
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2025,9 +1979,8 @@ return Ok(Flow::Return(Val::Bool(false)));
 }
 }
 match done_3? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 }
 Ok(Flow::Next)
@@ -2039,9 +1992,8 @@ Ok(Flow::Next)
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(true))
     })
@@ -2290,9 +2242,8 @@ Ok(Flow::Next)
             }
         }
         match done_4? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2570,11 +2521,7 @@ fn telegram_adapter_verify_polling_after_reconnect(
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if world
             .is_true(
                 &world
@@ -2664,9 +2611,8 @@ return Ok(Flow::Return(Val::None));
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world
             .is_true(
@@ -2859,9 +2805,8 @@ Ok(Flow::Next)
                 }
             }
             match done_4? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         if world
@@ -3009,11 +2954,7 @@ Ok(Flow::Next)
 }).await;
             }
         }
-        match done_11? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_11?;
         if !world.is_true(&already_fatal).await? {
             world
                 .wait(
@@ -3107,9 +3048,8 @@ return Ok(Flow::Return(Val::None));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3151,11 +3091,7 @@ fn telegram_adapter_rename_dm_topic(mut locals: Locals) -> BoxFuture<'static, Re
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         world
             .wait(
                 world
@@ -3325,10 +3261,8 @@ fn telegram_adapter_persist_dm_topic_thread_id(mut locals: Locals) -> BoxFuture<
                     }
                 }
                 match done_4? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
                     Flow::Continue => continue,
+                    Flow::Next | Flow::Return(_) | Flow::Break => {}
                 }
                 matching_chat_entry = chat_entry.clone();
                 let topics = world
@@ -3470,9 +3404,8 @@ fn telegram_adapter_persist_dm_topic_thread_id(mut locals: Locals) -> BoxFuture<
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3650,12 +3583,7 @@ Ok(Flow::Next)
                         .await;
                     }
                 }
-                match done_12? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_12?;
             }
         }
         Ok(Val::None)
@@ -3814,12 +3742,7 @@ fn telegram_adapter_register_command_menu(mut locals: Locals) -> BoxFuture<'stat
                     .await;
                 }
             }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_5?;
         }
         if world.is_true(&hidden_count).await? {
             world.call(&world.look_up("plugins.platforms.telegram.adapter:logger").await?, "info", Args::new([text("[%s] Telegram menu: %d commands registered, %d hidden (over %d limit). Use /help <page> for the full list."), world.get(&this, "name").await?, call(world, "builtins:len", Args::new([menu_commands.clone()])).await?, hidden_count.clone(), max_commands.clone()])).await?;
@@ -3917,22 +3840,14 @@ Ok(Flow::Next)
 }).await;
 }
 }
-match done_2? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_2?;
 let scope_4 = call(world, "contextlib:suppress", Args::new([world.name("builtins:Exception")?])).await?;
 enter(world, &scope_4).await?;
 let done_5 = block(async {
 world.wait(world.call(&this, "_set_status_indicator", Args::default().with("online", Val::Bool(true))).await?).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_4, done_5).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_4, done_5).await?;
 let mut done_6 = block(async {
 world.wait(world.call(&this, "_setup_dm_topics", Args::default()).await?).await?;
 Ok(Flow::Next)
@@ -3947,11 +3862,7 @@ Ok(Flow::Next)
 }).await;
 }
 }
-match done_6? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_6?;
 Ok(Flow::Next)
 }).await;
         if let Err(error_8) = &done_1 {
@@ -3969,7 +3880,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        let end_9 = block(async {
+        block(async {
             if is_same(
                 &world.get(&this, "_post_connect_task").await?,
                 &call(world, "asyncio:current_task", Args::default()).await?,
@@ -3979,16 +3890,7 @@ Ok(Flow::Next)
             Ok(Flow::Next)
         })
         .await?;
-        match end_9 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -4096,9 +3998,8 @@ fn telegram_adapter_on_platform_update(mut locals: Locals) -> BoxFuture<'static,
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if event.is_none() {
             return Ok(Val::None);
@@ -4151,11 +4052,7 @@ fn telegram_adapter_on_platform_update(mut locals: Locals) -> BoxFuture<'static,
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         Ok(Val::None)
     })
 }
@@ -4302,11 +4199,7 @@ Ok(Flow::Next)
                 })
                 .await;
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         let value_3 = call(
             world,
@@ -4570,7 +4463,7 @@ return Err(error_6.clone());
 }).await;
                 }
             }
-            let end_8 = block(async {
+            block(async {
                 if world.is_true(&rebuild_app).await?
                     && (ordered(
                         world,
@@ -4626,26 +4519,14 @@ return Err(error_6.clone());
                         Ok(Flow::Next)
                     })
                     .await;
-                    match leave(world, &scope_9, done_10).await? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    leave(world, &scope_9, done_10).await?;
                 }
                 Ok(Flow::Next)
             })
             .await?;
-            match end_8 {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
             match done_4? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
                 Flow::Break => break,
-                Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Continue => {}
             }
         }
         Ok(Val::None)
@@ -5210,11 +5091,7 @@ fn telegram_adapter_await_disconnect_step(mut locals: Locals) -> BoxFuture<'stat
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if contains(world, &done, &task).await? {
             let scope_5 = call(
                 world,
@@ -5228,11 +5105,7 @@ fn telegram_adapter_await_disconnect_step(mut locals: Locals) -> BoxFuture<'stat
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_5, done_6).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_5, done_6).await?;
             return Ok(Val::Bool(true));
         }
         world.call(&task, "cancel", Args::default()).await?;
@@ -5275,7 +5148,7 @@ fn telegram_adapter_retrigger_typing(mut locals: Locals) -> BoxFuture<'static, R
             let mut each_3 = Each::of(world, &Val::tuple([text("notify"), text("job_id")])).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let k = thing_4;
-                if (world
+                if world
                     .is_true(
                         &world
                             .call(
@@ -5292,7 +5165,7 @@ fn telegram_adapter_retrigger_typing(mut locals: Locals) -> BoxFuture<'static, R
                             )
                             .await?,
                     )
-                    .await?)
+                    .await?
                 {
                     found_1 = true;
                     break 'search_2;
@@ -5469,11 +5342,7 @@ fn telegram_adapter_retrigger_typing_quiet(mut locals: Locals) -> BoxFuture<'sta
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -5673,11 +5542,7 @@ fn telegram_adapter_send(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave_async(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave_async(world, &scope_1, done_2).await?;
         call(
             world,
             "plugins.platforms.telegram.adapter:explain_username_chat_not_found",
@@ -5817,9 +5682,8 @@ return Ok(Flow::Return(Val::None));
 }
 }
 match done_11? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 }
 if (!call(world, "builtins:getattr", Args::new([send_err.clone(), text("retry_after"), Val::None])).await?.is_none()) || (contains(world, &world.call(&call(world, "builtins:str", Args::new([send_err.clone()])).await?, "lower", Args::default()).await?, &text("retry after")).await?) {
@@ -5835,10 +5699,9 @@ return Ok(Flow::Return(Val::None));
                 }
             }
             match done_4? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Break => {}
             }
         }
         Ok(Val::None)
@@ -5945,9 +5808,8 @@ return Err(error_2.clone());
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -7277,9 +7139,8 @@ fn telegram_adapter_handle_choice_picker_callback(
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let callback = world
             .call(&state, "get", Args::new([text("on_choice_selected")]))
@@ -7367,11 +7228,7 @@ fn telegram_adapter_handle_choice_picker_callback(
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         world
             .wait(
                 world
@@ -7747,11 +7604,7 @@ fn telegram_adapter_handle_model_picker_callback(mut locals: Locals) -> BoxFutur
                     .await;
                 }
             }
-            match done_13? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_13?;
             if !warning.is_none() {
                 let keyboard = call(
                     world,
@@ -7899,11 +7752,7 @@ fn telegram_adapter_handle_model_picker_callback(mut locals: Locals) -> BoxFutur
                     .await;
                 }
             }
-            match done_17? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_17?;
             let by_slug = {
                 let new_24 = NewDict::default();
                 let mut each_25 =
@@ -8282,11 +8131,7 @@ fn telegram_adapter_handle_inline_query(mut locals: Locals) -> BoxFuture<'static
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         if !world.is_true(&authorized).await? {
             let mut done_6 = block(async {
                 let deny_cache = world
@@ -8334,11 +8179,7 @@ fn telegram_adapter_handle_inline_query(mut locals: Locals) -> BoxFuture<'static
                     .await;
                 }
             }
-            match done_6? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_6?;
             return Ok(Val::None);
         }
         let mut done_8 = block(async {
@@ -8470,11 +8311,7 @@ fn telegram_adapter_handle_inline_query(mut locals: Locals) -> BoxFuture<'static
                 .await;
             }
         }
-        match done_8? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_8?;
         Ok(Val::None)
     })
 }
@@ -8921,7 +8758,7 @@ let done_5 = block(async {
 msg = world.wait(world.call(&this.get(), "_send_voice_bubble", Args::new([audio_file.clone(), chat_id.get(), reply_to.get(), metadata.get(), caption.get(), duration_secs.clone()]).with("send_fn", world.get(&this.get(), "_bot.send_audio").await?).with("media_key", text("audio")).all_named(&player, world).await?).await?).await?;
 Ok(Flow::Next)
 }).await;
-let end_6 = block(async {
+block(async {
 if world.is_true(&cover_path).await? {
 let scope_7 = call(world, "contextlib:suppress", Args::new([world.name("builtins:OSError")?])).await?;
 enter(world, &scope_7).await?;
@@ -8929,24 +8766,11 @@ let done_8 = block(async {
 call(world, "os:unlink", Args::new([cover_path.clone()])).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_7, done_8).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_7, done_8).await?;
 }
 Ok(Flow::Next)
 }).await?;
-match end_6 {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
-match done_5? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_5?;
 }
 else {
 return Ok(Flow::Return(world.wait(world.call(&this.get(), "send_document", Args::default().with("chat_id", chat_id.get()).with("file_path", audio_path.clone()).with("caption", caption.get()).with("reply_to", reply_to.get()).with("metadata", metadata.get())).await?).await?));
@@ -8954,9 +8778,8 @@ return Ok(Flow::Return(world.wait(world.call(&this.get(), "send_document", Args:
 Ok(Flow::Next)
 }).await;
 match leave(world, &scope_2, done_3).await? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 return Ok(Flow::Return(call(world, "plugins.platforms.telegram.adapter:SendResult", Args::default().with("success", Val::Bool(true)).with("message_id", call(world, "builtins:str", Args::new([world.get(&msg, "message_id").await?])).await?)).await?));
 }).await;
@@ -8981,7 +8804,7 @@ return Ok(Flow::Return(world.wait(world.call(&call(world, "builtins:super", Args
 }).await;
             }
         }
-        let end_13 = block(async {
+        block(async {
             if world.is_true(&transcoded_voice_path).await? {
                 let scope_14 = call(
                     world,
@@ -9000,24 +8823,14 @@ return Ok(Flow::Return(world.wait(world.call(&call(world, "builtins:super", Args
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_14, done_15).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_14, done_15).await?;
             }
             Ok(Flow::Next)
         })
         .await?;
-        match end_13 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -9108,9 +8921,8 @@ return Ok(Flow::Return(world.wait(world.call(&call(world, "builtins:super", Args
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let is_anim = world.closure("plugins.platforms.telegram.adapter:TelegramAdapter.send_multiple_images.<locals>.<lambda>", &[], telegram_adapter_send_multiple_images_lambda, vec![Param { name: "url", kind: "", default: None }], &[("self", &this)]);
         let animations = list({
@@ -9439,11 +9251,7 @@ fn telegram_adapter_record_typing_cooldown(mut locals: Locals) -> BoxFuture<'sta
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let new_3 = op(
             world,
             Op::Add,
@@ -9544,7 +9352,7 @@ fn telegram_adapter_chat_send_lock(mut locals: Locals) -> BoxFuture<'static, Res
                 Ok(Flow::Next)
             })
             .await;
-            let end_4 = block(async {
+            block(async {
                 world
                     .call(&owners, "pop", Args::new([key.clone(), Val::None]))
                     .await?;
@@ -9566,24 +9374,11 @@ fn telegram_adapter_chat_send_lock(mut locals: Locals) -> BoxFuture<'static, Res
                 Ok(Flow::Next)
             })
             .await?;
-            match end_4 {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
-            match done_3? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_3?;
             Ok(Flow::Next)
         })
         .await;
-        match leave_async(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave_async(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -9829,9 +9624,8 @@ Ok(Flow::Next)
 }
 }
 match done_3? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 } else if world.is_true(&world.call(&this.get(), "_is_transient_typing_error", Args::new([e.clone()])).await?).await? {
 world.call(&this.get(), "_record_typing_cooldown", Args::new([chat_id.get(), e.clone()])).await?;
@@ -9842,9 +9636,8 @@ Ok(Flow::Next)
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -9984,9 +9777,8 @@ new_7.done() }));
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -10362,9 +10154,8 @@ fn telegram_adapter_refresh_bot_identity(mut locals: Locals) -> BoxFuture<'stati
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .set(
@@ -10780,9 +10571,8 @@ return Ok(Flow::Return(Val::tuple([text("failed"), Val::None])));
             }
         }
         match done_8? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if cached.is_none() {
             return Ok(Val::tuple([text("unreadable"), Val::None]));
@@ -10828,11 +10618,7 @@ Ok(Flow::Next)
 }).await;
 }
 }
-match done_3? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_3?;
 }
 world.set(&event, "text", world.call(&this, "_append_observed_note", Args::new([world.get(&event, "text").await?, if world.is_true(&notice).await? { { let mut shown_5 = String::new();
 shown_5.push_str("[The user attempted to send a ");
@@ -10849,11 +10635,7 @@ shown_6.push_str(" but it could not be downloaded.]");
 Val::from(shown_6) } }])).await?).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -10935,11 +10717,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -10985,16 +10763,14 @@ Ok(Flow::Next)
 }
 }
 match done_3? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 Ok(Flow::Next)
 }).await;
         match leave_async(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -11366,7 +11142,7 @@ fn telegram_adapter_flush_buffered(mut locals: Locals) -> BoxFuture<'static, Res
                 .await;
             }
         }
-        let end_7 = block(async {
+        block(async {
             if is_same(
                 &world
                     .call(
@@ -11396,15 +11172,9 @@ fn telegram_adapter_flush_buffered(mut locals: Locals) -> BoxFuture<'static, Res
             Ok(Flow::Next)
         })
         .await?;
-        match end_7 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -11924,9 +11694,8 @@ Ok(Flow::Next)
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -12001,9 +11770,8 @@ Val::from(shown_17) }])).await?));
 }
 }
 match done_15? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 world.call(&this, "_set_cached_media", Args::new([event.clone(), cached_path.clone(), if world.is_true(&world.call(&doc_mime, "startswith", Args::new([text("image/")])).await?).await? { doc_mime.clone() } else { world.call(&world.look_up("plugins.platforms.telegram.adapter:_TELEGRAM_IMAGE_EXT_TO_MIME").await?, "get", Args::new([image_ext.clone(), text("image/jpeg")])).await? }, world.get(&world.look_up("plugins.platforms.telegram.adapter:MessageType").await?, "PHOTO").await?, text("[Telegram] Cached user image-document at %s")])).await?;
 world.wait(world.call(&this, "_route_photo_event", Args::new([msg.clone(), event.clone()])).await?).await?;
@@ -12093,11 +11861,7 @@ Ok(Flow::Next)
 }).await;
 }
 }
-match done_38? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_38?;
 }
 Ok(Flow::Next)
 }).await;
@@ -12114,9 +11878,8 @@ Ok(Flow::Next)
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(false))
     })
@@ -12374,9 +12137,8 @@ Ok(Flow::Next)
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         if world.is_true(&world.get(&msg, "voice").await?).await? {
@@ -12782,11 +12544,7 @@ Ok(Flow::Next)
 }).await;
             }
         }
-        match done_4? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_4?;
         Ok(Val::None)
     })
 }
@@ -12996,9 +12754,8 @@ fn telegram_adapter_reload_dm_topics_from_config(mut locals: Locals) -> BoxFutur
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -13413,9 +13170,8 @@ return Ok(Flow::Return(Val::Bool(false)));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -13460,11 +13216,7 @@ fn build_adapter(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(adapter.clone())
     })
 }

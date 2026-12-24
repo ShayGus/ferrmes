@@ -185,9 +185,8 @@ fn send_or_update_status(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave_async(world, &scope_2, done_3).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

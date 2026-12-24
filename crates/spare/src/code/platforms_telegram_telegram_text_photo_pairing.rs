@@ -208,7 +208,7 @@ fn tracking_media_items_wrapper(mut locals: Locals) -> BoxFuture<'static, Result
             ));
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             let claim = if !msg.is_none() {
                 world
                     .call(
@@ -240,15 +240,9 @@ fn tracking_media_items_wrapper(mut locals: Locals) -> BoxFuture<'static, Result
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

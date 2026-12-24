@@ -13,7 +13,7 @@ fn covered(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_3 = Each::of(world, &paths).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let path = thing_4;
-                if ((equal(world, &key, &path).await?)
+                if (equal(world, &key, &path).await?)
                     || world
                         .is_true(
                             &world
@@ -24,7 +24,7 @@ fn covered(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 )
                                 .await?,
                         )
-                        .await?)
+                        .await?
                 {
                     found_1 = true;
                     break 'search_2;

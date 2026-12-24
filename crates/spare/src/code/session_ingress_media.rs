@@ -96,11 +96,7 @@ fn drop_capture_lease(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -216,11 +212,7 @@ fn hold_unadmitted_media(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -382,7 +374,7 @@ fn admit_attachments(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_3 = Each::of(world, &attachments).await?;
                 'search_2: while let Some(thing_4) = each_3.next(world).await? {
                     let item_ = thing_4;
-                    if (!(world
+                    if !(world
                         .is_instance(&item_, &world.name("builtins:dict")?)
                         .await?)
                         || (!equal(
@@ -406,7 +398,7 @@ fn admit_attachments(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 )
                                 .await?,
                             )
-                            .await?))
+                            .await?)
                     {
                         found_1 = true;
                         break 'search_2;
@@ -459,7 +451,7 @@ fn admit_attachments(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_10 = Each::of(world, &paths).await?;
             'search_9: while let Some(thing_11) = each_10.next(world).await? {
                 let path = thing_11;
-                if (!(world
+                if !(world
                     .is_true(&world.call(&path, "is_absolute", Args::default()).await?)
                     .await?)
                     || (!equal(
@@ -472,7 +464,7 @@ fn admit_attachments(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await?,
                         &staging,
                     )
-                    .await?))
+                    .await?)
                 {
                     found_8 = true;
                     break 'search_9;
@@ -556,11 +548,7 @@ fn admit_attachments(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_15? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_15?;
         let mut retry = Val::None;
         if contains(world, &hashes, &Val::None).await? {
             if committed.is_none()
@@ -637,13 +625,13 @@ fn admit_attachments(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let [part_27, part_28] = unpack(world, &thing_26).await?;
                     let digest = part_27;
                     let reference = part_28;
-                    if (!digest.is_none()
+                    if !digest.is_none()
                         && (!equal(
                             world,
                             &digest,
                             &item(world, &reference, &text("sha256")).await?,
                         )
-                        .await?))
+                        .await?)
                     {
                         found_23 = true;
                         break 'search_24;
@@ -1314,12 +1302,7 @@ fn attachment_hashes(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_3?;
         }
         Ok(hashes.clone())
     })
@@ -1356,9 +1339,8 @@ fn sha256(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1566,12 +1548,7 @@ fn capture_native_media(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_11, done_12).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                leave(world, &scope_11, done_12).await?;
                 let mut each_15 = Each::of(
                     world,
                     &Val::tuple([
@@ -1596,7 +1573,7 @@ fn capture_native_media(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_17 = block(async {
+        block(async {
             let mut each_18 = Each::of(world, &staged).await?;
             while let Some(thing_19) = each_18.next(world).await? {
                 temporary = thing_19;
@@ -1611,16 +1588,7 @@ fn capture_native_media(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_17 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(references.clone())
     })
 }
@@ -1678,11 +1646,7 @@ fn capture_file(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let scope_3 = source.clone();
         enter(world, &scope_3).await?;
         let done_4 = block(async {
@@ -1818,12 +1782,7 @@ fn capture_file(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await;
                         }
                     }
-                    match done_12? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        Flow::Break => break,
-                        Flow::Continue => continue,
-                    }
+                    done_12?;
                     world
                         .call(&digest, "update", Args::new([chunk.clone()]))
                         .await?;
@@ -1841,11 +1800,7 @@ fn capture_file(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_7, done_8).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_7, done_8).await?;
             let target = op(
                 world,
                 Op::Div,
@@ -1916,11 +1871,7 @@ fn capture_file(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         Ok(Val::None)
     })
 }
@@ -1985,11 +1936,7 @@ fn validate_media_batch_size(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -2209,9 +2156,8 @@ fn held_file_identities(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(identities.clone())
     })
@@ -2458,10 +2404,8 @@ fn sweep_settled_media(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_6? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
                     Flow::Continue => continue,
+                    Flow::Next | Flow::Return(_) | Flow::Break => {}
                 }
             }
         }
@@ -2643,10 +2587,8 @@ fn sweep_unadmitted_media(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_4? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
                     Flow::Continue => continue,
+                    Flow::Next | Flow::Return(_) | Flow::Break => {}
                 }
             }
             Ok(Flow::Next)
@@ -2662,9 +2604,8 @@ fn sweep_unadmitted_media(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(if world.is_true(&orphans).await? {
             call(
@@ -2759,9 +2700,8 @@ all_2 })])).await?));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2918,9 +2858,8 @@ fn unlink_unheld(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
                 match leave(world, &scope_4, done_5).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
+                    flow @ Flow::Continue => return Ok(flow),
+                    Flow::Next | Flow::Return(_) | Flow::Break => {}
                 }
                 released = change(world, Op::Add, &released, &Val::Int(1)).await?;
                 world
@@ -2948,10 +2887,8 @@ fn unlink_unheld(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
         }
         Ok(released.clone())
@@ -3009,11 +2946,7 @@ fn release_unheld_media(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_2, done_3).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_2, done_3).await?;
         let done_5 = block(async {
             let mut last_id = Val::Int(0);
             if world.is_true(&retain_history).await? {
@@ -3088,7 +3021,7 @@ fn release_unheld_media(mut locals: Locals) -> BoxFuture<'static, Result> {
             }));
         })
         .await;
-        let end_11 = block(async {
+        block(async {
             let scope_12 = world
                 .look_up("gateway.session_ingress_media:_lease_lock")
                 .await?;
@@ -3105,23 +3038,13 @@ fn release_unheld_media(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_12, done_13).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_12, done_13).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_11 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3267,12 +3190,7 @@ fn restore_native_media(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_4, done_5).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                leave(world, &scope_4, done_5).await?;
                 world
                     .call(
                         &paths,
@@ -3315,11 +3233,7 @@ fn restore_native_media(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(paths.clone())
     })
 }

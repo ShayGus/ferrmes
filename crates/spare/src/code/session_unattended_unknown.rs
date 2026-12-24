@@ -274,10 +274,8 @@ fn settle_recovered_unattended(mut locals: Locals) -> BoxFuture<'static, Result>
                 }
             }
             match done_24? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             world
                 .call(
@@ -391,12 +389,12 @@ fn unknown_admission_current(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_3 = Each::of(world, &rows).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let record = thing_4;
-                if (equal(
+                if equal(
                     world,
                     &world.get(&record, "status").await?,
                     &text("unknown"),
                 )
-                .await?)
+                .await?
                 {
                     found_1 = true;
                     break 'search_2;

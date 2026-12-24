@@ -54,14 +54,18 @@ import tempfile
 import threading
 import types
 import weakref
+from annotationlib import Format
 from pathlib import Path, PurePath
 
 import pieces
+import port
 
 KIT = Path(__file__).resolve().parent
 HERMES, PYTHON, TARGET = (KIT / "hermes").resolve(), KIT / "venv/bin/python", KIT.parent / "crates/objects/src/hermes.json"
 FOLDERS = ("gateway", "tui_gateway", "plugins/platforms")
 HELPERS = (KIT / "lists/helpers.txt").read_text().split()  # the modules that the gateway shares with the agent, see `helpers`
+# The same for modules of which Rust has only the functions that the gateway uses, written with `port.py --asked`.
+ASKED = frozenset((KIT / "lists/asked_helpers.txt").read_text().split())
 # Modules of the Python library that `port.py` writes in Rust too, because classes of Hermes come from their classes.
 LIBRARY = ("logging", "logging.handlers", "queue")
 KINDS = {inspect.Parameter.POSITIONAL_ONLY: "/", inspect.Parameter.POSITIONAL_OR_KEYWORD: "", inspect.Parameter.VAR_POSITIONAL: "*",
@@ -73,15 +77,13 @@ PLAIN = (type(None), bool, int, float, str)
 def helpers():
     """The modules of `HELPERS` that Rust has with all their functions. Until then a module stays in the Python program with
     its values, because the store would not find its other functions."""
-    done = pieces.in_rust()
+    done = pieces.in_rust() | port.ONLY_WINDOWS
 
     def is_done(module):
-        path = HERMES / (module.replace(".", "/") + ".py")
-        path = path if path.exists() else path.with_suffix("") / "__init__.py"
-        names = pieces.functions(Path(importlib.util.find_spec(module).origin) if module in LIBRARY else path)
-        return done.issuperset(f"{module}:{name}" for name in names)
+        path = Path(importlib.util.find_spec(module).origin)
+        return done.issuperset(f"{module}:{name}" for name in pieces.functions(path))
 
-    return frozenset(filter(is_done, [*HELPERS, *LIBRARY]))
+    return ASKED.union(filter(is_done, [*HELPERS, *LIBRARY]))
 
 
 def modules():
@@ -133,7 +135,7 @@ def is_hermes(name):
     if name in LIBRARY:
         return True
     file = getattr(sys.modules.get(name), "__file__", None)
-    return bool(file) and Path(file).is_relative_to(HERMES)
+    return bool(file) and Path(file).is_relative_to(HERMES) or name in helpers()  # `argparse` is one of them
 
 
 @functools.cache
@@ -328,7 +330,7 @@ class Snapshot:
             around = around.__wrapped__
         entry["is"] = kinds
         entry["params"] = [[p.name, KINDS[p.kind]] + ([] if p.default is p.empty else [self.value(p.default)])
-                           for p in inspect.signature(inner, follow_wrapped=False).parameters.values()]
+                           for p in inspect.signature(inner, follow_wrapped=False, annotation_format=Format.FORWARDREF).parameters.values()]
         if cells:
             entry["around"] = {key: self.cell(cell) for key, cell in cells.items()}
         return value

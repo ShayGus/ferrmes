@@ -164,23 +164,20 @@ return Ok(Flow::Return(call(world, "cron.job_definition:create_job", Args::defau
 }
 }
 match done_9? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 return Err(raised(world, &call(world, "cron.job_definition:PausedDraftConflict", Args::new([text("This routine was deleted. Start a new draft to create another routine.")])).await?).await);
 }).await;
 match leave(world, &scope_5, done_6).await? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_2, done_3).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

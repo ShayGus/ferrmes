@@ -48,7 +48,7 @@ impl Paused {
     /// Goes on with a value or with an error of the caller.
     async fn go_on(&self, sent: Result) -> Next {
         let Some(mut work) = lock(&self.work).take() else {
-            return self.from_the_list(sent);
+            return self.next_of_the_list(sent);
         };
         if mem::replace(&mut *lock(&self.has_begun), true) {
             if let Some(back) = lock(&self.gate.resume).take() {
@@ -72,13 +72,13 @@ impl Paused {
             }
             Next::Ended(Ok(Val::List(list))) if !*lock(&self.has_given) => {
                 *lock(&self.list) = Some(list.items().clone().into_iter());
-                self.from_the_list(Ok(Val::None))
+                self.next_of_the_list(Ok(Val::None))
             }
             end @ Next::Ended(_) => end,
         }
     }
 
-    fn from_the_list(&self, sent: Result) -> Next {
+    fn next_of_the_list(&self, sent: Result) -> Next {
         let mut list = lock(&self.list);
         if let Err(error) = sent {
             *list = None;

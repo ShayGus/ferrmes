@@ -145,9 +145,8 @@ return Ok(Val::None);
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&decided).await? {
             return Ok(Val::None);
