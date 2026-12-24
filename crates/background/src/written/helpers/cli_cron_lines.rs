@@ -903,10 +903,8 @@ fn parse_cron_flags(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_3? {
-                    Flow::Next => {}
                     Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
+                    Flow::Next | Flow::Break | Flow::Continue => {}
                 }
                 i = change(world, Op::Add, &i, &Val::Int(2)).await?;
             } else if (contains(

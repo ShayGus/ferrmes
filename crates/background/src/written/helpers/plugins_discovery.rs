@@ -2,6 +2,42 @@
 
 use ferrmes_stdlib::{code, code::*};
 
+/// `hermes_cli.plugins_discovery:suppress_plugin_discovery`
+fn suppress_plugin_discovery(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let token = world
+            .call(
+                &world
+                    .look_up("hermes_cli.plugins_discovery:_discovery_suppressed")
+                    .await?,
+                "set",
+                Args::new([Val::Bool(true)]),
+            )
+            .await?;
+        let done_1 = block(async {
+            locals.give(Val::None).await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        block(async {
+            world
+                .call(
+                    &world
+                        .look_up("hermes_cli.plugins_discovery:_discovery_suppressed")
+                        .await?,
+                    "reset",
+                    Args::new([token.clone()]),
+                )
+                .await?;
+            Ok(Flow::Next)
+        })
+        .await?;
+        done_1?;
+        Ok(Val::None)
+    })
+}
+
 /// `hermes_cli.plugins_discovery:_get_disabled_plugins`
 fn get_disabled_plugins(locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -45,9 +81,8 @@ fn get_disabled_plugins(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -103,9 +138,8 @@ fn scan_directory(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut manifest_file = Val::None;
         let mut portable_file = Val::None;
@@ -213,10 +247,8 @@ fn scan_directory(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if !manifest_file.is_none() {
                 manifest = call(
@@ -273,12 +305,7 @@ fn scan_directory(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_12? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_12?;
             } else if ordered(world, &depth, &Val::Int(1), std::cmp::Ordering::is_ge).await? {
                 world
                     .call(
@@ -514,6 +541,10 @@ fn collect_directory_manifests_scan(mut locals: Locals) -> BoxFuture<'static, Re
 }
 
 pub(super) static NAMES: Names = &[
+    code!(
+        "hermes_cli.plugins_discovery:suppress_plugin_discovery",
+        suppress_plugin_discovery
+    ),
     code!(
         "hermes_cli.plugins_discovery:_get_disabled_plugins",
         get_disabled_plugins

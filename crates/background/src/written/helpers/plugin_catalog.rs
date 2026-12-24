@@ -92,9 +92,8 @@ fn is_https_url(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok({
             let first_4 =
@@ -183,9 +182,9 @@ fn default_here(mut locals: Locals) -> BoxFuture<'static, Result> {
                     &requires_hermes_error,
                     "__call__",
                     Args::new([{
-                        let new_6 = NewDict::default();
-                        new_6.put(text("requires_hermes"), raw.clone());
-                        new_6.done()
+                        let new_5 = NewDict::default();
+                        new_5.put(text("requires_hermes"), raw.clone());
+                        new_5.done()
                     }]),
                 )
                 .await?
@@ -1479,17 +1478,15 @@ fn read_yaml(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(world, "copy:deepcopy", Args::new([data.clone()])).await
     })
@@ -1666,9 +1663,8 @@ fn stale_live_cache(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1755,10 +1751,8 @@ fn download_live_catalog(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         return Err(raised(world, &failure).await);
@@ -1916,10 +1910,9 @@ fn download_from(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Break => {}
             }
         }
         return Err(raised(
@@ -2228,9 +2221,8 @@ fn fetch_live_catalog(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&force).await?
             && (ordered(
@@ -2366,9 +2358,8 @@ fn fetch_live_catalog(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2464,11 +2455,7 @@ fn in_tree_catalog_time(locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
             if resolved.is_none() {
                 resolved = call(
                     world,
@@ -2542,9 +2529,8 @@ fn catalog_worktree_mtime(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(if world.is_true(&times).await? {
             call(world, "builtins:max", Args::new([times.clone()])).await?
@@ -2609,9 +2595,8 @@ fn live_generated_time(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2674,9 +2659,8 @@ fn prefer_in_tree_entry(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         Ok(Val::Bool(false))
@@ -2726,8 +2710,8 @@ fn entries_from_live_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
                         world,
                         "hermes_cli.plugin_catalog:entry_from_mapping",
                         Args::new([raw.clone(), {
-                            let mut shown_7 = String::new();
-                            shown_7 += &shown(
+                            let mut shown_6 = String::new();
+                            shown_6 += &shown(
                                 world,
                                 &item(
                                     world,
@@ -2741,9 +2725,9 @@ fn entries_from_live_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 "",
                             )
                             .await?;
-                            shown_7.push_str("#");
-                            shown_7 += &shown(world, &i, ' ', "").await?;
-                            Val::from(shown_7)
+                            shown_6.push_str("#");
+                            shown_6 += &shown(world, &i, ' ', "").await?;
+                            Val::from(shown_6)
                         }]),
                     )
                     .await?;
@@ -2761,8 +2745,8 @@ fn entries_from_live_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
             return Ok(Val::None);
         }
         let in_tree = {
-            let new_8 = NewDict::default();
-            let mut each_9 = Each::of(
+            let new_7 = NewDict::default();
+            let mut each_8 = Each::of(
                 world,
                 &call(
                     world,
@@ -2772,13 +2756,13 @@ fn entries_from_live_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await?,
             )
             .await?;
-            while let Some(thing_10) = each_9.next(world).await? {
-                let e_2 = thing_10;
-                new_8.put(world.get(&e_2, "name").await?, e_2.clone());
+            while let Some(thing_9) = each_8.next(world).await? {
+                let e_2 = thing_9;
+                new_7.put(world.get(&e_2, "name").await?, e_2.clone());
             }
-            new_8.done()
+            new_7.done()
         };
-        let [part_11, part_12] = unpack(
+        let [part_10, part_11] = unpack(
             world,
             &Val::tuple([
                 call(
@@ -2796,25 +2780,25 @@ fn entries_from_live_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
             ]),
         )
         .await?;
-        let live_t = part_11;
-        let tree_t = part_12;
+        let live_t = part_10;
+        let tree_t = part_11;
         let tree_is_newer = if !live_t.is_none() && !tree_t.is_none() {
             Val::Bool(ordered(world, &tree_t, &live_t, std::cmp::Ordering::is_gt).await?)
         } else {
             Val::None
         };
         let raw_by_name = {
-            let new_13 = NewDict::default();
-            let mut each_14 = Each::of(world, &raw_entries).await?;
-            while let Some(thing_15) = each_14.next(world).await? {
-                let raw = thing_15;
+            let new_12 = NewDict::default();
+            let mut each_13 = Each::of(world, &raw_entries).await?;
+            while let Some(thing_14) = each_13.next(world).await? {
+                let raw = thing_14;
                 if !(world
                     .is_instance(&raw, &world.name("builtins:dict")?)
                     .await?)
                 {
                     continue;
                 }
-                new_13.put(
+                new_12.put(
                     call(
                         world,
                         "builtins:str",
@@ -2824,14 +2808,14 @@ fn entries_from_live_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
                     raw.clone(),
                 );
             }
-            new_13.done()
+            new_12.done()
         };
         Ok(list({
-            let mut all_16 = Vec::new();
-            let mut each_17 = Each::of(world, &entries).await?;
-            while let Some(thing_18) = each_17.next(world).await? {
-                let e_2 = thing_18;
-                all_16.push(
+            let mut all_15 = Vec::new();
+            let mut each_16 = Each::of(world, &entries).await?;
+            while let Some(thing_17) = each_16.next(world).await? {
+                let e_2 = thing_17;
+                all_15.push(
                     if (contains(world, &in_tree, &world.get(&e_2, "name").await?).await?)
                         && world
                             .is_true(
@@ -2864,15 +2848,15 @@ fn entries_from_live_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     )
                                     .await?,
                                 {
-                                    let first_19 = world
+                                    let first_18 = world
                                         .call(
                                             &raw_by_name,
                                             "get",
                                             Args::new([world.get(&e_2, "name").await?]),
                                         )
                                         .await?;
-                                    if world.is_true(&first_19).await? {
-                                        first_19
+                                    if world.is_true(&first_18).await? {
+                                        first_18
                                     } else {
                                         NewDict::default().done()
                                     }
@@ -2883,7 +2867,7 @@ fn entries_from_live_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
                     },
                 );
             }
-            all_16
+            all_15
         }))
     })
 }
@@ -2956,9 +2940,8 @@ fn load_catalog_cached(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -3012,7 +2995,7 @@ fn refresh_catalog_once(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             world
                 .call(
                     &world
@@ -3025,16 +3008,7 @@ fn refresh_catalog_once(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -3185,6 +3159,39 @@ fn with_curated_fields(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `hermes_cli.plugin_catalog:get_live_catalog_entry`
+fn get_live_catalog_entry(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let name = locals.take("name");
+        Ok({
+            let mut found_1 = None;
+            let mut each_3 = Each::of(
+                world,
+                &call(
+                    world,
+                    "hermes_cli.plugin_catalog:load_catalog_live",
+                    Args::default(),
+                )
+                .await?,
+            )
+            .await?;
+            'search_2: while let Some(thing_4) = each_3.next(world).await? {
+                let e = thing_4;
+                if !(equal(world, &world.get(&e, "name").await?, &name).await?) {
+                    continue;
+                }
+                found_1 = Some(e.clone());
+                break 'search_2;
+            }
+            match found_1 {
+                Some(found_1) => found_1,
+                None => Val::None,
+            }
+        })
+    })
+}
+
 pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.plugin_catalog:is_allowed_image_url",
@@ -3278,5 +3285,9 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.plugin_catalog:_with_curated_fields",
         with_curated_fields
+    ),
+    code!(
+        "hermes_cli.plugin_catalog:get_live_catalog_entry",
+        get_live_catalog_entry
     ),
 ];

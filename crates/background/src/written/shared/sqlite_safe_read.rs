@@ -41,9 +41,8 @@ fn key(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -78,9 +77,8 @@ fn canonical_db_path(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&row).await?
             || (ordered(
@@ -102,39 +100,6 @@ fn canonical_db_path(mut locals: Locals) -> BoxFuture<'static, Result> {
             Args::new([item(world, &row, &Val::Int(2)).await?]),
         )
         .await
-    })
-}
-
-/// `hermes_cli.sqlite_safe_read:track_connection`
-fn track_connection(mut locals: Locals) -> BoxFuture<'static, Result> {
-    Box::pin(async move {
-        let world = &locals.world();
-        let path = locals.take("path");
-        let scope_1 = world
-            .look_up("hermes_cli.sqlite_safe_read:_live_lock")
-            .await?;
-        enter(world, &scope_1).await?;
-        let done_2 = block(async {
-            call(
-                world,
-                "hermes_cli.sqlite_safe_read:_track_key",
-                Args::new([call(
-                    world,
-                    "hermes_cli.sqlite_safe_read:_key",
-                    Args::new([path.clone()]),
-                )
-                .await?]),
-            )
-            .await?;
-            Ok(Flow::Next)
-        })
-        .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        Ok(Val::None)
     })
 }
 
@@ -180,42 +145,6 @@ fn track_key(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Args::new([key.clone(), Val::None]),
                 )
                 .await?;
-        }
-        Ok(Val::None)
-    })
-}
-
-/// `hermes_cli.sqlite_safe_read:untrack_connection`
-fn untrack_connection(mut locals: Locals) -> BoxFuture<'static, Result> {
-    Box::pin(async move {
-        let world = &locals.world();
-        let path = locals.take("path");
-        let scope_1 = world
-            .look_up("hermes_cli.sqlite_safe_read:_live_lock")
-            .await?;
-        enter(world, &scope_1).await?;
-        let done_2 = block(async {
-            call(
-                world,
-                "hermes_cli.sqlite_safe_read:_track_key",
-                Args::new([
-                    call(
-                        world,
-                        "hermes_cli.sqlite_safe_read:_key",
-                        Args::new([path.clone()]),
-                    )
-                    .await?,
-                    Val::Int(-1),
-                ]),
-            )
-            .await?;
-            Ok(Flow::Next)
-        })
-        .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -403,9 +332,8 @@ fn has_live_connection(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -446,11 +374,7 @@ fn tracking_mixin_close(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -675,11 +599,7 @@ fn connect_tracked(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_4? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                done_4?;
                 world.set(&release, "armed", Val::Bool(true)).await?;
                 let tracked = conn.clone();
                 world
@@ -704,28 +624,22 @@ fn connect_tracked(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 done_7 = block(async { Ok(Flow::Next) }).await;
                             }
                         }
-                        match done_7? {
-                            Flow::Next => {}
-                            flow @ Flow::Return(_) => return Ok(flow),
-                            flow => return Ok(flow),
-                        }
+                        done_7?;
                         return Err(error_6.clone());
                     })
                     .await;
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -770,9 +684,8 @@ Val::from(shown_3) }])).await?, &exc).await);
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -852,9 +765,8 @@ fn page_count_bytes(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -905,9 +817,8 @@ fn file_length_matches_header(mut locals: Locals) -> BoxFuture<'static, Result> 
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -937,9 +848,8 @@ let handle = entered_6;
 return Ok(Flow::Return(world.call(&handle, "read", Args::new([length.clone()])).await?));
 }).await;
 match leave(world, &scope_4, done_5).await? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 Ok(Flow::Next)
 }).await;
@@ -952,16 +862,14 @@ return Ok(Flow::Return(Val::None));
 }
 }
 match done_3? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -997,11 +905,7 @@ Val::from(shown_4) }])).await?).await);
 locals.give(Val::None).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -1012,15 +916,7 @@ pub(super) static NAMES: Names = &[
         "hermes_cli.sqlite_safe_read:_canonical_db_path",
         canonical_db_path
     ),
-    code!(
-        "hermes_cli.sqlite_safe_read:track_connection",
-        track_connection
-    ),
     code!("hermes_cli.sqlite_safe_read:_track_key", track_key),
-    code!(
-        "hermes_cli.sqlite_safe_read:untrack_connection",
-        untrack_connection
-    ),
     code!(
         "hermes_cli.sqlite_safe_read:_apply_releases",
         apply_releases

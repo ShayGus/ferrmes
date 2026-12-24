@@ -2,6 +2,15 @@
 
 use ferrmes_stdlib::{code, code::*};
 
+/// `agent.pet.manifest:clear_cache`
+fn clear_cache(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        put_global(world, "agent.pet.manifest", "_cache", Val::None).await?;
+        Ok(Val::None)
+    })
+}
+
 /// `agent.pet.manifest:_cache_is_warm`
 fn cache_is_warm(locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -55,9 +64,8 @@ fn prefetch(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let run = world.closure(
             "agent.pet.manifest:prefetch.<locals>._run",
@@ -117,7 +125,7 @@ fn prefetch_run(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        let end_3 = block(async {
+        block(async {
             put_global(
                 world,
                 "agent.pet.manifest",
@@ -128,16 +136,7 @@ fn prefetch_run(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_3 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -334,11 +333,7 @@ fn fetch_manifest(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let mut payload = Val::None;
         let mut done_3 = block(async {
             let create_ssrf_safe_client = world
@@ -408,11 +403,7 @@ fn fetch_manifest(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_5, done_6).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_5, done_6).await?;
             world
                 .call(&resp, "raise_for_status", Args::default())
                 .await?;
@@ -445,11 +436,7 @@ fn fetch_manifest(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         let pets = if world
             .is_instance(&payload, &world.name("builtins:dict")?)
             .await?
@@ -580,6 +567,7 @@ fn find_entry(mut locals: Locals) -> BoxFuture<'static, Result> {
 }
 
 pub(super) static NAMES: Names = &[
+    code!("agent.pet.manifest:clear_cache", clear_cache),
     code!("agent.pet.manifest:_cache_is_warm", cache_is_warm),
     code!("agent.pet.manifest:prefetch", prefetch),
     code!(

@@ -325,9 +325,8 @@ fn validate_moa(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -659,9 +658,8 @@ fn stock_host(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if pdef.is_none()
             || (!equal(
@@ -841,6 +839,172 @@ fn whitespace_allowed(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `hermes_cli.models_validate:offered_model_ids`
+fn offered_model_ids(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let models = locals.take("models");
+        let provider = locals.take("provider");
+        let base_url = locals.take("base_url");
+        let ids = call(
+            world,
+            "builtins:list",
+            Args::new([{
+                let first_1 = models.clone();
+                if world.is_true(&first_1).await? {
+                    first_1
+                } else {
+                    list(vec![])
+                }
+            }]),
+        )
+        .await?;
+        if world
+            .is_true(
+                &call(
+                    world,
+                    "hermes_cli.models_validate:provider_allows_model_whitespace",
+                    Args::new([provider.clone(), base_url.clone()]),
+                )
+                .await?,
+            )
+            .await?
+        {
+            return Ok(ids.clone());
+        }
+        Ok(list({
+            let mut all_2 = Vec::new();
+            let mut each_3 = Each::of(world, &ids).await?;
+            while let Some(thing_4) = each_3.next(world).await? {
+                let model_id = thing_4;
+                if !(!(world
+                    .is_instance(&model_id, &world.name("builtins:str")?)
+                    .await?
+                    && {
+                        let mut found_5 = false;
+                        let mut each_7 = Each::of(world, &model_id).await?;
+                        'search_6: while let Some(thing_8) = each_7.next(world).await? {
+                            let ch = thing_8;
+                            if world
+                                .is_true(&world.call(&ch, "isspace", Args::default()).await?)
+                                .await?
+                            {
+                                found_5 = true;
+                                break 'search_6;
+                            }
+                        }
+                        found_5
+                    }))
+                {
+                    continue;
+                }
+                all_2.push(model_id.clone());
+            }
+            all_2
+        }))
+    })
+}
+
+/// `hermes_cli.models_validate:drop_unofferable_model_ids`
+fn drop_unofferable_model_ids(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let rows = locals.take("rows");
+        let mut filtered = Val::None;
+        let mut removed = Val::None;
+        let mut total = Val::None;
+        let mut each_1 = Each::of(world, &rows).await?;
+        while let Some(thing_2) = each_1.next(world).await? {
+            let row = thing_2;
+            if !(world
+                .is_instance(&row, &world.name("builtins:dict")?)
+                .await?)
+            {
+                continue;
+            }
+            let provider = world.call(&row, "get", Args::new([text("slug")])).await?;
+            let base_url = {
+                let first_3 = world
+                    .call(&row, "get", Args::new([text("api_url")]))
+                    .await?;
+                if world.is_true(&first_3).await? {
+                    first_3
+                } else {
+                    world
+                        .call(&row, "get", Args::new([text("base_url")]))
+                        .await?
+                }
+            };
+            let models = world.call(&row, "get", Args::new([text("models")])).await?;
+            if world
+                .is_instance(&models, &world.name("builtins:list")?)
+                .await?
+            {
+                filtered = call(
+                    world,
+                    "hermes_cli.models_validate:offered_model_ids",
+                    Args::new([models.clone(), provider.clone(), base_url.clone()]),
+                )
+                .await?;
+                removed = op(
+                    world,
+                    Op::Sub,
+                    &call(world, "builtins:len", Args::new([models.clone()])).await?,
+                    &call(world, "builtins:len", Args::new([filtered.clone()])).await?,
+                )
+                .await?;
+                if world.is_true(&removed).await? {
+                    put_item(world, &row, &text("models"), filtered.clone()).await?;
+                    total = world
+                        .call(&row, "get", Args::new([text("total_models")]))
+                        .await?;
+                    if world
+                        .is_instance(&total, &world.name("builtins:int")?)
+                        .await?
+                    {
+                        put_item(
+                            world,
+                            &row,
+                            &text("total_models"),
+                            call(
+                                world,
+                                "builtins:max",
+                                Args::new([
+                                    Val::Int(0),
+                                    op(world, Op::Sub, &total, &removed).await?,
+                                ]),
+                            )
+                            .await?,
+                        )
+                        .await?;
+                    }
+                }
+            }
+            let featured = world
+                .call(&row, "get", Args::new([text("featured_models")]))
+                .await?;
+            if world
+                .is_instance(&featured, &world.name("builtins:list")?)
+                .await?
+            {
+                put_item(
+                    world,
+                    &row,
+                    &text("featured_models"),
+                    call(
+                        world,
+                        "hermes_cli.models_validate:offered_model_ids",
+                        Args::new([featured.clone(), provider.clone(), base_url.clone()]),
+                    )
+                    .await?,
+                )
+                .await?;
+            }
+        }
+        Ok(Val::None)
+    })
+}
+
 /// `hermes_cli.models_validate:_parse_openrouter_preset`
 fn parse_openrouter_preset(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -944,9 +1108,8 @@ Val::from(shown_3) }])).await?));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if models.is_none() {
             return call(
@@ -1474,9 +1637,8 @@ fn static_catalog(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1883,9 +2045,8 @@ fn nous_portal_recommended_names(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2350,9 +2511,8 @@ Val::from(shown_5) }])).await?));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2771,6 +2931,14 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.models_validate:_whitespace_allowed",
         whitespace_allowed
+    ),
+    code!(
+        "hermes_cli.models_validate:offered_model_ids",
+        offered_model_ids
+    ),
+    code!(
+        "hermes_cli.models_validate:drop_unofferable_model_ids",
+        drop_unofferable_model_ids
     ),
     code!(
         "hermes_cli.models_validate:_parse_openrouter_preset",

@@ -55,6 +55,8 @@ ONLY_WINDOWS = {"persistence.sqlite._state.holders:_rm_ctypes"}
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
+# Inner functions that a line of a module makes, such as `is_used = checker("name")`. The store has them with their values.
+MADE = set(re.findall(r'"\$fn": ?"([^"]+<locals>[^"]+)", ?"cells"', (KIT.parent / "crates/objects/src/hermes.json").read_text()))
 FROM = "//! From: "
 ASKED = "--asked"
 
@@ -230,7 +232,11 @@ class Module:
         for _, _, code in self.used_functions():
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")
-        lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in self.functions if "<locals>" not in name]
+        nodes = {rust: node for node, rust in self.written.items()}
+        for name, rust, _ in self.functions:
+            name += self.place(nodes[rust]) if name.endswith(".<lambda>") else ""
+            if "<locals>" not in name or name in MADE - self.done:
+                lines.append(f"    code!({rust_text(name)}, {rust}),")
         lines += ["];", ""]
         return "\n".join(lines)
 
@@ -278,11 +284,15 @@ class Module:
         """The functions without a name outside of all functions. They have the names of `snapshot.py`."""
         for node in nodes:
             for part in self.outer_lambdas(node):
-                line = [other for other in ast.walk(self.tree) if isinstance(other, ast.Lambda) and other.lineno == part.lineno]
-                place = sorted(line, key=lambda other: other.col_offset).index(part) + 1
-                name = f"{self.name}:{owner}<lambda>:{part.lineno}" + (f":{place}" if place > 1 else "")
+                name = f"{self.name}:{owner}<lambda>{self.place(part)}"
                 if name not in self.done:
                     self.function(part, name, klass, None)
+
+    def place(self, node):
+        """The end of the name of a `lambda`: its line, and which one it is there."""
+        line = [other for other in ast.walk(self.tree) if isinstance(other, ast.Lambda) and other.lineno == node.lineno]
+        place = sorted(line, key=lambda other: other.col_offset).index(node) + 1
+        return f":{node.lineno}" + (f":{place}" if place > 1 else "")
 
     def outer_lambdas(self, node):
         if isinstance(node, ast.Lambda):

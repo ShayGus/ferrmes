@@ -184,9 +184,8 @@ fn disk_snapshot(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -261,9 +260,8 @@ fn effective_sessions(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if world
@@ -319,9 +317,8 @@ fn retention_days(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if ordered(world, &days, &Val::Int(0), std::cmp::Ordering::is_ge).await? {
@@ -432,9 +429,8 @@ fn snoozed(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(
             ordered(
@@ -612,11 +608,7 @@ fn advise(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_4, done_5).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_4, done_5).await?;
             let [part_7, part_8] = unpack(
                 world,
                 &Val::tuple([
@@ -693,11 +685,7 @@ fn advise(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         let reclaim = if world.is_true(&total_bytes).await? {
             call(
                 world,
@@ -879,11 +867,7 @@ fn store_estimate(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_7? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_7?;
         Ok(Val::None)
     })
 }
@@ -954,9 +938,8 @@ fn cached_total_bytes(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if (ordered(
             world,
@@ -1557,9 +1540,8 @@ fn decide(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_3 = block(async {
             world
@@ -1583,11 +1565,7 @@ fn decide(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_3 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         Ok(Val::Bool(
             equal(
                 world,
@@ -1619,6 +1597,267 @@ fn decide(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?,
         ))
+    })
+}
+
+/// `hermes_cli.prune_advisor:run_command`
+fn run_command(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let args_ = locals.take("args");
+        let home = locals.take("home");
+        let arg = world
+            .call(
+                &world
+                    .call(
+                        &{
+                            let first_1 = args_.clone();
+                            if world.is_true(&first_1).await? {
+                                first_1
+                            } else {
+                                text("")
+                            }
+                        },
+                        "strip",
+                        Args::default(),
+                    )
+                    .await?,
+                "lower",
+                Args::default(),
+            )
+            .await?;
+        let sessions = {
+            let first_2 = call(
+                world,
+                "hermes_cli.prune_advisor:_effective_sessions",
+                Args::new([home.clone()]),
+            )
+            .await?;
+            if world.is_true(&first_2).await? {
+                first_2
+            } else {
+                NewDict::default().done()
+            }
+        };
+        let state = if world
+            .is_true(
+                &world
+                    .call(&sessions, "get", Args::new([text("auto_prune")]))
+                    .await?,
+            )
+            .await?
+        {
+            text("on")
+        } else {
+            text("off")
+        };
+        if (contains(
+            world,
+            &set(
+                world,
+                vec![
+                    text("on"),
+                    text("off"),
+                    text("enable"),
+                    text("disable"),
+                    text("yes"),
+                    text("no"),
+                    text("later"),
+                    text("snooze"),
+                ],
+            )
+            .await?,
+            &arg,
+        )
+        .await?)
+            && world
+                .is_true(&call(world, "hermes_cli.prune_advisor:managed", Args::default()).await?)
+                .await?
+        {
+            return Ok({
+                let mut shown_3 = String::new();
+                shown_3.push_str("Auto-prune is ");
+                shown_3 += &shown(world, &state, ' ', "").await?;
+                shown_3.push_str(", set by your administrator; it cannot be changed here.");
+                Val::from(shown_3)
+            });
+        }
+        if contains(
+            world,
+            &set(world, vec![text("on"), text("enable"), text("yes")]).await?,
+            &arg,
+        )
+        .await?
+        {
+            return Ok(
+                if world
+                    .is_true(
+                        &call(
+                            world,
+                            "hermes_cli.prune_advisor:decide",
+                            Args::new([Val::Bool(true), home.clone()]),
+                        )
+                        .await?,
+                    )
+                    .await?
+                {
+                    text(
+                        "Auto-prune is on: ended sessions inactive past retention_days are deleted once a day.",
+                    )
+                } else {
+                    world
+                        .look_up("hermes_cli.prune_advisor:_SAVE_FAILED")
+                        .await?
+                },
+            );
+        }
+        if contains(
+            world,
+            &set(world, vec![text("off"), text("disable"), text("no")]).await?,
+            &arg,
+        )
+        .await?
+        {
+            return Ok(
+                if world
+                    .is_true(
+                        &call(
+                            world,
+                            "hermes_cli.prune_advisor:decide",
+                            Args::new([Val::Bool(false), home.clone()]),
+                        )
+                        .await?,
+                    )
+                    .await?
+                {
+                    text(
+                        "Auto-prune is off and you will not be asked again. `hermes sessions prune` still works any time.",
+                    )
+                } else {
+                    world
+                        .look_up("hermes_cli.prune_advisor:_SAVE_FAILED")
+                        .await?
+                },
+            );
+        }
+        if contains(
+            world,
+            &set(world, vec![text("later"), text("snooze")]).await?,
+            &arg,
+        )
+        .await?
+        {
+            call(
+                world,
+                "hermes_cli.prune_advisor:snooze",
+                Args::new([home.clone()]),
+            )
+            .await?;
+            return Ok(text(
+                "OK, I'll ask again in a week if the disk is still low.",
+            ));
+        }
+        let chosen = if world
+            .is_true(&call(world, "hermes_cli.prune_advisor:managed", Args::default()).await?)
+            .await?
+        {
+            text("set by your administrator")
+        } else {
+            if !contains(world, &sessions, &text("auto_prune")).await? {
+                text("default")
+            } else {
+                text("your setting")
+            }
+        };
+        let snap = call(
+            world,
+            "hermes_cli.prune_advisor:disk_snapshot",
+            Args::new([home.clone()]),
+        )
+        .await?;
+        let disk = if world.is_true(&snap).await? {
+            {
+                let mut shown_4 = String::new();
+                shown_4.push_str(" state.db ");
+                shown_4 += &shown(
+                    world,
+                    &call(
+                        world,
+                        "hermes_cli.prune_advisor:_gb",
+                        Args::new([world.get(&snap, "db_bytes").await?]),
+                    )
+                    .await?,
+                    ' ',
+                    "",
+                )
+                .await?;
+                shown_4.push_str("; ");
+                shown_4 += &shown(
+                    world,
+                    &call(
+                        world,
+                        "hermes_cli.prune_advisor:_gb",
+                        Args::new([world.get(&snap, "free_bytes").await?]),
+                    )
+                    .await?,
+                    ' ',
+                    "",
+                )
+                .await?;
+                shown_4.push_str(" free of ");
+                shown_4 += &shown(
+                    world,
+                    &call(
+                        world,
+                        "hermes_cli.prune_advisor:_gb",
+                        Args::new([world.get(&snap, "total_bytes").await?]),
+                    )
+                    .await?,
+                    ' ',
+                    "",
+                )
+                .await?;
+                shown_4 += &shown(
+                    world,
+                    &if world.is_true(&world.get(&snap, "low").await?).await? {
+                        text(" (low)")
+                    } else {
+                        text("")
+                    },
+                    ' ',
+                    "",
+                )
+                .await?;
+                shown_4.push_str(".");
+                Val::from(shown_4)
+            }
+        } else {
+            text("")
+        };
+        Ok({
+            let mut shown_5 = String::new();
+            shown_5.push_str("Auto-prune is ");
+            shown_5 += &shown(world, &state, ' ', "").await?;
+            shown_5.push_str(" (");
+            shown_5 += &shown(world, &chosen, ' ', "").await?;
+            shown_5.push_str("), retention ");
+            shown_5 += &shown(
+                world,
+                &call(
+                    world,
+                    "hermes_cli.prune_advisor:_retention_days",
+                    Args::new([sessions.clone()]),
+                )
+                .await?,
+                ' ',
+                "",
+            )
+            .await?;
+            shown_5.push_str(" days.");
+            shown_5 += &shown(world, &disk, ' ', "").await?;
+            shown_5.push_str(" Usage: /autoprune on | off | later");
+            Val::from(shown_5)
+        })
     })
 }
 
@@ -1655,4 +1894,5 @@ pub(super) static NAMES: Names = &[
     code!("hermes_cli.prune_advisor:notice_due", notice_due),
     code!("hermes_cli.prune_advisor:managed", managed),
     code!("hermes_cli.prune_advisor:decide", decide),
+    code!("hermes_cli.prune_advisor:run_command", run_command),
 ];
