@@ -178,11 +178,19 @@ const WITH_TEXT: &str =
     "plugins.platforms.telegram.telegram_text_photo_pairing:tracking_media_items.<locals>.wrapper";
 const IN_ALBUM: &str =
     "plugins.platforms.telegram.telegram_media_group:tracking_album_items.<locals>.wrapper";
+const STAYS_BLOCKED: &str = "agent.deadline:_LOOP_BLOCKED_DUMP_GRACE_S";
+const TELL_BLOCKED: &str = "agent.deadline:_dump_blocked_loop_diagnostics";
 const CLEANUP: &str =
     "plugins.platforms.telegram.adapter:_await_with_thread_deadline.<locals>.cleanup";
 
 /// Waits for work of the library until the limit of time. Then it goes on without it, also when the work does not stop.
-async fn with_limit<'a>(call: &'a Call, limit: f64, label: &str) -> Done<Option<Live<'a>>> {
+/// `watches` writes down what the program does when the event loop does not even see that the time is over.
+async fn with_limit<'a>(
+    call: &'a Call,
+    limit: f64,
+    label: &str,
+    watches: bool,
+) -> Done<Option<Live<'a>>> {
     let work = Live::argument(call, "awaitable");
     let task = work
         .other("asyncio:ensure_future")
@@ -195,12 +203,34 @@ async fn with_limit<'a>(call: &'a Call, limit: f64, label: &str) -> Done<Option<
         task.call::<()>("add_done_callback", [&forget]).await
     };
     let limit_of_wait = (limit > 0.0).then_some(limit);
+    let watch = match limit_of_wait {
+        Some(limit) if watches => {
+            let more: f64 = work.other(STAYS_BLOCKED).field("").await?;
+            let watch = work.other("threading:Timer");
+            let args = json!([label, limit]);
+            let watch = watch
+                .part_of_named(
+                    "",
+                    (limit + more, work.other(TELL_BLOCKED)),
+                    json!({"args": args}),
+                )
+                .await?;
+            watch.set("daemon", true).await?;
+            watch.call::<()>("start", ()).await?;
+            Some(watch)
+        }
+        _ => None,
+    };
     let wait = work.other("asyncio:wait").call_named::<IgnoredAny>(
         "",
         [json!([task])],
         json!({"timeout": limit_of_wait}),
     );
-    if let Err(error) = wait.await {
+    let waited = wait.await;
+    if let Some(watch) = watch {
+        watch.call::<()>("cancel", ()).await?;
+    }
+    if let Err(error) = waited {
         leave().await?;
         return Err(error);
     }
@@ -302,14 +332,9 @@ async fn shared(call: &Call) -> Done<Live<'_>> {
     let new = event.other("copy:copy").part_of("", [&event]).await?;
     new.set("channel_prompt", prompt).await?;
     let source = event.part("source").await?;
-    let is_command: bool = event
-        .part("message_type")
-        .await?
-        .call(
-            "__eq__",
-            [event.other("gateway.platforms.event:MessageType.COMMAND")],
-        )
-        .await?;
+    let kind = event.part("message_type").await?;
+    let command = event.other("gateway.platforms.event:MessageType.COMMAND");
+    let is_command: bool = event.function("operator:eq", (kind, command)).await?;
     if is_command {
         // The check of the command must see its person.
         let source = event
@@ -370,8 +395,8 @@ pub(super) const RULES: &[Rule] = &[
         "plugins.platforms.telegram.telegram_media_group:tracking_album_item",
         |call| async { on_its_way(call).await }
     ),
-    inner!(WITH_TEXT, |call| async { with_text(call).await }),
-    inner!(IN_ALBUM, |call| async { in_album(call).await }),
+    flow!(WITH_TEXT, |call| async { with_text(call).await }),
+    flow!(IN_ALBUM, |call| async { in_album(call).await }),
     flow!(
         "plugins.platforms.telegram.telegram_media_group:tracking_album_items",
         |call| async { around(&Live::argument(call, "handler"), IN_ALBUM).await }
@@ -388,9 +413,11 @@ pub(super) const RULES: &[Rule] = &[
     ),
     flow!(
         "plugins.platforms.telegram.adapter:_await_with_thread_deadline",
-        |call, timeout: f64, label: String| async { with_limit(call, timeout, &label).await }
+        |call, timeout: f64, label: String, dump_on_blocked_loop: bool| async {
+            with_limit(call, timeout, &label, dump_on_blocked_loop).await
+        }
     ),
-    inner!(CLEANUP, |call| async {
+    flow!(CLEANUP, |call| async {
         let cleanup = Live::argument(call, "on_abandon");
         if let Err(error) = caught(cleanup.call::<IgnoredAny>("", ()).await)? {
             tracing::debug!("deadline abandon-cleanup failed: {}", error.text());

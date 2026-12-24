@@ -66,9 +66,12 @@ async fn bind(call: &Call, port: Value) -> Done<Option<Live<'_>>> {
         return Err(error);
     }
     // The system picks the port when the settings say 0. A reader that does not load the app needs the real one.
-    let places: Vec<Value> = runner.field("addresses").await?;
+    let places: Value = runner.field("addresses").await?;
     let places = places
+        .as_array()
         .into_iter()
+        .flatten()
+        .cloned()
         .map(serde_json::from_value::<Tuple<Vec<Value>>>);
     let bound = places
         .flatten()
