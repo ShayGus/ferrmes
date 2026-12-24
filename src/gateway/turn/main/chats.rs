@@ -520,17 +520,13 @@ async fn set_turn<'a>(run: &Live<'a>) -> Done<Option<Live<'a>>> {
     };
     let api = "gateway.session_api_turn:api_session_vars";
     let api: Dictionary = run.function(api, ()).await?;
-    let [person, person_name, event, key, id] = attributes(
-        &context,
-        [
-            "actor_user_id",
-            "actor_user_name",
-            "turn_event",
-            "session_key",
-            "session_id",
-        ],
-    )
-    .await?;
+    let known = [
+        "actor_user_id",
+        "actor_user_name",
+        "session_key",
+        "session_id",
+    ];
+    let [person, person_name, key, id] = attributes(&context, known).await?;
     let or_empty = |value: Value| some(&value).cloned().unwrap_or_else(|| "".into());
     let named = json!({
         "platform": inside(&source, "platform.value"),
@@ -543,7 +539,8 @@ async fn set_turn<'a>(run: &Live<'a>) -> Done<Option<Live<'a>>> {
         "user_name": or_nothing(&user_name),
         "actor_id": person,
         "actor_name": person_name,
-        "turn_event": event,
+        // It is the message itself and no copy: a second person who joins the turn changes it.
+        "turn_event": inside(&context, "turn_event"),
         "scope_id": or_nothing(&scope),
         "parent_chat_id": or_nothing(&parent),
         "session_key": key,
