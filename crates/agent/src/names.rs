@@ -164,6 +164,10 @@ pub(crate) const VARIABLES: &[(&str, &str)] = &[
         "plugin_message_live_source",
         "gateway.plugin_messages:_LIVE_SOURCE",
     ),
+    (
+        "_listen_override",
+        "gateway.webapp_listener:_LISTEN_OVERRIDE",
+    ),
     ("surface_turn", "gateway.session_surface:_surface_turn"),
     ("unattended_turn", "gateway.session_finite:_unattended_turn"),
     ("viewer_turn", "gateway.session_ingress:viewer_turn"),

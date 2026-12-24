@@ -986,8 +986,8 @@ class Line:
         """Calls a function of the gateway."""
         return self.ask(on={"$name": name}, do="", args=args, named=more)
 
-    def call_async(self, name, args, more):
-        return self.ask_async(on={"$name": name}, do="", args=args, named=more)
+    def call_async(self, name, args, more, **parts):
+        return self.ask_async(on={"$name": name}, do="", args=args, named=more, **parts)
 
     def object(self, name):
         """An object of a module of the gateway."""
