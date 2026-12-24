@@ -15,16 +15,7 @@ fn first(args: &Args) -> Val {
 }
 
 /// `dataclasses.Field`.
-struct Field {
-    name: String,
-    is_init: bool,
-    is_shown: bool,
-    is_compared: bool,
-    is_only_named: bool,
-    kind: Val,
-    default: Val,
-    make: Val,
-}
+struct Field([(&'static str, Val); 8]);
 
 impl Object for Field {
     fn class(&self) -> &'static str {
@@ -32,17 +23,8 @@ impl Object for Field {
     }
 
     fn get(&self, name: &str) -> Option<Val> {
-        match name {
-            "name" => Some(self.name.as_str().into()),
-            "init" => Some(self.is_init.into()),
-            "repr" => Some(self.is_shown.into()),
-            "compare" => Some(self.is_compared.into()),
-            "kw_only" => Some(self.is_only_named.into()),
-            "type" => Some(self.kind.clone()),
-            "default" => Some(self.default.clone()),
-            "default_factory" => Some(self.make.clone()),
-            _ => None,
-        }
+        let part = self.0.iter().find(|(own, _)| *own == name);
+        part.map(|(_, value)| value.clone())
     }
 }
 
@@ -78,16 +60,16 @@ pub(crate) fn fields_of(class: &Class, world: &World) -> Vec<(String, Val)> {
                     .as_ref()
                     .map_or_else(missing, |value| world.read(value))
             };
-            let value = Field {
-                name: field.name.clone(),
-                is_init: field.init,
-                is_shown: field.repr,
-                is_compared: field.compare,
-                is_only_named: field.named,
-                kind: world.read(&field.kind),
-                default: read(&field.default),
-                make: read(&field.make),
-            };
+            let value = Field([
+                ("name", field.name.as_str().into()),
+                ("init", field.init.into()),
+                ("repr", field.repr.into()),
+                ("compare", field.compare.into()),
+                ("kw_only", field.named.into()),
+                ("type", world.read(&field.kind)),
+                ("default", read(&field.default)),
+                ("default_factory", read(&field.make)),
+            ]);
             (field.name.clone(), Val::object(value))
         })
         .collect()

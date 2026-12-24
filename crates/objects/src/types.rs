@@ -1298,7 +1298,7 @@ async fn text_method(text: &Arc<str>, name: &str, args: Args, world: &World) -> 
         "find" | "index" | "rfind" | "rindex" => {
             let sign = part(0);
             let whole = |index| border(text.chars().count(), index);
-            let start = count_of(1).map(whole).unwrap_or_default();
+            let start = count_of(1).map_or_default(whole);
             let skipped = text
                 .char_indices()
                 .nth(start)
@@ -1610,17 +1610,8 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
         "removesuffix" => bytes.strip_suffix(part).unwrap_or(bytes).to_vec().into(),
         "lower" => bytes.to_ascii_lowercase().into(),
         "upper" => bytes.to_ascii_uppercase().into(),
-        "ljust" | "rjust" => {
-            let width = first.int().and_then(|width| usize::try_from(width).ok());
-            let fill = args.items.get(1).and_then(Val::bytes).unwrap_or(b" ");
-            let more = fill.repeat(width.unwrap_or_default().saturating_sub(bytes.len()));
-            let (before, after) = if name == "ljust" {
-                (&**bytes, &*more)
-            } else {
-                (&*more, &**bytes)
-            };
-            [before, after].concat().into()
-        }
+        "ljust" => [bytes, &*missing_bytes(bytes, args)].concat().into(),
+        "rjust" => [&*missing_bytes(bytes, args), bytes].concat().into(),
         "__add__" => [&**bytes, part].concat().into(),
         "__mul__" => {
             let count = usize::try_from(first.int().unwrap_or_default()).unwrap_or_default();
@@ -1678,6 +1669,14 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
             })?
         }
     })
+}
+
+/// What `bytes.ljust(width, fill)` adds.
+fn missing_bytes(bytes: &[u8], args: &Args) -> Vec<u8> {
+    let width = args.items.first().and_then(Val::int);
+    let width = width.and_then(|width| usize::try_from(width).ok());
+    let fill = args.items.get(1).and_then(Val::bytes).unwrap_or(b" ");
+    fill.repeat(width.unwrap_or_default().saturating_sub(bytes.len()))
 }
 
 /// `bytes.strip()` and its two halves.
