@@ -90,13 +90,19 @@ impl Swap {
 
     /// From its next start on, this Hermes has its own gateway again.
     pub(super) fn off(&self) -> Result<String, SwapError> {
-        for path in [&self.loader, &self.module] {
-            match fs::remove_file(path) {
+        // Python keeps a compiled copy of the module for each of its versions.
+        let copies = fs::read_dir(self.module.with_file_name("__pycache__"))
+            .into_iter()
+            .flatten()
+            .filter_map(|file| Some(file.ok()?.path()))
+            .filter(|path| path.file_prefix() == self.module.file_prefix());
+        for path in [self.loader.clone(), self.module.clone()]
+            .into_iter()
+            .chain(copies)
+        {
+            match fs::remove_file(&path) {
                 Err(error) if error.kind() == ErrorKind::NotFound => {}
-                done => done.map_err(|source| SwapError::Change {
-                    path: path.clone(),
-                    source,
-                })?,
+                done => done.map_err(|source| SwapError::Change { path, source })?,
             }
         }
         Ok(format!(

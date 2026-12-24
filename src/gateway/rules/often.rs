@@ -10,6 +10,8 @@
 #[cfg(test)]
 pub(super) const WHOLE: &[&str] = &[
     "gateway.bot_loop_guard:BotLoopGuard.",
+    "plugins.platforms.a2a.protocol:RateLimiter.",
+    "plugins.platforms.a2a.protocol:TurnTracker.",
     "tui_gateway.git_probe:",
 ];
 
@@ -1146,6 +1148,8 @@ pub(super) const OFTEN: &[&str] = &[
     "plugins.platforms.bluebubbles.adapter:BlueBubblesAdapter.send",
     "plugins.platforms.bluebubbles.adapter:BlueBubblesAdapter.send_typing",
     "plugins.platforms.bluebubbles.adapter:BlueBubblesAdapter.stop_typing",
+    "plugins.platforms.buzz.buzz_cursors:BuzzCursorMixin._cursor_mark",
+    "plugins.platforms.buzz.buzz_cursors:BuzzCursorMixin._cursor_payload",
     "plugins.platforms.discord.adapter:DiscordAdapter._collect_attachment_media",
     "plugins.platforms.discord.adapter:DiscordAdapter._discord_allow_all_users",
     "plugins.platforms.discord.adapter:DiscordAdapter._discord_message_admission",

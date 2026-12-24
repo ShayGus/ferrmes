@@ -2206,6 +2206,25 @@
    "active_agents": 0
   }
  },
+ "a_hermes_from_its_installer": {
+  "answer": "Good morning",
+  "end at a restart": 0,
+  "status": [
+   0,
+   "✓ Gateway is running (PID: <pid>)\n  (Running manually, not as a system service)\n\nTo install as a service:\n  hermes gateway install\n  sudo hermes gateway install --system\n",
+   ""
+  ],
+  "exit code": 1,
+  "files": [
+   "gateway.lock",
+   ".clean_shutdown",
+   "state/gateway.heartbeat"
+  ],
+  "gateway_state": "running",
+  "exit_reason": null,
+  "restart_requested": false,
+  "active_agents": 0
+ },
  "a_home_that_others_can_change": {
   "rights": "0o700",
   "state": "ready"
@@ -4328,6 +4347,34 @@
   "the first one answers": true
  },
  "a_service_manager_started_the_gateway": true,
+ "a_service_of_systemd_with_a_watchdog": {
+  "messages, and whether the main process sent them": [
+   [
+    "READY=1\nSTATUS=Hermes Gateway running",
+    true
+   ],
+   [
+    "WATCHDOG=1",
+    true
+   ],
+   [
+    "STOPPING=1",
+    true
+   ]
+  ],
+  "end": {
+   "exit code": 1,
+   "files": [
+    "gateway.lock",
+    ".clean_shutdown",
+    "state/gateway.heartbeat"
+   ],
+   "gateway_state": "running",
+   "exit_reason": null,
+   "restart_requested": false,
+   "active_agents": 0
+  }
+ },
  "a_signal_during_a_turn": {
   "turn": [
    "interrupted",

@@ -3,6 +3,7 @@ import asyncio
 import fractions
 import gc
 import importlib.util
+import re
 import socket
 import sys
 import types
@@ -170,6 +171,11 @@ class RulesTest(unittest.TestCase):
         self.rust = lambda message: [{"ok": {"$new secret": "hermes_part:run", **call}, "set": {}}]
         self.counter.count()
         self.assertEqual(seen, ["x"])
+
+    def test_rust_writes_the_secret_names_only_with_the_secret(self):
+        """Python takes a value with the plain name for a text from outside, so a function that writes one is wrong."""
+        source = SOURCE.parent
+        self.assertEqual([str(path) for path in source.rglob("*.rs") if re.search(r'"\$(new|need|arg|name)"', path.read_text())], [])
 
     def cancel(self, rust):
         async def run():

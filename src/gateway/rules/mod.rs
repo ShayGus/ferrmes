@@ -44,8 +44,10 @@ use values::Object;
 /// compiler makes the code of all closures again in each place that names a `const`.
 pub(super) static PIECES: &[&[&[Rule]]] = &[
     access::RULES,
+    apps::a2a::RULES,
     apps::alone::RULES,
     apps::bluebubbles::RULES,
+    apps::buzz::RULES,
     apps::discord::RULES,
     apps::email::RULES,
     apps::google_chat::RULES,
