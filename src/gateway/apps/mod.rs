@@ -1,5 +1,6 @@
 //! The chat apps.
 
+pub(super) mod alone;
 pub(super) mod bluebubbles;
 pub(super) mod discord;
 mod documents;
