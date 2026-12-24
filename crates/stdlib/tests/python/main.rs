@@ -18,10 +18,14 @@ use ferrmes_objects::{Names, World};
 
 /// The helpers of Hermes that the storage calls.
 static RULES: &[&&[&[Rule]]] = &[
+    &ferrmes_access::access::RULES,
+    &ferrmes_background::cron::RULES,
     &ferrmes_conversation::RULES,
     &ferrmes_helpers::helpers::RULES,
+    &ferrmes_helpers::redact::RULES,
     &ferrmes_helpers::secrets::RULES,
     &ferrmes_helpers::settings::RULES,
+    &ferrmes_helpers::start::RULES,
 ];
 
 fn world(names: impl Iterator<Item = Names>) -> World {
@@ -34,10 +38,14 @@ fn world(names: impl Iterator<Item = Names>) -> World {
 fn names() -> impl Iterator<Item = Names> {
     ferrmes_storage::names()
         .chain(ferrmes_boards::NAMES.into_iter().flatten().copied())
+        .chain(ferrmes_background::NAMES.iter().copied().flatten().copied())
+        .chain(ferrmes_shared::names())
+        .chain(ferrmes_talk::NAMES.iter().copied())
         .chain([compare::fixed::NAMES])
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn each_result_is_the_one_of_python() {
+    ferrmes_conversation::NEW_UID.get_or_init(|| compare::fixed::uuid);
     compare::compare(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python")).await;
 }

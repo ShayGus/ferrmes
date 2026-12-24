@@ -290,6 +290,47 @@ pub fn read(text: &str) -> Result {
     read_with(text, true)
 }
 
+/// `json.JSONDecoder()`.
+struct Decoder;
+
+/// `decoder.raw_decode(s, idx)`: the value that begins at this letter, and the place after it.
+fn read_part(args: &Args) -> Result {
+    let text = args.text(0, "s")?;
+    let first = usize::try_from(args.whole(1, "idx")?.unwrap_or_default());
+    let first = first.map_err(|_| value_error("idx cannot be negative"))?;
+    let at = text.char_indices().nth(first);
+    let mut reader = Reader {
+        text: &text,
+        bytes: text.as_bytes(),
+        at: at.map_or(text.len(), |(byte, _)| byte),
+        depth: 0,
+        is_strict: true,
+    };
+    let value = reader.value()?;
+    let end = text[..reader.at].chars().count();
+    Ok(Val::tuple([value, end.into()]))
+}
+
+impl Object for Decoder {
+    fn class(&self) -> &'static str {
+        "json.decoder:JSONDecoder"
+    }
+
+    fn has(&self, name: &str) -> bool {
+        ["decode", "raw_decode"].contains(&name)
+    }
+
+    fn call<'a>(self: Arc<Self>, name: &'a str, args: Args, _: &'a World) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            match name {
+                "decode" => loads(&args),
+                "raw_decode" => read_part(&args),
+                _ => Err(Error::no_field(self.class(), name)),
+            }
+        })
+    }
+}
+
 fn read_with(text: &str, is_strict: bool) -> Result {
     let mut reader = Reader {
         text,
@@ -673,6 +714,14 @@ async fn load(mut args: Args, world: &World) -> Result {
 
 pub(crate) static NAMES: Names = &[
     ("json:loads", quick!(loads)),
+    (
+        "json.decoder:JSONDecoder",
+        class!(
+            &[],
+            quickly!(|_: &Args| Ok::<_, Error>(Val::object(Decoder)))
+        ),
+    ),
+    ("json:JSONDecoder", Native::Same("json.decoder:JSONDecoder")),
     ("json:dumps", calls!(dumps)),
     ("json:load", calls!(load)),
     ("json:dump", calls!(dump)),

@@ -202,6 +202,10 @@ pub(crate) fn function(name: &str) -> Option<FunctionText> {
     read(name, FILE.functions.get(name)?)
 }
 
+pub(crate) fn functions() -> impl Iterator<Item = &'static str> {
+    FILE.functions.keys().copied()
+}
+
 /// The object with this number, see `objects` in `snapshot.py`.
 pub(crate) fn object(number: usize) -> Option<Value> {
     read("object", FILE.objects.get(number)?)

@@ -26,6 +26,8 @@ mod turns;
 use ferrmes_base::{files, python, rules};
 use ferrmes_commands::commands::{loose, step};
 
+pub use turns::uids::NEW_UID;
+
 use rules::Rule;
 
 pub static RULES: &[&[Rule]] = &[

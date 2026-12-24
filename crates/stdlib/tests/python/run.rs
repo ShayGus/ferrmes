@@ -14,6 +14,9 @@ use serde_json::Value;
 #[path = "classes.rs"]
 mod classes;
 
+#[path = "fixed.rs"]
+pub(crate) mod fixed;
+
 type Later<'a, T = Val> = BoxFuture<'a, Result<T>>;
 
 pub(crate) static WORLD: LazyLock<World> = LazyLock::new(|| {
@@ -159,8 +162,11 @@ fn is_module(name: &str) -> bool {
     let mut all = names()
         .flatten()
         .map(|(name, _)| name.split_once(':').unwrap_or_default().0);
+    let file = Path::new(HERMES).join(name.replace('.', "/"));
     name == "builtins"
         || IMPORTED.lock().unwrap().iter().any(|module| is_one(module))
+        || file.is_dir()
+        || file.with_extension("py").is_file()
         || all.any(is_one)
 }
 

@@ -332,12 +332,14 @@ fn known(operator: Operator, a: &Val, b: &Val) -> Result<Option<Val>> {
         (Val::Bytes(a), Val::Bytes(b), "+") => return Ok(Some([&**a, b].concat().into())),
         (Val::Tuple(a), Val::Tuple(b), "+") => return Ok(Some(Val::tuple([&**a, b].concat()))),
         (Val::List(a), Val::List(b), "+") => {
-            let (mut all, more) = (a.items().clone(), b.items().clone());
+            let mut all = a.items().clone();
+            let more = b.items().clone();
             all.extend(more);
             return Ok(Some(all.into_iter().collect()));
         }
         (Val::Dict(a), Val::Dict(b), "|") => {
-            let (mut all, more) = (a.items().clone(), b.items().clone());
+            let mut all = a.items().clone();
+            let more = b.items().clone();
             all.extend(more);
             return Ok(Some(
                 all.into_iter().map(|(key, value)| (key.0, value)).collect(),
@@ -345,7 +347,9 @@ fn known(operator: Operator, a: &Val, b: &Val) -> Result<Option<Val>> {
         }
         (Val::Set(a), Val::Set(b), "|" | "&" | "-" | "^") => {
             let is_frozen = a.is_frozen;
-            let (mut a, mut b) = (a.items().clone(), b.items().clone());
+            // Two steps, because `a` and `b` can be the same set.
+            let mut a = a.items().clone();
+            let mut b = b.items().clone();
             match sign {
                 "&" => a.retain(|key, _| b.contains_key(key)),
                 "-" => a.retain(|key, _| !b.contains_key(key)),
@@ -586,7 +590,8 @@ pub(crate) async fn ordered(
 ) -> Result<bool> {
     let (a, b) = two(args)?;
     if let (Val::Set(x), Val::Set(y)) = (a, b) {
-        let (x, y) = (x.items().clone(), y.items().clone());
+        let x = x.items().clone();
+        let y = y.items().clone();
         let inside = |a: &ferrmes_objects::Table, b: &ferrmes_objects::Table| {
             a.keys().all(|key| b.contains_key(key))
         };

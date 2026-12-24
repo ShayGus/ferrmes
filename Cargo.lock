@@ -1993,6 +1993,7 @@ dependencies = [
  "ferrmes-delivery",
  "ferrmes-objects",
  "ferrmes-stdlib",
+ "futures-util",
  "jiff 1.1.1",
  "regex",
  "rusqlite",
@@ -2004,6 +2005,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "uuid",
 ]
 
@@ -2359,6 +2361,7 @@ name = "ferrmes-objects"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "bstr",
  "chrono",
  "encoding_rs",
  "ferrmes-base",
@@ -2450,10 +2453,12 @@ dependencies = [
  "ferrmes-objects",
  "ferrmes-stdlib",
  "futures-util",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -2482,6 +2487,7 @@ version = "0.1.0"
 dependencies = [
  "base16ct 1.0.0",
  "base64 0.22.1",
+ "blake2",
  "chrono",
  "dns-lookup",
  "fallible-iterator",
@@ -2529,6 +2535,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "unicode-normalization",
  "uuid",
  "uzers",
@@ -2537,6 +2544,43 @@ dependencies = [
 
 [[package]]
 name = "ferrmes-storage"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+ "ferrmes-storage-authority",
+ "ferrmes-storage-base",
+ "ferrmes-storage-chats",
+ "ferrmes-storage-rooms",
+ "rustix",
+]
+
+[[package]]
+name = "ferrmes-storage-authority"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
+name = "ferrmes-storage-base"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
+name = "ferrmes-storage-chats"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
+name = "ferrmes-storage-rooms"
 version = "0.1.0"
 dependencies = [
  "ferrmes-objects",

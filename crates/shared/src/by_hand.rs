@@ -29,6 +29,31 @@ fn service_call(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// The record of a log line, with the session that it is about. `hermes_logging` puts this function into `logging` while it
+/// loads, so the store has it from the start, without the function around it.
+fn session_record(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let (args, named) = (locals.take("args"), locals.take("kwargs"));
+        let args = Args::default()
+            .all(&args, world)
+            .await?
+            .all_named(&named, world)
+            .await?;
+        let record = call(world, "logging:LogRecord", args).await?;
+        let context = world.look_up("hermes_logging:_session_context").await?;
+        let session = Args::new([context, text("session_id"), Val::None]);
+        let session = call(world, "builtins:getattr", session).await?;
+        let tag = if world.is_true(&session).await? {
+            format!(" [{}]", session.to_text())
+        } else {
+            String::new()
+        };
+        world.set(&record, "session_tag", tag.into()).await?;
+        Ok(record)
+    })
+}
+
 /// The Python libraries of the chat apps. Crates do their work in this program, so an app is there without its library.
 const IN_RUST: [&str; 18] = [
     "Crypto",
@@ -87,6 +112,10 @@ fn only_windows(_: Locals) -> BoxFuture<'static, Result> {
 
 pub(super) static NAMES: Names = &[
     code!("hermes_cli.gateway:_service_call", service_call),
+    code!(
+        "hermes_logging:_install_session_record_factory.<locals>._session_record_factory",
+        session_record
+    ),
     code!("hermes_cli.update_lock:_windows_lockfile_api", only_windows),
     code!("hermes_cli.update_lock:_windows_toolhelp_api", only_windows),
     code!("hermes_cli.update_lock:new_kill_on_close_job", only_windows),

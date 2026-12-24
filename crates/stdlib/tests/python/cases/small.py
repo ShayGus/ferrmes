@@ -188,3 +188,5 @@ with tempfile.TemporaryDirectory() as d:
 r
 
 isinstance(ValueError("a"), types.new_class("Empty", (ValueError,))) or True
+
+[hashlib.blake2b(b"abc").hexdigest(), hashlib.blake2b(b"abc", digest_size=12).hexdigest(), hashlib.blake2b(digest_size=16).name, hashlib.blake2b(digest_size=16).digest_size]

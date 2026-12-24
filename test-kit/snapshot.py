@@ -48,11 +48,13 @@ import json
 import logging
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import types
+import typing
 import weakref
 from annotationlib import Format
 from pathlib import Path, PurePath
@@ -68,6 +70,8 @@ HELPERS = (KIT / "lists/helpers.txt").read_text().split()  # the modules that th
 ASKED = frozenset((KIT / "lists/asked_helpers.txt").read_text().split())
 # Modules of the Python library that `port.py` writes in Rust too, because classes of Hermes come from their classes.
 LIBRARY = ("logging", "logging.handlers")
+# Single objects of Python with a name of their own.
+OF_LIBRARIES = {"dataclasses:MISSING": dataclasses.MISSING, "datetime:timezone.utc": datetime.timezone.utc, "os:environ": os.environ}
 KINDS = {inspect.Parameter.POSITIONAL_ONLY: "/", inspect.Parameter.POSITIONAL_OR_KEYWORD: "", inspect.Parameter.VAR_POSITIONAL: "*",
          inspect.Parameter.KEYWORD_ONLY: "=", inspect.Parameter.VAR_KEYWORD: "**"}
 PLAIN = (type(None), bool, int, float, str)
@@ -80,8 +84,11 @@ def helpers():
     done = pieces.in_rust() | port.ONLY_WINDOWS
 
     def is_done(module):
-        path = Path(importlib.util.find_spec(module).origin)
-        return done.issuperset(f"{module}:{name}" for name in pieces.functions(path))
+        path = HERMES / (module.replace(".", "/") + ".py")
+        path = path if path.exists() else path.with_suffix("") / "__init__.py"
+        # `argparse` and others are modules of Python.
+        names = pieces.functions(path if path.exists() else Path(importlib.util.find_spec(module).origin))
+        return done.issuperset(f"{module}:{name}" for name in names)
 
     return ASKED.union(filter(is_done, [*HELPERS, *LIBRARY]))
 
@@ -97,8 +104,9 @@ class Fresh:
     """The helpers keep what they found out, such as the version of the program. The store must begin without it, as a new
     process does. So this remembers the names of each helper module just after it loaded, and puts them back."""
 
-    # Another module puts itself into this list while it loads.
-    STAYS = {("agent.onboarding_record", "_ended_listeners")}
+    # Other modules put themselves into these while they load.
+    STAYS = {("agent.onboarding_record", "_ended_listeners"), ("persistence.sqlite._backend", "_CAPABILITY_OVERRIDES"),
+             ("persistence.sqlite._backend", "_REPOSITORY_FACTORIES"), ("persistence.sqlite._holder", "_token_delta_applier")}
 
     def __init__(self):
         self.modules = {}
@@ -204,6 +212,11 @@ class Snapshot:
             return {"$method": value.__name__, "of": self.value(owner)}
         if kind is types.MethodType:
             return {"$method": value.__func__.__name__, "of": self.value(value.__self__)}
+        if isinstance(value, typing._SpecialGenericAlias):
+            # `isinstance(value, typing.Mapping)`
+            return self.value(value.__origin__)
+        if kind is types.UnionType:
+            return {"$tuple": [self.value(item) for item in value.__args__]}
         if getattr(value, "__module__", None) == "typing" or kind.__module__ == "typing" or isinstance(value, (types.GenericAlias, types.UnionType)):
             return {"$type": str(value)}
         return {"$obj": self.object(value)}
@@ -240,6 +253,23 @@ class Snapshot:
             return {"make": "contextvars:ContextVar", "args": [value.name], "named": named}
         if kind is object:
             return {"make": "builtins:object", "args": []}
+        if any(value is known for known in OF_LIBRARIES.values()):
+            return {"class": next(name for name, known in OF_LIBRARIES.items() if value is known)}
+        if kind is datetime.datetime:
+            parts = (value.year, value.month, value.day, value.hour, value.minute, value.second, value.microsecond)
+            return {"make": "datetime:datetime", "args": [*parts, self.value(value.tzinfo)]}
+        if kind is datetime.timedelta:
+            return {"make": "datetime:timedelta", "args": [value.days, value.seconds, value.microseconds]}
+        if kind is collections.Counter:
+            return {"make": "collections:Counter", "args": [], "dict": pairs()}
+        if kind is concurrent.futures.ThreadPoolExecutor:
+            return {"make": "concurrent.futures:ThreadPoolExecutor", "args": [value._max_workers, value._thread_name_prefix]}
+        if kind is ipaddress.IPv4Network:
+            return {"make": "ipaddress:IPv4Network", "args": [str(value)]}
+        if kind is struct.Struct:
+            return {"make": "struct:Struct", "args": [value.format]}
+        if kind is json.JSONDecoder:
+            return {"make": "json:JSONDecoder", "args": []}
         if kind is functools.partial:
             return {"make": "functools:partial", "args": [self.value(value.func), *map(self.value, value.args)],
                     "named": {key: self.value(item) for key, item in value.keywords.items()}}
@@ -441,6 +471,12 @@ class Snapshot:
                 importlib.import_module(name)
             except (Exception, SystemExit) as error:
                 broken[name] = repr(error)
+        # `persistence.sqlite` makes its names, and loads all parts of the storage, when somebody asks for one of them.
+        for name in modules():
+            module = sys.modules.get(name)
+            if hasattr(module, "__getattr__"):
+                for word in getattr(module, "__all__", ()):
+                    getattr(module, word)
         self.find_requests()
         fresh.put_back()
         # The log as a new process has it.

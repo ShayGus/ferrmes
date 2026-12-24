@@ -883,7 +883,14 @@ async fn open(args: Args, world: &World) -> Result {
     let options = Options::of(&args, 1)?;
     let value = args.need(0, "file")?.clone();
     if let Some(number) = value.int() {
-        return Ok(Val::object(open_number(number, &options)?));
+        let is_shared = args.named("closefd").is_some_and(|close| !close.is_true());
+        return Ok(Val::object(if is_shared {
+            let number = i32::try_from(number).unwrap_or(-1);
+            let store = Store::Disk(descriptors::find(number)?);
+            File::over(store, number, value, &options)
+        } else {
+            open_number(number, &options)?
+        }));
     }
     if let Some(opener) = args.named("opener") {
         let given = [value.clone(), options.flags.bits().into()];
@@ -1013,6 +1020,13 @@ pub(crate) static NAMES: Names = &[
     ("os:fdopen", calls!(open)),
     ("io:open", calls!(open)),
     ("builtins:open", Native::Same("io:open")),
+    (
+        "io:text_encoding",
+        quick!(|args: &Args| {
+            let given = args.given(0, "encoding").filter(|given| !given.is_none());
+            Ok::<_, Error>(given.cloned().unwrap_or_else(|| "locale".into()))
+        }),
+    ),
     (
         "io:StringIO",
         class!(&["io:TextIOBase"], quickly!(string_io)),

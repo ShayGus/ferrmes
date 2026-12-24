@@ -436,6 +436,16 @@ impl World {
         ))
     }
 
+    /// The functions of Hermes whose module starts with `start` and that are not in Rust.
+    pub fn missing(&self, start: &str) -> Vec<&'static str> {
+        let functions = hermes::functions().filter(|name| name.starts_with(start));
+        let mut missing: Vec<_> = functions
+            .filter(|name| !self.has_code(&Val::object(Function::new(name))))
+            .collect();
+        missing.sort_unstable();
+        missing
+    }
+
     /// Whether the store can run this function, for a constructor that only some classes have.
     pub(crate) fn has_code(&self, function: &Val) -> bool {
         let function = function.as_object::<Function>();
@@ -1492,6 +1502,20 @@ impl Object for TypeName {
 
     fn repr(&self) -> Option<String> {
         Some(self.0.clone())
+    }
+
+    fn has(&self, name: &str) -> bool {
+        name == "__call__"
+    }
+
+    /// `NewType("SessionId", str)` gives back what it gets.
+    fn call<'a>(
+        self: Arc<Self>,
+        _name: &'a str,
+        mut args: Args,
+        _world: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move { Ok(args.items.pop().unwrap_or_default()) })
     }
 }
 

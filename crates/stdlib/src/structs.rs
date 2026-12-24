@@ -1,6 +1,8 @@
 //! `struct`: numbers in bytes. The format is a text that Hermes makes while it runs, and the crates for this (`binrw`,
 //! `packed_struct` and others) want it when they compile. So the reader of the format is here.
 
+use futures_util::future::BoxFuture;
+
 use crate::{arguments::number_of, prelude::*};
 
 const ERROR: &str = "struct:error";
@@ -259,7 +261,52 @@ fn unpack_from(args: &Args) -> Result {
     })
 }
 
+/// `struct.Struct(format)`: the functions with one format.
+struct OneFormat(Val, usize);
+
+impl Object for OneFormat {
+    fn class(&self) -> &'static str {
+        "struct:Struct"
+    }
+
+    fn get(&self, name: &str) -> Option<Val> {
+        match name {
+            "format" => Some(self.0.clone()),
+            "size" => Some(self.1.into()),
+            _ => None,
+        }
+    }
+
+    fn has(&self, name: &str) -> bool {
+        ["pack", "unpack", "unpack_from"].contains(&name)
+    }
+
+    fn call<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        mut args: Args,
+        _: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            args.items.insert(0, self.0.clone());
+            match name {
+                "pack" => pack(&args).map(Val::from),
+                "unpack" => unpack(&args),
+                "unpack_from" => unpack_from(&args),
+                _ => Err(Error::no_field(self.class(), name)),
+            }
+        })
+    }
+}
+
+fn one_format(args: &Args) -> Result {
+    let format = args.need(0, "format")?;
+    let size = Format::of(format)?.size;
+    Ok(Val::object(OneFormat(format.clone(), size)))
+}
+
 pub(crate) static NAMES: Names = &[
+    ("struct:Struct", class!(&[], quickly!(one_format))),
     (ERROR, Native::Error(&["builtins:Exception"])),
     ("struct:pack", quick!(pack)),
     ("struct:unpack", quick!(unpack)),

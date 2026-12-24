@@ -6,7 +6,8 @@ use futures_util::future::BoxFuture;
 use serde_json::{Map, Value};
 
 use crate::{
-    Args, Error, Key, Names, Native, Object, Result, Table, Val, World, value::lock, world::Form,
+    Args, Error, Key, Names, Native, Object, Result, Table, Val, World, types, value::lock,
+    world::Form,
 };
 
 /// A module of Hermes. The store makes a name of it when somebody needs it.
@@ -89,6 +90,10 @@ struct ModuleNames(Val);
 impl Object for ModuleNames {
     fn class(&self) -> &'static str {
         "builtins:dict"
+    }
+
+    fn has(&self, name: &str) -> bool {
+        types::has(&Val::Dict(Arc::default()), name)
     }
 
     fn call<'a>(
@@ -202,6 +207,10 @@ struct Modules;
 impl Object for Modules {
     fn class(&self) -> &'static str {
         "builtins:dict"
+    }
+
+    fn has(&self, name: &str) -> bool {
+        types::has(&Val::Dict(Arc::default()), name)
     }
 
     fn call<'a>(
