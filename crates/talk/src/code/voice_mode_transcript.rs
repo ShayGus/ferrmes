@@ -37,8 +37,9 @@ fn voice_config(locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(NewDict::default().done())
     })
@@ -211,8 +212,9 @@ fn load_voice_stop_phrases(locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         world
             .look_up("speech.voice_mode_transcript:DEFAULT_VOICE_STOP_PHRASES")
@@ -413,7 +415,7 @@ fn is_tts_echo(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_6: while let Some(thing_8) = each_7.next(world).await? {
                 let start = thing_8;
-                if world
+                if (world
                     .is_true(
                         &world
                             .call(
@@ -448,7 +450,7 @@ fn is_tts_echo(mut locals: Locals) -> BoxFuture<'static, Result> {
                             )
                             .await?,
                     )
-                    .await?
+                    .await?)
                 {
                     found_5 = true;
                     break 'search_6;
@@ -533,10 +535,6 @@ pub(super) static NAMES: Names = &[
         normalize_for_echo_compare
     ),
     code!("speech.voice_mode_transcript:is_tts_echo", is_tts_echo),
-    code!(
-        "speech.voice_mode_transcript:is_tts_echo.<locals>._similar",
-        is_tts_echo_similar
-    ),
     code!(
         "speech.voice_mode_transcript:voice_stop_hint",
         voice_stop_hint

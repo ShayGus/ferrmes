@@ -3625,10 +3625,6 @@ pub(super) static NAMES: Names = &[
         runs_newest_first
     ),
     code!(
-        "hermes_cli.kanban_diagnostics:_runs_newest_first.<locals>.<lambda>",
-        runs_newest_first_lambda
-    ),
-    code!(
         "hermes_cli.kanban_diagnostics:_aux_slot_explicit",
         aux_slot_explicit
     ),
@@ -3704,9 +3700,5 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.kanban_diagnostics:compute_task_diagnostics",
         compute_task_diagnostics
-    ),
-    code!(
-        "hermes_cli.kanban_diagnostics:compute_task_diagnostics.<locals>.<lambda>",
-        compute_task_diagnostics_lambda
     ),
 ];

@@ -3,6 +3,7 @@
 use std::{collections::HashMap, ops::Range};
 
 use ferrmes_base::{mimes, quoting};
+use ferrmes_objects::Dict;
 use futures_util::future::BoxFuture;
 
 use crate::{arguments::class_name, prelude::*};
@@ -204,6 +205,31 @@ fn real(args: &Args, work: fn(f64) -> f64) -> Result<f64> {
     Ok(result)
 }
 
+/// `str.maketrans(...)`: the table that `str.translate` reads.
+fn table_of_letters(args: &Args) -> Result<Val> {
+    let number = |letter: char| Val::from(u32::from(letter));
+    let table = Dict::default();
+    let first = args.need(0, "x")?;
+    if let Val::Dict(given) = first {
+        for (key, value) in given.items().iter() {
+            let key = match key.0.text() {
+                Some(text) => text.chars().next().map_or(Val::None, number),
+                None => key.0.clone(),
+            };
+            table.put(key, value.clone());
+        }
+        return Ok(Val::Dict(Arc::new(table)));
+    }
+    let from = first.to_text();
+    for (letter, new) in from.chars().zip(args.text(1, "y")?.chars()) {
+        table.put(number(letter), number(new));
+    }
+    for letter in args.maybe_text(2, "z").unwrap_or_default().chars() {
+        table.put(number(letter), Val::None);
+    }
+    Ok(Val::Dict(Arc::new(table)))
+}
+
 pub(crate) static NAMES: Names = &[
     ("difflib:SequenceMatcher", class!(&[], quickly!(matcher))),
     ("html:escape", quick!(escape)),
@@ -232,6 +258,7 @@ pub(crate) static NAMES: Names = &[
     ("math:floor", quick!(|args: &Args| whole(args, f64::floor))),
     ("math:trunc", quick!(|args: &Args| whole(args, f64::trunc))),
     ("math:sqrt", quick!(|args: &Args| real(args, f64::sqrt))),
+    ("builtins:str.maketrans", quick!(table_of_letters)),
     (
         "math:isfinite",
         quick!(|args: &Args| number(args).map(f64::is_finite)),

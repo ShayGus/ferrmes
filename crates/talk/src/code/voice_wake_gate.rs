@@ -232,7 +232,11 @@ fn wake_gate_active(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_2?;
+        match done_2? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::Bool(
             ordered(world, &n, &Val::Int(2), std::cmp::Ordering::is_ge).await?,
         ))
@@ -405,10 +409,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "speech.voice.wake_gate:normalize_wake_names",
         normalize_wake_names
-    ),
-    code!(
-        "speech.voice.wake_gate:normalize_wake_names.<locals>.<lambda>",
-        normalize_wake_names_lambda
     ),
     code!(
         "speech.voice.wake_gate:default_wake_names",

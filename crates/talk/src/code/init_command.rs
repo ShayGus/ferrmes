@@ -102,8 +102,9 @@ fn resolve_session_cwd(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let mut done_3 = block(async {
             let resolve_agent_cwd = world.look_up("agent.runtime_cwd:resolve_agent_cwd").await?;
@@ -131,8 +132,9 @@ fn resolve_session_cwd(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -219,7 +221,11 @@ fn build_init_prompt_for_cwd(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    leave(world, &scope_2, done_3).await?;
+                    match leave(world, &scope_2, done_3).await? {
+                        Flow::Next => {}
+                        flow @ Flow::Return(_) => return Ok(flow),
+                        flow => return Ok(flow),
+                    }
                 }
             }
             Ok(Flow::Next)
@@ -235,7 +241,11 @@ fn build_init_prompt_for_cwd(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         call(
             world,
             "hermes_cli.init_command:build_init_prompt",

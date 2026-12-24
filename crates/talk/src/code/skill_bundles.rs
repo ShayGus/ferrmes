@@ -368,10 +368,6 @@ fn get_bundle(mut locals: Locals) -> BoxFuture<'static, Result> {
 pub(super) static NAMES: Names = &[
     code!("agent.skill_bundles:reload_bundles", reload_bundles),
     code!("agent.skill_bundles:list_bundles", list_bundles),
-    code!(
-        "agent.skill_bundles:list_bundles.<locals>.<lambda>",
-        list_bundles_lambda
-    ),
     code!("agent.skill_bundles:bundle_path_for", bundle_path_for),
     code!("agent.skill_bundles:save_bundle", save_bundle),
     code!("agent.skill_bundles:delete_bundle", delete_bundle),

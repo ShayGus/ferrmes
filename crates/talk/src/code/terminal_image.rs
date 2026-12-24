@@ -214,9 +214,9 @@ fn probe_vscode_images(locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let v = thing_4;
-                if world
+                if (world
                     .is_true(&call(world, "os:environ.get", Args::new([v.clone()])).await?)
-                    .await?
+                    .await?)
                 {
                     found_1 = true;
                     break 'search_2;
@@ -250,8 +250,9 @@ fn probe_vscode_images(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_5? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         if !(world
             .is_true(
@@ -361,7 +362,7 @@ fn probe_vscode_images(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        block(async {
+        let end_8 = block(async {
             let drain = op(
                 world,
                 Op::Add,
@@ -454,7 +455,16 @@ fn probe_vscode_images(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        done_7?;
+        match end_8 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_7? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         put_global(
             world,
             "agent.terminal_image",
@@ -1646,9 +1656,9 @@ fn resolve_inline_mode(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let name = thing_4;
-                if world
+                if (world
                     .is_true(&call(world, "os:environ.get", Args::new([name.clone()])).await?)
-                    .await?
+                    .await?)
                 {
                     found_1 = true;
                     break 'search_2;
@@ -1767,8 +1777,9 @@ fn local_image_path(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2293,11 +2304,19 @@ fn decode_preview(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_3, done_4).await?;
+            match leave(world, &scope_3, done_4).await? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::tuple([image_2.clone(), cols.clone(), rows.clone()]))
     })
 }
@@ -2462,8 +2481,9 @@ fn render_inline_image(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

@@ -25,7 +25,7 @@ fn is_malformed_db_error(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await?;
                     'search_2: while let Some(thing_4) = each_3.next(world).await? {
                         let marker = thing_4;
-                        if contains(
+                        if (contains(
                             world,
                             &world
                                 .call(
@@ -36,7 +36,7 @@ fn is_malformed_db_error(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 .await?,
                             &marker,
                         )
-                        .await?
+                        .await?)
                         {
                             found_1 = true;
                             break 'search_2;
@@ -221,7 +221,7 @@ fn is_disk_full_error(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let marker = thing_4;
-                if contains(world, &lowered, &marker).await? {
+                if (contains(world, &lowered, &marker).await?) {
                     found_1 = true;
                     break 'search_2;
                 }
@@ -305,7 +305,7 @@ fn is_fts_scoped_corruption_error(mut locals: Locals) -> BoxFuture<'static, Resu
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let marker = thing_4;
-                if contains(world, &text_, &marker).await? {
+                if (contains(world, &text_, &marker).await?) {
                     found_1 = true;
                     break 'search_2;
                 }
@@ -398,7 +398,7 @@ fn classify_persistence_error(mut locals: Locals) -> BoxFuture<'static, Result> 
                 let mut each_7 = Each::of(world, &markers).await?;
                 'search_6: while let Some(thing_8) = each_7.next(world).await? {
                     let marker = thing_8;
-                    if contains(world, &text_, &marker).await? {
+                    if (contains(world, &text_, &marker).await?) {
                         found_5 = true;
                         break 'search_6;
                     }
@@ -427,7 +427,7 @@ fn classify_persistence_error(mut locals: Locals) -> BoxFuture<'static, Result> 
                 .await?;
                 'search_10: while let Some(thing_12) = each_11.next(world).await? {
                     let m = thing_12;
-                    if contains(world, &text_, &m).await? {
+                    if (contains(world, &text_, &m).await?) {
                         found_9 = true;
                         break 'search_10;
                     }

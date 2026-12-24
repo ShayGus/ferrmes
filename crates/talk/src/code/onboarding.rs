@@ -88,8 +88,9 @@ fn detect_openclaw_residue(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

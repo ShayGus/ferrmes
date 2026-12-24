@@ -41,8 +41,9 @@ fn runtime_int(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
+                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                Flow::Break | Flow::Continue => {}
             }
         }
         if !(world
@@ -268,8 +269,9 @@ fn apply_nofile_soft_limit(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -304,8 +306,9 @@ fn glibc_malloc(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(
             if world
@@ -410,8 +413,9 @@ fn launch_environ(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let entries = world
             .iterator(&list({
@@ -485,8 +489,9 @@ fn positive_c_int(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(
             if 'compare: {
@@ -640,8 +645,9 @@ fn apply_malloc_arena_max(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

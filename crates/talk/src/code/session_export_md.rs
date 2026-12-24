@@ -1577,7 +1577,11 @@ fn append_manifest_entry(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_3, done_4).await?;
+        match leave(world, &scope_3, done_4).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(manifest.clone())
     })
 }
@@ -1621,10 +1625,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.session_export_md:redact_session_data",
         redact_session_data
-    ),
-    code!(
-        "hermes_cli.session_export_md:redact_session_data.<locals>._clean",
-        redact_session_data_clean
     ),
     code!("hermes_cli.session_export_md:_export_dir", export_dir),
     code!(

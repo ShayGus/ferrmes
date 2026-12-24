@@ -303,8 +303,9 @@ fn invalid_response_failure_reason(mut locals: Locals) -> BoxFuture<'static, Res
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2003,14 +2004,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "agent.turn_failure_copy:powershell_command_line",
         powershell_command_line
-    ),
-    code!(
-        "agent.turn_failure_copy:powershell_command_line.<locals>._literal",
-        powershell_command_line_literal
-    ),
-    code!(
-        "agent.turn_failure_copy:powershell_command_line.<locals>._arg",
-        powershell_command_line_arg
     ),
     code!(
         "agent.turn_failure_copy:external_cli_relogin_command",

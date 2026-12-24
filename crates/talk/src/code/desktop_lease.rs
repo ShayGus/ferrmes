@@ -99,7 +99,11 @@ fn write(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         call(world, "os:replace", Args::new([tmp.clone(), path.clone()])).await?;
         Ok(Val::None)
     })
@@ -216,7 +220,11 @@ fn notify(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let mut each_3 = Each::of(world, &listeners).await?;
         while let Some(thing_4) = each_3.next(world).await? {
             let cb = thing_4;
@@ -233,7 +241,12 @@ fn notify(mut locals: Locals) -> BoxFuture<'static, Result> {
                     done_5 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            done_5?;
+            match done_5? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
+                Flow::Continue => continue,
+            }
         }
         Ok(Val::None)
     })
@@ -308,8 +321,9 @@ fn transition(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_3, done_4).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let scope_6 = world.look_up("bots.desktop.lease:_lock").await?;
         enter(world, &scope_6).await?;
@@ -324,7 +338,11 @@ fn transition(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_6, done_7).await?;
+        match leave(world, &scope_6, done_7).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         call(
             world,
             "bots.desktop.lease:_notify",

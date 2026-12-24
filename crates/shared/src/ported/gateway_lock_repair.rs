@@ -141,7 +141,7 @@ fn holding(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        block(async {
+        let end_2 = block(async {
             world
                 .call(
                     &world
@@ -154,7 +154,16 @@ fn holding(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        done_1?;
+        match end_2 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -195,7 +204,11 @@ fn lock_decision(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }

@@ -134,8 +134,9 @@ fn x_socket_bound(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool({
             let mut found_3 = false;
@@ -148,7 +149,7 @@ fn x_socket_bound(mut locals: Locals) -> BoxFuture<'static, Result> {
                 {
                     continue;
                 }
-                if equal(
+                if (equal(
                     world,
                     &world
                         .call(
@@ -169,7 +170,7 @@ fn x_socket_bound(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Val::from(shown_7)
                     },
                 )
-                .await?
+                .await?)
                 {
                     found_3 = true;
                     break 'search_4;
@@ -249,7 +250,7 @@ fn flocked(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            block(async {
+            let end_5 = block(async {
                 world
                     .call(
                         &fcntl,
@@ -263,11 +264,24 @@ fn flocked(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await?;
-            done_4?;
+            match end_5 {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
+            match done_4? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -532,7 +546,11 @@ fn ensure_started_for_tool(locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_1?;
+            match done_1? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
             return Ok(Val::None);
         }
         if !(world
@@ -570,7 +588,11 @@ fn ensure_started_for_tool(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_3?;
+        match done_3? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -764,7 +786,11 @@ fn touch_activity(locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -1033,14 +1059,16 @@ return Err(error_8.clone());
 }
 }
 match done_7? {
+Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-Flow::Next | Flow::Break | Flow::Continue => {}
+flow => return Ok(flow),
 }
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_5, done_6).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1512,8 +1540,9 @@ fn spawn_and_wait(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1619,7 +1648,11 @@ fn start_in_sandbox(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         world
             .call(
                 &op(world, Op::Div, &sd, &text("env")).await?,

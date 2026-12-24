@@ -451,9 +451,6 @@ const SIGINT: i128 = 2;
 /// What `signal.signal` runs for a signal that the event loop has.
 const NO_WORK: &str = "asyncio.unix_events:_sighandler_noop";
 
-/// The function for each signal.
-static HANDLERS: Mutex<Vec<(i128, (Val, Args))>> = Mutex::new(Vec::new());
-
 /// The signals that a task of the event loop waits for.
 static KNOWN: Mutex<Vec<i128>> = Mutex::new(Vec::new());
 
@@ -476,6 +473,9 @@ fn signal_number(args: &Args) -> Result<i128> {
     };
     number.ok_or_else(|| Error::new("builtins:TypeError", "sig must be an int"))
 }
+
+/// The function for each signal.
+static HANDLERS: Mutex<Vec<(i128, (Val, Args))>> = Mutex::new(Vec::new());
 
 /// Takes the function for the signal away. Returns whether there was one.
 fn forget_signal(number: i128) -> bool {

@@ -29,7 +29,7 @@ fn plugin_scope(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        block(async {
+        let end_2 = block(async {
             world
                 .call(
                     &reset_hermes_home_override,
@@ -40,7 +40,16 @@ fn plugin_scope(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        done_1?;
+        match end_2 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -120,8 +129,9 @@ fn registry_entries(locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(list(vec![]))
     })
@@ -244,7 +254,11 @@ fn shared_with_tools(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_4, done_5).await?;
+        match leave(world, &scope_4, done_5).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(shared.clone())
     })
 }
@@ -337,7 +351,11 @@ fn platform_ids(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_7, done_8).await?;
+        match leave(world, &scope_7, done_8).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         call(world, "builtins:sorted", Args::new([ids.clone()])).await
     })
 }
@@ -726,7 +744,11 @@ fn declared_channel_env_keys(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_3, done_4).await?;
+        match leave(world, &scope_3, done_4).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let scope_10 = call(
             world,
             "contextlib:suppress",
@@ -807,7 +829,11 @@ fn declared_channel_env_keys(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_10, done_11).await?;
+        match leave(world, &scope_10, done_11).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(keys.clone())
     })
 }
@@ -873,7 +899,11 @@ fn policy_env_keys(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let scope_8 = call(
             world,
             "contextlib:suppress",
@@ -990,7 +1020,11 @@ fn policy_env_keys(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_8, done_9).await?;
+        match leave(world, &scope_8, done_9).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(names.clone())
     })
 }
@@ -1040,7 +1074,11 @@ fn non_exclusive_platforms(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_3, done_4).await?;
+            match leave(world, &scope_3, done_4).await? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             let platform_registry = world
                 .look_up("gateway.platform_registry:platform_registry")
                 .await?;
@@ -1086,8 +1124,9 @@ fn non_exclusive_platforms(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1275,7 +1314,11 @@ fn credential_env_keys(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_5, done_6).await?;
+        match leave(world, &scope_5, done_6).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok({
             let new_17 = NewDict::default();
             let mut each_18 =
@@ -1366,7 +1409,11 @@ fn env_values(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(values.clone())
     })
 }
@@ -1486,7 +1533,11 @@ fn shared_adapters_active(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_1, done_2).await?;
+            match leave(world, &scope_1, done_2).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         let env = call(
             world,
@@ -1531,7 +1582,11 @@ fn shared_adapters_active(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_4, done_5).await?;
+        match leave(world, &scope_4, done_5).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let mut entries = Val::None;
         let scope_11 = call(
             world,
@@ -1550,7 +1605,11 @@ fn shared_adapters_active(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_11, done_12).await?;
+        match leave(world, &scope_11, done_12).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let mut entry = Val::None;
         let mut each_13 = Each::of(world, &entries).await?;
         while let Some(thing_14) = each_13.next(world).await? {
@@ -1874,7 +1933,7 @@ fn channel_key_index_is_policy(mut locals: Locals) -> BoxFuture<'static, Result>
                     .await?;
                     'search_2: while let Some(thing_4) = each_3.next(world).await? {
                         let marker = thing_4;
-                        if contains(world, &key, &marker).await? {
+                        if (contains(world, &key, &marker).await?) {
                             found_1 = true;
                             break 'search_2;
                         }
@@ -3009,10 +3068,6 @@ pub(super) static NAMES: Names = &[
     code!("hermes_cli.profile_channels:platform_ids", platform_ids),
     code!("hermes_cli.profile_channels:_cred_row_envs", cred_row_envs),
     code!(
-        "hermes_cli.profile_channels:_cred_row_envs.<locals>._flatten",
-        cred_row_envs_flatten
-    ),
-    code!(
         "hermes_cli.profile_channels:config_env_table_keys",
         config_env_table_keys
     ),
@@ -3048,10 +3103,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.profile_channels:ChannelKeyIndex.__init__",
         channel_key_index_init
-    ),
-    code!(
-        "hermes_cli.profile_channels:ChannelKeyIndex.__init__.<locals>.<lambda>",
-        channel_key_index_init_lambda
     ),
     code!(
         "hermes_cli.profile_channels:ChannelKeyIndex.platform_for",

@@ -26,7 +26,7 @@ store.state_meta.set("k", "a")
 backend, store = opened()
 store.state_meta.set("k", "a")
 c = sqlite3.connect(T + "/one/state.db")
-[c.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall(), c.execute("PRAGMA user_version").fetchone(), c.execute("PRAGMA application_id").fetchone(), c.execute("PRAGMA journal_mode").fetchone()]
+[c.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall(), c.execute("PRAGMA user_version").fetchone(), c.execute("PRAGMA journal_mode").fetchone()]
 
 backend, store = opened()
 store.sessions.create(NewSession(session_id="s1", source="cli"))

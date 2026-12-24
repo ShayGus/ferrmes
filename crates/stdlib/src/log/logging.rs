@@ -73,7 +73,11 @@ fn add_level_name(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -107,8 +111,9 @@ fn currentframe(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -225,7 +230,11 @@ fn prepare_fork(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -270,7 +279,11 @@ fn register_at_fork_reinit_lock_2(mut locals: Locals) -> BoxFuture<'static, Resu
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -398,7 +411,11 @@ fn log_record_init(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         world.set(&this, "exc_info", exc_info.clone()).await?;
         world.set(&this, "exc_text", Val::None).await?;
         world.set(&this, "stack_info", sinfo.clone()).await?;
@@ -527,7 +544,11 @@ fn log_record_init(mut locals: Locals) -> BoxFuture<'static, Result> {
                         done_3 = block(async { Ok(Flow::Next) }).await;
                     }
                 }
-                done_3?;
+                match done_3? {
+                    Flow::Next => {}
+                    Flow::Return(value) => return Ok(value),
+                    Flow::Break | Flow::Continue => {}
+                }
             }
         }
         if world
@@ -586,7 +607,11 @@ fn log_record_init(mut locals: Locals) -> BoxFuture<'static, Result> {
                         done_5 = block(async { Ok(Flow::Next) }).await;
                     }
                 }
-                done_5?;
+                match done_5? {
+                    Flow::Next => {}
+                    Flow::Return(value) => return Ok(value),
+                    Flow::Break | Flow::Continue => {}
+                }
             }
         }
         Ok(Val::None)
@@ -841,8 +866,9 @@ fn percent_style_format_2(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1010,7 +1036,11 @@ fn str_format_style_validate(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         if !world.is_true(&fields).await? {
             return Err(raised(
                 world,
@@ -1812,11 +1842,19 @@ fn remove_handler_ref(mut locals: Locals) -> BoxFuture<'static, Result> {
                         done_5 = block(async { Ok(Flow::Next) }).await;
                     }
                 }
-                done_5?;
+                match done_5? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
+                }
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_3, done_4).await?;
+            match leave(world, &scope_3, done_4).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         Ok(Val::None)
     })
@@ -1848,7 +1886,11 @@ fn add_handler_ref(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -1956,7 +1998,11 @@ fn handler_set_name(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -2104,7 +2150,11 @@ fn handler_handle(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_1, done_2).await?;
+            match leave(world, &scope_1, done_2).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         Ok(rv.clone())
     })
@@ -2153,7 +2203,11 @@ fn handler_close(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -2200,7 +2254,11 @@ Ok(Flow::Next)
 }).await;
 }
 }
-done_2?;
+match done_2? {
+Flow::Next => {}
+flow @ Flow::Return(_) => return Ok(flow),
+flow => return Ok(flow),
+}
 Ok(Flow::Next)
 }).await;
             if let Err(error_4) = &done_1 {
@@ -2209,12 +2267,21 @@ Ok(Flow::Next)
                     done_1 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            block(async {
+            let end_5 = block(async {
                 exc = Val::None;
                 Ok(Flow::Next)
             })
             .await?;
-            done_1?;
+            match end_5 {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
+            match done_1? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         Ok(Val::None)
     })
@@ -2289,7 +2356,11 @@ fn stream_handler_flush(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -2335,7 +2406,11 @@ fn stream_handler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -2359,7 +2434,11 @@ fn stream_handler_set_stream(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_1, done_2).await?;
+            match leave(world, &scope_1, done_2).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         Ok(result.clone())
     })
@@ -2474,7 +2553,7 @@ fn file_handler_close(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    block(async {
+                    let end_5 = block(async {
                         let stream = world.get(&this, "stream").await?;
                         world.set(&this, "stream", Val::None).await?;
                         if world
@@ -2493,12 +2572,21 @@ fn file_handler_close(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await?;
-                    done_4?;
+                    match end_5 {
+                        Flow::Next => {}
+                        flow @ Flow::Return(_) => return Ok(flow),
+                        flow => return Ok(flow),
+                    }
+                    match done_4? {
+                        Flow::Next => {}
+                        flow @ Flow::Return(_) => return Ok(flow),
+                        flow => return Ok(flow),
+                    }
                 }
                 Ok(Flow::Next)
             })
             .await;
-            block(async {
+            let end_6 = block(async {
                 world
                     .call(
                         &world.look_up("logging:StreamHandler").await?,
@@ -2509,11 +2597,24 @@ fn file_handler_close(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await?;
-            done_3?;
+            match end_6 {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
+            match done_3? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -2833,7 +2934,11 @@ fn manager_get_logger(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(rv.clone())
     })
 }
@@ -3047,7 +3152,11 @@ fn manager_clear_cache(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -3555,7 +3664,11 @@ fn logger_log_2(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_1?;
+            match done_1? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         } else {
             let [part_10, part_11, part_12] = unpack(
                 world,
@@ -3661,7 +3774,11 @@ fn logger_add_handler(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -3687,7 +3804,11 @@ fn logger_remove_handler(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -3875,15 +3996,20 @@ fn logger_is_enabled_for(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    leave(world, &scope_3, done_4).await?;
+                    match leave(world, &scope_3, done_4).await? {
+                        Flow::Next => {}
+                        flow @ Flow::Return(_) => return Ok(flow),
+                        flow => return Ok(flow),
+                    }
                     return Ok(Flow::Return(is_enabled.clone()));
                 })
                 .await;
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3985,8 +4111,9 @@ fn logger_get_children(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4591,7 +4718,11 @@ return Err(raised(world, &call(world, "builtins:ValueError", Args::new([op(world
 }
 Ok(Flow::Next)
 }).await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -5020,12 +5151,21 @@ fn shutdown(mut locals: Locals) -> BoxFuture<'static, Result> {
                             done_4 = block(async { Ok(Flow::Next) }).await;
                         }
                     }
-                    block(async {
+                    let end_6 = block(async {
                         world.call(&h, "release", Args::default()).await?;
                         Ok(Flow::Next)
                     })
                     .await?;
-                    done_4?;
+                    match end_6 {
+                        Flow::Next => {}
+                        flow @ Flow::Return(_) => return Ok(flow),
+                        flow => return Ok(flow),
+                    }
+                    match done_4? {
+                        Flow::Next => {}
+                        flow @ Flow::Return(_) => return Ok(flow),
+                        flow => return Ok(flow),
+                    }
                 }
                 Ok(Flow::Next)
             })
@@ -5045,7 +5185,12 @@ fn shutdown(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_3?;
+            match done_3? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
+                Flow::Continue => continue,
+            }
         }
         Ok(Val::None)
     })
@@ -5338,10 +5483,6 @@ pub(super) static NAMES: Names = &[
     code!("logging:Logger.isEnabledFor", logger_is_enabled_for),
     code!("logging:Logger.getChild", logger_get_child),
     code!("logging:Logger.getChildren", logger_get_children),
-    code!(
-        "logging:Logger.getChildren.<locals>._hierlevel",
-        logger_get_children_hierlevel
-    ),
     code!("logging:Logger.__repr__", logger_repr),
     code!("logging:Logger.__reduce__", logger_reduce),
     code!("logging:RootLogger.__init__", root_logger_init),

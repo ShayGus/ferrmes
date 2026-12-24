@@ -560,7 +560,11 @@ fn save_url(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    leave(world, &scope_25, done_26).await?;
+                    match leave(world, &scope_25, done_26).await? {
+                        Flow::Next => {}
+                        flow @ Flow::Return(_) => return Ok(flow),
+                        flow => return Ok(flow),
+                    }
                     if equal(world, &bytes_written, &Val::Int(0)).await? {
                         call(
                             world,
@@ -589,16 +593,18 @@ fn save_url(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
                 match leave(world, &scope_10, done_11).await? {
-                    flow @ (Flow::Return(_) | Flow::Continue) => return Ok(flow),
-                    Flow::Next | Flow::Break => {}
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
                 }
                 Ok(Flow::Next)
             })
             .await;
             match leave(world, &scope_8, done_9).await? {
+                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
                 Flow::Continue => continue,
-                Flow::Next | Flow::Break => {}
             }
         }
         return Err(raised(
@@ -646,7 +652,11 @@ fn unlink_quiet(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }

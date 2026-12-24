@@ -280,7 +280,7 @@ fn list_skins(locals: Locals) -> BoxFuture<'static, Result> {
                     let mut each_12 = Each::of(world, &result).await?;
                     'search_11: while let Some(thing_13) = each_12.next(world).await? {
                         let s = thing_13;
-                        if equal(
+                        if (equal(
                             world,
                             &item(world, &s, &text("name")).await?,
                             &world
@@ -291,7 +291,7 @@ fn list_skins(locals: Locals) -> BoxFuture<'static, Result> {
                                 )
                                 .await?,
                         )
-                        .await?
+                        .await?)
                         {
                             found_10 = true;
                             break 'search_11;
@@ -366,8 +366,9 @@ fn active_branding(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -472,8 +473,9 @@ fn get_prompt_toolkit_style_overrides(locals: Locals) -> BoxFuture<'static, Resu
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let palette = NewDict::default().done();
         let mut each_3 = Each::of(

@@ -125,8 +125,9 @@ fn cached_pricing(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -184,8 +185,9 @@ fn billed_elsewhere(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -246,8 +248,9 @@ fn is_free(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -443,8 +446,9 @@ fn plan_usage(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -552,8 +556,9 @@ fn portal_free_models(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -631,8 +636,9 @@ fn fits_context(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1072,8 +1078,9 @@ fn limit_hit(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1223,7 +1230,11 @@ fn chat_refusal_wording(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_1?;
+            match done_1? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         Ok(text_.clone())
     })
@@ -1682,10 +1693,6 @@ pub(super) static NAMES: Names = &[
     code!("agent.plan_limits:is_free", is_free),
     code!("agent.plan_limits:model_label", model_label),
     code!("agent.plan_limits:blocking_gauge", blocking_gauge),
-    code!(
-        "agent.plan_limits:blocking_gauge.<locals>.<lambda>",
-        blocking_gauge_lambda
-    ),
     code!("agent.plan_limits:is_blocked", is_blocked),
     code!("agent.plan_limits:_plan_usage", plan_usage),
     code!("agent.plan_limits:_portal_free_models", portal_free_models),

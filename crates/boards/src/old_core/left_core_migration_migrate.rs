@@ -4142,20 +4142,12 @@ pub(super) static NAMES: Names = &[
         recover_for_provider
     ),
     code!(
-        "hermes_cli.left_core_migration.migrate:recover_for_provider.<locals>.<lambda>",
-        recover_for_provider_lambda
-    ),
-    code!(
         "hermes_cli.left_core_migration.migrate:serve_notices_on_stderr",
         serve_notices_on_stderr
     ),
     code!(
         "hermes_cli.left_core_migration.migrate:_core_carried",
         core_carried
-    ),
-    code!(
-        "hermes_cli.left_core_migration.migrate:_core_carried.<locals>.carries",
-        core_carried_carries
     ),
     code!(
         "hermes_cli.left_core_migration.migrate:record_core_use",
@@ -4208,10 +4200,6 @@ pub(super) static NAMES: Names = &[
         install_into
     ),
     code!(
-        "hermes_cli.left_core_migration.migrate:_install_into.<locals>._install",
-        install_into_install
-    ),
-    code!(
         "hermes_cli.left_core_migration.migrate:_first_cause",
         first_cause
     ),
@@ -4240,18 +4228,6 @@ pub(super) static NAMES: Names = &[
         migrate_all_homes
     ),
     code!(
-        "hermes_cli.left_core_migration.migrate:migrate_all_homes.<locals>.labelled",
-        migrate_all_homes_labelled
-    ),
-    code!(
-        "hermes_cli.left_core_migration.migrate:migrate_all_homes.<locals>.labelled.<locals>.<lambda>",
-        migrate_all_homes_labelled_lambda
-    ),
-    code!(
-        "hermes_cli.left_core_migration.migrate:migrate_all_homes.<locals>.launched",
-        migrate_all_homes_launched
-    ),
-    code!(
         "hermes_cli.left_core_migration.migrate:_gateway_serves",
         gateway_serves
     ),
@@ -4267,22 +4243,10 @@ pub(super) static NAMES: Names = &[
         "hermes_cli.left_core_migration.migrate:recover_at_startup",
         recover_at_startup
     ),
-    code!(
-        "hermes_cli.left_core_migration.migrate:recover_at_startup.<locals>.deliver",
-        recover_at_startup_deliver
-    ),
     code!("hermes_cli.left_core_migration.migrate:_attempt", attempt),
-    code!(
-        "hermes_cli.left_core_migration.migrate:_attempt.<locals>.report",
-        attempt_report
-    ),
     code!(
         "hermes_cli.left_core_migration.migrate:recover_for_platform",
         recover_for_platform
-    ),
-    code!(
-        "hermes_cli.left_core_migration.migrate:recover_for_platform.<locals>.say",
-        recover_for_platform_say
     ),
     code!(
         "hermes_cli.left_core_migration.migrate:_recover_platform_plugin",
@@ -4291,9 +4255,5 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.left_core_migration.migrate:recover_for_command",
         recover_for_command
-    ),
-    code!(
-        "hermes_cli.left_core_migration.migrate:recover_for_command.<locals>.<lambda>",
-        recover_for_command_lambda
     ),
 ];

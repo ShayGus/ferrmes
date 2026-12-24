@@ -209,6 +209,9 @@ A library does the work wherever one can. Each library here was tried with a sma
 
 `crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
 `crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
+`crates/slack` is own code, on `ferrmes-net`. `slack-morphism` 2.35.0 did 52 of the 55 saved cases of the live connection. In the other three a function answers a click or a command late: the library reads nothing else until then. Its live connection also goes past the proxy, and it writes the secret address into the log when Slack refuses it. The ways round both need a second server and a web client of our own around it. No other crate with a live connection takes a proxy.
+
+`crates/pm` reads the store and the environments that the package tool of Hermes (`pm/`) makes. The format of these files is from Hermes, so no crate reads them. `object` reads the head of a program (its loader and its processor), `configparser` reads `pip.conf`, and `shlex` writes a command for a person. The glibc version comes from the system program `getconf`, because Rust has no safe call for it. The downloads and the new environments stay in the worker program of Hermes, `pm/worker.py`, as in Hermes itself: the gateway starts it and talks JSON lines with it.
 
 These parts are our own code, although a library has something like it:
 

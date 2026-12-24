@@ -4306,10 +4306,6 @@ pub(super) static NAMES: Names = &[
         cross_process_init_lock
     ),
     code!(
-        "hermes_cli.kanban_db_connect:_cross_process_init_lock.<locals>._try_lock",
-        cross_process_init_lock_try_lock
-    ),
-    code!(
         "hermes_cli.kanban_db_connect:_dispatch_tick_lock",
         dispatch_tick_lock
     ),
@@ -4335,16 +4331,8 @@ pub(super) static NAMES: Names = &[
         prune_corrupt_backups
     ),
     code!(
-        "hermes_cli.kanban_db_connect:_prune_corrupt_backups.<locals>._mtime",
-        prune_corrupt_backups_mtime
-    ),
-    code!(
         "hermes_cli.kanban_db_connect:_backup_corrupt_db",
         backup_corrupt_db
-    ),
-    code!(
-        "hermes_cli.kanban_db_connect:_backup_corrupt_db.<locals>.<lambda>",
-        backup_corrupt_db_lambda
     ),
     code!(
         "hermes_cli.kanban_db_connect:_integrity_messages_ok",
@@ -4397,14 +4385,6 @@ pub(super) static NAMES: Names = &[
         refuse_dead_board_resurrection
     ),
     code!("hermes_cli.kanban_db_connect:connect", connect),
-    code!(
-        "hermes_cli.kanban_db_connect:connect.<locals>.<lambda>",
-        connect_lambda
-    ),
-    code!(
-        "hermes_cli.kanban_db_connect:connect.<locals>._init_if_needed",
-        connect_init_if_needed
-    ),
     code!(
         "hermes_cli.kanban_db_connect:connect_closing",
         connect_closing

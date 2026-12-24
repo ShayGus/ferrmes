@@ -3035,10 +3035,6 @@ pub(super) static NAMES: Names = &[
         managed_scratch_path_info
     ),
     code!(
-        "hermes_cli.kanban_db_workspace:_managed_scratch_path_info.<locals>._add_root",
-        managed_scratch_path_info_add_root
-    ),
-    code!(
         "hermes_cli.kanban_db_workspace:_scratch_workspace",
         scratch_workspace
     ),

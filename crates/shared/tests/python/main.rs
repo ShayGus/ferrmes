@@ -42,7 +42,5 @@ fn names() -> impl Iterator<Item = Names> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn each_result_is_the_one_of_python() {
-    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python");
-    let bad = compare::compare(&here, false).await;
-    assert!(bad.is_empty(), "{bad}");
+    compare::compare(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python")).await;
 }

@@ -1296,8 +1296,4 @@ pub(super) static NAMES: Names = &[
         "hermes_cli.kanban_owner_recovery:managed_run_exit_code",
         managed_run_exit_code
     ),
-    code!(
-        "hermes_cli.kanban_owner_recovery:managed_run_exit_code.<locals>.latest",
-        managed_run_exit_code_latest
-    ),
 ];

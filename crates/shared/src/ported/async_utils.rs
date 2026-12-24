@@ -70,8 +70,9 @@ fn safe_schedule_threadsafe(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -102,7 +103,11 @@ fn consume_detached_task_result(mut locals: Locals) -> BoxFuture<'static, Result
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }

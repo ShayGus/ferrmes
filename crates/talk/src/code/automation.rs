@@ -93,7 +93,7 @@ fn goal_contract_is_empty(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await?;
                 'search_2: while let Some(thing_4) = each_3.next(world).await? {
                     let f = thing_4;
-                    if world
+                    if (world
                         .is_true(
                             &world
                                 .call(
@@ -108,7 +108,7 @@ fn goal_contract_is_empty(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 )
                                 .await?,
                         )
-                        .await?
+                        .await?)
                     {
                         found_1 = true;
                         break 'search_2;

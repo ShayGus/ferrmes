@@ -33,7 +33,16 @@ pub(crate) const NAMES: Names = &[
         "pytest:param",
         Native::Function(|args, _| Box::pin(async move { Ok(Val::object(Param(args.items))) })),
     ),
+    // Each test has its own folders and variables, so a module needs no new start.
+    (
+        "importlib:reload",
+        Native::Function(|args, _| Box::pin(async move { args.need(0, "module").cloned() })),
+    ),
     ("pytest:mark", Native::Value(|| Val::object(Mark))),
+    (
+        "pytest:MonkeyPatch.context",
+        Native::Function(|_, _| Box::pin(async { Ok(Val::object(MonkeyPatch::default())) })),
+    ),
     (
         "_pytest.outcomes:Failed",
         Native::Error(&["builtins:Exception"]),

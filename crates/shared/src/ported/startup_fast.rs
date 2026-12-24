@@ -23,8 +23,9 @@ fn read_text(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_2, done_3).await? {
+                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                flow => return Ok(flow),
             }
             Ok(Flow::Next)
         })
@@ -48,8 +49,9 @@ fn read_text(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -117,8 +119,9 @@ fn realpath_or_self(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -575,8 +578,9 @@ fn read_openai_version_source(mut locals: Locals) -> BoxFuture<'static, Result> 
             })
             .await;
             match leave(world, &scope_2, done_3).await? {
+                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                flow => return Ok(flow),
             }
             Ok(Flow::Next)
         })
@@ -597,8 +601,9 @@ fn read_openai_version_source(mut locals: Locals) -> BoxFuture<'static, Result> 
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&root).await?
             || world
@@ -664,8 +669,9 @@ fn read_openai_version_source(mut locals: Locals) -> BoxFuture<'static, Result> 
             }
         }
         match done_6? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -821,7 +827,11 @@ fn print_fast_version_info(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         call(
             world,
             "builtins:print",
@@ -886,7 +896,11 @@ fn print_fast_version_info(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_5?;
+        match done_5? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         if world.is_true(&install_method).await? {
             call(
                 world,
@@ -1081,7 +1095,11 @@ fn print_fast_version_info(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_10 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        done_10?;
+        match done_10? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }

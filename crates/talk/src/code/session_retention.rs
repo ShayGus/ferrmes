@@ -84,7 +84,11 @@ fn finish_prune(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -135,13 +139,21 @@ Ok(Flow::Next)
 }).await;
 }
 }
-done_3?;
+match done_3? {
+Flow::Next => {}
+flow @ Flow::Return(_) => return Ok(flow),
+flow => return Ok(flow),
+}
 }
 return Err(error_2.clone());
 }).await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         call(
             world,
             "session_retention:_finish_prune",
@@ -254,8 +266,9 @@ fn seconds_since(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

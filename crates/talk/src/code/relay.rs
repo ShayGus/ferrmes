@@ -83,13 +83,17 @@ fn mailbox_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let done_5 = block(async {
             locals.give(Val::None).await?;
             Ok(Flow::Next)
         })
         .await;
-        block(async {
+        let end_6 = block(async {
             world
                 .call(
                     &lock,
@@ -100,7 +104,16 @@ fn mailbox_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        done_5?;
+        match end_6 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_5? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -576,8 +589,9 @@ fn stored_roster(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1512,8 +1526,9 @@ fn target_liveness(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_2? {
+                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                flow => return Ok(flow),
             }
             if ordered(
                 world,
@@ -1643,8 +1658,9 @@ fn target_liveness(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1939,8 +1955,9 @@ fn expire_if_stale(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         if ordered(
             world,
@@ -1977,7 +1994,11 @@ shown_8.push_str("s waiting for the Desktop to drain it — it was NOT delivered
 Val::from(shown_8) })).await?;
 Ok(Flow::Next)
 }).await;
-        leave(world, &scope_5, done_6).await?;
+        match leave(world, &scope_5, done_6).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::Bool(true))
     })
 }
@@ -2085,8 +2106,9 @@ fn queued_at(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::tuple([
             Val::Float(0.0),
@@ -2156,7 +2178,12 @@ fn claim(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave(world, &scope_3, done_4).await?;
+                match leave(world, &scope_3, done_4).await? {
+                    Flow::Next => {}
+                    Flow::Return(value) => return Ok(value),
+                    Flow::Break => break,
+                    Flow::Continue => continue,
+                }
                 continue;
             }
             let mut done_5 = block(async {
@@ -2200,8 +2227,10 @@ fn claim(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_5? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
                 Flow::Continue => continue,
-                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if !(world
                 .is_true(
@@ -2267,7 +2296,12 @@ fn claim(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_7, done_8).await?;
+            match leave(world, &scope_7, done_8).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
+                Flow::Continue => continue,
+            }
         }
         let seen = set(world, {
             let mut all_9 = Vec::new();
@@ -2462,8 +2496,10 @@ world.call(&out, "append", Args::new([Val::tuple([call(world, "bots.relay:_queue
 Ok(Flow::Next)
 }).await;
             match leave(world, &scope_3, done_4).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
                 Flow::Continue => continue,
-                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
         }
         Ok(out.clone())
@@ -2479,7 +2515,7 @@ fn settle_pre_upgrade_claim(mut locals: Locals) -> BoxFuture<'static, Result> {
         let env_id = locals.take("env_id");
         let label = locals.take("label");
         let now = locals.take("now");
-        let unknown_ = world.look_up("bots.failure_reasons:UNKNOWN").await?;
+        let unknown = world.look_up("bots.failure_reasons:UNKNOWN").await?;
         if ordered(
             world,
             &op(
@@ -2501,7 +2537,7 @@ fn settle_pre_upgrade_claim(mut locals: Locals) -> BoxFuture<'static, Result> {
         {
             return Ok(Val::None);
         }
-        call(world, "bots.relay:write_reply", Args::new([root.clone(), env_id.clone()]).with("reason", unknown_.clone()).with("error", { let mut shown_1 = String::new();
+        call(world, "bots.relay:write_reply", Args::new([root.clone(), env_id.clone()]).with("reason", unknown.clone()).with("error", { let mut shown_1 = String::new();
 shown_1.push_str("the message to ");
 shown_1 += &shown(world, &label, ' ', "").await?;
 shown_1.push_str(" was picked up before this gateway was upgraded and its delivery was never reported — it may or may not have been delivered. It will not be retried; check with the recipient before resending.");
@@ -3186,8 +3222,9 @@ fn acquire_turn_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let budget = if timeout_seconds.is_none() {
             call(world, "bots.relay:turn_wait_seconds", Args::default()).await?
@@ -3311,8 +3348,10 @@ fn acquire_turn_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_4? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
                     Flow::Break => break,
-                    Flow::Next | Flow::Return(_) | Flow::Continue => {}
+                    Flow::Continue => continue,
                 }
             }
             let done_6 = block(async {
@@ -3320,7 +3359,7 @@ fn acquire_turn_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            block(async {
+            let end_7 = block(async {
                 let scope_8 = call(
                     world,
                     "contextlib:suppress",
@@ -3339,20 +3378,42 @@ fn acquire_turn_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave(world, &scope_8, done_9).await?;
+                match leave(world, &scope_8, done_9).await? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
+                }
                 Ok(Flow::Next)
             })
             .await?;
-            done_6?;
+            match end_7 {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
+            match done_6? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             Ok(Flow::Next)
         })
         .await;
-        block(async {
+        let end_10 = block(async {
             call(world, "os:close", Args::new([fd.clone()])).await?;
             Ok(Flow::Next)
         })
         .await?;
-        done_3?;
+        match end_10 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_3? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -3366,10 +3427,6 @@ pub(super) static NAMES: Names = &[
     code!("bots.relay:_atomic_write_json", atomic_write_json),
     code!("bots.relay:_normalize_roster_row", normalize_roster_row),
     code!("bots.relay:_stored_roster", stored_roster),
-    code!(
-        "bots.relay:_stored_roster.<locals>.last_sync",
-        stored_roster_last_sync
-    ),
     code!("bots.relay:read_remote_roster", read_remote_roster),
     code!("bots.relay:_target_ids", target_ids),
     code!("bots.relay:_target_aliases", target_aliases),
@@ -3377,10 +3434,6 @@ pub(super) static NAMES: Names = &[
     code!("bots.relay:resolve_remote_target", resolve_remote_target),
     code!("bots.relay:_title_slug", title_slug),
     code!("bots.relay:remote_target_forms", remote_target_forms),
-    code!(
-        "bots.relay:remote_target_forms.<locals>._form",
-        remote_target_forms_form
-    ),
     code!("bots.relay:qualify_sender_stamp", qualify_sender_stamp),
     code!("bots.relay:_target_liveness", target_liveness),
     code!("bots.relay:enqueue_envelope", enqueue_envelope),
@@ -3389,7 +3442,6 @@ pub(super) static NAMES: Names = &[
     code!("bots.relay:_sole_courier", sole_courier),
     code!("bots.relay:_queued_at", queued_at),
     code!("bots.relay:_claim", claim),
-    code!("bots.relay:_claim.<locals>.<lambda>", claim_lambda),
     code!("bots.relay:_replay_unanswered", replay_unanswered),
     code!(
         "bots.relay:_settle_pre_upgrade_claim",

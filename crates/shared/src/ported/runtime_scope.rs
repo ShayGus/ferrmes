@@ -286,7 +286,11 @@ fn bind_state(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_5, done_6).await?;
+            match leave(world, &scope_5, done_6).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         let kept = call(world, "agent.runtime_scope:current_state", Args::default()).await?;
         let bound_secrets = call(
@@ -361,7 +365,11 @@ fn bind_state(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_7, done_8).await?;
+            match leave(world, &scope_7, done_8).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         } else {
             policy = world.get(&kept, "terminal").await?;
         }
@@ -511,7 +519,11 @@ fn bind_profile_scope(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -564,7 +576,11 @@ fn bind_turn(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -916,7 +932,11 @@ fn profile_bind(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -930,10 +950,6 @@ pub(super) static NAMES: Names = &[
     ),
     code!("agent.runtime_scope:scope_for_profile", scope_for_profile),
     code!("agent.runtime_scope:bind_state", bind_state),
-    code!(
-        "agent.runtime_scope:bind_state.<locals>.<lambda>",
-        bind_state_lambda
-    ),
     code!(
         "agent.runtime_scope:_bind_whole_profile",
         bind_whole_profile

@@ -143,7 +143,11 @@ fn exec_profile(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_5 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        done_5?;
+        match done_5? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         call(
             world,
             "hermes_cli.slash_exec:CommandReply",
@@ -233,8 +237,9 @@ fn exec_bundles(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let bundles = world
             .call(&list_bundles, "__call__", Args::default())
@@ -400,8 +405,9 @@ fn skill_commands(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -596,7 +602,11 @@ fn exec_help(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_3 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        done_3?;
+        match done_3? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         call(
             world,
             "hermes_cli.slash_exec:CommandReply",
@@ -671,8 +681,9 @@ fn exec_commands(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let allowed = world
             .call(
@@ -848,7 +859,11 @@ fn exec_commands(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_5 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        done_5?;
+        match done_5? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         if !world.is_true(&entries).await? {
             return call(
                 world,
@@ -907,7 +922,11 @@ fn exec_commands(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_18?;
+        match done_18? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let total_pages = call(
             world,
             "builtins:max",

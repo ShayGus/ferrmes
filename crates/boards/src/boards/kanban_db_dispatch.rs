@@ -7504,10 +7504,6 @@ pub(super) static NAMES: Names = &[
         record_worker_exit
     ),
     code!(
-        "hermes_cli.kanban_db_dispatch:_record_worker_exit.<locals>.<lambda>",
-        record_worker_exit_lambda
-    ),
-    code!(
         "hermes_cli.kanban_db_dispatch:_classify_worker_exit",
         classify_worker_exit
     ),
@@ -7629,24 +7625,12 @@ pub(super) static NAMES: Names = &[
         adopt_worker_pid
     ),
     code!(
-        "hermes_cli.kanban_db_dispatch:adopt_worker_pid.<locals>._live",
-        adopt_worker_pid_live
-    ),
-    code!(
         "hermes_cli.kanban_db_dispatch:_clear_failure_counter",
         clear_failure_counter
     ),
     code!(
         "hermes_cli.kanban_db_dispatch:_profile_exists_fn",
         profile_exists_fn
-    ),
-    code!(
-        "hermes_cli.kanban_db_dispatch:_profile_exists_fn.<locals>.<lambda>",
-        profile_exists_fn_lambda
-    ),
-    code!(
-        "hermes_cli.kanban_db_dispatch:_profile_exists_fn.<locals>._gated",
-        profile_exists_fn_gated
     ),
     code!(
         "hermes_cli.kanban_db_dispatch:_dispatch_profile_allowlist",
@@ -7706,16 +7690,8 @@ pub(super) static NAMES: Names = &[
     ),
     code!("hermes_cli.kanban_db_dispatch:dispatch_once", dispatch_once),
     code!(
-        "hermes_cli.kanban_db_dispatch:dispatch_once.<locals>._locked_tick",
-        dispatch_once_locked_tick
-    ),
-    code!(
         "hermes_cli.kanban_db_dispatch:_dispatch_lane_task",
         dispatch_lane_task
-    ),
-    code!(
-        "hermes_cli.kanban_db_dispatch:_dispatch_lane_task.<locals>._count_spawn",
-        dispatch_lane_task_count_spawn
     ),
     code!(
         "hermes_cli.kanban_db_dispatch:_run_reclaim_phase",
@@ -7797,8 +7773,4 @@ pub(super) static NAMES: Names = &[
         default_spawn
     ),
     code!("hermes_cli.kanban_db_dispatch:run_daemon", run_daemon),
-    code!(
-        "hermes_cli.kanban_db_dispatch:run_daemon.<locals>._handle",
-        run_daemon_handle
-    ),
 ];

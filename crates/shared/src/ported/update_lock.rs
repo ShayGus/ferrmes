@@ -70,8 +70,9 @@ fn update_marker_path(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         op(
             world,
@@ -222,8 +223,9 @@ fn git_common_dir(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -328,8 +330,9 @@ fn pid_alive(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -519,16 +522,22 @@ fn windows_create_filetime(mut locals: Locals) -> BoxFuture<'static, Result> {
             ));
         })
         .await;
-        block(async {
+        let end_8 = block(async {
             world
                 .call(&kernel32, "CloseHandle", Args::new([handle.clone()]))
                 .await?;
             Ok(Flow::Next)
         })
         .await?;
-        match done_1? {
+        match end_8 {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -595,7 +604,11 @@ fn stdlib_create_time(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave(world, &scope_2, done_3).await?;
+                match leave(world, &scope_2, done_3).await? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
+                }
                 let start_ticks = call(
                     world,
                     "builtins:int",
@@ -692,7 +705,11 @@ fn stdlib_create_time(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave(world, &scope_6, done_7).await?;
+                match leave(world, &scope_6, done_7).await? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
+                }
                 return Ok(Flow::Return(
                     op(
                         world,
@@ -815,8 +832,9 @@ fn stdlib_create_time(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -855,8 +873,9 @@ fn process_create_time(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let mut done_3 = block(async {
             return Ok(Flow::Return(
@@ -894,8 +913,9 @@ fn process_create_time(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1028,8 +1048,9 @@ fn incarnation_live(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -1270,8 +1291,9 @@ fn handoff_pid(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(
             if ordered(world, &pid, &Val::Int(0), std::cmp::Ordering::is_gt).await? {
@@ -1377,14 +1399,23 @@ fn windows_parent_pid(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        block(async {
+        let end_4 = block(async {
             world
                 .call(&kernel32, "CloseHandle", Args::new([snapshot.clone()]))
                 .await?;
             Ok(Flow::Next)
         })
         .await?;
-        done_3?;
+        match end_4 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_3? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         if !world.is_true(&parent).await? {
             return Ok(Val::None);
         }
@@ -1461,8 +1492,9 @@ fn stdlib_parent_pid(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
+                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                Flow::Break | Flow::Continue => {}
             }
         }
         let mut stat = Val::None;
@@ -1493,7 +1525,11 @@ fn stdlib_parent_pid(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave(world, &scope_4, done_5).await?;
+                match leave(world, &scope_4, done_5).await? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
+                }
             } else {
                 let out = world
                     .get(
@@ -1563,8 +1599,9 @@ fn stdlib_parent_pid(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let mut done_10 = block(async {
             return Ok(Flow::Return(
@@ -1630,8 +1667,9 @@ fn stdlib_parent_pid(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_10? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1757,8 +1795,9 @@ fn is_ancestor_pid(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1829,8 +1868,9 @@ fn runtime_host_below(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let mut done_3 = block(async {
             let mut proc = world
@@ -1884,8 +1924,10 @@ fn runtime_host_below(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
                 match leave(world, &scope_6, done_7).await? {
+                    Flow::Next => {}
                     flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Next | Flow::Break | Flow::Continue => {}
+                    Flow::Break => break,
+                    Flow::Continue => continue,
                 }
                 proc = world.call(&proc, "parent", Args::default()).await?;
             }
@@ -1902,8 +1944,9 @@ fn runtime_host_below(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(false))
     })
@@ -2689,8 +2732,9 @@ fn read_bytes(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2729,7 +2773,11 @@ fn read_marker(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_1, done_2).await?;
+            match leave(world, &scope_1, done_2).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         call(
             world,
@@ -2952,12 +3000,21 @@ fn sweep_dead_tmp_siblings(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave(world, &scope_6, done_7).await?;
+                match leave(world, &scope_6, done_7).await? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    Flow::Break => break,
+                    Flow::Continue => continue,
+                }
             }
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_2, done_3).await?;
+        match leave(world, &scope_2, done_3).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -3187,7 +3244,11 @@ fn mutex_acquire(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_2?;
+        match done_2? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let mut done_4 = block(async {
             loop {
                 let mut done_5 = block(async {
@@ -3246,8 +3307,9 @@ fn mutex_acquire(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_5? {
+                    Flow::Next => {}
                     flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Next | Flow::Break | Flow::Continue => {}
+                    Flow::Break | Flow::Continue => continue,
                 }
             }
         })
@@ -3263,8 +3325,9 @@ fn mutex_acquire(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_4? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3328,7 +3391,7 @@ fn marker_mutex(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            block(async {
+            let end_6 = block(async {
                 let own_7 = held.clone();
                 let index_8 = key.clone();
                 let new = change(
@@ -3342,7 +3405,16 @@ fn marker_mutex(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await?;
-            done_5?;
+            match end_6 {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
+            match done_5? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
             return Ok(Val::None);
         }
         let handle = call(
@@ -3365,7 +3437,7 @@ fn marker_mutex(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        block(async {
+        let end_10 = block(async {
             world
                 .call(&held, "pop", Args::new([key.clone(), Val::None]))
                 .await?;
@@ -3382,7 +3454,16 @@ fn marker_mutex(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        done_9?;
+        match end_10 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_9? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -3439,7 +3520,11 @@ fn compare_and_swap(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave(world, &scope_4, done_5).await?;
+                match leave(world, &scope_4, done_5).await? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
+                }
                 call(world, "os:replace", Args::new([tmp.clone(), path.clone()])).await?;
                 return Ok(Flow::Return(Val::Bool(true)));
             })
@@ -3465,7 +3550,7 @@ fn compare_and_swap(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            block(async {
+            let end_8 = block(async {
                 let scope_9 = call(
                     world,
                     "hermes_cli.update_lock:suppress",
@@ -3478,20 +3563,31 @@ fn compare_and_swap(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave(world, &scope_9, done_10).await?;
+                match leave(world, &scope_9, done_10).await? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
+                }
                 Ok(Flow::Next)
             })
             .await?;
-            match done_3? {
+            match end_8 {
+                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                flow => return Ok(flow),
+            }
+            match done_3? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
             }
             Ok(Flow::Next)
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3659,8 +3755,9 @@ fn read_live_update(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3722,13 +3819,18 @@ fn reclaim_dead(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave(world, &scope_4, done_5).await?;
+                match leave(world, &scope_4, done_5).await? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
+                }
                 return Ok(Flow::Return(text("reclaimed")));
             })
             .await;
             match leave(world, &scope_2, done_3).await? {
+                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                flow => return Ok(flow),
             }
             Ok(Flow::Next)
         })
@@ -3755,8 +3857,9 @@ fn reclaim_dead(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3845,7 +3948,11 @@ fn legacy_profile_claims(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(claims.clone())
     })
 }
@@ -4046,8 +4153,9 @@ fn try_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(true))
     })
@@ -4158,8 +4266,9 @@ return Ok(Val::Bool(false));
             }
         }
         match done_3? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(true))
     })
@@ -4208,8 +4317,9 @@ fn lock_bytes(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(true))
     })
@@ -4256,7 +4366,11 @@ fn unlock(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_1, done_2).await?;
+            match leave(world, &scope_1, done_2).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         Ok(Val::None)
     })
@@ -4374,8 +4488,9 @@ fn inherited_lock_fd(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let fcntl = world.look_up("fcntl").await?;
         let mut st = Val::None;
@@ -4434,9 +4549,10 @@ fn inherited_lock_fd(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_8? {
+                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
                 Flow::Continue => continue,
-                Flow::Next | Flow::Break => {}
             }
         }
         Ok(Val::None)
@@ -4600,8 +4716,9 @@ fn open_lock_file(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let mut done_4 = block(async {
             return Ok(Flow::Return(Val::tuple([
@@ -4635,8 +4752,9 @@ fn open_lock_file(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_4? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4955,8 +5073,9 @@ Val::from(shown_6) })).await;
             }
         }
         match done_8? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         put_global(world, "hermes_cli.update_lock", "_HELD", {
             let new_14 = NewDict::default();
@@ -5177,7 +5296,11 @@ fn release_checkout(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_7, done_8).await?;
+            match leave(world, &scope_7, done_8).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         if world
             .is_true(&item(world, &held, &text("owned")).await?)
@@ -5206,7 +5329,11 @@ fn release_checkout(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_9, done_10).await?;
+            match leave(world, &scope_9, done_10).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         Ok(Val::None)
     })
@@ -5339,8 +5466,9 @@ fn bind_child_to_update_tree(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5563,7 +5691,11 @@ fn call_relaunched(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let scope_3 = call(
             world,
             "subprocess:Popen",
@@ -5601,7 +5733,11 @@ fn call_relaunched(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    leave(world, &scope_7, done_8).await?;
+                    match leave(world, &scope_7, done_8).await? {
+                        Flow::Next => {}
+                        flow @ Flow::Return(_) => return Ok(flow),
+                        flow => return Ok(flow),
+                    }
                     call(
                         world,
                         "hermes_cli.update_lock:resume_suspended_child",
@@ -5625,15 +5761,17 @@ fn call_relaunched(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_6? {
+                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                flow => return Ok(flow),
             }
             Ok(Flow::Next)
         })
         .await;
         match leave(world, &scope_3, done_4).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5772,8 +5910,9 @@ fn checkout_lock_held(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let mut done_3 = block(async {
             return Ok(Flow::Return(Val::Bool(
@@ -5799,14 +5938,20 @@ fn checkout_lock_held(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        block(async {
+        let end_5 = block(async {
             call(world, "os:close", Args::new([fd.clone()])).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match done_3? {
+        match end_5 {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_3? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5834,7 +5979,11 @@ world.call(&fh, "flush", Args::default()).await?;
 call(world, "os:fsync", Args::new([world.call(&fh, "fileno", Args::default()).await?])).await?;
 Ok(Flow::Next)
 }).await;
-leave(world, &scope_2, done_3).await?;
+match leave(world, &scope_2, done_3).await? {
+Flow::Next => {}
+flow @ Flow::Return(_) => return Ok(flow),
+flow => return Ok(flow),
+}
 let mut done_5 = block(async {
 call(world, "os:link", Args::new([tmp.clone(), path.clone()])).await?;
 return Ok(Flow::Return(Val::Bool(true)));
@@ -5854,12 +6003,13 @@ Ok(Flow::Next)
 }
 }
 match done_5? {
+Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-Flow::Next | Flow::Break | Flow::Continue => {}
+flow => return Ok(flow),
 }
 Ok(Flow::Next)
 }).await;
-        block(async {
+        let end_7 = block(async {
             let scope_8 = call(
                 world,
                 "hermes_cli.update_lock:suppress",
@@ -5872,13 +6022,23 @@ Ok(Flow::Next)
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_8, done_9).await?;
+            match leave(world, &scope_8, done_9).await? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             Ok(Flow::Next)
         })
         .await?;
-        match done_1? {
+        match end_7 {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
         }
         let mut fd = Val::None;
         let mut done_10 = block(async {
@@ -5928,8 +6088,9 @@ Ok(Flow::Next)
             }
         }
         match done_10? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let made = call(world, "os:fstat", Args::new([fd.clone()])).await?;
         let mut done_12 = block(async {
@@ -6000,17 +6161,29 @@ Ok(Flow::Next)
                             Ok(Flow::Next)
                         })
                         .await;
-                        leave(world, &scope_17, done_18).await?;
+                        match leave(world, &scope_17, done_18).await? {
+                            Flow::Next => {}
+                            flow @ Flow::Return(_) => return Ok(flow),
+                            flow => return Ok(flow),
+                        }
                         Ok(Flow::Next)
                     })
                     .await;
-                    leave(world, &scope_15, done_16).await?;
+                    match leave(world, &scope_15, done_16).await? {
+                        Flow::Next => {}
+                        flow @ Flow::Return(_) => return Ok(flow),
+                        flow => return Ok(flow),
+                    }
                     return Err(error_14.clone());
                 })
                 .await;
             }
         }
-        done_12?;
+        match done_12? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         call(world, "os:close", Args::new([fd.clone()])).await?;
         Ok(Val::Bool(true))
     })
@@ -6122,7 +6295,11 @@ fn update_lock_acquire(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         if !world.is_true(&ok_).await? {
             world.call(&this, "_drop_checkout", Args::default()).await?;
             return Ok(Val::Bool(false));
@@ -6243,8 +6420,9 @@ fn update_lock_claim_marker(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -6463,7 +6641,11 @@ fn update_lock_claim_marker(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    leave(world, &scope_12, done_13).await?;
+                    match leave(world, &scope_12, done_13).await? {
+                        Flow::Next => {}
+                        flow @ Flow::Return(_) => return Ok(flow),
+                        flow => return Ok(flow),
+                    }
                     if world
                         .is_true(
                             &call(
@@ -6482,9 +6664,10 @@ fn update_lock_claim_marker(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
                 match leave(world, &scope_10, done_11).await? {
+                    Flow::Next => {}
                     flow @ Flow::Return(_) => return Ok(flow),
+                    Flow::Break => break,
                     Flow::Continue => continue,
-                    Flow::Next | Flow::Break => {}
                 }
             }
             Ok(Flow::Next)
@@ -6552,8 +6735,9 @@ fn update_lock_claim_marker(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_7? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         world
             .set(&this, "holder", {
@@ -6715,7 +6899,7 @@ fn update_lock_adopt_or_refuse(mut locals: Locals) -> BoxFuture<'static, Result>
             let mut each_3 = Each::of(world, &partners).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let p = thing_4;
-                if world
+                if (world
                     .is_true(
                         &world
                             .call(&this, "_is_partner", Args::new([p.clone()]))
@@ -6733,7 +6917,7 @@ fn update_lock_adopt_or_refuse(mut locals: Locals) -> BoxFuture<'static, Result>
                                 )
                                 .await?,
                             )
-                            .await?))
+                            .await?)))
                 {
                     found_1 = true;
                     break 'search_2;
@@ -6989,7 +7173,7 @@ fn update_lock_release(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        block(async {
+        let end_4 = block(async {
             let value_5 = Val::Bool(false);
             world.set(&this, "acquired", value_5.clone()).await?;
             world.set(&this, "_claimed", value_5.clone()).await?;
@@ -6997,7 +7181,16 @@ fn update_lock_release(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        done_1?;
+        match end_4 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -7172,8 +7365,9 @@ fn claim_marker_for(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -7226,8 +7420,9 @@ fn withdraw_marker_claim(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_3, done_4).await? {
+                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                flow => return Ok(flow),
             }
             Ok(Flow::Next)
         })
@@ -7254,8 +7449,9 @@ fn withdraw_marker_claim(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -7306,8 +7502,9 @@ fn marker_holds(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -7360,7 +7557,11 @@ fn release_marker(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave(world, &scope_5, done_6).await?;
+                match leave(world, &scope_5, done_6).await? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
+                }
             } else if equal(world, &action, &text("rewrite")).await? {
                 call(
                     world,
@@ -7373,8 +7574,9 @@ fn release_marker(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

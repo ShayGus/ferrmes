@@ -1,11 +1,8 @@
 //! Functions of Hermes that `test-kit/port.py` wrote. Change the script and not these files.
-//!
-//! From: agent.account_usage agent.account_usage_nous agent.auxiliary_task_config agent.billing_links agent.billing_usage agent.billing_view agent.compaction_display agent.completion_notices.awaiting agent.completion_notices.rendering agent.display agent.history_commentary agent.i18n_layers agent.insights agent.manual_compression_feedback agent.markdown_tables agent.media_input agent.message_metadata agent.notification_presentation agent.onboarding agent.onboarding_record agent.onboarding_session agent.plan_limits agent.plan_prompt agent.provider_media agent.reply_quote agent.session_activity agent.session_client_env agent.session_source agent.skill_bundles agent.skill_commands agent.skill_utils agent.stream_diag agent.subscription_view agent.terminal_image agent.turn_author agent.turn_explainers agent.turn_facade_lease agent.turn_failure_copy approval.slash_confirm bots.delivery_status bots.desktop.lease bots.desktop.runtime bots.dm_delivery bots.failure_reasons bots.live_delivery bots.relay bots.roster_probe hermes_cli hermes_cli.agent_plugins hermes_cli.banner hermes_cli.commands hermes_cli.commands_completion hermes_cli.debug hermes_cli.debug_redaction hermes_cli.debug_summary hermes_cli.focus_view hermes_cli.goal_command hermes_cli.goals.manager hermes_cli.init_command hermes_cli.inventory hermes_cli.loops hermes_cli.onboarding_run hermes_cli.partial_compress hermes_cli.personality hermes_cli.session_export hermes_cli.session_export_md hermes_cli.session_listing hermes_cli.skin_engine hermes_cli.slash_exec hermes_cli.staged_uploads hermes_cli.tips hermes_cli.working_diff hermes_cli.write_approval_commands session_rescue session_retention session_rules.automation session_rules.hosted_rooms session_rules.imports session_rules.legacy_local session_rules.local_create session_rules.media session_rules.state_compat session_rules.turns speech.audio_container speech.synthesis.text_normalize speech.voice.wake_gate speech.voice_mode_transcript speech.wake_word.phrases
 
 #![allow(
     unused_assignments,
     unused_parens,
-    unused_variables,
     reason = "a script writes these files, line by line from Python"
 )]
 
@@ -21,6 +18,7 @@ mod billing_usage;
 mod billing_view;
 mod commands;
 mod commands_completion;
+mod commands_platforms;
 mod compaction_display;
 mod completion_notices_awaiting;
 mod completion_notices_rendering;
@@ -35,7 +33,9 @@ mod dm_delivery;
 mod failure_reasons;
 mod focus_view;
 mod goal_command;
+mod goals;
 mod goals_manager;
+mod heartbeat;
 mod hermes_cli;
 mod history_commentary;
 mod hosted_rooms;
@@ -59,12 +59,14 @@ mod onboarding_record;
 mod onboarding_run;
 mod onboarding_session;
 mod partial_compress;
+mod persisted_turn_receipt;
 mod personality;
 mod plan_limits;
 mod plan_prompt;
 mod provider_media;
 mod relay;
 mod reply_quote;
+mod results;
 mod roster_probe;
 mod session_activity;
 mod session_client_env;
@@ -72,8 +74,10 @@ mod session_export;
 mod session_export_md;
 mod session_listing;
 mod session_rescue;
+mod session_reset_retirement;
 mod session_retention;
 mod session_source;
+mod shell_hooks;
 mod skill_bundles;
 mod skill_commands;
 mod skill_utils;
@@ -114,6 +118,7 @@ pub static NAMES: &[Names] = &[
     billing_view::NAMES,
     commands::NAMES,
     commands_completion::NAMES,
+    commands_platforms::NAMES,
     compaction_display::NAMES,
     completion_notices_awaiting::NAMES,
     completion_notices_rendering::NAMES,
@@ -128,7 +133,9 @@ pub static NAMES: &[Names] = &[
     failure_reasons::NAMES,
     focus_view::NAMES,
     goal_command::NAMES,
+    goals::NAMES,
     goals_manager::NAMES,
+    heartbeat::NAMES,
     hermes_cli::NAMES,
     history_commentary::NAMES,
     hosted_rooms::NAMES,
@@ -152,12 +159,14 @@ pub static NAMES: &[Names] = &[
     onboarding_run::NAMES,
     onboarding_session::NAMES,
     partial_compress::NAMES,
+    persisted_turn_receipt::NAMES,
     personality::NAMES,
     plan_limits::NAMES,
     plan_prompt::NAMES,
     provider_media::NAMES,
     relay::NAMES,
     reply_quote::NAMES,
+    results::NAMES,
     roster_probe::NAMES,
     session_activity::NAMES,
     session_client_env::NAMES,
@@ -165,8 +174,10 @@ pub static NAMES: &[Names] = &[
     session_export_md::NAMES,
     session_listing::NAMES,
     session_rescue::NAMES,
+    session_reset_retirement::NAMES,
     session_retention::NAMES,
     session_source::NAMES,
+    shell_hooks::NAMES,
     skill_bundles::NAMES,
     skill_commands::NAMES,
     skill_utils::NAMES,

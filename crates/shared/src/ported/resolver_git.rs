@@ -56,7 +56,11 @@ fn clt_git_cache_clear(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -127,13 +131,18 @@ fn clt_git_cache_check(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_3, done_4).await?;
+            match leave(world, &scope_3, done_4).await? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             return Ok(Flow::Return(usable.clone()));
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -168,8 +177,9 @@ fn clt_git_cache_read_cached(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -518,8 +528,9 @@ fn probe_xcode_select_developer_dir(mut locals: Locals) -> BoxFuture<'static, Re
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         if !equal(world, &world.get(&proc, "returncode").await?, &Val::Int(0)).await? {
             return Ok(text(""));
@@ -956,10 +967,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_platform.resolver.git:is_usable_git_executable",
         is_usable_git_executable
-    ),
-    code!(
-        "hermes_platform.resolver.git:is_usable_git_executable.<locals>.<lambda>",
-        is_usable_git_executable_lambda
     ),
     code!("hermes_platform.resolver.git:inspect_git", inspect_git),
     code!(

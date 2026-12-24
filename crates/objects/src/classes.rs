@@ -11,7 +11,7 @@ use crate::{
     Args, Dict, Error, Object, Result, Table, Val, World,
     enumeration::{Members, not_valid},
     function::{Bound, Function},
-    hermes::{ClassText, FieldText, Kind, NameText, RecordText},
+    hermes::{self, ClassText, FieldText, Kind, NameText, RecordText},
     mixins,
     steps::Items,
     table::of_name,
@@ -32,16 +32,24 @@ pub(crate) struct Class {
     is_outside: bool,
 }
 
+/// Whether this function belongs to a class of Hermes whose objects are only their fields, or errors.
+pub fn is_method_of_data(name: &str) -> bool {
+    let class = name
+        .rsplit_once('.')
+        .and_then(|(class, _)| Class::read(class));
+    class.is_some_and(|class| class.is_data())
+}
+
 impl Class {
-    pub(crate) fn read(name: &str, text: ClassText) -> Arc<Self> {
-        Arc::new(Self {
+    pub(crate) fn read(name: &str) -> Option<Arc<Self>> {
+        Some(Arc::new(Self {
             name: name.to_owned(),
-            text,
+            text: hermes::class(name)?,
             line: OnceLock::new(),
             values: Mutex::default(),
             members: OnceLock::new(),
             is_outside: false,
-        })
+        }))
     }
 
     /// A class of the Python program with the agent. Rust knows only its fields.
@@ -169,6 +177,14 @@ impl Class {
 
     pub(crate) const fn is_record(&self) -> bool {
         self.text.record.is_some()
+    }
+
+    /// Whether its objects are only their fields, or errors.
+    pub(crate) fn is_data(&self) -> bool {
+        self.is_record()
+            || self.is_named_tuple()
+            || self.is_enumeration()
+            || self.comes_from("builtins:BaseException")
     }
 
     /// Whether it only says which names an object must have, see `typing.Protocol`.

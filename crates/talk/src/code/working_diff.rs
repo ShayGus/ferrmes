@@ -202,7 +202,12 @@ fn untracked_diff(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_3, done_4).await?;
+            match leave(world, &scope_3, done_4).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
+                Flow::Continue => continue,
+            }
         }
         if ordered(
             world,
@@ -342,8 +347,9 @@ fn collect_working_diff(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         if equal(world, &code_, &Val::Int(127)).await? {
             return Ok({
@@ -558,8 +564,9 @@ fn collect_working_diff(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_17? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let [part_29, part_30] = unpack(
             world,

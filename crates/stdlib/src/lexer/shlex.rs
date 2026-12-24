@@ -103,19 +103,18 @@ fn shlex_init(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?;
             world.set(&own_2, "wordchars", new).await?;
-            let t = world
-                .call(
-                    &world.get(&this, "wordchars").await?,
-                    "maketrans",
-                    Args::new([world
-                        .call(
-                            &world.name("builtins:dict")?,
-                            "fromkeys",
-                            Args::new([punctuation_chars.clone()]),
-                        )
-                        .await?]),
-                )
-                .await?;
+            let t = call(
+                world,
+                "builtins:str.maketrans",
+                Args::new([world
+                    .call(
+                        &world.name("builtins:dict")?,
+                        "fromkeys",
+                        Args::new([punctuation_chars.clone()]),
+                    )
+                    .await?]),
+            )
+            .await?;
             world
                 .set(
                     &this,

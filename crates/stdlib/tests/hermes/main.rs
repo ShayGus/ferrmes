@@ -36,6 +36,7 @@ static RULES: &[&&[&[Rule]]] = &[
     &ferrmes_delivery::delivery::RULES,
     &ferrmes_life::life::RULES,
     &ferrmes_profiles::profiles::RULES,
+    &ferrmes_relay::relay::RULES,
     &ferrmes_turn::turn::RULES,
     &ferrmes_background::cron::RULES,
     &ferrmes_conversation::RULES,
@@ -50,7 +51,12 @@ static RULES: &[&&[&[Rule]]] = &[
 fn world(names: impl Iterator<Item = Names>) -> World {
     let rules = RULES.iter().copied().flat_map(|part| part.iter());
     let rules = rules.copied().flatten();
-    World::with_rules(names, rules, environ::get)
+    World::without(is_left_out, names, rules, environ::get)
+}
+
+/// These modules write YAML files that keep their comments. Only `ruamel.yaml` does that, so they stay in Python.
+fn is_left_out(module: &str) -> bool {
+    ["hermes_yaml", "utils.files"].contains(&module)
 }
 
 /// The names that `port.py` wrote, and the ones of pytest.
@@ -121,6 +127,13 @@ async fn run_test(test: &Test, own: &HashMap<&str, Val>) -> Result<()> {
         .map(|(name, value)| ((*name).to_owned(), value.clone()))
         .collect();
     let scope = file(&test.file).await;
+    let own_class = match &test.class {
+        Some(class) => {
+            let class = scope.get(class).unwrap_or_default();
+            Some(call(&class, Vec::new()).await?)
+        }
+        None => None,
+    };
     for parameter in &test.parameters {
         let all = WORLD
             .items(&run::eval(&parameter.values, &scope).await?)
@@ -154,11 +167,12 @@ async fn run_test(test: &Test, own: &HashMap<&str, Val>) -> Result<()> {
             "request".to_owned(),
             Val::object(pytest::Request { marks, param }),
         );
-        if fixture.path.contains('.') {
-            return Err(Error::new("test:NotInTheRunner", "a fixture of a class"));
-        }
-        let Some(function) = scope
-            .get(&fixture.name)
+        let of_class = match (&own_class, fixture.path.split_once('.')) {
+            (Some(own), Some((_, name))) => WORLD.get(own, name).await.ok(),
+            _ => None,
+        };
+        let Some(function) = of_class
+            .or_else(|| scope.get(&fixture.name))
             .or_else(|| scope.get(&fixture.path))
         else {
             return Err(Error::new(
@@ -170,12 +184,8 @@ async fn run_test(test: &Test, own: &HashMap<&str, Val>) -> Result<()> {
         known.insert(fixture.name.clone(), value);
     }
     let args = take(&known, &test.args)?;
-    let function = match &test.class {
-        Some(class) => {
-            let class = scope.get(class).unwrap_or_default();
-            let own = call(&class, Vec::new()).await?;
-            WORLD.get(&own, &test.function).await?
-        }
+    let function = match &own_class {
+        Some(own) => WORLD.get(own, &test.function).await?,
         None => scope.get(&test.function).unwrap_or_default(),
     };
     call(&function, args).await.map(drop)
@@ -211,6 +221,9 @@ async fn the_tests_of_hermes_pass() {
     for (name, _) in environ::all() {
         environ::set(&name, None);
     }
+    // Python remembers this folder, so it is the same one for all tests.
+    let files = tempfile::tempdir().unwrap();
+    let files = files.path().to_string_lossy().into_owned();
     for test in tests.tests.iter().filter(|test| test.name.contains(&only)) {
         count += 1;
         let folder = tempfile::Builder::new()
@@ -219,7 +232,7 @@ async fn the_tests_of_hermes_pass() {
             .unwrap();
         let root = fs::canonicalize(folder.path()).unwrap();
         let place = |name: &str| root.join(name).to_string_lossy().into_owned();
-        for name in [HOME, "hermes_test/sessions", "hermes_test/cron", "t"] {
+        for name in [HOME, "hermes_test/sessions", "hermes_test/cron"] {
             fs::create_dir_all(place(name)).unwrap();
         }
         fs::create_dir_all(place("hermes_test/memories")).unwrap();
@@ -228,7 +241,7 @@ async fn the_tests_of_hermes_pass() {
         for (name, value) in [
             ("HOME", &*home),
             ("PATH", "/usr/local/bin:/usr/bin:/bin"),
-            ("TMPDIR", &place("t")),
+            ("TMPDIR", &*files),
             ("TZ", "UTC"),
             ("LANG", "C.UTF-8"),
             ("PYTHONHASHSEED", "0"),

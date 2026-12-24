@@ -85,7 +85,11 @@ fn load_prefill_messages(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_3, done_4).await?;
+            match leave(world, &scope_3, done_4).await? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             if !(world
                 .is_instance(&data, &world.name("builtins:list")?)
                 .await?)
@@ -127,8 +131,9 @@ fn load_prefill_messages(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -803,7 +808,12 @@ fn init_logging_and_display_from_config(locals: Locals) -> BoxFuture<'static, Re
                     done_3 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            done_3?;
+            match done_3? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
+                Flow::Continue => continue,
+            }
         }
         Ok(Val::None)
     })
@@ -999,9 +1009,5 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.cli_config_load:_init_logging_and_display_from_config",
         init_logging_and_display_from_config
-    ),
-    code!(
-        "hermes_cli.cli_config_load:_init_logging_and_display_from_config.<locals>._display",
-        init_logging_and_display_from_config_display
     ),
 ];

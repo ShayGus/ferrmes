@@ -41,8 +41,8 @@ pub(crate) fn message(number: i32) -> String {
     text[..end].to_owned()
 }
 
-/// An `OSError` with its number, and with the files that it is about.
-pub(crate) fn os_error(number: i32, files: &[&FilePath]) -> Error {
+/// An `OSError` with this number, about these files.
+pub fn os_error(number: i32, files: &[&FilePath]) -> Error {
     os_error_as(class_of(number), number, message(number), files)
 }
 

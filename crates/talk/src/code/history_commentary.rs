@@ -22,7 +22,7 @@ fn owning_home(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        block(async {
+        let end_2 = block(async {
             if !token.is_none() {
                 call(
                     world,
@@ -34,7 +34,16 @@ fn owning_home(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        done_1?;
+        match end_2 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -147,8 +156,9 @@ fn phase_message_items(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
+                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                Flow::Break | Flow::Continue => {}
             }
         }
         if !(world
@@ -639,7 +649,7 @@ fn project_one(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_14 = Each::of(world, &raw).await?;
                 'search_13: while let Some(thing_15) = each_14.next(world).await? {
                     let text_ = thing_15;
-                    if contains(world, &content, &text_).await? {
+                    if (contains(world, &content, &text_).await?) {
                         found_12 = true;
                         break 'search_13;
                     }
@@ -680,13 +690,13 @@ fn project_one(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let mut each_10 = Each::of(world, &raw).await?;
                     'search_9: while let Some(thing_11) = each_10.next(world).await? {
                         let text_ = thing_11;
-                        if world
+                        if (world
                             .is_true(
                                 &world
                                     .call(&content, "startswith", Args::new([text_.clone()]))
                                     .await?,
                             )
-                            .await?
+                            .await?)
                         {
                             found_8 = true;
                             break 'search_9;
@@ -713,7 +723,7 @@ fn project_history_commentary(mut locals: Locals) -> BoxFuture<'static, Result> 
             let mut each_3 = Each::of(world, &messages).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let message = thing_4;
-                if world
+                if (world
                     .is_instance(&message, &world.name("builtins:dict")?)
                     .await?
                     && world
@@ -722,7 +732,7 @@ fn project_history_commentary(mut locals: Locals) -> BoxFuture<'static, Result> 
                                 .call(&message, "get", Args::new([text("codex_message_items")]))
                                 .await?,
                         )
-                        .await?
+                        .await?)
                 {
                     found_1 = true;
                     break 'search_2;
@@ -800,7 +810,11 @@ fn project_history_commentary(mut locals: Locals) -> BoxFuture<'static, Result> 
                     .await;
                 }
             }
-            done_7?;
+            match done_7? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             return Ok(Flow::Return(list({
                 let mut all_11 = Vec::new();
                 let mut each_12 = Each::of(world, &messages).await?;
@@ -827,8 +841,9 @@ fn project_history_commentary(mut locals: Locals) -> BoxFuture<'static, Result> 
         })
         .await;
         match leave(world, &scope_5, done_6).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -839,10 +854,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "agent.history_commentary:visible_commentary",
         visible_commentary
-    ),
-    code!(
-        "agent.history_commentary:visible_commentary.<locals>.<lambda>",
-        visible_commentary_lambda
     ),
     code!(
         "agent.history_commentary:_phase_message_items",

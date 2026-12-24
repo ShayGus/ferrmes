@@ -179,7 +179,12 @@ fn pick_provider_base_url(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_3?;
+            match done_3? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
+                Flow::Continue => continue,
+            }
             if world.is_true(&parsed).await?
                 && world.is_true(&world.get(&parsed, "scheme").await?).await?
                 && world.is_true(&world.get(&parsed, "netloc").await?).await?
@@ -367,7 +372,7 @@ if world.is_true(&first_7).await? { first_7 } else { text("?") } }, camel.clone(
                 put_item(world, &entry.get(), &snake, new_8).await?;
             }
         }
-        let unknown_ = op(
+        let unknown = op(
             world,
             Op::Sub,
             &op(
@@ -400,7 +405,7 @@ if world.is_true(&first_7).await? { first_7 } else { text("?") } }, camel.clone(
             .await?,
         )
         .await?;
-        if world.is_true(&unknown_).await? {
+        if world.is_true(&unknown).await? {
             call(
                 world,
                 "hermes_cli.config_providers:_warn_once_per_provider",
@@ -417,7 +422,7 @@ if world.is_true(&first_7).await? { first_7 } else { text("?") } }, camel.clone(
                                 Args::new([call(
                                     world,
                                     "builtins:sorted",
-                                    Args::new([unknown_.clone()]),
+                                    Args::new([unknown.clone()]),
                                 )
                                 .await?]),
                             )
@@ -440,7 +445,7 @@ if world.is_true(&first_7).await? { first_7 } else { text("?") } }, camel.clone(
                             Args::new([call(
                                 world,
                                 "builtins:sorted",
-                                Args::new([unknown_.clone()]),
+                                Args::new([unknown.clone()]),
                             )
                             .await?]),
                         )
@@ -1283,7 +1288,11 @@ fn entries_for_route(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_1?;
+            match done_1? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         if !world.is_true(&base_url).await?
             || !(world
@@ -2003,8 +2012,9 @@ fn get_custom_provider_context_length(mut locals: Locals) -> BoxFuture<'static, 
                 }
             }
             match done_1? {
+                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                Flow::Break | Flow::Continue => {}
             }
         }
         let positive_int = world.closure(
@@ -2110,8 +2120,9 @@ fn get_custom_provider_context_length_positive_int(
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(
             if ordered(world, &ctx, &Val::Int(0), std::cmp::Ordering::is_gt).await? {
@@ -2171,8 +2182,9 @@ fn get_custom_provider_model_capability(mut locals: Locals) -> BoxFuture<'static
                 }
             }
             match done_1? {
+                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                Flow::Break | Flow::Continue => {}
             }
         }
         let mut each_3 = Each::of(
@@ -2535,14 +2547,6 @@ pub(super) static NAMES: Names = &[
         normalize_custom_provider_entry
     ),
     code!(
-        "hermes_cli.config_providers:_normalize_custom_provider_entry.<locals>._stripped",
-        normalize_custom_provider_entry_stripped
-    ),
-    code!(
-        "hermes_cli.config_providers:_normalize_custom_provider_entry.<locals>._put",
-        normalize_custom_provider_entry_put
-    ),
-    code!(
         "hermes_cli.config_providers:_custom_provider_entry_to_provider_config",
         custom_provider_entry_to_provider_config
     ),
@@ -2553,10 +2557,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.config_providers:get_compatible_custom_providers",
         get_compatible_custom_providers
-    ),
-    code!(
-        "hermes_cli.config_providers:get_compatible_custom_providers.<locals>._norm",
-        get_compatible_custom_providers_norm
     ),
     code!(
         "hermes_cli.config_providers:_entries_for_route",
@@ -2609,10 +2609,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.config_providers:get_custom_provider_context_length",
         get_custom_provider_context_length
-    ),
-    code!(
-        "hermes_cli.config_providers:get_custom_provider_context_length.<locals>._positive_int",
-        get_custom_provider_context_length_positive_int
     ),
     code!(
         "hermes_cli.config_providers:get_custom_provider_model_capability",

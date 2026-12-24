@@ -62,8 +62,9 @@ fn load_pending(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         if !(world
             .is_instance(&data, &world.name("builtins:list")?)
@@ -118,7 +119,11 @@ fn save_pending(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -167,7 +172,11 @@ fn pending_lock(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -223,8 +232,10 @@ fn sweep_expired_pastes(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
                 Flow::Continue => continue,
-                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if ordered(world, &expire_at, &current, std::cmp::Ordering::is_gt).await? {
                 continue;
@@ -251,7 +262,12 @@ fn sweep_expired_pastes(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_5?;
+            match done_5? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
+                Flow::Continue => continue,
+            }
             if world.is_true(&gone).await?
                 || (ordered(
                     world,
@@ -316,7 +332,11 @@ fn sweep_expired_pastes(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_7, done_8).await?;
+        match leave(world, &scope_7, done_8).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::tuple([
             call(world, "builtins:len", Args::new([reaped.clone()])).await?,
             call(world, "builtins:len", Args::new([remaining.clone()])).await?,
@@ -363,8 +383,9 @@ fn keep_after_sweep(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(
             !((contains(
@@ -401,7 +422,11 @@ fn best_effort_sweep_expired_pastes(locals: Locals) -> BoxFuture<'static, Result
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -560,8 +585,9 @@ fn delete_paste(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_4, done_5).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -677,7 +703,11 @@ fn schedule_auto_delete(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_5, done_6).await?;
+            match leave(world, &scope_5, done_6).await? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             Ok(Flow::Next)
         })
         .await;
@@ -710,7 +740,11 @@ fn schedule_auto_delete(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_4?;
+        match done_4? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -766,7 +800,11 @@ fn post_paste(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_2, done_3).await?;
+        match leave(world, &scope_2, done_3).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         if !(world
             .is_true(
                 &world
@@ -973,8 +1011,10 @@ fn upload_to_pastebin(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_5? {
+                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                Flow::Break => break,
+                Flow::Continue => continue,
             }
         }
         return Err(raised(
@@ -1253,8 +1293,9 @@ fn read_tail_bytes(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1566,8 +1607,9 @@ fn capture_log_snapshot(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1781,15 +1823,27 @@ fn capture_dump(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave(world, &scope_5, done_6).await?;
+                match leave(world, &scope_5, done_6).await? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
+                }
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_3, done_4).await?;
+            match leave(world, &scope_3, done_4).await? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let text_ = world.call(&capture, "getvalue", Args::default()).await?;
         Ok(if world.is_true(&redact).await? {
             call(
@@ -1912,7 +1966,11 @@ fn collect_debug_report(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_2, done_3).await?;
+        match leave(world, &scope_2, done_3).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         world.call(&buf, "write", Args::new([text("\n")])).await?;
         let log_files = world.look_up("hermes_cli.logs:LOG_FILES").await?;
         let mut each_9 = Each::of(
@@ -2131,6 +2189,7 @@ fn build_debug_share(mut locals: Locals) -> BoxFuture<'static, Result> {
         let collect_public_summary = world
             .look_up("hermes_cli.debug_summary:collect_public_summary")
             .await?;
+        _redact = Val::None;
         call(
             world,
             "hermes_cli.debug:_best_effort_sweep_expired_pastes",
@@ -2361,7 +2420,11 @@ fn confirm_upload(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         if contains(world, &Val::tuple([text("y"), text("yes")]), &answer).await? {
             return Ok(Val::Bool(true));
         }
@@ -2604,7 +2667,11 @@ fn run_debug_share(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_7?;
+        match done_7? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let label_width = call(
             world,
             "builtins:max",
@@ -2953,7 +3020,11 @@ Ok(Flow::Next)
 }).await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         call(
             world,
             "builtins:print",
@@ -3148,7 +3219,12 @@ fn run_debug_delete(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_3?;
+            match done_3? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
+                Flow::Continue => continue,
+            }
         }
         Ok(Val::None)
     })

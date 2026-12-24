@@ -587,8 +587,9 @@ fn event_queue_hold(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
+                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                Flow::Break | Flow::Continue => {}
             }
         }
         world
@@ -761,13 +762,13 @@ fn gateway_client_read_on(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     .await?;
                                     'search_2: while let Some(thing_4) = each_3.next(world).await? {
                                         let future = thing_4;
-                                        if !(world
+                                        if (!(world
                                             .is_true(
                                                 &world
                                                     .call(&future, "done", Args::default())
                                                     .await?,
                                             )
-                                            .await?)
+                                            .await?))
                                         {
                                             found_1 = true;
                                             break 'search_2;
@@ -888,7 +889,11 @@ fn gateway_client_deliver(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave_async(world, &scope_2, done_3).await?;
+        match leave_async(world, &scope_2, done_3).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -938,7 +943,11 @@ fn gateway_client_aexit(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -1035,7 +1044,7 @@ fn gateway_client_read(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        block(async {
+        let end_5 = block(async {
             let error = call(
                 world,
                 "hermes_cli.gateway_client:GatewayClientError",
@@ -1095,7 +1104,16 @@ fn gateway_client_read(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        done_1?;
+        match end_5 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -1217,7 +1235,11 @@ fn gateway_client_rpc(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_4?;
+            match done_4? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             let budget = if timeout.is_none() {
                 world
                     .look_up("hermes_cli.gateway_client:DEFAULT_RPC_TIMEOUT")
@@ -1253,7 +1275,7 @@ fn gateway_client_rpc(mut locals: Locals) -> BoxFuture<'static, Result> {
             ));
         })
         .await;
-        block(async {
+        let end_7 = block(async {
             world
                 .call(
                     &world.get(&this, "pending").await?,
@@ -1273,9 +1295,15 @@ fn gateway_client_rpc(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match done_3? {
+        match end_7 {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_3? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1395,7 +1423,11 @@ fn private_control_query(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         call(world, "builtins:bytes", Args::new([data.clone()])).await
     })
 }
@@ -1681,12 +1713,12 @@ fn session_ticket(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let [part_16, part_17] = unpack(world, &thing_14).await?;
                 let k = part_16;
                 let v = part_17;
-                if !equal(
+                if (!equal(
                     world,
                     &world.call(&grant, "get", Args::new([k.clone()])).await?,
                     &v,
                 )
-                .await?
+                .await?)
                 {
                     found_11 = true;
                     break 'search_12;
@@ -1738,7 +1770,7 @@ fn outside_restart_wait(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        block(async {
+        let end_2 = block(async {
             world
                 .call(
                     &world
@@ -1751,7 +1783,16 @@ fn outside_restart_wait(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        done_1?;
+        match end_2 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -2128,7 +2169,11 @@ fn connect_gateway(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_8?;
+            match done_8? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
             let [part_13, part_14] = unpack(
                 world,
                 &call(
@@ -2203,11 +2248,19 @@ fn connect_gateway(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave_async(world, &scope_19, done_20).await?;
+                match leave_async(world, &scope_19, done_20).await? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
+                }
                 Ok(Flow::Next)
             })
             .await;
-            leave_async(world, &scope_16, done_17).await?;
+            match leave_async(world, &scope_16, done_17).await? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             Ok(Flow::Next)
         })
         .await;
@@ -2253,7 +2306,11 @@ fn connect_gateway(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_15?;
+        match done_15? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -2279,10 +2336,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.gateway_client:_bounded_error_data",
         bounded_error_data
-    ),
-    code!(
-        "hermes_cli.gateway_client:_bounded_error_data.<locals>.scalar",
-        bounded_error_data_scalar
     ),
     code!("hermes_cli.gateway_client:rpc_error", rpc_error),
     code!(

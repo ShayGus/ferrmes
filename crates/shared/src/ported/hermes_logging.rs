@@ -36,8 +36,9 @@ fn portalocker_probe(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let [part_3, part_4] = unpack(
             world,
@@ -70,7 +71,11 @@ fn portalocker_probe(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_6, done_7).await?;
+            match leave(world, &scope_6, done_7).await? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             Ok(Flow::Next)
         })
         .await;
@@ -91,7 +96,7 @@ fn portalocker_probe(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        block(async {
+        let end_10 = block(async {
             let mut done_11 = block(async {
                 call(world, "os:unlink", Args::new([path.clone()])).await?;
                 Ok(Flow::Next)
@@ -103,13 +108,23 @@ fn portalocker_probe(locals: Locals) -> BoxFuture<'static, Result> {
                     done_11 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            done_11?;
+            match done_11? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             Ok(Flow::Next)
         })
         .await?;
-        match done_5? {
+        match end_10 {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_5? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(true))
     })
@@ -190,7 +205,11 @@ fn line_buffer_piped_stdout(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -264,8 +283,9 @@ fn safe_stderr(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -442,8 +462,9 @@ fn warn_windows_lock_timeout_once(locals: Locals) -> BoxFuture<'static, Result> 
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         world.call(&call(world, "logging:getLogger", Args::new([text("hermes_logging")])).await?, "warning", Args::new([text("concurrent-log-handler timed out acquiring the cross-process log lock; this and later records were dropped (the Desktop slash-worker surface stays clean, but file logging is degraded).")])).await?;
         Ok(Val::None)
@@ -719,7 +740,11 @@ fn install_session_record_factory_session_record_factory(
                 .await;
             }
         }
-        done_2?;
+        match done_2? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(record.clone())
     })
 }
@@ -930,8 +955,10 @@ fn known_log_homes(locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_3? {
+                    Flow::Next => {}
+                    Flow::Return(value) => return Ok(value),
+                    Flow::Break => break,
                     Flow::Continue => continue,
-                    Flow::Next | Flow::Return(_) | Flow::Break => {}
                 }
             }
         }
@@ -982,8 +1009,9 @@ fn adopt_secondary_home(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let mut known = Val::None;
         let scope_3 = world.look_up("hermes_logging:_queue_state_lock").await?;
@@ -993,7 +1021,11 @@ fn adopt_secondary_home(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_3, done_4).await?;
+        match leave(world, &scope_3, done_4).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         if !world.is_true(&known).await? || (contains(world, &known, &resolved).await?) {
             return Ok(Val::Bool(false));
         }
@@ -1311,7 +1343,7 @@ fn setup_verbose_logging(locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_3 = Each::of(world, &world.get(&root, "handlers").await?).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let h = thing_4;
-                if world
+                if (world
                     .is_true(
                         &call(
                             world,
@@ -1320,7 +1352,7 @@ fn setup_verbose_logging(locals: Locals) -> BoxFuture<'static, Result> {
                         )
                         .await?,
                     )
-                    .await?
+                    .await?)
                 {
                     found_1 = true;
                     break 'search_2;
@@ -1412,7 +1444,11 @@ fn quietly(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -1494,7 +1530,11 @@ fn managed_rotating_file_handler_chmod_if_managed(
                     done_1 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            done_1?;
+            match done_1? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         Ok(Val::None)
     })
@@ -1548,7 +1588,11 @@ fn managed_rotating_file_handler_record_stream_stat(
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -1589,8 +1633,9 @@ fn managed_rotating_file_handler_reopen_stream(mut locals: Locals) -> BoxFuture<
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         world
             .call(
@@ -1637,8 +1682,9 @@ fn managed_rotating_file_handler_reopen_if_externally_rotated(
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         if (world.get(&this, "_stat_dev").await?.is_none())
             || (world.get(&this, "_stat_ino").await?.is_none())
@@ -1945,7 +1991,11 @@ fn managed_rotating_file_handler_do_rollover(mut locals: Locals) -> BoxFuture<'s
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         world
             .call(
                 &call(
@@ -1975,7 +2025,11 @@ Ok(Flow::Next)
                     done_3 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            done_3?;
+            match done_3? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         world
             .call(&this, "_chmod_if_managed", Args::default())
@@ -2240,7 +2294,11 @@ fn profile_routing_file_handler_home_for_record(mut locals: Locals) -> BoxFuture
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         if (equal(world, &candidate, &world.get(&this, "_default_home").await?).await?)
             || (!contains(
                 world,
@@ -2349,7 +2407,11 @@ fn profile_routing_file_handler_handler_for_home(mut locals: Locals) -> BoxFutur
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         if !handler.is_none() {
             return Ok(handler.clone());
         }
@@ -2412,7 +2474,11 @@ fn profile_routing_file_handler_handler_for_home(mut locals: Locals) -> BoxFutur
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_3, done_4).await?;
+        match leave(world, &scope_3, done_4).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         if !is_same(&handler, &built) {
             call(
                 world,
@@ -2511,7 +2577,7 @@ fn profile_routing_file_handler_emit(mut locals: Locals) -> BoxFuture<'static, R
                 Ok(Flow::Next)
             })
             .await;
-            block(async {
+            let end_5 = block(async {
                 world
                     .call(
                         &reset_hermes_home_override,
@@ -2522,7 +2588,16 @@ fn profile_routing_file_handler_emit(mut locals: Locals) -> BoxFuture<'static, R
                 Ok(Flow::Next)
             })
             .await?;
-            done_4?;
+            match end_5 {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
+            match done_4? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             if world
                 .is_true(&world.get(&handler, "skipped_missing_dir").await?)
                 .await?
@@ -2564,8 +2639,9 @@ fn profile_routing_file_handler_emit(mut locals: Locals) -> BoxFuture<'static, R
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2603,7 +2679,11 @@ fn profile_routing_file_handler_close(mut locals: Locals) -> BoxFuture<'static, 
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let mut each_3 = Each::of(world, &handlers).await?;
         while let Some(thing_4) = each_3.next(world).await? {
             let handler = thing_4;
@@ -2667,7 +2747,11 @@ fn profile_routing_file_handler_release_profile(mut locals: Locals) -> BoxFuture
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         if handler.is_none() {
             return Ok(Val::Bool(false));
         }
@@ -2696,8 +2780,9 @@ fn dropped_log_record_count(locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2728,7 +2813,11 @@ fn note_dropped_log_record(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -2816,8 +2905,9 @@ fn bounded_log_queue_put_nowait(mut locals: Locals) -> BoxFuture<'static, Result
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         if world.is_true(&dropped).await? {
             call(
@@ -2924,7 +3014,11 @@ fn stop_queue_listener(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -3070,7 +3164,11 @@ fn register_queued_handler(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -3090,7 +3188,11 @@ fn flush_log_queue(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -3190,8 +3292,9 @@ fn release_profile_log_handlers(mut locals: Locals) -> BoxFuture<'static, Result
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let mut released = Val::None;
         let scope_3 = world.look_up("hermes_logging:_queue_state_lock").await?;
@@ -3248,7 +3351,11 @@ fn release_profile_log_handlers(mut locals: Locals) -> BoxFuture<'static, Result
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_3, done_4).await?;
+        match leave(world, &scope_3, done_4).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(released.clone())
     })
 }
@@ -3314,8 +3421,10 @@ fn enable_profile_log_routing(mut locals: Locals) -> BoxFuture<'static, Result> 
                 }
             }
             match done_3? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
                 Flow::Continue => continue,
-                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if !contains(world, &homes, &resolved).await? {
                 world
@@ -3407,7 +3516,12 @@ fn enable_profile_log_routing(mut locals: Locals) -> BoxFuture<'static, Result> 
                         Ok(Flow::Next)
                     })
                     .await;
-                    leave(world, &scope_14, done_15).await?;
+                    match leave(world, &scope_14, done_15).await? {
+                        Flow::Next => {}
+                        flow @ Flow::Return(_) => return Ok(flow),
+                        Flow::Break => break,
+                        Flow::Continue => continue,
+                    }
                 }
                 return Ok(Flow::Return(Val::Bool(true)));
             }
@@ -3479,8 +3593,9 @@ fn enable_profile_log_routing(mut locals: Locals) -> BoxFuture<'static, Result> 
         })
         .await;
         match leave(world, &scope_7, done_8).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3558,7 +3673,11 @@ fn reset_queued_handlers(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -3815,7 +3934,11 @@ fn read_logging_config(locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_2?;
+            match done_2? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             if !world.is_true(&cfg).await? {
                 return Ok(Flow::Return(Val::tuple([Val::None, Val::None, Val::None])));
             }
@@ -3852,8 +3975,9 @@ fn read_logging_config(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::tuple([Val::None, Val::None, Val::None]))
     })
@@ -3866,10 +3990,6 @@ pub(super) static NAMES: Names = &[
         line_buffer_piped_stdout
     ),
     code!("hermes_logging:_safe_stderr", safe_stderr),
-    code!(
-        "hermes_logging:_safe_stderr.<locals>.<lambda>",
-        safe_stderr_lambda
-    ),
     code!(
         "hermes_logging:_RedactingStdio.__init__",
         redacting_stdio_init
@@ -3907,10 +4027,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_logging:_install_session_record_factory",
         install_session_record_factory
-    ),
-    code!(
-        "hermes_logging:_install_session_record_factory.<locals>._session_record_factory",
-        install_session_record_factory_session_record_factory
     ),
     code!(
         "hermes_logging:canonical_logger_name",
@@ -3966,20 +4082,12 @@ pub(super) static NAMES: Names = &[
         managed_rotating_file_handler_handle_error
     ),
     code!(
-        "hermes_logging:_ManagedRotatingFileHandler.handleError.<locals>.<lambda>",
-        managed_rotating_file_handler_handle_error_lambda
-    ),
-    code!(
         "hermes_logging:_ManagedRotatingFileHandler._open",
         managed_rotating_file_handler_open
     ),
     code!(
         "hermes_logging:_ManagedRotatingFileHandler.doRollover",
         managed_rotating_file_handler_do_rollover
-    ),
-    code!(
-        "hermes_logging:_ManagedRotatingFileHandler.doRollover.<locals>.<lambda>",
-        managed_rotating_file_handler_do_rollover_lambda
     ),
     code!("hermes_logging:_new_file_handler", new_file_handler),
     code!(
@@ -4045,10 +4153,6 @@ pub(super) static NAMES: Names = &[
     ),
     code!("hermes_logging:flush_log_queue", flush_log_queue),
     code!("hermes_logging:drain_log_queue", drain_log_queue),
-    code!(
-        "hermes_logging:drain_log_queue.<locals>.<lambda>",
-        drain_log_queue_lambda
-    ),
     code!(
         "hermes_logging:release_profile_log_handlers",
         release_profile_log_handlers

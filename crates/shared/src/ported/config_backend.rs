@@ -289,7 +289,11 @@ fn finish_interactive_config_save(mut locals: Locals) -> BoxFuture<'static, Resu
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_1, done_2).await?;
+            match leave(world, &scope_1, done_2).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         Ok(Val::None)
     })
@@ -349,7 +353,12 @@ fn path_write_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_3, done_4).await?;
+            match leave(world, &scope_3, done_4).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
+                Flow::Continue => continue,
+            }
             let message = {
                 let mut shown_5 = String::new();
                 shown_5.push_str("Timed out waiting for the ");
@@ -412,8 +421,10 @@ fn path_write_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_6, done_7).await? {
+                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                Flow::Break => break,
+                Flow::Continue => continue,
             }
         }
         return Err(raised(
@@ -597,7 +608,11 @@ fn file_backend_write_changes(mut locals: Locals) -> BoxFuture<'static, Result> 
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -767,7 +782,7 @@ fn write(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        block(async {
+        let end_4 = block(async {
             let scope_5 = world
                 .look_up("hermes_cli.config_backend:_WRITE_GENERATION_LOCK")
                 .await?;
@@ -791,11 +806,24 @@ fn write(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_5, done_6).await?;
+            match leave(world, &scope_5, done_6).await? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             Ok(Flow::Next)
         })
         .await?;
-        done_3?;
+        match end_4 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_3? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -924,7 +952,11 @@ fn create_config_if_absent(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_4, done_5).await?;
+            match leave(world, &scope_4, done_5).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         Ok(created.clone())
     })
@@ -1111,8 +1143,9 @@ if world.is_true(&first_2).await? { first_2 } else { NewDict::default().done() }
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1157,8 +1190,9 @@ fn keeping_read_base(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1197,7 +1231,7 @@ fn refusing_locked_omissions(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        block(async {
+        let end_2 = block(async {
             world
                 .call(
                     &world
@@ -1210,7 +1244,16 @@ fn refusing_locked_omissions(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        done_1?;
+        match end_2 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -1264,7 +1307,7 @@ fn pinning_keys(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        block(async {
+        let end_2 = block(async {
             world
                 .call(
                     &world
@@ -1277,7 +1320,16 @@ fn pinning_keys(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        done_1?;
+        match end_2 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -1558,14 +1610,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.config_backend:_refuse_redacted_sets",
         refuse_redacted_sets
-    ),
-    code!(
-        "hermes_cli.config_backend:_refuse_redacted_sets.<locals>.read_old",
-        refuse_redacted_sets_read_old
-    ),
-    code!(
-        "hermes_cli.config_backend:_refuse_redacted_sets.<locals>.read_old.<locals>.<lambda>",
-        refuse_redacted_sets_read_old_lambda
     ),
     code!(
         "hermes_cli.config_backend:keeping_read_base",

@@ -118,7 +118,11 @@ fn split_host_port(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_3?;
+            match done_3? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         } else if world
             .is_true(
                 &world
@@ -456,7 +460,7 @@ fn add_loopback_no_proxy(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Each::of(world, &Val::tuple([text("NO_PROXY"), text("no_proxy")])).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let key_2 = thing_4;
-                if contains(
+                if (contains(
                     world,
                     &call(
                         world,
@@ -474,7 +478,7 @@ fn add_loopback_no_proxy(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await?,
                     &text("*"),
                 )
-                .await?
+                .await?)
                 {
                     found_1 = true;
                     break 'search_2;
@@ -560,8 +564,9 @@ fn ip_or_none(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -745,12 +750,12 @@ fn should_bypass_proxy(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let [part_5, part_6] = unpack(world, &thing_4).await?;
                 let host = part_5;
                 let port = part_6;
-                if world.is_true(&host).await? && {
+                if (world.is_true(&host).await? && {
                     let mut found_7 = false;
                     let mut each_9 = Each::of(world, &entries).await?;
                     'search_8: while let Some(thing_10) = each_9.next(world).await? {
                         let entry = thing_10;
-                        if world
+                        if (world
                             .is_true(
                                 &call(
                                     world,
@@ -759,14 +764,14 @@ fn should_bypass_proxy(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 )
                                 .await?,
                             )
-                            .await?
+                            .await?)
                         {
                             found_7 = true;
                             break 'search_8;
                         }
                     }
                     found_7
-                } {
+                }) {
                     found_1 = true;
                     break 'search_2;
                 }
@@ -800,10 +805,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "agent.proxy_bypass:no_proxy_entry_matches",
         no_proxy_entry_matches
-    ),
-    code!(
-        "agent.proxy_bypass:no_proxy_entry_matches.<locals>.<lambda>",
-        no_proxy_entry_matches_lambda
     ),
     code!(
         "agent.proxy_bypass:should_bypass_proxy",

@@ -34,8 +34,9 @@ fn quiet(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -169,9 +170,7 @@ fn memo(mut locals: Locals) -> BoxFuture<'static, Result> {
         }
         let cached = item(
             world,
-            &world
-                .get(&world.name("hermes_cli.banner")?, "__dict__")
-                .await?,
+            &world.look_up("hermes_cli.banner:__dict__").await?,
             &cache_name,
         )
         .await?;
@@ -183,9 +182,7 @@ fn memo(mut locals: Locals) -> BoxFuture<'static, Result> {
             let new_1 = Val::tuple([value.clone()]);
             put_item(
                 world,
-                &world
-                    .get(&world.name("hermes_cli.banner")?, "__dict__")
-                    .await?,
+                &world.look_up("hermes_cli.banner:__dict__").await?,
                 &cache_name,
                 new_1,
             )
@@ -813,8 +810,9 @@ fn format_banner_version_label(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_7? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         if !equal(world, &channel, &text("main")).await? {
             let head = world
@@ -2023,7 +2021,7 @@ fn compute_toolset_availability(mut locals: Locals) -> BoxFuture<'static, Result
                 let mut all_7 = Vec::new();
                 let mut each_8 = Each::of(world, &unavailable_toolsets).await?;
                 while let Some(thing_9) = each_8.next(world).await? {
-                    let item_2 = thing_9;
+                    let item_2_2 = thing_9;
                     if !(contains(
                         world,
                         &enabled_ts,
@@ -2032,13 +2030,13 @@ fn compute_toolset_availability(mut locals: Locals) -> BoxFuture<'static, Result
                             "builtins:str",
                             Args::new([world
                                 .call(
-                                    &item_2,
+                                    &item_2_2,
                                     "get",
                                     Args::new([
                                         text("id"),
                                         world
                                             .call(
-                                                &item_2,
+                                                &item_2_2,
                                                 "get",
                                                 Args::new([text("name"), text("")]),
                                             )
@@ -2053,7 +2051,7 @@ fn compute_toolset_availability(mut locals: Locals) -> BoxFuture<'static, Result
                     {
                         continue;
                     }
-                    all_7.push(item_2.clone());
+                    all_7.push(item_2_2.clone());
                 }
                 all_7
             });
@@ -4198,25 +4196,12 @@ pub(super) static NAMES: Names = &[
     code!("hermes_cli.banner:check_via_pypi", check_via_pypi_2),
     code!("hermes_cli.banner:_quiet", quiet),
     code!("hermes_cli.banner:cprint", cprint),
-    code!("hermes_cli.banner:cprint.<locals>.<lambda>", cprint_lambda),
     code!("hermes_cli.banner:_active_skin", active_skin),
     code!("hermes_cli.banner:_skin_color", skin_color),
-    code!(
-        "hermes_cli.banner:_skin_color.<locals>.<lambda>",
-        skin_color_lambda
-    ),
     code!("hermes_cli.banner:_memo", memo),
     code!(
         "hermes_cli.banner:get_available_skills",
         get_available_skills
-    ),
-    code!(
-        "hermes_cli.banner:get_available_skills.<locals>._scan",
-        get_available_skills_scan
-    ),
-    code!(
-        "hermes_cli.banner:get_available_skills.<locals>._compute",
-        get_available_skills_compute
     ),
     code!("hermes_cli.banner:_resolve_repo_dir", resolve_repo_dir),
     code!(
@@ -4224,10 +4209,6 @@ pub(super) static NAMES: Names = &[
         get_git_banner_state
     ),
     code!("hermes_cli.banner:_baked_banner_state", baked_banner_state),
-    code!(
-        "hermes_cli.banner:_baked_banner_state.<locals>._baked",
-        baked_banner_state_baked
-    ),
     code!(
         "hermes_cli.banner:_compute_git_banner_state",
         compute_git_banner_state
@@ -4237,15 +4218,10 @@ pub(super) static NAMES: Names = &[
         get_latest_release_tag
     ),
     code!(
-        "hermes_cli.banner:get_latest_release_tag.<locals>._compute",
-        get_latest_release_tag_compute
-    ),
-    code!(
         "hermes_cli.banner:format_banner_version_label",
         format_banner_version_label
     ),
     code!("hermes_cli.banner:_daemon", daemon),
-    code!("hermes_cli.banner:_daemon.<locals>.<lambda>", daemon_lambda),
     code!(
         "hermes_cli.banner:_skip_background_prefetch",
         skip_background_prefetch
@@ -4255,16 +4231,8 @@ pub(super) static NAMES: Names = &[
         prefetch_update_check
     ),
     code!(
-        "hermes_cli.banner:prefetch_update_check.<locals>._run",
-        prefetch_update_check_run
-    ),
-    code!(
         "hermes_cli.banner:prefetch_banner_data",
         prefetch_banner_data
-    ),
-    code!(
-        "hermes_cli.banner:prefetch_banner_data.<locals>.<lambda>",
-        prefetch_banner_data_lambda
     ),
     code!("hermes_cli.banner:get_update_result", get_update_result),
     code!(
@@ -4278,10 +4246,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.banner:_defer_update_notice",
         defer_update_notice
-    ),
-    code!(
-        "hermes_cli.banner:_defer_update_notice.<locals>._wait_and_print",
-        defer_update_notice_wait_and_print
     ),
     code!("hermes_cli.banner:_plural", plural),
     code!(
@@ -4302,24 +4266,12 @@ pub(super) static NAMES: Names = &[
         banner_snapshot_fingerprint
     ),
     code!(
-        "hermes_cli.banner:banner_snapshot_fingerprint.<locals>._inputs",
-        banner_snapshot_fingerprint_inputs
-    ),
-    code!(
         "hermes_cli.banner:load_banner_snapshot",
         load_banner_snapshot
     ),
     code!(
-        "hermes_cli.banner:load_banner_snapshot.<locals>.<lambda>",
-        load_banner_snapshot_lambda
-    ),
-    code!(
         "hermes_cli.banner:save_banner_snapshot",
         save_banner_snapshot
-    ),
-    code!(
-        "hermes_cli.banner:save_banner_snapshot.<locals>._write",
-        save_banner_snapshot_write
     ),
     code!(
         "hermes_cli.banner:compute_toolset_availability",
@@ -4337,14 +4289,6 @@ pub(super) static NAMES: Names = &[
         moa_aggregator_label
     ),
     code!("hermes_cli.banner:_mcp_configured", mcp_configured),
-    code!(
-        "hermes_cli.banner:_mcp_configured.<locals>._native",
-        mcp_configured_native
-    ),
-    code!(
-        "hermes_cli.banner:_mcp_configured.<locals>._portable",
-        mcp_configured_portable
-    ),
     code!("hermes_cli.banner:_probe_mcp_status", probe_mcp_status),
     code!(
         "hermes_cli.banner:_codex_runtime_active",
@@ -4355,26 +4299,10 @@ pub(super) static NAMES: Names = &[
         active_profile_name
     ),
     code!("hermes_cli.banner:_banner_left_lines", banner_left_lines),
-    code!(
-        "hermes_cli.banner:_banner_left_lines.<locals>._dim_sep",
-        banner_left_lines_dim_sep
-    ),
-    code!(
-        "hermes_cli.banner:_banner_left_lines.<locals>.<lambda>",
-        banner_left_lines_lambda
-    ),
     code!("hermes_cli.banner:_banner_tool_lines", banner_tool_lines),
-    code!(
-        "hermes_cli.banner:_banner_tool_lines.<locals>._color_tool",
-        banner_tool_lines_color_tool
-    ),
     code!("hermes_cli.banner:_banner_skill_lines", banner_skill_lines),
     code!(
         "hermes_cli.banner:build_welcome_banner",
         build_welcome_banner
-    ),
-    code!(
-        "hermes_cli.banner:build_welcome_banner.<locals>._update_line",
-        build_welcome_banner_update_line
     ),
 ];

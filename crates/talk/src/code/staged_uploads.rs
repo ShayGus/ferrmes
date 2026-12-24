@@ -134,8 +134,9 @@ fn prune_stale_uploads(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let mut metadata = Val::None;
         let mut each_3 = Each::of(world, &entries).await?;
@@ -198,8 +199,10 @@ fn prune_stale_uploads(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_5? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
                 Flow::Continue => continue,
-                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
         }
         Ok(Val::None)
@@ -238,13 +241,21 @@ fn removed_on_failure(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    leave(world, &scope_3, done_4).await?;
+                    match leave(world, &scope_3, done_4).await? {
+                        Flow::Next => {}
+                        flow @ Flow::Return(_) => return Ok(flow),
+                        flow => return Ok(flow),
+                    }
                     return Err(error_2.clone());
                 })
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -314,7 +325,11 @@ fn resolve_upload_home(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(home.clone())
     })
 }
@@ -412,7 +427,11 @@ fn ensure_profile_subdir(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(directory.clone())
     })
 }
@@ -549,7 +568,11 @@ fn publish_staged_upload(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave(world, &scope_5, done_6).await?;
+                match leave(world, &scope_5, done_6).await? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
+                }
                 world
                     .call(
                         &assert_named_profile_home_live,
@@ -560,7 +583,11 @@ fn publish_staged_upload(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_3, done_4).await?;
+            match leave(world, &scope_3, done_4).await? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             return Ok(Flow::Return(target.clone()));
         })
         .await;
@@ -610,8 +637,9 @@ fn publish_staged_upload(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -885,8 +913,9 @@ fn is_staged_upload(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok({
             let first_4 =

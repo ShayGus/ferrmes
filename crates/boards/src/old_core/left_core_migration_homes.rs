@@ -1044,10 +1044,6 @@ pub(super) static NAMES: Names = &[
         isolation_notice
     ),
     code!(
-        "hermes_cli.left_core_migration.homes:_isolation_notice.<locals>.notice",
-        isolation_notice_notice
-    ),
-    code!(
         "hermes_cli.left_core_migration.homes:_read_config",
         read_config
     ),

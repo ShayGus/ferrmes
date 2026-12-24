@@ -371,8 +371,9 @@ fn inject_skill_config(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -857,8 +858,9 @@ fn resolve_auto_load_skills(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
+                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                Flow::Break | Flow::Continue => {}
             }
         }
         let skills_block = if world
@@ -1024,7 +1026,7 @@ fn build_auto_load_prompt(mut locals: Locals) -> BoxFuture<'static, Result> {
             ])));
         })
         .await;
-        block(async {
+        let end_6 = block(async {
             if !home_token.is_none() {
                 world
                     .call(
@@ -1037,9 +1039,15 @@ fn build_auto_load_prompt(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match done_1? {
+        match end_6 {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

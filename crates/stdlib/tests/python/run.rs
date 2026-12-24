@@ -156,6 +156,15 @@ impl Object for Named {
     }
 }
 
+/// Whether the store has a class of Hermes with this name.
+fn is_class_of_hermes(name: &str) -> bool {
+    let module = name.split(':').next().unwrap_or_default();
+    Path::new(HERMES)
+        .join(module.replace('.', "/"))
+        .with_extension("py")
+        .is_file()
+}
+
 fn named(name: String, is_module: bool) -> Val {
     Val::object(Named { name, is_module })
 }
@@ -732,8 +741,7 @@ async fn check(tree: &Value, scope: &Arc<Scope>) -> Result<()> {
     let sides = [&test["left"], &test["comparators"][0]];
     if test["_"] == "Compare" {
         for side in sides {
-            text.push_str("\n    ");
-            text.push_str(&eval(side, scope).await?.repr());
+            text.push_str(&format!("\n    {}", eval(side, scope).await?.repr()));
         }
     }
     Err(Error::new("builtins:AssertionError", text))
@@ -793,7 +801,19 @@ pub(crate) async fn put_field(own: &Val, name: &str, value: Val) -> Result<()> {
         }
         // A module or a class of the store, which holds the value itself.
         let own = WORLD.look_up(&named.name).await?;
-        return WORLD.set(&own, name, value).await;
+        let is_set = WORLD.set(&own, name, value.clone()).await;
+        return match WORLD.look_up("_operator:call").await {
+            // A module that only the Python program has.
+            Ok(call) if is_set.is_err() => {
+                let set = WORLD.name("builtins:setattr")?;
+                let args = Args::new([set, own, name.into(), value]);
+                WORLD.call(&call, "__call__", args).await.map(drop)
+            }
+            _ => is_set,
+        };
+    }
+    if let Some(done) = classes::set(own, name, &value, &WORLD).await {
+        return done.map(drop);
     }
     if let Val::Object(object) = own
         && !object.set(name, value.clone())
@@ -940,6 +960,9 @@ pub(crate) fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
                     .call(&WORLD.name("builtins:slice")?, "__call__", Args::new(parts))
                     .await?
             }
+            "Call" if tree["func"]["id"] == "super" && lines(&tree["args"]).is_empty() => {
+                classes::above(scope).unwrap()
+            }
             "Call" => {
                 let function = eval(&tree["func"], scope).await?;
                 let mut args = Args::new(many(&tree["args"], scope).await?);
@@ -1073,11 +1096,10 @@ pub(crate) fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
             "JoinedStr" => {
                 let mut text = String::new();
                 for part in lines(&tree["values"]) {
-                    let part = match part["_"].as_str().unwrap() {
+                    text.push_str(&match part["_"].as_str().unwrap() {
                         "Constant" => constant(part).to_text(),
                         _ => shown(part, scope).await?,
-                    };
-                    text.push_str(&part);
+                    });
                 }
                 text.into()
             }

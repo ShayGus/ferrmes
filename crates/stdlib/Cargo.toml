@@ -57,6 +57,7 @@ which.workspace = true
 [dev-dependencies]
 ferrmes-turn.workspace = true
 ferrmes-profiles.workspace = true
+ferrmes-relay.workspace = true
 ferrmes-life.workspace = true
 ferrmes-delivery.workspace = true
 ferrmes-commands.workspace = true

@@ -54,7 +54,11 @@ fn observe(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -200,8 +204,9 @@ fn has_hook(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let plugins = world.look_up("hermes_cli.plugins").await?;
         world
@@ -357,7 +362,11 @@ fn finalize_session(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_2?;
+            match done_2? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         call(
             world,

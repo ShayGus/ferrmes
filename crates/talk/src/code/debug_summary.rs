@@ -32,8 +32,9 @@ fn guarded(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -275,7 +276,7 @@ fn config_shape(mut locals: Locals) -> BoxFuture<'static, Result> {
             &op(world, Op::Add, &depth, &Val::Int(1)).await?,
         )
         .await?;
-        let mut unknown_ = Val::Int(0);
+        let mut unknown = Val::Int(0);
         let mut each_1 = Each::of(
             world,
             &call(
@@ -300,7 +301,7 @@ fn config_shape(mut locals: Locals) -> BoxFuture<'static, Result> {
         while let Some(thing_2) = each_1.next(world).await? {
             let key = thing_2;
             if !contains(world, &schema, &key).await? {
-                unknown_ = change(world, Op::Add, &unknown_, &Val::Int(1)).await?;
+                unknown = change(world, Op::Add, &unknown, &Val::Int(1)).await?;
                 continue;
             }
             let [part_6, part_7] = unpack(
@@ -424,10 +425,10 @@ fn config_shape(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await?;
             }
         }
-        unknown_ = change(
+        unknown = change(
             world,
             Op::Add,
-            &unknown_,
+            &unknown,
             &call(
                 world,
                 "builtins:sum",
@@ -447,7 +448,7 @@ fn config_shape(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?,
         )
         .await?;
-        if world.is_true(&unknown_).await? {
+        if world.is_true(&unknown).await? {
             world
                 .call(
                     &lines,
@@ -456,7 +457,7 @@ fn config_shape(mut locals: Locals) -> BoxFuture<'static, Result> {
                         let mut shown_15 = String::new();
                         shown_15 += &shown(world, &indent, ' ', "").await?;
                         shown_15.push_str("(+");
-                        shown_15 += &shown(world, &unknown_, ' ', "").await?;
+                        shown_15 += &shown(world, &unknown, ' ', "").await?;
                         shown_15.push_str(" other keys)");
                         Val::from(shown_15)
                     }]),
@@ -738,13 +739,13 @@ fn contained(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_3 = Each::of(world, &roots).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let root = thing_4;
-                if world
+                if (world
                     .is_true(
                         &world
                             .call(&real, "is_relative_to", Args::new([root.clone()]))
                             .await?,
                     )
-                    .await?
+                    .await?)
                 {
                     found_1 = true;
                     break 'search_2;
@@ -1645,18 +1646,10 @@ pub(super) static NAMES: Names = &[
     code!("hermes_cli.debug_summary:_toolset_names", toolset_names),
     code!("hermes_cli.debug_summary:_config_shape", config_shape),
     code!("hermes_cli.debug_summary:_resolve_module", resolve_module),
-    code!(
-        "hermes_cli.debug_summary:_resolve_module.<locals>.<lambda>",
-        resolve_module_lambda
-    ),
     code!("hermes_cli.debug_summary:_contained", contained),
     code!("hermes_cli.debug_summary:_module_path", module_path),
     code!("hermes_cli.debug_summary:_module_names", module_names),
     code!("hermes_cli.debug_summary:_source_text", source_text),
-    code!(
-        "hermes_cli.debug_summary:_source_text.<locals>.<lambda>",
-        source_text_lambda
-    ),
     code!("hermes_cli.debug_summary:_logger_label", logger_label),
     code!("hermes_cli.debug_summary:_exception_label", exception_label),
     code!("hermes_cli.debug_summary:_log_counts", log_counts),
@@ -1664,9 +1657,5 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.debug_summary:collect_public_summary",
         collect_public_summary
-    ),
-    code!(
-        "hermes_cli.debug_summary:collect_public_summary.<locals>.<lambda>",
-        collect_public_summary_lambda
     ),
 ];

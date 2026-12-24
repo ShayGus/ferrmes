@@ -21,8 +21,9 @@ fn on_event_loop(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(true))
     })
@@ -252,8 +253,9 @@ fn check(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_3, done_4).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         world
             .call(
@@ -556,8 +558,9 @@ fn recorded(locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -587,7 +590,11 @@ fn clear(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -682,14 +689,6 @@ pub(super) static NAMES: Names = &[
     code!("hermes_state_loop_guard:_caller", caller),
     code!("hermes_state_loop_guard:_check", check),
     code!("hermes_state_loop_guard:install", install),
-    code!(
-        "hermes_state_loop_guard:install.<locals>._read_ctx",
-        install_read_ctx
-    ),
-    code!(
-        "hermes_state_loop_guard:install.<locals>._execute_write",
-        install_execute_write
-    ),
     code!("hermes_state_loop_guard:uninstall", uninstall),
     code!("hermes_state_loop_guard:recorded", recorded),
     code!("hermes_state_loop_guard:clear", clear),

@@ -107,7 +107,11 @@ fn detect_kanban(locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_1?;
+            match done_1? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
             if world.is_true(&owned).await? {
                 return Ok(Val::Bool(true));
             }
@@ -138,8 +142,9 @@ fn detect_kanban(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -168,8 +173,9 @@ fn detect_docker(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -292,7 +298,7 @@ fn skill_matches_environment(mut locals: Locals) -> BoxFuture<'static, Result> {
                 if !world.is_true(&tag).await? {
                     continue;
                 }
-                if world
+                if (world
                     .is_true(
                         &call(
                             world,
@@ -301,7 +307,7 @@ fn skill_matches_environment(mut locals: Locals) -> BoxFuture<'static, Result> {
                         )
                         .await?,
                     )
-                    .await?
+                    .await?)
                 {
                     found_4 = true;
                     break 'search_5;
@@ -572,8 +578,9 @@ fn provably_same_skill(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1121,7 +1128,7 @@ fn resolve_skill_catalog(mut locals: Locals) -> BoxFuture<'static, Result> {
                         let mut each_34 = Each::of(world, &higher).await?;
                         'search_33: while let Some(thing_35) = each_34.next(world).await? {
                             let j = thing_35;
-                            if world
+                            if (world
                                 .is_true(
                                     &call(
                                         world,
@@ -1138,7 +1145,7 @@ fn resolve_skill_catalog(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     )
                                     .await?,
                                 )
-                                .await?
+                                .await?)
                             {
                                 found_32 = true;
                                 break 'search_33;
@@ -1250,8 +1257,10 @@ fn get_untrusted_project_skills_root(locals: Locals) -> BoxFuture<'static, Resul
                 }
             }
             match done_3? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
                 Flow::Continue => continue,
-                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
         }
         Ok(if !root.is_none() && world.is_true(&count).await? {
@@ -1299,7 +1308,11 @@ fn is_quarantined_project_skill(mut locals: Locals) -> BoxFuture<'static, Result
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         if contains(
             world,
             &world
@@ -1404,7 +1417,11 @@ fn is_quarantined_project_skill(mut locals: Locals) -> BoxFuture<'static, Result
                 .await;
             }
         }
-        done_3?;
+        match done_3? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let new_7 = quarantined.clone();
         put_item(
             world,
@@ -1528,8 +1545,9 @@ fn resolve_for_skill_ownership(mut locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1579,13 +1597,17 @@ fn is_external_skill_path(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::Bool({
             let mut found_3 = false;
             let mut each_5 = Each::of(world, &roots).await?;
             'search_4: while let Some(thing_6) = each_5.next(world).await? {
                 let root = thing_6;
-                if world
+                if (world
                     .is_true(
                         &world
                             .call(
@@ -1600,7 +1622,7 @@ fn is_external_skill_path(mut locals: Locals) -> BoxFuture<'static, Result> {
                             )
                             .await?,
                     )
-                    .await?
+                    .await?)
                 {
                     found_3 = true;
                     break 'search_4;
@@ -1721,8 +1743,10 @@ fn discover_all_skill_config_vars(locals: Locals) -> BoxFuture<'static, Result> 
                     }
                 }
                 match done_5? {
+                    Flow::Next => {}
+                    Flow::Return(value) => return Ok(value),
+                    Flow::Break => break,
                     Flow::Continue => continue,
-                    Flow::Next | Flow::Return(_) | Flow::Break => {}
                 }
                 skill_name = call(
                     world,
@@ -1826,8 +1850,9 @@ fn get_skill_desc_limit(locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
+                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                Flow::Break | Flow::Continue => {}
             }
         }
         if !(world
@@ -2095,8 +2120,9 @@ fn is_ancestor_or_same(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2246,7 +2272,7 @@ fn iter_skill_index_files(mut locals: Locals) -> BoxFuture<'static, Result> {
                         let mut each_11 = Each::of(world, &check).await?;
                         'search_10: while let Some(thing_12) = each_11.next(world).await? {
                             let anc = thing_12;
-                            if world
+                            if (world
                                 .is_true(
                                     &call(
                                         world,
@@ -2255,7 +2281,7 @@ fn iter_skill_index_files(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     )
                                     .await?,
                                 )
-                                .await?
+                                .await?)
                             {
                                 found_9 = true;
                                 break 'search_10;
@@ -2412,10 +2438,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "agent.skill_utils:pick_skill_candidate",
         pick_skill_candidate
-    ),
-    code!(
-        "agent.skill_utils:pick_skill_candidate.<locals>.<lambda>",
-        pick_skill_candidate_lambda
     ),
     code!("agent.skill_utils:is_disabled_entry", is_disabled_entry),
     code!(

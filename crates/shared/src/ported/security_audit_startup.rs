@@ -46,8 +46,9 @@ fn is_root(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -125,7 +126,11 @@ fn iter_sshd_config_lines(locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let mut raw_lines = Val::None;
         let mut each_3 = Each::of(world, &paths).await?;
         while let Some(thing_4) = each_3.next(world).await? {
@@ -159,8 +164,10 @@ fn iter_sshd_config_lines(locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_5? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
                 Flow::Continue => continue,
-                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             world
                 .call(
@@ -337,8 +344,9 @@ fn in_container(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool({
             let mut found_3 = false;
@@ -354,7 +362,7 @@ fn in_container(locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_4: while let Some(thing_6) = each_5.next(world).await? {
                 let tok = thing_6;
-                if contains(world, &cgroup, &tok).await? {
+                if (contains(world, &cgroup, &tok).await?) {
                     found_3 = true;
                     break 'search_4;
                 }
@@ -385,7 +393,11 @@ fn path_is_mounted(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let mut mounts = Val::None;
         let mut done_3 = block(async {
             mounts = world
@@ -421,8 +433,9 @@ fn path_is_mounted(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let covering = list({
             let mut all_5 = Vec::new();
@@ -763,8 +776,10 @@ fn run_security_audit(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
                 Flow::Continue => continue,
-                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if world.is_instance(&r, &world.name("builtins:list")?).await? {
                 world
@@ -909,10 +924,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.security_audit_startup:_path_is_mounted",
         path_is_mounted
-    ),
-    code!(
-        "hermes_cli.security_audit_startup:_path_is_mounted.<locals>.<lambda>",
-        path_is_mounted_lambda
     ),
     code!(
         "hermes_cli.security_audit_startup:_container_no_volume_mount",

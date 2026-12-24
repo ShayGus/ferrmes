@@ -1232,10 +1232,6 @@ pub(super) static NAMES: Names = &[
         ctx_parent_results
     ),
     code!(
-        "hermes_cli.kanban_db_context:_ctx_parent_results.<locals>.<lambda>",
-        ctx_parent_results_lambda
-    ),
-    code!(
         "hermes_cli.kanban_db_context:_ctx_role_history",
         ctx_role_history
     ),

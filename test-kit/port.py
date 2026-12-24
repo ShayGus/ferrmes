@@ -1235,6 +1235,8 @@ class Function:
                 return f"call(world, {rust_text(f'builtins:object.{function.attr}')}, {self.args(node)}).await?"
             if name := self.real(function):
                 return f"call(world, {rust_text(name)}, {self.args(node)}).await?"
+            if function.attr == "maketrans":  # a function of the class, and each text has it too
+                return f"call(world, \"builtins:str.maketrans\", {self.args(node)}).await?"
             return f"world.call({self.ref(function.value)}, {rust_text(self.field(function.attr))}, {self.args(node)}).await?"
         if isinstance(function, ast.Name) and self.find(function.id)[0] == "global":
             return f"call(world, {rust_text(f'{self.module.name}:{function.id}')}, {self.args(node)}).await?"

@@ -369,10 +369,6 @@ fn lambda(mut locals: Locals) -> BoxFuture<'static, Result> {
 pub(super) static NAMES: Names = &[
     code!("agent.redact:_assignment_sub", assignment_sub),
     code!(
-        "agent.redact:_assignment_sub.<locals>._sub",
-        assignment_sub_sub
-    ),
-    code!(
         "agent.redact:_redact_json_affixed_key",
         redact_json_affixed_key
     ),
@@ -383,10 +379,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "agent.redact:_redact_credential_store_lines",
         redact_credential_store_lines
-    ),
-    code!(
-        "agent.redact:_redact_credential_store_lines.<locals>.<lambda>",
-        redact_credential_store_lines_lambda
     ),
     code!("agent.redact:_mask_env_dump_line", mask_env_dump_line),
     code!(

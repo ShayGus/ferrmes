@@ -53,10 +53,9 @@ const KEPT: &[&str] = &[
 pub(in crate::automation) const RULES: &[Rule] = &[
     flow!(here!("bind_server"), |call| async {
         let server = Live::argument(call, "server");
-        let modules = Object::name("sys:modules");
-        let module = made("operator:getitem", &(modules, "tui_gateway.methods_groups"));
-        let args = (module, "_bound_server", &server);
-        server.function::<()>("builtins:setattr", args).await?;
+        // Python can hold a second copy of this module, so the names come from the function itself.
+        let names = server.other(here!("bind_server.__globals__"));
+        names.put("", "_bound_server", &server).await?;
         let policy = Object::name(here!("_profile_execution_policy"));
         server.set("_profile_execution_policy", policy).await
     })

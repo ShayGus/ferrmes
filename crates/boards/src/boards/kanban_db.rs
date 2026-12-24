@@ -11066,10 +11066,6 @@ pub(super) static NAMES: Names = &[
         current_board_path
     ),
     code!("hermes_cli.kanban_db:get_current_board", get_current_board),
-    code!(
-        "hermes_cli.kanban_db:get_current_board.<locals>._existing",
-        get_current_board_existing
-    ),
     code!("hermes_cli.kanban_db:set_current_board", set_current_board),
     code!(
         "hermes_cli.kanban_db:clear_current_board",
@@ -11095,10 +11091,6 @@ pub(super) static NAMES: Names = &[
     ),
     code!("hermes_cli.kanban_db:worker_logs_dir", worker_logs_dir),
     code!("hermes_cli.kanban_db:Task.from_row", task_from_row),
-    code!(
-        "hermes_cli.kanban_db:Task.from_row.<locals>.<lambda>",
-        task_from_row_lambda
-    ),
     code!("hermes_cli.kanban_db:Run.from_row", run_from_row),
     code!("hermes_cli.kanban_db:Comment.from_row", comment_from_row),
     code!(
@@ -11296,10 +11288,6 @@ pub(super) static NAMES: Names = &[
         persist_scratch_completion_artifacts
     ),
     code!(
-        "hermes_cli.kanban_db:_persist_scratch_completion_artifacts.<locals>._discard_copies",
-        persist_scratch_completion_artifacts_discard_copies
-    ),
-    code!(
         "hermes_cli.kanban_db:_discard_staged_copies",
         discard_staged_copies
     ),
@@ -11320,10 +11308,6 @@ pub(super) static NAMES: Names = &[
         redact_review_value
     ),
     code!("hermes_cli.kanban_db:request_review", request_review),
-    code!(
-        "hermes_cli.kanban_db:request_review.<locals>._ret",
-        request_review_ret
-    ),
     code!("hermes_cli.kanban_db:_prior_reviewer", prior_reviewer),
     code!("hermes_cli.kanban_db:_nonblank_str", nonblank_str),
     code!("hermes_cli.kanban_db:request_changes", request_changes),

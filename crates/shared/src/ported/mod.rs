@@ -1,6 +1,4 @@
 //! Functions of Hermes that `test-kit/port.py` wrote. Change the script and not these files.
-//!
-//! From: agent.async_utils agent.deadline agent.file_safety agent.i18n agent.interrupt_compat agent.monitoring.gateway_health agent.monitoring.gateway_health_export agent.proxy_bypass agent.redact agent.retry_utils agent.runtime_cwd agent.runtime_scope hermes_cli._startup_fast hermes_cli._subprocess_compat hermes_cli.active_sessions hermes_cli.approval_mode hermes_cli.cli_config_load hermes_cli.config hermes_cli.config_backend hermes_cli.config_effective hermes_cli.config_providers hermes_cli.config_schema hermes_cli.config_secret_display hermes_cli.config_store hermes_cli.env_loader hermes_cli.gateway hermes_cli.gateway_client hermes_cli.gateway_lock_repair hermes_cli.gateway_migrate hermes_cli.gateway_migrate_guards hermes_cli.gateway_multiplex_mode hermes_cli.gateway_multiplex_served hermes_cli.gateway_runtime hermes_cli.gateway_runtime_attach hermes_cli.gateway_runtime_discovery hermes_cli.gateway_runtime_multiplex hermes_cli.install_identity hermes_cli.isolated_scope hermes_cli.lifecycle hermes_cli.managed_scope hermes_cli.process_identity hermes_cli.profile_channels hermes_cli.profiles hermes_cli.profiles_run_elsewhere hermes_cli.reasoning_persistent hermes_cli.resource_limits hermes_cli.runtime_readiness hermes_cli.secret_snapshot hermes_cli.security_advisories hermes_cli.security_audit_startup hermes_cli.status_report hermes_cli.update_lock hermes_cli.update_proxy_env hermes_cli.version_info hermes_constants hermes_dir_acl hermes_logging hermes_platform.declaration hermes_platform.host.facts hermes_platform.resolver.core hermes_platform.resolver.git hermes_startup_watchdog hermes_state_loop_guard hermes_yaml pm.environments_adopt pm.extras pm.filesystem pm.paths process_identity session_keys storage_errors storage_limits storage_space storage_user_copy terminal_backends.config terminal_backends.credential_files terminal_backends.env_passthrough terminal_backends.hosted_scope terminal_backends.local terminal_backends.local_env_policy terminal_backends.path_utils terminal_backends.terminal_scope utils.env utils.files utils.text utils.urls
 
 #![allow(
     unused_assignments,
@@ -91,6 +89,7 @@ mod subprocess_compat;
 mod terminal_backends_config;
 mod terminal_scope;
 mod text;
+mod timefmt;
 mod update_lock;
 mod update_proxy_env;
 mod urls;
@@ -182,6 +181,7 @@ pub static NAMES: &[Names] = &[
     terminal_backends_config::NAMES,
     terminal_scope::NAMES,
     text::NAMES,
+    timefmt::NAMES,
     update_lock::NAMES,
     update_proxy_env::NAMES,
     urls::NAMES,

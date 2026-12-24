@@ -68,16 +68,18 @@ return Ok(Flow::Return(text("0.0.0")));
 }
 }
 match done_5? {
+Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-Flow::Next | Flow::Break | Flow::Continue => {}
+flow => return Ok(flow),
 }
 Ok(Flow::Next)
 }).await;
             }
         }
         match done_2? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -229,8 +231,10 @@ fn ensure_utf8(locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
                 Flow::Continue => continue,
-                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
         }
         Ok(repaired.clone())

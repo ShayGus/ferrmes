@@ -164,8 +164,9 @@ fn git(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -309,8 +310,9 @@ fn parse_nonnegative(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(
             if ordered(world, &parsed, &Val::Int(0), std::cmp::Ordering::is_ge).await? {
@@ -434,8 +436,9 @@ fn calver_release_version(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let version = world
             .call(&project, "get", Args::new([text("version")]))
@@ -706,7 +709,11 @@ fn merged_release(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave(world, &scope_1, done_2).await?;
+                match leave(world, &scope_1, done_2).await? {
+                    Flow::Next => {}
+                    Flow::Return(value) => return Ok(value),
+                    Flow::Break | Flow::Continue => {}
+                }
                 let mut each_4 = Each::of(
                     world,
                     &call(
@@ -870,8 +877,9 @@ fn stamp_version_info(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         if !(world
             .is_instance(&data, &world.name("builtins:dict")?)
@@ -1277,7 +1285,11 @@ fn git_version_info(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let commit = if (ordered(
             world,
             &call(world, "builtins:len", Args::new([head_lines.clone()])).await?,
@@ -1497,8 +1509,9 @@ fn git_version_info_dirty_probe(mut locals: Locals) -> BoxFuture<'static, Result
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1523,7 +1536,11 @@ fn reset_version_info_cache(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -1553,8 +1570,9 @@ fn stamp_or_none(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1638,8 +1656,9 @@ fn get_version_info(locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1713,7 +1732,11 @@ fn prefetch_version_info_resolve(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -1873,10 +1896,6 @@ pub(super) static NAMES: Names = &[
     ),
     code!("hermes_cli.version_info:_merged_release", merged_release),
     code!(
-        "hermes_cli.version_info:_merged_release.<locals>.<lambda>",
-        merged_release_lambda
-    ),
-    code!(
         "hermes_cli.version_info:_resolve_stamp_file",
         resolve_stamp_file
     ),
@@ -1889,10 +1908,6 @@ pub(super) static NAMES: Names = &[
         git_version_info
     ),
     code!(
-        "hermes_cli.version_info:_git_version_info.<locals>._dirty_probe",
-        git_version_info_dirty_probe
-    ),
-    code!(
         "hermes_cli.version_info:_reset_version_info_cache",
         reset_version_info_cache
     ),
@@ -1901,10 +1916,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.version_info:prefetch_version_info",
         prefetch_version_info
-    ),
-    code!(
-        "hermes_cli.version_info:prefetch_version_info.<locals>._resolve",
-        prefetch_version_info_resolve
     ),
     code!(
         "hermes_cli.version_info:hermes_user_agent",

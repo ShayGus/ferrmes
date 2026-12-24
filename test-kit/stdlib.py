@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Asks Python 3.14 for the right results of `crates/stdlib`, and Hermes for the ones of the gateway.
 
-    test-kit/venv/bin/python test-kit/stdlib.py [FOLDER...]
+    test-kit/venv/bin/python test-kit/stdlib.py [FOLDER ...]
 
 `cases/NAME.py` in each of the folders has small pieces of Python with a blank line between them. The first one runs
 before each of the others. The value of the last line is the result, or the error that comes. `T` is an empty folder.
 This program runs all pieces and writes their results to `results.json`, together with the pieces as trees. The Rust tests
-`tests/python` of the packages and `src/gateway/live/cases.rs` run the trees with the functions in Rust and compare.
-FOLDER can also have the pieces of `record_store.py`. `at(1700000000.5)` stops the clock there, see `fixed.py`.
+`crates/stdlib/tests/python` and `src/gateway/live/cases.rs` run the trees with the functions in Rust and compare. FOLDER
+has other pieces in its `cases`, such as the ones of `record_store.py`. `at(1700000000.5)` stops the clock, see `fixed.py`.
 """
 
 import ast
@@ -24,7 +24,8 @@ import warnings
 import fixed
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PLACES = ["crates/stdlib/tests/python", "crates/shared/tests/python", "src/gateway/live"]
+LONGEST = 1_000_000  # letters of a result
+PLACES = ["crates/shared/tests/python", "crates/stdlib/tests/python", "src/gateway/live"]
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parent / "hermes"))
 
 
@@ -80,7 +81,13 @@ def results_of(file):
             os.chdir("/" if stays else folder)
             result = run(first, piece, os.path.realpath(folder))
             os.chdir("/")
-        yield {"file": file.stem, "piece": piece, "result": result, "tree": tree(ast.parse(first + "\n" + piece).body)}
+        # A text in Rust cannot have half of a pair of surrogates, and some recorded calls give a whole chat again and again.
+        row = {"file": file.stem, "piece": piece, "result": result, "tree": tree(ast.parse(first + "\n" + piece).body)}
+        row = json.dumps(row, ensure_ascii=False, separators=(",", ":"))
+        if len(result or "") > LONGEST or re.search("[\ud800-\udfff]", row):
+            print("left out:", file.stem, piece[:60], file=sys.stderr)
+        else:
+            yield row
 
 
 def main():
@@ -91,9 +98,10 @@ def main():
     warnings.simplefilter("ignore")
     fixed.install()
     for place in sys.argv[1:] or PLACES:
-        results = [result for file in sorted((ROOT / place / "cases").glob("*.py")) for result in results_of(file)]
-        lines = ",\n".join(json.dumps(result, ensure_ascii=False, separators=(",", ":")) for result in results)
-        (ROOT / place / "results.json").write_text(f"[\n{lines}\n]\n")
+        folder = ROOT / place
+        results = [result for file in sorted((folder / "cases").glob("*.py")) for result in results_of(file)]
+        lines = ",\n".join(results)
+        (folder / "results.json").write_text(f"[\n{lines}\n]\n")
         print(place, len(results), "pieces", file=sys.stderr)
 
 

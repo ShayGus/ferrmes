@@ -112,8 +112,9 @@ return Ok(Flow::Return(call(world, "hermes_cli.profiles_run_elsewhere:_MarkerFol
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         call(world, "hermes_cli.profiles_run_elsewhere:_MarkerFolder", Args::new([call(world, "builtins:frozenset", Args::new([list({ let mut all_3 = Vec::new();
 let mut each_4 = Each::of(world, &names).await?;
@@ -190,8 +191,9 @@ fn read_entry(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         if !(world
             .is_instance(&data, &world.name("builtins:dict")?)
@@ -341,7 +343,11 @@ fn home_readings(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let readings = list(vec![]);
         let mut each_3 = Each::of(world, &spellings).await?;
         while let Some(thing_4) = each_3.next(world).await? {
@@ -594,8 +600,9 @@ fn home_target(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::tuple([
             world.get(&st, "st_dev").await?,
@@ -681,8 +688,10 @@ fn marker_stamp(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
                 match done_7? {
+                    Flow::Next => {}
+                    Flow::Return(value) => return Ok(value),
                     Flow::Break => break,
-                    Flow::Next | Flow::Return(_) | Flow::Continue => {}
+                    Flow::Continue => continue,
                 }
             }
         }
@@ -783,8 +792,9 @@ fn same_path(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -866,8 +876,9 @@ fn own_profile_dir_when_unlistable(mut locals: Locals) -> BoxFuture<'static, Res
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let mut deleted = Val::None;
         let mut done_3 = block(async {
@@ -898,7 +909,11 @@ fn own_profile_dir_when_unlistable(mut locals: Locals) -> BoxFuture<'static, Res
                 .await;
             }
         }
-        done_3?;
+        match done_3? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(if world.is_true(&deleted).await? {
             list(vec![])
         } else {
@@ -1069,8 +1084,9 @@ fn publish_new(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
+                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                flow => return Ok(flow),
             }
             world
                 .call(
@@ -1082,7 +1098,7 @@ fn publish_new(mut locals: Locals) -> BoxFuture<'static, Result> {
             return Ok(Flow::Return(Val::Bool(true)));
         })
         .await;
-        block(async {
+        let end_5 = block(async {
             let scope_6 = call(
                 world,
                 "contextlib:suppress",
@@ -1095,13 +1111,23 @@ fn publish_new(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_6, done_7).await?;
+            match leave(world, &scope_6, done_7).await? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             Ok(Flow::Next)
         })
         .await?;
-        match done_2? {
+        match end_5 {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_2? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1366,8 +1392,9 @@ fn clear_profile_run_elsewhere(mut locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_4? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let current = call(
             world,
@@ -1415,8 +1442,9 @@ fn clear_profile_run_elsewhere(mut locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_7? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(true))
     })

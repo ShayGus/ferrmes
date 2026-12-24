@@ -23,8 +23,9 @@ fn is_reparse_point(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         if world
             .is_true(
@@ -299,7 +300,7 @@ fn token_dword(mut locals: Locals) -> BoxFuture<'static, Result> {
             return Ok(Flow::Return(world.get(&value, "value").await?));
         })
         .await;
-        block(async {
+        let end_10 = block(async {
             if world.is_true(&token).await? {
                 world
                     .call(&kernel, "CloseHandle", Args::new([token.clone()]))
@@ -313,9 +314,15 @@ fn token_dword(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match done_7? {
+        match end_10 {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_7? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -719,14 +726,20 @@ fn grant_with_pywin32(mut locals: Locals) -> BoxFuture<'static, Result> {
             return Ok(Flow::Return(Val::Bool(true)));
         })
         .await;
-        block(async {
+        let end_15 = block(async {
             world.call(&handle, "Close", Args::default()).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match done_1? {
+        match end_15 {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1016,8 +1029,9 @@ fn hard_linked_file(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(
             !(world
@@ -1124,8 +1138,9 @@ fn grant(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1190,8 +1205,9 @@ fn components_below_home(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(list({
             let mut all_3 = Vec::new();
@@ -1430,8 +1446,9 @@ return Ok(Flow::Return(Val::Bool(false)));
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         if world.is_true(&repair_children).await? && world.is_true(&children_owed).await? {
             let real = {
@@ -1578,8 +1595,10 @@ fn iter_tree_without_reparse_points(mut locals: Locals) -> BoxFuture<'static, Re
                 }
             }
             match done_1? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
                 Flow::Continue => continue,
-                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             let scope_3 = listing.clone();
             enter(world, &scope_3).await?;
@@ -1634,8 +1653,10 @@ fn iter_tree_without_reparse_points(mut locals: Locals) -> BoxFuture<'static, Re
                         }
                     }
                     match done_5? {
+                        Flow::Next => {}
+                        flow @ Flow::Return(_) => return Ok(flow),
                         Flow::Break => break,
-                        Flow::Next | Flow::Return(_) | Flow::Continue => {}
+                        Flow::Continue => continue,
                     }
                     if world
                         .is_true(
@@ -1667,7 +1688,12 @@ fn iter_tree_without_reparse_points(mut locals: Locals) -> BoxFuture<'static, Re
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_3, done_4).await?;
+            match leave(world, &scope_3, done_4).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
+                Flow::Continue => continue,
+            }
         }
         Ok(Val::None)
     })
@@ -1831,8 +1857,9 @@ fn grant_named(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_9? {
-                    flow @ Flow::Continue => return Ok(flow),
-                    Flow::Next | Flow::Return(_) | Flow::Break => {}
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
                 }
                 let scope_11 = listing.clone();
                 enter(world, &scope_11).await?;
@@ -1888,7 +1915,11 @@ fn grant_named(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave(world, &scope_11, done_12).await?;
+                match leave(world, &scope_11, done_12).await? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
+                }
                 Ok(Flow::Next)
             })
             .await;
@@ -2010,9 +2041,10 @@ fn grant_named(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_8? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
                 Flow::Break => break,
                 Flow::Continue => continue,
-                Flow::Next | Flow::Return(_) => {}
             }
         }
         Ok(Val::tuple([
@@ -2073,7 +2105,7 @@ fn grant_named_grant(mut locals: Locals) -> BoxFuture<'static, Result> {
                 if !(contains(world, &world.get(&parent, "parents").await?, &root.get()).await?) {
                     continue;
                 }
-                if world
+                if (world
                     .is_true(
                         &call(
                             world,
@@ -2082,7 +2114,7 @@ fn grant_named_grant(mut locals: Locals) -> BoxFuture<'static, Result> {
                         )
                         .await?,
                     )
-                    .await?
+                    .await?)
                 {
                     found_1 = true;
                     break 'search_2;
@@ -2157,7 +2189,11 @@ fn grant_named_grant(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
         }
-        done_5?;
+        match done_5? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -2348,7 +2384,11 @@ fn grant_tree_user_access(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_5?;
+            match done_5? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             Ok(Flow::Next)
         })
         .await;
@@ -2384,7 +2424,7 @@ fn grant_tree_user_access(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        block(async {
+        let end_17 = block(async {
             world
                 .call(
                     &world.look_up("hermes_dir_acl:_walk_deadline").await?,
@@ -2395,7 +2435,16 @@ fn grant_tree_user_access(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        done_1?;
+        match end_17 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         granted = change(
             world,
             Op::Add,
@@ -2706,7 +2755,11 @@ fn grant_entries_streaming_grant(mut locals: Locals) -> BoxFuture<'static, Resul
                 .await;
             }
         }
-        done_4?;
+        match done_4? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -2776,8 +2829,9 @@ fn grant_each(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
+                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                Flow::Break | Flow::Continue => continue,
             }
             if world
                 .is_true(&call(world, "hermes_dir_acl:_past", Args::new([deadline.clone()])).await?)
@@ -2941,7 +2995,11 @@ fn grant_each(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
             }
-            done_7?;
+            match done_7? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => continue,
+            }
         }
     })
 }
@@ -3176,8 +3234,9 @@ fn identity(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::tuple([
             path.clone(),
@@ -3330,10 +3389,6 @@ pub(super) static NAMES: Names = &[
     ),
     code!("hermes_dir_acl:_bounded_timeout", bounded_timeout),
     code!("hermes_dir_acl:_grant_named", grant_named),
-    code!(
-        "hermes_dir_acl:_grant_named.<locals>.grant",
-        grant_named_grant
-    ),
     code!("hermes_dir_acl:_bulk", bulk),
     code!(
         "hermes_dir_acl:grant_tree_user_access",
@@ -3352,17 +3407,9 @@ pub(super) static NAMES: Names = &[
         "hermes_dir_acl:_grant_entries_streaming",
         grant_entries_streaming
     ),
-    code!(
-        "hermes_dir_acl:_grant_entries_streaming.<locals>.grant",
-        grant_entries_streaming_grant
-    ),
     code!("hermes_dir_acl:_grant_each", grant_each),
     code!("hermes_dir_acl:_link_ancestor_dirs", link_ancestor_dirs),
     code!("hermes_dir_acl:_grant_entries", grant_entries),
-    code!(
-        "hermes_dir_acl:_grant_entries.<locals>.grant",
-        grant_entries_grant
-    ),
     code!("hermes_dir_acl:_identity", identity),
     code!("hermes_dir_acl:_grant_dirs", grant_dirs),
 ];

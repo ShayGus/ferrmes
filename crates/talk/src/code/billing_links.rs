@@ -106,8 +106,9 @@ fn nous_billing_url(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -158,7 +159,7 @@ fn resolve_provider_link(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 Each::of(world, &world.get(&p, "hosts").await?).await?;
                             'search_7: while let Some(thing_9) = each_8.next(world).await? {
                                 let host = thing_9;
-                                if world
+                                if (world
                                     .is_true(
                                         &call(
                                             world,
@@ -167,7 +168,7 @@ fn resolve_provider_link(mut locals: Locals) -> BoxFuture<'static, Result> {
                                         )
                                         .await?,
                                     )
-                                    .await?
+                                    .await?)
                                 {
                                     found_6 = true;
                                     break 'search_7;

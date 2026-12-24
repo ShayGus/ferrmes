@@ -1428,14 +1428,6 @@ pub(super) static NAMES: Names = &[
         route_slots
     ),
     code!(
-        "hermes_cli.left_core_migration.provider_use:_route_slots.<locals>.block",
-        route_slots_block
-    ),
-    code!(
-        "hermes_cli.left_core_migration.provider_use:_route_slots.<locals>.with_chain",
-        route_slots_with_chain
-    ),
-    code!(
         "hermes_cli.left_core_migration.provider_use:_provider_choices",
         provider_choices
     ),

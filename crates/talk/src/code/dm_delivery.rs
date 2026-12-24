@@ -837,8 +837,9 @@ new_20.done() }])).await?));
 }
 }
 match done_13? {
+Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-Flow::Next | Flow::Break | Flow::Continue => {}
+flow => return Ok(flow),
 }
 let label = { let mut shown_21 = String::new();
 shown_21.push_str("@");
@@ -891,8 +892,9 @@ new_24.done() }])).await?));
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -915,7 +917,11 @@ fn unlink_dm_file(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        leave(world, &scope_1, done_2).await?;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -966,7 +972,11 @@ fn write_dm_file(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_4, done_5).await?;
+            match leave(world, &scope_4, done_5).await? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             Ok(Flow::Next)
         })
         .await;
@@ -986,7 +996,11 @@ fn write_dm_file(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    leave(world, &scope_8, done_9).await?;
+                    match leave(world, &scope_8, done_9).await? {
+                        Flow::Next => {}
+                        flow @ Flow::Return(_) => return Ok(flow),
+                        flow => return Ok(flow),
+                    }
                     call(
                         world,
                         "bots.dm_delivery:_unlink_dm_file",
@@ -998,7 +1012,11 @@ fn write_dm_file(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_3?;
+        match done_3? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(path.clone())
     })
 }
@@ -1539,7 +1557,11 @@ fn admit_live_dm(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_1?;
+            match done_1? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
             if owner.is_none() {
                 return Err(raised(
                     world,
@@ -1666,7 +1688,11 @@ fn admit_live_dm(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    leave(world, &scope_7, done_8).await?;
+                    match leave(world, &scope_7, done_8).await? {
+                        Flow::Next => {}
+                        flow @ Flow::Return(_) => return Ok(flow),
+                        flow => return Ok(flow),
+                    }
                     world
                         .call(
                             &fsync_directory,
@@ -1679,7 +1705,11 @@ fn admit_live_dm(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
             }
-            done_5?;
+            match done_5? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         let home = item(
             world,
@@ -1831,7 +1861,11 @@ fn admit_live_dm(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_10?;
+            match done_10? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         if world
             .is_true(
@@ -1972,7 +2006,12 @@ fn wait_live_dm(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_3?;
+            match done_3? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
+                Flow::Continue => continue,
+            }
             unreachable = Val::Bool(held.is_none());
             if world.is_true(&held).await? {
                 missed = Val::Int(0);
@@ -2238,8 +2277,9 @@ fn live_target_state(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2594,8 +2634,9 @@ fn run_delivery(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_2? {
+                    Flow::Next => {}
                     Flow::Return(value) => return Ok(value),
-                    Flow::Next | Flow::Break | Flow::Continue => {}
+                    Flow::Break | Flow::Continue => {}
                 }
                 if !record.is_none() {
                     return call(
@@ -2688,13 +2729,14 @@ fn run_delivery(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_6, done_7).await? {
+                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                flow => return Ok(flow),
             }
             Ok(Flow::Next)
         })
         .await;
-        block(async {
+        let end_9 = block(async {
             call(
                 world,
                 "bots.dm_delivery:_unlink_dm_file",
@@ -2704,9 +2746,15 @@ fn run_delivery(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match done_5? {
+        match end_9 {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_5? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2919,8 +2967,9 @@ fn start_delivery(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
+                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Next | Flow::Break | Flow::Continue => {}
+                Flow::Break | Flow::Continue => {}
             }
             if !record.is_none() {
                 if equal(world, &wake, &text("none")).await? {
@@ -3114,7 +3163,11 @@ fn start_delivery(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_6?;
+        match done_6? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         call(
             world,
             "bots.dm_delivery:_spawn_delivery",
@@ -3258,7 +3311,11 @@ Ok(Flow::Next)
 }).await;
 }
 }
-done_4?;
+match done_4? {
+Flow::Next => {}
+flow @ Flow::Return(_) => return Ok(flow),
+flow => return Ok(flow),
+}
 let proc_id = { let first_6 = world.call(&parsed, "get", Args::new([text("session_id")])).await?;
 if world.is_true(&first_6).await? { first_6 } else { text("") } };
 if world.is_true(&world.call(&parsed, "get", Args::new([text("error")])).await?).await? {
@@ -3360,7 +3417,7 @@ new_14.done() }])).await?));
                 .await;
             }
         }
-        block(async {
+        let end_18 = block(async {
             if world.is_true(&dm_file).await? && !world.is_true(&transferred).await? {
                 call(
                     world,
@@ -3372,9 +3429,15 @@ new_14.done() }])).await?));
             Ok(Flow::Next)
         })
         .await?;
-        match done_3? {
+        match end_18 {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_3? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3576,7 +3639,11 @@ Ok(Flow::Next)
 }).await;
             }
         }
-        done_2?;
+        match done_2? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -3610,8 +3677,9 @@ fn wait_reply_main(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let mut fh = Val::None;
         let mut d = Val::None;
@@ -3642,7 +3710,12 @@ fn wait_reply_main(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                leave(world, &scope_3, done_4).await?;
+                match leave(world, &scope_3, done_4).await? {
+                    Flow::Next => {}
+                    Flow::Return(value) => return Ok(value),
+                    Flow::Break => break,
+                    Flow::Continue => continue,
+                }
                 if world
                     .is_true(&world.call(&d, "get", Args::new([text("error")])).await?)
                     .await?
@@ -3939,8 +4012,9 @@ fn delivery_main(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_5? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4004,10 +4078,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "bots.dm_delivery:_persist_reply_when_done",
         persist_reply_when_done
-    ),
-    code!(
-        "bots.dm_delivery:_persist_reply_when_done.<locals>._run",
-        persist_reply_when_done_run
     ),
     code!("bots.dm_delivery:_wait_reply_main", wait_reply_main),
     code!("bots.dm_delivery:_delivery_main", delivery_main),

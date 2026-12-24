@@ -789,7 +789,11 @@ fn build_models_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_8?;
+            match done_8? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
         }
         if world.is_true(&capabilities).await? {
             call(
@@ -856,8 +860,9 @@ fn strip_aggregator_overlaps(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let builtin_aggregators = Shared::of(
             set(world, {
@@ -1365,8 +1370,10 @@ fn apply_limits(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_9? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
                 Flow::Continue => continue,
-                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if state.is_none() {
                 continue;
@@ -2233,8 +2240,9 @@ fn pool_usage_accounts(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&entries).await? {
             return Ok(Val::None);
@@ -2442,7 +2450,7 @@ fn pool_usage_accounts(mut locals: Locals) -> BoxFuture<'static, Result> {
                         let mut each_15 = Each::of(world, &windows).await?;
                         'search_14: while let Some(thing_16) = each_15.next(world).await? {
                             let w = thing_16;
-                            if (equal(
+                            if ((equal(
                                 world,
                                 &world.call(&w, "get", Args::new([text("scope")])).await?,
                                 &text("account"),
@@ -2465,7 +2473,7 @@ fn pool_usage_accounts(mut locals: Locals) -> BoxFuture<'static, Result> {
                                         .await?,
                                     std::cmp::Ordering::is_ge,
                                 )
-                                .await?)
+                                .await?))
                             {
                                 found_13 = true;
                                 break 'search_14;
@@ -2934,8 +2942,9 @@ fn reasoning_catalog_reader(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let readers = {
             let new_3 = NewDict::default();
@@ -3039,7 +3048,11 @@ fn apply_capabilities(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let model_cfg = world
             .call(
                 &{
@@ -3195,7 +3208,12 @@ fn apply_capabilities(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await;
                         }
                     }
-                    done_17?;
+                    match done_17? {
+                        Flow::Next => {}
+                        Flow::Return(value) => return Ok(value),
+                        Flow::Break => break,
+                        Flow::Continue => continue,
+                    }
                 }
                 fast = Val::Bool(
                     !world
@@ -3375,7 +3393,12 @@ fn apply_capabilities(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await;
                         }
                     }
-                    done_20?;
+                    match done_20? {
+                        Flow::Next => {}
+                        Flow::Return(value) => return Ok(value),
+                        Flow::Break => break,
+                        Flow::Continue => continue,
+                    }
                     if world.is_true(&detail).await?
                         && !(world
                             .is_true(
@@ -3464,8 +3487,9 @@ fn apply_capabilities_explicit_efforts(mut locals: Locals) -> BoxFuture<'static,
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3493,7 +3517,11 @@ fn apply_featured(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_1?;
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let mut is_routing_aggregator = Val::None;
         let mut done_3 = block(async {
             is_routing_aggregator = world
@@ -3512,7 +3540,11 @@ fn apply_featured(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        done_3?;
+        match done_3? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         let mut pos = Val::None;
         let mut model = Val::None;
         let mut lab = Val::None;
@@ -4329,7 +4361,7 @@ fn anthropic_oauth_credentials_present(locals: Locals) -> BoxFuture<'static, Res
                 let mut each_4 = Each::of(world, &readers).await?;
                 'search_3: while let Some(thing_5) = each_4.next(world).await? {
                     let read = thing_5;
-                    if world
+                    if (world
                         .is_true(
                             &world
                                 .call(
@@ -4347,7 +4379,7 @@ fn anthropic_oauth_credentials_present(locals: Locals) -> BoxFuture<'static, Res
                                 )
                                 .await?,
                         )
-                        .await?
+                        .await?)
                     {
                         found_2 = true;
                         break 'search_3;
@@ -4370,8 +4402,9 @@ fn anthropic_oauth_credentials_present(locals: Locals) -> BoxFuture<'static, Res
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let mut done_8 = block(async {
             let auth_type_oauth = world
@@ -4447,8 +4480,9 @@ fn anthropic_oauth_credentials_present(locals: Locals) -> BoxFuture<'static, Res
             }
         }
         match done_8? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(false))
     })
@@ -4713,8 +4747,9 @@ fn external_process_signed_in(mut locals: Locals) -> BoxFuture<'static, Result> 
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4862,8 +4897,9 @@ fn raw_config_has_enabled_moa_preset(locals: Locals) -> BoxFuture<'static, Resul
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         let moa = if world
             .is_instance(&raw, &world.name("builtins:dict")?)
@@ -4923,7 +4959,7 @@ fn raw_config_has_enabled_moa_preset(locals: Locals) -> BoxFuture<'static, Resul
                     {
                         continue;
                     }
-                    if !(world
+                    if (!(world
                         .is_instance(&preset, &world.name("builtins:dict")?)
                         .await?)
                         || world
@@ -4936,7 +4972,7 @@ fn raw_config_has_enabled_moa_preset(locals: Locals) -> BoxFuture<'static, Resul
                                     )
                                     .await?,
                             )
-                            .await?
+                            .await?)
                     {
                         found_3 = true;
                         break 'search_4;
@@ -4964,7 +5000,7 @@ fn raw_config_has_enabled_moa_preset(locals: Locals) -> BoxFuture<'static, Resul
                 let mut each_13 = Each::of(world, &legacy_keys).await?;
                 'search_12: while let Some(thing_14) = each_13.next(world).await? {
                     let key = thing_14;
-                    if contains(world, &moa, &key).await? {
+                    if (contains(world, &moa, &key).await?) {
                         found_11 = true;
                         break 'search_12;
                     }
@@ -5278,8 +5314,9 @@ fn attach_nous_plan_usage(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         if !usage.is_none() {
             put_item(
@@ -5300,13 +5337,13 @@ fn attach_nous_plan_usage(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let mut each_9 = Each::of(world, &world.get(&usage, "gauges").await?).await?;
                     'search_8: while let Some(thing_10) = each_9.next(world).await? {
                         let g = thing_10;
-                        if ordered(
+                        if (ordered(
                             world,
                             &world.get(&g, "left_fraction").await?,
                             &Val::Float(0.0),
                             std::cmp::Ordering::is_le,
                         )
-                        .await?
+                        .await?)
                         {
                             found_7 = true;
                             break 'search_8;
@@ -5597,7 +5634,12 @@ fn apply_pricing(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            done_4?;
+            match done_4? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
+                Flow::Continue => continue,
+            }
             let mut cached_nous_tier = Val::None;
             let plan_usage = if (equal(world, &slug, &text("nous")).await?)
                 && world.is_true(&allow_nous_plan).await?
@@ -5872,7 +5914,12 @@ fn apply_pricing(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                done_21?;
+                match done_21? {
+                    Flow::Next => {}
+                    Flow::Return(value) => return Ok(value),
+                    Flow::Break => break,
+                    Flow::Continue => continue,
+                }
                 if !plan_usage.is_none() {
                     usage_basis = world
                         .look_up("hermes_cli.model_picker_usage:usage_basis")
@@ -6291,8 +6338,9 @@ fn managed_runtime_url(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         world
             .call(
@@ -6451,7 +6499,11 @@ fn local_runtime_row(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                done_3?;
+                match done_3? {
+                    Flow::Next => {}
+                    flow @ Flow::Return(_) => return Ok(flow),
+                    flow => return Ok(flow),
+                }
             }
             return Ok(Flow::Return(
                 call(
@@ -6482,8 +6534,9 @@ fn local_runtime_row(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -6723,8 +6776,9 @@ fn prewarm_pricing_async(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_12, done_13).await? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -6746,7 +6800,7 @@ fn prewarm_pricing_async_worker(mut locals: Locals) -> BoxFuture<'static, Result
             Ok(Flow::Next)
         })
         .await;
-        block(async {
+        let end_2 = block(async {
             let scope_3 = world
                 .look_up("hermes_cli.inventory:_pricing_prewarm_lock")
                 .await?;
@@ -6782,11 +6836,24 @@ fn prewarm_pricing_async_worker(mut locals: Locals) -> BoxFuture<'static, Result
                 Ok(Flow::Next)
             })
             .await;
-            leave(world, &scope_3, done_4).await?;
+            match leave(world, &scope_3, done_4).await? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
             Ok(Flow::Next)
         })
         .await?;
-        done_1?;
+        match end_2 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -6831,8 +6898,9 @@ if world.is_true(&first_3).await? { first_3 } else { text("") } }, "lower", Args
             }
         }
         match done_1? {
+            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Next | Flow::Break | Flow::Continue => {}
+            Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -6866,24 +6934,12 @@ pub(super) static NAMES: Names = &[
         strip_aggregator_overlaps
     ),
     code!(
-        "hermes_cli.inventory:_strip_aggregator_overlaps.<locals>._duplicates_builtin_aggregator",
-        strip_aggregator_overlaps_duplicates_builtin_aggregator
-    ),
-    code!(
         "hermes_cli.inventory:build_model_options_payload",
         build_model_options_payload
     ),
     code!("hermes_cli.inventory:_apply_limits", apply_limits),
-    code!(
-        "hermes_cli.inventory:_apply_limits.<locals>.iso",
-        apply_limits_iso
-    ),
     code!("hermes_cli.inventory:_session_usage", session_usage),
     code!("hermes_cli.inventory:_apply_usage", apply_usage),
-    code!(
-        "hermes_cli.inventory:_apply_usage.<locals>._account_resets_at",
-        apply_usage_account_resets_at
-    ),
     code!("hermes_cli.inventory:_iso_from_epoch", iso_from_epoch),
     code!("hermes_cli.inventory:_usage_fetch_mode", usage_fetch_mode),
     code!(
@@ -6911,10 +6967,6 @@ pub(super) static NAMES: Names = &[
         "hermes_cli.inventory:_apply_capabilities",
         apply_capabilities
     ),
-    code!(
-        "hermes_cli.inventory:_apply_capabilities.<locals>._explicit_efforts",
-        apply_capabilities_explicit_efforts
-    ),
     code!("hermes_cli.inventory:_apply_featured", apply_featured),
     code!("hermes_cli.inventory:_apply_row_aliases", apply_row_aliases),
     code!(
@@ -6936,10 +6988,6 @@ pub(super) static NAMES: Names = &[
         filter_explicit_provider_rows
     ),
     code!(
-        "hermes_cli.inventory:_filter_explicit_provider_rows.<locals>._is_explicit",
-        filter_explicit_provider_rows_is_explicit
-    ),
-    code!(
         "hermes_cli.inventory:_external_process_signed_in",
         external_process_signed_in
     ),
@@ -6957,10 +7005,6 @@ pub(super) static NAMES: Names = &[
     ),
     code!("hermes_cli.inventory:_reorder_canonical", reorder_canonical),
     code!(
-        "hermes_cli.inventory:_reorder_canonical.<locals>.<lambda>",
-        reorder_canonical_lambda
-    ),
-    code!(
         "hermes_cli.inventory:_attach_nous_plan_usage",
         attach_nous_plan_usage
     ),
@@ -6969,10 +7013,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.inventory:inject_local_runtime_row",
         inject_local_runtime_row
-    ),
-    code!(
-        "hermes_cli.inventory:inject_local_runtime_row.<locals>._is_managed_custom",
-        inject_local_runtime_row_is_managed_custom
     ),
     code!(
         "hermes_cli.inventory:_local_runtime_excluded",
@@ -6986,10 +7026,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.inventory:_prewarm_pricing_async",
         prewarm_pricing_async
-    ),
-    code!(
-        "hermes_cli.inventory:_prewarm_pricing_async.<locals>._worker",
-        prewarm_pricing_async_worker
     ),
     code!("hermes_cli.inventory:_moa_provider_row", moa_provider_row),
 ];

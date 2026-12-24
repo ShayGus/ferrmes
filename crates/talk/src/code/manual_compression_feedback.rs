@@ -409,8 +409,4 @@ pub(super) static NAMES: Names = &[
         "agent.manual_compression_feedback:summarize_manual_compression",
         summarize_manual_compression
     ),
-    code!(
-        "agent.manual_compression_feedback:summarize_manual_compression.<locals>.flag",
-        summarize_manual_compression_flag
-    ),
 ];

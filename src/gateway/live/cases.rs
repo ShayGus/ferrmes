@@ -6,7 +6,7 @@
 #[path = "../../../crates/stdlib/tests/python/compare.rs"]
 #[expect(
     dead_code,
-    reason = "the clock that stands still is for the store of a package"
+    reason = "the store of the gateway has the real time, and other packages use the fixed one"
 )]
 #[expect(
     clippy::unwrap_used,

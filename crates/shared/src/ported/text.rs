@@ -258,10 +258,6 @@ pub(super) static NAMES: Names = &[
     code!("utils.text:sanitize_display_text", sanitize_display_text),
     code!("utils.text:strip_unicode_tags", strip_unicode_tags),
     code!(
-        "utils.text:strip_unicode_tags.<locals>.<lambda>",
-        strip_unicode_tags_lambda
-    ),
-    code!(
         "utils.text:strip_tool_metadata_text",
         strip_tool_metadata_text
     ),
