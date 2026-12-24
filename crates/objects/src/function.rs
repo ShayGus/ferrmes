@@ -9,8 +9,9 @@ use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
 
 use crate::{
-    Args, Error, Key, Object, Result, Table, Val, World,
+    Args, Body, Error, Key, Object, Result, Table, Val, World,
     classes::short,
+    code::Own,
     frame,
     hermes::{FunctionText, Param},
     steps::{AsyncSteps, Scope, Steps},
@@ -34,6 +35,8 @@ pub(crate) struct Function {
     pub(crate) parameters: Option<Vec<String>>,
     /// What such a function is, with the words of [`FunctionText::kinds`].
     pub(crate) kinds: &'static [&'static str],
+    /// The code of a function that another function made.
+    own: Option<Own>,
     fields: Mutex<Table>,
 }
 
@@ -50,6 +53,7 @@ impl Function {
             depth: 0,
             parameters: None,
             kinds: &[],
+            own: None,
             fields: Mutex::default(),
         }
     }
@@ -75,6 +79,39 @@ impl Function {
             parameters: Some(parameters),
             ..Self::new(name)
         }
+    }
+
+    /// A function in a function, with the names that both use.
+    pub(crate) fn with_code(
+        name: &str,
+        kinds: &'static [&'static str],
+        own: Own,
+        known: Vec<(String, Val)>,
+    ) -> Self {
+        Self {
+            known,
+            kinds,
+            own: Some(own),
+            ..Self::new(name)
+        }
+    }
+
+    /// The code of the function, when it has no rule.
+    pub(crate) fn body(&self, world: &World) -> Option<Body> {
+        match &self.own {
+            Some(own) => Some(own.body),
+            None => world.code(&self.name),
+        }
+    }
+
+    /// Whether another function made it.
+    pub(crate) fn is_made(&self) -> bool {
+        self.parameters.is_some() || self.own.is_some()
+    }
+
+    /// Whether only its name says what the function is.
+    pub(crate) fn is_plain(&self) -> bool {
+        self.parameters.is_none() && self.known.is_empty() && self.own.is_none()
     }
 
     /// A function of a module that has values of the code around it.
@@ -155,7 +192,7 @@ impl Object for Function {
     }
 
     fn key(&self) -> Option<Val> {
-        (self.parameters.is_none() && self.known.is_empty())
+        self.is_plain()
             .then(|| Val::tuple(["function".into(), self.name.as_str().into()]))
     }
 
@@ -218,6 +255,9 @@ impl Object for Bound {
         Box::pin(async move {
             if let Some(value) = self.get(name) {
                 return Ok(Some(value));
+            }
+            if name == "__call__" {
+                return Ok(None); // the one of the method, not the one of the function
             }
             let value = world.look(&self.function, name).await?;
             // The object is the first argument, and the caller does not give it.
@@ -311,6 +351,22 @@ pub(crate) fn bind(
     args: Args,
     world: &World,
 ) -> Result<IndexMap<String, Val>> {
+    let params = params.iter().map(|param| Bind {
+        name: &param.name,
+        kind: &param.kind,
+        default: param.default.as_ref().map(|value| world.read(value)),
+    });
+    bind_to(name, &params.collect::<Vec<_>>(), args)
+}
+
+/// A parameter with the value of its default.
+struct Bind<'a> {
+    name: &'a str,
+    kind: &'a str,
+    default: Option<Val>,
+}
+
+fn bind_to(name: &str, params: &[Bind<'_>], args: Args) -> Result<IndexMap<String, Val>> {
     let wrong =
         |text: String| Error::new("builtins:TypeError", format!("{}() {text}", short(name)));
     let mut given = args.items.into_iter();
@@ -325,6 +381,10 @@ pub(crate) fn bind(
     }
     let mut bound = IndexMap::new();
     let mut rest = None;
+    if let Some(text) = too_many(params, given.len()) {
+        return Err(wrong(text));
+    }
+    let mut missing = Vec::new();
     for param in params {
         let mut take = || {
             named
@@ -332,10 +392,10 @@ pub(crate) fn bind(
                 .position(|(name, _)| *name == param.name)
                 .map(|place| named.remove(place).1)
         };
-        let value = match param.kind.as_str() {
+        let value = match param.kind {
             "*" => Some(Val::tuple(given.by_ref())),
             "**" => {
-                rest = Some(param.name.clone());
+                rest = Some(param.name.to_owned());
                 continue;
             }
             "=" => take(),
@@ -351,20 +411,11 @@ pub(crate) fn bind(
                 None => take(),
             },
         };
-        let value = value.or_else(|| param.default.as_ref().map(|value| world.read(value)));
-        let value = value.ok_or_else(|| {
-            wrong(format!(
-                "missing 1 required positional argument: '{}'",
-                param.name
-            ))
-        })?;
-        bound.insert(param.name.clone(), value);
-    }
-    if given.next().is_some() {
-        return Err(wrong(format!(
-            "takes {} positional arguments but more were given",
-            params.len()
-        )));
+        let value = value.or_else(|| param.default.clone());
+        match value {
+            Some(value) => drop(bound.insert(param.name.to_owned(), value)),
+            None => missing.push(param),
+        }
     }
     match (rest, named.first()) {
         (Some(rest), _) => {
@@ -377,7 +428,59 @@ pub(crate) fn bind(
         }
         (None, None) => {}
     }
+    if let Some(first) = missing.first() {
+        // Python names the positional ones first, and the others only when none of those is missing.
+        let kind = |param: &Bind<'_>| param.kind == "=";
+        let is_named = missing.iter().all(|param| kind(param));
+        let names = missing
+            .iter()
+            .filter(|param| kind(param) == is_named)
+            .map(|param| format!("'{}'", param.name))
+            .collect::<Vec<_>>();
+        let kind = if is_named {
+            "keyword-only"
+        } else {
+            "positional"
+        };
+        let names = match names.as_slice() {
+            [] => format!("'{}'", first.name),
+            [one] => one.clone(),
+            [one, two] => format!("{one} and {two}"),
+            [some @ .., last] => format!("{}, and {last}", some.join(", ")),
+        };
+        let count = missing
+            .iter()
+            .filter(|param| (param.kind == "=") == is_named)
+            .count();
+        let end = if count == 1 { "" } else { "s" };
+        return Err(wrong(format!(
+            "missing {count} required {kind} argument{end}: {names}"
+        )));
+    }
     Ok(bound)
+}
+
+/// What Python says when a call has more values than the function has places.
+fn too_many(params: &[Bind<'_>], given: usize) -> Option<String> {
+    if params.iter().any(|param| param.kind == "*") {
+        return None;
+    }
+    let places = params
+        .iter()
+        .filter(|param| ["", "/"].contains(&param.kind));
+    let (all, least) = places.fold((0, 0), |(all, least), param| {
+        (all + 1, least + usize::from(param.default.is_none()))
+    });
+    (given > all).then(|| {
+        let takes = if least < all {
+            format!("from {least} to {all}")
+        } else {
+            all.to_string()
+        };
+        let end = if all == 1 { "" } else { "s" };
+        let were = if given == 1 { "was" } else { "were" };
+        format!("takes {takes} positional argument{end} but {given} {were} given")
+    })
 }
 
 /// What a call of a function gives at once.
@@ -414,7 +517,14 @@ pub(crate) async fn run(
     world: &World,
 ) -> Result {
     let mut bound: IndexMap<_, _> = function.known.iter().cloned().collect();
-    if let Some(parameters) = &function.parameters {
+    if let Some(own) = &function.own {
+        let params = own.params.iter().map(|param| Bind {
+            name: param.name,
+            kind: param.kind,
+            default: param.default.clone(),
+        });
+        bound.extend(bind_to(&function.name, &params.collect::<Vec<_>>(), args)?);
+    } else if let Some(parameters) = &function.parameters {
         if parameters.first().is_some_and(|name| name == ALL) {
             let named = args.named.into_iter().collect::<Val>();
             bound.insert("args".to_owned(), Val::tuple(args.items));
@@ -430,7 +540,8 @@ pub(crate) async fn run(
         }
         bound.extend(bind(&function.name, &text.params, args, world)?);
     }
-    let is_kept = text.kinds.iter().any(|kind| kind == "cache");
+    let is_kept =
+        text.kinds.iter().any(|kind| kind == "cache") || function.kinds.contains(&"cache");
     let key = is_kept.then(|| Key(Val::tuple(bound.values().cloned())));
     if let Some(key) = &key
         && let Some(value) = world.remembered(&function.name, key)
@@ -442,7 +553,8 @@ pub(crate) async fn run(
     let work = frame::Work::new(world, function, bound, is_async)?;
     let value = match way {
         Way::Plain => world.at_once(work.run()).await?,
-        Way::Async => world.later(async move { work.run().await }),
+        Way::Async if work.has_code() => world.later_to_its_end(work.run()),
+        Way::Async => world.later(work.run()),
         Way::Steps => Val::object(Steps::new(work)),
         Way::AsyncSteps => Val::object(AsyncSteps::new(work)),
         Way::Scope => Val::object(Scope::new(work, false)),
@@ -457,6 +569,21 @@ pub(crate) async fn run(
 /// What `inspect.signature` reads: a tuple for each parameter, with its name, the number of its kind as in
 /// `inspect.Parameter`, and its default, when it has one.
 fn signature(function: &Function, world: &World) -> Option<Val> {
+    let kind_of = |kind: &str| match kind {
+        "/" => 0_i64,
+        "*" => 2,
+        "=" => 3,
+        "**" => 4,
+        _ => 1,
+    };
+    if let Some(own) = &function.own {
+        let params = own.params.iter().map(|param| {
+            let kind = kind_of(param.kind);
+            let parts = [param.name.into(), kind.into()].into_iter();
+            Val::tuple(parts.chain(param.default.clone()))
+        });
+        return Some(params.collect());
+    }
     if let Some(names) = &function.parameters {
         if names.first().is_some_and(|name| name == ALL) {
             return Some(Val::from_iter([
@@ -471,13 +598,7 @@ fn signature(function: &Function, world: &World) -> Option<Val> {
     }
     let text = world.function_text(&function.name)?;
     let params = text.params.iter().map(|param| {
-        let kind = match param.kind.as_str() {
-            "/" => 0_i64,
-            "*" => 2,
-            "=" => 3,
-            "**" => 4,
-            _ => 1,
-        };
+        let kind = kind_of(&param.kind);
         let default = param.default.as_ref().map(|value| world.read(value));
         Val::tuple(
             [param.name.as_str().into(), kind.into()]
@@ -492,6 +613,10 @@ fn signature(function: &Function, world: &World) -> Option<Val> {
 pub(crate) fn parameters(function: &Function, world: &World) -> Option<Vec<String>> {
     if let Some(parameters) = &function.parameters {
         return Some(parameters.clone());
+    }
+    if let Some(own) = &function.own {
+        let names = own.params.iter().map(|param| param.name.to_owned());
+        return Some(names.collect());
     }
     let text = world.function_text(&function.name)?;
     Some(text.params.iter().map(|param| param.name.clone()).collect())

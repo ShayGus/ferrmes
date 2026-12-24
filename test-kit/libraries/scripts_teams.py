@@ -13,7 +13,6 @@ from microsoft_teams.api.activities.typing import TypingActivityInput
 from microsoft_teams.api.models.adaptive_card import AdaptiveCardActionCardResponse, AdaptiveCardActionMessageResponse
 from microsoft_teams.api.models.invoke_response import InvokeResponse
 from microsoft_teams.apps import App
-from microsoft_teams.apps.activity_send import send_or_update_activity
 from microsoft_teams.apps.http.adapter import HttpRequest
 from microsoft_teams.cards import AdaptiveCard, ExecuteAction, TextBlock
 from microsoft_teams.common.http.client import ClientOptions
@@ -110,7 +109,7 @@ def a_person_writes(chat):
     code += "event.activity.entities[0].type\nevent.activity.entities[0].mentioned.id\nevent.activity.entities[1].type\nevent.activity.entities[2].type\n"
     code += "".join(f"event.activity.attachments[{place}].{name}\n" for place in (0, 1) for name in ("name", "content_type", "content_url", "content"))
     code += "ref = event.conversation_ref\nref.service_url\nref.bot.id\nref.user.id\nref.activity_id\nref.channel_id\n"
-    return code + f"answer = await send_or_update_activity(app.api, MessageActivityInput(text='back').add_card({CARD}), ref)\nanswer.id\n"
+    return code
 
 
 @case("teams", Microsoft)

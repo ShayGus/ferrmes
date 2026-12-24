@@ -170,6 +170,12 @@ hermes_startup_watchdog
 hermes_state_loop_guard
 hermes_time
 hermes_yaml
+persistence.core.canonical
+persistence.core.context
+persistence.core.errors
+persistence.core.io_guard
+persistence.core.keys
+persistence.sqlite._state.keys
 pm.environments_adopt
 pm.extras
 pm.filesystem

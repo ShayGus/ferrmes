@@ -56,11 +56,12 @@ impl Object for ModuleObject {
                 None if name == "__dict__" => Some(Val::object(ModuleNames(Val::Object(self)))),
                 None if name == "__file__" => {
                     let name = format!("{}:__file__", self.0.name);
-                    match world.python() {
-                        Some(outside) => {
+                    match (world.file_of(&self.0.name), world.python()) {
+                        (Some(file), _) => Some(file.into()),
+                        (None, Some(outside)) => {
                             Some(outside.ask(None, &name, None, Form::Value, world).await?)
                         }
-                        None => None,
+                        (None, None) => None,
                     }
                 }
                 value => value,

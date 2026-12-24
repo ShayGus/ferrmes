@@ -106,3 +106,22 @@ async fn a_peer_gets_no_redirect() {
     assert_eq!(text(&error), "HTTP Error 302: peer request refused");
     assert!(lock(&heads).is_empty());
 }
+
+/// `url` takes `\` for `/`, and Python does not. So one of them would see this computer in it, and the other one a server
+/// of somebody else.
+#[tokio::test]
+async fn an_address_that_can_be_read_in_two_ways_gets_no_request() {
+    let (url, heads) = server("127.0.0.1", None).await;
+    let strict = "hermes_cli.urllib_security:open_tls_or_loopback_url";
+    let place = url.trim_start_matches("http://");
+    let end = place.trim_end_matches('/');
+    for url in [
+        format!("http://{end}\\@localhost/"),
+        format!("http://person@{place}"),
+    ] {
+        let error = open(strict, &url).await.unwrap_err();
+        let expected = "<urlopen error [Errno -2] Name or service not known>";
+        assert_eq!(text(&error), expected, "{url}");
+    }
+    assert!(lock(&heads).is_empty());
+}

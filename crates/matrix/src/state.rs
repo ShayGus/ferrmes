@@ -26,10 +26,26 @@ pub(crate) const NAMES: Names = &[
             make: |args, _| {
                 Box::pin(async move {
                     let place = args.get(0, "next_batch").cloned().unwrap_or_default();
-                    Ok(Val::object(Place(Mutex::new(place))))
+                    Ok(Val::object(Place {
+                        now: Mutex::new(place),
+                        fields: Mutex::default(),
+                    }))
                 })
             },
         },
+    ),
+    // The method of the class, for a class of Hermes that has its own one.
+    (
+        "mautrix.client.state_store:MemorySyncStore.put_next_batch",
+        Native::Function(|args, world| {
+            Box::pin(async move {
+                let place = args.need(0, "self")?.as_object::<Place>();
+                if let Some(place) = place {
+                    place.put(args.need(1, "next_batch")?.clone());
+                }
+                Ok(world.later(async { Ok(Val::None) }))
+            })
+        }),
     ),
 ];
 
@@ -193,11 +209,34 @@ impl Object for Rooms {
 }
 
 /// The place in the list of all events up to which the client has read.
-struct Place(Mutex<Val>);
+struct Place {
+    now: Mutex<Val>,
+    /// What Hermes adds to the object, also its own `put_next_batch`.
+    fields: Mutex<HashMap<String, Val>>,
+}
+
+impl Place {
+    fn put(&self, place: Val) {
+        *self.now.lock().unwrap_or_else(PoisonError::into_inner) = place;
+    }
+
+    fn fields(&self) -> MutexGuard<'_, HashMap<String, Val>> {
+        self.fields.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 impl Object for Place {
     fn class(&self) -> &'static str {
         "mautrix.client.state_store:MemorySyncStore"
+    }
+
+    fn get(&self, name: &str) -> Option<Val> {
+        self.fields().get(name).cloned()
+    }
+
+    fn set(&self, name: &str, value: Val) -> bool {
+        self.fields().insert(name.to_owned(), value);
+        true
     }
 
     fn has(&self, name: &str) -> bool {
@@ -211,11 +250,17 @@ impl Object for Place {
         world: &'a World,
     ) -> BoxFuture<'a, Result> {
         Box::pin(async move {
-            let mut place = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let own = self.get(name);
+            if let Some(own) = own {
+                return world.run(&own, args).await;
+            }
             let answer = match name {
-                "get_next_batch" => place.clone(),
+                "get_next_batch" => {
+                    let place = self.now.lock();
+                    place.unwrap_or_else(PoisonError::into_inner).clone()
+                }
                 "put_next_batch" => {
-                    *place = args.need(0, "next_batch")?.clone();
+                    self.put(args.need(0, "next_batch")?.clone());
                     Val::None
                 }
                 _ => return Err(Error::no_field(self.class(), name)),

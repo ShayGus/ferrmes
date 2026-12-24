@@ -157,14 +157,17 @@ impl Socket {
     }
 }
 
-/// The socket of a server or of a connection that somebody else reads and writes.
+/// The object for a socket that is open already.
 pub(crate) fn of_file(file: OwnedFd) -> Result<Val> {
-    let family = rustix::net::sockopt::socket_domain(&file).here()?.as_raw();
+    let known = SockRef::from(&file);
+    let family = known.domain().here()?.into();
+    let (kind, protocol) = (known.r#type().here()?, known.protocol().here()?);
+    let protocol = protocol.map_or(0, i32::from);
     Ok(Val::object(Socket::new(
         file,
-        family.into(),
-        libc::SOCK_STREAM,
-        0,
+        family,
+        kind.into(),
+        protocol,
     )))
 }
 
