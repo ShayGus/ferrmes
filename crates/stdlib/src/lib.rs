@@ -29,6 +29,7 @@ mod io;
 mod iterate;
 mod itertools;
 pub mod json;
+mod member;
 mod operator;
 mod os;
 mod os_path;
@@ -40,7 +41,9 @@ mod random;
 mod re;
 mod record;
 mod shutil;
+mod signal;
 mod stat;
+mod subprocess;
 pub mod sys;
 mod tempfile;
 mod time;
@@ -71,7 +74,9 @@ pub static NAMES: &[Names] = &[
     random::NAMES,
     re::NAMES,
     shutil::NAMES,
+    signal::NAMES,
     stat::NAMES,
+    subprocess::NAMES,
     sys::NAMES,
     tempfile::NAMES,
     time::NAMES,
