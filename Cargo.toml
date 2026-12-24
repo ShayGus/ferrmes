@@ -68,6 +68,7 @@ ferrmes-email = { path = "crates/email" }
 ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
+ferrmes-background = { path = "crates/background" }
 ferrmes-commands = { path = "crates/commands" }
 ferrmes-conversation = { path = "crates/conversation" }
 ferrmes-busy = { path = "crates/busy" }
@@ -99,6 +100,7 @@ dns-lookup = "4.0.2"
 encoding_rs = "0.8.44"
 fallible-iterator = "0.3.0"
 fancy-regex = "0.22.0"
+croner = "5.1.2"
 fastrand = "2.5.0"
 form_urlencoded = "1.2.2"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
@@ -143,8 +145,9 @@ rand = "0.10.5"
 procfs = { version = "0.18.0", default-features = false }
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "cookies", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
-rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "time"] }
+rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "system", "time"] }
 rustpython-format = { version = "0.4.0", default-features = false, features = ["num-bigint"] }
+ruma = { version = "0.18.0", features = ["client-api-c"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order", "raw_value"] }
 sha1 = "0.11.0"
