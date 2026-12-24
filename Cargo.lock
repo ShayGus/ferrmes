@@ -752,6 +752,7 @@ dependencies = [
 name = "ferrmes-objects"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "ferrmes-base",
  "futures-util",
  "indexmap",
