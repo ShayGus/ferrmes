@@ -77,7 +77,7 @@ fn is_here(part: &str) -> bool {
 }
 
 /// The modules beside the gateway that the store always has.
-const WITH_THE_GATEWAY: [&str; 7] = [
+const WITH_THE_GATEWAY: [&str; 8] = [
     "agent.secret_scope",
     "hermes_cli.config_backend_selection",
     "hermes_cli.config_model_section",
@@ -85,6 +85,7 @@ const WITH_THE_GATEWAY: [&str; 7] = [
     "hermes_cli.profile_env",
     "logging",
     "logging.handlers",
+    "queue",
 ];
 
 /// Whether the store runs this function, also when the Python program has its module. Python cannot find a function
