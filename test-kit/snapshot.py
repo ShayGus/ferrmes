@@ -52,7 +52,7 @@ import weakref
 from pathlib import Path, PurePath
 
 KIT = Path(__file__).resolve().parent
-HERMES, PYTHON, TARGET = KIT / "hermes", KIT / "venv/bin/python", KIT.parent / "crates/objects/src/hermes.json"
+HERMES, PYTHON, TARGET = (KIT / "hermes").resolve(), KIT / "venv/bin/python", KIT.parent / "crates/objects/src/hermes.json"
 FOLDERS = ("gateway", "tui_gateway", "plugins/platforms")
 # The helpers that the gateway shares with the agent. `crates/helpers` has them in Rust.
 HELPERS = frozenset("""
