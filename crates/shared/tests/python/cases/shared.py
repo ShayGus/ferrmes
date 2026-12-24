@@ -122,14 +122,6 @@ agent.deadline._mark_backend_suspect(None, 'wedged', 0.2)
 
 agent.deadline._mark_backend_suspect(None, 'telegram', 0.2)
 
-list(agent.deadline._process_tree_snapshot(977, hard_kill=True))
-
-list(agent.deadline._process_tree_snapshot(980, hard_kill=True))
-
-list(agent.deadline._process_tree_snapshot(983, hard_kill=True))
-
-list(agent.deadline._process_tree_snapshot(9358, hard_kill=True))
-
 agent.deadline._result(1265.843171488, None, 't', value=7, timed_out=False)
 
 agent.deadline._result(1266.519226257, None, 't', value=7, timed_out=False)
@@ -2784,28 +2776,6 @@ hermes_cli.gateway._build_wsl_interop_paths(['/mnt/d/heavy-app/bin'])
 
 hermes_cli.gateway._build_wsl_interop_paths(['/root/.local/bin', '/root/.cargo/bin'])
 
-hermes_cli.gateway._cmd_install(types.SimpleNamespace(gateway_command='install', force=False, system=True, run_as_user=None))
-
-hermes_cli.gateway._cmd_install(types.SimpleNamespace(gateway_command='install', system=True, force=True, run_as_user='hermes-test-svc', start_now=True))
-
-hermes_cli.gateway._cmd_install(types.SimpleNamespace(gateway_command='install', system=True, force=True, run_as_user='hermes-test-svc', start_now=False))
-
-hermes_cli.gateway._cmd_migrate_legacy(types.SimpleNamespace(gateway_command='migrate-legacy', dry_run=False, yes=True))
-
-hermes_cli.gateway._cmd_restart(types.SimpleNamespace())
-
-hermes_cli.gateway._cmd_run(types.SimpleNamespace(idle_exit=True, sessions_only=True, quiet=True))
-
-hermes_cli.gateway._cmd_start(types.SimpleNamespace())
-
-hermes_cli.gateway._cmd_start(types.SimpleNamespace(all=True, force=False, system=False))
-
-hermes_cli.gateway._cmd_status(types.SimpleNamespace())
-
-hermes_cli.gateway._cmd_stop(types.SimpleNamespace())
-
-hermes_cli.gateway._cmd_stop(types.SimpleNamespace(gateway_command='stop'))
-
 hermes_cli.gateway._current_profile_name()
 
 hermes_cli.gateway._dispatch_all_via_service_manager_if_s6('stop')
@@ -2886,10 +2856,6 @@ hermes_cli.gateway._home_owns_bare_service_name(pathlib.Path('/root/.hermes'))
 
 hermes_cli.gateway._host_multiplexer_for_all_verb()
 
-hermes_cli.gateway._install_systemd_from_cli(types.SimpleNamespace(gateway_command='install', system=True, force=True, run_as_user='hermes-test-svc', start_now=True), force=True, system=True, run_as_user='hermes-test-svc')
-
-hermes_cli.gateway._install_systemd_from_cli(types.SimpleNamespace(gateway_command='install', system=True, force=True, run_as_user='hermes-test-svc', start_now=False), force=True, system=True, run_as_user='hermes-test-svc')
-
 hermes_cli.gateway._installed_service_kind()
 
 hermes_cli.gateway._installed_service_kind_for(hermes_cli.gateway.is_windows)
@@ -2919,8 +2885,6 @@ hermes_cli.gateway._ld_library_path_line(True, '/home/alice')
 hermes_cli.gateway._ld_library_path_line(True, '/root')
 
 hermes_cli.gateway._legacy_unit_search_paths()
-
-hermes_cli.gateway._loginctl_enable_linger('root')
 
 hermes_cli.gateway._make_exit_diag()
 
@@ -3026,8 +2990,6 @@ hermes_cli.gateway._read_systemd_unit_properties(True, ('ActiveState', 'SubState
 
 hermes_cli.gateway._read_systemd_unit_properties(False, ('ActiveState', 'SubState', 'Result', 'ExecMainStatus', 'MainPID'))
 
-hermes_cli.gateway._recover_pending_systemd_restart(True, None)
-
 hermes_cli.gateway._refuse_from_inside_gateway('stop', 'restart loops')
 
 hermes_cli.gateway._refuse_from_inside_gateway('restart', 'restart loops')
@@ -3057,22 +3019,6 @@ hermes_cli.gateway._require_service_installed('start', True)
 hermes_cli.gateway._require_service_installed('start', False)
 
 hermes_cli.gateway._require_service_installed('restart', True)
-
-hermes_cli.gateway._restart_all(True, False)
-
-hermes_cli.gateway._run_systemctl(['daemon-reload'], system=False, check=True, timeout=30)
-
-hermes_cli.gateway._run_systemctl(['show-environment'], system=True, check=False, timeout=30, capture_output=True, text=True, encoding='utf-8', errors='replace')
-
-hermes_cli.gateway._run_systemctl(['is-active', 'hermes-gateway-d22eef8a'], system=True, timeout=10, capture_output=True, text=True, encoding='utf-8', errors='replace')
-
-hermes_cli.gateway._run_systemctl(['is-active', 'hermes-gateway-d22eef8a'], system=False, timeout=10, capture_output=True, text=True, encoding='utf-8', errors='replace')
-
-hermes_cli.gateway._run_systemctl(['show', 'hermes-gateway-ae8aacca', '--no-pager', '--property', 'Environment'], system=True, timeout=10, capture_output=True, text=True, encoding='utf-8', errors='replace')
-
-hermes_cli.gateway._run_systemctl(['show', 'hermes-dashboard.service', '--no-pager', '--property=Environment', '--property=EnvironmentFiles', '--property=UnsetEnvironment'], system=True, check=False, timeout=30, capture_output=True, text=True, encoding='utf-8', errors='replace')
-
-hermes_cli.gateway._run_systemctl(['show', 'hermes-dashboard.service', '--no-pager', '--property=MainPID', '--property=ActiveState', '--property=UnitFileState', '--property=FragmentPath', '--property=ExecStart', '--property=ControlGroup', '--property=Environment', '--property=EnvironmentFiles', '--property=User'], system=True, check=False, timeout=30, capture_output=True, text=True, encoding='utf-8', errors='replace')
 
 hermes_cli.gateway._running_under_s6()
 
@@ -3116,10 +3062,6 @@ hermes_cli.gateway._stable_service_working_dir()
 
 hermes_cli.gateway._status_host_kind()
 
-hermes_cli.gateway._stop_installed_service(True)
-
-hermes_cli.gateway._stop_installed_service(False)
-
 hermes_cli.gateway._strip_optional_systemd_directives('old unit\n')
 
 hermes_cli.gateway._strip_optional_systemd_directives('[Service]\nUser=nobody\nExecStart=/usr/bin/true\n')
@@ -3149,10 +3091,6 @@ hermes_cli.gateway._system_service_identity('hermes-test-invoker')
 hermes_cli.gateway._systemctl_cmd(True)
 
 hermes_cli.gateway._systemctl_cmd(False)
-
-hermes_cli.gateway._systemctl_show(('Environment',), system=True)
-
-hermes_cli.gateway._systemctl_show(('User', 'DynamicUser'), system=True)
 
 hermes_cli.gateway._systemd_cli_bits(True)
 
@@ -3240,12 +3178,6 @@ hermes_cli.gateway._wait_for_pid_exit(4242, 0, on_progress=None)
 
 hermes_cli.gateway._wait_for_pid_exit(4242, 30, on_progress=None)
 
-hermes_cli.gateway._wait_for_systemd_service_restart(system=False, previous_pid=654, timeout=1.0, replacement_observed=[])
-
-hermes_cli.gateway._wait_for_systemd_service_restart(system=False, previous_pid=654, timeout=1.0, replacement_observed=None)
-
-hermes_cli.gateway._wait_for_systemd_service_restart(system=True, previous_pid=None, timeout=None, replacement_observed=None)
-
 hermes_cli.gateway._wait_for_user_dbus_socket(0.1)
 
 hermes_cli.gateway._wait_for_user_dbus_socket(1.0)
@@ -3314,17 +3246,11 @@ hermes_cli.gateway.host_multiplexer_serving(None)
 
 hermes_cli.gateway.host_multiplexer_serving('ops')
 
-hermes_cli.gateway.install_linux_gateway_from_setup(False, True)
-
 hermes_cli.gateway.is_linux()
 
 hermes_cli.gateway.is_macos()
 
 hermes_cli.gateway.is_windows()
-
-hermes_cli.gateway.launch_detached_gateway_restart_by_cmdline(4242, ['/home/user/ferrmes/test-kit/venv/bin/python', '-m', 'hermes_cli.main', 'gateway', 'run', '--replace'], None, None)
-
-hermes_cli.gateway.launch_detached_gateway_restart_by_cmdline(4242, ['/home/user/ferrmes/test-kit/venv/bin/python', '-m', 'hermes_cli.main', 'gateway', 'run', '--replace'], None, True)
 
 hermes_cli.gateway.named_profile_served_by_running_multiplexer('w')
 
@@ -3348,31 +3274,7 @@ hermes_cli.gateway.refuses_container_user_scope_install(True)
 
 hermes_cli.gateway.refuses_container_user_scope_install(False)
 
-hermes_cli.gateway.remove_legacy_hermes_units(False, False)
-
 hermes_cli.gateway.supports_systemd_services()
-
-hermes_cli.gateway.systemd_install(False, True, None, True, True, False)
-
-hermes_cli.gateway.systemd_install(True, False, None, True, True, False)
-
-hermes_cli.gateway.systemd_install(False, False, None, True, False, False)
-
-hermes_cli.gateway.systemd_install(False, True, 'root', True, True, False)
-
-hermes_cli.gateway.systemd_restart(True)
-
-hermes_cli.gateway.systemd_restart(False)
-
-hermes_cli.gateway.systemd_start(True)
-
-hermes_cli.gateway.systemd_start(False)
-
-hermes_cli.gateway.systemd_status(False, True, False)
-
-hermes_cli.gateway.systemd_status(False, False, False)
-
-hermes_cli.gateway.systemd_stop(True)
 
 hermes_cli.gateway.systemd_unit_is_current(True)
 
@@ -3457,110 +3359,6 @@ hermes_cli.gateway_client.rpc_error({'code': 4001, 'message': 'runtime_coordinat
 list(hermes_cli.gateway_lock_repair.holding(True))
 
 list(hermes_cli.gateway_lock_repair.holding(False))
-
-hermes_cli.gateway_migrate._credential_key_names('discord')
-
-hermes_cli.gateway_migrate._credential_key_names('telegram')
-
-hermes_cli.gateway_migrate._credential_key_names('pushlane')
-
-hermes_cli.gateway_migrate._credential_probe(gateway.config.PlatformConfig(enabled=True, token='same-install-key', api_key=None, home_channel=None, reply_to_mode='first', gateway_restart_notification=True, typing_indicator=True, typing_status_text=None, channel_overrides={}, extra={}, disabled_by_relay=False, loaded_version=None))
-
-hermes_cli.gateway_migrate._default_home()
-
-hermes_cli.gateway_migrate._host_gateway_owner()
-
-hermes_cli.gateway_migrate._host_supports_migration()
-
-hermes_cli.gateway_migrate._manifest_not_yet_served(None, None)
-
-hermes_cli.gateway_migrate._manifest_not_yet_served(None, ['default', 'coder', 'ops'])
-
-hermes_cli.gateway_migrate._manifest_secondaries({'version': 1, 'flag_was': False, 'default': [], 'secondaries': [{'home': 'x'}]})
-
-list(hermes_cli.gateway_migrate._multiplex_read_mode())
-
-hermes_cli.gateway_migrate._print([])
-
-hermes_cli.gateway_migrate._print(['  ✗ migration failed (ops stop failed)', '  ↩ Restoring one host gateway so this host is not left without one...'])
-
-hermes_cli.gateway_migrate._print(['  ✗ migration failed (read-only config)', '  ↩ Restoring one host gateway so this host is not left without one...'])
-
-hermes_cli.gateway_migrate._print(['  ✗ migration failed (coder uninstall failed)', '  ↩ Restoring one host gateway so this host is not left without one...'])
-
-hermes_cli.gateway_migrate._profile_homes()
-
-hermes_cli.gateway_migrate._recorded_run_as_user({'service': None})
-
-hermes_cli.gateway_migrate._recorded_services({'service': None})
-
-hermes_cli.gateway_migrate._remove_verb(('systemd', True))
-
-hermes_cli.gateway_migrate._remove_verb(('systemd', False))
-
-hermes_cli.gateway_migrate._remove_verb(('launchd', False))
-
-hermes_cli.gateway_migrate._serves_profile_prefix('sms', discover=True)
-
-hermes_cli.gateway_migrate._serves_profile_prefix('telegram', discover=True)
-
-hermes_cli.gateway_migrate._serves_profile_prefix('line', discover=True)
-
-hermes_cli.gateway_migrate._serves_profile_prefix('teams', discover=True)
-
-hermes_cli.gateway_migrate._serves_profile_prefix('seamcb', discover=True)
-
-hermes_cli.gateway_migrate._service_dict(('s6', False))
-
-hermes_cli.gateway_migrate._service_dict(('systemd', True))
-
-hermes_cli.gateway_migrate._service_dict(('systemd', False))
-
-hermes_cli.gateway_migrate._service_dict(('launchd', False))
-
-hermes_cli.gateway_migrate._service_from_dict(None)
-
-hermes_cli.gateway_migrate._service_from_dict({'kind': 'systemd', 'system': True})
-
-hermes_cli.gateway_migrate._service_from_dict({'kind': 'systemd', 'system': False})
-
-hermes_cli.gateway_migrate._service_label(('s6', False))
-
-hermes_cli.gateway_migrate._service_label(('systemd', True))
-
-hermes_cli.gateway_migrate._service_label(('systemd', False))
-
-hermes_cli.gateway_migrate._service_label(('launchd', False))
-
-hermes_cli.gateway_migrate._windows_task_installed()
-
-hermes_cli.gateway_migrate.build_migration_plan()
-
-hermes_cli.gateway_migrate.cmd_migrate(types.SimpleNamespace(backends=True))
-
-hermes_cli.gateway_migrate.cmd_migrate(types.SimpleNamespace(multiplex=True, dry_run=False, yes=True))
-
-hermes_cli.gateway_migrate.cmd_migrate(types.SimpleNamespace(multiplex=True, dry_run=True, yes=True))
-
-hermes_cli.gateway_migrate.cmd_migrate(types.SimpleNamespace(backends=True, json=True, dry_run=True, yes=False, multiplex=False))
-
-hermes_cli.gateway_migrate.cmd_migrate(types.SimpleNamespace(backends=True, json=False, dry_run=True, yes=False, multiplex=False))
-
-hermes_cli.gateway_migrate.duplicate_credential_findings()
-
-hermes_cli.gateway_migrate.maybe_auto_migrate_after_update(restart_pending=True)
-
-hermes_cli.gateway_migrate.maybe_auto_migrate_after_update(restart_pending=False)
-
-hermes_cli.gateway_migrate.platform_serves_profile_prefix('sms', None)
-
-hermes_cli.gateway_migrate.platform_serves_profile_prefix('telegram', None)
-
-hermes_cli.gateway_migrate.platform_serves_profile_prefix('line', None)
-
-hermes_cli.gateway_migrate.platform_serves_profile_prefix('teams', None)
-
-hermes_cli.gateway_migrate.platform_serves_profile_prefix('webhook', None)
 
 hermes_cli.gateway_migrate_guards._guard_unix_user(types.SimpleNamespace(default=types.SimpleNamespace(uid=27182, has_system_unit=True)), types.SimpleNamespace(name='secondary', uid=31415, has_system_unit=True))
 
@@ -3876,8 +3674,6 @@ hermes_cli.process_identity._process_create_time(2008)
 
 hermes_cli.process_identity._reparented_orphan(555)
 
-hermes_cli.process_identity._start_supervisor_locked()
-
 hermes_cli.process_identity._update_supervised_pgids('register', [])
 
 hermes_cli.process_identity._update_supervised_pgids('unregister', [])
@@ -3901,8 +3697,6 @@ hermes_cli.process_identity._verified_boot_start(1906, 1798118016.07)
 hermes_cli.process_identity._verified_boot_start(1943, 1798118016.33)
 
 hermes_cli.process_identity._verified_boot_start(1944, 1798118016.34)
-
-hermes_cli.process_identity.attach_self_to_kill_on_close_job()
 
 hermes_cli.process_identity.build_spawn_tag('browser-harness-daemon', project_root=None)
 
@@ -3959,8 +3753,6 @@ hermes_cli.process_identity.parse_spawn_tag('v1:-:serve:5100:1755689000.123')
 hermes_cli.process_identity.parse_spawn_tag('v1:78a225b08a96:serve:999:1234.500')
 
 hermes_cli.process_identity.parse_spawn_tag(None)
-
-hermes_cli.process_identity.reap_orphaned_backend_owner(555, 55.0, kill_fn=None)
 
 hermes_cli.process_identity.register_child(25355, 'mcp-helper', project_root=None)
 
@@ -7039,8 +6831,6 @@ terminal_backends.local.routed_terminal_base()
 terminal_backends.local.served_model_cli_env()
 
 terminal_backends.local.served_profile_child_env(None, target_home=None, inherit_credentials=False, own_profile=None, template_env=None)
-
-terminal_backends.local.stop_foreground_scopes()
 
 terminal_backends.local.strip_launch_profile_env({'PATH': '/some/custom/bin'}, None, routed=None, bridged_terminal=True)
 
