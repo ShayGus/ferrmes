@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use super::{ADAPTER, Done};
-use crate::rules::{HermesError, live::Live, macros::for_python, values::Truth};
+use crate::rules::{HermesError, live::Live, macros::for_python};
 
 /// `asyncio.get_running_loop()`.
 pub(super) async fn event_loop<'a>(near: &Live<'a>) -> Done<Live<'a>> {

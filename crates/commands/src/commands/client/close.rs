@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 
 use super::super::step::{Step, except, reason};
 use super::open::{is_of_client, keep, start};
-use crate::rules::{Rule, live::Live, values::is_true};
+use crate::rules::{Rule, live::Live};
 
 pub(super) const RULES: &[Rule] = &[
     function!(LOG, |call| {
