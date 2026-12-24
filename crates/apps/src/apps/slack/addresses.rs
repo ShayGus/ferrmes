@@ -6,7 +6,10 @@
 
 use percent_encoding::percent_decode_str;
 
-use crate::rules::Rule;
+use crate::{
+    commands::step::Step,
+    rules::{Rule, live::Live, macros::inner},
+};
 
 pub(super) const RULES: &[Rule] = &[
     Rule::plain(
@@ -28,7 +31,25 @@ pub(super) const RULES: &[Rule] = &[
         &[],
         |call| Some(is_file_path(&call.get::<String>("path")?).into()),
     ),
+    inner!(
+        "plugins.platforms.slack.file_urls:_is_slack_host",
+        |call| async {
+            let address = Live::argument(call, "parsed");
+            let host: Option<String> = address.field("hostname").await?;
+            let scheme: String = address.field("scheme").await?;
+            Step::Ok(scheme == "https" && is_of_slack(&host.unwrap_or_default().to_lowercase()))
+        }
+    ),
 ];
+
+/// Whether this server is one of Slack.
+fn is_of_slack(host: &str) -> bool {
+    let host = host.trim_end_matches('.');
+    ["slack.com", "slack-files.com"].into_iter().any(|name| {
+        host.strip_suffix(name)
+            .is_some_and(|before| before.is_empty() || before.ends_with('.'))
+    })
+}
 
 /// The parts of an address as `urllib.parse.urlsplit` finds them.
 struct Address {
@@ -68,14 +89,8 @@ impl Address {
         })
     }
 
-    /// `plugins.platforms.slack.file_urls:_is_slack_host` of Hermes.
     fn is_of_slack(&self) -> bool {
-        let host = self.host.trim_end_matches('.');
-        let is_slack = |name: &str| {
-            host.strip_suffix(name)
-                .is_some_and(|before| before.is_empty() || before.ends_with('.'))
-        };
-        self.is_https && ["slack.com", "slack-files.com"].into_iter().any(is_slack)
+        self.is_https && is_of_slack(&self.host)
     }
 }
 

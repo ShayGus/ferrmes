@@ -63,7 +63,7 @@ fn fold(name: &str) -> String {
     let large = small.flat_map(|sign| {
         // The large form of the Turkish i without a point is the one of the usual i.
         let sign = if sign == 'ı' {
-            [sign].iter().copied().collect()
+            vec![sign]
         } else {
             sign.to_uppercase().collect::<Vec<_>>()
         };

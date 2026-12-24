@@ -1,0 +1,7462 @@
+{
+ "message": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "mention": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "app_mention",
+       "user": "U1",
+       "text": "<@U_BOT> hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "mention",
+     {
+      "type": "app_mention",
+      "user": "U1",
+      "text": "<@U_BOT> hi"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "other_event": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "reaction_added",
+       "user": "U1",
+       "item": {
+        "channel": "C1"
+       }
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "rest",
+     {
+      "type": "reaction_added",
+      "user": "U1",
+      "item": {
+       "channel": "C1"
+      }
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "many_in_order": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e0",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev0",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "text 0"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "text 1"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e2",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev2",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "text 2"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e3",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev3",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "text 3"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e4",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev4",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "text 4"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e5",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev5",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "text 5"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e6",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev6",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "text 6"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e7",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev7",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "text 7"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    8
+   ],
+   [
+    "heard",
+    8
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e0"
+      },
+      {
+       "envelope_id": "e1"
+      },
+      {
+       "envelope_id": "e2"
+      },
+      {
+       "envelope_id": "e3"
+      },
+      {
+       "envelope_id": "e4"
+      },
+      {
+       "envelope_id": "e5"
+      },
+      {
+       "envelope_id": "e6"
+      },
+      {
+       "envelope_id": "e7"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "text 0"
+     }
+    ],
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "text 1"
+     }
+    ],
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "text 2"
+     }
+    ],
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "text 3"
+     }
+    ],
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "text 4"
+     }
+    ],
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "text 5"
+     }
+    ],
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "text 6"
+     }
+    ],
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "text 7"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "from_itself": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U_BOT",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e2",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev2",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "yes"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    2
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      },
+      {
+       "envelope_id": "e2"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "yes"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "from_its_bot": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "bot_id": "B_BOT",
+       "text": "x"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [],
+   "connected": []
+  }
+ },
+ "from_other_bot": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "bot_id": "B2",
+       "text": "x"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "bot_id": "B2",
+      "text": "x"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "itself_joined": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "member_joined_channel",
+       "user": "U_BOT"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "rest",
+     {
+      "type": "member_joined_channel",
+      "user": "U_BOT"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "itself_changed_message": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "subtype": "message_changed",
+       "message": {
+        "user": "U_BOT"
+       }
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [],
+   "connected": []
+  }
+ },
+ "itself_deleted_message": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "subtype": "message_deleted",
+       "previous_message": {
+        "user": "U_BOT"
+       }
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [],
+   "connected": []
+  }
+ },
+ "itself_with_user_token": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U_BOT",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "token": "xoxp-1",
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxp-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U_BOT",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "command": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "slash_commands",
+     "envelope_id": "e1",
+     "payload": {
+      "command": "/hermes",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "slash_commands",
+     "envelope_id": "e2",
+     "payload": {
+      "command": "/model",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    2
+   ],
+   [
+    "heard",
+    2
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      },
+      {
+       "envelope_id": "e2"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "command",
+     {
+      "command": "/hermes",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     }
+    ],
+    [
+     "command",
+     {
+      "command": "/model",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "unknown_command": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "slash_commands",
+     "envelope_id": "e1",
+     "payload": {
+      "command": "/other",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    0
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": []
+    }
+   ],
+   "heard": [],
+   "connected": []
+  }
+ },
+ "click": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "interactive",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "block_actions",
+      "team": {
+       "id": "T1"
+      },
+      "user": {
+       "id": "U1"
+      },
+      "actions": [
+       {
+        "type": "button",
+        "action_id": "hermes_approve_once",
+        "block_id": "b",
+        "value": "v"
+       }
+      ]
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "interactive",
+     "envelope_id": "e2",
+     "payload": {
+      "type": "block_actions",
+      "team": {
+       "id": "T1"
+      },
+      "user": {
+       "id": "U1"
+      },
+      "actions": [
+       {
+        "type": "button",
+        "action_id": "hermes_clarify_choice_12",
+        "block_id": "b",
+        "value": "v"
+       }
+      ]
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    2
+   ],
+   [
+    "heard",
+    2
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      },
+      {
+       "envelope_id": "e2"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "button",
+     {
+      "type": "button",
+      "action_id": "hermes_approve_once",
+      "block_id": "b",
+      "value": "v"
+     }
+    ],
+    [
+     "choice",
+     {
+      "type": "button",
+      "action_id": "hermes_clarify_choice_12",
+      "block_id": "b",
+      "value": "v"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "unknown_click": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "interactive",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "block_actions",
+      "team": {
+       "id": "T1"
+      },
+      "user": {
+       "id": "U1"
+      },
+      "actions": [
+       {
+        "type": "button",
+        "action_id": "something",
+        "block_id": "b",
+        "value": "v"
+       }
+      ]
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    0
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": []
+    }
+   ],
+   "heard": [],
+   "connected": []
+  }
+ },
+ "click_without_button": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "interactive",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "block_actions",
+      "team": {
+       "id": "T1"
+      },
+      "user": {
+       "id": "U1"
+      },
+      "actions": []
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    0
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": []
+    }
+   ],
+   "heard": [],
+   "connected": []
+  }
+ },
+ "old_click": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "interactive",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "interactive_message",
+      "callback_id": "hermes_approve_once",
+      "actions": [
+       {
+        "name": "a",
+        "value": "b"
+       }
+      ],
+      "user": {
+       "id": "U1"
+      },
+      "team": {
+       "id": "T1"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "button",
+     {
+      "name": "a",
+      "value": "b"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "dialog": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "interactive",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "dialog_submission",
+      "callback_id": "hermes_approve_once",
+      "submission": {
+       "a": "b"
+      },
+      "user": {
+       "id": "U1"
+      },
+      "team": {
+       "id": "T1"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "button",
+     {
+      "type": "dialog_submission",
+      "callback_id": "hermes_approve_once",
+      "submission": {
+       "a": "b"
+      },
+      "user": {
+       "id": "U1"
+      },
+      "team": {
+       "id": "T1"
+      }
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "form": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "interactive",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "view_submission",
+      "team": {
+       "id": "T1"
+      },
+      "user": {
+       "id": "U1"
+      },
+      "view": {
+       "type": "modal",
+       "callback_id": "hermes_vault_code_submit",
+       "state": {
+        "values": {}
+       }
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1",
+       "payload": {
+        "response_action": "errors",
+        "errors": {
+         "code": "wrong"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "form",
+     {
+      "type": "modal",
+      "callback_id": "hermes_vault_code_submit",
+      "state": {
+       "values": {}
+      }
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "closed_form": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "interactive",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "view_closed",
+      "team": {
+       "id": "T1"
+      },
+      "user": {
+       "id": "U1"
+      },
+      "view": {
+       "type": "modal",
+       "callback_id": "hermes_vault_code_submit",
+       "state": {
+        "values": {}
+       }
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    0
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": []
+    }
+   ],
+   "heard": [],
+   "connected": []
+  }
+ },
+ "shortcut": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "interactive",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "shortcut",
+      "callback_id": "hermes_approve_once",
+      "user": {
+       "id": "U1"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    0
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {}
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": []
+    }
+   ],
+   "heard": [],
+   "connected": []
+  }
+ },
+ "no_listener": {
+  "listeners": [],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    0
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": []
+    }
+   ],
+   "heard": [],
+   "connected": []
+  }
+ },
+ "event_without_type": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "user": "U1"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    0
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": []
+    }
+   ],
+   "heard": [],
+   "connected": []
+  }
+ },
+ "challenge": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "url_verification",
+      "challenge": "abc"
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1",
+       "payload": {
+        "challenge": "abc"
+       }
+      }
+     ]
+    }
+   ],
+   "heard": [],
+   "connected": []
+  }
+ },
+ "ssl_check": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "ssl_check": "1",
+      "token": "x"
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [],
+   "connected": []
+  }
+ },
+ "app_is_gone": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "app_uninstalled"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "rest",
+     {
+      "type": "app_uninstalled"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "text_payload": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": "some text",
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    0
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {}
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": []
+    }
+   ],
+   "heard": [],
+   "connected": []
+  }
+ },
+ "number_payload": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": 5,
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e2",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev2",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e2"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "no_envelope": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "payload": {}
+    }
+   ],
+   [
+    "send",
+    {
+     "envelope_id": "e1"
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e2",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev2",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e2"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "no_json": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    "pong"
+   ],
+   [
+    "send",
+    ""
+   ],
+   [
+    "send",
+    "{broken"
+   ],
+   [
+    "send",
+    "[1]"
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e2",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev2",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e2"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "half_letters": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    "{\"type\": \"events_api\", \"envelope_id\": \"e1\", \"payload\": {\"type\": \"event_callback\", \"event\": {\"type\": \"message\", \"text\": \"a\\ud83d\"}}}"
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {}
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "text": "a�"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "number_as_id": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": 7,
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": 7
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "answer_text": {
+  "listeners": [
+   {
+    "name": "a",
+    "wants": "command",
+    "does": "text",
+    "is": "/a"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "slash_commands",
+     "envelope_id": "e1",
+     "payload": {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1",
+       "payload": {
+        "text": "only you",
+        "response_type": "ephemeral"
+       }
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "a",
+     {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "answer_two_times": {
+  "listeners": [
+   {
+    "name": "a",
+    "wants": "command",
+    "does": "text_text",
+    "is": "/a"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "slash_commands",
+     "envelope_id": "e1",
+     "payload": {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1",
+       "payload": {
+        "text": "one"
+       }
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "a",
+     {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "answer_late": {
+  "listeners": [
+   {
+    "name": "a",
+    "wants": "command",
+    "does": "late",
+    "is": "/a"
+   },
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "slash_commands",
+     "envelope_id": "e1",
+     "payload": {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e2",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev2",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    2
+   ],
+   [
+    "heard",
+    2
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e2"
+      },
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "a",
+     {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     }
+    ],
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "answer_never": {
+  "listeners": [
+   {
+    "name": "a",
+    "wants": "command",
+    "does": "nothing",
+    "is": "/a"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "slash_commands",
+     "envelope_id": "e1",
+     "payload": {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    0
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    3.6
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": []
+    }
+   ],
+   "heard": [
+    [
+     "a",
+     {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "answer_never_then_next": {
+  "listeners": [
+   {
+    "name": "a",
+    "wants": "command",
+    "does": "nothing",
+    "is": "/a"
+   },
+   {
+    "name": "b",
+    "wants": "command",
+    "does": "ack",
+    "has": "/"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "slash_commands",
+     "envelope_id": "e1",
+     "payload": {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    2
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "a",
+     {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     }
+    ],
+    [
+     "b",
+     {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "answer_too_late": {
+  "listeners": [
+   {
+    "name": "a",
+    "wants": "command",
+    "does": "too_late",
+    "is": "/a"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "slash_commands",
+     "envelope_id": "e1",
+     "payload": {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    0
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    4.6
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": []
+    }
+   ],
+   "heard": [
+    [
+     "a",
+     {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "fails": {
+  "listeners": [
+   {
+    "name": "a",
+    "wants": "command",
+    "does": "fail",
+    "is": "/a"
+   },
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "slash_commands",
+     "envelope_id": "e1",
+     "payload": {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e2",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev2",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    2
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e2"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "a",
+     {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     }
+    ],
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "fails_later": {
+  "listeners": [
+   {
+    "name": "a",
+    "wants": "command",
+    "does": "late_fail",
+    "is": "/a"
+   },
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "slash_commands",
+     "envelope_id": "e1",
+     "payload": {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e2",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev2",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    2
+   ],
+   [
+    "heard",
+    2
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e2"
+      },
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "a",
+     {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     }
+    ],
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "event_fails": {
+  "listeners": [
+   {
+    "name": "a",
+    "wants": "event",
+    "does": "fail",
+    "is": "message"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e2",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev2",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    2
+   ],
+   [
+    "heard",
+    2
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      },
+      {
+       "envelope_id": "e2"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "a",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ],
+    [
+     "a",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "event_without_answer": {
+  "listeners": [
+   {
+    "name": "a",
+    "wants": "event",
+    "does": "nothing",
+    "is": "message"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "a",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "first_one_wins": {
+  "listeners": [
+   {
+    "name": "a",
+    "wants": "event",
+    "does": "ack",
+    "has": "mess"
+   },
+   {
+    "name": "b",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "a",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "no_login": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "slash_commands",
+     "envelope_id": "e2",
+     "payload": {
+      "command": "/new",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    2
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "auth": [
+   {
+    "ok": false,
+    "error": "account_inactive"
+   },
+   {
+    "ok": false,
+    "error": "account_inactive"
+   }
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1",
+       "payload": {
+        "text": ":warning: We apologize, but for some unknown reason, your installation with this app is no longer available. Please reinstall this app into your workspace :bow:"
+       }
+      },
+      {
+       "envelope_id": "e2",
+       "payload": {
+        "text": ":warning: We apologize, but for some unknown reason, your installation with this app is no longer available. Please reinstall this app into your workspace :bow:"
+       }
+      }
+     ]
+    }
+   ],
+   "heard": [],
+   "connected": []
+  }
+ },
+ "login_works_later": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    0.4
+   ]
+  ],
+  "auth": [
+   {
+    "ok": false,
+    "error": "x"
+   }
+  ],
+  "after": [
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e2",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev2",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    2
+   ],
+   [
+    "heard",
+    1
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1",
+       "payload": {
+        "text": ":warning: We apologize, but for some unknown reason, your installation with this app is no longer available. Please reinstall this app into your workspace :bow:"
+       }
+      },
+      {
+       "envelope_id": "e2"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "login_breaks": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    0
+   ],
+   [
+    "heard",
+    0
+   ],
+   [
+    "rest",
+    2
+   ]
+  ],
+  "auth": [
+   "drop",
+   "drop"
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": []
+    }
+   ],
+   "heard": [],
+   "connected": []
+  }
+ },
+ "slack_wants_a_new_one": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "send",
+    {
+     "type": "disconnect",
+     "reason": "refresh_requested"
+    }
+   ],
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "hello",
+     "num_connections": 1,
+     "debug_info": {
+      "host": "x"
+     }
+    }
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e2",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev2",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "connected"
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    },
+    {
+     "ticket": "2",
+     "frames": [
+      {
+       "envelope_id": "e2"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ],
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": [
+    true
+   ]
+  }
+ },
+ "slack_closes": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "close"
+   ],
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e2",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev2",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "connected"
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    },
+    {
+     "ticket": "2",
+     "frames": [
+      {
+       "envelope_id": "e2"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ],
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": [
+    true
+   ]
+  }
+ },
+ "connection_breaks": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "drop"
+   ],
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e2",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev2",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "connected"
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    },
+    {
+     "ticket": "2",
+     "frames": [
+      {
+       "envelope_id": "e2"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ],
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": [
+    true
+   ]
+  }
+ },
+ "connection_is_silent": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "mute"
+   ],
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e2",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev2",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "connected"
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    },
+    {
+     "ticket": "2",
+     "frames": [
+      {
+       "envelope_id": "e2"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ],
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": [
+    true
+   ]
+  }
+ },
+ "late_answer_on_the_new_one": {
+  "listeners": [
+   {
+    "name": "a",
+    "wants": "command",
+    "does": "slow",
+    "is": "/a"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "slash_commands",
+     "envelope_id": "e1",
+     "payload": {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "heard",
+    1
+   ],
+   [
+    "send",
+    {
+     "type": "disconnect",
+     "reason": "warning"
+    }
+   ],
+   [
+    "connect"
+   ],
+   [
+    "frames",
+    1
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ],
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": []
+    },
+    {
+     "ticket": "2",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "a",
+     {
+      "command": "/a",
+      "text": "x y",
+      "user_id": "U1",
+      "team_id": "T1",
+      "channel_id": "C1"
+     }
+    ]
+   ],
+   "connected": []
+  }
+ },
+ "no_address_at_first": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "open": [
+   {
+    "ok": false,
+    "error": "internal_error"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "connected"
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": [
+    true
+   ]
+  }
+ },
+ "too_many_at_first": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "open": [
+   "ratelimited"
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "connected"
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": [
+    true
+   ]
+  }
+ },
+ "answers_pings": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "rest",
+    3.5
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "connected"
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": [
+    true
+   ],
+   "pings": true
+  }
+ },
+ "stops": {
+  "listeners": [
+   {
+    "name": "message",
+    "wants": "event",
+    "does": "ack",
+    "is": "message"
+   },
+   {
+    "name": "mention",
+    "wants": "event",
+    "does": "ack",
+    "is": "app_mention"
+   },
+   {
+    "name": "rest",
+    "wants": "event",
+    "does": "ack",
+    "has": ".*"
+   },
+   {
+    "name": "command",
+    "wants": "command",
+    "does": "ack",
+    "has": "^/(?:hermes|new|model)$"
+   },
+   {
+    "name": "button",
+    "wants": "action",
+    "does": "ack",
+    "is": "hermes_approve_once"
+   },
+   {
+    "name": "choice",
+    "wants": "action",
+    "does": "ack",
+    "has": "^hermes_clarify_choice_\\d+$"
+   },
+   {
+    "name": "form",
+    "wants": "view",
+    "does": "errors",
+    "is": "hermes_vault_code_submit"
+   }
+  ],
+  "steps": [
+   [
+    "connect"
+   ],
+   [
+    "send",
+    {
+     "type": "events_api",
+     "envelope_id": "e1",
+     "payload": {
+      "type": "event_callback",
+      "team_id": "T1",
+      "event_id": "Ev1",
+      "event": {
+       "type": "message",
+       "user": "U1",
+       "channel": "C1",
+       "ts": "1.1",
+       "text": "hi"
+      }
+     },
+     "accepts_response_payload": true
+    }
+   ],
+   [
+    "frames",
+    1
+   ],
+   [
+    "connected"
+   ],
+   [
+    "stop"
+   ],
+   [
+    "connected"
+   ],
+   [
+    "rest",
+    1.5
+   ]
+  ],
+  "result": {
+   "calls": [
+    [
+     "apps.connections.open",
+     "Bearer xapp-1",
+     {}
+    ],
+    [
+     "auth.test",
+     "Bearer xoxb-1",
+     {
+      "team_id": "T1"
+     }
+    ]
+   ],
+   "connections": [
+    {
+     "ticket": "1",
+     "frames": [
+      {
+       "envelope_id": "e1"
+      }
+     ]
+    }
+   ],
+   "heard": [
+    [
+     "message",
+     {
+      "type": "message",
+      "user": "U1",
+      "channel": "C1",
+      "ts": "1.1",
+      "text": "hi"
+     }
+    ]
+   ],
+   "connected": [
+    true,
+    false
+   ]
+  }
+ }
+}

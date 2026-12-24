@@ -192,11 +192,8 @@ fn number(row: &Row, name: &str) -> Option<f64> {
 
 /// It is `tui_gateway.project_tree:_session_time` of Hermes.
 fn time(row: &Row) -> f64 {
-    let times = ["last_active", "started_at"].into_iter();
-    times
-        .filter_map(|name| number(row, name))
-        .next()
-        .unwrap_or_default()
+    let mut times = ["last_active", "started_at"].into_iter();
+    times.find_map(|name| number(row, name)).unwrap_or_default()
 }
 
 /// Two chats with the same time have an order too, so that no page shows a chat twice.
@@ -498,7 +495,8 @@ pub(super) struct Project {
     pub(super) color: Value,
     pub(super) icon: Value,
     pub(super) is_auto: bool,
-    pub(super) is_no_project: bool,
+    #[serde(rename = "isNoProject")]
+    pub(super) is_home: bool,
     #[serde(rename = "sessionCount")]
     pub(super) count: usize,
     pub(super) last_active: f64,
@@ -524,7 +522,7 @@ impl Project {
             color: Value::Null,
             icon: Value::Null,
             is_auto: false,
-            is_no_project: false,
+            is_home: false,
             count: chats.len(),
             last_active: last_time(chats),
             total_tokens: tokens(chats),
@@ -541,7 +539,7 @@ impl Project {
     fn home(chats: Vec<Arc<Row>>, wishes: &Wishes) -> Self {
         let id = HOME.to_owned();
         let mut home = Self::new(id, HOME_LABEL.to_owned(), Value::Null, &chats, wishes);
-        home.is_no_project = true;
+        home.is_home = true;
         home.repos = vec![Repository::home(
             Lane::home(chats, None, wishes),
             home.count,
@@ -576,11 +574,8 @@ fn cost(chats: &[Arc<Row>]) -> Value {
     }
     let (mut sum, mut lost) = (0.0_f64, 0.0_f64);
     for row in chats {
-        let names = ["actual_cost_usd", "estimated_cost_usd"].into_iter();
-        let price = names
-            .filter_map(|name| number(row, name))
-            .next()
-            .unwrap_or_default();
+        let mut names = ["actual_cost_usd", "estimated_cost_usd"].into_iter();
+        let price = names.find_map(|name| number(row, name)).unwrap_or_default();
         let next = sum + price;
         lost += if sum.abs() >= price.abs() {
             (sum - next) + price
@@ -872,7 +867,7 @@ pub(super) async fn build(world: &World<'_>, input: &Input, wishes: &Wishes) -> 
         known.insert(id_of(project)?);
     }
     let owners = Owners::new(&projects);
-    let mut owned: HashMap<&str, Vec<Arc<Row>>> = HashMap::new();
+    let mut inside: HashMap<&str, Vec<Arc<Row>>> = HashMap::new();
     let (mut free, mut loose) = (Vec::new(), Vec::new());
     for row in &input.chats {
         // A person put the chat into a project, or with an empty text into none.
@@ -886,7 +881,7 @@ pub(super) async fn build(world: &World<'_>, input: &Input, wishes: &Wishes) -> 
             _ if projects.is_empty() => None,
             _ => owners.of_chat(world, row).await?.map(id_of).transpose()?,
         };
-        let list = owner.map_or(&mut free, |owner| owned.entry(owner).or_default());
+        let list = owner.map_or(&mut free, |owner| inside.entry(owner).or_default());
         list.push(Arc::clone(row));
     }
     let mut tree = Tree {
@@ -896,7 +891,7 @@ pub(super) async fn build(world: &World<'_>, input: &Input, wishes: &Wishes) -> 
     };
     for project in &projects {
         let id = id_of(project)?;
-        let chats = owned.remove(id).unwrap_or_default();
+        let chats = inside.remove(id).unwrap_or_default();
         if wishes.only.as_ref().is_some_and(|only| only != id) {
             tree.claimed.extend(ids(&chats));
             continue;

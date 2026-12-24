@@ -59,6 +59,9 @@ const AFTER_REFUSAL: [f64; 4] = [60.0, 120.0, 240.0, 300.0];
 const JITTER: f64 = 0.1;
 
 pub(super) const RULES: &[Rule] = &[
+    // The other side said no. It counts as false, as an answer that nobody can use.
+    plain!("gateway.scale_to_zero:_Refused.__bool__", &[], || false),
+    plain!("gateway.scale_to_zero:_Refused.__repr__", &[], || "REFUSED"),
     flow!(
         "gateway.scale_to_zero:_env_str",
         |call, key: String| async { Variables::of(call).get(&key).await }
