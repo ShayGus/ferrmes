@@ -10,6 +10,7 @@ mod automation;
 #[cfg(test)]
 mod bridge;
 mod busy;
+mod clients;
 mod commands;
 mod delivery;
 mod files;
@@ -22,6 +23,7 @@ mod rules;
 mod swap;
 mod text;
 mod time;
+mod turn;
 
 use std::{ffi::OsString, process::ExitStatus};
 

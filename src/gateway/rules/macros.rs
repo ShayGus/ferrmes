@@ -52,10 +52,19 @@ use serde::Serialize;
 
 use super::{Answer, HermesError};
 
+const FOR_PYTHON: &str = "ferrmes:for_python";
+
+/// The error of a function that found a value that Rust cannot hold. Python does all of the work then, so nothing may
+/// have changed before.
+pub(in crate::gateway) fn for_python() -> HermesError {
+    HermesError::new(FOR_PYTHON, "Python must do this")
+}
+
 /// The answer of a function that can fail. The error goes on in Python.
 pub(in crate::gateway) fn answer(result: Result<impl Serialize, HermesError>) -> Option<Answer> {
     match result {
         Ok(value) => Answer::of(&value),
+        Err(error) if error.is(FOR_PYTHON) => None,
         Err(error) => Some(Answer::raises(error)),
     }
 }

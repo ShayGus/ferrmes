@@ -44,7 +44,7 @@ mod history;
 mod hold;
 mod local;
 mod login;
-mod loose;
+pub(super) mod loose;
 mod model;
 mod mutate;
 mod offer;

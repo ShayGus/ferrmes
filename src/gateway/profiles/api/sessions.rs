@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use super::{options::as_bool, reply::refused};
 use crate::gateway::{
-    profiles::http::{Halt, Made, Reply, ask, finish, is_a, or_python, tell, text_of},
-    python::{NoValue, integer, is_exact, is_true, parse, str_of, strip},
+    profiles::http::{Halt, Made, Reply, ask, finish, is_a, or_python, readable, tell, text_of},
+    python::{NoValue, integer, is_true, parse, str_of, strip},
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
@@ -337,20 +337,15 @@ async fn read_body(call: &Call) -> Result<Live<'_>, Value> {
 /// The body of the request.
 pub(super) async fn body(call: &Call) -> Result<Value, Halt> {
     let request = json!([Object::argument("request")]);
-    let body = tell::<Tuple<(Value, Value)>>(call, "self", "_read_json_body", request).await;
-    match body {
-        Ok(Tuple {
-            items: (body, Value::Null),
-        }) => {
-            let is_whole = is_exact(&body) && body.get("$map").is_none();
-            or_python(is_whole.then_some(body))
-        }
-        Ok(Tuple {
-            items: (_, refusal),
-        }) => Err(Halt::Done(Box::new(refusal.into()))),
-        // Rust cannot hold each text that Python can.
-        Err(error) if error.is("builtins:RuntimeError") => Err(Halt::ForPython),
-        Err(error) => Err(error.into()),
+    let body: Result<Tuple<(Plain, Value)>, _> =
+        tell(call, "self", "_read_json_body", request).await;
+    let Tuple {
+        items: (Plain(body), refusal),
+    } = readable(body)?;
+    if refusal.is_null() {
+        Ok(body)
+    } else {
+        Err(refusal.into())
     }
 }
 

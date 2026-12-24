@@ -223,6 +223,8 @@ impl LiveText<'_> {
     /// Takes the complete answer of the agent, which can have more than the live text.
     /// It is `gateway.stream_consumer:GatewayStreamConsumer._adopt_final_text` of Hermes.
     pub(super) async fn take_final_text(&mut self, text: &str) -> Result<()> {
+        // The answer becomes a file.
+        // It is `gateway.stream_consumer_ceiling:StreamCeilingMixin._ceiling_adopt_final` of Hermes.
         if self.state.ceiling_hit {
             self.state.handoff_final = Some(text.to_owned());
             return Ok(());

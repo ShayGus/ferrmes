@@ -9,7 +9,8 @@ usage: pieces.py [--write] [--files PIECE]
 `lists/pieces.tsv` gives each Hermes module to one piece: the first pattern that fits counts. The Rust functions are
 the entries of the rule lists in `src/gateway/`, and those that a comment names: `gateway.chat_mute:is_muted` of Hermes.
 That is a function that only other Rust code calls, so it has no entry. In a module of `lists/whole_modules.txt` all
-functions count. `--files` prints the modules of one piece, with their lines and the number of their functions.
+functions count. A gateway cannot reach the functions of `lists/not_reached.tsv`, and it never runs a function whose
+body is only `...`: they are in the first number, but not in the second one. `--files` prints the modules of one piece, with their lines and the number of their functions.
 """
 import argparse
 import ast
@@ -24,6 +25,7 @@ KIT = Path(__file__).resolve().parent
 HERMES, PORTING = KIT / "hermes", KIT.parent / "PORTING.md"
 SUMS = KIT.parent / "src/gateway/rules/hermes.tsv"
 BEGIN, END = "<!-- test-kit/pieces.py writes this table -->\n", "<!-- end of the table -->\n"
+BEGIN_LIST, END_LIST = "<!-- test-kit/pieces.py writes this list -->\n", "<!-- end of the list -->\n"
 
 
 def functions(path):
@@ -39,6 +41,24 @@ def functions(path):
     return names
 
 
+def stubs(path):
+    """The names of the functions without code: `...` as the only line, with or without a text about it."""
+    empty = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.ClassDef):
+            for part in node.body:
+                lines = [line for line in getattr(part, "body", []) if isinstance(part, (ast.FunctionDef, ast.AsyncFunctionDef))]
+                texts = [line.value.value for line in lines if isinstance(line, ast.Expr) and isinstance(line.value, ast.Constant)]
+                if lines and len(texts) == len(lines) and texts[-1] is ...:
+                    empty.add(f"{node.name}.{part.name}")
+    return empty
+
+
+def between(text, begin, end, new):
+    before, _, rest = text.partition(begin)
+    return before + begin + new + end + rest.partition(end)[2]
+
+
 def method(node):
     """The name of a function `_` of the terminal server: with the method that it answers, as in a rule."""
     calls = (line.args[0] for line in node.decorator_list if isinstance(line, ast.Call) and line.args)
@@ -46,6 +66,12 @@ def method(node):
     # This decorator has only the last part of the name.
     first = "mcp.servers." if any(ast.unparse(line).startswith("_mcp_rpc(") for line in node.decorator_list) else ""
     return ".".join(["_", *(first + name for name in names[:1])])
+
+
+def macros(path):
+    """The macros that write the first part of a name, such as `concat!("gateway.run:", $name)`."""
+    first = r"macro_rules! (\w+) \{\s*\(\$name:literal\) => \{\s*concat!\(([^$]+)\$name"
+    return {macro: "".join(re.findall(r"[\w.:]+", parts)) for macro, parts in re.findall(first, path.read_text())} if path.exists() else {}
 
 
 def main():
@@ -77,23 +103,53 @@ def main():
         constants = dict(re.findall(r"^const (\w+): &str = \"([\w.]+:[\w.]+)\";", code, re.MULTILINE))
         names |= {constants.get(name, "") for name in re.findall(r"(?:Rule::\w+|\w+!)\(\s*([A-Z_]+),", code)}
         # A macro of the file can write the name of the module, and then the list has only the names of the functions.
-        if module := re.search(r"concat!\(\"([\w.]+):\", \$name\)", code):
-            names |= {f"{module[1]}:{name}" for name in re.findall(r"^    \w+!\(\s*\"([\w.]+)\"", code, re.MULTILINE)}
+        if first := re.search(r"concat!\(\"([\w.]+:[\w.]*)\", \$name\)", code):
+            names |= {first[1] + name for name in re.findall(r"^    \w+!\(\s*\"([\w.]+)\"", code, re.MULTILINE)}
+        # A macro of the file or of its folder can also write the first part of one name.
+        firsts = macros(path.parent / "mod.rs") | macros(path)
+        firsts["concat"] = ""
+        for macro, parts in re.findall(r"Rule::\w+\(\s*(\w+)!\(([\s\w.:\",]+)\)", code):
+            names.add(firsts.get(macro, "") + "".join(re.findall(r"[\w.:]+", parts)))
+        # A name that the file needs more than once is a constant.
+        for name, macro, text in re.findall(r"const (\w+): &str =\s*(?:(\w+)!\()?\s*\"([\w.:]+)\"", code):
+            if re.search(rf"Rule::\w+\(\s*{name}\b", code):
+                names.add(firsts.get(macro, "") + text)
     whole = set((KIT / "lists" / "whole_modules.txt").read_text().split())
     rust = collections.defaultdict(set)
     for name in names - {""}:
         module, _, function = name.partition(":")
         rust[module.replace(".", "/")].add(function)
-    table = "| Piece | Hermes files | Lines | Functions | In Rust |\n| --- | ---: | ---: | ---: | ---: |\n"
+    reasons = [line.split("\t") for line in (KIT / "lists" / "not_reached.tsv").read_text().splitlines()[1:]]
+    left_out = {name for name, _ in reasons}
+    table = "| Piece | Hermes files | Lines | Functions | In Rust | A gateway can reach | In Rust |\n"
+    table += "| --- | ---: | ---: | ---: | ---: | ---: | ---: |\n"
+    sums_of_all = [0] * 6
     for piece, modules in pieces.items():
-        count = sum(len(m[2]) for m in modules)
-        done = sum(name in whole or function in rust[name.removesuffix(".py").removesuffix("/__init__")]
-                   for name, _, functions_of_it in modules for function in functions_of_it)
-        table += f"| {piece} | {len(modules)} | {sum(m[1] for m in modules):,} | {count:,} | {done} |\n"
+        numbers = [len(modules), sum(m[1] for m in modules), 0, 0, 0, 0]
+        for name, _, functions_of_it in modules:
+            module = name.removesuffix(".py").removesuffix("/__init__")
+            empty = stubs(HERMES / name)
+            for function in functions_of_it:
+                is_reached = function not in empty and f"{module.replace('/', '.')}:{function}" not in left_out
+                is_rust = name in whole or function in rust[module]
+                for index, yes in enumerate((True, is_rust, is_reached, is_reached and is_rust), 2):
+                    numbers[index] += yes
+        sums_of_all = [a + b for a, b in zip(sums_of_all, numbers)]
+        table += f"| {piece} | " + " | ".join(f"{number:,}" for number in numbers) + " |\n"
+    table += "| **All** | " + " | ".join(f"{number:,}" for number in sums_of_all) + " |\n"
     print(table, end="")
     if options.write:
-        before, _, rest = PORTING.read_text().partition(BEGIN)
-        PORTING.write_text(before + BEGIN + table + END + rest.partition(END)[2])
+        kinds = collections.defaultdict(lambda: collections.defaultdict(list))
+        for name, reason in reasons:
+            module, _, function = name.partition(":")
+            kind = "Only the older server alone answers the request." if " alone answers " in reason else reason
+            kinds[kind][module].append(function)
+        text = ""
+        for kind, modules in kinds.items():
+            text += f"\n**{kind}**\n\n"
+            text += "".join(f"- `{module}`: {', '.join(names)}\n" for module, names in modules.items())
+        porting = between(PORTING.read_text(), BEGIN, END, table)
+        PORTING.write_text(between(porting, BEGIN_LIST, END_LIST, text + "\n"))
         SUMS.write_text(sums)
 
 

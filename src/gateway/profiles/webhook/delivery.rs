@@ -2,6 +2,7 @@
 //! goes to the same place.
 
 use base16ct::lower;
+use serde::de::IgnoredAny;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
@@ -10,9 +11,13 @@ use super::{
     routes::{OLD_PLATFORMS, is_known_platform},
 };
 use crate::gateway::{
-    profiles::http::{Halt, ask, finish, refusal, tell},
+    profiles::http::{Halt, ask, finish, later, made, part_of, refusal, tell},
     python::{is_true, json_dumps_compact, sorted, str_of},
-    rules::{Call, Rule, live::Live, values::Plain},
+    rules::{
+        Answer, Call, HermesError, Rule,
+        live::Live,
+        values::{Object, Plain, Truth},
+    },
 };
 
 pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
@@ -40,6 +45,11 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
                 )
             })
         },
+    ),
+    Rule::flow(
+        "gateway.platforms.webhook_delivery:retained_destination",
+        &[],
+        |call| Box::pin(async move { Some(Answer::result(saved_target(&call).await)) }),
     ),
 ];
 
@@ -173,4 +183,80 @@ async fn target_with_chat(call: &Call) -> Result<Map<String, Value>, Halt> {
     let chat: Option<Value> = chat.await?;
     target["deliver_extra"]["chat_id"] = chat.ok_or_else(|| refusal("not_found", None, None))?;
     Ok(target)
+}
+
+/// The target that was saved with the event. The settings of today must still allow it.
+async fn saved_target(call: &Call) -> Result<Value, HermesError> {
+    let (adapter, chat) = (Live::argument(call, "adapter"), Object::argument("chat_id"));
+    let runner = match adapter.child("gateway_runner").await? {
+        Some(runner) => Some(runner),
+        None => adapter.child("_message_handler.__self__").await?,
+    };
+    let check = "gateway.platforms.webhook_delivery:validate_destination";
+    let all = made(
+        "gateway.session_authorities:all_authorities",
+        json!([runner]),
+    );
+    let Truth(has_owners) = ask(call, "builtins:bool", json!([all])).await?;
+    if !has_owners {
+        let delivery = later(&adapter, "_delivery_info.get", json!([chat]), json!({}));
+        return ask(call, check, json!([delivery])).await;
+    }
+    // The answer goes out for one profile, and its own data has the target. Without a profile each one that this
+    // gateway serves can have it, because no other delivery has the same name.
+    let active = "gateway.session_authorities:active_authority";
+    let owners = if let Some(owner) = Live::name(call, active).make("", [&runner]).await? {
+        vec![owner]
+    } else {
+        let serving = "gateway.session_authorities:serving_authorities";
+        all_in(call, made(serving, json!([runner]))).await?
+    };
+    let mut found = Vec::new();
+    for owner in owners {
+        let store = "gateway.platforms.api_server_store:authority_store";
+        let store = Live::name(call, store).part_of("", [owner]).await?;
+        let find = "admissions.webhook_ingress_payloads";
+        let saved = later(&store, find, json!([]), json!({"chat_id": chat}));
+        found.extend(all_in(call, saved).await?);
+    }
+    let refuse = |reason| Err(refusal(reason, None, None));
+    let [saved] = found.as_slice() else {
+        return refuse("not_found");
+    };
+    let event = Live::name(call, "gateway.session_envelope:restore_native")
+        .part_of("", json!([saved, runner]))
+        .await?;
+    let content = saved.part_of("__getitem__", ["native_text_v1"]).await?;
+    let get = |name: &str| later(&content, "get", json!([name]), json!({}));
+    let args = json!([runner, event, get("provenance")]);
+    let () = ask::<IgnoredAny>(call, "gateway.session_envelope:_validate_native", args)
+        .await
+        .map(drop)?;
+    let source = [part_of(&event, "source")];
+    let runner = runner.ok_or_else(|| refusal("not_found", None, None))?;
+    let bot = runner.make("_adapter_for_source", source).await?;
+    let is_same = match &bot {
+        Some(bot) => bot.same(&adapter).await?,
+        None => false,
+    };
+    if !is_same {
+        return refuse("permission_denied");
+    }
+    let digest = "gateway.platforms.webhook_delivery:route_digest";
+    let digest: Value = ask(call, digest, json!([adapter, chat])).await?;
+    if content.call::<Value>("get", ["webhook_route"]).await? != digest {
+        return refuse("admission_conflict");
+    }
+    ask(call, check, json!([get("webhook_delivery")])).await
+}
+
+async fn all_in(call: &Call, items: Value) -> Result<Vec<Live<'_>>, HermesError> {
+    let items = Live::name(call, "builtins:list")
+        .part_of("", [items])
+        .await?;
+    let mut all = Vec::new();
+    for place in 0..items.length().await? {
+        all.extend(items.item(place).await?);
+    }
+    Ok(all)
 }

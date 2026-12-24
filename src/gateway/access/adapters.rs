@@ -314,17 +314,17 @@ pub(super) const RULES: &[Rule] = &[
 const ROUTE_NEEDS: &[&str] = &[whatsapp::FOLDERS, whatsapp::HOME, whatsapp::LAUNCH_HOME];
 
 /// The object as it is in Python.
-pub(super) fn object(found: Found<'_>) -> Answer {
+pub(in crate::gateway) fn object(found: Found<'_>) -> Answer {
     Answer::result(found.map(|found| json!(found)))
 }
 
 /// `found or {}`.
-pub(super) fn or_empty(found: Found<'_>) -> Answer {
+pub(in crate::gateway) fn or_empty(found: Found<'_>) -> Answer {
     Answer::result(found.map(|found| found.map_or_else(|| json!({}), |found| json!(found))))
 }
 
 /// The value of a key, as an object.
-pub(super) async fn get<'a>(dictionary: Option<&Live<'a>>, key: &Value) -> Found<'a> {
+pub(in crate::gateway) async fn get<'a>(dictionary: Option<&Live<'a>>, key: &Value) -> Found<'a> {
     match dictionary {
         Some(dictionary) => dictionary.make("get", json!([key])).await,
         None => Ok(None),
@@ -340,13 +340,13 @@ async fn contains(
 }
 
 /// Whether Python takes a field for true. A field that is not there is false.
-pub(super) async fn flag(object: &Live<'_>, path: &str) -> Result<bool, HermesError> {
+pub(in crate::gateway) async fn flag(object: &Live<'_>, path: &str) -> Result<bool, HermesError> {
     let Truth(flag) = object.known_field(path).await?.unwrap_or_default();
     Ok(flag)
 }
 
 /// The method of an object, if it has one with this name.
-pub(super) async fn method<'a>(object: Option<&Live<'a>>, name: &str) -> Found<'a> {
+pub(in crate::gateway) async fn method<'a>(object: Option<&Live<'a>>, name: &str) -> Found<'a> {
     let Some(object) = object else {
         return Ok(None);
     };
@@ -359,7 +359,10 @@ pub(super) async fn method<'a>(object: Option<&Live<'a>>, name: &str) -> Found<'
 }
 
 /// `str(value)`.
-pub(super) async fn text(near: &Live<'_>, value: &Value) -> Result<String, HermesError> {
+pub(in crate::gateway) async fn text(
+    near: &Live<'_>,
+    value: &Value,
+) -> Result<String, HermesError> {
     if let Some(text) = to_text(value) {
         return Ok(text);
     }
@@ -368,7 +371,10 @@ pub(super) async fn text(near: &Live<'_>, value: &Value) -> Result<String, Herme
 }
 
 /// `str(object.field or "")`.
-pub(super) async fn own_text(object: &Live<'_>, field: &str) -> Result<String, HermesError> {
+pub(in crate::gateway) async fn own_text(
+    object: &Live<'_>,
+    field: &str,
+) -> Result<String, HermesError> {
     let value: Value = object.field(field).await?;
     if is_true(&value) {
         text(object, &value).await
@@ -435,18 +441,18 @@ struct Owner {
 }
 
 /// The running gateway of Hermes, with its adapters and its settings. In a test it can have only a part of them.
-pub(super) struct Gateway<'a> {
-    pub(super) call: &'a Call,
-    pub(super) this: Live<'a>,
+pub(in crate::gateway) struct Gateway<'a> {
+    pub(in crate::gateway) call: &'a Call,
+    pub(in crate::gateway) this: Live<'a>,
 }
 
 impl<'a> Gateway<'a> {
-    pub(super) fn of(call: &'a Call) -> Self {
+    pub(in crate::gateway) fn of(call: &'a Call) -> Self {
         let this = Live::argument(call, "self");
         Self { call, this }
     }
 
-    pub(super) fn name(&self, name: &str) -> Live<'a> {
+    pub(in crate::gateway) fn name(&self, name: &str) -> Live<'a> {
         Live::name(self.call, name)
     }
 
@@ -527,7 +533,7 @@ impl<'a> Gateway<'a> {
     }
 
     /// Several profiles share this gateway.
-    pub(super) async fn has_profiles(&self) -> Result<bool, HermesError> {
+    pub(in crate::gateway) async fn has_profiles(&self) -> Result<bool, HermesError> {
         flag(&self.this, "config.multiplex_profiles").await
     }
 

@@ -76,7 +76,7 @@ pub(super) fn whole(value: &Value) -> i64 {
 }
 
 /// A number with a comma after each three digits, as `f"{number:,}"` writes it.
-pub(super) fn grouped(number: i64) -> String {
+pub(in crate::gateway) fn grouped(number: i64) -> String {
     let digits = number.unsigned_abs().to_string();
     let mut text = String::new();
     if number < 0 {

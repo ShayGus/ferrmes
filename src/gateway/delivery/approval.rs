@@ -101,7 +101,7 @@ pub(super) const RULES: &[Rule] = &[
         "gateway.platforms.base_exec_approval:exec_approval_cmd_budget",
         &[],
         |call, description: String, smart_denied: Value| async {
-            let card = Card::of(call).await?;
+            let card = Card::of(call, "adapter").await?;
             card.room(&description, is_true(&smart_denied)).await
         }
     ),
@@ -113,7 +113,7 @@ pub(super) const RULES: &[Rule] = &[
          description: AnyText,
          smart_denied: Value,
          full_command_shown: Value| async {
-            let card = Card::of(call).await?;
+            let card = Card::of(call, "adapter").await?;
             let (is_risky, is_shown) = (is_true(&smart_denied), is_true(&full_command_shown));
             let card = card.write(&command, description.0, is_risky, is_shown);
             Ok(Tuple { items: card.await? })
@@ -129,19 +129,12 @@ pub(super) const RULES: &[Rule] = &[
          command: String,
          metadata: Option<Dict>,
          truncated: Value| async {
-            let limit = Live::name(call, "approval.gate:restrict_gateway_approval_card_to_deny");
             let request = json!([session_key, request_id]);
-            if is_true(&truncated) {
-                let _: Value = limit.call("", request.clone()).await?;
-                let adapter = Live::argument(call, "adapter");
-                let metadata = metadata.unwrap_or_default().0;
-                if !send_command(&adapter, &chat_id, &command, metadata).await? {
-                    return Ok(false);
-                }
-            }
-            let is_free = json!({"restricted": false});
-            let _: Value = limit.call_named("", request, is_free).await?;
-            Ok(true)
+            let metadata = metadata.unwrap_or_default().0;
+            Card::of(call, "adapter")
+                .await?
+                .shows_all(&chat_id, &request, &command, metadata, is_true(&truncated))
+                .await
         }
     ),
     flow!(
@@ -180,7 +173,7 @@ async fn window(call: &Call, seconds: Value) -> Result<String> {
 }
 
 /// The last line of each question: without an answer, the command does not run.
-async fn deadline(call: &Call, seconds: Value) -> Result<String> {
+pub(super) async fn deadline(call: &Call, seconds: Value) -> Result<String> {
     let window = window(call, seconds).await?;
     own_text(call, "deadline", json!({"window": window})).await
 }
@@ -244,7 +237,7 @@ impl FenceSearch {
 const SHORTEST_COMMAND: i64 = 120;
 
 /// How an adapter writes its card.
-struct Card<'a> {
+pub(super) struct Card<'a> {
     call: &'a Call,
     adapter: Live<'a>,
     /// The size of a card. Without one, only the command has a limit.
@@ -252,8 +245,9 @@ struct Card<'a> {
 }
 
 impl<'a> Card<'a> {
-    async fn of(call: &'a Call) -> Result<Self> {
-        let adapter = Live::argument(call, "adapter");
+    /// `argument` is the name of the adapter in the arguments.
+    pub(super) async fn of(call: &'a Call, argument: &str) -> Result<Self> {
+        let adapter = Live::argument(call, argument);
         let most: Option<i64> = adapter.field("_EA_CARD_CAP").await?;
         Ok(Self {
             call,
@@ -280,7 +274,7 @@ impl<'a> Card<'a> {
 
     /// The room for the command.
     /// It is `gateway.platforms.base_exec_approval:exec_approval_cmd_budget` of Hermes.
-    async fn room(&self, reason: &str, is_risky: bool) -> Result<i64> {
+    pub(super) async fn room(&self, reason: &str, is_risky: bool) -> Result<i64> {
         let Some(most) = self.most else {
             return self.adapter.field("_EA_CMD_BUDGET").await;
         };
@@ -312,9 +306,36 @@ impl<'a> Card<'a> {
         self.adapter.call("_exec_approval_cmd_budget", args).await
     }
 
+    /// Whether the person can read the whole command. A request begins with only "Deny", and this ends here. When the
+    /// card cuts the command, all of it goes out before the card. It is
+    /// `gateway.platforms.base_exec_approval:card_shows_whole_command` of Hermes.
+    pub(super) async fn shows_all(
+        &self,
+        chat: &Value,
+        request: &Value,
+        command: &str,
+        metadata: Map<String, Value>,
+        is_cut: bool,
+    ) -> Result<bool> {
+        let limit = Live::name(
+            self.call,
+            "approval.gate:restrict_gateway_approval_card_to_deny",
+        );
+        if is_cut {
+            // The second card of a request begins with only "Deny" too.
+            limit.run("", request).await?;
+            if !send_command(&self.adapter, chat, command, metadata).await? {
+                return Ok(false);
+            }
+        }
+        let is_free = json!({"restricted": false});
+        limit.run_named("", request, is_free).await?;
+        Ok(true)
+    }
+
     /// The text of the card, and whether it cuts the command. `is_shown` says that the chat has the full command
     /// already.
-    async fn write(
+    pub(super) async fn write(
         &self,
         command: &str,
         mut reason: String,
