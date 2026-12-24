@@ -93,7 +93,8 @@ async fn client(world: &World, server: &Server) -> Val {
 #[tokio::test]
 async fn a_call_gives_the_answer_or_the_error_of_python() {
     let world = World::new([NAMES, LOG]);
-    let server = Server::start(json!({"auth": [null, "ratelimited"]})).await;
+    let server =
+        Server::start(json!({"auth": [{"ok": true, "user_id": "U_BOT"}, "ratelimited"]})).await;
     let client = client(&world, &server).await;
     assert_eq!(field(&client, "token").text(), Some("xoxb-1"));
     assert!(field(&client, "proxy").is_none());
@@ -187,9 +188,8 @@ async fn a_message_reaches_the_function_that_wants_it() {
     for (number, payload) in frames.iter().enumerate() {
         let frame = json!({"type": "any", "envelope_id": number, "payload": payload});
         let send = Order::Send(frame.to_string());
-        let seen = server.seen.lock().unwrap();
-        seen.connections[0].orders.send(send).ok().unwrap();
-        drop(seen);
+        let orders = server.seen.lock().unwrap().connections[0].orders.clone();
+        orders.send(send).ok().unwrap();
         server
             .until(|seen| seen.connections[0].frames.len() > number)
             .await;
