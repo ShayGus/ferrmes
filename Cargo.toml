@@ -75,6 +75,7 @@ ferrmes-automation = { path = "crates/automation" }
 ferrmes-apps = { path = "crates/apps" }
 ferrmes-relay = { path = "crates/relay" }
 async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
 brotli-decompressor = "6.4.2"
@@ -111,6 +112,7 @@ tokio-io-timeout = "1.2.1"
 tokio-rustls = "0.26.6"
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
+tower-http = { version = "0.7.1", features = ["set-header"] }
 tower-service = "0.3.3"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
