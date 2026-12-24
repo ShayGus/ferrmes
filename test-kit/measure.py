@@ -6,8 +6,8 @@ usage: measure.py [-n RUNS] [-m MESSAGES] [--telegram | --http] COMMAND...
 
 example: measure.py test-kit/venv/bin/hermes target/release/ferrmes
 
-`--calls` prints which functions cost messages between Python and Rust for one answer. A function that needs 2 or more
-belongs in `src/gateway/rules/often.rs`. The messages come from the `hermes` command, or with `--telegram` from a person
+`--calls` prints which functions cost messages between Python and Rust for the start and for one answer. A function that
+needs 20 or more for the start, or 2 or more for one answer, belongs in `src/gateway/rules/often.rs`. The messages come from the `hermes` command, or with `--telegram` from a person
 in Telegram, whose way through the gateway is much longer, or with `--http` from a program that uses the HTTP API.
 
 The model server answers at once, so the time of an answer is the time of the gateway and of its agent. The memory is
@@ -173,6 +173,8 @@ def calls(way, command, messages):
         log = Path(folder, "calls")
         with contextlib.closing(way(command, {"PYTHONPATH": folder, "FERRMES_CALLS": str(log)})) as person:
             person.start()
+            time.sleep(3)  # the work after the start
+            of_start = collections.Counter(log.read_text().splitlines())
             person.talk()
             for number in range(messages + 1):
                 person.ask(number)
@@ -180,10 +182,11 @@ def calls(way, command, messages):
                 if number == 0:
                     before = len(log.read_text().splitlines())
             count = collections.Counter(log.read_text().splitlines()[before:])
-    print(f"{count.total() / messages:8.1f} for one answer")
-    for name, number in count.most_common():
-        if number >= messages:
-            print(f"{number / messages:8.1f} {name}")
+    for what, count, times, least in ("the start", of_start, 1, 20), ("one answer", count, messages, 1):
+        print(f"{count.total() / times:8.1f} for {what}")
+        for name, number in count.most_common():
+            if number >= least * times:
+                print(f"{number / times:8.1f} {name}")
 
 
 def main():

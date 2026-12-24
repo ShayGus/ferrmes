@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: early work.** The gateway of ferrmes can take the place of the gateway of Hermes: chats of the `hermes` command, chat apps, webhooks, timed jobs, profiles and the HTTP interface work. But most of its functions are still the Python ones of an installed Hermes. Rust takes them over one after the other, and [`PORTING.md`](PORTING.md) counts them. This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
+**Status: early work.** The gateway of ferrmes can take the place of the gateway of Hermes: chats of the `hermes` command, chat apps, webhooks, timed jobs, profiles and the HTTP interface work. It runs together with the Python program of an installed Hermes, which still has the agent, the state of the gateway and all functions that are not in Rust. [`PORTING.md`](PORTING.md) counts the functions and says what must happen until Python can go. This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 
@@ -37,7 +37,7 @@ The same steps run with Hermes and with ferrmes in [`test-kit/oracle/`](test-kit
 These things do not work:
 
 - Windows. ferrmes is tested only on Linux, not on macOS.
-- Less memory and more speed. Today the gateway needs a little more memory and time than the one of Hermes, because the Python program is still there. [`PORTING.md`](PORTING.md#what-it-costs-today-and-how-python-goes-away) says what must happen first.
+- Less memory and more speed. Today the gateway needs about a quarter more memory than the one of Hermes and 10 to 20 milliseconds more for one answer, because the Python program is still there. [`PORTING.md`](PORTING.md#what-it-costs-today-and-how-python-goes-away) says what must happen first.
 
 The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and-the-storage) runs unchanged Hermes tests against Rust. Its saved results and limitations are documented there; the tool does not establish parity with Hermes.
 

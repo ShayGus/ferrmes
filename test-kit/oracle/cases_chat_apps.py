@@ -73,9 +73,6 @@ def seen(app, chat, code):
     for sent in chat.sent:
         # A reaction and a message do not wait for each other, so only the order of the same kind counts.
         (messages if sent["do"].startswith(chat.MESSAGES) else signs.setdefault(sent["do"], [])).append(sent)
-    for them in signs.values():
-        # The sign of an end and the first sign of the next message do not wait for each other either.
-        them.sort(key=lambda sent: sent.get("timestamp") or "")
     questions = [[m["content"] for m in body["messages"] if m["role"] == "user"] for body in app.world.model.bodies]
     return {"messages": messages, "signs": signs, "exit code": code, "questions": questions}
 
