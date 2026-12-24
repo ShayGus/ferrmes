@@ -13,7 +13,7 @@ use crate::{
         HermesError, Rule,
         live::Live,
         macros::{flow, inner, plain},
-        values::{Truth, Tuple},
+        values::{Truth, Tuple, dumped},
     },
 };
 
@@ -257,11 +257,10 @@ pub const RULES: &[Rule] = &[
     flow!(
         "gateway.relay.descriptor:CapabilityDescriptor.to_json",
         |call| async {
-            let own = Live::argument(call, "self");
-            let fields = own.other("dataclasses:asdict").part_of("", [&own]).await?;
-            let layout = json!({"sort_keys": true, "ensure_ascii": false});
-            let dump = own.other("json:dumps");
-            dump.call_named::<String>("", [fields], layout).await
+            let fields = Live::name(call, "dataclasses:asdict");
+            let fields: Value = fields.call("", [Live::argument(call, "self")]).await?;
+            json_dumps_utf8(&sorted(dumped(fields)?))
+                .map_err(|error| HermesError::new("builtins:ValueError", error.to_string()))
         }
     ),
     plain!(

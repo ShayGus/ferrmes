@@ -33,7 +33,12 @@ fn answer_the_calls_of_a_hermes_test() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let _inside = runtime.enter();
     runtime.spawn_blocking(delivery::prepare);
-    let rules = Rules::new(pieces::all(), send);
+    // The tests of the gateway use the helpers of Python, as the Python program does.
+    let rules = if env::var_os("HKIT_HELPERS").is_some() {
+        Rules::new(pieces::all(), send)
+    } else {
+        Rules::new(pieces::of_gateway(), send)
+    };
     (rules.send)(&json!({"table": rules.table(Which::All), "secret": *SECRET}));
     for line in BufReader::new(calls).lines() {
         rules.receive(&line.unwrap());
