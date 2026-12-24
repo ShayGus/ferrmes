@@ -28,6 +28,8 @@ Values have the format of `wire.py`, and these forms in addition:
     {"$py": n, "class": "module:Name"}  an object that lives in Python. `value` can have the plain value of it
     {"$rs": n, "class": "module:Name"}  an object that lives in Rust
     {"$name": "module:path"}  {"$module": "module"}  {"$loop": true}
+    {"$make": "datetime:timedelta", "args": [1, 0, 0]}  a plain value of a library that both programs have
+    {"$time": text, "zone": zone, "fold": 0}  a time with a zone that has more than one offset
 A dictionary with a name that begins with `$` always travels as `$map`, so JSON from outside never looks like one of
 these.
 
@@ -43,6 +45,7 @@ import collections
 import contextlib
 import contextvars
 import dataclasses
+import datetime
 import enum
 import functools
 import gc
@@ -309,6 +312,17 @@ FUNCTIONS = (types.FunctionType, types.MethodType, functools.partial)
 MAPPINGS = (collections.OrderedDict, collections.defaultdict, types.MappingProxyType)
 
 
+# Values of libraries that never change, and what makes them again.
+PARTS = {
+    ("datetime", "date"): lambda value: (value.year, value.month, value.day),
+    ("datetime", "time"): lambda value: (value.hour, value.minute, value.second, value.microsecond, value.tzinfo),
+    ("datetime", "timedelta"): lambda value: (value.days, value.seconds, value.microseconds),
+    ("datetime", "timezone"): datetime.timezone.__getinitargs__,
+    ("decimal", "Decimal"): lambda value: (str(value),),
+    ("zoneinfo", "ZoneInfo"): lambda value: (value.key,) if value.key else (),
+}
+
+
 class Values(Codec):
     """The values of one message."""
 
@@ -349,8 +363,11 @@ class Values(Codec):
             return {"$rs": number}
         if value is self.line.loop:
             return {"$loop": True}
-        if kind is getattr(sys.modules.get("decimal"), "Decimal", None):
-            return {"$decimal": str(value)}
+        if parts := PARTS.get((kind.__module__, kind.__name__)):
+            return {"$make": f"{kind.__module__}:{kind.__name__}", "args": [self.enc(part) for part in parts(value)]}
+        if kind is datetime.datetime and type(zone := value.tzinfo) not in (type(None), datetime.timezone):
+            # The text has only the offset at this time, and the zone has the one of each time.
+            return {"$time": value.isoformat(), "zone": self.enc(zone), "fold": value.fold}
         if isinstance(value, type):
             return {"$class": self.name(value)} if can_find(value) else self.keep(value)
         if kind is types.ModuleType and value.__name__.startswith(("gateway.", "tui_gateway.", "plugins.platforms.")):
@@ -424,8 +441,10 @@ class Values(Codec):
             return node_of(thing, self.dec(value["state"])) if "state" in value else thing
         if "$name" in value:
             return named(value["$name"])
-        if "$decimal" in value:
-            return named("decimal:Decimal")(value["$decimal"])
+        if "$make" in value:
+            return named(value["$make"])(*self.dec(value["args"]))
+        if "$time" in value and "zone" in value:
+            return datetime.datetime.fromisoformat(value["$time"]).replace(tzinfo=self.dec(value["zone"]), fold=value["fold"])
         if "$text" in value:  # an object of a class that comes from `str`
             made = str.__new__(named(value["class"]), value["$text"])
             for name, field in self.dec(value["f"]).items():
