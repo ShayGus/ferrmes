@@ -99,10 +99,15 @@ class Values(Codec):
 
     def cls(self, name):
         module, _, path = name.partition(":")
-        if module == self.home.get("__name__") and path.partition(".")[0] in self.home:
+        if module == plain_name(self.home) and path.partition(".")[0] in self.home:
             # A test can load a module again, and then its functions are there two times.
             return follow(self.home, path)
-        return super().cls(name)
+        if name == "ferrmes_rules:RULES.inner":
+            return functools.partial(RULES.inner, self.home)
+        return super().cls(f"{same_copy(self.home, module)}:{path}" if path else name)
+
+    def name(self, cls):
+        return plain_name(vars(sys.modules[cls.__module__])) + ":" + cls.__qualname__ if is_copy(cls) else super().name(cls)
 
     def enc(self, value):
         if type(value) is str:
@@ -119,6 +124,33 @@ class Values(Codec):
                 named = {key: self.dec(item) for key, item in value["named"].items()}
                 return self.cls(value["$new"])(*map(self.dec, value["args"]), **named)
         return super().dec(value)
+
+
+APPS = "plugins.platforms."
+
+
+def plain_name(content):
+    """The name of a module, as Rust and the tests of Hermes know it. The gateway loads the files of a chat app with
+    another name, such as `hermes_plugins.platforms__slack.adapter`, and two profiles can each have their own copy."""
+    file = (content.get("__file__") or "").replace("\\", "/")
+    _, is_app, path = file.rpartition("/" + APPS.replace(".", "/"))
+    if not is_app:
+        return content.get("__name__")
+    return APPS + path.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+
+
+def same_copy(content, module):
+    """The name that another file of a chat app has in the copy of this module."""
+    if not module.startswith(APPS) or content.get("__name__", "").startswith(APPS):
+        return module
+    app = ".".join(module.split(".")[:3])
+    inside = plain_name(content).removeprefix(app)
+    copy = content["__name__"].removesuffix(inside) + module.removeprefix(app)
+    return copy if copy in sys.modules else module
+
+
+def is_copy(cls):
+    return cls.__module__.startswith("hermes_plugins.") and cls.__module__ in sys.modules
 
 
 def is_whole(text):
@@ -183,6 +215,7 @@ class Rules:
         self.free += [Channel(self.free, number) for number in channels]
         self.calls, self.numbers = {}, itertools.count(1)
         self.python = {}  # the functions with their own code
+        self.copies = {}  # the same, for each copy of a module
 
     # The functions get a new body.
 
@@ -202,6 +235,7 @@ class Rules:
             function = inspect.unwrap(getattr(function, "__func__", function))
             old, new = function.__code__, new_code(function, name, self.table[name]["in_step"])
             self.python[name] = with_names(function, function.__globals__), inspect.signature(function), function.__globals__
+            self.copies[content.get("__name__"), name] = self.python[name]
             function.__code__ = new
             changed.append((function, old, new))
         return changed
@@ -210,13 +244,13 @@ class Rules:
         for module in sorted({name.partition(":")[0] for name in self.table}):
             self.install(module, vars(importlib.import_module(module)))
 
-    def inner(self, name, known, parameters):
-        """A function of Rust that Rust gives to a function of Python. `known` has the names that it takes from the
-        function around it, and `parameters` has the names of its own arguments."""
+    def inner(self, caller, name, known, parameters):
+        """A function of Rust that Rust gives to a function of Python. `caller` has the names that the function around
+        it sees, `known` has the names that it takes from there, and `parameters` has the names of its own arguments."""
         def args(given, named):
             return {**known, **dict(zip(parameters, given)), **named}
 
-        home = self.python[name][2]
+        home = caller if plain_name(caller) == name.partition(":")[0] else self.python[name][2]
 
         async def wait(*given, **named):
             return await self.ask_in_step(name, args(given, named), home)
@@ -380,7 +414,7 @@ class Rules:
         if not colon:
             value = follow(values.args, path[1:] if path.startswith(".") else f"self.{path}")
         else:
-            value = follow(vars(module_of(module)) if module else values.home, path)
+            value = follow(vars(module_of(same_copy(values.home, module))) if module else values.home, path)
         return value() if need.endswith("()") else value
 
     def _do(self, name, values, message, enter):
@@ -429,7 +463,7 @@ class Rules:
 
     def not_in_rust(self, name, args, home):
         """Runs the function with its own Python code."""
-        function, signature, _ = self.python[name]
+        function, signature, _ = self.copies.get((home.get("__name__"), name)) or self.python[name]
         bound = inspect.BoundArguments(signature, args)
         return with_names(function, home)(*bound.args, **bound.kwargs)
 
