@@ -278,20 +278,16 @@ async fn google(app: App<'_>, chat: String, message: Value, thread: Option<Strin
     if app.is_none("service_account").await? {
         return about("google-auth not installed".to_owned()).await;
     }
-    let work = async {
-        // It can be the key itself.
-        let mut account = app.extra().await?.part("service_account_json").await?;
-        for name in [
-            "GOOGLE_CHAT_SERVICE_ACCOUNT_JSON",
-            "GOOGLE_APPLICATION_CREDENTIALS",
-        ] {
-            if account.is_none() {
-                account = filled(app.own("_get_scoped_secret").make("", [name]).await?).await?;
-            }
+    // It can be the key itself, so it stays in Python.
+    let mut account = app.extra().await?.part("service_account_json").await?;
+    for name in [
+        "GOOGLE_CHAT_SERVICE_ACCOUNT_JSON",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+    ] {
+        if account.is_none() {
+            account = filled(app.own("_get_scoped_secret").make("", [name]).await?).await?;
         }
-        Step::Ok(account)
-    };
-    let account = work.await?;
+    }
     let load = app.settings.other("importlib:import_module");
     let requests = load.part_of("", ["google.auth.transport.requests"]).await;
     let requests = match except(requests)? {
