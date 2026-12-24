@@ -146,7 +146,7 @@ print(urllib.request.build_opener(urllib.request.ProxyHandler({{}})).open(reques
 class A2A(SmallApp):
     """In A2A the gateway is the server. Ann is another agent, who sends requests, and gets an event when a task ends."""
 
-    TIMES = r"\b(task|ctx)-[0-9a-f]{16}\b|\b[0-9a-f]{32}\b|\b20\d\d-\d\d-\d\dT[0-9:.]+(Z|\+00:00)"
+    TIMES = r"\b(task|ctx)-[0-9a-f]{16}\b|\b[0-9a-f]{32}\b|\bcfg-[0-9a-f]{12}\b|\b20\d\d-\d\d-\d\dT[0-9:.]+(Z|\+00:00)"
 
     def __init__(self):
         super().__init__()
@@ -193,13 +193,33 @@ class A2A(SmallApp):
     def message(self, text, **more):
         return {"message": {"role": "ROLE_USER", "messageId": f"ann-{self.next()}", "contextId": "ann", "parts": [{"text": text}]}, **more}
 
-    def says(self, text):
+    def keep(self, what, answer):
+        with self.change:
+            self.note(what, answer=answer)
+            self.change.notify_all()
+
+    def tasks(self):
+        """The names of the tasks of the bot, in the order in which it made them."""
+        return [name for name in self.names if name.startswith("task-")]
+
+    def says(self, text, **headers):
         """Sends a message, and does not wait for the answer: it comes when the bot is ready."""
         params = self.message(text, configuration={"taskPushNotificationConfig": {"url": f"{self.url}/ready"}})
 
         def ask():
-            status, answer = self.calls("SendMessage", params)
+            status, answer = self.calls("SendMessage", params, **headers)
             with self.change:
                 self.note("answer", status=status, to=text, answer=answer)
                 self.change.notify_all()
         threading.Thread(target=ask, daemon=True).start()
+
+
+class SafeA2A(A2A):
+    """Each agent needs a token, and only Ann may write."""
+
+    def __init__(self):
+        super().__init__()
+        self.env |= {"A2A_PEER_TOKENS": "ann:token-of-ann,ben:token-of-ben", "A2A_TRUSTED_PEERS": "ann"}
+
+    def says(self, text):
+        super().says(text, Authorization="Bearer token-of-ann")

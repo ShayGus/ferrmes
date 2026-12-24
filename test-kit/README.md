@@ -21,7 +21,7 @@ git clone --depth 1 --branch v1.0.8 https://github.com/NousResearch/hermes-agent
 uv venv -p 3.14 venv && cd hermes
 VIRTUAL_ENV=$PWD/../venv uv pip install -e '.[messaging,slack,matrix,acp,anthropic,uvloop]'
 VIRTUAL_ENV=$PWD/../venv uv pip install --group dev --group test
-VIRTUAL_ENV=$PWD/../venv uv pip install -e '.[matrix-e2ee,google-chat,teams]' google-auth-oauthlib==1.5.0 PySocks
+VIRTUAL_ENV=$PWD/../venv uv pip install -e '.[matrix-e2ee,google-chat,google,teams]' PySocks
 cd .. && HERMES_HOME=$(mktemp -d) HERMES_RUNTIME_DIR=$PWD/tools venv/bin/hermes pm install node
 ./make_env.sh venv venv-rust hermes GATEWAY_PROGRAM [STORE_PROGRAM ARGS...]
 ```
