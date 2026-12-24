@@ -34,7 +34,7 @@ pub(super) const NEWS: &str = "_polling_progress_event";
 /// The task that looks once whether the round works.
 pub(super) const CHECK: &str = "_polling_progress_verifier_task";
 pub(super) const LAST_NEWS: &str = "_polling_last_progress_monotonic";
-const ROUND_START: &str = "_polling_generation_started_monotonic";
+pub(super) const ROUND_START: &str = "_polling_generation_started_monotonic";
 /// The time since which there was no conflict with another program, and the time of earlier rounds.
 const QUIET_SINCE: &str = "_polling_conflict_quiet_since";
 const QUIET_BEFORE: &str = "_polling_conflict_quiet_banked";
