@@ -1,5 +1,7 @@
-//! The chat app ntfy, which sends short notes to a phone. The stream of new messages and the key stay in Python, and
-//! Rust decides what the bot does with the messages.
+//! The chat app ntfy, which sends short notes to a phone.
+
+mod listen;
+mod setup;
 
 use serde::de::IgnoredAny;
 use serde_json::{Map, Value, json};
@@ -22,7 +24,9 @@ use crate::{
     },
 };
 
-pub static RULES: &[&[Rule]] = &[&[
+pub static RULES: &[&[Rule]] = &[MESSAGES, listen::RULES, setup::RULES];
+
+const MESSAGES: &[Rule] = &[
     Rule::plain(
         "plugins.platforms.ntfy.adapter:_truncate_body",
         &[],
@@ -85,7 +89,7 @@ pub static RULES: &[&[Rule]] = &[&[
             Some(json!({"name": chat, "type": "dm"}).into())
         },
     ),
-]];
+];
 
 /// The module with the adapter. In a running gateway it has another name, see `rules/rules.py`.
 const HERE: &str = "plugins.platforms.ntfy.adapter:";

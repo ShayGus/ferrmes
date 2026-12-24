@@ -113,6 +113,8 @@ matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = [
 md-5 = "0.11.0"
 matchit = "0.8.4"
 ipnet = "2.12.3"
+image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
+jpeg-encoder = "0.7.1"
 percent-encoding = "2.3.2"
 process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
 rand = "0.10.5"
@@ -123,6 +125,7 @@ ruma = { version = "0.18.0", features = ["client-api-c"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "time"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order", "raw_value"] }
+sha1 = "0.11.0"
 sha2 = "0.11.3"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 signal-hook = { version = "0.4.6", default-features = false }
@@ -169,6 +172,7 @@ ferrmes-apps.workspace = true
 ferrmes-relay.workspace = true
 ferrmes-web-objects.workspace = true
 ferrmes-stdlib.workspace = true
+ferrmes-telegram.workspace = true
 clap.workspace = true
 rustix.workspace = true
 serde_json.workspace = true

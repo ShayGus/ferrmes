@@ -17,14 +17,14 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Delivery and live text | 74 | 23,546 | 1,249 | 1,245 | 1,245 | 1,245 |
 | Queue and turns | 94 | 44,066 | 1,969 | 1,789 | 1,793 | 1,782 |
-| Who may write, and which chat | 50 | 18,531 | 1,030 | 1,018 | 1,018 | 1,018 |
-| Commands and chat control | 177 | 60,150 | 2,401 | 1,668 | 1,728 | 1,662 |
-| Chat apps | 183 | 62,909 | 3,318 | 2,714 | 3,301 | 2,714 |
-| Profiles and HTTP | 58 | 26,041 | 1,330 | 1,307 | 1,308 | 1,307 |
+| Who may write, and which chat | 50 | 18,531 | 1,050 | 901 | 1,038 | 901 |
+| Commands and chat control | 177 | 60,150 | 2,406 | 1,590 | 1,733 | 1,584 |
+| Chat apps | 183 | 62,909 | 3,318 | 2,695 | 3,301 | 2,695 |
+| Profiles and HTTP | 58 | 26,041 | 1,330 | 1,176 | 1,308 | 1,176 |
 | Relay | 20 | 6,970 | 320 | 304 | 310 | 304 |
 | Life of the gateway | 62 | 18,298 | 880 | 828 | 828 | 828 |
-| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,262 | 1,263 | 1,259 |
-| **All** | 793 | 285,706 | 13,873 | 12,135 | 12,794 | 12,119 |
+| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,254 | 1,263 | 1,254 |
+| **All** | 793 | 285,706 | 13,898 | 11,782 | 12,819 | 11,769 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -89,10 +89,27 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `hmac`, `subtle` | To check the signature of a webhook, and to compare secrets without a hint about their letters |
 | `k256` | The login of Buzz. The server wants a Schnorr signature (BIP 340) from the key of the bot. Hermes has its own code for that. This library is the usual one in Rust, from the makers of `sha2` |
 | `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
+| `image`, `jpeg-encoder` | To make pictures smaller for Telegram and SimpleX. Hermes uses Pillow |
+| `sha1` | To check the signature of an SMS |
 | `signal-hook` | The signals that stop or restart the gateway |
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
-`crates/slack` is own code, on `ferrmes-net`. `slack-morphism` 2.35.0 did 52 of the 55 saved cases of the live connection. In the other three a function answers a click or a command late: the library reads nothing else until then. Its live connection also goes past the proxy, and it writes the secret address into the log when Slack refuses it. The ways round both need a second server and a web client of our own around it. No other crate with a live connection takes a proxy.
+## Own code where a library exists
+
+A library does the work wherever one can. Here it cannot give the same behavior as Hermes, so the code is ours:
+
+| Our code | Library that we looked at | Why it does not fit |
+| --- | --- | --- |
+| `crates/telegram` | `teloxide-core` 0.13 | It knows Telegram up to version 9. `sendMessageDraft` and the rich messages, which Hermes uses, are not there |
+| `crates/telegram` | `frankenstein` 0.54 | One unknown kind of update makes it refuse the whole batch, it drops new fields that Hermes reads, and it has one time limit and no spare addresses. Hermes has four limits, two connection pools and spare addresses |
+| Files to Telegram as `multipart/form-data` | `form-data-builder` 1.0 | It does not protect a quote in the name of a file |
+| `crates/base/src/mimes.rs` | `mime_guess` 2.0 | It gives another kind than Python for about 60 of 198 endings, such as `audio/m4a` for `.m4a`. Hermes chooses voice, music or file with the kind |
+| IRC | `irc` 1.1 | It sends other lines at the login, and its own pings and answers |
+| LINE | `line-bot-sdk-rust` 3.0 | It has no proxy, and Hermes has one |
+| SMS | `twilio` 1.1 | It has no proxy |
+| Mattermost | `mattermost_api` 0.8 | It has no proxy, and its own rules for a new connection |
+| SimpleX | `simploxide-client` 0.14 | Its own rules for a new connection |
+| ntfy | `ntfy` 0.9 | Its own rules for a new connection |
 
 ## Functions that stay in Python until the whole module is in Rust
 

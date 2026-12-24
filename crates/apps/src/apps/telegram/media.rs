@@ -26,7 +26,7 @@ use crate::{
 };
 
 /// The methods that can send a file again after a pause.
-pub(super) const METHODS: [&str; 7] = [
+pub(super) const METHODS: [&str; 8] = [
     "send_voice",
     "send_image_file",
     "send_document",
@@ -34,6 +34,7 @@ pub(super) const METHODS: [&str; 7] = [
     "send_image",
     "send_animation",
     "_send_local_file",
+    "send_reply_document",
 ];
 /// Their arguments with the path of the file.
 pub(super) const PATHS: [&str; 4] = ["audio_path", "image_path", "file_path", "video_path"];
@@ -129,6 +130,24 @@ impl<'a> Adapter<'a> {
         self.log_failure("document", &problem).await;
         let args = json!([send.target.given, send.file, send.text, name, send.reply_to]);
         self.as_text("send_document", args).await
+    }
+
+    /// Sends a long answer as a file. A failure is the result here, because the caller then sends the answer as
+    /// messages. So a later try after a pause must not send the file too.
+    async fn send_reply_document(&self, send: &Send<'_>, name: Option<&str>) -> Done<Value> {
+        if self.stage() >= 2 {
+            return value(&failed("long reply file superseded by messages"));
+        }
+        let again = self.again("send_reply_document", "file_path", send);
+        let name = name.filter(|name| !name.is_empty());
+        let name = name.unwrap_or_else(|| base(send.file));
+        let more = names([("filename", name.into()), ("caption", caption(send.text))]);
+        let file = ("document", send.file);
+        let work = self.send_file(&send.target, send.reply_to, "File", file, more, &again);
+        match work.await? {
+            Ok(result) => Ok(result),
+            Err(problem) => value(&failed(problem.error.text())),
+        }
     }
 
     async fn send_video(&self, send: &Send<'_>) -> Done<Value> {
@@ -602,6 +621,29 @@ pub(super) const RULES: &[Rule] = &[
             not_connected()
         }
     }),
+    flow!(
+        "plugins.platforms.telegram.telegram_split:send_reply_document",
+        needs!(uploads!(".adapter."), limits!()),
+        |call,
+         chat_id: Value,
+         file_path: String,
+         caption: Option<String>,
+         file_name: Option<String>,
+         reply_to: Value,
+         metadata: Option<Dict>| async {
+            let adapter = Adapter::given(call).with_own_uploads()?;
+            let send = Send {
+                target: Target::new(&chat_id, metadata.as_ref())?,
+                file: &file_path,
+                text: caption.as_deref(),
+                reply_to: &reply_to,
+                others: names([("file_name", file_name.as_deref().into())]),
+            };
+            adapter
+                .send_reply_document(&send, file_name.as_deref())
+                .await
+        }
+    ),
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter.send_document",
         needs!(uploads!(""), limits!()),

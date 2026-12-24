@@ -16,7 +16,7 @@ mod thing;
 mod updater;
 
 use bytes::Bytes;
-use ferrmes_objects::{Args, Error, Result, Val, World};
+use ferrmes_objects::{Args, DateTime, Error, Result, Val, World};
 use futures_util::future::BoxFuture;
 use serde_json::Value;
 
@@ -74,16 +74,18 @@ fn no_method(class: &str, name: &str) -> Error {
     Error::new("builtins:AttributeError", text)
 }
 
-/// A time of Telegram, which counts in seconds of UTC.
-fn date(seconds: i64) -> Val {
-    ferrmes_objects::Val::from(seconds)
-}
-
 /// A value of an answer as an object. A list of the library never changes.
 fn value(part: Part, bot: &BotObject) -> Val {
     match part {
         Part::Plain(value) => Val::from_json(value),
-        Part::Date(seconds) => date(seconds),
+        Part::Date(seconds) =>
+        {
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "the seconds of a date are far below the limit"
+            )]
+            DateTime::utc(seconds as f64)
+        }
         Part::Thing(thing) => ThingObject::val(thing, bot),
         Part::List(items) => Val::tuple(items.into_iter().map(|item| value(item, bot))),
     }

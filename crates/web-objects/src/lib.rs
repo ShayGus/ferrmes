@@ -1,4 +1,4 @@
-//! The names of `aiohttp`, `httpx`, `websockets`, `ssl` and `urllib` that Hermes uses, for the store of live objects.
+//! The names of `aiohttp`, `httpx`, `http.server`, `websockets`, `ssl` and `urllib` that Hermes uses, for the store of live objects.
 //!
 //! [`ferrmes_net`] does the work. Here are only the arguments, the fields, the methods and the errors that these
 //! libraries have in Python.
@@ -7,6 +7,7 @@ mod aiohttp;
 mod common;
 mod errors;
 mod headers;
+mod http_server;
 mod httpx;
 mod reader;
 mod record;
@@ -27,6 +28,7 @@ pub fn names() -> impl Iterator<Item = Names> {
     environment::read_with(environ::get);
     [
         aiohttp::NAMES,
+        http_server::NAMES,
         httpx::NAMES,
         ssl::NAMES,
         url_safety::NAMES,
