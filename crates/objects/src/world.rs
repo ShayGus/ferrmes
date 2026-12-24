@@ -28,7 +28,7 @@ use crate::{
     classes::{Class, ClassObject, Instance},
     error::ErrorObject,
     function::{self, Bound, Function, Method, Remembered},
-    hermes::{self, FunctionText},
+    hermes::{self, FunctionText, Kind},
     modules::{Library, Module, ModuleObject},
     steps::{Items, Steps},
     task::{self, Here, LOOP_THREAD, Task},
@@ -414,7 +414,16 @@ impl World {
             return Ok(Val::None);
         }
         if let Some(outside) = self.outside_function(function) {
-            return outside.ask(None, name, Some(args), Form::Later, self).await;
+            let is_of_class = path.rsplit_once('.').is_some_and(|(class, method)| {
+                let class = self.class(&format!("{module}:{class}"));
+                class.is_some_and(|class| {
+                    matches!(class.method(method, self), Some((Kind::Class, _)))
+                })
+            });
+            // Python would add the class to the arguments, and it is there already.
+            let whole = format!("{name}.__func__");
+            let path = if is_of_class { &whole } else { name };
+            return outside.ask(None, path, Some(args), Form::Later, self).await;
         }
         tracing::error!(name, "this function is not in Rust yet");
         Err(Error::new(
@@ -1001,7 +1010,7 @@ impl World {
     }
 
     /// The Python program, when the object is there.
-    fn outside(&self, value: &Val) -> Option<&Arc<dyn Outside>> {
+    pub(crate) fn outside(&self, value: &Val) -> Option<&Arc<dyn Outside>> {
         matches!(value, Val::Object(object) if object.is_outside()).then(|| self.0.outside.get())?
     }
 
