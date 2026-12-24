@@ -159,6 +159,24 @@ pub const NAMES: Names = &[
         },
     ),
     (
+        "script:Answers",
+        Native::Class {
+            bases: &[],
+            make: |args, _| {
+                Box::pin(async move {
+                    Ok(Val::object(Answers {
+                        answer: args.get(0, "answer").cloned(),
+                        calls: Mutex::default(),
+                    }))
+                })
+            },
+        },
+    ),
+    (
+        "script:Routes",
+        Native::Function(|_, _| Box::pin(async { Ok(Val::None) })),
+    ),
+    (
         "io:BytesIO",
         Native::Class {
             bases: &[],
@@ -206,6 +224,43 @@ impl Object for Listener {
                         sleep(Duration::from_millis(10)).await;
                     }
                     Ok(calls().iter().cloned().collect())
+                }
+                _ => Err(Error::no_field(self.class(), name)),
+            }
+        })
+    }
+}
+
+/// An `async` function that remembers what it gets, and always has the same answer. Without one it raises an error.
+struct Answers {
+    answer: Option<Val>,
+    calls: Mutex<Vec<Val>>,
+}
+
+impl Object for Answers {
+    fn class(&self) -> &'static str {
+        "script:Answers"
+    }
+
+    fn call<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        args: Args,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            match name {
+                "__call__" => Ok(world.later(async move {
+                    let calls = self.calls.lock();
+                    let mut calls = calls.unwrap_or_else(PoisonError::into_inner);
+                    calls.push(Val::tuple(args.items));
+                    let answer = self.answer.clone();
+                    answer.ok_or_else(|| Error::new("builtins:ValueError", "no answer"))
+                })),
+                "calls" => {
+                    let calls = self.calls.lock();
+                    let calls = calls.unwrap_or_else(PoisonError::into_inner);
+                    Ok(calls.iter().cloned().collect())
                 }
                 _ => Err(Error::no_field(self.class(), name)),
             }

@@ -12,7 +12,7 @@ import urllib.parse
 from functools import cache
 from pathlib import Path
 
-from false_small_apps import SmallApp
+from false_small_apps import SmallApp, free_port
 
 HOSTS = ("chat.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com", "accounts.google.com",
          "login.microsoftonline.com", "login.botframework.com", "smba.trafficmanager.net")
@@ -194,3 +194,60 @@ class GoogleChat(FalseInternet):
         super().close()
         self.pubsub.kill()
         self.pubsub.wait()
+
+
+class Teams(FalseInternet):
+    """Microsoft Teams, with the login of Microsoft. A message for the bot comes to its own door, as in the real one."""
+
+    BOT, TENANT = "11111111-2222-3333-4444-555555555555", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    SERVICE, CHAT = "https://smba.trafficmanager.net/teams/", "19:chat@thread.v2"
+    ANN = {"id": "29:ann", "name": "Ann", "aadObjectId": "ann-1"}
+    MESSAGES = "smba"
+
+    def __init__(self):
+        super().__init__()
+        self.settings = {"enabled": True}
+        self.door = free_port()
+        self.env |= {"TEAMS_CLIENT_ID": self.BOT, "TEAMS_CLIENT_SECRET": "secret", "TEAMS_TENANT_ID": self.TENANT,
+                     "TEAMS_PORT": str(self.door), "TEAMS_HOME_CHANNEL": self.CHAT}
+        self.texts = {}
+
+    def answer(self, method, path, given):
+        host, _, path = path.partition("/")
+        if host == "login.botframework.com":
+            return 200, {"keys": [public_key()]}
+        if host == "login.microsoftonline.com":
+            return self.login(path, given)
+        assert claims_of(self.headers["authorization"].removeprefix("Bearer "))["aud"] == "https://api.botframework.com"
+        self.note(f"{method} {urllib.parse.unquote(path)}", **given)
+        return 200, {} if given.get("type") == "typing" else {"id": f"bot-{self.next()}"}
+
+    def login(self, path, given):
+        tenant = f"https://login.microsoftonline.com/{self.TENANT}"
+        if path.endswith("openid-configuration"):
+            return 200, {"token_endpoint": f"{tenant}/oauth2/v2.0/token", "authorization_endpoint": f"{tenant}/authorize",
+                         "issuer": f"{tenant}/v2.0"}
+        if path.endswith("/keys"):
+            return 200, {"keys": [public_key()]}
+        if given["client_secret"] != "secret":
+            return 401, {"error": "invalid_client", "error_description": "AADSTS7000215: Invalid client secret provided."}
+        return 200, {"access_token": signed({"aud": "https://api.botframework.com", "iss": tenant}), "expires_in": 3599,
+                     "token_type": "Bearer"}
+
+    def token(self, **more):
+        """What Microsoft puts on each request, so that the bot knows it."""
+        now = int(time.time())
+        claims = {"iss": "https://api.botframework.com", "aud": self.BOT, "serviceurl": self.SERVICE, "iat": now, "nbf": now,
+                  "exp": now + 3600, **more}
+        return signed({name: value for name, value in claims.items() if value is not None})
+
+    def activity(self, **more):
+        return {"type": "message", "id": f"ann-{self.next()}", "timestamp": "2026-01-01T00:00:00.000Z",
+                "serviceUrl": self.SERVICE, "channelId": "msteams", "from": self.ANN,
+                "conversation": {"id": self.CHAT, "conversationType": "personal", "tenantId": self.TENANT},
+                "recipient": {"id": f"28:{self.BOT}", "name": "Bot"}, "channelData": {"tenant": {"id": self.TENANT}}, **more}
+
+    def says(self, text):
+        self.delivers(f"http://127.0.0.1:{self.door}/api/messages",
+                      self.activity(text=text, textFormat="plain", attachments=[{"contentType": "text/html", "content": f"<p>{text}</p>"}]),
+                      authorization=f"Bearer {self.token()}")

@@ -73,6 +73,7 @@ ferrmes-automation = { path = "crates/automation" }
 ferrmes-apps = { path = "crates/apps" }
 ferrmes-relay = { path = "crates/relay" }
 ferrmes-google-chat = { path = "crates/google_chat" }
+ferrmes-teams = { path = "crates/teams" }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
 brotli-decompressor = "6.4.2"
