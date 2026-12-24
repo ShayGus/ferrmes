@@ -10,7 +10,7 @@ use crate::{
     rules::{
         Rule,
         live::Live,
-        macros::{flow, inner},
+        macros::flow,
         values::{Dict, Object, Truth, Tuple, is_true},
     },
 };
@@ -97,10 +97,9 @@ pub(super) const RULES: &[Rule] = &[
             keep_typing(&me, &chat_id, args.items, kwargs.0.into()).await
         }
     ),
-    inner!(
-        "plugins.platforms.line.adapter:LineAdapter._keep_typing.<locals>._fire_postback",
-        |call, chat_id: Value| async { offer(&Live::argument(call, "self"), &chat_id).await }
-    ),
+    flow!(OFFER, |call, chat_id: Value| async {
+        offer(&Live::argument(call, "self"), &chat_id).await
+    }),
 ];
 
 const OFFER: &str =
