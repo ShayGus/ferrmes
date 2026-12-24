@@ -20,8 +20,8 @@ use crate::{
 pub const RULES: &[Rule] = &[
     file!(
         "_safe_decode",
-        |any, payload: Bytes, charset: Option<String>| async {
-            decode(any, &payload.0, charset.as_deref()).await
+        |_any, payload: Bytes, charset: Option<String>| async {
+            Ok(decode(&payload.0, charset.as_deref()))
         }
     ),
     file!("_decode_header_value", |any, raw: Value| async {
@@ -73,7 +73,7 @@ static HTML: [(Pattern, &str); 9] = [
 ];
 
 /// The text of these bytes. It never fails: an unknown or wrong name of the charset means UTF-8.
-async fn decode(any: &Live<'_>, bytes: &[u8], charset: Option<&str>) -> Step<String> {
+fn decode(bytes: &[u8], charset: Option<&str>) -> String {
     let label = strip(charset.unwrap_or_default());
     let label = label.trim_matches(['"', '\'']).to_lowercase();
     let label = match label.as_str() {
@@ -85,10 +85,8 @@ async fn decode(any: &Live<'_>, bytes: &[u8], charset: Option<&str>) -> Step<Str
         "ks_c_5601-1987" => "cp949",
         label => label,
     };
-    let utf8 = || String::from_utf8_lossy(bytes).into_owned();
     match label {
-        "utf-8" | "utf8" => return Ok(utf8()),
-        "latin-1" | "iso-8859-1" => return Ok(bytes.iter().copied().map(char::from).collect()),
+        "latin-1" | "iso-8859-1" => return bytes.iter().copied().map(char::from).collect(),
         "ascii" | "us-ascii" => {
             let letter = |byte: &u8| {
                 if byte.is_ascii() {
@@ -97,24 +95,11 @@ async fn decode(any: &Live<'_>, bytes: &[u8], charset: Option<&str>) -> Step<Str
                     char::REPLACEMENT_CHARACTER
                 }
             };
-            return Ok(bytes.iter().map(letter).collect());
+            return bytes.iter().map(letter).collect();
         }
         _ => {}
     }
-    let args = (Bytes(bytes.to_vec()), label, "replace");
-    match any.function("builtins:bytes.decode", args).await {
-        Err(error)
-            if is_a(
-                any,
-                &error,
-                &["builtins:LookupError", "builtins:ValueError"],
-            )
-            .await? =>
-        {
-            Ok(utf8())
-        }
-        text => text,
-    }
+    ferrmes_email::decode(bytes, label).into_owned()
 }
 
 /// The text of a header, which can hold words in another charset (RFC 2047).
@@ -137,7 +122,7 @@ pub(super) async fn header(any: &Live<'_>, raw: &Value) -> Step<String> {
         words.push(match serde_json::from_value::<Bytes>(word.clone()) {
             Ok(Bytes(word)) => {
                 let charset = part.next().unwrap_or_default();
-                decode(any, &word, charset.as_str()).await?
+                decode(&word, charset.as_str())
             }
             Err(_) => say(any, &word).await?,
         });
@@ -175,7 +160,7 @@ async fn text_of(part: &Live<'_>) -> Step<Option<String>> {
         return Ok(None);
     };
     let charset: Option<String> = part.call("get_content_charset", ()).await?;
-    decode(part, &bytes, charset.as_deref()).await.map(Some)
+    Ok(Some(decode(&bytes, charset.as_deref())))
 }
 
 /// The text of the first part of this kind, or an empty text.
