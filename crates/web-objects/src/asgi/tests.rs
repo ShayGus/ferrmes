@@ -4,10 +4,18 @@ use ferrmes_net::{
     body::Body,
     client::{Client, Options},
     error::Library,
-    socket::{Frame, Socket},
+    server::{
+        self,
+        axum::{self, Router, body::to_bytes, extract::Request, response::IntoResponse as _},
+    },
+    socket::{Frame, Socket, SocketOptions},
 };
-use ferrmes_objects::{Args, Error, Object, Result, Val, World};
+use ferrmes_objects::{Args, Error, Names, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    net::{TcpStream, UnixListener},
+};
 
 use super::{message, part, proxies};
 use crate::common::lock;
@@ -99,6 +107,57 @@ impl Object for App {
     }
 }
 
+/// The web app of the Python program.
+struct Remote;
+
+impl Object for Remote {
+    fn class(&self) -> &'static str {
+        "fastapi.applications:FastAPI"
+    }
+
+    fn is_outside(&self) -> bool {
+        true
+    }
+}
+
+/// The server that the Python program starts for its app. It says what it hears of a request, or gives the text of a web
+/// socket back.
+const AGENT: Names = &[(
+    "ferrmes_agent:serve_dashboard",
+    Native::Function(|args, world| {
+        Box::pin(async move {
+            let listener = UnixListener::bind(args.text(0, "path")?).unwrap();
+            let answer = async |mut request: Request| {
+                if !server::wants_socket(&request) {
+                    let about = request.headers().get_all("x-ferrmes-scope").iter();
+                    let about: Vec<_> = about.map(|about| about.to_str().unwrap()).collect();
+                    let about = format!("{} {}", request.uri(), about.join(" and "));
+                    let body = to_bytes(request.into_body(), usize::MAX).await.unwrap();
+                    let body = String::from_utf8_lossy(&body);
+                    return format!("{about} {body}").into_response();
+                }
+                let options = SocketOptions::new(Library::Websockets);
+                let (answer, opening) = server::socket(&mut request, None, options).unwrap();
+                tokio::spawn(async move {
+                    let mut socket = opening.await.unwrap();
+                    while let Some(frame) = socket.next().await {
+                        match frame {
+                            Frame::Text(text) if text == "end" => {
+                                socket.close(4002, "over").await;
+                            }
+                            frame => socket.send(frame).await.unwrap(),
+                        }
+                    }
+                });
+                answer
+            };
+            let app = Router::new().fallback(answer);
+            tokio::spawn(async move { axum::serve(listener, app).await });
+            Ok(world.later(async { Ok(Val::None) }))
+        })
+    }),
+)];
+
 /// A running listener.
 struct Listener {
     world: World,
@@ -110,8 +169,14 @@ struct Listener {
 
 impl Listener {
     async fn start(is_behind_proxy: bool) -> Self {
-        let world = World::new(crate::names().chain(ferrmes_stdlib::NAMES.iter().copied()));
         let seen = Seen::default();
+        let app = Val::object(App(Arc::clone(&seen)));
+        Self::of(app, seen, is_behind_proxy).await
+    }
+
+    async fn of(app: Val, seen: Seen, is_behind_proxy: bool) -> Self {
+        let names = ferrmes_stdlib::NAMES.iter().copied().chain([AGENT]);
+        let world = World::new(crate::names().chain(names));
         let socket = world.function("socket:socket");
         let socket = world.run(&socket, Args::default()).await.unwrap();
         let host = || Val::from("127.0.0.1");
@@ -121,7 +186,7 @@ impl Listener {
         let Val::Tuple(address) = address.unwrap() else {
             panic!("an address has two parts");
         };
-        let args = Args::new([Val::object(App(Arc::clone(&seen))), host(), 0.into()])
+        let args = Args::new([app, host(), 0.into()])
             .with("auth_required", is_behind_proxy)
             .with("timeout_graceful_shutdown", 0.2);
         let build = world.function("hermes_cli.web_server_lifecycle:build_listener_server");
@@ -151,6 +216,7 @@ impl Listener {
             .post(&format!("http://{}{path}", self.place))
             .header("X-Forwarded-For", "9.9.9.9, 127.0.0.1")
             .header("X-Forwarded-Proto", "https")
+            .header("X-Ferrmes-Scope", r#"{"client": ["127.0.0.1", 1]}"#)
             .body(Body::Bytes("question".into()))
             .send()
             .await
@@ -200,7 +266,7 @@ async fn a_web_socket_talks_until_one_side_says_goodbye() {
     let listener = Listener::start(false).await;
     let mut socket = listener.socket().await;
     socket.send_text("hello").await.unwrap();
-    assert!(matches!(socket.next().await, Some(Frame::Text(text)) if text.as_str() == "hello"));
+    assert!(matches!(socket.next().await, Some(Frame::Text(text)) if text == "hello"));
     socket.close(4001, "enough").await;
     listener.tell("shutdown").await;
     let end = "{'type': 'websocket.disconnect', 'code': 4001, 'reason': 'enough'}";
@@ -221,6 +287,33 @@ async fn the_end_of_the_server_ends_all_work() {
     seen.sort();
     let gone = "{'type': 'websocket.disconnect', 'code': 1012}";
     assert_eq!(seen, ["asyncio:CancelledError", gone]);
+}
+
+#[tokio::test]
+async fn the_app_of_the_agent_gets_each_request_as_it_is() {
+    let listener = Listener::of(Val::object(Remote), Seen::default(), true).await;
+    let (status, text) = listener.get("/a//b%2Fc?x=%20").await;
+    assert_eq!(status, 200);
+    // The client cannot say who it is.
+    let (address, about) = text.split_once(' ').unwrap();
+    assert_eq!(address, "/a//b%2Fc?x=%20");
+    let about = about.strip_suffix(" question").unwrap();
+    let about: serde_json::Value = serde_json::from_str(about).unwrap();
+    assert_eq!(about["client"], serde_json::json!(["9.9.9.9", 0]));
+    assert_eq!(about["scheme"], "https");
+    // Most clients do not send such an address, and the app itself must see it.
+    let mut stream = TcpStream::connect(&listener.place).await.unwrap();
+    let request = b"GET /a/../b HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n";
+    stream.write_all(request).await.unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.unwrap();
+    assert!(answer.contains("\r\n/a/../b {"), "{answer}");
+    let mut socket = listener.socket().await;
+    socket.send_text("hello").await.unwrap();
+    assert!(matches!(socket.next().await, Some(Frame::Text(text)) if text == "hello"));
+    socket.send_text("end").await.unwrap();
+    let end = socket.closed().await;
+    assert_eq!((end.code(), end.reason()), (4002, "over"));
 }
 
 #[test]

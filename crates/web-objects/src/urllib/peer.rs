@@ -11,7 +11,7 @@ use super::{
     LIBRARY, Policy,
     answer::{Answer, http_error},
     fetch,
-    place::{host_of, scheme_of},
+    place::Origin,
     request::Request,
 };
 use crate::{
@@ -59,10 +59,7 @@ pub(super) async fn open(args: Args) -> Result {
     let request = args.need(0, "request")?.as_object::<Request>();
     let request = request.ok_or_else(|| raise("builtins:TypeError", "this is no Request"))?;
     let limit = args.named("timeout").and_then(seconds).unwrap_or_default();
-    let (host, port) = host_of(&request.url);
-    let is_safe = scheme_of(&request.url).is_some_and(|scheme| scheme == "https");
-    let usual = if is_safe { 443 } else { 80 };
-    let port = port.map_or(Some(usual), |port| port.parse().ok());
+    let Origin { host, port, .. } = Origin::of(&request.url)?;
     let _attempt = Attempt::start((host, port))?;
     let mut options = Options::new(LIBRARY);
     options.redirects = 0;
