@@ -13,6 +13,7 @@
 
 mod arguments;
 pub mod atexit;
+mod base64;
 mod clock;
 mod collections;
 mod contextlib;
@@ -24,7 +25,10 @@ mod errors;
 mod fnmatch;
 mod forms;
 mod functools;
+mod hashlib;
+mod inspect;
 mod io;
+mod ipaddress;
 mod iterate;
 mod itertools;
 pub mod json;
@@ -44,8 +48,11 @@ mod sqlite3;
 mod stat;
 mod subprocess;
 pub mod sys;
+mod system;
 mod tempfile;
+mod texts;
 mod time;
+mod traceback;
 mod types;
 mod urllib_parse;
 mod weakref;
@@ -55,6 +62,7 @@ use ferrmes_objects::Names;
 /// All lists of names, for [`ferrmes_objects::World::new`].
 pub static NAMES: &[Names] = &[
     atexit::NAMES,
+    base64::NAMES,
     collections::NAMES,
     contextlib::NAMES,
     copy::NAMES,
@@ -62,7 +70,10 @@ pub static NAMES: &[Names] = &[
     environ::NAMES,
     fnmatch::NAMES,
     functools::NAMES,
+    hashlib::NAMES,
+    inspect::NAMES,
     io::NAMES,
+    ipaddress::NAMES,
     itertools::NAMES,
     json::NAMES,
     operator::NAMES,
@@ -79,8 +90,12 @@ pub static NAMES: &[Names] = &[
     stat::NAMES,
     subprocess::NAMES,
     sys::NAMES,
+    system::ERRNO,
+    system::NAMES,
     tempfile::NAMES,
+    texts::NAMES,
     time::NAMES,
+    traceback::NAMES,
     types::NAMES,
     urllib_parse::NAMES,
     weakref::NAMES,

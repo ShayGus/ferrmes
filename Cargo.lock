@@ -1168,9 +1168,13 @@ dependencies = [
  "form_urlencoded",
  "futures-util",
  "glob",
+ "hmac",
+ "html-escape",
  "indexmap 2.15.0",
+ "ipnet",
  "itertools 0.16.0",
  "jiff 1.1.1",
+ "md-5",
  "path-clean",
  "pathdiff",
  "percent-encoding",
@@ -1181,7 +1185,10 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha1",
+ "sha2",
  "signal-hook",
+ "subtle",
  "tempfile",
  "tokio",
  "tracing",
@@ -1746,6 +1753,12 @@ checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
 dependencies = [
  "digest",
 ]
+
+[[package]]
+name = "html-escape"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d45ed4d99334da2a2f221504e8ffc8ad09baf2a452b154465a976bfde697b004"
 
 [[package]]
 name = "http"

@@ -57,7 +57,7 @@ mod picker;
 mod picks;
 mod projects;
 mod prompts;
-pub mod quoting;
+pub use ferrmes_base::quoting;
 mod reload;
 mod report;
 mod restart;
