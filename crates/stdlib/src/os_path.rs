@@ -80,33 +80,12 @@ pub(crate) fn splitext(path: &str) -> (&str, &str) {
 }
 
 pub(crate) fn normpath(path: &str) -> String {
-    if path.is_empty() {
-        return ".".to_owned();
-    }
-    let root = if path.starts_with("//") && !path.starts_with("///") {
-        "//"
-    } else if path.starts_with('/') {
-        "/"
+    let clean = path_clean::clean(path).to_string_lossy().into_owned();
+    // Two slashes at the start stay, and three do not.
+    if path.starts_with("//") && !path.starts_with("///") {
+        format!("/{clean}")
     } else {
-        ""
-    };
-    let mut parts: Vec<&str> = Vec::new();
-    for part in path
-        .split('/')
-        .filter(|part| !part.is_empty() && *part != ".")
-    {
-        let can_go_up = parts.last().is_some_and(|last| *last != "..");
-        if part != ".." || !can_go_up && root.is_empty() {
-            parts.push(part);
-        } else if can_go_up {
-            parts.pop();
-        }
-    }
-    let path = root.to_owned() + &parts.join("/");
-    if path.is_empty() {
-        ".".to_owned()
-    } else {
-        path
+        clean
     }
 }
 
@@ -259,20 +238,10 @@ fn relpath(args: &Args) -> Result<String> {
     }
     let start = args.maybe_path(1, "start")?;
     let start = start.map_or(".".to_owned(), |start| start.to_string_lossy().into_owned());
-    let (path, start) = (abspath(&path)?, abspath(&start)?);
-    let parts = |path: &str| {
-        let parts = path.split('/').filter(|part| !part.is_empty());
-        parts.map(str::to_owned).collect::<Vec<_>>()
-    };
-    let (path, start) = (parts(&path), parts(&start));
-    let same = path.iter().zip(&start).take_while(|(a, b)| a == b).count();
-    let up = (same..start.len()).map(|_| "..".to_owned());
-    let all: Vec<_> = up.chain(path[same..].iter().cloned()).collect();
-    Ok(if all.is_empty() {
-        ".".to_owned()
-    } else {
-        all.join("/")
-    })
+    let path = pathdiff::diff_paths(abspath(&path)?, abspath(&start)?);
+    let path = path.map(|path| path.to_string_lossy().into_owned());
+    let path = path.filter(|path| !path.is_empty());
+    Ok(path.unwrap_or_else(|| ".".to_owned()))
 }
 
 fn paths(args: &Args, name: &str) -> Result<Vec<String>> {

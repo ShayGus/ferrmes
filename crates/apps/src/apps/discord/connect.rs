@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 
 use super::{
     HERE, is_equal,
-    tasks::{inner, is_done, log, set_all, start, start_method, wait},
+    tasks::{inner, is_done, is_on, log, set_all, start, start_method, wait},
 };
 use crate::{
     commands::{
@@ -410,7 +410,7 @@ async fn try_to_connect(me: &Live<'_>) -> Step<bool> {
         let handler = inner(me, &format!("{EVENT}{name}"), known, parameters).await?;
         client.make("event", [handler]).await?;
     }
-    if me.part("_slash_commands").await?.is_true().await? {
+    if is_on(me, "_slash_commands").await? {
         here("asyncio.to_thread")
             .call::<IgnoredAny>("", [me.given("self._register_slash_commands")])
             .await?;

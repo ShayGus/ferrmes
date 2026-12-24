@@ -15,6 +15,11 @@ pub trait Object: Any + Send + Sync {
     /// [`Native::Class`].
     fn class(&self) -> &str;
 
+    /// The parts of a value that a rule gets as a copy, such as a connection of `psutil`.
+    fn parts(&self) -> Option<Vec<(String, Val)>> {
+        None
+    }
+
     /// `object.name`. `None` means that there is no such field.
     fn get(&self, _name: &str) -> Option<Val> {
         None

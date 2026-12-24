@@ -6,6 +6,7 @@ mod ends;
 mod homes;
 mod pets;
 mod pictures;
+mod profiles;
 mod requests;
 mod send;
 mod settings;
@@ -14,12 +15,13 @@ mod words;
 
 use crate::rules::{Rule, live::Live};
 
-pub(super) const RULES: [&[Rule]; 10] = [
+pub(super) const RULES: [&[Rule]; 11] = [
     attachments::RULES,
     ends::RULES,
     homes::RULES,
     pets::RULES,
     pictures::RULES,
+    profiles::RULES,
     requests::RULES,
     send::RULES,
     settings::RULES,

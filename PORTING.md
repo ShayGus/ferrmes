@@ -17,14 +17,14 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Delivery and live text | 74 | 23,546 | 1,249 | 1,245 | 1,245 | 1,245 |
 | Queue and turns | 94 | 44,066 | 1,969 | 1,789 | 1,793 | 1,782 |
-| Who may write, and which chat | 50 | 18,531 | 1,050 | 901 | 1,038 | 901 |
-| Commands and chat control | 177 | 60,150 | 2,406 | 1,590 | 1,733 | 1,584 |
-| Chat apps | 183 | 62,909 | 3,318 | 2,695 | 3,301 | 2,695 |
-| Profiles and HTTP | 58 | 26,041 | 1,330 | 1,176 | 1,308 | 1,176 |
+| Who may write, and which chat | 50 | 18,531 | 1,030 | 1,018 | 1,018 | 1,018 |
+| Commands and chat control | 177 | 60,150 | 2,401 | 1,668 | 1,728 | 1,662 |
+| Chat apps | 183 | 62,909 | 3,318 | 2,714 | 3,301 | 2,714 |
+| Profiles and HTTP | 58 | 26,041 | 1,330 | 1,307 | 1,308 | 1,307 |
 | Relay | 20 | 6,970 | 320 | 304 | 310 | 304 |
 | Life of the gateway | 62 | 18,298 | 880 | 828 | 828 | 828 |
-| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,254 | 1,263 | 1,254 |
-| **All** | 793 | 285,706 | 13,898 | 11,782 | 12,819 | 11,769 |
+| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,262 | 1,263 | 1,259 |
+| **All** | 793 | 285,706 | 13,873 | 12,135 | 12,794 | 12,119 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -85,21 +85,24 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | Library | For what |
 | --- | --- |
 | `base64`, `percent-encoding` | Files, signatures and web addresses as text |
+| `blake2`, `sha2` | The names of folders and locks that Hermes makes from a longer text, and the stamp of a set of secrets |
 | `fancy-regex`, `regex` | The search patterns of Hermes. `fancy-regex` also knows those that look ahead or back |
 | `hmac`, `subtle` | To check the signature of a webhook, and to compare secrets without a hint about their letters |
 | `k256` | The login of Buzz. The server wants a Schnorr signature (BIP 340) from the key of the bot. Hermes has its own code for that. This library is the usual one in Rust, from the makers of `sha2` |
 | `libyaml-safer` | Reads the settings files (YAML). It is libyaml, which Hermes uses too, in Rust |
-| `nix` | The rights and the owner of files |
+| `nix`, `rustix` | The rights and the owner of files, and to put a new file in place in one step |
 | `procfs` | What Linux says about a program: its start, its parent, its memory |
 | `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
 | `signal-hook` | The signals that stop or restart the gateway |
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
+`crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
 These parts are our own code, although a library has something like it:
 
 | Own code | Why |
 | --- | --- |
 | `helpers/yaml`: what a text such as `yes`, `010` or `1:30` means in YAML | The crates for YAML follow version 1.2 of YAML, and Hermes version 1.1, where these texts have another meaning |
+| `secrets/dotenv.rs`: the file with the secrets (`.env`) | `dotenvy` stops at the first wrong line and puts in the values of other names. Hermes keeps the other lines and the text as it is |
 | `helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` also takes `${NAME:-other}`, which Hermes leaves as it is |
 | `delivery/voice/alike.rs`: how alike two texts are | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
 | `delivery/media/kinds.rs`: file endings for kinds of files | Hermes has a short list of its own, and the result is the name of a file that people see |
