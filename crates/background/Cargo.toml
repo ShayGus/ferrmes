@@ -30,7 +30,3 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 uuid.workspace = true
-
-[dev-dependencies]
-tracing-subscriber.workspace = true
-futures-util.workspace = true

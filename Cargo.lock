@@ -1993,7 +1993,6 @@ dependencies = [
  "ferrmes-delivery",
  "ferrmes-objects",
  "ferrmes-stdlib",
- "futures-util",
  "jiff 1.1.1",
  "regex",
  "rusqlite",
@@ -2005,7 +2004,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "uuid",
 ]
 

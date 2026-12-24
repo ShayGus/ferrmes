@@ -71,12 +71,12 @@ ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
 ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-storage = { path = "crates/storage" }
-ferrmes-talk = { path = "crates/talk" }
 ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-email = { path = "crates/email" }
-ferrmes-storage-authority = { path = "crates/storage-authority" }
-ferrmes-boards = { path = "crates/boards" }
 ferrmes-contracts = { path = "crates/contracts" }
+ferrmes-boards = { path = "crates/boards" }
+ferrmes-talk = { path = "crates/talk" }
+ferrmes-storage-authority = { path = "crates/storage-authority" }
 ferrmes-storage-base = { path = "crates/storage-base" }
 ferrmes-storage-chats = { path = "crates/storage-chats" }
 ferrmes-storage-rooms = { path = "crates/storage-rooms" }
