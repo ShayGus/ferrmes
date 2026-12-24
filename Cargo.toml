@@ -57,6 +57,21 @@ unimplemented = "deny"
 let_underscore_must_use = "deny"
 
 [workspace.dependencies]
+ferrmes-base = { path = "crates/base" }
+ferrmes-objects = { path = "crates/objects" }
+ferrmes-discord = { path = "crates/discord" }
+ferrmes-delivery = { path = "crates/delivery" }
+ferrmes-access = { path = "crates/access" }
+ferrmes-commands = { path = "crates/commands" }
+ferrmes-busy = { path = "crates/busy" }
+ferrmes-turn = { path = "crates/turn" }
+ferrmes-profiles = { path = "crates/profiles" }
+ferrmes-web = { path = "crates/web" }
+ferrmes-life = { path = "crates/life" }
+ferrmes-clients = { path = "crates/clients" }
+ferrmes-automation = { path = "crates/automation" }
+ferrmes-apps = { path = "crates/apps" }
+ferrmes-relay = { path = "crates/relay" }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
@@ -64,6 +79,7 @@ clap = { version = "4.6.10", default-features = false, features = ["derive", "st
 fancy-regex = "0.22.0"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 hmac = "0.13.0"
+indexmap = "2.15.0"
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 percent-encoding = "2.3.2"
 regex = "1.13.2"
@@ -92,29 +108,25 @@ zstd = { version = "0.14.6", default-features = false }
 workspace = true
 
 [dependencies]
-base16ct.workspace = true
-base64.workspace = true
-chrono.workspace = true
+ferrmes-base.workspace = true
+ferrmes-delivery.workspace = true
+ferrmes-access.workspace = true
+ferrmes-commands.workspace = true
+ferrmes-busy.workspace = true
+ferrmes-turn.workspace = true
+ferrmes-profiles.workspace = true
+ferrmes-web.workspace = true
+ferrmes-life.workspace = true
+ferrmes-clients.workspace = true
+ferrmes-automation.workspace = true
+ferrmes-apps.workspace = true
+ferrmes-relay.workspace = true
 clap.workspace = true
-fancy-regex.workspace = true
-futures-util.workspace = true
-hmac.workspace = true
-k256.workspace = true
-percent-encoding.workspace = true
-regex.workspace = true
 rustix.workspace = true
-serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
-rusqlite.workspace = true
 signal-hook.workspace = true
-subtle.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
-tokio-util.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
-unicode-normalization.workspace = true
-unicode-width.workspace = true
-uuid.workspace = true

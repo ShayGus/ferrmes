@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use super::{
-    delivery,
-    rules::{PIECES, Rules, Which, log, values::SECRET},
+    delivery, pieces,
+    rules::{Rules, Which, log, values::SECRET},
 };
 
 #[test]
@@ -33,7 +33,7 @@ fn answer_the_calls_of_a_hermes_test() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let _inside = runtime.enter();
     runtime.spawn_blocking(delivery::prepare);
-    let rules = Rules::new(PIECES, send);
+    let rules = Rules::new(pieces::all(), send);
     (rules.send)(&json!({"table": rules.table(Which::All), "secret": *SECRET}));
     for line in BufReader::new(calls).lines() {
         rules.receive(&line.unwrap());

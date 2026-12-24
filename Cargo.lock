@@ -500,12 +500,67 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 name = "ferrmes"
 version = "0.1.0"
 dependencies = [
+ "clap",
+ "ferrmes-access",
+ "ferrmes-apps",
+ "ferrmes-automation",
+ "ferrmes-base",
+ "ferrmes-busy",
+ "ferrmes-clients",
+ "ferrmes-commands",
+ "ferrmes-delivery",
+ "ferrmes-life",
+ "ferrmes-profiles",
+ "ferrmes-relay",
+ "ferrmes-turn",
+ "ferrmes-web",
+ "rustix",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "ferrmes-access"
+version = "0.1.0"
+dependencies = [
  "base16ct",
  "base64 0.22.1",
  "chrono",
- "clap",
- "fancy-regex",
+ "ferrmes-base",
+ "ferrmes-commands",
+ "ferrmes-delivery",
  "futures-util",
+ "hmac",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "unicode-width",
+]
+
+[[package]]
+name = "ferrmes-apps"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "base64 0.22.1",
+ "chrono",
+ "ferrmes-access",
+ "ferrmes-base",
+ "ferrmes-commands",
+ "ferrmes-delivery",
+ "ferrmes-profiles",
+ "ferrmes-turn",
  "hmac",
  "k256",
  "percent-encoding",
@@ -515,7 +570,53 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "signal-hook",
+ "subtle",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "ferrmes-automation"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "base64 0.22.1",
+ "ferrmes-access",
+ "ferrmes-base",
+ "ferrmes-busy",
+ "ferrmes-delivery",
+ "ferrmes-profiles",
+ "ferrmes-turn",
+ "percent-encoding",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "ferrmes-base"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "base64 0.22.1",
+ "chrono",
+ "fancy-regex",
+ "futures-util",
+ "hmac",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
  "subtle",
  "tempfile",
  "thiserror",
@@ -524,7 +625,88 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "unicode-normalization",
- "unicode-width",
+ "uuid",
+]
+
+[[package]]
+name = "ferrmes-busy"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "ferrmes-access",
+ "ferrmes-base",
+ "ferrmes-commands",
+ "ferrmes-delivery",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "ferrmes-clients"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ferrmes-access",
+ "ferrmes-base",
+ "ferrmes-busy",
+ "ferrmes-commands",
+ "ferrmes-turn",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "ferrmes-commands"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "base64 0.22.1",
+ "chrono",
+ "ferrmes-base",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "ferrmes-delivery"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "base64 0.22.1",
+ "chrono",
+ "ferrmes-base",
+ "ferrmes-commands",
+ "futures-util",
+ "percent-encoding",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "unicode-normalization",
  "uuid",
 ]
 
@@ -534,7 +716,9 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "chrono",
+ "ferrmes-objects",
  "futures-util",
+ "indexmap",
  "percent-encoding",
  "regex",
  "reqwest",
@@ -544,6 +728,114 @@ dependencies = [
  "tracing",
  "uuid",
  "zstd",
+]
+
+[[package]]
+name = "ferrmes-life"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "base64 0.22.1",
+ "chrono",
+ "fancy-regex",
+ "ferrmes-access",
+ "ferrmes-base",
+ "ferrmes-commands",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "ferrmes-objects"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-base",
+ "futures-util",
+ "indexmap",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "ferrmes-profiles"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "base64 0.22.1",
+ "chrono",
+ "fancy-regex",
+ "ferrmes-access",
+ "ferrmes-base",
+ "ferrmes-busy",
+ "ferrmes-turn",
+ "percent-encoding",
+ "regex",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "ferrmes-relay"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "base64 0.22.1",
+ "ferrmes-apps",
+ "ferrmes-base",
+ "ferrmes-commands",
+ "hmac",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "ferrmes-turn"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "ferrmes-access",
+ "ferrmes-base",
+ "ferrmes-busy",
+ "ferrmes-commands",
+ "ferrmes-delivery",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "ferrmes-web"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-access",
+ "ferrmes-base",
+ "ferrmes-busy",
+ "ferrmes-commands",
+ "ferrmes-profiles",
+ "ferrmes-turn",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]

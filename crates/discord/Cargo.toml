@@ -12,7 +12,9 @@ workspace = true
 [dependencies]
 bytes.workspace = true
 chrono.workspace = true
+ferrmes-objects.workspace = true
 futures-util.workspace = true
+indexmap.workspace = true
 percent-encoding.workspace = true
 regex.workspace = true
 reqwest = { workspace = true, features = ["multipart"] }

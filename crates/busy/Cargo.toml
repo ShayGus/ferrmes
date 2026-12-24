@@ -1,0 +1,27 @@
+[package]
+name = "ferrmes-busy"
+description = "A part of ferrmes. The queue of a chat that works already, and the rules of its next turn."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-base.workspace = true
+ferrmes-delivery.workspace = true
+ferrmes-access.workspace = true
+ferrmes-commands.workspace = true
+base16ct.workspace = true
+regex.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
