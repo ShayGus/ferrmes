@@ -9,6 +9,7 @@ mod boundary;
 mod common;
 mod errors;
 mod headers;
+mod http_server;
 mod httpx;
 mod reader;
 mod record;
@@ -33,6 +34,7 @@ pub fn names() -> impl Iterator<Item = Names> {
         aiohttp::NAMES,
         asgi::NAMES,
         boundary::NAMES,
+        http_server::NAMES,
         httpx::NAMES,
         short::NAMES,
         ssl::NAMES,

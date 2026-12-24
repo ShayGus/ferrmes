@@ -11,6 +11,8 @@ mod socket;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use http::Http;
+
 use std::sync::{Arc, LazyLock};
 
 use ferrmes_net::server::{
