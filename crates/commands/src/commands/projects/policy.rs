@@ -48,7 +48,7 @@ pub(super) const RULES: &[Rule] = &[
         "tui_gateway.methods_projects:reconcile_repo_discovery_policy",
         |call| {
             let any = Live::name(&call, HOME);
-            let policy = Policy::read(&call.get("policy")?)?;
+            let policy = Policy::read(&call.get("policy")?);
             keep(&any, &Live::argument(&call, "conn"), &policy).await
         }
     ),
@@ -56,7 +56,7 @@ pub(super) const RULES: &[Rule] = &[
         "tui_gateway.methods_projects:_scan_discovered_repos_remote",
         |call| {
             let any = Live::name(&call, HOME);
-            let policy = Policy::read(&call.get("policy")?)?;
+            let policy = Policy::read(&call.get("policy")?);
             search(&any, &Live::argument(&call, "conn"), &policy).await
         }
     )
@@ -147,14 +147,13 @@ impl Policy {
     /// The one that these settings of the app give, or the one in the settings file.
     pub(super) async fn of(any: &Live<'_>, raw: Value) -> Step<Self> {
         let usual = usual(any).await?;
-        let settings = match raw {
-            Value::Object(raw) => raw,
-            _ => {
-                let all: Dict = any.function("tui_gateway.server:_load_cfg", ()).await?;
-                match all.0.get("desktop") {
-                    Some(Value::Object(own)) => own.clone(),
-                    _ => Map::new(),
-                }
+        let settings = if let Value::Object(raw) = raw {
+            raw
+        } else {
+            let all: Dict = any.function("tui_gateway.server:_load_cfg", ()).await?;
+            match all.0.get("desktop") {
+                Some(Value::Object(own)) => own.clone(),
+                _ => Map::new(),
             }
         };
         Self::from(&settings, &usual)
@@ -185,13 +184,13 @@ impl Policy {
     }
 
     /// A policy that Python has.
-    fn read(policy: &Value) -> Option<Self> {
+    fn read(policy: &Value) -> Self {
         let folders = |name: &str| texts(policy.get(name)?);
-        Some(Self {
+        Self {
             enabled: policy.get("enabled").is_some_and(crate::python::is_true),
             roots: folders("roots").unwrap_or_default(),
             exclude_paths: folders("exclude_paths").unwrap_or_default(),
-        })
+        }
     }
 
     /// The same text for each policy that means the same.

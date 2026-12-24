@@ -444,11 +444,11 @@ async fn body(body: &Live<'_>) -> Step<Value> {
 
 async fn effective(rules: &Live<'_>) -> Step<Value> {
     let names = ["mode", "version", "revision", "issued_at_ms"];
-    let values: Tuple<Vec<Value>> = read(rules, &names).await?;
-    let mode = values.items[0].as_str().unwrap_or_default();
+    let all: Tuple<Vec<Value>> = read(rules, &names).await?;
+    let mode = all.items[0].as_str().unwrap_or_default();
     let class = class(mode, "ConnectorPolicyEffective", "")?;
     let mut named = fields(rules).await?;
-    named.extend(names.map(str::to_owned).into_iter().zip(values.items));
+    named.extend(names.map(str::to_owned).into_iter().zip(all.items));
     Ok(new(&class, (), named))
 }
 

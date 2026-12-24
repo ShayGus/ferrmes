@@ -190,7 +190,7 @@ fn keep(profile: &Profile, look: Look, is_all: bool) {
     const MOST_PROFILES: usize = 32;
     let mut kept = kept();
     let old = kept.iter().position(|(key, _)| key == profile);
-    let mut slot = old.map(|at| kept.remove(at).1).unwrap_or_default();
+    let mut slot = old.map_or_else(Slot::default, |at| kept.remove(at).1);
     *(if is_all { &mut slot.all } else { &mut slot.one }) = Some(look);
     kept.push((profile.clone(), slot));
     if kept.len() > MOST_PROFILES {
