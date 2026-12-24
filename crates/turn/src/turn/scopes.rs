@@ -16,7 +16,7 @@ use crate::{
 
 use super::tools::{
     CANCELLED, attributes, error_of, give, give_this, give_with, given, inside, new, or_log,
-    refusal, refusal_with, set_variables, storage, tell, with_all,
+    refusal, refusal_with, set_variables, tell, with_all,
 };
 
 macro_rules! guard {
@@ -749,7 +749,8 @@ async fn wait_evidence<'a>(call: &'a Call, row: &Dictionary) -> Done<Live<'a>> {
     {
         return nothing(&owner).await;
     }
-    let store = storage(&owner).await?;
+    let store = owner.other(ingress!("authority_persistence"));
+    let store = store.part_of("", [&owner]).await?;
     let epoch: Value = owner.field("epoch").await?;
     let session: Value = owner.given("ref").field("session_id").await?;
     let claim = json!({"epoch": epoch, "admission_id": row.value("admission_id"), "generation": generation});

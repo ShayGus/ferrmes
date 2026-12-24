@@ -19,7 +19,7 @@ use crate::{
     descriptors,
     errors::{self, InPython},
     forms::value,
-    iterate::{Source, iterator},
+    iterate::{Source, iterator, over},
     os_path,
     prelude::*,
 };
@@ -38,10 +38,6 @@ pub(crate) fn seconds(whole: i64, nanos: i64) -> f64 {
 }
 
 impl Status {
-    pub(crate) fn mode(&self) -> u32 {
-        self.0.st_mode
-    }
-
     fn times(&self) -> [(i64, i64); 3] {
         let nanos = |nanos: u64| i64::try_from(nanos).unwrap_or_default();
         let stat = &self.0;
@@ -848,6 +844,17 @@ pub(crate) static NAMES: Names = &[
             &["builtins:tuple"],
             quickly!(|_: &Args| Err::<Val, _>(type_error("os.stat gives it")))
         ),
+    ),
+    (
+        "os:stat_result.__iter__",
+        quick!(|args: &Args| {
+            let own = args.me::<Status>()?;
+            Ok::<_, Error>(over(own.numbers().map(Val::from).to_vec()))
+        }),
+    ),
+    (
+        "os:stat_result.__len__",
+        quick!(|_: &Args| Ok::<_, Error>(10)),
     ),
     (
         "os:stat_result.__getitem__",

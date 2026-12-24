@@ -295,6 +295,10 @@ impl Session {
                     Val::object(Headers::new("multidict:CIMultiDict", headers.clone())),
                 ),
                 ("trust_env", trusts_environment.into()),
+                (
+                    "_default_proxy",
+                    named("proxy").cloned().unwrap_or_default(),
+                ),
                 ("connector", connector),
                 ("timeout", shown),
             ],

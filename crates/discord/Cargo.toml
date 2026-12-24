@@ -10,16 +10,21 @@ publish = false
 workspace = true
 
 [dependencies]
+async-trait.workspace = true
 bytes.workspace = true
 chrono.workspace = true
 ferrmes-net.workspace = true
 ferrmes-objects.workspace = true
 futures-util.workspace = true
 indexmap.workspace = true
+opus2.workspace = true
 percent-encoding.workspace = true
+rand.workspace = true
+rand_distr.workspace = true
 regex.workspace = true
 rustix.workspace = true
 serde_json.workspace = true
+songbird.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
 tracing.workspace = true

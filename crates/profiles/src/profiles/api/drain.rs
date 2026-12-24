@@ -388,8 +388,8 @@ async fn wait_for_all(call: &Call, seconds: Option<f64>) -> Done<bool> {
 /// A function of a database for the event loop. The gate counts each call of it.
 async fn repository_verb<'a>(this: &Live<'a>, name: &str) -> Done<Option<Live<'a>>> {
     let repository = this.part("_repo").await?;
-    let read = this.other("builtins:getattr");
-    let real = read.later("", (&repository, name)).await?;
+    let get = this.other("builtins:getattr");
+    let real = get.later("", (&repository, name)).await?;
     let Some(verb) = &real else {
         return Ok(real);
     };
@@ -404,7 +404,7 @@ async fn repository_verb<'a>(this: &Live<'a>, name: &str) -> Done<Option<Live<'a
         .await?
     {
         original = json!(
-            read.part_of("", (inside(&repository, "_repository"), name))
+            get.part_of("", (inside(&repository, "_repository"), name))
                 .await?
         );
         known["verb"] = original.clone();

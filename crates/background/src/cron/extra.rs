@@ -10,7 +10,7 @@ use super::{
     when::When,
 };
 
-const RESTORE: &str = "manual_run_restore_at";
+pub const RESTORE: &str = "manual_run_restore_at";
 const CLAIMED: &str = "extra_slot";
 const SLOT: [&str; 3] = ["next_run_at", "pending_slot", RESTORE];
 const MARKERS: [&str; 3] = ["manual_run_at", RESTORE, "manual_run_prompt"];

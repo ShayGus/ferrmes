@@ -21,7 +21,7 @@ class App:
         self.world = World(command, {**cases_apps.REPLIES, **server.REPLIES}, env=env)
         if server.programs:
             self.world.more_env["PATH"] = f"{self.world.bin}:{server.programs}:{os.environ['PATH']}"
-        settings = {"approvals": {"mode": "manual"}, "platforms": {name: server.settings}}
+        settings = {"approvals": {"mode": "manual"}, "platforms": {name: server.settings}, **server.more_settings}
         self.world.config("".join(f"{key}: {json.dumps(value)}\n" for key, value in settings.items()))
 
     def restart(self):

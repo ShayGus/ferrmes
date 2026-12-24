@@ -5,24 +5,37 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
-use crate::{loose::to_text, python::strip, rules::values::is_true};
+use crate::{
+    loose::to_text,
+    python::{NoValue, parse, strip},
+    rules::values::is_true,
+};
 
 /// A message as the agent writes it: `role`, `content` and more.
-pub(super) type Message = Map<String, Value>;
+pub(crate) type Message = Map<String, Value>;
+
+/// Where a part of a content can have its text.
+pub(super) const TEXT_FIELDS: [&str; 5] = [
+    "text",
+    "content",
+    "input_text",
+    "output_text",
+    "summary_text",
+];
 
 /// Before the JSON of a content that is no text.
 const JSON_PREFIX: &str = "\0json:";
 
 /// The field of a message, where a missing one is `None`.
-pub(super) fn field<'a>(message: &'a Message, name: &str) -> &'a Value {
+pub(crate) fn field<'a>(message: &'a Message, name: &str) -> &'a Value {
     message.get(name).unwrap_or(&Value::Null)
 }
 
-pub(super) fn is(message: &Message, name: &str, text: &str) -> bool {
+pub(crate) fn is(message: &Message, name: &str, text: &str) -> bool {
     field(message, name) == text
 }
 
-pub(super) fn has(message: &Message, name: &str) -> bool {
+pub(crate) fn has(message: &Message, name: &str) -> bool {
     is_true(field(message, name))
 }
 
@@ -53,19 +66,10 @@ fn is_media(part: &Value) -> bool {
 fn text_from_part(part: &Value) -> &str {
     match part {
         Value::String(text) => text,
-        Value::Object(_) if !is_media(part) => {
-            let names = [
-                "text",
-                "content",
-                "input_text",
-                "output_text",
-                "summary_text",
-            ];
-            names
-                .iter()
-                .find_map(|name| part[*name].as_str())
-                .unwrap_or_default()
-        }
+        Value::Object(_) if !is_media(part) => TEXT_FIELDS
+            .iter()
+            .find_map(|name| part[*name].as_str())
+            .unwrap_or_default(),
         _ => "",
     }
 }
@@ -195,18 +199,10 @@ fn picture_mark(part: &Value) -> String {
     }
 }
 
-/// The content of a row of the store. A text that is no good JSON after the mark stays as it is, with `false`.
-pub(crate) fn decoded(content: &Value) -> (Value, bool) {
-    let Some(text) = content
-        .as_str()
-        .and_then(|text| text.strip_prefix(JSON_PREFIX))
-    else {
-        return (content.clone(), true);
-    };
-    match crate::python::parse(text) {
-        Ok(value) => (value, true),
-        Err(_) => (content.clone(), false),
-    }
+/// The content of a row of the store, when the row has the mark for JSON.
+pub(crate) fn decoded(content: &Value) -> Option<Result<Value, NoValue>> {
+    let text = content.as_str()?.strip_prefix(JSON_PREFIX)?;
+    Some(parse(text))
 }
 
 pub(super) fn is_encoded(text: &str) -> bool {

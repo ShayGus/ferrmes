@@ -422,6 +422,7 @@ impl Object for Channel {
                     let id = id_of(args.need(0, "id")?)?;
                     world.later(async move { Ok(same(&self.fetch_message(id).await?)) })
                 }
+                "connect" => super::voice::connect(self, world),
                 "create_thread" => world.later(async move { self.new_thread(&args).await }),
                 "edit" => world.later(async move {
                     let mut changes = json!({});

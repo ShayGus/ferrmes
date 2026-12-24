@@ -48,6 +48,14 @@ pub fn read_text(path: &Path) -> io::Result<String> {
     })
 }
 
+/// `path.unlink(missing_ok=True)`.
+pub fn remove(path: &Path) -> Done<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        removed => os_at(removed, path),
+    }
+}
+
 /// Gives a folder or a file the rights of the home of Hermes.
 pub async fn secure(near: &Live<'_>, path: &Path, is_folder: bool) -> Done<()> {
     let name = if is_folder {

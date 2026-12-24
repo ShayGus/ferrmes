@@ -2,7 +2,7 @@
 
 use std::{path::Path, time::Duration};
 
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, ErrorCode, OpenFlags};
 use serde_json::{Value, json};
 
 use crate::{
@@ -24,17 +24,30 @@ pub(super) enum Problem {
 }
 
 impl Problem {
-    /// The end of a function. Python does the work again after a problem with the database, and shows it as before.
+    /// The end of a function.
     pub(super) fn answer(self) -> Option<Answer> {
         match self {
             Self::Hermes(error) => Some(Answer::raises(error)),
-            Self::Database(error) => {
-                tracing::debug!("A database of the API server did not answer: {error}");
-                None
-            }
+            Self::Database(error) => Some(Answer::raises(as_sqlite3(&error))),
             Self::Json(_) | Self::OnlyPython => None,
         }
     }
+}
+
+/// The error of `sqlite3` in Python for the same problem.
+fn as_sqlite3(error: &rusqlite::Error) -> HermesError {
+    let class = match error.sqlite_error_code() {
+        Some(ErrorCode::ConstraintViolation | ErrorCode::TypeMismatch) => "sqlite3:IntegrityError",
+        Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => "sqlite3:DatabaseError",
+        Some(ErrorCode::TooBig) => "sqlite3:DataError",
+        Some(ErrorCode::ApiMisuse) => "sqlite3:ProgrammingError",
+        _ => "sqlite3:OperationalError",
+    };
+    let text = match error {
+        rusqlite::Error::SqliteFailure(_, Some(text)) => text.clone(),
+        error => error.to_string(),
+    };
+    HermesError::new(class, text)
 }
 
 /// Opens a database that is there. It waits for another program that writes.

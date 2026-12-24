@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 ferrmes-base.workspace = true
 ferrmes-access.workspace = true
+ferrmes-delivery.workspace = true
 chrono.workspace = true
 croner.workspace = true
 fastrand.workspace = true

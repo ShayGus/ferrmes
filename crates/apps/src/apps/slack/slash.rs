@@ -55,10 +55,6 @@ pub(super) const RULES: &[Rule] = &[
         },
     ),
     function!(
-        "plugins.platforms.slack.adapter:SlackAdapter._slash_channel_gated",
-        |call| { is_closed(&Live::argument(&call, "self"), &call.get("channel_id")?).await }
-    ),
-    function!(
         "plugins.platforms.slack.adapter:SlackAdapter._handle_hermes_command",
         |call| {
             let whole: Value = call.get("command")?;

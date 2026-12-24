@@ -1,4 +1,4 @@
-import base64, binascii, codecs, difflib, errno, fcntl, hashlib, hmac, html, inspect, io, ipaddress, math, mimetypes, os, platform, resource, shlex, tempfile, traceback, typing
+import base64, binascii, codecs, importlib.util, difflib, errno, fcntl, hashlib, hmac, html, inspect, io, ipaddress, math, mimetypes, os, platform, resource, shlex, tempfile, traceback, sys, types, typing
 
 [base64.b64encode(b"\xff\xfe a?>"), base64.b64encode(b"\xff\xfe a?>", b"-_"), base64.urlsafe_b64encode(b"\xff\xfe a?>"), base64.standard_b64encode(b""), base64.b64decode("//4gYT8+"), base64.b64decode(b"//4gYT8+"), base64.urlsafe_b64decode("__4gYT8-"), base64.b64decode("__4gYT8-", "-_".encode())]
 
@@ -175,3 +175,16 @@ s = inspect.Signature(p)
 [inspect.isawaitable(1), inspect.isgenerator([]), inspect.iscoroutine(None), inspect.isclass(ValueError), inspect.isclass(5), inspect.iscoroutinefunction(len)]
 
 inspect.signature(5)
+
+with tempfile.TemporaryDirectory() as d:
+    os.mkdir(d + "/zz_folder")
+    for n in ("/zz_folder/__init__.py", "/zz_folder/part.py", "/zz_one.py"):
+        with open(d + n, "w") as f:
+            f.write("")
+    old = sys.path
+    sys.path = [d]
+    r = [importlib.util.find_spec("zz_folder").name, importlib.util.find_spec("zz_one").origin == d + "/zz_one.py", importlib.util.find_spec("zz_no")]
+    sys.path = old
+r
+
+isinstance(ValueError("a"), types.new_class("Empty", (ValueError,))) or True
