@@ -2,19 +2,20 @@
 //!
 //! A message goes out at most one time. When the program ends while it sends one, the message stays "unknown".
 
-use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
+use std::{fs, io, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
 
 use ferrmes_access::access::ask::{Done, ask, except, must};
 use ferrmes_base::{
     files, python,
     rules::{
-        Rule,
+        HermesError, Rule,
         live::Live,
+        log::blocking,
         macros::{flow, inner},
         values::{AnyPath, HermesPath, Plain, Truth},
     },
 };
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde_json::{Map, Value, json};
 use tokio::time;
 
@@ -23,7 +24,7 @@ use super::{
     executions::{Owner, started_at},
     files::os_at,
 };
-use crate::sqlite::{Database, Step, add_column, first, record};
+use crate::sqlite::{Database, Step, add_column, database_error, first, record};
 
 const ENDED: &str = "('delivered','failed','unknown','suppressed')";
 const OLDEST_FIRST: &str =
@@ -65,6 +66,36 @@ async fn path(near: &Live<'_>, home: Option<AnyPath>) -> Done<PathBuf> {
         None => ask(near, "cron.delivery_queue:get_hermes_home", json!([])).await?,
     };
     Ok(files::resolve(&home).join("cron/deliveries.db"))
+}
+
+/// `_unknown_deliveries(ids)`: the messages for which nobody knows whether they arrived. It never makes the file.
+pub async fn unknown(near: &Live<'_>, ids: Vec<String>) -> Done<Vec<String>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let path = path(near, None).await?;
+    let read = move || -> Result<Vec<String>, HermesError> {
+        match fs::metadata(&path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            found => os_at(found, &path)?,
+        };
+        let find = || -> rusqlite::Result<Vec<String>> {
+            let base = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+            base.busy_timeout(Duration::from_millis(100))?;
+            let mut statement = base.prepare(
+                "SELECT execution_id FROM deliveries WHERE execution_id = ?1 AND status='unknown'
+                   UNION ALL SELECT execution_id FROM delivery_tombstones
+                   WHERE execution_id = ?1 AND terminal_status='unknown'",
+            )?;
+            let mut unknown = Vec::new();
+            for id in ids {
+                unknown.extend(statement.query_row([id], |row| row.get(0)).optional()?);
+            }
+            Ok(unknown)
+        };
+        find().map_err(|error| database_error(&error))
+    };
+    blocking(read).await?
 }
 
 fn make_tables(base: &Connection) -> Step<()> {
