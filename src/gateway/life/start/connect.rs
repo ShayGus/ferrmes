@@ -216,9 +216,9 @@ pub(in crate::gateway::life) const RULES: &[Rule] = &[
     ),
     Rule::plain(
         "gateway.run_startup:GatewayStartupMixin._serving_state",
-        &["self._startup_parked_platforms"],
+        &["_startup_parked_platforms"],
         |call| {
-            let has_parked: Value = call.need("self._startup_parked_platforms")?;
+            let has_parked: Value = call.need("_startup_parked_platforms")?;
             let state = if is_true(&has_parked) {
                 "degraded"
             } else {
