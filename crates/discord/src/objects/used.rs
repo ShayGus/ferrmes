@@ -1,7 +1,7 @@
 //! Used buttons, forms and commands, and their answers.
 
 use super::{changes, draft, given, no_method, not_made, same};
-use crate::{interaction::Interaction, objects::sends::view_of, ui::View};
+use crate::{interaction::Interaction, objects::sends::view_of};
 use ferrmes_objects::{Args, Names, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
 use serde_json::Value;
@@ -24,13 +24,6 @@ pub const NAMES: Names = &[
     ),
     (
         "discord:Webhook",
-        Native::Class {
-            bases: &[],
-            make: not_made,
-        },
-    ),
-    (
-        "discord.ui:View",
         Native::Class {
             bases: &[],
             make: not_made,
@@ -172,34 +165,6 @@ impl Object for Later {
             let is_ephemeral = given(&args, "ephemeral").is_some_and(Val::is_true);
             Ok(world
                 .later(async move { Ok(same(&self.0.follow(draft(&args)?, is_ephemeral).await?)) }))
-        })
-    }
-}
-
-/// The buttons under a message, or a form. The gateway makes them in Rust and keeps them in its own object.
-impl Object for View {
-    fn class(&self) -> &'static str {
-        "discord.ui:View"
-    }
-
-    fn get(&self, name: &str) -> Option<Val> {
-        (name == "timeout").then(|| self.timeout().into())
-    }
-
-    fn has(&self, name: &str) -> bool {
-        ["stop", "is_finished"].contains(&name)
-    }
-
-    fn call<'a>(self: Arc<Self>, name: &'a str, _: Args, _: &'a World) -> BoxFuture<'a, Result> {
-        Box::pin(async move {
-            match name {
-                "stop" => {
-                    Self::stop(&self);
-                    Ok(Val::None)
-                }
-                "is_finished" => Ok(Self::is_finished(&self).into()),
-                _ => no_method("View", name),
-            }
         })
     }
 }

@@ -10,20 +10,20 @@ publish = false
 workspace = true
 
 [dependencies]
-ferrmes-base.workspace = true
-ferrmes-objects.workspace = true
 base16ct.workspace = true
 base64.workspace = true
 chrono.workspace = true
 dns-lookup.workspace = true
 fallible-iterator.workspace = true
 fancy-regex.workspace = true
+ferrmes-base.workspace = true
+ferrmes-objects.workspace = true
 form_urlencoded.workspace = true
 futures-util.workspace = true
-idna.workspace = true
 glob.workspace = true
 hmac.workspace = true
 html-escape.workspace = true
+idna.workspace = true
 indexmap.workspace = true
 ipnet.workspace = true
 itertools.workspace = true

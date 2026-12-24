@@ -4,8 +4,8 @@ use serde::de::IgnoredAny;
 use serde_json::{Value, json};
 
 use super::{
-    button, color, confirm::label, name_of, passes, patience, presser, start_card, stranger, view,
-    whisper,
+    button, color, confirm::label, inside, name_of, passes, patience, presser, start_card,
+    stranger, view, whisper,
 };
 use crate::{
     apps::discord::{
@@ -76,6 +76,23 @@ pub(in crate::apps::discord) const RULES: &[Rule] = &[
         "platform.discord.approval.resolved_deny"
     ),
 ];
+
+/// The same functions under the name that the class of the card has in itself.
+pub(in crate::apps::discord) static INSIDE: [Rule; 9] = inside!(
+    RULES,
+    "plugins.platforms.discord.adapter_exec_approval_view:build_exec_approval_view.<locals>.ExecApprovalView",
+    [
+        "__init__",
+        "_check_auth",
+        "on_timeout",
+        "retire",
+        "_resolve",
+        "allow_once",
+        "allow_session",
+        "allow_always",
+        "deny",
+    ]
+);
 
 async fn set_up(me: &Live<'_>) -> Step<()> {
     start_card(me, patience(me).await?).await?;

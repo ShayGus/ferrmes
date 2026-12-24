@@ -554,9 +554,6 @@ async fn with_person(event: &Live<'_>) -> Done<String> {
     Ok(format!("[{name}|{id}]\n{text}"))
 }
 
-/// These functions also do the work of the helpers that only they call:
-/// - `plugins.platforms.telegram.adapter:TelegramAdapter._apply_telegram_group_observe_attribution` of Hermes
-/// - `plugins.platforms.telegram.adapter:TelegramAdapter._telegram_group_observe_channel_prompt` of Hermes
 pub(super) const RULES: &[Rule] = &[
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter._telegram_group_observe_shared_source",

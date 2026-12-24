@@ -17,6 +17,7 @@ mod datetime;
 mod descriptors;
 pub mod environ;
 mod errors;
+mod faulthandler;
 mod fcntl;
 mod fnmatch;
 mod forms;
@@ -44,6 +45,7 @@ mod signal;
 pub mod socket;
 mod sqlite3;
 mod stat;
+mod streams;
 mod subprocess;
 pub mod sys;
 mod system;
@@ -66,6 +68,7 @@ pub static NAMES: &[Names] = &[
     copy::NAMES,
     datetime::NAMES,
     environ::NAMES,
+    faulthandler::NAMES,
     fcntl::NAMES,
     fnmatch::NAMES,
     functools::NAMES,
@@ -91,6 +94,7 @@ pub static NAMES: &[Names] = &[
     sqlite3::ALL[0],
     sqlite3::ALL[1],
     stat::NAMES,
+    streams::NAMES,
     subprocess::NAMES,
     sys::NAMES,
     system::ERRNO,
@@ -103,3 +107,16 @@ pub static NAMES: &[Names] = &[
     urllib_parse::NAMES,
     weakref::NAMES,
 ];
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    #[test]
+    fn no_name_is_there_twice() {
+        let mut names = HashSet::new();
+        for (name, _) in super::NAMES.iter().copied().flatten() {
+            assert!(names.insert(*name), "{name}");
+        }
+    }
+}

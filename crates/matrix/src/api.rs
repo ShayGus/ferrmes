@@ -1,6 +1,5 @@
 //! `mautrix.api.HTTPAPI`: requests to the Matrix server. The session of Hermes sends them.
 
-use std::collections::BTreeMap;
 use std::sync::{
     Arc, Mutex, PoisonError,
     atomic::{AtomicU64, Ordering::Relaxed},
@@ -10,10 +9,6 @@ use std::time::SystemTime;
 use ferrmes_objects::{Args, Error, Names, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
-use ruma::api::{
-    IncomingResponseExt, OutgoingBody, OutgoingRequest, SupportedVersions,
-    path_builder::VersionHistory,
-};
 use serde_json::{Value, json};
 use url::Url;
 
@@ -45,7 +40,7 @@ pub(crate) fn path(parts: &[&str]) -> String {
 
 pub(crate) struct Api {
     /// The address of the server with its path, and a `/` at the end.
-    base: String,
+    pub(crate) base: String,
     token: Mutex<String>,
     session: Val,
     messages: AtomicU64,
@@ -173,35 +168,30 @@ impl Api {
         answer
     }
 
-    /// The same for a request of the library `ruma`, which knows the shape of the answer.
-    pub(crate) async fn exchange<R>(&self, world: &World, request: R) -> Result<R::IncomingResponse>
-    where
-        R: OutgoingRequest<PathBuilder = VersionHistory>,
-    {
-        let bad = |error: &dyn std::fmt::Display| Error::new(errors::RESPONSE, error.to_string());
-        let versions = ["v1.1".to_owned()];
-        let versions = SupportedVersions::from_parts(&versions, &BTreeMap::default());
-        let request = request
-            .try_into_http_request_inner("https://matrix", std::borrow::Cow::Owned(versions))
-            .map_err(|error| bad(&error))?;
-        let (parts, body) = request.into_parts();
-        let body: Vec<u8> = body.try_into_buf().map_err(|error| bad(&error.into()))?;
-        let load = Load::Bytes {
-            bytes: body.into(),
-            kind: None,
+    /// The client for the library `matrix-sdk`, with the proxy of the session.
+    pub(crate) fn web(&self) -> Result<reqwest::Client> {
+        let connector = field(&self.session, "connector");
+        let own = [
+            field(&self.session, "_default_proxy"),
+            field(&connector, "proxy"),
+        ];
+        let web = reqwest::Client::builder().user_agent("matrix-rust-sdk");
+        let web = if let Some(proxy) = own.iter().find(|proxy| !proxy.is_none()) {
+            // The proxy finds the address of the server.
+            let mut proxy = proxy.to_text();
+            for (name, better) in [("socks5://", "socks5h://"), ("socks4://", "socks4a://")] {
+                if let Some(rest) = proxy.strip_prefix(name) {
+                    proxy = format!("{better}{rest}");
+                }
+            }
+            let proxy = reqwest::Proxy::all(proxy).map_err(|error| value(error.to_string()))?;
+            web.proxy(proxy)
+        } else if field(&self.session, "trust_env").is_true() {
+            web
+        } else {
+            web.no_proxy()
         };
-        let answer = self
-            .request(
-                world,
-                parts.method.as_str(),
-                parts.uri.path(),
-                &[],
-                Some(load),
-            )
-            .await?;
-        let answer = answer.to_string();
-        let answer = http::Response::new(answer.as_bytes());
-        R::IncomingResponse::try_from_http_response(answer).map_err(|error| bad(&error))
+        web.build().map_err(|error| value(error.to_string()))
     }
 
     /// The address of a file. `authenticated` is the newer way, which needs the token.

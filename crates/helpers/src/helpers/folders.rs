@@ -86,12 +86,7 @@ pub(super) const RULES: &[Rule] = &[
                 Some(home) => home.path,
                 None => active(&Live::name(call, MODULE)).await?,
             };
-            let old = home.join(old_name);
-            Ok::<_, HermesError>(sent(if has_content(&old) {
-                old
-            } else {
-                path(&text(&home.join(new_subpath)))
-            }))
+            Ok::<_, HermesError>(given_folder(&home, &new_subpath, &old_name))
         }
     )
     .alone(),
@@ -285,8 +280,18 @@ async fn packaged(
     })
 }
 
+/// The folder of an older version of Hermes, while it has something in it, or the new one.
+pub(crate) fn given_folder(home: &Path, now: &str, before: &str) -> HermesPath {
+    let old = home.join(before);
+    sent(if has_content(&old) {
+        old
+    } else {
+        path(&text(&home.join(now)))
+    })
+}
+
 /// The home of the profile that has this path. A profile that is not there must not come back with a new folder.
-async fn living(near: &Live<'_>, path: &Path) -> Step<Option<PathBuf>> {
+pub(crate) async fn living(near: &Live<'_>, path: &Path) -> Step<Option<PathBuf>> {
     let home = super::homes::named_home(near, path).await?;
     if let Some(home) = &home
         && (is_deleted(home) || !home.exists())
