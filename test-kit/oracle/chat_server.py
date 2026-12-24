@@ -1,5 +1,5 @@
-"""What a false Slack and a false Discord have in common: HTTP requests, one WebSocket for the events, and a list of
-what the bot did. `false_hosts/` sends the gateway here."""
+"""What the false chat apps have in common: HTTP requests, one WebSocket for the events, and a list of what the bot did.
+`false_hosts/` sends the gateway here when Hermes has no setting for the address."""
 import base64
 import contextlib
 import hashlib
@@ -56,6 +56,8 @@ class ChatServer:
 
     TIMES = None  # the pattern of the names that this server makes from the time
     MESSAGES = ()  # how the names of the requests begin that send or change a message
+    REPLIES = {}  # what the model says to a text that only this app has
+    programs = None  # a folder with the programs of this app
 
     def __init__(self):
         self.change, self.sent, self.names, self.line = threading.Condition(), [], {}, None
@@ -76,8 +78,16 @@ class ChatServer:
                 path = urllib.parse.urlsplit(self.path)
                 given = {**dict(urllib.parse.parse_qsl(path.query)), **self.given()}
                 with server.change:
+                    server.headers = self.headers
                     status, body = server.answer(self.command, path.path.strip("/"), given)
                     server.change.notify_all()
+                if callable(body):  # an answer without an end
+                    self.close_connection = True
+                    self.send_response(status)
+                    self.end_headers()
+                    with contextlib.suppress(OSError):
+                        return body(self.wfile)
+                    return None
                 body = b"" if body is None else json.dumps(body).encode()
                 self.send_response(status)
                 self.send_header("content-type", "application/json")
@@ -95,7 +105,7 @@ class ChatServer:
                     parts = BytesParser(policy=HTTP).parsebytes(f"content-type: {kind}\r\n\r\n".encode() + body)
                     return {part.get_param("name", header="content-disposition"):
                             part.get_filename() or part.get_payload(decode=True).decode() for part in parts.iter_parts()}
-                return dict(urllib.parse.parse_qsl(body.decode()))
+                return {"text": body.decode()} if kind.startswith("text/") else dict(urllib.parse.parse_qsl(body.decode()))
 
             do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_any
 
@@ -129,6 +139,13 @@ class ChatServer:
         with self.change:
             assert self.change.wait_for(found, PATIENCE), f"the bot did not send {text!r}: {self.sent}"
             return found()[0]
+
+    def rest(self):
+        """Waits until the bot sent nothing for some time. An answer can have many messages, and its last signs come after
+        its text, so a person who writes at once sees them in another order each time."""
+        with self.change:
+            while self.change.wait_for(lambda count=len(self.sent): len(self.sent) > count, 2):
+                pass
 
     def event(self, message):
         with self.change:

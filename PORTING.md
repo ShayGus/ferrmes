@@ -19,12 +19,12 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Queue and turns | 94 | 44,066 | 1,969 | 1,704 | 1,793 | 1,697 |
 | Who may write, and which chat | 50 | 18,531 | 1,050 | 900 | 1,038 | 900 |
 | Commands and chat control | 177 | 60,150 | 2,406 | 1,380 | 1,733 | 1,375 |
-| Chat apps | 183 | 62,909 | 3,318 | 2,542 | 3,301 | 2,542 |
+| Chat apps | 183 | 62,909 | 3,318 | 2,581 | 3,301 | 2,581 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 1,018 | 1,308 | 1,018 |
 | Relay | 20 | 6,970 | 320 | 287 | 310 | 287 |
 | Life of the gateway | 62 | 18,298 | 880 | 720 | 828 | 720 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,142 | 1,263 | 1,142 |
-| **All** | 793 | 285,706 | 13,898 | 10,852 | 12,819 | 10,840 |
+| **All** | 793 | 285,706 | 13,898 | 10,891 | 12,819 | 10,879 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -33,7 +33,7 @@ The first number counts all functions. The second one leaves out the functions t
 
 Function by function, the gateway does not get smaller or faster. Python loads the module of a function also when Rust has the function, because other Python code uses the module. And each message between the two programs takes about 0.2 milliseconds, which is more than most of these functions need. `test-kit/measure.py` compares a ferrmes with the Python gateway: the memory, the start, and the time for one answer.
 
-So a small function that Python calls many times for one answer stays in Python while the gateway runs, also when Rust has it and the tests of Hermes check it there. `src/gateway/rules/often.rs` has the list. The gain comes in these steps:
+So a small function that Python calls many times for one answer or for the start stays in Python while the gateway runs, also when Rust has it and the tests of Hermes check it there. `src/gateway/rules/often.rs` has the list. The gain comes in these steps:
 
 1. **A piece is complete.** All its functions are in Rust, and its Rust functions call each other without Python. Its Python code is still loaded.
 2. **Rust runs the gateway.** This needs the pieces "Life of the gateway", "Who may write", "Queue and turns", "Delivery" and "Profiles and HTTP", because they are the way of a message through the gateway. Then ferrmes itself starts the gateway, listens on the control socket and on HTTP, keeps the queue and sends the answers. Python does not run `hermes gateway run` any more. It starts with the first message, and has only the agent and the chat apps that are not in Rust. This is the first step that makes the gateway start faster and use less memory while nobody writes. With a chat app in Python, or while an agent works, Python is still there.
@@ -52,7 +52,7 @@ The gateway of Hermes stays whole, and Rust takes over one function after the ot
    - The second argument names what the function reads besides its parameters: a field of `self`, a name of a module, or the value of a call such as `time:time()`. Many tests of Hermes replace these.
    - `None` means that Rust cannot do it for these arguments. Then Python does it, and the check below counts that.
 4. Run the tests of Hermes that name the module, with Rust and Python mixed as in the running gateway: `python3 test-kit/rules.py gateway.chat_mute`. Each test must end as on Hermes. The list at the end must show the new functions, with no call that Python had to answer.
-5. If Python calls the function many times for one answer, put it into `src/gateway/rules/often.rs`. `python3 test-kit/measure.py --calls --telegram target/debug/ferrmes` counts the messages for one answer. With the variable `FERRMES_ALL_FUNCTIONS=1`, ferrmes uses these functions too, and `test-kit/oracle/oracle.py check` can check them in the running gateway.
+5. If Python calls the function many times for one answer or for the start, put it into `src/gateway/rules/often.rs`. `python3 test-kit/measure.py --calls --telegram target/debug/ferrmes` counts the messages. With the variable `FERRMES_ALL_FUNCTIONS=1`, ferrmes uses these functions too, and `test-kit/oracle/oracle.py check` can check them in the running gateway.
 6. When all functions that a test needs are in Rust, the test must also pass with `python3 test-kit/rules.py --strict FILE`. Only such a test counts as ported.
 7. When no test of Hermes calls a function, compare it with Hermes in `test-kit/oracle/`.
 
@@ -98,6 +98,10 @@ The table counts each of these as not in Rust. Their pieces have no other work l
 - **Functions that only tell Python about other functions**: `register(server)` and `server.method` of the older terminal server, `method_ctx`, and the decorators. They run while Python loads a module, and they give Python functions to Python.
 - **The signal handlers of `tui_gateway.entry`**: Python calls them between two steps of any other function. A message to Rust can wait there forever.
 - **Empty bodies of interfaces**, for example `Transport.write` and `RoutingLock.acquire`. The classes that implement them have the code.
+- **The connection of a chat app that a Python library holds**: `connect`, `disconnect`, the loops that listen, the watchdogs, and the functions that the library calls. The libraries are for example `slack_bolt`, `discord.py`, `mautrix` and `google-cloud-pubsub`. What a message means, who may send it, and what the bot answers is Rust.
+- **Most functions that only read, make or check a token, a password or a secret for signatures.** When a function of Rust sends such a value, it only names the object, and Python puts the value in.
+- **Constructors and tables that hold Python objects**, for example `SlackAdapter.__init__`, `platform_registry` and `session_context`. The agent and the adapters use the same objects.
+- **What runs once, before the gateway starts or outside of it**: `register`, the checks of the settings and of the installed packages, and the setup questions.
 - **Requests that only the Desktop app sends.** The Desktop app is not a goal of this port.
 
 ## Functions that a gateway cannot reach
