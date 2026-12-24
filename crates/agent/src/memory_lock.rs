@@ -18,7 +18,10 @@ pub static NAMES: Names = &[(
         bases: &[],
         make: |args, world| {
             Box::pin(async move {
-                let inner = match args.get(1, "inner").filter(|inner| !matches!(inner, Val::None)) {
+                let inner = match args
+                    .get(1, "inner")
+                    .filter(|inner| !matches!(inner, Val::None))
+                {
                     Some(inner) => inner.clone(),
                     None => {
                         world
@@ -67,12 +70,10 @@ impl Object for MemoryLock {
             match name {
                 "acquire" | "release" | "locked" => world.call(&self.inner, name, args).await,
                 "__enter__" => world.call(&self.inner, "acquire", args).await,
-                "__exit__" => {
-                    world
-                        .call(&self.inner, "release", Args::default())
-                        .await
-                        .map(|_| Val::None)
-                }
+                "__exit__" => world
+                    .call(&self.inner, "release", Args::default())
+                    .await
+                    .map(|_| Val::None),
                 _ => Err(Error::no_field(self.class(), name)),
             }
         })

@@ -1609,30 +1609,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ferrmes-boards"
-version = "0.1.0"
-dependencies = [
- "base16ct",
- "chrono",
- "fastrand",
- "ferrmes-access",
- "ferrmes-background",
- "ferrmes-base",
- "ferrmes-busy",
- "ferrmes-turn",
- "process-wrap",
- "regex",
- "rusqlite",
- "rustix",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tokio",
- "tracing",
- "unicode-normalization",
-]
-
-[[package]]
 name = "ferrmes-busy"
 version = "0.1.0"
 dependencies = [

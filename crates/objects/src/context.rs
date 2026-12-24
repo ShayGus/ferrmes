@@ -418,10 +418,7 @@ pub const NAMES: Names = &[
     ),
     ("contextvars:Token.MISSING", Native::Value(missing)),
     // The classes say these names of themselves.
-    (
-        "_contextvars:Context",
-        Native::Same("contextvars:Context"),
-    ),
+    ("_contextvars:Context", Native::Same("contextvars:Context")),
     (
         "_contextvars:ContextVar",
         Native::Same("contextvars:ContextVar"),

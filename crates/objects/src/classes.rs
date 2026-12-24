@@ -207,7 +207,7 @@ impl Class {
 /// An object of a class of Hermes.
 pub(crate) struct Instance {
     pub(crate) class: Arc<Class>,
-    /// Its `__dict__`.
+    /// `__dict__`, which Hermes changes too.
     fields: Arc<Dict>,
     /// The content of an object whose class comes from `dict`, `list` or a class of a library.
     pub(crate) content: Mutex<Option<Val>>,
