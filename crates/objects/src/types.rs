@@ -127,10 +127,20 @@ const BYTES: &[&str] = &[
     "find",
     "hex",
     "join",
+    "ljust",
+    "lower",
+    "lstrip",
+    "partition",
+    "removeprefix",
+    "removesuffix",
     "replace",
+    "rjust",
+    "rstrip",
     "split",
+    "splitlines",
     "startswith",
     "strip",
+    "upper",
 ];
 const LIST: &[&str] = &[
     "__add__",
@@ -1511,7 +1521,67 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
                 |byte| bytes.iter().any(|own| i128::from(*own) == byte),
             )
             .into(),
-        "strip" => bytes.trim_ascii().to_vec().into(),
+        "lower" => bytes.to_ascii_lowercase().into(),
+        "upper" => bytes.to_ascii_uppercase().into(),
+        "lstrip" | "rstrip" | "strip" => {
+            let letters = first.bytes().unwrap_or(b" \t\n\r\x0b\x0c");
+            let is_other = |byte: &u8| !letters.contains(byte);
+            let start = bytes.iter().position(is_other).unwrap_or(bytes.len());
+            let end = bytes
+                .iter()
+                .rposition(is_other)
+                .map_or(start, |last| last + 1);
+            match name {
+                "lstrip" => &bytes[start..],
+                "rstrip" if end == start => &[],
+                "rstrip" => &bytes[..end],
+                _ => &bytes[start..end],
+            }
+            .to_vec()
+            .into()
+        }
+        "removeprefix" => bytes.strip_prefix(part).unwrap_or(bytes).to_vec().into(),
+        "removesuffix" => bytes.strip_suffix(part).unwrap_or(bytes).to_vec().into(),
+        "partition" => {
+            let place = find(bytes).unwrap_or(bytes.len());
+            let (before, rest) = bytes.split_at(place);
+            let (own, after) = rest.split_at(rest.len().min(part.len()));
+            Val::tuple([before, own, after].map(|part| part.to_vec().into()))
+        }
+        "splitlines" => {
+            let keeps_ends = args.get(0, "keepends").is_some_and(Val::is_true);
+            let (mut lines, mut rest) = (Vec::new(), &**bytes);
+            while !rest.is_empty() {
+                let end = rest.iter().position(|byte| b"\r\n".contains(byte));
+                let end = end.unwrap_or(rest.len());
+                let after = if rest[end..].starts_with(b"\r\n") {
+                    2
+                } else {
+                    1
+                };
+                let next = (end + after).min(rest.len());
+                lines.push(rest[..if keeps_ends { next } else { end }].to_vec());
+                rest = &rest[next..];
+            }
+            lines.into_iter().collect()
+        }
+        "split" if first.is_none() => {
+            let words = bytes.split(|byte| b" \t\n\r\x0b\x0c".contains(byte));
+            let words = words.filter(|word| !word.is_empty());
+            words.map(<[u8]>::to_vec).collect()
+        }
+        "ljust" | "rjust" => {
+            let width = first.int().and_then(|width| usize::try_from(width).ok());
+            let fill = args.items.get(1).and_then(Val::bytes).unwrap_or(b" ");
+            let rest = width.unwrap_or_default().saturating_sub(bytes.len());
+            let (own, more) = (bytes.to_vec(), fill.repeat(rest));
+            let parts = if name == "ljust" {
+                [own, more]
+            } else {
+                [more, own]
+            };
+            parts.concat().into()
+        }
         "__add__" => [&**bytes, part].concat().into(),
         "join" => {
             let items = world.items(&first).await?;

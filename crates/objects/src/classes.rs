@@ -5,7 +5,8 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 
-use futures_util::future::BoxFuture;
+use futures_util::{FutureExt, future::BoxFuture};
+use tokio::runtime::Handle;
 
 use crate::{
     Args, Dict, Error, Object, Result, Table, Val, World,
@@ -216,6 +217,37 @@ pub(crate) struct Instance {
     fields: Arc<Dict>,
     /// The content of an object whose class comes from `dict`, `list` or a class of a library.
     pub(crate) content: Mutex<Option<Val>>,
+    /// The store that runs `__del__`, for a class that has it.
+    end: OnceLock<World>,
+}
+
+/// `__del__` runs when nobody has the object any more. A new object with the same fields does the work.
+impl Drop for Instance {
+    fn drop(&mut self) {
+        let Some(world) = self.end.take() else {
+            return;
+        };
+        let Some((_, function)) = self.class.method("__del__", &world) else {
+            return;
+        };
+        let own = Self {
+            class: Arc::clone(&self.class),
+            fields: Arc::clone(&self.fields),
+            content: Mutex::new(lock(&self.content).take()),
+            end: OnceLock::new(),
+        };
+        let mut work = Box::pin(async move {
+            let args = Args::new([Val::object(own)]);
+            if let Err(error) = world.call(&function, "__call__", args).await {
+                tracing::warn!("error in __del__: {}", error.text());
+            }
+        });
+        if (&mut work).now_or_never().is_none()
+            && let Ok(runtime) = Handle::try_current()
+        {
+            runtime.spawn(work);
+        }
+    }
 }
 
 impl Instance {
@@ -224,6 +256,7 @@ impl Instance {
             class: Arc::clone(class),
             fields: Arc::default(),
             content: Mutex::default(),
+            end: OnceLock::new(),
         })
     }
 
@@ -621,6 +654,9 @@ async fn make(class: &Arc<Class>, args: Args, world: &World) -> Result {
         return Ok(error);
     }
     let object = Instance::empty(class);
+    if class.has("__del__", world) {
+        object.end.set(world.clone()).ok();
+    }
     *lock(&object.content) = content_of(class);
     let value = Val::Object(Arc::clone(&object) as _);
     if let Some((owner, _)) = class

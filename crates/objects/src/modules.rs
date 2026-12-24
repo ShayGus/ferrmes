@@ -205,6 +205,10 @@ impl Object for Modules {
         "builtins:dict"
     }
 
+    fn has(&self, name: &str) -> bool {
+        ["__contains__", "__getitem__", "get"].contains(&name)
+    }
+
     fn call<'a>(
         self: Arc<Self>,
         name: &'a str,

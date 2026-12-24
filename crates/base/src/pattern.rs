@@ -193,6 +193,21 @@ pub fn in_rust(source: &str, has_lines: bool, is_ascii: bool) -> String {
                 Some('d') => result.extend(["[", digit, "]"]),
                 Some('D') => result.extend(["[^", digit, "]"]),
                 Some('b') if is_ascii && !is_set => result += r"(?-u:\b)",
+                Some(first @ '0'..='7') => {
+                    // The number of a letter, or outside of a set also the one of a group.
+                    let mut number = first.to_string();
+                    while number.len() < 3
+                        && let Some(digit) = letters.next_if(|digit| matches!(digit, '0'..='7'))
+                    {
+                        number.push(digit);
+                    }
+                    let code = u32::from_str_radix(&number, 8).unwrap_or_default();
+                    if is_set || first == '0' || number.len() == 3 {
+                        result += &format!(r"\x{{{code:x}}}");
+                    } else {
+                        result.extend(["\\", &number]);
+                    }
+                }
                 Some(next) => result.extend(['\\', next]),
                 None => result += r"\\",
             },
@@ -295,6 +310,8 @@ mod tests {
         assert_eq!(finds(r"a\sb", "a\u{1c}b"), Some(0..3));
         assert_eq!(finds(r"[^\S\n]+", "a \u{1d}\n"), Some(1..3));
         assert_eq!(finds(r"\w+", "e\u{301}"), Some(0..1));
+        assert_eq!(finds(r"[\041-\071\073-\176]*:", " a;b: c"), Some(3..5));
+        assert_eq!(finds(r"(a)\1\101", "aaA"), Some(0..3));
         assert_eq!(finds(r"a$", "a\n"), Some(0..1));
         assert_eq!(finds(r"a$", "a\n\n"), None);
         assert_eq!(finds(r"a\Z", "a\n"), None);

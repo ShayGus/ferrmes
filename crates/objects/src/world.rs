@@ -992,6 +992,7 @@ impl World {
         // A module without a text has rules only for some of its functions, and its values are in Python.
         let is_here = function.parameters.is_some()
             || self.0.natives.contains_key(name)
+            || self.0.code.contains_key(name)
             || (self.0.rules.contains_key(name) && self.function_text(name).is_some())
             || hermes::is_gateway(module_of(name));
         if is_here { None } else { self.0.outside.get() }
@@ -1211,6 +1212,11 @@ impl World {
             if self.0.natives.contains_key(whole.as_str()) || self.python().is_none() {
                 lock(&self.0.values).insert(whole, new);
                 return Ok(());
+            }
+            if let Some(outside) = self.python() {
+                let args = Some(Args::new([value.clone(), name.into(), new]));
+                let done = outside.ask(None, "builtins:setattr", args, Form::Value, self);
+                return done.await.map(drop);
             }
         }
         match value {
