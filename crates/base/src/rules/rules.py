@@ -299,10 +299,17 @@ class Rules:
     def inner_name(self, code):
         """The name of a function that has no name of its own in its module. A decorator made it, or it is a `lambda`.
         `test-kit/snapshot.py` gives the same names."""
-        name = f"{self.files.get(code.co_filename)}:{code.co_qualname}"
+        module = self.files.get(code.co_filename)
+        name = f"{module}:{code.co_qualname}"
         if code.co_name != "<lambda>":
             return name if "<locals>" in name else None
-        return f"{name}:{code.co_firstlineno}"
+        name += f":{code.co_firstlineno}"
+        if f"{name}:2" not in self.table:
+            return name
+        whole = sys.modules[module].__spec__.loader.get_code(module)
+        line = [other for other in lambdas(whole) if other.co_firstlineno == code.co_firstlineno]
+        place = line.index(code) + 1
+        return f"{name}:{place}" if place > 1 else name
 
     def install_all(self):
         for module in sorted(self.of_modules):
@@ -711,6 +718,15 @@ def handler(content, method):
         return next(filter(None, (inner(part) for part in parts if isinstance(part, types.FunctionType))), None)
 
     return inner(dict(content["_registry"]._pending)[method])
+
+
+def lambdas(code):
+    """The code of each `lambda` in the code of a module, from the first one to the last one."""
+    for part in code.co_consts:
+        if isinstance(part, types.CodeType):
+            if part.co_name == "<lambda>":
+                yield part
+            yield from lambdas(part)
 
 
 def functions_in(content):
