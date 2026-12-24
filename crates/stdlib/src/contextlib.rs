@@ -2,6 +2,8 @@
 
 use futures_util::future::BoxFuture;
 
+use ferrmes_objects::Form;
+
 use crate::{prelude::*, sys};
 
 /// What `__exit__` gets: the class, the error and its trace. All are `None` without an error.
@@ -58,7 +60,23 @@ async fn suppressed(args: Args, world: &World) -> Result<bool> {
 struct Redirect {
     name: &'static str,
     target: Val,
-    old: Mutex<Vec<Val>>,
+    /// The files here and in the Python program, which has its own `sys.stdout`.
+    old: Mutex<Vec<(Val, Option<Val>)>>,
+}
+
+/// Gives the Python program this file, for the functions that Rust calls there, and gives back the one it had.
+async fn redirect_in_python(name: &str, file: &Val, world: &World) -> Result<Option<Val>> {
+    let Some(python) = world.python() else {
+        return Ok(None);
+    };
+    let place = format!("sys:{name}");
+    let old = python.ask(None, &place, None, Form::Object, world).await?;
+    let args = Args::new([name.into(), file.clone()]);
+    let put = "sys:__dict__.__setitem__";
+    python
+        .ask(None, put, Some(args), Form::Value, world)
+        .await?;
+    Ok(Some(old))
 }
 
 impl Object for Redirect {
@@ -80,23 +98,27 @@ fn redirect(name: &'static str, args: &Args) -> Val {
     })
 }
 
-fn begin(args: &Args) -> Result<Val> {
+async fn begin(args: Args, world: &World) -> Result {
     let own: Arc<Redirect> = args.me()?;
     let old = if own.name == "stdout" {
         sys::output()
     } else {
         sys::errors()
     };
-    lock(&own.old).push(old);
+    let in_python = redirect_in_python(own.name, &own.target, world).await?;
+    lock(&own.old).push((old, in_python));
     sys::set(own.name, own.target.clone());
     Ok(own.target.clone())
 }
 
-fn end(args: &Args) -> Result<()> {
+async fn end(args: Args, world: &World) -> Result<()> {
     let own: Arc<Redirect> = args.me()?;
     let old = lock(&own.old).pop();
-    if let Some(old) = old {
+    if let Some((old, in_python)) = old {
         sys::set(own.name, old);
+        if let Some(old) = in_python {
+            redirect_in_python(own.name, &old, world).await?;
+        }
     }
     Ok(())
 }
@@ -360,8 +382,8 @@ pub(crate) static NAMES: Names = &[
             quickly!(|args: &Args| Ok::<_, Error>(redirect("stdout", args)))
         ),
     ),
-    ("contextlib:redirect_stdout.__enter__", quick!(begin)),
-    ("contextlib:redirect_stdout.__exit__", quick!(end)),
+    ("contextlib:redirect_stdout.__enter__", calls!(begin)),
+    ("contextlib:redirect_stdout.__exit__", calls!(end)),
     (
         "contextlib:redirect_stderr",
         class!(
@@ -369,8 +391,8 @@ pub(crate) static NAMES: Names = &[
             quickly!(|args: &Args| Ok::<_, Error>(redirect("stderr", args)))
         ),
     ),
-    ("contextlib:redirect_stderr.__enter__", quick!(begin)),
-    ("contextlib:redirect_stderr.__exit__", quick!(end)),
+    ("contextlib:redirect_stderr.__enter__", calls!(begin)),
+    ("contextlib:redirect_stderr.__exit__", calls!(end)),
     (
         "contextlib:ExitStack",
         class!(

@@ -675,7 +675,8 @@ impl World {
         Some(place + if is_folder { "/__init__.py" } else { ".py" })
     }
 
-    pub(crate) fn python(&self) -> Option<&dyn Outside> {
+    /// The Python program with the agent.
+    pub fn python(&self) -> Option<&dyn Outside> {
         self.0.outside.get().map(AsRef::as_ref)
     }
 

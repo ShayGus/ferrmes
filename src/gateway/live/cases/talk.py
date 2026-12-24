@@ -7651,7 +7651,7 @@ import hermes_cli.commands_completion
 hermes_cli.commands_completion._completion('kanban', '', 'kanban', '📌 Kanban')
 
 import hermes_cli.commands_completion, posixpath
-list(hermes_cli.commands_completion._dir_completions('./', './', 30, posixpath.relpath, None))
+[str(each) for each in hermes_cli.commands_completion._dir_completions('./', './', 30, posixpath.relpath, None)]
 
 import hermes_cli.commands_completion, posixpath
 list(hermes_cli.commands_completion._dir_completions('./te', './te', 30, posixpath.relpath, None))
@@ -7684,7 +7684,7 @@ import hermes_cli.commands_completion
 list(hermes_cli.commands_completion._handoff_completions('', ''))
 
 import hermes_cli.commands_completion
-list(hermes_cli.commands_completion._path_completions('./', 30))
+[str(each) for each in hermes_cli.commands_completion._path_completions('./', 30)]
 
 import hermes_cli.commands_completion
 list(hermes_cli.commands_completion._path_completions('./te', 30))
@@ -7717,7 +7717,7 @@ import hermes_cli.commands_completion
 hermes_cli.commands_completion._split_args('/stk-0 /stk-1 /stk-2 /stk-3 /stk-4 /stk-')
 
 import hermes_cli.commands_completion
-list(hermes_cli.commands_completion._tools_completions('enable discord ', 'enable discord '))
+[str(each) for each in hermes_cli.commands_completion._tools_completions('enable discord ', 'enable discord ')]
 
 import hermes_cli.commands_platforms
 hermes_cli.commands_platforms._clamp_command_names([], set([]))
