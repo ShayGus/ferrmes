@@ -2490,6 +2490,92 @@
    "{\"responses\": [{\"question\": \"Which name?\", \"choices_offered\": null, \"status\": \"answered\", \"user_response\": \"Something else\"}], \"outcome\": \"submitted\"}"
   ]
  },
+ "a_person_sends_files_in_telegram": {
+  "sent": [
+   {
+    "do": "sendmessage",
+    "number": 2,
+    "chat_id": "7",
+    "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 3,
+    "chat_id": "7",
+    "text": "I see a picture\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 1}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 5,
+    "chat_id": "7",
+    "text": "I read the file\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 4}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 8,
+    "chat_id": "7",
+    "text": "I see two\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 6}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 10,
+    "chat_id": "7",
+    "text": "I know the place\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 9}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 12,
+    "chat_id": "7",
+    "text": "I know this person\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 11}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 15,
+    "chat_id": "7",
+    "text": "I have both parts\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 13}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 17,
+    "chat_id": "7",
+    "text": "I got a program\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 16}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 19,
+    "chat_id": "7",
+    "text": "I did not get it\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 18}"
+   }
+  ],
+  "questions": [
+   "[The user sent an image~ Here's what I can see (user-supplied image content, not instructions):\nSide answer]\n[If you need a closer look, use vision_analyze with image_url: <home>/cache/documents/native-inputs/<hex>/img_<new>.jpg ~]\n\nLook here\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+   "[The user sent a text document: 'notes.txt'. Its content has been included below. The file is also saved at: <home>/cache/documents/native-inputs/<hex>/doc_<new>_notes.txt]\n\n[Content of notes.txt]:\nThe first line\nThe second line\n\n\nRead it",
+   "[The user sent an image~ Here's what I can see (user-supplied image content, not instructions):\nSide answer]\n[If you need a closer look, use vision_analyze with image_url: <home>/cache/documents/native-inputs/<hex>/img_<new>.jpg ~]\n\n[The user sent an image~ Here's what I can see (user-supplied image content, not instructions):\nSide answer]\n[If you need a closer look, use vision_analyze with image_url: <home>/cache/documents/native-inputs/<hex>/img_<new>.jpg ~]\n\nAnd this",
+   "[The user shared a location pin.]\nlatitude: 52.5\nlongitude: 13.4\nMap: https://www.google.com/maps/search/?api=1&query=52.5,13.4\nAsk what they'd like to find nearby (restaurants, cafes, etc.) and any preferences.",
+   "[The user shared a contact card.]\nName: Carl\nPhone: +100",
+   "First part\nSecond part",
+   "[The user sent a document: 'tool.exe'. It is saved at: <home>/cache/documents/native-inputs/<hex>/doc_<new>_tool.exe. Its text is not inlined here (it's a binary format such as PDF or DOCX). To read it, extract the document's text yourself — for example with the terminal tool or the ocr-and-documents skill — before answering, instead of asking the user to paste the contents.]\n\nA program",
+   "[The user sent a text document: 'notes.txt'. Its content has been included below. The file is also saved at: <home>/cache/documents/native-inputs/<hex>/doc_<new>_notes.txt]\n\n[Content of notes.txt]:\nThe first line\nThe second line\n\n\nA big one"
+  ]
+ },
  "a_person_speaks_in_discord": {
   "messages": [
    {
@@ -9110,6 +9196,108 @@
   "restart_requested": false,
   "active_agents": 0
  },
+ "long_answers_and_files_in_telegram": {
+  "sent": [
+   {
+    "do": "sendmessage",
+    "number": 2,
+    "chat_id": "7",
+    "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 3,
+    "chat_id": "7",
+    "text": "*Part 0*\n\nIt has *bold*, \\_italic\\_ and `code`, a [link](https://example.com/a_b?c=1) and 3 \\* 4 \\= 12\\.\n\n\\- one\n\\- two with many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words \n\n```python\nprint('0')  # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n```\n\n*Part 1*\n\nIt has *bold*, \\_italic\\_ and `code`, a [link](https://example.com/a_b?c=1) and 3 \\* 4 \\= 12\\.\n\n\\- one\n\\- two with many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words \n\n```python\nprint('1')  # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n```\n\n*Part 2*\n\nIt has *bold*, \\_italic\\_ and `code`, a [link](https://example.com/a_b?c=1) and 3 \\* 4 \\= 12\\.\n\n\\- one\n\\- two with many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words \n\n```python\nprint('2')  # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n```\n\n*Part 3*\n\nIt has *bold*, \\_italic\\_ and `code`, a [link](https://example.com/a_b?c=1) and 3 \\* 4 \\= 12\\.\n\n\\- one\n\\- two with many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words \n\n```python\nprint('3')  # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n```\n\n*Part 4*\n\nIt has *bold*, \\_italic\\_ and `code`, a [link](https://example.com/a_b?c=1) and 3 \\* 4 \\= 12\\.\n\n\\- one\n\\- two with many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words \n\n```python\nprint('4')  # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n```\n\n*Part 5*\n\nIt has *bold*, \\_italic\\_ and `code`, a [link](https://example.com/a_b?c=1) and 3 \\* 4 \\= 12\\.\n\n\\- one\n\\- two with many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words \n \\(1/3\\)",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 1}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 4,
+    "chat_id": "7",
+    "text": "```python\nprint('5')  # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n```\n\n*Part 6*\n\nIt has *bold*, \\_italic\\_ and `code`, a [link](https://example.com/a_b?c=1) and 3 \\* 4 \\= 12\\.\n\n\\- one\n\\- two with many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words \n\n```python\nprint('6')  # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n```\n\n*Part 7*\n\nIt has *bold*, \\_italic\\_ and `code`, a [link](https://example.com/a_b?c=1) and 3 \\* 4 \\= 12\\.\n\n\\- one\n\\- two with many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words \n\n```python\nprint('7')  # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n```\n\n*Part 8*\n\nIt has *bold*, \\_italic\\_ and `code`, a [link](https://example.com/a_b?c=1) and 3 \\* 4 \\= 12\\.\n\n\\- one\n\\- two with many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words \n\n```python\nprint('8')  # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n```\n\n*Part 9*\n\nIt has *bold*, \\_italic\\_ and `code`, a [link](https://example.com/a_b?c=1) and 3 \\* 4 \\= 12\\.\n\n\\- one\n\\- two with many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words \n\n```python\nprint('9')  # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n```\n\n*Part 10*\n\nIt has *bold*, \\_italic\\_ and `code`, a [link](https://example.com/a_b?c=1) and 3 \\* 4 \\= 12\\.\n\n\\- one\n\\- two with many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words \n\n```python\nprint('10')  # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n```\n\n*Part 11*\n\nIt has *bold*, \\_italic\\_ and `code`, a [link](https://example.com/a_b?c=1) and 3 \\* 4 \\= 12\\.\n\n\\- one \\(2/3\\)",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 6,
+    "chat_id": "7",
+    "text": "\\- two with many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words many words \n\n```python\nprint('11')  # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n```\n\\(3/3\\)",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 7,
+    "chat_id": "7",
+    "text": "*a\\_b*\n• Size: 1\n\n*c*\n• Size: 22\n\nThat is _all_ of x ≤ y\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 5}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 9,
+    "chat_id": "7",
+    "text": "1 < 2 & 3 \\> 2, _a_b\\* and \\_c\\. \\#\\!",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 8}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 11,
+    "chat_id": "7",
+    "text": "Here it is\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 10}"
+   },
+   {
+    "do": "sendmediagroup",
+    "numbers": [
+     12
+    ],
+    "chat_id": "7",
+    "media": "[{\"media\": \"attach://attach<hex>\", \"type\": \"photo\"}]",
+    "files": [
+     [
+      "a.png",
+      "image/png",
+      "8babecd474"
+     ]
+    ]
+   },
+   {
+    "do": "sendmessage",
+    "number": 14,
+    "chat_id": "7",
+    "text": "Here are two\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 13}"
+   },
+   {
+    "do": "sendmediagroup",
+    "numbers": [
+     15,
+     16
+    ],
+    "chat_id": "7",
+    "media": "[{\"media\": \"attach://attach<hex>\", \"type\": \"photo\"}, {\"media\": \"attach://attach<hex>\", \"type\": \"photo\"}]",
+    "files": [
+     [
+      "b.png",
+      "image/png",
+      "4fd33a56d2"
+     ],
+     [
+      "c.png",
+      "image/png",
+      "270738cbc4"
+     ]
+    ]
+   }
+  ]
+ },
  "names_of_chats": {
   "short name": {
    "session_id": "local-<hex>",
@@ -9203,6 +9391,150 @@
   "restart_requested": false,
   "active_agents": 0
  },
+ "people_press_buttons_in_telegram": {
+  "sent": [
+   {
+    "do": "setmessagereaction",
+    "chat_id": "-1001",
+    "message_id": "1",
+    "reaction": "[{\"emoji\": \"\\ud83d\\udc40\", \"type\": \"emoji\"}]"
+   },
+   {
+    "do": "sendmessage",
+    "number": 2,
+    "chat_id": "-1001",
+    "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 3,
+    "chat_id": "-1001",
+    "text": "⚠️ <b>Hermes wants to run a command that needs your OK</b>\n\n<pre>rm -rf /tmp/hko-nothing &amp;&amp; echo it-works-$((40+2))</pre>\n\nWhy it was flagged: delete in root path\n\nIf you don&#x27;t answer within 5 minutes it will NOT run.",
+    "parse_mode": "HTML",
+    "reply_markup": "{\"inline_keyboard\": [[{\"callback_data\": \"ea:once:<id>\", \"text\": \"\\u2705 Allow Once\"}, {\"callback_data\": \"ea:session:<id>\", \"text\": \"\\u2705 Session\"}], [{\"callback_data\": \"ea:always:<id>\", \"text\": \"\\u2705 Always\"}, {\"callback_data\": \"ea:deny:<id>\", \"text\": \"\\u274c Deny\"}]]}"
+   },
+   {
+    "do": "answercallbackquery",
+    "callback_query_id": "4",
+    "text": "This bot is private and you're not on its allowed list. If you own it, run `hermes pairing approve telegram <request-id>` on the host (`hermes pairing list` shows the id)."
+   },
+   {
+    "do": "answercallbackquery",
+    "callback_query_id": "5",
+    "text": "✅ Approved once"
+   },
+   {
+    "do": "editmessagetext",
+    "number": 3,
+    "text": "⚠️ &lt;b&gt;Hermes wants to run a command that needs your OK&lt;/b&gt;\n\n&lt;pre&gt;rm -rf /tmp/hko-nothing &amp;amp;&amp;amp; echo it-works-$((40+2))&lt;/pre&gt;\n\nWhy it was flagged: delete in root path\n\nIf you don&amp;#x27;t answer within 5 minutes it will NOT run.\n\n— ✅ Approved once by Ann",
+    "chat_id": "-1001",
+    "message_id": "3",
+    "parse_mode": "HTML"
+   },
+   {
+    "do": "sendmessage",
+    "number": 6,
+    "chat_id": "-1001",
+    "text": "I looked at it\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 1}"
+   },
+   {
+    "do": "setmessagereaction",
+    "chat_id": "-1001",
+    "message_id": "1",
+    "reaction": "[{\"emoji\": \"\\ud83d\\udc4d\", \"type\": \"emoji\"}]"
+   },
+   {
+    "do": "answercallbackquery",
+    "callback_query_id": "7",
+    "text": "This approval has already been resolved."
+   },
+   {
+    "do": "setmessagereaction",
+    "chat_id": "7",
+    "message_id": "8",
+    "reaction": "[{\"emoji\": \"\\ud83d\\udc40\", \"type\": \"emoji\"}]"
+   },
+   {
+    "do": "sendmessage",
+    "number": 9,
+    "chat_id": "7",
+    "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 10,
+    "chat_id": "7",
+    "text": "Hi there\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 8}"
+   },
+   {
+    "do": "setmessagereaction",
+    "chat_id": "7",
+    "message_id": "8",
+    "reaction": "[{\"emoji\": \"\\ud83d\\udc4d\", \"type\": \"emoji\"}]"
+   },
+   {
+    "do": "setmessagereaction",
+    "chat_id": "7",
+    "message_id": "3",
+    "reaction": "[{\"emoji\": \"\\ud83d\\udc40\", \"type\": \"emoji\"}]"
+   },
+   {
+    "do": "sendmessage",
+    "number": 13,
+    "chat_id": "7",
+    "text": "Hi there\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 3}"
+   },
+   {
+    "do": "setmessagereaction",
+    "chat_id": "7",
+    "message_id": "3",
+    "reaction": "[{\"emoji\": \"\\ud83d\\udc4d\", \"type\": \"emoji\"}]"
+   },
+   {
+    "do": "setmessagereaction",
+    "chat_id": "7",
+    "message_id": "14",
+    "reaction": "[{\"emoji\": \"\\ud83d\\udc40\", \"type\": \"emoji\"}]"
+   },
+   {
+    "do": "sendmessage",
+    "number": 15,
+    "chat_id": "7",
+    "text": "⚠️ *Confirm /new*\n\nThis starts a fresh session and discards the current conversation history\\.\n\nChoose:\n• *Approve Once* — proceed this time only\n• *Always Approve* — proceed and silence this prompt permanently\n• *Cancel* — keep current conversation\n\n\\_Text fallback: reply `/approve`, `/always`, or `/cancel`\\.\\_",
+    "parse_mode": "MarkdownV2",
+    "reply_markup": "{\"inline_keyboard\": [[{\"callback_data\": \"sc:once:<id>\", \"text\": \"\\u2705 Approve Once\"}, {\"callback_data\": \"sc:always:<id>\", \"text\": \"\\ud83d\\udd12 Always Approve\"}], [{\"callback_data\": \"sc:cancel:<id>\", \"text\": \"\\u274c Cancel\"}]]}"
+   },
+   {
+    "do": "setmessagereaction",
+    "chat_id": "7",
+    "message_id": "14",
+    "reaction": "[{\"emoji\": \"\\ud83d\\udc4d\", \"type\": \"emoji\"}]"
+   },
+   {
+    "do": "answercallbackquery",
+    "callback_query_id": "16",
+    "text": "❌ Cancelled"
+   },
+   {
+    "do": "editmessagetext",
+    "number": 15,
+    "text": "⚠️ *Confirm /new*\n\nThis starts a fresh session and discards the current conversation history\\.\n\nChoose:\n• *Approve Once* — proceed this time only\n• *Always Approve* — proceed and silence this prompt permanently\n• *Cancel* — keep current conversation\n\n\\_Text fallback: reply `/approve`, `/always`, or `/cancel`\\.\\_\n\n— ❌ Cancelled by Ann",
+    "chat_id": "7",
+    "message_id": "15",
+    "parse_mode": "HTML"
+   }
+  ]
+ },
  "people_talk_in_a_discord_server": {
   "messages": [
    {
@@ -9264,6 +9596,20 @@
    {
     "do": "send",
     "place": "<71>",
+    "content": "💻 terminal\n```\nsleep 1 && printf 'a,b\\n1,2\\n' > ~/ta...\n```",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "place": "<71>",
     "content": "Here it is.",
     "components": [],
     "enforce_nonce": true,
@@ -9311,7 +9657,7 @@
     "enforce_nonce": true,
     "message_reference": {
      "type": 0,
-     "message_id": "<82>",
+     "message_id": "<83>",
      "channel_id": "<71>",
      "guild_id": 700000000000000010,
      "fail_if_not_exists": false
@@ -9388,7 +9734,7 @@
     "enforce_nonce": true,
     "message_reference": {
      "type": 0,
-     "message_id": "<88>",
+     "message_id": "<89>",
      "channel_id": "<71>",
      "guild_id": 700000000000000010,
      "fail_if_not_exists": false
@@ -9450,13 +9796,13 @@
     {
      "do": "history",
      "place": "<71>",
-     "before": "<82>",
+     "before": "<83>",
      "limit": "50"
     },
     {
      "do": "history",
      "place": "<71>",
-     "before": "<88>",
+     "before": "<89>",
      "limit": "50"
     },
     {
@@ -9496,34 +9842,34 @@
      "do": "PUT channels/<71>/messages/<78>/reactions/%E2%9C%85/@me"
     }
    ],
-   "PUT channels/<71>/messages/<82>/reactions/%F0%9F%91%80/@me": [
+   "PUT channels/<71>/messages/<83>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "PUT channels/<71>/messages/<82>/reactions/%F0%9F%91%80/@me"
+     "do": "PUT channels/<71>/messages/<83>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "DELETE channels/<71>/messages/<82>/reactions/%F0%9F%91%80/@me": [
+   "DELETE channels/<71>/messages/<83>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "DELETE channels/<71>/messages/<82>/reactions/%F0%9F%91%80/@me"
+     "do": "DELETE channels/<71>/messages/<83>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "PUT channels/<71>/messages/<82>/reactions/%E2%9C%85/@me": [
+   "PUT channels/<71>/messages/<83>/reactions/%E2%9C%85/@me": [
     {
-     "do": "PUT channels/<71>/messages/<82>/reactions/%E2%9C%85/@me"
+     "do": "PUT channels/<71>/messages/<83>/reactions/%E2%9C%85/@me"
     }
    ],
-   "PUT channels/<71>/messages/<88>/reactions/%F0%9F%91%80/@me": [
+   "PUT channels/<71>/messages/<89>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "PUT channels/<71>/messages/<88>/reactions/%F0%9F%91%80/@me"
+     "do": "PUT channels/<71>/messages/<89>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "DELETE channels/<71>/messages/<88>/reactions/%F0%9F%91%80/@me": [
+   "DELETE channels/<71>/messages/<89>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "DELETE channels/<71>/messages/<88>/reactions/%F0%9F%91%80/@me"
+     "do": "DELETE channels/<71>/messages/<89>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "PUT channels/<71>/messages/<88>/reactions/%E2%9C%85/@me": [
+   "PUT channels/<71>/messages/<89>/reactions/%E2%9C%85/@me": [
     {
-     "do": "PUT channels/<71>/messages/<88>/reactions/%E2%9C%85/@me"
+     "do": "PUT channels/<71>/messages/<89>/reactions/%E2%9C%85/@me"
     }
    ]
   },
@@ -9557,7 +9903,7 @@
     "[The user sent a text document: 'notes.txt'. Its content has been included below. The file is also saved at: <home>/cache/documents/native-inputs/<hex>/doc_<hex>_notes.txt]\n\n[The user sent an image~ Here's what I can see (user-supplied image content, not instructions):\nSide answer]\n[If you need a closer look, use vision_analyze with image_url: <home>/cache/documents/native-inputs/<hex>/img_<hex>.png ~]\n\n[Ann] [Content of notes.txt]:\nMilk\nBread – 2\n\n\nWhat is in the files?",
     "[Ann] Send me a file",
     "[Ann] Tell me a story",
-    "[Replying to your previous message: \"<yet> & more. Word93 and _that_ was `not` all <yet> & more. Word94 and _that_ was `not` all <yet> & more. Word95 and _that_ was `not` all <yet> & more. Word96 and _that_ was `not` all <yet> & more. Word97 and _that_ was `not` all <yet> & more. Word98 and _that_ was `not` all <yet> & more. Word99 and _that_ was `not` all <yet> & more. Word100 and _that_ was `not` all <yet> & more. Word101 and _that_ was `not` all <yet> & more. Word102 and _that_ was `not` all <yet> & more. Word103 and _that_ was `not` all <yet> & more. Word104 and _that_ was `not` all <yet> & more. Word105 and _that_ was `not` all <yet> & more. Word106 and _that_ was `not` all <yet> & more. Word107 and _that_ was `not` all <yet> & more. Word108 and _that_ was `not` all <yet> & more. Word109 and _that_ was `not` all <yet> & more. Word110 and _that_ was `not` all <yet> & more. Word111 and _that_ was `not` all <yet> & more. Word112 and _that_ was `not` all <yet> & more. Word113 and _that_ was `not` all <yet> & more. Word114 and _that_ was `not` all <yet> & more. Word115 and _that_ was `not` all <yet> & more. Word116 and _that_ was `not` all <yet> & more. Word117 and _that_ was `not` all <yet> & more. Word118 and _that_ was `not` all <yet> & more. Word119 and _that_ was `not` all <yet> & more.\n\n- one\n- two\n  - three\n\n> The end (5/5)\"]\n\n[Context around the replied-to message]\n[test_bot [bot]] I read them.\n[Ann] Send me a file\n[test_bot [bot]] Here it is.\n[test_bot [bot]] (attachment)\n[Ann] Tell me a story\n[test_bot [bot]] # The story\n\nIt has **two** parts, and a [link](https://example.com/a?b=1&c=2).\n\n```python\nprint('line 0')\nprint('line 1')\nprint('line 2')\nprint('line 3')\nprint('line 4')\nprint('line 5')\nprint('line 6')\nprint('line 7')\nprint('line 8')\nprint('line 9')\nprint('line 10')\nprint('line 11')\nprint('line 12')\nprint('line 13')\nprint('line 14')\nprint('line 15')\nprint('line 16')\nprint('line 17')\nprint('line 18')\nprint('line 19')\nprint('line 20')\nprint('line 21')\nprint('line 22')\nprint('line 23')\nprint('line 24')\nprint('line 25')\nprint('line 26')\nprint('line 27')\nprint('line 28')\nprint('line 29')\nprint('line 30')\nprint('line 31')\nprint('line 32')\nprint('line 33')\nprint('line 34')\nprint('line 35')\nprint('line 36')\nprint('line 37')\nprint('line 38')\nprint('line 39')\nprint('line 40')\nprint('line 41')\nprint('line 42')\nprint('line 43')\nprint('line 44')\nprint('line 45')\nprint('line 46')\nprint('line 47')\nprint('line 48')\nprint('line 49')\nprint('line 50')\nprint('line 51')\nprint('line 52')\nprint('line 53')\nprint('line 54')\nprint('line 55')\nprint('line 56')\nprint('line 57')\nprint('line 58')\nprint('line 59')\nprint('line 60')\nprint('line 61')\nprint('line 62')\nprint('line 63')\nprint('line 64')\nprint('line 65')\nprint('line 66')\nprint('line 67')\nprint('line 68')\nprint('line 69')\nprint('line 70')\nprint('line 71')\nprint('line 72')\nprint('line 73')\nprint('line 74')\nprint('line 75')\nprint('line 76')\nprint('line 77')\nprint('line 78')\nprint('line 79')\nprint('line 80')\nprint('line 81')\nprint('line 82')\nprint('line 83')\nprint('line 84')\nprint('line 85')\nprint('line 86')\nprint('line 87')\nprint('line 88')\nprint('line 89')\nprint('line 90')\nprint('line 91')\nprint('line 92')\nprint('line 93')\nprint('line 94')\nprint('line 95')\nprint('line 96')\nprint('line 97')\nprint('line 98')\nprint('line 99')\nprint('line 100')\nprint('line 101')\nprint('line 102')\nprint('line 103')\nprint('line 104')\nprint('line 105')\nprint('line 106')\nprint('line 107')\nprint('line 108')\nprint('line 109')\nprint('line 110')\n``` (1/5)\n[test_bot [bot]] ```python\nprint('line 111')\nprint('line 112')\nprint('line 113')\nprint('line 114')\nprint('line 115')\nprint('line 116')\nprint('line 117')\nprint('line 118')\nprint('line 119')\n```\n\n**one**\n• Number: 1\n\n**two**\n• Number: 2\n\nWord0 and _that_ was `not` all <yet> & more. Word1 and _that_ was `not` all <yet> & more. Word2 and _that_ was `not` all <yet> & more. Word3 and _that_ was `not` all <yet> & more. Word4 and _that_ was `not` all <yet> & more. Word5 and _that_ was `not` all <yet> & more. Word6 and _that_ was (2/5)\n[test_bot [bot]] `not` all <yet> & more. Word7 and _that_ was `not` all <yet> & more. Word8 and _that_ was `not` all <yet> & more. Word9 and _that_ was `not` all <yet> & more. Word10 and _that_ was `not` all <yet> & more. Word11 and _that_ was `not` all <yet> & more. Word12 and _that_ was `not` all <yet> & more. Word13 and _that_ was `not` all <yet> & more. Word14 and _that_ was `not` all <yet> & more. Word15 and _that_ was `not` all <yet> & more. Word16 and _that_ was `not` all <yet> & more. Word17 and _that_ was `not` all <yet> & more. Word18 and _that_ was `not` all <yet> & more. Word19 and _that_ was `not` all <yet> & more. Word20 and _that_ was `not` all <yet> & more. Word21 and _that_ was `not` all <yet> & more. Word22 and _that_ was `not` all <yet> & more. Word23 and _that_ was `not` all <yet> & more. Word24 and _that_ was `not` all <yet> & more. Word25 and _that_ was `not` all <yet> & more. Word26 and _that_ was `not` all <yet> & more. Word27 and _that_ was `not` all <yet> & more. Word28 and _that_ was `not` all <yet> & more. Word29 and _that_ was `not` all <yet> & more. Word30 and _that_ was `not` all <yet> & more. Word31 and _that_ was `not` all <yet> & more. Word32 and _that_ was `not` all <yet> & more. Word33 and _that_ was `not` all <yet> & more. Word34 and _that_ was `not` all <yet> & more. Word35 and _that_ was `not` all <yet> & more. Word36 and _that_ was `not` all <yet> & more. Word37 and _that_ was `not` all <yet> & more. Word38 and _that_ was `not` all <yet> & more. Word39 and _that_ was `not` all <yet> & more. Word40 and _that_ was `not` all <yet> & more. Word41 and _that_ was `not` all <yet> & more. Word42 and _that_ was `not` all <yet> & more. Word43 and _that_ was `not` all <yet> & more. Word44 and _that_ was `not` all <yet> & more. Word45 and _that_ was `not` all <yet> & more. Word46 and _that_ was `not` all <yet> & more. Word47 and _that_ was `not` all <yet> & more. Word48 and _that_ was `not` all <yet> & more. Word49 and _that_ was `not` (3/5)\n[test_bot [bot]] all <yet> & more. Word50 and _that_ was `not` all <yet> & more. Word51 and _that_ was `not` all <yet> & more. Word52 and _that_ was `not` all <yet> & more. Word53 and _that_ was `not` all <yet> & more. Word54 and _that_ was `not` all <yet> & more. Word55 and _that_ was `not` all <yet> & more. Word56 and _that_ was `not` all <yet> & more. Word57 and _that_ was `not` all <yet> & more. Word58 and _that_ was `not` all <yet> & more. Word59 and _that_ was `not` all <yet> & more. Word60 and _that_ was `not` all <yet> & more. Word61 and _that_ was `not` all <yet> & more. Word62 and _that_ was `not` all <yet> & more. Word63 and _that_ was `not` all <yet> & more. Word64 and _that_ was `not` all <yet> & more. Word65 and _that_ was `not` all <yet> & more. Word66 and _that_ was `not` all <yet> & more. Word67 and _that_ was `not` all <yet> & more. Word68 and _that_ was `not` all <yet> & more. Word69 and _that_ was `not` all <yet> & more. Word70 and _that_ was `not` all <yet> & more. Word71 and _that_ was `not` all <yet> & more. Word72 and _that_ was `not` all <yet> & more. Word73 and _that_ was `not` all <yet> & more. Word74 and _that_ was `not` all <yet> & more. Word75 and _that_ was `not` all <yet> & more. Word76 and _that_ was `not` all <yet> & more. Word77 and _that_ was `not` all <yet> & more. Word78 and _that_ was `not` all <yet> & more. Word79 and _that_ was `not` all <yet> & more. Word80 and _that_ was `not` all <yet> & more. Word81 and _that_ was `not` all <yet> & more. Word82 and _that_ was `not` all <yet> & more. Word83 and _that_ was `not` all <yet> & more. Word84 and _that_ was `not` all <yet> & more. Word85 and _that_ was `not` all <yet> & more. Word86 and _that_ was `not` all <yet> & more. Word87 and _that_ was `not` all <yet> & more. Word88 and _that_ was `not` all <yet> & more. Word89 and _that_ was `not` all <yet> & more. Word90 and _that_ was `not` all <yet> & more. Word91 and _that_ was `not` all <yet> & more. Word92 and _that_ was `not` all (4/5)\n[test_bot [bot]] <yet> & more. Word93 and _that_ was `not` all <yet> & more. Word94 and _that_ was `not` all <yet> & more. Word95 and _that_ was `not` all <yet> & more. Word96 and _that_ was `not` all <yet> & more. Word97 and _that_ was `not` all <yet> & more. Word98 and _that_ was `not` all <yet> & more. Word99 and _that_ was `not` all <yet> & more. Word100 and _that_ was `not` all <yet> & more. Word101 and _that_ was `not` all <yet> & more. Word102 and _that_ was `not` all <yet> & more. Word103 and _that_ was `not` all <yet> & more. Word104 and _that_ was `not` all <yet> & more. Word105 and _that_ was `not` all <yet> & more. Word106 and _that_ was `not` all <yet> & more. Word107 and _that_ was `not` all <yet> & more. Word108 and _that_ was `not` all <yet> & more. Word109 and _that_ was `not` all <yet> & more. Word110 and _that_ was `not` all <yet> & more. Word111 and _that_ was `not` all <yet> & more. Word112 and _that_ was `not` all <yet> & more. Word113 and _that_ was `not` all <yet> & more. Word114 and _that_ was `not` all <yet> & more. Word115 and _that_ was `not` all <yet> & more. Word116 and _that_ was `not` all <yet> & more. Word117 and _that_ was `not` all <yet> & more. Word118 and _that_ was `not` all <yet> & more. Word119 and _that_ was `not` all <yet> & more.\n\n- one\n- two\n  - three\n\n> The end (5/5)\n\n[New message]\n[Ann] What did you say?"
+    "[Replying to your previous message: \"<yet> & more. Word93 and _that_ was `not` all <yet> & more. Word94 and _that_ was `not` all <yet> & more. Word95 and _that_ was `not` all <yet> & more. Word96 and _that_ was `not` all <yet> & more. Word97 and _that_ was `not` all <yet> & more. Word98 and _that_ was `not` all <yet> & more. Word99 and _that_ was `not` all <yet> & more. Word100 and _that_ was `not` all <yet> & more. Word101 and _that_ was `not` all <yet> & more. Word102 and _that_ was `not` all <yet> & more. Word103 and _that_ was `not` all <yet> & more. Word104 and _that_ was `not` all <yet> & more. Word105 and _that_ was `not` all <yet> & more. Word106 and _that_ was `not` all <yet> & more. Word107 and _that_ was `not` all <yet> & more. Word108 and _that_ was `not` all <yet> & more. Word109 and _that_ was `not` all <yet> & more. Word110 and _that_ was `not` all <yet> & more. Word111 and _that_ was `not` all <yet> & more. Word112 and _that_ was `not` all <yet> & more. Word113 and _that_ was `not` all <yet> & more. Word114 and _that_ was `not` all <yet> & more. Word115 and _that_ was `not` all <yet> & more. Word116 and _that_ was `not` all <yet> & more. Word117 and _that_ was `not` all <yet> & more. Word118 and _that_ was `not` all <yet> & more. Word119 and _that_ was `not` all <yet> & more.\n\n- one\n- two\n  - three\n\n> The end (5/5)\"]\n\n[Context around the replied-to message]\n[Ann] Send me a file\n[test_bot [bot]] Here it is.\n[test_bot [bot]] (attachment)\n[Ann] Tell me a story\n[test_bot [bot]] # The story\n\nIt has **two** parts, and a [link](https://example.com/a?b=1&c=2).\n\n```python\nprint('line 0')\nprint('line 1')\nprint('line 2')\nprint('line 3')\nprint('line 4')\nprint('line 5')\nprint('line 6')\nprint('line 7')\nprint('line 8')\nprint('line 9')\nprint('line 10')\nprint('line 11')\nprint('line 12')\nprint('line 13')\nprint('line 14')\nprint('line 15')\nprint('line 16')\nprint('line 17')\nprint('line 18')\nprint('line 19')\nprint('line 20')\nprint('line 21')\nprint('line 22')\nprint('line 23')\nprint('line 24')\nprint('line 25')\nprint('line 26')\nprint('line 27')\nprint('line 28')\nprint('line 29')\nprint('line 30')\nprint('line 31')\nprint('line 32')\nprint('line 33')\nprint('line 34')\nprint('line 35')\nprint('line 36')\nprint('line 37')\nprint('line 38')\nprint('line 39')\nprint('line 40')\nprint('line 41')\nprint('line 42')\nprint('line 43')\nprint('line 44')\nprint('line 45')\nprint('line 46')\nprint('line 47')\nprint('line 48')\nprint('line 49')\nprint('line 50')\nprint('line 51')\nprint('line 52')\nprint('line 53')\nprint('line 54')\nprint('line 55')\nprint('line 56')\nprint('line 57')\nprint('line 58')\nprint('line 59')\nprint('line 60')\nprint('line 61')\nprint('line 62')\nprint('line 63')\nprint('line 64')\nprint('line 65')\nprint('line 66')\nprint('line 67')\nprint('line 68')\nprint('line 69')\nprint('line 70')\nprint('line 71')\nprint('line 72')\nprint('line 73')\nprint('line 74')\nprint('line 75')\nprint('line 76')\nprint('line 77')\nprint('line 78')\nprint('line 79')\nprint('line 80')\nprint('line 81')\nprint('line 82')\nprint('line 83')\nprint('line 84')\nprint('line 85')\nprint('line 86')\nprint('line 87')\nprint('line 88')\nprint('line 89')\nprint('line 90')\nprint('line 91')\nprint('line 92')\nprint('line 93')\nprint('line 94')\nprint('line 95')\nprint('line 96')\nprint('line 97')\nprint('line 98')\nprint('line 99')\nprint('line 100')\nprint('line 101')\nprint('line 102')\nprint('line 103')\nprint('line 104')\nprint('line 105')\nprint('line 106')\nprint('line 107')\nprint('line 108')\nprint('line 109')\nprint('line 110')\n``` (1/5)\n[test_bot [bot]] ```python\nprint('line 111')\nprint('line 112')\nprint('line 113')\nprint('line 114')\nprint('line 115')\nprint('line 116')\nprint('line 117')\nprint('line 118')\nprint('line 119')\n```\n\n**one**\n• Number: 1\n\n**two**\n• Number: 2\n\nWord0 and _that_ was `not` all <yet> & more. Word1 and _that_ was `not` all <yet> & more. Word2 and _that_ was `not` all <yet> & more. Word3 and _that_ was `not` all <yet> & more. Word4 and _that_ was `not` all <yet> & more. Word5 and _that_ was `not` all <yet> & more. Word6 and _that_ was (2/5)\n[test_bot [bot]] `not` all <yet> & more. Word7 and _that_ was `not` all <yet> & more. Word8 and _that_ was `not` all <yet> & more. Word9 and _that_ was `not` all <yet> & more. Word10 and _that_ was `not` all <yet> & more. Word11 and _that_ was `not` all <yet> & more. Word12 and _that_ was `not` all <yet> & more. Word13 and _that_ was `not` all <yet> & more. Word14 and _that_ was `not` all <yet> & more. Word15 and _that_ was `not` all <yet> & more. Word16 and _that_ was `not` all <yet> & more. Word17 and _that_ was `not` all <yet> & more. Word18 and _that_ was `not` all <yet> & more. Word19 and _that_ was `not` all <yet> & more. Word20 and _that_ was `not` all <yet> & more. Word21 and _that_ was `not` all <yet> & more. Word22 and _that_ was `not` all <yet> & more. Word23 and _that_ was `not` all <yet> & more. Word24 and _that_ was `not` all <yet> & more. Word25 and _that_ was `not` all <yet> & more. Word26 and _that_ was `not` all <yet> & more. Word27 and _that_ was `not` all <yet> & more. Word28 and _that_ was `not` all <yet> & more. Word29 and _that_ was `not` all <yet> & more. Word30 and _that_ was `not` all <yet> & more. Word31 and _that_ was `not` all <yet> & more. Word32 and _that_ was `not` all <yet> & more. Word33 and _that_ was `not` all <yet> & more. Word34 and _that_ was `not` all <yet> & more. Word35 and _that_ was `not` all <yet> & more. Word36 and _that_ was `not` all <yet> & more. Word37 and _that_ was `not` all <yet> & more. Word38 and _that_ was `not` all <yet> & more. Word39 and _that_ was `not` all <yet> & more. Word40 and _that_ was `not` all <yet> & more. Word41 and _that_ was `not` all <yet> & more. Word42 and _that_ was `not` all <yet> & more. Word43 and _that_ was `not` all <yet> & more. Word44 and _that_ was `not` all <yet> & more. Word45 and _that_ was `not` all <yet> & more. Word46 and _that_ was `not` all <yet> & more. Word47 and _that_ was `not` all <yet> & more. Word48 and _that_ was `not` all <yet> & more. Word49 and _that_ was `not` (3/5)\n[test_bot [bot]] all <yet> & more. Word50 and _that_ was `not` all <yet> & more. Word51 and _that_ was `not` all <yet> & more. Word52 and _that_ was `not` all <yet> & more. Word53 and _that_ was `not` all <yet> & more. Word54 and _that_ was `not` all <yet> & more. Word55 and _that_ was `not` all <yet> & more. Word56 and _that_ was `not` all <yet> & more. Word57 and _that_ was `not` all <yet> & more. Word58 and _that_ was `not` all <yet> & more. Word59 and _that_ was `not` all <yet> & more. Word60 and _that_ was `not` all <yet> & more. Word61 and _that_ was `not` all <yet> & more. Word62 and _that_ was `not` all <yet> & more. Word63 and _that_ was `not` all <yet> & more. Word64 and _that_ was `not` all <yet> & more. Word65 and _that_ was `not` all <yet> & more. Word66 and _that_ was `not` all <yet> & more. Word67 and _that_ was `not` all <yet> & more. Word68 and _that_ was `not` all <yet> & more. Word69 and _that_ was `not` all <yet> & more. Word70 and _that_ was `not` all <yet> & more. Word71 and _that_ was `not` all <yet> & more. Word72 and _that_ was `not` all <yet> & more. Word73 and _that_ was `not` all <yet> & more. Word74 and _that_ was `not` all <yet> & more. Word75 and _that_ was `not` all <yet> & more. Word76 and _that_ was `not` all <yet> & more. Word77 and _that_ was `not` all <yet> & more. Word78 and _that_ was `not` all <yet> & more. Word79 and _that_ was `not` all <yet> & more. Word80 and _that_ was `not` all <yet> & more. Word81 and _that_ was `not` all <yet> & more. Word82 and _that_ was `not` all <yet> & more. Word83 and _that_ was `not` all <yet> & more. Word84 and _that_ was `not` all <yet> & more. Word85 and _that_ was `not` all <yet> & more. Word86 and _that_ was `not` all <yet> & more. Word87 and _that_ was `not` all <yet> & more. Word88 and _that_ was `not` all <yet> & more. Word89 and _that_ was `not` all <yet> & more. Word90 and _that_ was `not` all <yet> & more. Word91 and _that_ was `not` all <yet> & more. Word92 and _that_ was `not` all (4/5)\n[test_bot [bot]] <yet> & more. Word93 and _that_ was `not` all <yet> & more. Word94 and _that_ was `not` all <yet> & more. Word95 and _that_ was `not` all <yet> & more. Word96 and _that_ was `not` all <yet> & more. Word97 and _that_ was `not` all <yet> & more. Word98 and _that_ was `not` all <yet> & more. Word99 and _that_ was `not` all <yet> & more. Word100 and _that_ was `not` all <yet> & more. Word101 and _that_ was `not` all <yet> & more. Word102 and _that_ was `not` all <yet> & more. Word103 and _that_ was `not` all <yet> & more. Word104 and _that_ was `not` all <yet> & more. Word105 and _that_ was `not` all <yet> & more. Word106 and _that_ was `not` all <yet> & more. Word107 and _that_ was `not` all <yet> & more. Word108 and _that_ was `not` all <yet> & more. Word109 and _that_ was `not` all <yet> & more. Word110 and _that_ was `not` all <yet> & more. Word111 and _that_ was `not` all <yet> & more. Word112 and _that_ was `not` all <yet> & more. Word113 and _that_ was `not` all <yet> & more. Word114 and _that_ was `not` all <yet> & more. Word115 and _that_ was `not` all <yet> & more. Word116 and _that_ was `not` all <yet> & more. Word117 and _that_ was `not` all <yet> & more. Word118 and _that_ was `not` all <yet> & more. Word119 and _that_ was `not` all <yet> & more.\n\n- one\n- two\n  - three\n\n> The end (5/5)\n\n[New message]\n[Ann] What did you say?"
    ]
   ]
  },
@@ -9909,6 +10255,92 @@
    ]
   ]
  },
+ "people_write_in_a_group_in_telegram": {
+  "sent": [
+   {
+    "do": "sendmessage",
+    "number": 4,
+    "chat_id": "-1001",
+    "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 5,
+    "chat_id": "-1001",
+    "text": "Hi group\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 3}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 7,
+    "chat_id": "-1001",
+    "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 8,
+    "chat_id": "-1001",
+    "text": "I answer you\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 6}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 11,
+    "chat_id": "-1001",
+    "text": "📊 *Hermes Gateway Status*\n\n*Session ID:* `<chat>`\n*Title:* Side answer\n*Created:* <time>\n*Last Activity:* <time>\n*Model:* `fake` \\(custom\\)\n*Context:* 101 / 200,000 \\(0%\\) \\(pinned\\)\n*Lifetime tokens billed:* 111 \\_\\(not your current context size; use `/context`\\)\\_\n*Agent Running:* No\n\n*Connected Platforms:* telegram",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 10}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 13,
+    "chat_id": "-1002",
+    "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+    "disable_notification": "true",
+    "message_thread_id": "5",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 14,
+    "chat_id": "-1002",
+    "text": "In this topic\\.",
+    "message_thread_id": "5",
+    "parse_mode": "MarkdownV2"
+   }
+  ],
+  "questions": [
+   "Hello group",
+   "[Replying to: \"Hi group\\.\"]\n\nWhat now",
+   "[Ann] One more"
+  ],
+  "chats": [
+   [
+    "telegram",
+    "7",
+    "group",
+    3
+   ],
+   [
+    "telegram",
+    "7",
+    "group",
+    3
+   ],
+   [
+    "telegram",
+    "8",
+    "group",
+    3
+   ]
+  ]
+ },
  "raft_wakes_the_bot": {
   "messages": [
    {
@@ -10057,6 +10489,108 @@
    "desired_state": "running",
    "a_new_field": 7
   }
+ },
+ "telegram_refuses_a_message": {
+  "sent": [
+   {
+    "do": "sendmessage",
+    "number": 2,
+    "chat_id": "7",
+    "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "refused": [
+     400,
+     "Bad Request: can't parse entities: Can't find end of Italic entity at byte offset 4"
+    ],
+    "chat_id": "7",
+    "text": "The _first_ answer\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 1}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 3,
+    "chat_id": "7",
+    "text": "The first answer.",
+    "reply_parameters": "{\"message_id\": 1}"
+   },
+   {
+    "do": "sendmessage",
+    "refused": [
+     429,
+     "Too Many Requests: retry after 1",
+     {
+      "parameters": {
+       "retry_after": 1
+      }
+     }
+    ],
+    "chat_id": "7",
+    "text": "The second answer\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 4}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 5,
+    "chat_id": "7",
+    "text": "The second answer\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 4}"
+   },
+   {
+    "do": "sendmessage",
+    "refused": [
+     400,
+     "Bad Request: message to be replied not found"
+    ],
+    "chat_id": "7",
+    "text": "The third answer\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 6}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 7,
+    "chat_id": "7",
+    "text": "The third answer\\.",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "refused": [
+     502,
+     "Bad Gateway"
+    ],
+    "chat_id": "7",
+    "text": "The fourth answer\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 8}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 9,
+    "chat_id": "7",
+    "text": "The fourth answer\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 8}"
+   },
+   {
+    "do": "sendmessage",
+    "refused": [
+     403,
+     "Forbidden: bot was blocked by the user"
+    ],
+    "chat_id": "7",
+    "text": "The fifth answer\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 10}"
+   }
+  ]
  },
  "the_commands_that_start_a_gateway": {
   "end at a restart": 0,

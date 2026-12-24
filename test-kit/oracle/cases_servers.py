@@ -16,7 +16,7 @@ STORY = "\n\n".join([
 REPLIES = {
     "What did you say": text("The end."),  # first, because Hermes sends the older questions with it
     "What is in the files": text("I read them."),
-    "Send me a file": [tools(("terminal", {"command": "printf 'a,b\\n1,2\\n' > ~/table.csv && echo ~/table.csv"})),
+    "Send me a file": [tools(("terminal", {"command": "sleep 1 && printf 'a,b\\n1,2\\n' > ~/table.csv && echo ~/table.csv"})),
                        text("Here it is.\nMEDIA:~/table.csv")],
     "Tell me a story": text(STORY),
 }
