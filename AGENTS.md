@@ -17,7 +17,7 @@
 - Keep argument parsing, configuration, logging and I/O at the edges. Pass validated values into domain functions. Those functions should be testable without a network, a running service or a real clock.
 - Keep related logic in a module. Split out a crate when it can be reused or compiled independently and the dependency direction is clear. Share versions and lints at the workspace root.
 - Verify APIs against the locked version and enabled features. Explain new dependencies, enable only the features you need and keep lockfile changes scoped. Check `cargo tree -d` for duplicate versions after changing dependencies.
-- Keep secrets and raw customer data out of logs, examples and test fixtures. Use synthetic inputs and isolate tests from production services.
+- Keep secrets and raw customer data out of logs, examples and test fixtures. The log of ferrmes is different: it holds what the log of Hermes holds, and nothing beyond it. Use synthetic inputs and isolate tests from production services.
 
 ## Rust decisions
 
