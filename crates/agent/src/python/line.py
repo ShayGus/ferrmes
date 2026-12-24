@@ -124,7 +124,7 @@ class StandIn:
 
     def __getattr__(self, name):
         line, _, known = object.__getattribute__(self, "_ferrmes")
-        if name.startswith("__"):
+        if name.startswith("__") and name != "__dict__":  # `__dict__` is a copy
             real = known.real()
             if name == "__dataclass_fields__" and real is not None:
                 return getattr(real, name)

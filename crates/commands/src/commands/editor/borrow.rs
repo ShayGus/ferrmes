@@ -52,9 +52,10 @@ pub(super) const RULES: &[Rule] = &[
     }),
     inner!(
         "gateway.session_local_mcp:_live_tools_changed",
-        |call, scope: String, names: Value| async {
+        |call, scope: String, names: Pairs<usize, String>| async {
             let any = Live::name(call, LOOP);
-            has_new_tools(&any, &scope, &names).await
+            let names = names.into_vec().into_iter().map(|(_, name)| name);
+            has_new_tools(&any, &scope, names.collect()).await
         }
     ),
     function!(ASK_ALL, |call| {
@@ -226,9 +227,8 @@ async fn give_tools(call: &Call, authority: &Live<'_>, policy: &Live<'_>) -> Ste
 
 /// Whether a server has other tools now than at the start of its connection. A server that does not answer in time
 /// counts as one without a change.
-async fn has_new_tools(run: &Live<'_>, scope: &str, names: &Value) -> Step<bool> {
+async fn has_new_tools(run: &Live<'_>, scope: &str, names: Vec<String>) -> Step<bool> {
     let find = run.other("tools.mcp.runtime:live_mcp_servers_in_scope");
-    let names = new("builtins:list", [names], json!({}));
     let held = find.part_of("", (names, scope)).await?;
     let ask = run.callback(ASK_ALL, json!({"held": held}), &[]).await?;
     let time: f64 = run.other(TIME).field("").await?;
