@@ -1,11 +1,13 @@
 //! The first state of the bot, its thread for old tasks, and what Hermes must know about A2A.
 
+use std::mem;
+
 use serde_json::{Value, json};
 
 use super::{app, protocol};
 use crate::{
     apps::{
-        kit::{Fields, constructor, extra_of, new, platform, set_of},
+        kit::{Fields, constructor, extra_of, fill, new, platform, set_of},
         text::text_of,
     },
     commands::step::{Step, except, log_error},
@@ -116,6 +118,8 @@ async fn fields(me: &Live<'_>) -> Step<Fields> {
     let address = strip(&text_of(Some(&address))).to_owned();
     all.set("_public_url", address);
     all.set("_scope_ctx", new("contextvars:copy_context"));
+    // This function reads the fields from above.
+    fill(me, mem::take(&mut all).into()).await?;
     let agents = me.part_of("_load_served_agents", [&extra]).await?;
     all.set("_agents", json!(agents));
     let none = ["_httpd", "_server_thread", "_watchdog_thread", "_loop"];
