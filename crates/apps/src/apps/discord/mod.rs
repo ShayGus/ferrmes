@@ -21,8 +21,10 @@ mod state;
 mod sync;
 mod tasks;
 mod threads;
+mod tree;
 mod typing;
 mod uploads;
+mod views;
 mod voice;
 mod words;
 
@@ -56,8 +58,15 @@ pub static RULES: &[&[Rule]] = &[
     state::RULES,
     sync::RULES,
     threads::RULES,
+    tree::RULES,
     typing::RULES,
     uploads::RULES,
+    views::COMMON,
+    views::approval::RULES,
+    views::clarify::RULES,
+    views::code::RULES,
+    views::confirm::RULES,
+    views::picker::RULES,
     voice::RULES,
     words::RULES,
 ];
