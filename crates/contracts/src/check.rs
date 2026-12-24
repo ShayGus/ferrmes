@@ -165,7 +165,13 @@ pub fn check<'a>(kind: &'a Kind, input: &'a Val, world: &'a World) -> BoxFuture<
             Kind::Dict { of, size } => dict(of, size, input, world).await,
             Kind::Literal { values } => {
                 let values: Vec<_> = values.iter().cloned().map(Val::from_json).collect();
-                let found = values.iter().find(|value| value.is_equal(input));
+                // A member of an enumeration of texts is equal to its text.
+                let text = match input {
+                    Val::Object(_) => text_of(input, world).map(|(text, _)| text),
+                    _ => None,
+                };
+                let same = text.as_ref().unwrap_or(input);
+                let found = values.iter().find(|value| value.is_equal(same));
                 if let Some(found) = found {
                     return good(found.clone(), Near::Exact);
                 }

@@ -86,7 +86,10 @@ macro_rules! state {
         impl State {
             /// `None` means that a field has a value that Rust does not know, such as an object of a test.
             pub(super) fn of(call: &Call) -> Option<Self> {
-                Some(Self { $($name: call.maybe($python).ok()?.unwrap_or_default(),)* })
+                Some(Self { $($name: {
+                    let unknown = |_: &_| tracing::debug!(field = $python, "Rust does not know this value");
+                    call.maybe($python).inspect_err(unknown).ok()?.unwrap_or_default()
+                },)* })
             }
 
             /// The fields that are not the same as in `old`.

@@ -136,7 +136,7 @@ pub(crate) fn here() -> Here {
 }
 
 pub(crate) fn cancelled() -> Error {
-    Error::with_args("asyncio:CancelledError", Vec::new())
+    Error::with_args("asyncio.exceptions:CancelledError", Vec::new())
 }
 
 /// Does work that waits for something outside of the store, such as a timer. When somebody ends the task, it stops
@@ -406,7 +406,7 @@ impl Task {
 }
 
 fn is_cancelled(result: &Result) -> bool {
-    matches!(result, Err(error) if error.class() == "asyncio:CancelledError")
+    matches!(result, Err(error) if error.class() == "asyncio.exceptions:CancelledError")
 }
 
 impl Object for Task {
