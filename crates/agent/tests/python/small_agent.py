@@ -68,6 +68,11 @@ def add_to(items, parts):
     return len(items)
 
 
+def later(moment, wait, zones):
+    """The new time shows that the zone came as a whole, because the clocks change in between."""
+    return [moment + wait, wait, moment.date(), moment.timetz(), *zones]
+
+
 def nested(depth, function):
     """Each side calls the other one inside of its own call."""
     return depth if depth == 0 else function(depth - 1, nested) + 1

@@ -1,10 +1,10 @@
 //! The values of the store as JSON, and back. `python/line.py` has the format.
 
-use std::sync::Arc;
+use std::{iter, sync::Arc};
 
 use base64::{Engine, prelude::BASE64_STANDARD};
 use ferrmes_objects::{
-    Args, DateTime, Error, Object, Path, Record, RecordKind, Set, Table, Val, World,
+    Args, DateTime, Error, Object, Path, Record, RecordKind, Set, Table, Val, World, moment::Fixed,
 };
 use futures_util::FutureExt;
 use serde_json::{Map, Number, Value, json};
@@ -180,10 +180,18 @@ impl<'a> Writer<'a> {
         }
         match object.class() {
             "datetime:datetime" if let Some(text) = DateTime::write(value) => {
+                let zone = self.now(value, "tzinfo").unwrap_or_default();
+                // The text has only the offset at this time, and the zone has the one of each time.
+                if self.world.class_of(&zone) == "zoneinfo:ZoneInfo" {
+                    let fold = self.now(value, "fold").unwrap_or_default();
+                    return json!({"$time": text, "zone": self.value(&zone), "fold": self.value(&fold)});
+                }
                 return json!({"$time": text});
             }
             "asyncio.events:AbstractEventLoop" => return json!({"$loop": true}),
-            "decimal:Decimal" => return json!({"$decimal": value.to_text()}),
+            class if let Some(args) = self.parts(class, value) => {
+                return json!({"$make": class, "args": args});
+            }
             "builtins:module" => {
                 let name = self.now(value, "__name__").map(|name| name.to_text());
                 return json!({"$module": name});
@@ -210,6 +218,32 @@ impl<'a> Writer<'a> {
     /// A field that needs no work.
     fn now(&self, value: &Val, name: &str) -> Option<Val> {
         self.world.get(value, name).now_or_never()?.ok()
+    }
+
+    /// What makes a value of a library again that never changes, see `PARTS` in `python/line.py`.
+    fn parts(&mut self, class: &str, value: &Val) -> Option<Vec<Value>> {
+        let names: &[&str] = match class {
+            "datetime:date" => &["year", "month", "day"],
+            "datetime:time" => &["hour", "minute", "second", "microsecond", "tzinfo"],
+            "datetime:timedelta" => &["days", "seconds", "microseconds"],
+            "decimal:Decimal" => return Some(vec![value.to_text().into()]),
+            "datetime:timezone" => {
+                let Fixed { offset, name } = &*value.as_object::<Fixed>()?;
+                let micros = offset.subsec_nanos() / 1_000;
+                let offset = json!([0, offset.num_seconds(), micros]);
+                let offset = json!({"$make": "datetime:timedelta", "args": offset});
+                return Some(
+                    iter::once(offset)
+                        .chain(name.clone().map(Value::from))
+                        .collect(),
+                );
+            }
+            "zoneinfo:ZoneInfo" => &["key"],
+            _ => return None,
+        };
+        let parts = names.iter().map(|name| self.now(value, name));
+        let parts: Vec<_> = parts.collect::<Option<_>>()?;
+        Some(parts.iter().map(|part| self.value(part)).collect())
     }
 
     /// An object that stays here.
@@ -359,15 +393,27 @@ impl Reader<'_> {
             }
             "$bytes" => BASE64_STANDARD.decode(text()?).ok().map(Val::from),
             "$path" => text().map(Path::of),
-            "$time" => DateTime::read(text()?),
+            "$time" => {
+                let time = DateTime::read(text()?)?;
+                let Some(zone) = fields.remove("zone") else {
+                    return Some(time);
+                };
+                let named = [("tzinfo", zone), ("fold", fields.remove("fold")?)];
+                let named = named.map(|(name, value)| (name.to_owned(), self.value(value)));
+                let args = Args {
+                    items: Vec::new(),
+                    named: named.into(),
+                };
+                self.world.call(&time, "replace", args).now_or_never()?.ok()
+            }
             "$float" => text()?.parse::<f64>().ok().map(Val::from),
             "$int" => text()?.parse::<i128>().ok().map(Val::from),
             "$class" => Some(self.world.class_value(text()?)),
             "$name" | "$module" => self.world.name(text()?).ok(),
             "$loop" => self.world.name("asyncio:LOOP").ok(),
-            "$decimal" => {
-                let class = self.world.name("decimal:Decimal").ok()?;
-                let args = Args::new([text()?.into()]);
+            "$make" => {
+                let class = self.world.name(text()?).ok()?;
+                let args = Args::new(self.list(fields.remove("args")?));
                 let made = self.world.call(&class, "__call__", args);
                 made.now_or_never()?.ok()
             }
