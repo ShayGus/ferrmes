@@ -72,9 +72,12 @@ class Server:
         self.program = subprocess.Popen(command, cwd=folder, stderr=(self.folder / "errors").open("w"))
         for _ in range(300):
             with contextlib.suppress(OSError):
-                return self.ask("/_matrix/client/versions")
+                self.ask("/_matrix/client/versions")
+                break
             time.sleep(0.1)
-        raise RuntimeError((self.folder / "errors").read_text())
+        else:
+            self.close()
+            raise RuntimeError((self.folder / "errors").read_text())
 
     def ask(self, path, body=None):
         request = urllib.request.Request(self.url + path, json.dumps(body).encode() if body else None, {"Content-Type": "application/json"})
@@ -106,17 +109,16 @@ class Program:
         self.log = self.folder / f"log-{side}"
         env = {"PATH": "/usr/bin:/bin", "HOME": str(self.folder), "TZ": "UTC", "PYTHONUNBUFFERED": "1"}
         self.program = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log.open("a"), text=True, env=env)
-        self.do(IMPORTS + f"session = ClientSession()\napi = HTTPAPI(base_url={server.url!r}, token='', client_session=session)\nrooms = MemoryStateStore()\nplace = MemorySyncStore()\n"
+        self.do(f"session = ClientSession()\napi = HTTPAPI(base_url={server.url!r}, token='', client_session=session)\nrooms = MemoryStateStore()\nplace = MemorySyncStore()\n"
                 f"client = Client(mxid=UserID({person!r}), device_id={device!r}, api=api, state_store=rooms, sync_store=place)\n"
                 f"one = await client.login(identifier={person!r}, password='password', device_name='Hermes Agent', device_id={device!r})")
         self.device = self("client.device_id")
 
     def do(self, code):
         """Does all steps. An error of a step stops the case."""
-        values = []
-        for step in steps(code):
-            values.append(None)
-        lines = [json.dumps(step) for step in steps(code)] if self.side == "rust" else [json.dumps(code)]
+        todo = steps(IMPORTS + code)
+        values = [None] * len(todo)
+        lines = [json.dumps(step) for step in todo] if self.side == "rust" else [json.dumps(IMPORTS + code)]
         self.program.stdin.write("".join(line + "\n" for line in lines))
         self.program.stdin.flush()
         for place in range(len(values)):
@@ -203,7 +205,7 @@ def both_ways(server, side):
     bot(f"await client.send_message_event(RoomID({room!r}), EventType.REACTION, {{'m.relates_to': {{'rel_type': 'm.annotation', 'event_id': {first!r}, 'key': '✅'}}}})")
     for number in range(3):
         ann.says(room, f"text {number}", **{"m.relates_to": {"m.in_reply_to": {"event_id": first}}})
-    shown += [ann.reads(6), bot.reads(6), [first == event for event in bot.reads(6, "content.relates_to.in_reply_to.event_id")]]
+    shown += [ann.reads(6), bot.reads(6), bot("got[5][0].content.relates_to.in_reply_to.event_id") == first]
     ann("got = reactions.calls()")
     return [*shown, ann("got[0][0].content.relates_to.key")]
 

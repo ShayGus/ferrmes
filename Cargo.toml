@@ -112,6 +112,8 @@ jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 matchit = "0.8.4"
 matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwarding"] }
+matrix-sdk = { version = "0.21.0", default-features = false, features = ["automatic-room-key-forwarding", "e2e-encryption", "rustls-aws-lc-rs", "socks"] }
+matrix-sdk-base = "0.21.0"
 matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
 md-5 = "0.11.0"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
@@ -151,7 +153,6 @@ unicode-normalization = "0.1.26"
 unicode-width = "0.2.3"
 url = { version = "2.5.9", features = ["serde"] }
 uuid = { version = "1.29.3", features = ["v4", "v5"] }
-vodozemac = "0.12.0"
 zstd = "0.14.6"
 uzers = { version = "0.12.2", default-features = false }
 which = "8.0.7"
