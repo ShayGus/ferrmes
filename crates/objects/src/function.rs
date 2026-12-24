@@ -1,0 +1,472 @@
+//! Functions as values, and what a call of a function of Hermes does.
+
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
+
+use futures_util::future::BoxFuture;
+use indexmap::IndexMap;
+
+use crate::{
+    Args, Error, Key, Object, Result, Table, Val, World,
+    classes::short,
+    frame,
+    hermes::{FunctionText, Param},
+    steps::{AsyncSteps, Scope, Steps},
+    value::lock,
+};
+
+/// A function or a class with its name: of Hermes, of a library or of Python.
+pub(crate) struct Function {
+    pub(crate) name: String,
+    pub(crate) is_class: bool,
+    /// The module whose names the function sees.
+    pub(crate) home: String,
+    /// The code around it gave these to a function in a function.
+    pub(crate) known: Vec<(String, Val)>,
+    /// How many of the decorators around it ran already.
+    pub(crate) depth: usize,
+    /// The names of the arguments, for a function that Rust made.
+    pub(crate) parameters: Option<Vec<String>>,
+    fields: Mutex<Table>,
+}
+
+impl Function {
+    pub(crate) fn new(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            is_class: false,
+            home: name
+                .split_once(':')
+                .map_or(name, |(module, _)| module)
+                .to_owned(),
+            known: Vec::new(),
+            depth: 0,
+            parameters: None,
+            fields: Mutex::default(),
+        }
+    }
+
+    pub(crate) fn of_class(name: &str) -> Self {
+        Self {
+            is_class: true,
+            ..Self::new(name)
+        }
+    }
+
+    pub(crate) fn inner(
+        name: &str,
+        home: String,
+        known: Vec<(String, Val)>,
+        parameters: Vec<String>,
+    ) -> Self {
+        Self {
+            home,
+            known,
+            parameters: Some(parameters),
+            ..Self::new(name)
+        }
+    }
+
+    /// A function of a module that has values of the code around it.
+    pub(crate) fn with_cells(name: &str, known: Vec<(String, Val)>) -> Self {
+        Self {
+            known,
+            ..Self::new(name)
+        }
+    }
+
+    /// The function without its next decorator.
+    pub(crate) fn inside(&self) -> Self {
+        Self {
+            depth: self.depth + 1,
+            known: self.known.clone(),
+            ..Self::new(&self.name)
+        }
+    }
+}
+
+impl Object for Function {
+    fn class(&self) -> &'static str {
+        if self.is_class {
+            "builtins:type"
+        } else {
+            "builtins:function"
+        }
+    }
+
+    fn get(&self, name: &str) -> Option<Val> {
+        if let Some(value) = lock(&self.fields).get(&Key::from(name)) {
+            return Some(value.clone());
+        }
+        let (module, path) = self.name.split_once(':').unwrap_or(("", &self.name));
+        match name {
+            "__name__" => Some(short(&self.name).into()),
+            "__qualname__" => Some(path.into()),
+            "__module__" => Some(module.into()),
+            _ => None,
+        }
+    }
+
+    fn set(&self, name: &str, value: Val) -> bool {
+        lock(&self.fields).insert(name.into(), value);
+        true
+    }
+
+    fn look<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result<Option<Val>>> {
+        Box::pin(async move {
+            if let Some(value) = self.get(name) {
+                return Ok(Some(value));
+            }
+            if name == "__is_async__" {
+                let text = world.function_text(&self.name);
+                return Ok(Some(
+                    text.is_some_and(|text| text.kinds.iter().any(|kind| kind == "async"))
+                        .into(),
+                ));
+            }
+            if name == "__signature__" {
+                return Ok(signature(&self, world));
+            }
+            Ok(world.name(&format!("{}.{name}", self.name)).ok())
+        })
+    }
+
+    fn key(&self) -> Option<Val> {
+        (self.parameters.is_none() && self.known.is_empty())
+            .then(|| Val::tuple(["function".into(), self.name.as_str().into()]))
+    }
+
+    fn repr(&self) -> Option<String> {
+        let name = self.name.replace(':', ".");
+        Some(if self.is_class {
+            format!("<class '{name}'>")
+        } else {
+            format!("<function {name}>")
+        })
+    }
+
+    fn call<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        args: Args,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            if name == "__call__" {
+                return world.call_function(&self, args).await;
+            }
+            if name == "cache_clear" {
+                world.forget(&self.name);
+                return Ok(Val::None);
+            }
+            match world.name(&format!("{}.{name}", self.name)) {
+                Ok(function) => world.call(&function, "__call__", args).await,
+                Err(_) => world.common(&Val::Object(self), name, args).await,
+            }
+        })
+    }
+}
+
+/// A method with its object, or a class method with its class.
+pub(crate) struct Bound {
+    pub(crate) of: Val,
+    pub(crate) function: Val,
+}
+
+impl Object for Bound {
+    fn class(&self) -> &'static str {
+        "builtins:method"
+    }
+
+    fn get(&self, name: &str) -> Option<Val> {
+        match (name, &self.function) {
+            ("__self__", _) => Some(self.of.clone()),
+            ("__func__", function) => Some(function.clone()),
+            (_, Val::Object(function)) => function.get(name),
+            _ => None,
+        }
+    }
+
+    fn look<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result<Option<Val>>> {
+        Box::pin(async move {
+            if let Some(value) = self.get(name) {
+                return Ok(Some(value));
+            }
+            let value = world.look(&self.function, name).await?;
+            // The object is the first argument, and the caller does not give it.
+            Ok(match (name, value) {
+                ("__signature__", Some(Val::List(params))) => {
+                    Some(params.items().iter().skip(1).cloned().collect())
+                }
+                (_, value) => value,
+            })
+        })
+    }
+
+    fn key(&self) -> Option<Val> {
+        // Two uses of `object.method` are equal, but they are not the same object.
+        let of = match &self.of {
+            Val::Object(object) => format!("{:p}", Arc::as_ptr(object)).into(),
+            other => other.clone(),
+        };
+        Some(Val::tuple(["method".into(), of, self.function.clone()]))
+    }
+
+    fn call<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        mut args: Args,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            if name != "__call__" {
+                return world.common(&Val::Object(self), name, args).await;
+            }
+            args.items.insert(0, self.of.clone());
+            world.call(&self.function, "__call__", args).await
+        })
+    }
+}
+
+/// `object.name` of a value whose methods are Rust.
+pub(crate) struct Method {
+    pub(crate) of: Val,
+    pub(crate) name: String,
+}
+
+impl Object for Method {
+    fn class(&self) -> &'static str {
+        "builtins:builtin_function_or_method"
+    }
+
+    fn get(&self, name: &str) -> Option<Val> {
+        match name {
+            "__self__" => Some(self.of.clone()),
+            "__name__" | "__qualname__" => Some(self.name.as_str().into()),
+            _ => None,
+        }
+    }
+
+    fn key(&self) -> Option<Val> {
+        let Val::Object(object) = &self.of else {
+            return None;
+        };
+        Some(Val::tuple([
+            format!("{:p}", Arc::as_ptr(object)).into(),
+            self.name.as_str().into(),
+        ]))
+    }
+
+    fn call<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        args: Args,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            if name == "__call__" {
+                world.call(&self.of, &self.name, args).await
+            } else {
+                world.common(&Val::Object(self), name, args).await
+            }
+        })
+    }
+}
+
+/// Gives each argument its name, as the call of a Python function does.
+pub(crate) fn bind(
+    name: &str,
+    params: &[Param],
+    args: Args,
+    world: &World,
+) -> Result<IndexMap<String, Val>> {
+    let wrong =
+        |text: String| Error::new("builtins:TypeError", format!("{}() {text}", short(name)));
+    let mut given = args.items.into_iter();
+    let mut named: Vec<(String, Val)> = Vec::new();
+    for (name, value) in args.named {
+        if named.iter().any(|(known, _)| *known == name) {
+            return Err(wrong(format!(
+                "got multiple values for keyword argument '{name}'"
+            )));
+        }
+        named.push((name, value));
+    }
+    let mut bound = IndexMap::new();
+    let mut rest = None;
+    for param in params {
+        let mut take = || {
+            named
+                .iter()
+                .position(|(name, _)| *name == param.name)
+                .map(|place| named.remove(place).1)
+        };
+        let value = match param.kind.as_str() {
+            "*" => Some(Val::tuple(given.by_ref())),
+            "**" => {
+                rest = Some(param.name.clone());
+                continue;
+            }
+            "=" => take(),
+            "/" => given.next(),
+            _ => match given.next() {
+                Some(_) if take().is_some() => {
+                    return Err(wrong(format!(
+                        "got multiple values for argument '{}'",
+                        param.name
+                    )));
+                }
+                Some(value) => Some(value),
+                None => take(),
+            },
+        };
+        let value = value.or_else(|| param.default.as_ref().map(|value| world.read(value)));
+        let value = value.ok_or_else(|| {
+            wrong(format!(
+                "missing 1 required positional argument: '{}'",
+                param.name
+            ))
+        })?;
+        bound.insert(param.name.clone(), value);
+    }
+    if given.next().is_some() {
+        return Err(wrong(format!(
+            "takes {} positional arguments but more were given",
+            params.len()
+        )));
+    }
+    match (rest, named.first()) {
+        (Some(rest), _) => {
+            bound.insert(rest, named.into_iter().collect());
+        }
+        (None, Some((name, _))) => {
+            return Err(wrong(format!(
+                "got an unexpected keyword argument '{name}'"
+            )));
+        }
+        (None, None) => {}
+    }
+    Ok(bound)
+}
+
+/// What a call of a function gives at once.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// The value.
+    Plain,
+    /// Work that somebody waits for.
+    Async,
+    Steps,
+    AsyncSteps,
+    /// A scope for `with`, and for `async with`.
+    Scope,
+    AsyncScope,
+}
+
+fn way(text: &FunctionText) -> Way {
+    let has = |kind: &str| text.kinds.iter().any(|known| known == kind);
+    match (has("steps"), has("async steps"), has("scope")) {
+        (true, _, true) => Way::Scope,
+        (true, _, false) => Way::Steps,
+        (_, true, true) => Way::AsyncScope,
+        (_, true, false) => Way::AsyncSteps,
+        _ if has("async") => Way::Async,
+        _ => Way::Plain,
+    }
+}
+
+/// Runs a function of Hermes that has a rule.
+pub(crate) async fn run(
+    function: &Arc<Function>,
+    text: &FunctionText,
+    args: Args,
+    world: &World,
+) -> Result {
+    let bound = match &function.parameters {
+        Some(parameters) => {
+            let mut bound: IndexMap<_, _> = function.known.iter().cloned().collect();
+            bound.extend(parameters.iter().cloned().zip(args.items));
+            bound.extend(args.named);
+            bound
+        }
+        None => {
+            let mut bound: IndexMap<_, _> = function.known.iter().cloned().collect();
+            if bound.is_empty() {
+                let around = text.around.iter();
+                bound.extend(around.map(|(name, value)| (name.clone(), world.read(value))));
+            }
+            bound.extend(bind(&function.name, &text.params, args, world)?);
+            bound
+        }
+    };
+    let is_kept = text.kinds.iter().any(|kind| kind == "cache");
+    let key = is_kept.then(|| Key(Val::tuple(bound.values().cloned())));
+    if let Some(key) = &key
+        && let Some(value) = world.remembered(&function.name, key)
+    {
+        return Ok(value);
+    }
+    let work = frame::Work::new(world, function, bound)?;
+    let value = match way(text) {
+        Way::Plain => world.at_once(work.run()).await?,
+        Way::Async => world.later(async move { work.run().await }),
+        Way::Steps => Val::object(Steps::new(work)),
+        Way::AsyncSteps => Val::object(AsyncSteps::new(work)),
+        Way::Scope => Val::object(Scope::new(work, false)),
+        Way::AsyncScope => Val::object(Scope::new(work, true)),
+    };
+    if let Some(key) = key {
+        world.remember(&function.name, key, value.clone());
+    }
+    Ok(value)
+}
+
+/// What `inspect.signature` reads: a tuple for each parameter, with its name, the number of its kind as in
+/// `inspect.Parameter`, and its default, when it has one.
+fn signature(function: &Function, world: &World) -> Option<Val> {
+    if let Some(names) = &function.parameters {
+        let names = names
+            .iter()
+            .map(|name| Val::tuple([name.as_str().into(), 1_i64.into()]));
+        return Some(names.collect());
+    }
+    let text = world.function_text(&function.name)?;
+    let params = text.params.iter().map(|param| {
+        let kind = match param.kind.as_str() {
+            "/" => 0_i64,
+            "*" => 2,
+            "=" => 3,
+            "**" => 4,
+            _ => 1,
+        };
+        let default = param.default.as_ref().map(|value| world.read(value));
+        Val::tuple(
+            [param.name.as_str().into(), kind.into()]
+                .into_iter()
+                .chain(default),
+        )
+    });
+    Some(params.collect())
+}
+
+/// The parameters that a caller can give, for a function that looks at them.
+pub(crate) fn parameters(function: &Function, world: &World) -> Option<Vec<String>> {
+    if let Some(parameters) = &function.parameters {
+        return Some(parameters.clone());
+    }
+    let text = world.function_text(&function.name)?;
+    Some(text.params.iter().map(|param| param.name.clone()).collect())
+}
+
+/// The values of the functions with `functools.cache`.
+pub(crate) type Remembered = Mutex<HashMap<String, Table>>;

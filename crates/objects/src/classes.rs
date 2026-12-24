@@ -1,0 +1,797 @@
+//! The classes of Hermes and their objects.
+
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, OnceLock},
+};
+
+use futures_util::future::BoxFuture;
+
+use crate::{
+    Args, Error, Object, Result, Table, Val, World,
+    function::{Bound, Function},
+    hermes::{self, ClassText, FieldText, Kind, RecordText},
+    steps::Items,
+    table::of_name,
+    value::lock,
+    world::RecordKind,
+};
+
+/// A class of Hermes.
+pub(crate) struct Class {
+    pub(crate) name: String,
+    text: ClassText,
+    /// This class and those that it comes from, in the order in which Python looks for a name.
+    line: OnceLock<Vec<Arc<Self>>>,
+    /// The values of the class itself, such as a constant. Everybody can change them.
+    values: Mutex<HashMap<String, Val>>,
+    members: OnceLock<Vec<(String, Val)>>,
+}
+
+impl Class {
+    pub(crate) fn read(name: &str) -> Option<Arc<Self>> {
+        Some(Arc::new(Self {
+            name: name.to_owned(),
+            text: hermes::class(name)?,
+            line: OnceLock::new(),
+            values: Mutex::default(),
+            members: OnceLock::new(),
+        }))
+    }
+
+    /// A class of the Python program with the agent. Rust knows only its fields.
+    pub(crate) fn outside(name: &str, kind: RecordKind, fields: Vec<String>) -> Self {
+        let mut text = ClassText::default();
+        match kind {
+            RecordKind::Data => {
+                text.record = Some(RecordText { eq: true });
+                text.fields = fields.into_iter().map(FieldText::named).collect();
+            }
+            RecordKind::Tuple => text.tuple = fields,
+            RecordKind::Member => text.is_enumeration = true,
+        }
+        Self {
+            name: name.to_owned(),
+            text,
+            line: OnceLock::new(),
+            values: Mutex::default(),
+            members: OnceLock::new(),
+        }
+    }
+
+    /// The names of the classes that it comes from.
+    pub(crate) fn bases(&self) -> &[String] {
+        &self.text.bases
+    }
+
+    pub(crate) fn comes_from(&self, name: &str) -> bool {
+        self.name == name || self.text.bases.iter().any(|base| base == name)
+    }
+
+    fn line(self: &Arc<Self>, world: &World) -> &[Arc<Self>] {
+        self.line.get_or_init(|| {
+            let bases = self.text.bases.iter().filter_map(|base| world.class(base));
+            std::iter::once(Arc::clone(self)).chain(bases).collect()
+        })
+    }
+
+    /// The first class that has this name itself, and what kind of name it is.
+    fn owner(self: &Arc<Self>, name: &str, world: &World) -> Option<(Arc<Self>, Kind)> {
+        self.line(world).iter().find_map(|class| {
+            if lock(&class.values).contains_key(name) {
+                return Some((Arc::clone(class), Kind::Value));
+            }
+            Some((Arc::clone(class), class.text.names.get(name)?.kind))
+        })
+    }
+
+    pub(crate) fn has(self: &Arc<Self>, name: &str, world: &World) -> bool {
+        self.owner(name, world).is_some()
+    }
+
+    /// The function with this name, for an object of the class.
+    pub(crate) fn method(self: &Arc<Self>, name: &str, world: &World) -> Option<(Kind, Val)> {
+        let (owner, kind) = self.owner(name, world)?;
+        if kind == Kind::Value {
+            return None;
+        }
+        Some((kind, world.read(&owner.text.names.get(name)?.function)))
+    }
+
+    /// The function that runs for `object.name = value`, when the class has one.
+    pub(crate) fn setter(self: &Arc<Self>, name: &str, world: &World) -> Option<Val> {
+        let (owner, kind) = self.owner(name, world)?;
+        let function = &owner.text.names.get(name)?.set;
+        (kind == Kind::Property && !function.is_null()).then(|| world.read(function))
+    }
+
+    /// The value with this name in the class or in one that it comes from.
+    fn value(self: &Arc<Self>, name: &str, world: &World) -> Option<Val> {
+        let (owner, _) = self.owner(name, world)?;
+        if let Some(value) = lock(&owner.values).get(name) {
+            return Some(value.clone());
+        }
+        let value = world.read(&owner.text.names.get(name)?.value);
+        lock(&owner.values).insert(name.to_owned(), value.clone());
+        Some(value)
+    }
+
+    pub(crate) const fn is_enumeration(&self) -> bool {
+        !self.text.members.is_empty() || self.text.is_enumeration
+    }
+
+    pub(crate) const fn is_named_tuple(&self) -> bool {
+        !self.text.tuple.is_empty()
+    }
+
+    pub(crate) const fn is_record(&self) -> bool {
+        self.text.record.is_some()
+    }
+
+    /// Whether it only says which names an object must have, see `typing.Protocol`.
+    pub(crate) fn is_protocol(&self) -> bool {
+        self.text
+            .names
+            .get("_is_protocol")
+            .is_some_and(|name| name.value == true)
+    }
+
+    /// The methods that an object for a protocol must have.
+    pub(crate) fn own_names(&self) -> impl Iterator<Item = &str> {
+        self.text
+            .names
+            .keys()
+            .map(String::as_str)
+            .filter(|name| !name.starts_with('_') || *name == "__call__")
+    }
+
+    pub(crate) fn fields(&self) -> &[FieldText] {
+        &self.text.fields
+    }
+
+    /// The members of an enumeration, also those with a second name for the same value.
+    pub(crate) fn members(self: &Arc<Self>, world: &World) -> &[(String, Val)] {
+        self.members.get_or_init(|| {
+            let mut members: Vec<(String, Val)> = Vec::new();
+            for (name, value) in &self.text.members {
+                let value = world.read(value);
+                let known = members.iter().find(|(_, other)| {
+                    member_value(other).is_some_and(|other| other.is_equal(&value))
+                });
+                let member = known.map_or_else(
+                    || self.member(name, value.clone()),
+                    |(_, member)| member.clone(),
+                );
+                members.push((name.clone(), member));
+            }
+            members
+        })
+    }
+
+    /// A member that is not in the list, for example a chat app of a plugin.
+    pub(crate) fn member(self: &Arc<Self>, name: &str, value: Val) -> Val {
+        let object = Instance::empty(self);
+        for (field, value) in [
+            ("_name_", Val::from(name)),
+            ("name", name.into()),
+            ("_value_", value.clone()),
+            ("value", value),
+        ] {
+            object.fields().insert(field.into(), value);
+        }
+        Val::Object(object)
+    }
+
+    /// The names of the fields of a dataclass or of a named tuple.
+    pub(crate) fn field_names(&self) -> impl Iterator<Item = &str> {
+        let fields = self.text.fields.iter().filter(|field| !field.is_only_init);
+        fields
+            .map(|field| field.name.as_str())
+            .chain(self.text.tuple.iter().map(String::as_str))
+    }
+
+    fn compared(&self) -> impl Iterator<Item = &FieldText> {
+        self.text
+            .fields
+            .iter()
+            .filter(|field| field.compare && !field.is_only_init)
+    }
+}
+
+/// The value of a member of an enumeration.
+pub(crate) fn member_value(member: &Val) -> Option<Val> {
+    member.as_object::<Instance>()?.field("_value_")
+}
+
+/// An object of a class of Hermes.
+pub(crate) struct Instance {
+    pub(crate) class: Arc<Class>,
+    fields: Mutex<Table>,
+    /// The content of an object whose class comes from `dict`, `list` or a class of a library.
+    pub(crate) content: Mutex<Option<Val>>,
+}
+
+impl Instance {
+    pub(crate) fn empty(class: &Arc<Class>) -> Arc<Self> {
+        Arc::new(Self {
+            class: Arc::clone(class),
+            fields: Mutex::default(),
+            content: Mutex::default(),
+        })
+    }
+
+    pub(crate) fn fields(&self) -> std::sync::MutexGuard<'_, Table> {
+        lock(&self.fields)
+    }
+
+    pub(crate) fn field(&self, name: &str) -> Option<Val> {
+        of_name(&self.fields(), name).cloned()
+    }
+
+    pub(crate) fn content(&self) -> Option<Val> {
+        lock(&self.content).clone()
+    }
+
+    /// The fields in the order of the class, for a dataclass or a named tuple.
+    pub(crate) fn record(&self) -> Vec<(String, Val)> {
+        let fields = self.fields();
+        self.class
+            .field_names()
+            .filter_map(|name| Some((name.to_owned(), of_name(&fields, name)?.clone())))
+            .collect()
+    }
+}
+
+impl Object for Instance {
+    fn class(&self) -> &str {
+        &self.class.name
+    }
+
+    fn get(&self, name: &str) -> Option<Val> {
+        self.field(name)
+    }
+
+    fn set(&self, name: &str, value: Val) -> bool {
+        self.fields().insert(name.into(), value);
+        true
+    }
+
+    fn remove(&self, name: &str) -> bool {
+        self.fields()
+            .shift_remove(&crate::Key::from(name))
+            .is_some()
+    }
+
+    fn look<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result<Option<Val>>> {
+        Box::pin(async move {
+            let found = self.class.owner(name, world);
+            if let Some((_, Kind::Property)) = &found
+                && let Some((_, get)) = self.class.method(name, world)
+            {
+                return world
+                    .call(&get, "__call__", Args::new([Val::Object(self)]))
+                    .await
+                    .map(Some);
+            }
+            if let Some(value) = self.field(name) {
+                return Ok(Some(value));
+            }
+            if let Some((_, kind)) = found {
+                if kind == Kind::Value {
+                    return Ok(self.class.value(name, world));
+                }
+                let Some((_, function)) = self.class.method(name, world) else {
+                    return Ok(None);
+                };
+                let class = || Val::object(ClassObject(Arc::clone(&self.class)));
+                return Ok(Some(match kind {
+                    Kind::Static => function,
+                    Kind::Class => Val::object(Bound {
+                        of: class(),
+                        function,
+                    }),
+                    Kind::Cached => {
+                        let args = Args::new([Val::Object(Arc::clone(&self) as _)]);
+                        let value = world.call(&function, "__call__", args).await?;
+                        self.set(name, value.clone());
+                        value
+                    }
+                    _ => Val::object(Bound {
+                        of: Val::Object(self),
+                        function,
+                    }),
+                }));
+            }
+            match name {
+                "__class__" => return Ok(Some(Val::object(ClassObject(Arc::clone(&self.class))))),
+                "__dict__" => {
+                    let fields = self
+                        .fields()
+                        .iter()
+                        .map(|(name, value)| (name.0.clone(), value.clone()))
+                        .collect();
+                    return Ok(Some(fields));
+                }
+                "_fields" => {
+                    return Ok(Some(Val::tuple(
+                        self.class
+                            .text
+                            .tuple
+                            .iter()
+                            .map(|name| name.as_str().into()),
+                    )));
+                }
+                _ => {}
+            }
+            if let Some(content) = self.content()
+                && let Some(value) = world.look(&content, name).await?
+            {
+                return Ok(Some(value));
+            }
+            if let Some((_, function)) = self.class.method("__getattr__", world) {
+                return world
+                    .call(
+                        &function,
+                        "__call__",
+                        Args::new([Val::Object(self), name.into()]),
+                    )
+                    .await
+                    .map(Some);
+            }
+            Ok(None)
+        })
+    }
+
+    fn text(&self) -> Option<String> {
+        if self.class.is_enumeration() {
+            let is_text = self.class.comes_from("enum:StrEnum");
+            let value = self
+                .field(if is_text { "_value_" } else { "_name_" })?
+                .to_text();
+            return Some(if is_text {
+                value
+            } else {
+                format!("{}.{value}", short(&self.class.name))
+            });
+        }
+        self.repr()
+    }
+
+    fn repr(&self) -> Option<String> {
+        if self.class.is_enumeration() {
+            let (name, value) = (
+                self.field("_name_")?.to_text(),
+                self.field("_value_")?.repr(),
+            );
+            return Some(format!("<{}.{name}: {value}>", short(&self.class.name)));
+        }
+        if !self.class.is_record() && !self.class.is_named_tuple() {
+            return None;
+        }
+        let hidden = |name: &str| {
+            self.class
+                .text
+                .fields
+                .iter()
+                .any(|field| field.name == name && !field.repr)
+        };
+        let fields: Vec<_> = self
+            .record()
+            .iter()
+            .filter(|(name, _)| !hidden(name))
+            .map(|(name, value)| format!("{name}={}", value.repr()))
+            .collect();
+        let name = self.class.name.split_once(':').map_or("", |(_, name)| name);
+        Some(format!("{name}({})", fields.join(", ")))
+    }
+
+    fn key(&self) -> Option<Val> {
+        if self.class.is_enumeration() {
+            let value = self.field("_value_")?;
+            let is_plain = ["builtins:str", "builtins:int"]
+                .iter()
+                .any(|base| self.class.comes_from(base));
+            return Some(if is_plain {
+                value
+            } else {
+                Val::tuple([self.class.name.as_str().into(), value])
+            });
+        }
+        if self.class.is_named_tuple() {
+            return Some(Val::tuple(
+                self.record().into_iter().map(|(_, value)| value),
+            ));
+        }
+        self.class.text.record.filter(|record| record.eq)?;
+        let fields = self.fields();
+        let values = self
+            .class
+            .compared()
+            .map(|field| of_name(&fields, &field.name).cloned().unwrap_or_default());
+        Some(Val::tuple(
+            std::iter::once(self.class.name.as_str().into()).chain(values),
+        ))
+    }
+
+    fn call<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        mut args: Args,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            // The usual case: a method of the class. A field with this name counts first, as in Python.
+            if self.field(name).is_none()
+                && let Some((Kind::Method, function)) = self.class.method(name, world)
+            {
+                args.items.insert(0, Val::Object(self));
+                return world.call(&function, "__call__", args).await;
+            }
+            match Arc::clone(&self).look(name, world).await? {
+                Some(function) => world.call(&function, "__call__", args).await,
+                None if name == "__setattr__" => {
+                    let field = args.text(0, "name")?.to_owned();
+                    world
+                        .set(
+                            &Val::Object(self),
+                            &field,
+                            args.items.pop().unwrap_or_default(),
+                        )
+                        .await?;
+                    Ok(Val::None)
+                }
+                None => match self.content() {
+                    Some(content) => world.call(&content, name, args).await,
+                    None => world.common(&Val::Object(self), name, args).await,
+                },
+            }
+        })
+    }
+
+    fn is_true(&self) -> bool {
+        self.content().is_none_or(|content| content.is_true())
+    }
+}
+
+/// The last part of the name of a class.
+pub(crate) fn short(name: &str) -> &str {
+    name.rsplit([':', '.']).next().unwrap_or(name)
+}
+
+/// A class as a value.
+pub(crate) struct ClassObject(pub(crate) Arc<Class>);
+
+impl Object for ClassObject {
+    fn class(&self) -> &'static str {
+        "builtins:type"
+    }
+
+    fn key(&self) -> Option<Val> {
+        Some(Val::tuple(["class".into(), self.0.name.as_str().into()]))
+    }
+
+    fn repr(&self) -> Option<String> {
+        Some(format!("<class '{}'>", self.0.name.replace(':', ".")))
+    }
+
+    fn set(&self, name: &str, value: Val) -> bool {
+        lock(&self.0.values).insert(name.to_owned(), value);
+        true
+    }
+
+    fn look<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result<Option<Val>>> {
+        Box::pin(async move {
+            let class = &self.0;
+            if class.is_enumeration() {
+                if let Some((_, member)) =
+                    class.members(world).iter().find(|(known, _)| known == name)
+                {
+                    return Ok(Some(member.clone()));
+                }
+                if name == "__members__" {
+                    return Ok(Some(class.members(world).iter().cloned().collect()));
+                }
+            }
+            Ok(match class.owner(name, world) {
+                Some((_, Kind::Value)) => class.value(name, world),
+                Some((_, kind)) => class.method(name, world).map(|(_, function)| match kind {
+                    Kind::Class => Val::object(Bound {
+                        of: Val::object(Self(Arc::clone(class))),
+                        function,
+                    }),
+                    _ => function,
+                }),
+                None => match name {
+                    "__name__" | "__qualname__" => Some(short(&class.name).into()),
+                    "__module__" => class.name.split_once(':').map(|(module, _)| module.into()),
+                    "_fields" => Some(Val::tuple(
+                        class.text.tuple.iter().map(|name| name.as_str().into()),
+                    )),
+                    // The methods of a class of a library or of `object`.
+                    _ => class
+                        .bases()
+                        .iter()
+                        .find_map(|base| world.name(&format!("{base}.{name}")).ok()),
+                },
+            })
+        })
+    }
+
+    fn call<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        args: Args,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            if name == "__call__" {
+                return make(&self.0, args, world).await;
+            }
+            if self.0.is_enumeration() {
+                let all = || self.0.members(world).iter();
+                match name {
+                    "__iter__" => {
+                        let mut members: Vec<Val> = Vec::new();
+                        for (_, member) in all() {
+                            if !members.iter().any(|other| other.is_equal(member)) {
+                                members.push(member.clone());
+                            }
+                        }
+                        return Ok(Items::of(members));
+                    }
+                    "__getitem__" => {
+                        let key = args.text(0, "name")?;
+                        let found = all()
+                            .find(|(known, _)| known == key)
+                            .map(|(_, member)| member.clone());
+                        return found.ok_or_else(|| Error::new("builtins:KeyError", key));
+                    }
+                    "__contains__" => {
+                        let value = args.need(0, "value")?;
+                        return Ok(all()
+                            .any(|(_, member)| {
+                                member.is_equal(value)
+                                    || member_value(member).is_some_and(|own| own.is_equal(value))
+                            })
+                            .into());
+                    }
+                    "__len__" => return Ok(all().count().into()),
+                    _ => {}
+                }
+            }
+            match Arc::clone(&self).look(name, world).await? {
+                Some(function) => world.call(&function, "__call__", args).await,
+                None => world.common(&Val::Object(self), name, args).await,
+            }
+        })
+    }
+}
+
+/// `Class(...)`.
+async fn make(class: &Arc<Class>, args: Args, world: &World) -> Result {
+    if class.is_enumeration() {
+        let value = args.need(0, "value").cloned().unwrap_or_default();
+        let found = class.members(world).iter().find(|(_, member)| {
+            member.is_equal(&value) || member_value(member).is_some_and(|own| own.is_equal(&value))
+        });
+        if let Some((_, member)) = found {
+            return Ok(member.clone());
+        }
+        if let Some((_, function)) = class.method("_missing_", world) {
+            let of = Val::object(ClassObject(Arc::clone(class)));
+            let member = world
+                .call(&function, "__call__", Args::new([of, value.clone()]))
+                .await?;
+            if !member.is_none() {
+                return Ok(member);
+            }
+        }
+        let text = format!("{} is not a valid {}", value.repr(), short(&class.name));
+        return Err(Error::new("builtins:ValueError", text));
+    }
+    if world.comes_from(&class.name, "builtins:BaseException") {
+        let error: Val = Error::with_args(&class.name, args.items.clone()).into();
+        start(class, &error, args, world).await?;
+        return Ok(error);
+    }
+    let object = Instance::empty(class);
+    *lock(&object.content) = content_of(class);
+    let value = Val::Object(Arc::clone(&object) as _);
+    if let Some((owner, _)) = class
+        .owner("__new__", world)
+        .filter(|(owner, _)| !owner.is_enumeration())
+        && let Some((_, function)) = owner.method("__new__", world)
+        && world.has_code(&function)
+    {
+        let mut all = args.clone();
+        all.items
+            .insert(0, Val::object(ClassObject(Arc::clone(class))));
+        let made = world.call(&function, "__call__", all).await?;
+        if made
+            .as_object::<Instance>()
+            .is_none_or(|made| !made.class.comes_from(&class.name))
+        {
+            return Ok(made);
+        }
+        start(class, &made, args, world).await?;
+        return Ok(made);
+    }
+    if class.is_named_tuple() {
+        fill_tuple(class, &object, args, world)?;
+        return Ok(value);
+    }
+    start(class, &value, args, world).await?;
+    Ok(value)
+}
+
+/// An empty dictionary for a class that comes from `dict`, and so on.
+fn content_of(class: &Class) -> Option<Val> {
+    let is = |names: &[&str]| names.iter().any(|name| class.comes_from(name));
+    if is(&[
+        "builtins:dict",
+        "collections:OrderedDict",
+        "collections:UserDict",
+    ]) {
+        return Some(Val::Dict(Arc::default()));
+    }
+    is(&["builtins:list", "collections:deque"]).then(|| Val::List(Arc::default()))
+}
+
+/// Runs `__init__`.
+async fn start(class: &Arc<Class>, object: &Val, mut args: Args, world: &World) -> Result<()> {
+    let own = class.owner("__init__", world);
+    // The nearest class counts: one with its own code, or a dataclass, whose code Python wrote.
+    let record = class
+        .line(world)
+        .iter()
+        .find(|class| class.is_record() || class.text.names.contains_key("__init__"));
+    match (own, record) {
+        (_, Some(record)) if record.is_record() && !record.text.names.contains_key("__init__") => {
+            fill_record(record, object, args, world).await
+        }
+        (Some(_), _) => {
+            let Some((_, function)) = class.method("__init__", world) else {
+                return Ok(());
+            };
+            args.items.insert(0, object.clone());
+            world.call(&function, "__call__", args).await.map(drop)
+        }
+        // The constructor of a class of a library.
+        (None, _) => {
+            let base = class.bases().iter().find(|base| {
+                !base.starts_with("builtins:") && !base.starts_with("abc:") && world.is_native(base)
+            });
+            if let Some(base) = base {
+                args.items.insert(0, object.clone());
+                let name = format!("{base}.__init__");
+                world.call(&world.name(&name)?, "__call__", args).await?;
+            } else if let Some(content) = object
+                .as_object::<Instance>()
+                .and_then(|object| object.content())
+            {
+                world
+                    .call(
+                        &content,
+                        if matches!(content, Val::List(_)) {
+                            "extend"
+                        } else {
+                            "update"
+                        },
+                        args,
+                    )
+                    .await?;
+            }
+            Ok(())
+        }
+    }
+}
+
+async fn fill_record(class: &Arc<Class>, object: &Val, args: Args, world: &World) -> Result<()> {
+    let Val::Object(target) = object else {
+        return Ok(());
+    };
+    let mut given = args.items.into_iter();
+    let mut named = args.named;
+    let mut only_init = Vec::new();
+    for field in &class.text.fields {
+        let place = named.iter().position(|(name, _)| *name == field.name);
+        let from_place = if field.init && !field.named {
+            given.next()
+        } else {
+            None
+        };
+        let value = match (from_place, place) {
+            (Some(value), None) => Some(value),
+            (None, Some(place)) if field.init => Some(named.swap_remove(place).1),
+            (Some(_), Some(_)) => {
+                let text = format!(
+                    "{}.__init__() got multiple values for argument '{}'",
+                    short(&class.name),
+                    field.name
+                );
+                return Err(Error::new("builtins:TypeError", text));
+            }
+            _ => None,
+        };
+        let value = match (value, &field.make, &field.default) {
+            (Some(value), ..) => value,
+            (None, Some(make), _) => {
+                world
+                    .call(&world.read(make), "__call__", Args::default())
+                    .await?
+            }
+            (None, None, Some(default)) => world.read(default),
+            (None, None, None) if !field.init => continue,
+            (None, None, None) => {
+                let text = format!(
+                    "{}.__init__() missing 1 required positional argument: '{}'",
+                    short(&class.name),
+                    field.name
+                );
+                return Err(Error::new("builtins:TypeError", text));
+            }
+        };
+        if field.is_only_init {
+            only_init.push(value);
+        } else {
+            target.set(&field.name, value);
+        }
+    }
+    if let Some((name, _)) = named.first() {
+        let text = format!(
+            "{}.__init__() got an unexpected keyword argument '{name}'",
+            short(&class.name)
+        );
+        return Err(Error::new("builtins:TypeError", text));
+    }
+    let real = object
+        .as_object::<Instance>()
+        .map_or_else(|| Arc::clone(class), |object| Arc::clone(&object.class));
+    if let Some((_, function)) = real.method("__post_init__", world) {
+        only_init.insert(0, object.clone());
+        world
+            .call(&function, "__call__", Args::new(only_init))
+            .await?;
+    }
+    Ok(())
+}
+
+fn fill_tuple(class: &Class, object: &Instance, args: Args, world: &World) -> Result<()> {
+    let mut given = args.items.into_iter();
+    let mut named: HashMap<_, _> = args.named.into_iter().collect();
+    for name in &class.text.tuple {
+        let default = || class.text.defaults.get(name).map(|value| world.read(value));
+        let value = given
+            .next()
+            .or_else(|| named.remove(name))
+            .or_else(default)
+            .ok_or_else(|| {
+                let text = format!(
+                    "{}.__new__() missing 1 required positional argument: '{name}'",
+                    short(&class.name)
+                );
+                Error::new("builtins:TypeError", text)
+            })?;
+        object.set(name, value);
+    }
+    Ok(())
+}
+
+/// The name of the class that a value is, for a class of Hermes, of a library or of Python.
+pub(crate) fn class_name(value: &Val) -> Option<String> {
+    if let Some(class) = value.as_object::<ClassObject>() {
+        return Some(class.0.name.clone());
+    }
+    value
+        .as_object::<Function>()
+        .filter(|function| function.is_class)
+        .map(|function| function.name.clone())
+}

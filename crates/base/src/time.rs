@@ -56,6 +56,16 @@ impl Moment {
         Some(Self { clock, offset })
     }
 
+    /// The time on the clock of its zone.
+    pub const fn clock(self) -> NaiveDateTime {
+        self.clock
+    }
+
+    /// How far that clock is before the one of UTC. `None` is a time without a zone.
+    pub const fn offset(self) -> Option<TimeDelta> {
+        self.offset
+    }
+
     pub fn has_zone(self) -> bool {
         self.offset.is_some()
     }

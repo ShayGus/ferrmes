@@ -332,6 +332,7 @@ dependencies = [
  "ferrmes-commands",
  "ferrmes-delivery",
  "ferrmes-life",
+ "ferrmes-objects",
  "ferrmes-profiles",
  "ferrmes-relay",
  "ferrmes-turn",
@@ -558,11 +559,16 @@ dependencies = [
 name = "ferrmes-objects"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "chrono",
  "ferrmes-base",
  "futures-util",
  "indexmap",
+ "serde",
  "serde_json",
  "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
