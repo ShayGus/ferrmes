@@ -6,6 +6,7 @@ import functools
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import socket
@@ -29,7 +30,7 @@ CASES, LOCK = {}, threading.Lock()
 
 
 @functools.cache
-def swapped(ferrmes):
+def swapped(ferrmes, by_installer=False):
     """Makes a second Hermes with the packages of the first one, and lets ferrmes be its gateway. Returns its folder."""
     folder = Path(tempfile.mkdtemp(prefix="hko.")).resolve()
     atexit.register(shutil.rmtree, folder, ignore_errors=True)
@@ -37,11 +38,29 @@ def swapped(ferrmes):
     paths = [subprocess.check_output([bin / "python3", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
                                      text=True).strip() for bin in (HERMES, folder / "bin")]
     Path(paths[1], "hermes.pth").write_text(f"import site; site.addsitedir({paths[0]!r})\n")
-    hermes = folder / "bin/hermes"
-    hermes.write_text(f"#!{folder}/bin/python3\n{(HERMES / 'hermes').read_text().partition(chr(10))[2]}")
-    hermes.chmod(0o755)
-    subprocess.run([ferrmes, "swap", "on"], env={"PATH": str(hermes.parent)}, check=True, stdout=subprocess.DEVNULL)
+    if by_installer:
+        hermes = from_installer(folder / "bin/python3") / "hermes"
+    else:
+        hermes = folder / "bin/hermes"
+        hermes.write_text(f"#!{folder}/bin/python3\n{(HERMES / 'hermes').read_text().partition(chr(10))[2]}")
+        hermes.chmod(0o755)
+    # Without the folder of a home, Hermes would look for its Python in the home of the person.
+    subprocess.run([ferrmes, "swap", "on"], env={"PATH": f"{hermes.parent}:{os.environ['PATH']}", "HOME": str(folder)},
+                   check=True, stdout=subprocess.DEVNULL)
     return hermes.parent
+
+
+def from_installer(python):
+    """Makes the `hermes` command as the installer of Hermes writes it: a shell script that starts Python with a long
+    text. Returns its folder."""
+    folder = Path(tempfile.mkdtemp(prefix="hko.")).resolve()
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    code = "from hermes_cli import _launchers as it; from pathlib import Path; " \
+           "print(it._launcher_script('hermes', Path(it.__file__).parents[1], None))"
+    script = subprocess.check_output([HERMES / "python3", "-c", code], text=True)
+    (folder / "hermes").write_text(f'#!/bin/sh\nexec {shlex.join([str(python), "-I", "-c", script])} "$@"\n')
+    (folder / "hermes").chmod(0o755)
+    return folder
 
 
 ThreadingHTTPServer.handle_error = lambda *_: None  # a gateway that stops closes its connections
@@ -180,7 +199,7 @@ class Client:
 class World:
     """The gateway under test. `command` is the `hermes` command, or ferrmes for a Hermes that has it as its gateway."""
 
-    def __init__(self, command, replies=(), config="", options=(), env=(), home_mode=0o700):
+    def __init__(self, command, replies=(), config="", options=(), env=(), home_mode=0o700, by_installer=False):
         self.top = tempfile.TemporaryDirectory(prefix="hko.", ignore_cleanup_errors=True)
         self.home = Path(self.top.name).resolve() / "home"
         self.home.mkdir()
@@ -188,11 +207,12 @@ class World:
         self.model = Model(dict(replies))
         self.config(config)
         self.options, self.more_env, self.process = list(options), dict(env), None
-        self.bin, self.ferrmes = HERMES, None
+        self.bin = from_installer(HERMES / "python3") if by_installer else HERMES
+        self.ferrmes = None
         if command != [str(HERMES / "hermes")]:
             self.ferrmes, = command
             with LOCK:
-                self.bin = swapped(self.ferrmes)
+                self.bin = swapped(self.ferrmes, by_installer)
 
     def config(self, more, home=None):
         ((home or self.home) / "config.yaml").write_text(
