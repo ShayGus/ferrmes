@@ -32,7 +32,6 @@ pub fn names() -> impl Iterator<Item = Names> {
     environment::read_with(environ::get);
     [
         aiohttp::NAMES,
-        http_server::NAMES,
         asgi::NAMES,
         boundary::NAMES,
         http_server::NAMES,

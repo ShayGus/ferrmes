@@ -66,6 +66,7 @@ ferrmes-base = { path = "crates/base" }
 ferrmes-objects = { path = "crates/objects" }
 ferrmes-discord = { path = "crates/discord" }
 ferrmes-slack = { path = "crates/slack" }
+ferrmes-pm = { path = "crates/pm" }
 ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
 ferrmes-stdlib = { path = "crates/stdlib" }
@@ -100,15 +101,17 @@ azure_identity = { version = "1.0.0", default-features = false }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
 bech32 = "0.11.1"
+blake2 = "0.11.0"
 bytes = "1.12.2"
 async-trait = "0.1.92"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
+croner = "5.1.2"
+configparser = "3.3.1"
 dns-lookup = "4.0.2"
 encoding_rs = "0.8.44"
 fallible-iterator = "0.3.0"
 fancy-regex = "0.22.0"
-croner = "5.1.2"
 fastrand = "2.5.0"
 form_urlencoded = "1.2.2"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
@@ -118,9 +121,10 @@ google-cloud-pubsub = "1.9.0"
 hmac = "0.13.0"
 http = "1.6.0"
 html-escape = "0.3.1"
+html5gum = "0.9.2"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
-hyper-rustls = { version = "0.27.11", default-features = false, features = ["aws-lc-rs", "http2", "rustls-platform-verifier"] }
+hyper-rustls = { version = "0.27.11", default-features = false, features = ["aws-lc-rs", "http1", "http2", "rustls-platform-verifier"] }
 hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "tokio"] }
 idna = "1.1.0"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
@@ -134,14 +138,13 @@ k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwarding"] }
 matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
 md-5 = "0.11.0"
-blake2 = "0.11.0"
 lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs", "builder", "hostname", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
 libc = "0.2.192"
-libyaml-safer = "0.3.0"
-mail-parser = { version = "1.0.6", features = ["full_encoding"] }
 matchit = "0.8.4"
 matrix-sdk = { version = "0.21.0", default-features = false, features = ["automatic-room-key-forwarding", "e2e-encryption", "rustls-aws-lc-rs", "socks"] }
 matrix-sdk-base = "0.21.0"
+libyaml-safer = "0.3.0"
+mail-parser = { version = "1.0.6", features = ["full_encoding"] }
 nix = { version = "0.32.0", default-features = false, features = ["user"] }
 num-bigint = "0.4.6"
 num-traits = "0.2.19"
@@ -149,6 +152,7 @@ oem_cp = "2.1.2"
 path-clean = "1.0.1"
 pathdiff = "0.2.3"
 opus2 = "0.4.0"
+object = { version = "0.41.1", default-features = false, features = ["elf", "read_core", "std"] }
 percent-encoding = "2.3.2"
 procfs = { version = "0.18.0", default-features = false }
 process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
@@ -159,12 +163,13 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls", 
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "system", "time"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 rust-netrc = "0.1.2"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 rustpython-format = { version = "0.4.0", default-features = false, features = ["num-bigint"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order", "raw_value"] }
 sha1 = "0.11.0"
+shlex = "2.0.1"
 sha2 = "0.11.3"
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 # `receive` does not build without `gateway`, which brings the package `dashmap`.
 songbird = { version = "0.6.1", default-features = false, features = ["driver", "gateway", "receive", "rustls", "tungstenite"] }
 signal-hook = { version = "0.4.6", default-features = false }
@@ -177,9 +182,9 @@ tokio-io-timeout = "1.2.1"
 tokio-rustls = "0.26.6"
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
+tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
 tower-layer = "0.3.3"
-tower = { version = "0.5.3", features = ["util"] }
 tower-service = "0.3.3"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["env-filter", "fmt", "std"] }
@@ -216,6 +221,7 @@ ferrmes-automation.workspace = true
 ferrmes-apps.workspace = true
 ferrmes-relay.workspace = true
 ferrmes-slack.workspace = true
+ferrmes-pm.workspace = true
 ferrmes-web-objects.workspace = true
 ferrmes-stdlib.workspace = true
 ferrmes-telegram.workspace = true

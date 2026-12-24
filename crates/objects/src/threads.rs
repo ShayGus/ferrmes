@@ -621,9 +621,9 @@ impl Object for Condition {
 struct Local(Mutex<HashMap<u64, Arc<Dict>>>);
 
 impl Local {
-    /// The fields that this thread sees.
     fn own(&self) -> Arc<Dict> {
-        Arc::clone(lock(&self.0).entry(task::here().thread).or_default())
+        let mut all = lock(&self.0);
+        Arc::clone(all.entry(task::here().thread).or_default())
     }
 }
 
@@ -646,9 +646,8 @@ impl Object for Local {
     }
 
     fn remove(&self, name: &str) -> bool {
-        let own = self.own();
-        let is_gone = own.items().shift_remove(&crate::Key::from(name)).is_some();
-        is_gone
+        let key = crate::Key::from(name);
+        self.own().items().shift_remove(&key).is_some()
     }
 }
 

@@ -102,8 +102,19 @@ fn echo(world: World, request: Val, _: Val) -> Work {
 async fn the_nearest_route_answers() {
     let seen = |world: World, request: Val, next: Val| -> Work {
         Box::pin(async move {
+            // Two keys with the same name are two places.
+            let class = world.name("aiohttp.web_request:RequestKey")?;
+            let key = Args::new(["seen".into()]);
+            let (key, other) = (key.clone(), world.run(&class, key).await?);
+            let key = world.run(&class, key).await?;
+            let args = Args::new([key.clone(), "yes".into()]);
+            world.call(&request, "__setitem__", args).await?;
+            let args = Args::new([other, "no".into()]);
+            assert_eq!(world.call(&request, "get", args).await?.to_text(), "no");
+            let kept = world.call(&request, "get", Args::new([key])).await?;
+
             let answer = world.run(&next, Args::new([request])).await?;
-            let args = Args::new(["X-Seen".into(), "yes".into()]);
+            let args = Args::new(["X-Seen".into(), kept]);
             world
                 .call(&field(&answer, "headers"), "setdefault", args)
                 .await?;

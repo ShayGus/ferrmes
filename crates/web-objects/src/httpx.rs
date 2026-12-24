@@ -8,6 +8,7 @@ use std::{
     time::Duration,
 };
 
+use ferrmes_base::mimes;
 use ferrmes_net::{
     body::{Body, Form},
     client::{self, OnRedirect, Options, Redirect, Request as Sending, Timeouts, basic_login},
@@ -497,7 +498,12 @@ async fn form_of(data: Option<&Val>, files: &Val, world: &World) -> Result<Form>
         let bytes = bytes_of(world, &content).await?;
         form = match file {
             Some(file) => {
-                let kind = kind.unwrap_or_else(|| guessed_type(&file).to_owned());
+                let guessed = || {
+                    mimes::guess(&file, true)
+                        .0
+                        .unwrap_or("application/octet-stream")
+                };
+                let kind = kind.unwrap_or_else(|| guessed().to_owned());
                 form.bytes(&name, &file, bytes, &kind)
             }
             None => match kind {
@@ -513,52 +519,6 @@ fn two(item: &Val) -> Option<(Val, Val)> {
     match item {
         Val::Tuple(pair) => Some((pair.first()?.clone(), pair.get(1)?.clone())),
         _ => None,
-    }
-}
-
-/// `mimetypes.guess_type` for the files that chat apps send.
-fn guessed_type(file: &str) -> &'static str {
-    let ending = file
-        .rsplit_once('.')
-        .map_or_default(|(_, ending)| ending.to_ascii_lowercase());
-    match ending.as_str() {
-        "jpg" | "jpeg" | "jpe" => "image/jpeg",
-        "png" => "image/png",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "svg" => "image/svg+xml",
-        "bmp" => "image/bmp",
-        "heic" => "image/heic",
-        "mp3" => "audio/mpeg",
-        "ogg" | "opus" | "oga" => "audio/ogg",
-        "wav" => "audio/x-wav",
-        "aac" => "audio/aac",
-        "flac" => "audio/flac",
-        "m4a" => "audio/mp4a-latm",
-        "mp4" => "video/mp4",
-        "mov" | "qt" => "video/quicktime",
-        "webm" => "video/webm",
-        "avi" => "video/x-msvideo",
-        "txt" | "log" | "ini" | "conf" => "text/plain",
-        "md" | "markdown" => "text/markdown",
-        "html" | "htm" => "text/html",
-        "css" => "text/css",
-        "csv" => "text/csv",
-        "xml" => "text/xml",
-        "py" => "text/x-python",
-        "js" | "mjs" => "text/javascript",
-        "json" => "application/json",
-        "pdf" => "application/pdf",
-        "zip" => "application/zip",
-        "gz" => "application/gzip",
-        "tar" => "application/x-tar",
-        "doc" => "application/msword",
-        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "xls" => "application/vnd.ms-excel",
-        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "ppt" => "application/vnd.ms-powerpoint",
-        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        _ => "application/octet-stream",
     }
 }
 

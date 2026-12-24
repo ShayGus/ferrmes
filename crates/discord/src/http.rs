@@ -785,9 +785,10 @@ mod tests {
         let kind = seen[0].header("content-type").unwrap();
         let boundary = kind.strip_prefix("multipart/form-data; boundary=").unwrap();
         let expected = format!(
-            "--{boundary}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Disposition: form-data; name=\"payload_json\"\r\n\r\n\
-             {{\"content\":\"x\"}}\r\n--{boundary}\r\nContent-Type: application/octet-stream\r\n\
-             Content-Disposition: form-data; name=\"files[0]\"; filename=\"SPOILER_ä.png\"\r\n\r\nPNG\r\n--{boundary}--\r\n"
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n\
+             {{\"content\":\"x\"}}\r\n--{boundary}\r\n\
+             Content-Disposition: form-data; name=\"files[0]\"; filename=\"SPOILER_ä.png\"\r\n\
+             Content-Type: application/octet-stream\r\n\r\nPNG\r\n--{boundary}--\r\n"
         );
         assert_eq!(String::from_utf8_lossy(&seen[0].body), expected);
     }
