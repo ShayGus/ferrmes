@@ -24,6 +24,7 @@ the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, and for 
 import argparse
 import asyncio
 import collections
+import contextlib
 import contextvars
 import dataclasses
 import enum
@@ -138,9 +139,9 @@ class Snapshot:
         if isinstance(value, logging.Logger):
             return {"make": "logging:getLogger", "args": [value.name]}
         if kind is contextvars.ContextVar:
-            empty = object()
-            default = contextvars.Context().run(value.get, empty)
-            named = {} if default is empty else {"default": self.value(default)}
+            named = {}
+            with contextlib.suppress(LookupError):  # `get(other)` would not give the default of the variable
+                named["default"] = self.value(contextvars.Context().run(value.get))
             return {"make": "contextvars:ContextVar", "args": [value.name], "named": named}
         if kind is object:
             return {"make": "builtins:object", "args": []}
