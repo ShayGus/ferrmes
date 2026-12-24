@@ -210,12 +210,34 @@ def is_generator(function):
     return False
 
 
+class Endless(ast.NodeTransformer):
+    """A generator becomes a list here, so one without an end goes into the loop that reads it: `all = (f(i) for i in
+    count())` and `for x in all if test(x)` give `for i in count() for x in [f(i)] if test(x)`."""
+
+    def visit_FunctionDef(self, node):
+        self.generic_visit(node)
+        for line in list(node.body):
+            if not isinstance(line, ast.Assign) or not isinstance(line.value, ast.GeneratorExp) or not isinstance(line.targets[0], ast.Name):
+                continue
+            made, name = line.value, line.targets[0].id
+            if ast.unparse(made.generators[0].iter).partition("(")[0] not in ("count", "itertools.count", "cycle", "itertools.cycle"):
+                continue
+            uses = [part for part in ast.walk(node) if isinstance(part, ast.Name) and part.id == name and isinstance(part.ctx, ast.Load)]
+            readers = [part for part in ast.walk(node) if isinstance(part, ast.GeneratorExp) and part.generators[0].iter in uses]
+            if len(uses) != 1 or len(readers) != 1:
+                raise ValueError(f"line {line.lineno}: `{name}` has no end")
+            readers[0].generators[0].iter = ast.List([made.elt], ast.Load())
+            readers[0].generators[:0] = made.generators
+            node.body.remove(line)
+        return node
+
+
 class Module:
     def __init__(self, name, done):
         self.name, self.done = name, done
         self.real = importlib.import_module(name)
         self.path = Path(self.real.__file__)
-        self.tree = ast.parse(self.path.read_text())
+        self.tree = Endless().visit(ast.parse(self.path.read_text()))
         self.package = name if self.path.name == "__init__.py" else name.rpartition(".")[0]
         self.functions, self.taken = [], set()
         self.written = {}  # the Rust names of the functions, a line can ask for one two times

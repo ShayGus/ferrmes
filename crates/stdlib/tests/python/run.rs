@@ -231,6 +231,14 @@ pub(crate) async fn field(value: &Val, name: &str) -> Result {
     if name == "__class__" {
         return Ok(named(value.class().to_owned(), false));
     }
+    if name == "__dataclass_fields__" {
+        let all = function("dataclasses:fields", [value.clone()]).await?;
+        let fields = ferrmes_objects::Dict::default();
+        for field in WORLD.items(&all).await? {
+            fields.put(WORLD.get(&field, "name").await?, field);
+        }
+        return Ok(Val::Dict(Arc::new(fields)));
+    }
     if !WORLD.has(value, name).await && value.as_object::<Named>().is_none() {
         return Err(Error::no_field(value.class(), name));
     }

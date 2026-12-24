@@ -24,7 +24,7 @@ use std::{
     time::Duration,
 };
 
-use ferrmes_base::rules::Rule;
+use ferrmes_base::rules::{Rule, log};
 use ferrmes_objects::{
     Args, Error, Form, Names, Native, Outside, Result, Val, World, is_method_of_data,
 };
@@ -32,6 +32,7 @@ use ferrmes_stdlib::{environ, sys};
 use futures_util::FutureExt;
 use serde::Deserialize;
 use serde_json::Value;
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use run::{Scope, WORLD};
 
@@ -252,6 +253,8 @@ async fn the_tests_of_hermes_pass() {
         return;
     };
     let mut tests: Tests = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    // As in the gateway: Hermes gets the lines that a rule writes.
+    tracing_subscriber::registry().with(log::layer()).init();
     let python = Arc::new(python::Python::new());
     WORLD.connect(Arc::clone(&python) as _);
     // The gateway has this package before anything else.

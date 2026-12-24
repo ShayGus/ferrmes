@@ -1,6 +1,7 @@
 //! `types`.
 
 use ferrmes_objects::{Dict, Key};
+use futures_util::future::BoxFuture;
 
 use crate::prelude::*;
 
@@ -34,6 +35,20 @@ impl Object for Fields {
     fn set(&self, name: &str, value: Val) -> bool {
         self.fields.put(name, value);
         true
+    }
+
+    /// A field can be a function: `SimpleNamespace(poll=...).poll()`.
+    fn call<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        args: Args,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            let field = self.get(name);
+            let field = field.ok_or_else(|| Error::no_field(self.class, name))?;
+            world.call(&field, "__call__", args).await
+        })
     }
 
     fn repr(&self) -> Option<String> {

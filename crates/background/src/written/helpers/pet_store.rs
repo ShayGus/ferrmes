@@ -889,62 +889,59 @@ fn unique_slug(mut locals: Locals) -> BoxFuture<'static, Result> {
         let world = &locals.world();
         let name = locals.take("name");
         let base = call(world, "agent.pet.store:slugify", Args::new([name.clone()])).await?;
-        let candidates = world
-            .iterator(&list({
-                let mut all_1 = Vec::new();
-                let mut each_2 = Each::of(
+        Ok({
+            let mut found_1 = None;
+            let mut each_3 = Each::of(
+                world,
+                &call(world, "itertools:count", Args::new([Val::Int(1)])).await?,
+            )
+            .await?;
+            'search_2: while let Some(thing_4) = each_3.next(world).await? {
+                let i = thing_4;
+                let mut each_5 = Each::of(
                     world,
-                    &call(world, "itertools:count", Args::new([Val::Int(1)])).await?,
-                )
-                .await?;
-                while let Some(thing_3) = each_2.next(world).await? {
-                    let i = thing_3;
-                    all_1.push(if equal(world, &i, &Val::Int(1)).await? {
+                    &list(vec![if equal(world, &i, &Val::Int(1)).await? {
                         base.clone()
                     } else {
                         {
-                            let mut shown_4 = String::new();
-                            shown_4 += &shown(world, &base, ' ', "").await?;
-                            shown_4.push_str("-");
-                            shown_4 += &shown(world, &i, ' ', "").await?;
-                            Val::from(shown_4)
+                            let mut shown_7 = String::new();
+                            shown_7 += &shown(world, &base, ' ', "").await?;
+                            shown_7.push_str("-");
+                            shown_7 += &shown(world, &i, ' ', "").await?;
+                            Val::from(shown_7)
                         }
-                    });
-                }
-                all_1
-            }))
-            .await?;
-        Ok({
-            let mut found_5 = None;
-            let mut each_7 = Each::of(world, &candidates).await?;
-            'search_6: while let Some(thing_8) = each_7.next(world).await? {
-                let slug = thing_8;
-                if !(!(world
-                    .is_true(
-                        &world
-                            .call(
-                                &op(
-                                    world,
-                                    Op::Div,
-                                    &call(world, "agent.pet.store:pets_dir", Args::default())
-                                        .await?,
-                                    &slug,
+                    }]),
+                )
+                .await?;
+                while let Some(thing_6) = each_5.next(world).await? {
+                    let slug = thing_6;
+                    if !(!(world
+                        .is_true(
+                            &world
+                                .call(
+                                    &op(
+                                        world,
+                                        Op::Div,
+                                        &call(world, "agent.pet.store:pets_dir", Args::default())
+                                            .await?,
+                                        &slug,
+                                    )
+                                    .await?,
+                                    "exists",
+                                    Args::default(),
                                 )
                                 .await?,
-                                "exists",
-                                Args::default(),
-                            )
-                            .await?,
-                    )
-                    .await?))
-                {
-                    continue;
+                        )
+                        .await?))
+                    {
+                        continue;
+                    }
+                    found_1 = Some(slug.clone());
+                    break 'search_2;
                 }
-                found_5 = Some(slug.clone());
-                break 'search_6;
             }
-            match found_5 {
-                Some(found_5) => found_5,
+            match found_1 {
+                Some(found_1) => found_1,
                 None => return Err(Error::with_args("builtins:StopIteration", Vec::new())),
             }
         })

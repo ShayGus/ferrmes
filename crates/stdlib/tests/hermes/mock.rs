@@ -130,6 +130,8 @@ impl Object for Mock {
             "call_count" => i64::try_from(calls.len()).unwrap().into(),
             "call_args" => calls.last().map(call).unwrap_or_default(),
             "call_args_list" | "mock_calls" => calls.iter().map(call).collect(),
+            // Only a member of an enumeration has these, and the store asks each object for them.
+            "_name_" | "_value_" => return None,
             name if name.starts_with("__") || name.starts_with("assert_") => return self.own(name),
             name => {
                 let mut fields = self.fields.lock().unwrap();

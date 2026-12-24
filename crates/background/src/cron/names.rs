@@ -7,7 +7,7 @@ use ferrmes_base::{
         Call, HermesError, Rule,
         live::Live,
         macros::{flow, plain},
-        values::{AnyPath, AnyText, HermesPath, Plain, Truth},
+        values::{AnyPath, AnyText, HermesPath, Plain, Truth, dumped},
     },
 };
 use serde_json::{Map, Value, json};
@@ -780,6 +780,32 @@ pub static RULES: &[Rule] = &[
     flow!(
         "cron.store_health:note_writable",
         |call, cron_dir: AnyPath| async { health::note_writable(&near!(call), &cron_dir.0).await }
+    ),
+    // The agent program calls it, when a job that it changes cannot be saved.
+    flow!(
+        "cron.store_health:note_unwritable",
+        |call,
+         exc: HermesError,
+         consequence: String,
+         site: String,
+         skipped_jobs: Value,
+         cron_dir: Option<AnyPath>| async {
+            let skipped = match dumped(skipped_jobs)? {
+                Value::Array(jobs) => jobs.into_iter().map(|job| given(Plain(job))).collect(),
+                _ => Vec::new(),
+            };
+            let folder = cron_dir.map(|AnyPath(path)| path);
+            let near = near!(call);
+            health::note_unwritable(
+                &near,
+                &exc,
+                &consequence,
+                &site,
+                &skipped,
+                folder.as_deref(),
+            )
+            .await
+        }
     ),
     flow!(
         "cron.store_health:probe_report",

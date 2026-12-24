@@ -232,13 +232,17 @@ impl MonkeyPatch {
         }
     }
 
+    async fn remember_field(&self, own: &Val, name: &str) {
+        let before = field(own, name).await.ok();
+        self.remember(Before::Field(own.clone(), name.to_owned(), before));
+    }
+
     /// `own.name = value`. The Python program gets the value too, as it does some functions of the timed jobs, and they
     /// read the names of its own modules.
     pub(crate) async fn put_field(&self, own: &Val, name: &str, value: Val) -> Result<()> {
-        let before = field(own, name).await.ok();
-        self.remember(Before::Field(own.clone(), name.to_owned(), before));
+        self.remember_field(own, name).await;
         put_field(own, name, value.clone()).await?;
-        let own = own.as_object::<Named>().map(|own| own.name.as_str());
+        let own = own.as_object::<Named>().map(|own| own.name.clone());
         if let Some(module) = own.filter(|own| is_in_both(own)) {
             let import = WORLD.name("importlib:import_module")?;
             let module = in_python([import, module.into()]).await?;
