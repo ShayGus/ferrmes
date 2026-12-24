@@ -268,13 +268,11 @@ async fn in_a_thread<'a>(
 
 /// A copy of what `connect` ran in: the profile of the bot. A thread of Google does not know it.
 async fn own_scope<'a>(me: &Live<'a>) -> Step<Live<'a>> {
-    match me.child("_scope_ctx").await? {
-        Some(scope) => scope.part_of("copy", ()).await,
-        None => {
-            let copy = me.other(&format!("{HERE}contextvars.copy_context"));
-            copy.part_of("", ()).await
-        }
+    if let Some(scope) = me.child("_scope_ctx").await? {
+        return scope.part_of("copy", ()).await;
     }
+    let copy = me.other(&format!("{HERE}contextvars.copy_context"));
+    copy.part_of("", ()).await
 }
 
 /// Gives a message from a thread of Google to the event loop. When the loop has ended, Google sends the message again.
@@ -726,10 +724,7 @@ async fn caller(me: &Live<'_>, header: &str) -> Step<Option<&'static str>> {
     if !is_true(&audience) || !is_true(&account) {
         return Ok(Some("google_chat_http_events_not_configured"));
     }
-    let token = header
-        .strip_prefix("Bearer ")
-        .map(strip)
-        .unwrap_or_default();
+    let token = header.strip_prefix("Bearer ").map_or_default(strip);
     if token.is_empty() {
         return Ok(Some("missing_google_bearer"));
     }

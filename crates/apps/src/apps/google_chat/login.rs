@@ -625,7 +625,7 @@ async fn exchange(any: &Live<'_>, given: &str, email: Option<String>) -> Step<()
     own(any, "_ensure_deps").run("", ()).await?;
     let usual: Vec<String> = own(any, "SCOPES").field("").await?;
     let shown = page(given).and_then(|page| page.get("scope")?.get(0).cloned());
-    let shown = shown.map(|shown| str_of(&shown)).unwrap_or_default();
+    let shown = shown.map_or_default(|shown| str_of(&shown));
     let mut scopes: Vec<_> = words(&shown).map(str::to_owned).collect();
     if scopes.is_empty() {
         scopes.clone_from(&usual);
