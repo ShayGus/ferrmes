@@ -143,7 +143,8 @@ def main(pipe, lines, *, pid, parent, table, sums, start, channels):
     nothing = os.open(os.devnull, os.O_RDONLY)
     os.dup2(nothing, 0)
     os.close(nothing)
-    lock = threading.Lock()
+    # Python can collect garbage while this thread has the lock, and `weakref.finalize` can then call Rust.
+    lock = threading.RLock()
 
     def send(message):
         line = (json.dumps(message) + "\n").encode()

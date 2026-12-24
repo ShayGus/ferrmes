@@ -68,7 +68,7 @@ pub(in crate::gateway::automation) const RULES: &[Rule] = &[
     ),
     flow!(CLAIM, |call| async {
         let worker = Worker::of(&Live::argument(call, "connection")).await?;
-        worker.claim(call.get("$PID")).await
+        worker.claim(call.get("$HERE")).await
     })
     .keeps(KEPT),
     flow!(VERIFY, |call, claim: Value| async {
