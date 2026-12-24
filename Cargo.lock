@@ -916,6 +916,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrmes-discord"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "chrono",
+ "ferrmes-net",
+ "ferrmes-objects",
+ "futures-util",
+ "indexmap 2.15.0",
+ "percent-encoding",
+ "regex",
+ "rustix",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "twilight-http-ratelimiting",
+ "uuid",
+ "zstd",
+]
+
+[[package]]
 name = "ferrmes-email"
 version = "0.1.0"
 dependencies = [
@@ -1604,6 +1626,12 @@ name = "hashbrown"
 version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
+
+[[package]]
+name = "hashbrown"
+version = "0.16.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
 
 [[package]]
 name = "hashbrown"
@@ -3436,6 +3464,7 @@ dependencies = [
  "hashbrown 0.15.5",
  "libc",
  "pin-project-lite",
+ "slab",
  "tokio",
 ]
 
@@ -3624,6 +3653,18 @@ dependencies = [
  "rand 0.10.5",
  "sha1",
  "thiserror",
+]
+
+[[package]]
+name = "twilight-http-ratelimiting"
+version = "0.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "076ca13229e378a4579b78e7579327e007ad462a50512cceb3b624dc1c3afb88"
+dependencies = [
+ "hashbrown 0.16.1",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]

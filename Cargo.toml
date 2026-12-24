@@ -60,6 +60,7 @@ let_underscore_must_use = "deny"
 ferrmes-base = { path = "crates/base" }
 ferrmes-objects = { path = "crates/objects" }
 ferrmes-slack = { path = "crates/slack" }
+ferrmes-discord = { path = "crates/discord" }
 ferrmes-net = { path = "crates/net" }
 ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-delivery = { path = "crates/delivery" }
@@ -122,6 +123,7 @@ tower-http = { version = "0.7.1", features = ["set-header"] }
 tower-service = "0.3.3"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
+twilight-http-ratelimiting = "0.18.0"
 unicode-normalization = "0.1.26"
 unicode-width = "0.2.3"
 url = { version = "2.5.9", features = ["serde"] }
