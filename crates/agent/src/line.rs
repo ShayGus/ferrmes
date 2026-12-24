@@ -148,12 +148,6 @@ impl Line {
         self.messages.send(message).ok();
     }
 
-    /// Writes a line into the log of Hermes. The context says which chat it belongs to.
-    pub(crate) fn log(&self, logger: &str, level: &str, text: &str) {
-        let context = self.contexts.number_of(&Context::current());
-        self.send(json!({"log": [logger, level, text], "cx": context}).into());
-    }
-
     /// Writes the messages. Each time it also tells what Rust does not have any more.
     pub(crate) async fn write(
         &self,

@@ -48,11 +48,13 @@ import json
 import logging
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import types
+import typing
 import weakref
 from annotationlib import Format
 from pathlib import Path, PurePath
@@ -68,9 +70,14 @@ HELPERS = (KIT / "lists/helpers.txt").read_text().split()  # the modules that th
 ASKED = frozenset((KIT / "lists/asked_helpers.txt").read_text().split())
 # Modules of the Python library that `port.py` writes in Rust too, because classes of Hermes come from their classes.
 LIBRARY = ("logging", "logging.handlers")
+# What a call of a function gives at once, when it is not the result.
+WAYS = (("async", inspect.iscoroutinefunction), ("steps", inspect.isgeneratorfunction), ("async steps", inspect.isasyncgenfunction))
 KINDS = {inspect.Parameter.POSITIONAL_ONLY: "/", inspect.Parameter.POSITIONAL_OR_KEYWORD: "", inspect.Parameter.VAR_POSITIONAL: "*",
          inspect.Parameter.KEYWORD_ONLY: "=", inspect.Parameter.VAR_KEYWORD: "**"}
 PLAIN = (type(None), bool, int, float, str)
+# Single objects of Python that Rust has with this name.
+NAMED = {"os:environ": os.environ, "sys:stdout": sys.stdout, "dataclasses:MISSING": dataclasses.MISSING, "builtins:Ellipsis": ...,
+         "datetime:timezone.utc": datetime.timezone.utc}
 
 
 @functools.cache
@@ -99,7 +106,7 @@ class Fresh:
 
     # Other modules put themselves into these while they load.
     STAYS = {("agent.onboarding_record", "_ended_listeners"), ("persistence.sqlite._backend", "_CAPABILITY_OVERRIDES"),
-             ("persistence.sqlite._backend", "_REPOSITORY_FACTORIES")}
+             ("persistence.sqlite._backend", "_REPOSITORY_FACTORIES"), ("persistence.sqlite._holder", "_token_delta_applier")}
 
     def __init__(self):
         self.modules = {}
@@ -205,7 +212,14 @@ class Snapshot:
             return {"$method": value.__name__, "of": self.value(owner)}
         if kind is types.MethodType:
             return {"$method": value.__func__.__name__, "of": self.value(value.__self__)}
-        if getattr(value, "__module__", None) == "typing" or kind.__module__ == "typing" or isinstance(value, (types.GenericAlias, types.UnionType)):
+        for name, known in NAMED.items():
+            if value is known:
+                return {"$name": name}
+        if isinstance(value, types.UnionType):
+            return {"$type": str(value), "args": [self.value(item) for item in value.__args__]}
+        if isinstance(value, typing._SpecialGenericAlias):  # `typing.Mapping` without its types, for `isinstance`
+            return self.value(value.__origin__)
+        if getattr(value, "__module__", None) == "typing" or kind.__module__ == "typing" or isinstance(value, types.GenericAlias):
             return {"$type": str(value)}
         return {"$obj": self.object(value)}
 
@@ -234,6 +248,22 @@ class Snapshot:
             return {"make": "collections:defaultdict", "args": [self.value(value.default_factory)], "dict": pairs()}
         if kind is collections.deque:
             return {"make": "collections:deque", "args": [None, value.maxlen], "list": items()}
+        if kind is collections.Counter:
+            return {"make": "collections:Counter", "args": [self.value(dict(value))]}
+        if kind is datetime.timedelta:
+            return {"make": "datetime:timedelta", "args": [value.days, value.seconds, value.microseconds]}
+        if kind is datetime.datetime:
+            return {"make": "datetime:datetime.fromisoformat", "args": [value.isoformat()]}
+        if kind is datetime.timezone:
+            return {"make": "datetime:timezone", "args": [self.value(value.utcoffset(None))]}
+        if kind is concurrent.futures.ThreadPoolExecutor:
+            return {"make": "concurrent.futures:ThreadPoolExecutor", "args": [value._max_workers, value._thread_name_prefix]}
+        if kind is ipaddress.IPv4Network:
+            return {"make": "ipaddress:IPv4Network", "args": [str(value)]}
+        if kind is struct.Struct:
+            return {"make": "struct:Struct", "args": [value.format]}
+        if kind is json.JSONDecoder:
+            return {"make": "json:JSONDecoder", "args": []}
         if kind is contextvars.ContextVar:
             named = {}
             with contextlib.suppress(LookupError):  # `get(other)` would not give the default of the variable
@@ -317,8 +347,7 @@ class Snapshot:
         if name in self.functions:
             return value
         entry = self.functions[name] = {}
-        kinds = [word for word, test in (("async", inspect.iscoroutinefunction), ("steps", inspect.isgeneratorfunction),
-                                         ("async steps", inspect.isasyncgenfunction)) if test(inner)]
+        kinds = [word for word, test in WAYS if test(inner)]
         around = function
         while around is not inner:
             code = getattr(around, "__code__", None)
@@ -355,7 +384,7 @@ class Snapshot:
         code = function.__code__
         name = f"{function.__globals__['__name__']}:{code.co_qualname}"
         if name not in self.functions and is_hermes(name.partition(":")[0]):
-            kinds = [word for word, test in (("async", inspect.iscoroutinefunction),) if test(function)]
+            kinds = [word for word, test in WAYS if test(function)]
             cells = dict(zip(code.co_freevars, function.__closure__))
             inside = next(key for key, cell in cells.items() if cell.cell_contents is function.__wrapped__)
             own = inspect.signature(function, follow_wrapped=False).parameters.values()
@@ -377,12 +406,14 @@ class Snapshot:
         for base in cls.__mro__[1:-1]:
             if is_hermes(base.__module__):
                 self.cls(base)
-        if dataclasses.is_dataclass(cls) and "__dataclass_fields__" in vars(cls):
+        if dataclasses.is_dataclass(cls):
             options = cls.__dataclass_params__
             entry["record"] = {"frozen": options.frozen, "eq": options.eq, "order": options.order}
+            if "__dataclass_fields__" not in vars(cls):
+                entry["record"]["of_base"] = True
             fields = []
             for field in cls.__dataclass_fields__.values():
-                line = {"name": field.name}
+                line = {"name": field.name, "type": self.value(field.type)}
                 if field._field_type is dataclasses._FIELD_CLASSVAR:
                     continue
                 if field._field_type is dataclasses._FIELD_INITVAR:
@@ -462,7 +493,7 @@ class Snapshot:
         for name in modules():
             if module := sys.modules.get(name):
                 self.modules[name] = {key: self.value(value) for key, value in list(vars(module).items())
-                                      if not key.startswith("__") and key not in ("annotations", "_startTime")
+                                      if (not key.startswith("__") or key == "__getattr__") and key not in ("annotations", "_startTime")
                                       and not (isinstance(value, types.ModuleType) and value.__name__ == f"{name}.{key}")}
         return {"modules": self.modules, "classes": self.classes, "functions": self.functions, "objects": self.objects,
                 "broken": broken, "unknown": self.unknown}
@@ -517,6 +548,9 @@ def main():
     options = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         one, other = run(folder, "ada"), run(folder, "bob")
+    if len(one["objects"]) != len(other["objects"]):
+        modules = [name for name in one["modules"] if len(str(one["modules"][name])) != len(str(other["modules"].get(name)))]
+        sys.exit(f"The two runs have different objects. Begin to look here: {modules[:5]}, {one['broken']}, {other['broken']}")
     changes = []
     content = joined(one, other, "", changes)
     for name, error in content.pop("broken").items():

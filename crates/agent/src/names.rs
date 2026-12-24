@@ -5,8 +5,42 @@
 //! `test-kit/hermes` is the source: all names of the gateway that a module outside of it imports, and the state that
 //! each of them reads.
 
-/// Functions that need what only the running gateway knows. In Python they ask Rust.
+/// Functions that need what only the running gateway knows, such as the timed jobs that run now. In Python they ask
+/// Rust, when Rust has them.
 pub(crate) const ASK: &[&str] = &[
+    "cron.delivery_queue:claim_next",
+    "cron.delivery_queue:drain",
+    "cron.delivery_queue:recover_abandoned",
+    "cron.executions:adopt_claimed_execution",
+    "cron.executions:create_execution",
+    "cron.executions:execution_owner_live",
+    "cron.executions:finish_execution",
+    "cron.executions:give_up_execution",
+    "cron.executions:mark_execution_handoff_pending",
+    "cron.executions:mark_execution_running",
+    "cron.executions:record_missed_occurrences",
+    "cron.executions:recover_interrupted_executions",
+    "cron.executions:set_execution_occurrence",
+    "cron.executions:terminalize_dead_owner",
+    "cron.executions:touch_execution_progress",
+    "cron.scheduler:get_inflight_guard_stats",
+    "cron.scheduler:get_restart_wait_cron_counts",
+    "cron.scheduler:get_running_job_details",
+    "cron.scheduler:get_running_job_ids",
+    "cron.scheduler:get_wedged_job_ids",
+    "cron.scheduler:is_job_running",
+    "cron.scheduler:mark_running_jobs_interrupted",
+    "cron.scheduler:release_running_job",
+    "cron.scheduler:run_one_job",
+    "cron.scheduler:try_register_running_job",
+    "cron.scheduler_ownership:register_ticked_homes",
+    "cron.scheduler_ownership:serves_profile",
+    "cron.scheduler_ownership:ticked_homes",
+    "cron.scheduler_tick:tick",
+    "cron.store_health:degraded_records",
+    "cron.store_health:note_unwritable",
+    "cron.store_health:note_writable",
+    "cron.store_health:outage_covers",
     "gateway.code_skew:detect_code_skew",
     "gateway.host_rendezvous:owns_host_lock",
     "gateway.run:_gateway_runner_ref",
@@ -31,6 +65,7 @@ pub(crate) const ASK: &[&str] = &[
 
 /// Objects of modules. In Python they are stand-ins for the ones of Rust.
 pub(crate) const STATE: &[&str] = &[
+    "cron.scheduler_liveness:owner_progress",
     "gateway.platform_registry:platform_registry",
     "gateway.runtime_ownership:process_ownership",
 ];

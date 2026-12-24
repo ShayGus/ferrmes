@@ -96,10 +96,11 @@ impl Function {
         }
     }
 
-    /// The code of the function, when it has no rule.
+    /// The code of the function, when it has no rule. The code of a function with a rule runs when the rule has no answer.
     pub(crate) fn body(&self, world: &World) -> Option<Body> {
         match &self.own {
             Some(own) => Some(own.body),
+            None if world.rule(&self.name).is_some() => None,
             None => world.code(&self.name),
         }
     }

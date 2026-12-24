@@ -315,13 +315,15 @@ impl Val {
             (Self::Tuple(a), Self::Tuple(b)) => same_items(a, b),
             (Self::List(a), Self::List(b)) => {
                 Arc::ptr_eq(a, b) || {
-                    let (a, b) = (a.items().clone(), b.items().clone());
+                    let a = a.items().clone();
+                    let b = b.items().clone();
                     same_items(&a, &b)
                 }
             }
             (Self::Dict(a), Self::Dict(b)) => {
                 Arc::ptr_eq(a, b) || {
-                    let (a, b) = (a.items().clone(), b.items().clone());
+                    let a = a.items().clone();
+                    let b = b.items().clone();
                     a.len() == b.len()
                         && a.iter().all(|(key, value)| {
                             b.get(key).is_some_and(|other| value.is_equal(other))
@@ -330,7 +332,8 @@ impl Val {
             }
             (Self::Set(a), Self::Set(b)) => {
                 Arc::ptr_eq(a, b) || {
-                    let (a, b) = (a.items().clone(), b.items().clone());
+                    let a = a.items().clone();
+                    let b = b.items().clone();
                     a.len() == b.len() && a.keys().all(|key| b.contains_key(key))
                 }
             }
