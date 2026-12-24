@@ -18,6 +18,7 @@ import threading
 import time
 from pathlib import Path
 
+import closed
 import oracle
 import world
 
@@ -64,6 +65,7 @@ def main():
     parser.add_argument("--logs", type=Path, default=Path("oracle-logs"))
     parser.add_argument("--one", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    closed.close()
     args.logs.mkdir(parents=True, exist_ok=True)
     gateway = str(Path(args.gateway).absolute())
     if args.one:
