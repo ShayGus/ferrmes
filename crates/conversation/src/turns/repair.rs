@@ -33,7 +33,10 @@ type Rows = Vec<Value>;
 pub(crate) fn repair(messages: &mut Rows, is_live: bool) -> usize {
     for message in messages.iter_mut().filter_map(Value::as_object_mut) {
         if field(message, "content").as_str().is_some_and(is_encoded) {
-            let (content, _) = decoded(field(message, "content"));
+            let content = field(message, "content");
+            let content = decoded(content)
+                .and_then(Result::ok)
+                .unwrap_or_else(|| content.clone());
             message.insert("content".to_owned(), content);
         }
     }

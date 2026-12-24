@@ -1,25 +1,11 @@
 //! The fields and the files of a request, in the form that Telegram reads.
 
-use bytes::{BufMut, Bytes, BytesMut};
+use bytes::Bytes;
 use serde_json::Value;
-use url::form_urlencoded;
 use uuid::Uuid;
 
 use ferrmes_base::{mimes, python::json_dumps};
-
-/// The name of a part or of a file, without the letters that would break its line.
-fn in_quotes(name: &str) -> String {
-    let mut text = String::with_capacity(name.len());
-    for letter in name.chars() {
-        match letter {
-            '\\' => text.push_str("\\\\"),
-            '\x1b' => text.push(letter),
-            '"' | '\0'..='\x1f' => text.extend(format!("%{:02X}", u32::from(letter)).chars()),
-            _ => text.push(letter),
-        }
-    }
-    text
-}
+use ferrmes_net::{body::Form as Parts, error::Library};
 
 /// A file that goes to Telegram.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,42 +111,20 @@ impl Form {
             .collect()
     }
 
-    /// The kind and the bytes of the request.
-    pub(crate) fn encode(&self) -> (String, Bytes) {
-        if self.files.is_empty() {
-            let kind = "application/x-www-form-urlencoded".to_owned();
-            let mut fields = form_urlencoded::Serializer::new(String::new());
-            fields.extend_pairs(&self.fields);
-            return (kind, fields.finish().into());
-        }
-        let border = Uuid::new_v4().simple().to_string();
-        let size: usize = self.files.iter().map(|(_, file)| file.content.len()).sum();
-        let mut body = BytesMut::with_capacity(size + 512 * (self.fields.len() + self.files.len()));
-        for (name, value) in &self.fields {
-            let head = format!(
-                "--{border}\r\nContent-Disposition: form-data; name=\"{}\"\r\n\r\n",
-                in_quotes(name)
-            );
-            body.put_slice(head.as_bytes());
-            body.put_slice(value.as_bytes());
-            body.put_slice(b"\r\n");
-        }
-        for (name, file) in &self.files {
-            let head = format!(
-                "--{border}\r\nContent-Disposition: form-data; name=\"{}\"; filename=\"{}\"\r\nContent-Type: {}\r\n\r\n",
-                in_quotes(name),
-                in_quotes(&file.name),
-                file.mime
-            );
-            body.put_slice(head.as_bytes());
-            body.put_slice(&file.content);
-            body.put_slice(b"\r\n");
-        }
-        body.put_slice(format!("--{border}--\r\n").as_bytes());
-        (
-            format!("multipart/form-data; boundary={border}"),
-            body.freeze(),
-        )
+    /// The fields as texts.
+    pub(crate) fn pairs(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.fields.iter().map(|(name, text)| (&**name, &**text))
+    }
+
+    /// The fields and then the files, for a request with files.
+    pub(crate) fn parts(&self) -> Parts {
+        let parts = Parts::new(Library::Httpx);
+        let parts = self
+            .pairs()
+            .fold(parts, |parts, (name, text)| parts.text(name, text));
+        self.files.iter().fold(parts, |parts, (name, file)| {
+            parts.bytes(name, &file.name, file.content.clone(), &file.mime)
+        })
     }
 }
 
@@ -191,34 +155,16 @@ mod tests {
             ("parse_mode", Field::Plain(Value::Null)),
             ("reply_parameters", Field::Plain(json!({"message_id": 7}))),
         ]);
-        let (kind, body) = form.encode();
-        assert_eq!(kind, "application/x-www-form-urlencoded");
+        let pairs: Vec<_> = form.pairs().collect();
         assert_eq!(
-            body,
-            "chat_id=-100&text=a+b+%26+%C3%BC%7E&silent=true&reply_parameters=%7B%22message_id%22%3A+7%7D"
+            pairs,
+            [
+                ("chat_id", "-100"),
+                ("text", "a b & ü~"),
+                ("silent", "true"),
+                ("reply_parameters", r#"{"message_id": 7}"#),
+            ]
         );
-    }
-
-    #[test]
-    fn a_file_is_a_part_with_its_name_and_its_kind() {
-        let form = form([
-            ("photo", Field::File(picture())),
-            ("caption", Field::Plain("ü".into())),
-        ]);
-        let (kind, body) = form.encode();
-        let border = kind
-            .strip_prefix("multipart/form-data; boundary=")
-            .unwrap()
-            .to_owned();
-        let mut wanted = format!(
-            "--{border}\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\nü\r\n--{border}\r\n\
-             Content-Disposition: form-data; name=\"photo\"; filename=\"m\u{fc} %22cat%22.png\"\r\n\
-             Content-Type: image/png\r\n\r\n"
-        )
-        .into_bytes();
-        wanted.extend(b"\x89PNG\r\n");
-        wanted.extend(format!("--{border}--\r\n").into_bytes());
-        assert_eq!(body, wanted);
     }
 
     #[test]

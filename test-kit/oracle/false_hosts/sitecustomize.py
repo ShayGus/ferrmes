@@ -12,6 +12,16 @@ def slack(module):
 
 def discord_requests(module):
     module.Route.BASE = os.environ["FALSE_DISCORD"]
+    connect = module.HTTPClient.ws_connect
+    voice = "wss://" + os.environ.get("FALSE_DISCORD_VOICE", "nothing")
+    here = os.environ["FALSE_DISCORD"].replace("http", "ws", 1)
+
+    async def connect_here(self, url, **more):
+        if url.startswith(voice):
+            url = here + url[len(voice):].removeprefix(":443")
+        return await connect(self, url, **more)
+
+    module.HTTPClient.ws_connect = connect_here
 
 
 def discord_events(module):

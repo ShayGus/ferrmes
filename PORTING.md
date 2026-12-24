@@ -17,14 +17,14 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Delivery and live text | 74 | 23,546 | 1,249 | 1,245 | 1,245 | 1,245 |
 | Queue and turns | 94 | 44,066 | 1,969 | 1,789 | 1,793 | 1,782 |
-| Who may write, and which chat | 50 | 18,531 | 1,030 | 1,018 | 1,018 | 1,018 |
+| Who may write, and which chat | 50 | 18,531 | 1,030 | 1,020 | 1,018 | 1,017 |
 | Commands and chat control | 177 | 60,150 | 2,401 | 1,668 | 1,728 | 1,662 |
-| Chat apps | 183 | 62,909 | 3,318 | 2,930 | 3,301 | 2,930 |
+| Chat apps | 183 | 62,909 | 3,318 | 2,973 | 3,301 | 2,973 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 1,307 | 1,308 | 1,307 |
 | Relay | 20 | 6,970 | 320 | 304 | 310 | 304 |
 | Life of the gateway | 62 | 18,298 | 880 | 828 | 828 | 828 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,262 | 1,263 | 1,259 |
-| **All** | 793 | 285,706 | 13,873 | 12,351 | 12,794 | 12,335 |
+| **All** | 793 | 285,706 | 13,873 | 12,396 | 12,794 | 12,377 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -85,6 +85,7 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | Library | For what |
 | --- | --- |
 | `base64`, `percent-encoding` | Files, signatures and web addresses as text |
+| `blake2`, `sha2` | The names of folders and locks that Hermes makes from a longer text, and the stamp of a set of secrets |
 | `fancy-regex`, `regex` | The search patterns of Hermes. `fancy-regex` also knows those that look ahead or back |
 | `hmac`, `subtle` | To check the signature of a webhook, and to compare secrets without a hint about their letters |
 | `k256` | The login of Buzz. The server wants a Schnorr signature (BIP 340) from the key of the bot. Hermes has its own code for that. This library is the usual one in Rust, from the makers of `sha2` |
@@ -111,14 +112,19 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 
 ## Own code where a library exists
 
-A library does the work wherever one can. Here it cannot give the same behavior as Hermes, so the code is ours:
+A library does the work wherever one can. Each library here was tried with a small test, and then with a way around the fault. The code is ours only where the way around fails too, or where the library would replace nothing.
 
-| Our code | Library that we looked at | Why it does not fit |
+| App | Library | What the test shows |
 | --- | --- | --- |
 | `crates/telegram` | `teloxide-core` 0.13 | It knows Telegram up to version 9. `sendMessageDraft` and the rich messages, which Hermes uses, are not there |
 | `crates/telegram` | `frankenstein` 0.54 | One unknown kind of update makes it refuse the whole batch, it drops new fields that Hermes reads, and it has one time limit and no spare addresses. Hermes has four limits, two connection pools and spare addresses |
 | Files to Telegram as `multipart/form-data` | `form-data-builder` 1.0 | It does not protect a quote in the name of a file |
 | `crates/base/src/mimes.rs` | `mime_guess` 2.0 | It gives another kind than Python for about 60 of 198 endings, such as `audio/m4a` for `.m4a`. Hermes chooses voice, music or file with the kind |
+| Web requests of `crates/discord` | `twilight-http` 0.18, `serenity` 0.12 | `twilight-http` has no proxy and repeats without an end after a ban of Cloudflare. The errors of `serenity` lose the text of a page that is not JSON, and Hermes shows it. The limits come from `twilight-http-ratelimiting` |
+| Objects of `discord.py` that Hermes uses, such as buttons and forms | `twilight-model`, `serenity` | They have the data of Discord, and Hermes also needs the methods and the errors of `discord.py` |
+| `crates/discord/src/bridge.rs` | `twilight-gateway` 0.18, `songbird` 0.6 | They do the live connection and the voice, but they open their own web socket without a proxy. So it goes through an address in our program |
+| `vendor/songbird` | `songbird` 0.6.1 | It is this crate with two small changes, see `CHANGES.md` there: it takes the address of our bridge, and it tells us about sound of a person without a name |
+| Mixer and listening part for voice in `crates/discord` | `songbird` 0.6 | Its mixer has no loop that gets quiet during speech. It says who speaks only after Discord named them, and Hermes also finds them in another way |
 | IRC | `irc` 1.1 | It sends other lines at the login, and its own pings and answers |
 | LINE | `line-bot-sdk-rust` 3.0 | It has no proxy, and Hermes has one |
 | SMS | `twilio` 1.1 | It has no proxy |
@@ -138,7 +144,7 @@ The table counts each of these as not in Rust. Their pieces have no other work l
 - **Functions that only tell Python about other functions**: `register(server)` and `server.method` of the older terminal server, `method_ctx`, and the decorators. They run while Python loads a module, and they give Python functions to Python.
 - **The signal handlers of `tui_gateway.entry`**: Python calls them between two steps of any other function. A message to Rust can wait there forever.
 - **Empty bodies of interfaces**, for example `Transport.write` and `RoutingLock.acquire`. The classes that implement them have the code.
-- **The connection of a chat app that a Python library holds**: `connect`, `disconnect`, the loops that listen, the watchdogs, and the functions that the library calls. The libraries are for example `discord.py`, `mautrix` and `google-cloud-pubsub`. What a message means, who may send it, and what the bot answers is Rust. Slack is done: `crates/slack` does the work of `slack_bolt` and `slack_sdk`, and `ferrmes_slack::objects` gives it to the store.
+- **The connection of a chat app that a Python library holds**: `connect`, `disconnect`, the loops that listen, the watchdogs, and the functions that the library calls. The libraries are for example `mautrix` and `google-cloud-pubsub`. What a message means, who may send it, and what the bot answers is Rust. Discord is done, with its voice: `crates/discord` does the work of `discord.py`, and `ferrmes_discord::objects` gives it to the store. Slack is done: `crates/slack` does the work of `slack_bolt` and `slack_sdk`, and `ferrmes_slack::objects` gives it to the store.
 - **Most functions that only read, make or check a token, a password or a secret for signatures.** When a function of Rust sends such a value, it only names the object, and Python puts the value in.
 - **Constructors and tables that hold Python objects**, for example `platform_registry` and `session_context`. The agent and the adapters use the same objects.
 - **What runs once, before the gateway starts or outside of it**: `register`, the checks of the settings and of the installed packages, and the setup questions.

@@ -25,6 +25,7 @@ class Line:
         handler.send_header("connection", "Upgrade")
         handler.send_header("sec-websocket-accept", base64.b64encode(hashlib.sha1(key.encode()).digest()).decode())
         handler.end_headers()
+        self.path = handler.path
         self.input, self.output, self.lock = handler.rfile, handler.wfile, threading.Lock()
 
     def send(self, message, kind=1):
@@ -58,6 +59,7 @@ class ChatServer:
     MESSAGES = ()  # how the names of the requests begin that send or change a message
     REPLIES = {}  # what the model says to a text that only this app has
     programs = None  # a folder with the programs of this app
+    more_settings = {}  # settings of Hermes that are not for the app
 
     def __init__(self):
         self.change, self.sent, self.names, self.line = threading.Condition(), [], {}, None
