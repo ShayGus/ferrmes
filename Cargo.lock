@@ -555,6 +555,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrmes-objects"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-base",
+ "futures-util",
+ "indexmap",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "ferrmes-profiles"
 version = "0.1.0"
 dependencies = [
