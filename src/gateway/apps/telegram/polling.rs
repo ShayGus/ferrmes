@@ -25,8 +25,9 @@ use crate::gateway::{
     },
 };
 
-/// Whether the adapter stops.
-pub(super) const IS_STOPPING: &str = "_teardown_started";
+/// Whether the adapter stops. `plugins.platforms.telegram.adapter:TelegramAdapter._teardown_started` of Hermes reads
+/// this field.
+pub(super) const IS_STOPPING: &str = "_polling_teardown_started";
 pub(super) const TAKES_NEWS: &str = "_polling_progress_accepting";
 pub(super) const IS_BROKEN: &str = "_send_path_degraded";
 pub(super) const ROUND: &str = "_polling_generation";
@@ -78,10 +79,8 @@ impl<'a> Adapter<'a> {
     }
 
     pub(super) async fn is_ending(&self) -> Done<bool> {
-        self.it
-            .field::<Truth>(IS_STOPPING)
-            .await
-            .map(|is_it| is_it.0)
+        let is_it = self.it.known_field::<Truth>(IS_STOPPING).await?;
+        Ok(is_it.is_some_and(|is_it| is_it.0))
     }
 
     pub(super) async fn time(&self) -> Done<f64> {
@@ -488,13 +487,47 @@ impl<'a> Adapter<'a> {
     }
 }
 
-/// Closes the connections of the library, if its start has no end.
+/// Closes the connections of a bot whose start has no end. Its own stop does nothing then, so each connection closes
+/// alone.
+async fn close_unfinished(app: Live<'_>) -> Done<()> {
+    if caught(app.call::<Value>("shutdown", ()).await)?.is_err() {
+        tracing::debug!("Abandoned Telegram app.shutdown() failed");
+    }
+    let Some(ways) = app.child("bot").await? else {
+        return Ok(());
+    };
+    let Some(ways) = ways.child("_request").await? else {
+        return Ok(());
+    };
+    for index in 0..ways.length().await? {
+        let Some(way) = ways.item(index).await? else {
+            continue;
+        };
+        if let Some(close) = way.child("shutdown").await?
+            && caught(close.call::<Value>("", ()).await)?.is_err()
+        {
+            tracing::debug!("Abandoned Telegram request shutdown failed");
+        }
+    }
+    Ok(())
+}
+
+/// The same as a function of Python.
 pub(super) fn closes(app: &Live<'_>) -> Value {
     let close = Object::name(&format!("{ADAPTER}:_shutdown_abandoned_app"));
     json!({(NEW.as_str()): "functools:partial", "args": [close, app], "named": {}})
 }
 
 pub(super) const RULES: &[Rule] = &[
+    flow!(
+        "plugins.platforms.telegram.adapter:_shutdown_abandoned_app",
+        |call| async {
+            match Live::optional(call, "app") {
+                Some(app) => close_unfinished(app).await,
+                None => Ok(()),
+            }
+        }
+    ),
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter._fence_polling",
         |call| async { Adapter::of(call).close_round().await }

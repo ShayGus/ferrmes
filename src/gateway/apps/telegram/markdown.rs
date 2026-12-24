@@ -56,6 +56,12 @@ static BRACKET_FORMULA: Pattern = Pattern::new(r"\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\
 
 pub(super) const RULES: &[Rule] = &[
     flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter.format_message",
+        |call, content: String| async {
+            to_telegram(&Live::argument(call, "self"), &content).await
+        }
+    ),
+    flow!(
         "plugins.platforms.telegram.telegram_markdown:to_markdown_v2",
         |call, content: String| to_telegram(
             &Live::name(call, "gateway.platforms.helpers:_STRIP_RULES"),

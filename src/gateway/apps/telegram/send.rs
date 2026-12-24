@@ -676,6 +676,13 @@ pub(super) async fn legacy(adapter: &Adapter<'_>, text: &str) -> Done<Vec<String
     Ok(parts.iter().map(|part| with_safe_number(part)).collect())
 }
 
+/// These functions also do the work of the helpers that only they call:
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._send_chunk_markdown_or_plain` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._send_chunk_with_retries` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._send_chunks` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._send_text_locked` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._telegram_error_types` of Hermes
+/// - `plugins.platforms.telegram.adapter:_flood_cap_result` of Hermes
 pub(super) const RULES: &[Rule] = &[
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter.send",

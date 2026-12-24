@@ -15,6 +15,7 @@ use super::{
     routes::{number, typing_topic},
     send::Target,
     sent::{Sent, failed, sent},
+    typing::{can_pass, rest},
 };
 use crate::gateway::{
     delivery::{
@@ -23,10 +24,10 @@ use crate::gateway::{
     },
     python::is_true,
     rules::{
-        Call, HermesError, Rule,
+        Rule,
         live::Live,
         macros::{flow, for_python},
-        values::{Dict, Object, Truth, Tuple},
+        values::{Dict, Object, Truth, Tuple, to_text},
     },
 };
 
@@ -202,12 +203,13 @@ impl Adapter<'_> {
                 let Err(error) = caught(show(None).await)? else {
                     return Ok(());
                 };
-                self.rest_typing(target, &error).await?;
+                self.rest_typing(target, &Problem::new(&self.it, error).await?)
+                    .await?;
                 is_new = false;
             }
         }
         if is_new {
-            self.rest_typing(target, &problem.error).await?;
+            self.rest_typing(target, &problem).await?;
         }
         let (app, shown) = (self.name(), problem.safe_text().await);
         tracing::debug!("[{app}] Failed to send Telegram typing indicator: {shown}");
@@ -215,16 +217,14 @@ impl Adapter<'_> {
     }
 
     /// Stops the sign for some time after a fault that can pass.
-    async fn rest_typing(&self, target: &Target<'_>, error: &HermesError) -> Done<()> {
-        if self
-            .it
-            .call::<Truth>("_is_transient_typing_error", [error])
-            .await?
-            .0
-        {
-            self.it
-                .call::<()>("_record_typing_cooldown", (target.given, error))
-                .await?;
+    async fn rest_typing(&self, target: &Target<'_>, problem: &Problem<'_>) -> Done<()> {
+        if can_pass(problem).await? {
+            rest(
+                &self.it,
+                &to_text(target.given).ok_or_else(for_python)?,
+                problem,
+            )
+            .await?;
         }
         Ok(())
     }
@@ -392,8 +392,7 @@ async fn show_state(
 }
 
 /// The adapter for a draft or a delete, when no test has its own function for the form of the text.
-fn with_own_form(call: &Call) -> Done<Adapter<'_>> {
-    let adapter = Adapter::given(call);
+fn with_own_form(adapter: Adapter<'_>) -> Done<Adapter<'_>> {
     if adapter.own("format_message") {
         Ok(adapter)
     } else {
@@ -411,7 +410,7 @@ pub(super) const RULES: &[Rule] = &[
         ),
         |call, chat_id: Value, draft_id: Value, content: String, metadata: Option<Dict>| async {
             let target = Target::new(&chat_id, metadata.as_ref())?;
-            with_own_form(call)?
+            with_own_form(Adapter::given(call))?
                 .draft(&target, &draft_id, &content)
                 .await
         }
@@ -424,6 +423,47 @@ pub(super) const RULES: &[Rule] = &[
             Adapter::given(call)
                 .delete_message(&target, &message_id, confirmed)
                 .await
+        }
+    ),
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter.send_draft",
+        settings!(
+            "",
+            "DRAFT_STREAM_PREFIX_STABLE",
+            "format_message.__qualname__"
+        ),
+        |call, chat_id: Value, draft_id: Value, content: String, metadata: Option<Dict>| async {
+            let target = Target::new(&chat_id, metadata.as_ref())?;
+            with_own_form(Adapter::of(call))?
+                .draft(&target, &draft_id, &content)
+                .await
+        }
+    ),
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter.delete_message",
+        settings!(""),
+        |call, chat_id: Value, message_id: Value| async {
+            let target = Target::new(&chat_id, None)?;
+            Adapter::of(call)
+                .delete_message(&target, &message_id, false)
+                .await
+        }
+    ),
+    flow!(
+        "plugins.platforms.telegram.telegram_flood_window:delete_message_confirmed",
+        settings!(".adapter."),
+        |call, chat_id: Value, message_id: Value| async {
+            let target = Target::new(&chat_id, None)?;
+            Adapter::given(call)
+                .delete_message(&target, &message_id, true)
+                .await
+        }
+    ),
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter.send_or_update_status",
+        |call, chat_id: Value, status_key: Value, content: String, metadata: Value| async {
+            let adapter = Live::argument(call, "self");
+            show_state(&adapter, &chat_id, &status_key, &content, &metadata).await
         }
     ),
     flow!(

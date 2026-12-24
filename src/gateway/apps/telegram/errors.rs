@@ -77,6 +77,10 @@ impl<'a> Problem<'a> {
         })
     }
 
+    pub(super) const fn near(&self) -> &Live<'a> {
+        &self.near
+    }
+
     fn says(&self, words: &[&str]) -> bool {
         words.iter().any(|words| self.text.contains(words))
     }
@@ -374,7 +378,7 @@ pub(super) async fn log(near: &Live<'_>, level: &str, line: String) -> Done<()> 
 }
 
 /// The error in an argument of this call.
-async fn given<'a>(call: &'a Call, name: &str) -> Done<Problem<'a>> {
+pub(super) async fn given<'a>(call: &'a Call, name: &str) -> Done<Problem<'a>> {
     let error = call.get(name).ok_or_else(for_python)?;
     Problem::new(&Live::argument(call, name), error).await
 }

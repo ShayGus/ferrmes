@@ -17,8 +17,9 @@ use crate::gateway::{
     python::{integer, repr, strip},
     rules::{
         Call, Rule,
+        live::Live,
         macros::{flow, for_python, plain},
-        values::{AnyText, Truth, is_true, to_text},
+        values::{AnyText, Object, Truth, is_true, to_text},
     },
 };
 
@@ -428,6 +429,19 @@ pub(super) const RULES: &[Rule] = &[
             let kind = kind.get("v").unwrap_or(&kind);
             let kind = to_text(kind).ok_or_else(for_python)?;
             Ok(normal_kind(&strip(&kind).to_lowercase(), is_forum.0).to_owned())
+        }
+    ),
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter._gateway_chat_type",
+        |call, is_forum: Truth| async {
+            let class = Live::argument(call, "cls");
+            let kind: String = class
+                .call("_chat_type_str", [Object::argument("chat")])
+                .await?;
+            let kind = if kind.is_empty() { "dm" } else { strip(&kind) };
+            let kind = normal_kind(kind, is_forum.0);
+            let is_known = matches!(kind, "group" | "forum" | "channel");
+            Ok(if is_known { kind } else { "dm" }.to_owned())
         }
     ),
     flow!(

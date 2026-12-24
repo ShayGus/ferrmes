@@ -34,10 +34,10 @@ pub(super) const RULES: &[Rule] = &[
         &[],
         |call, target_ref: Value| username(&to_text(&target_ref)?)
     ),
-    plain!(
+    Rule::plain(
         "plugins.platforms.telegram.telegram_ids:parse_send_target",
         &[],
-        |call, r#ref: String| target(&r#ref)
+        |call| Answer::of(&target(&call.get::<String>("ref")?)),
     ),
     Rule::plain(
         "plugins.platforms.telegram.telegram_ids:parse_telegram_message_id",

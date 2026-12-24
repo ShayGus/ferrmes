@@ -526,6 +526,12 @@ async fn after(problem: &Problem<'_>) -> Done<Value> {
     Ok(wait.unwrap_or(30.0).into())
 }
 
+/// These functions also do the work of the helpers that only they call:
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._after_legacy_edit` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._edit_markdown_or_plain` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._edit_text` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._truncate_stream_overflow_preview` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._with_partial_send` of Hermes
 pub(super) const RULES: &[Rule] = &[
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter.edit_message",

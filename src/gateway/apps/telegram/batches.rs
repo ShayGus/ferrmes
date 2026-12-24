@@ -765,6 +765,11 @@ const FILES: &[&str] = needs!(
     ),
 );
 
+/// These functions also do the work of the helpers that only they call:
+/// - `plugins.platforms.telegram.telegram_media_group:caption_text` of Hermes
+/// - `plugins.platforms.telegram.telegram_media_group:item_notes` of Hermes
+/// - `plugins.platforms.telegram.telegram_text_photo_pairing:_carries_media` of Hermes
+/// - `plugins.platforms.telegram.telegram_text_photo_pairing:with_comment` of Hermes
 pub(super) const RULES: &[Rule] = &[
     plain!(
         "plugins.platforms.telegram.telegram_batching:pad_inline_flags",
@@ -816,6 +821,37 @@ pub(super) const RULES: &[Rule] = &[
             Adapter::given(call)
                 .wait_for_more(&ALBUMS, media_group_id, &Live::argument(call, "event"))
                 .await
+        }
+    ),
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter._queue_media_group_event",
+        settings!(""),
+        |call, media_group_id: String| async {
+            Adapter::of(call)
+                .wait_for_more(&ALBUMS, media_group_id, &Live::argument(call, "event"))
+                .await
+        }
+    ),
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter._flush_media_group_event",
+        settings!(""),
+        |call, media_group_id: String| async {
+            send_album(&Adapter::of(call), &media_group_id).await
+        }
+    ),
+    flow!(
+        "plugins.platforms.telegram.telegram_media_group:media_group_wait_seconds",
+        |call| async {
+            const LONGEST: f64 = 10.0;
+            let adapter = Live::argument(call, "adapter");
+            let usual = Object::argument("adapter.MEDIA_GROUP_WAIT_SECONDS");
+            let args = ("media_group_wait_seconds", usual);
+            let read = adapter.call_named::<Value>(
+                "_coerce_float_extra",
+                args,
+                json!({"max_value": LONGEST}),
+            );
+            read.await
         }
     ),
     flow!(

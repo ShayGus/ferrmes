@@ -415,10 +415,7 @@ impl<'a> Adapter<'a> {
         if self.is_known(&person, &tap.name, place).await? {
             return Ok(true);
         }
-        let refusal: String = self
-            .it
-            .function(&format!("{ADAPTER}:_unauthorized"), ())
-            .await?;
+        let refusal = refused(&self.it).await?;
         tap.answer(Some(&refusal), false).await?;
         Ok(false)
     }
@@ -471,7 +468,19 @@ impl<'a> Adapter<'a> {
     }
 }
 
+/// The answer to a person who may not press a button.
+async fn refused(near: &Live<'_>) -> Done<String> {
+    let app = Object::name("gateway.config:Platform.TELEGRAM");
+    let tell = format!("{ADAPTER}:unauthorized_action_notice");
+    let text: String = near.function(&tell, [app]).await?;
+    Ok(text.chars().take(MOST_ANSWER).collect())
+}
+
 pub(super) const RULES: &[Rule] = &[
+    flow!(
+        "plugins.platforms.telegram.adapter:_unauthorized",
+        |call| async { refused(&Live::argument(call, "")).await }
+    ),
     flow!(
         "plugins.platforms.telegram.callback_answer:is_stale_query_error",
         |call| async {

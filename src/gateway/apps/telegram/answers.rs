@@ -940,6 +940,17 @@ macro_rules! pressed {
     };
 }
 
+/// These functions also do the work of the helpers that only they call:
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._callback_authorized` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._callback_ctx` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._claim_callback_state` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._edit_html_quiet` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._edit_md_quiet` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._notify_clarify_expired` of Hermes
+/// - `plugins.platforms.telegram.adapter:_toast` of Hermes
+/// - `plugins.platforms.telegram.telegram_clarify_binding:_ident` of Hermes
+/// - `plugins.platforms.telegram.telegram_clarify_binding:log_resolved` of Hermes
+/// - `plugins.platforms.telegram.telegram_clarify_binding:tap_matches_prompt` of Hermes
 pub(super) const RULES: &[Rule] = &[
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter._handle_callback_query",

@@ -741,6 +741,21 @@ macro_rules! list {
     };
 }
 
+/// These functions also do the work of the helpers that only they call:
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._edit_result_text` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._paged_keyboard` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._parse_page` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._picker_back_cancel_row` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._picker_edit` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._picker_nav_row` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._picker_selection` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._picker_show_models` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._picker_show_providers` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._picker_switch` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._provider_button` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._provider_get_label` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._provider_list_text` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._rows_of_two` of Hermes
 pub(super) const RULES: &[Rule] = &[
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter._build_provider_keyboard",

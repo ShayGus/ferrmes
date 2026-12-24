@@ -331,7 +331,7 @@ async fn measured(near: &Live<'_>, path: &str) -> Done<Option<f64>> {
 }
 
 /// The seconds of a file with waves, as the module `wave` of Python reads it. `None` is a file of another kind.
-fn wave_length(path: &str) -> Option<f64> {
+pub(in crate::gateway) fn wave_length(path: &str) -> Option<f64> {
     let mut file = BufReader::new(File::open(path).ok()?);
     let mut start = [0; 12];
     file.read_exact(&mut start).ok()?;

@@ -90,7 +90,8 @@ use super::{
 };
 
 pub(super) use adapter::with_caption;
-pub(super) use media::Address;
+pub(super) use media::{Address, PICTURES, VIDEOS, ending, file_address};
+pub(super) use outbound::{caption as caption_of, without_passwords};
 #[cfg(test)]
 pub(super) use secrets::prepare;
 

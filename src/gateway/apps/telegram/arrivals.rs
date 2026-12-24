@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use super::{
     ADAPTER, Done,
     adapter::{Adapter, settings},
+    batches::read,
     errors::Problem,
     events::{TOPICS, whole},
     gates::GATES,
@@ -17,15 +18,16 @@ use super::{
 };
 use crate::gateway::{
     delivery::caught,
-    python::repr,
+    python::{repr, str_of},
     rules::{
         Call, Rule,
         live::Live,
         macros::{flow, for_python, plain},
-        values::{Object, Tuple, is_true, to_text},
+        values::{Object, Truth, Tuple, is_true, to_text},
     },
 };
 
+const DICE: &str = "plugins.platforms.telegram.telegram_dice";
 /// The methods of the adapter whose work [`media`] does. When a test has its own one, Python does all of the work.
 const INSIDE: [&str; 6] = [
     "_cache_inbound_av",
@@ -313,6 +315,58 @@ const CONTACT: &[&str] = &[
     ".contact.vcard",
 ];
 
+/// A throw of a dice. It has no text and no file, only an emoji and a number.
+async fn dice(call: &Call) -> Done<()> {
+    let [adapter, update] = ["adapter", "update"].map(|name| Live::argument(call, name));
+    let Some(message) = adapter.make("_effective_update_message", [&update]).await? else {
+        return Ok(());
+    };
+    let [emoji, value] = read(&message, ["dice.emoji", "dice.value"]).await?;
+    if message.child("dice").await?.is_none() {
+        return Ok(());
+    }
+    let ready = adapter.other(&format!("{DICE}:authorization_ready"));
+    let is_known = ready.call::<Truth>("", [&adapter]).await?.0
+        && adapter
+            .call::<Truth>("_is_user_authorized_from_message", [&message])
+            .await?
+            .0;
+    if !is_known {
+        return adapter.call("_log_blocked_user", [message]).await;
+    }
+    let is_for_us = adapter
+        .call::<Truth>("_should_process_message", [&message])
+        .await?
+        .0;
+    let observes = "_should_observe_unmentioned_group_message";
+    if !is_for_us && !adapter.call::<Truth>(observes, [&message]).await?.0 {
+        return Ok(());
+    }
+    let id: Value = update.field("update_id").await?;
+    let kind = super::received::kind_of_event("TEXT");
+    let args = json!([message, kind]);
+    let event = adapter
+        .part_of_named("_build_message_event", &args, json!({"update_id": id}))
+        .await?;
+    let [emoji, value] = [emoji, value].map(|part| str_of(&part));
+    event
+        .set(
+            "text",
+            format!("[The user sent a Telegram dice: {emoji} rolled {value}.]"),
+        )
+        .await?;
+    if !is_for_us {
+        let named = json!({"update_id": id, "event": event});
+        return adapter
+            .call_named("_observe_unmentioned_group_message", args, named)
+            .await;
+    }
+    let event = adapter
+        .part_of("_apply_telegram_group_observe_attribution", [event])
+        .await?;
+    adapter.call("handle_message", [event]).await
+}
+
 /// The distance of two places on the earth in meters.
 fn meters([north, east]: [f64; 2], [other_north, other_east]: [f64; 2]) -> f64 {
     let (from, to) = (north.to_radians(), other_north.to_radians());
@@ -469,7 +523,49 @@ async fn observe(call: &Call, kind: Value, update: Value) -> Done<()> {
     Ok(())
 }
 
+/// The place of a message in the memory of the group, without its person.
+async fn shared_place<'a>(source: &Live<'a>) -> Done<Live<'a>> {
+    let nobody =
+        json!({"user_id": null, "user_name": null, "user_id_alt": null, "shared_session": true});
+    source
+        .other("dataclasses:replace")
+        .part_of_named("", [source], nobody)
+        .await
+}
+
+/// The text of a message for the memory of the group. It starts with the name of the person, and a name cannot look like
+/// a sign of Hermes.
+async fn with_person(event: &Live<'_>) -> Done<String> {
+    let [text, id, name] = read(event, ["text", "source.user_id", "source.user_name"]).await?;
+    let id = Some(id)
+        .filter(is_true)
+        .map_or_else(|| "unknown".to_owned(), |id| str_of(&id));
+    let name = Some(name)
+        .filter(is_true)
+        .unwrap_or_else(|| id.clone().into());
+    let name: String = event
+        .function("gateway.platforms.helpers:tag_safe_display_name", [name])
+        .await?;
+    let text = if is_true(&text) {
+        str_of(&text)
+    } else {
+        String::new()
+    };
+    Ok(format!("[{name}|{id}]\n{text}"))
+}
+
+/// These functions also do the work of the helpers that only they call:
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._apply_telegram_group_observe_attribution` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._telegram_group_observe_channel_prompt` of Hermes
 pub(super) const RULES: &[Rule] = &[
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter._telegram_group_observe_shared_source",
+        |call| async { shared_place(&Live::argument(call, "source")).await }
+    ),
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter._telegram_group_observe_attributed_text",
+        |call| async { with_person(&Live::argument(call, "event")).await }
+    ),
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter._handle_media_message",
         needs!(
@@ -524,6 +620,10 @@ pub(super) const RULES: &[Rule] = &[
             })
             .await
         }
+    ),
+    flow!(
+        "plugins.platforms.telegram.telegram_dice:handle_dice_message",
+        |call| async { dice(call).await }
     ),
     flow!(
         "plugins.platforms.telegram.telegram_ingress:contact_text",

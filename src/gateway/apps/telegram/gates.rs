@@ -16,7 +16,7 @@ use crate::gateway::{
         Rule,
         live::Live,
         macros::{flow, for_python},
-        values::{Dict, Object, Set, is_true, to_text},
+        values::{Dict, Object, Set, Tuple, is_true, to_text},
     },
 };
 
@@ -84,8 +84,7 @@ impl<'a, 'b> Gates<'a, 'b> {
         let version = "gateway.platforms._shared:gate_config_version";
         let version: Value = adapter.it.function(version, [home]).await?;
         if version != known {
-            let refresh = format!("{ADAPTER}:refresh_telegram_gates");
-            adapter.it.function::<()>(&refresh, [&adapter.it]).await?;
+            read_again(&adapter.it).await?;
             gates.extra = adapter.it.field::<Dict>("config.extra").await?.0;
             gates.knows_variables = false;
         }
@@ -363,6 +362,22 @@ fn ids(items: Vec<Value>) -> Done<BTreeSet<String>> {
     Ok(ids)
 }
 
+/// Reads the lists of `config.yaml` that say who may write again, if the file is new.
+pub(super) async fn read_again(adapter: &Live<'_>) -> Done<()> {
+    let lists = Tuple {
+        items: (
+            "allow_from",
+            "group_allow_from",
+            "allowed_chats",
+            "group_allowed_chats",
+            "allowed_topics",
+            "allow_bots",
+        ),
+    };
+    let read = "gateway.platforms._shared:refresh_live_gate_extra";
+    adapter.function(read, (adapter, lists)).await
+}
+
 /// A rule that gives one of the settings.
 macro_rules! gate {
     ($name:literal, |$gates:ident| $work:expr) => {
@@ -386,7 +401,14 @@ async fn set<T>(items: impl Future<Output = Done<BTreeSet<T>>>) -> Done<Set<T>> 
     })
 }
 
+/// These functions also do the work of the helpers that only they call:
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._extra_bool` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._extra_str_set` of Hermes
 pub(super) const RULES: &[Rule] = &[
+    flow!(
+        "plugins.platforms.telegram.telegram_live_gates:refresh_telegram_gates",
+        |call| async { read_again(&Live::argument(call, "adapter")).await }
+    ),
     gate!("_telegram_require_mention", |gates| gates.wants_name()),
     gate!("_telegram_observe_unmentioned_group_messages", |gates| {
         gates.observes()

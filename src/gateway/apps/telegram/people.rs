@@ -8,18 +8,21 @@ use serde_json::{Value, json};
 use super::{
     Done,
     adapter::{Adapter, settings},
+    batches::read,
+    errors::Problem,
     gates::{GATES, Gates},
     groups::normal_kind,
+    ids,
     message::{Message, fields, needs},
 };
 use crate::gateway::{
     delivery::caught,
-    python::strip,
+    python::{str_of, strip},
     rules::{
-        Rule,
+        Call, Rule,
         live::Live,
         macros::{flow, for_python},
-        values::{Truth, is_true, to_text},
+        values::{Dict, Object, Truth, is_true, is_word, to_text},
     },
 };
 
@@ -291,7 +294,91 @@ impl Gates<'_, '_> {
     }
 }
 
+/// Whether the gateway wants a message from an unknown person in a private chat, to answer with a code or with a no.
+async fn may_ask_for_a_code(call: &Call) -> Done<bool> {
+    let [adapter, source] = ["self", "source"].map(|name| Live::argument(call, name));
+    if !is_word(&source.field("chat_type").await?, "dm") {
+        return Ok(false);
+    }
+    let gateway = match adapter.child("_message_handler.__self__").await? {
+        Some(gateway) => Some(gateway),
+        None => adapter.child("gateway_runner").await?,
+    };
+    let rule = match gateway {
+        Some(gateway) => gateway.method("_get_unauthorized_dm_behavior").await?,
+        None => None,
+    };
+    if let Some(rule) = rule {
+        let ask = async {
+            let mut profile: Value = source.known_field("profile").await?.unwrap_or_default();
+            if !is_true(&profile) {
+                profile = adapter
+                    .known_field("_owner_profile")
+                    .await?
+                    .unwrap_or_default();
+            }
+            let app = [Object::name(PLATFORM)];
+            rule.call_named::<Value>("", app, json!({"profile": profile}))
+                .await
+        };
+        if let Ok(answer) = caught(ask.await)? {
+            return Ok(!is_word(&answer, "ignore"));
+        }
+        tracing::debug!(
+            "[Telegram] Failed to resolve unauthorized DM behavior; falling back to adapter-local override"
+        );
+    }
+    let own: Option<Dict> = adapter.known_field("config.extra").await?;
+    let own = own.and_then(|Dict(own)| own.get("unauthorized_dm_behavior").cloned());
+    let own = own.map(|own| strip(&str_of(&own)).to_lowercase());
+    Ok(own.is_some_and(|own| matches!(own.as_str(), "pair" | "decline")))
+}
+
+/// The name and the kind of a chat, as Telegram knows them.
+async fn about_chat(adapter: &Adapter<'_>, chat: &Value) -> Done<Value> {
+    if !adapter.is("_bot", false) {
+        return Ok(json!({"name": "Unknown", "type": "dm"}));
+    }
+    let shown = to_text(chat).ok_or_else(for_python)?;
+    let ask = async {
+        let id = ids::chat(chat).ok_or_else(for_python)?;
+        let found = adapter.it.part_of("_bot.get_chat", [id]).await?;
+        let [title, person, username] = read(&found, ["title", "full_name", "username"]).await?;
+        let name = [title, person]
+            .into_iter()
+            .find(is_true)
+            .unwrap_or_else(|| shown.clone().into());
+        let look = found.other("builtins:getattr");
+        let is_forum: Value = look.call("", (&found, "is_forum", false)).await?;
+        let topics = json!({"is_forum": is_forum == true});
+        let kind: String = adapter
+            .it
+            .call_named("_gateway_chat_type", [found], topics)
+            .await?;
+        Ok(json!({"name": name, "username": username, "is_forum": is_forum, "type": kind}))
+    };
+    match caught(ask.await)? {
+        Ok(about) => Ok(about),
+        Err(error) => {
+            let problem = Problem::new(&adapter.it, error).await?;
+            let (app, error) = (adapter.name(), problem.safe_text().await);
+            tracing::error!("[{app}] Failed to get Telegram chat info for {shown}: {error}");
+            Ok(json!({"name": shown, "type": "dm", "error": problem.shown}))
+        }
+    }
+}
+
+/// These functions also do the work of `plugins.platforms.telegram.adapter:TelegramAdapter._legacy_runner_auth_fn` of Hermes.
 pub(super) const RULES: &[Rule] = &[
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter._should_pass_unauthorized_dm_for_pairing",
+        |call| async { may_ask_for_a_code(call).await }
+    ),
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter.get_chat_info",
+        settings!(""),
+        |call, chat_id: Value| async { about_chat(&Adapter::of(call), &chat_id).await }
+    ),
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter._source_from_message_for_auth",
         writer!(".message."),
