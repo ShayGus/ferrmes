@@ -3,6 +3,7 @@
 //! other functions of the terminal server read them.
 
 mod alive;
+mod chats;
 mod files;
 mod idle;
 mod notices;
@@ -22,6 +23,7 @@ use super::step::{Step, new};
 use crate::gateway::rules::{Rule, live::Live, values::HermesPath};
 
 pub(super) const OF_ALIVE: &[Rule] = alive::RULES;
+pub(super) const OF_CHATS: &[Rule] = chats::RULES;
 pub(super) const OF_FILES: &[Rule] = files::RULES;
 pub(super) const OF_IDLE: &[Rule] = idle::RULES;
 pub(super) const OF_NOTICES: &[Rule] = notices::RULES;

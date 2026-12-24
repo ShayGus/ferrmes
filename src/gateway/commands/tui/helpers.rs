@@ -164,7 +164,88 @@ pub(super) const RULES: &[Rule] = &[
             folder_there(&any, &folder, call.get("session_key")?).await
         }
     ),
+    function!("tui_gateway.loop_noise:_is_benign_teardown", |call| {
+        is_noise(&Live::argument(&call, "context")).await
+    }),
+    function!("tui_gateway.loop_noise:install_loop_noise_filter", |call| {
+        hide_noise(&Live::argument(&call, "loop")).await
+    }),
+    function!(ON_ERROR, |call| {
+        let (running, error) = (
+            Live::argument(&call, "loop"),
+            Live::argument(&call, "context"),
+        );
+        tell_error(&running, &error, Live::optional(&call, "previous")).await
+    }),
 ];
+
+const ON_ERROR: &str = "tui_gateway.loop_noise:install_loop_noise_filter.<locals>._handler";
+
+/// Whether the event loop only complains that a client was gone when its connection closed.
+async fn is_noise(context: &Live<'_>) -> Step<bool> {
+    let Some(error) = context.make("get", ["exception"]).await? else {
+        return Ok(false);
+    };
+    let lost = [
+        "builtins:ConnectionResetError",
+        "builtins:ConnectionAbortedError",
+        "builtins:BrokenPipeError",
+    ];
+    if !error.is_one_of(&lost).await? {
+        return Ok(false);
+    }
+    for name in ["callback", "handle"] {
+        let thing = context.later("get", [name]).await?;
+        let text: String = context.function("builtins:repr", [thing]).await?;
+        if text.contains("_call_connection_lost") {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Keeps the noise about lost clients out of the log. All other errors go where they went before.
+async fn hide_noise(running: &Live<'_>) -> Step<Value> {
+    let mark = "_hermes_noise_filter_installed";
+    let has_mark: Option<Value> = running.known_field(mark).await?;
+    if has_mark.is_some_and(|has_mark| is_true(&has_mark)) {
+        return Ok(Value::Null);
+    }
+    let previous = running.make("get_exception_handler", ()).await?;
+    let names = ["loop", "context"];
+    let known = json!({"previous": previous});
+    let tell = running.callback(ON_ERROR, known, &names).await?;
+    running
+        .call::<Value>("set_exception_handler", [tell])
+        .await?;
+    // A loop of another kind can refuse a new field.
+    if let Err(error) = running.set(mark, true).await {
+        let known = ["builtins:AttributeError", "builtins:TypeError"];
+        if !is_a(running, &error, &known).await? {
+            return Err(error);
+        }
+    }
+    Ok(Value::Null)
+}
+
+async fn tell_error(
+    running: &Live<'_>,
+    context: &Live<'_>,
+    previous: Option<Live<'_>>,
+) -> Step<Value> {
+    let is_noise = "tui_gateway.loop_noise:_is_benign_teardown";
+    if running.function(is_noise, [context]).await? {
+        let error: Value = context.call("get", ["exception"]).await?;
+        let error = to_text(&error);
+        tracing::debug!("ws peer hangup during teardown (suppressed): {error}");
+        return Ok(Value::Null);
+    }
+    match previous {
+        Some(previous) => previous.call::<Value>("", (running, context)).await?,
+        None => running.call("default_exception_handler", [context]).await?,
+    };
+    Ok(Value::Null)
+}
 
 /// A number of the environment. A wrong text gives the number for no text.
 async fn setting(kind: &Live<'_>, name: String, without: Value) -> Step<Value> {
