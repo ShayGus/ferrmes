@@ -13,6 +13,7 @@ APP, CHAT = "700000000000000002", "700000000000000003"
 
 class Discord(ChatServer):
     TIMES, MESSAGES = r"(?<!\d)\d{19}(?!\d)", ("send", "edit", "answer")
+    BEFORE = "api/v10/"  # the library of Python gets the address of this server without it
 
     def __init__(self):
         super().__init__()
@@ -55,7 +56,6 @@ class Discord(ChatServer):
                 "attachments": [], "embeds": [], "components": [], "pinned": False, "type": 0, "channel_type": 1, **more}
 
     def answer(self, method, path, given):
-        path = path.removeprefix("api/v10/")  # the library of Python gets the address of this server without it
         match [method, *path.split("/")]:
             case ["GET", "users", "@me"]:
                 return 200, BOT

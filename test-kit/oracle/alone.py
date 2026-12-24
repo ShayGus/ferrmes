@@ -83,7 +83,8 @@ def run(name, make, command, log):
         env = {"PATH": f"{server.programs or '/usr/bin'}:{KIT / 'venv/bin'}:{os.environ['PATH']}", "HOME": top, "HERMES_HOME": top, "TZ": "UTC",
                "LANG": "C.UTF-8", "TMPDIR": top, "PYTHONPATH": f"{HERE / 'false_hosts'}:{KIT / 'hermes'}", "GATEWAY_ALLOW_ALL_USERS": "true",
                "HERMES_DISABLE_LAZY_INSTALLS": "1", "FERRMES_HERMES": str(KIT / "venv/bin/hermes"), "APP": name,
-               "CLASS": place(name), "CHECK": check(name), "FERRMES_LOG": os.environ.get("FERRMES_LOG", "warn,ferrmes_objects=debug"),
+               "CLASS": place(name), "CHECK": check(name), "RUST_MIN_STACK": str(8 << 20),  # as the main thread of the real program
+               "FERRMES_LOG": os.environ.get("FERRMES_LOG", "warn,ferrmes_objects=debug"),
                **{key: os.environ[key] for key in ("HERMES_RUNTIME_DIR",) if key in os.environ},
                **{f"SAY_{key}": value for key, value in SAY.items()}, **server.env}
         process = subprocess.Popen(command, cwd=top, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
