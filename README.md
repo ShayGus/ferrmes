@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model. It has no tools, no memory and no database. The first part of the [database](#the-database-today) works alone, and the gateway does not use it yet. This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
+**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model. The gateway has no tools or memory. For storage support, see [the database today](#the-database-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 

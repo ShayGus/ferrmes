@@ -14,7 +14,7 @@ use super::{
 };
 
 pub(super) const PROTOCOL: &str = "hermes-gateway-v1";
-/// Hermes adds one each time that a gateway opens the database. This port has no database.
+/// Hermes adds one each time that a gateway opens the database. This gateway does not use storage yet.
 pub(super) const AUTHORITY_EPOCH: u32 = 1;
 
 /// What kind of `hermes` command made the chat.

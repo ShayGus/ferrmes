@@ -37,7 +37,8 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// If the chat is missing, if it ended because Hermes made it shorter, or if the file does not work.
+    /// If the chat is missing, if it ended because Hermes made it shorter, if the message cannot be encoded,
+    /// or if the file does not work. See [`Content::Number`](ferrmes_types::Content::Number) for integer limits.
     pub fn append(
         &mut self,
         session: &SessionId,
@@ -70,7 +71,8 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// If the chat is missing, if it ended because Hermes made it shorter, or if the file does not work.
+    /// If the chat is missing, if it ended because Hermes made it shorter, if a message cannot be encoded,
+    /// or if the file does not work. See [`Content::Number`](ferrmes_types::Content::Number) for integer limits.
     pub fn append_batch(
         &mut self,
         session: &SessionId,

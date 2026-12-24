@@ -387,8 +387,8 @@ fn the_log_names_a_damaged_column_but_not_its_value() {
     let (home, path) = home_with_session();
     let conn = Connection::open(&path).unwrap();
     conn.execute_batch(
-        "INSERT INTO messages (session_id, role, content, timestamp, token_count, tool_calls, tool_call_uids)
-         VALUES ('s', 'user', 'text', 8.4e252, -918273645, '\"private\"', '{\"private\": 1}')",
+        "INSERT INTO messages (id, session_id, role, content, timestamp, token_count, tool_calls, tool_call_uids)
+         VALUES (987654321, 's', 'user', 'text', 8.4e252, -918273645, '\"private\"', '{\"private\": 1}')",
     )
     .unwrap();
     let store = Store::open(&path, None).unwrap();
@@ -398,7 +398,7 @@ fn the_log_names_a_damaged_column_but_not_its_value() {
     for column in ["token_count", "timestamp", "tool_calls", "tool_call_uids"] {
         assert!(log.contains(column), "{column} is missing in: {log}");
     }
-    for private in ["private", "8.4", "918273645"] {
+    for private in ["private", "8.4", "918273645", "987654321"] {
         assert!(!log.contains(private), "{log}");
     }
 }
@@ -419,16 +419,16 @@ fn log_of(home: &TempDir, work: impl FnOnce()) -> String {
 fn a_damaged_time_is_in_the_log_and_a_missing_one_is_not() {
     let (home, path) = home_with_session();
     let mut store = Store::open(&path, None).unwrap();
-    store.create_session(&session("damaged")).unwrap();
+    store.create_session(&session("private-session-marker")).unwrap();
     let conn = Connection::open(&path).unwrap();
     conn.execute(
         "UPDATE sessions SET started_at = 8.4e252, ended_at = 8.4e252,
-         message_count = -918273645, tool_call_count = -918273645 WHERE id = 'damaged'",
+         message_count = -918273645, tool_call_count = -918273645 WHERE id = 'private-session-marker'",
         [],
     )
     .unwrap();
     let log = log_of(&home, || {
-        for name in ["s", "damaged"] {
+        for name in ["s", "private-session-marker"] {
             assert_eq!(store.session(&id(name)).unwrap().unwrap().ended_at, None);
         }
     });
@@ -437,7 +437,7 @@ fn a_damaged_time_is_in_the_log_and_a_missing_one_is_not() {
         assert!(log.contains(column), "{log}");
     }
     assert!(log.contains("WARN") && log.contains("damaged"), "{log}");
-    for private in ["8.4", "918273645"] {
+    for private in ["8.4", "918273645", "private-session-marker"] {
         assert!(!log.contains(private), "{log}");
     }
 }

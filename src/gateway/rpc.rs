@@ -131,7 +131,7 @@ struct CreateParams {
     #[serde(default)]
     source: Source,
     cwd: Option<String>,
-    /// The folder for the row in the database. This port has no database.
+    /// The folder for the row in the database. This gateway does not use storage yet.
     #[expect(
         dead_code,
         reason = "`hermes chat` always sends it, so it must not be refused"
@@ -154,7 +154,7 @@ struct ChatParams {
 struct DetachParams {
     session_id: SessionId,
     subscription_id: SubscriptionId,
-    /// Why the person left. Hermes writes it in the database. This port has no database.
+    /// Why the person left. Hermes writes it in the database. This gateway does not use storage yet.
     end_reason: Option<String>,
     /// The new chat of the person, if they left for a new one.
     reset_to_session_id: Option<SessionId>,

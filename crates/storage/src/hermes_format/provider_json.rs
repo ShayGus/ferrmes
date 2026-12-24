@@ -3,7 +3,7 @@ use serde_json::Value;
 
 use super::json;
 
-/// The text for the cell. A text is JSON already. An empty value leaves the cell empty.
+/// The cell encoding for [`ProviderJson`]. Python-falsy values leave the cell empty.
 pub(crate) fn provider_json_to_text(json: &ProviderJson) -> serde_json::Result<Option<String>> {
     match json {
         ProviderJson::Text(text) if text.is_empty() => Ok(None),

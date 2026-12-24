@@ -11,6 +11,7 @@ pub enum Content {
     /// Texts, pictures and other parts, as the provider defines them.
     Parts(Vec<Value>),
     Object(Map<String, Value>),
+    /// Scalar integer content must fit into a signed 64-bit integer when saved to the database.
     Number(Number),
     Bool(bool),
 }
