@@ -177,6 +177,10 @@ impl Object for Function {
             if name == "__signature__" {
                 return Ok(signature(&self, world));
             }
+            if name == "__get__" {
+                let (of, name) = (Val::Object(self), name.to_owned());
+                return Ok(Some(Val::object(Method { of, name })));
+            }
             if name == "__globals__" {
                 let module = self.name.split(':').next().unwrap_or_default();
                 return world.look_up(&format!("{module}:__dict__")).await.map(Some);

@@ -2,6 +2,51 @@
 
 use ferrmes_stdlib::{code, code::*};
 
+/// `approval.threat_patterns:mask_negated_forget`
+fn mask_negated_forget(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let text_ = locals.take("text");
+        world
+            .call(
+                &world
+                    .look_up("approval.threat_patterns:_NEGATED_FORGET")
+                    .await?,
+                "sub",
+                Args::new([
+                    world.closure(
+                        "approval.threat_patterns:mask_negated_forget.<locals>.<lambda>",
+                        &[],
+                        mask_negated_forget_lambda,
+                        vec![Param {
+                            name: "m",
+                            kind: "",
+                            default: None,
+                        }],
+                        &[],
+                    ),
+                    text_.clone(),
+                ]),
+            )
+            .await
+    })
+}
+
+/// `approval.threat_patterns:mask_negated_forget.<locals>.<lambda>`
+fn mask_negated_forget_lambda(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let m = locals.take("m");
+        Ok(op(
+            world,
+            Op::Add,
+            &item(world, &m, &Val::Int(1)).await?,
+            &op(world, Op::Mul, &text(" "), &Val::Int(6)).await?,
+        )
+        .await?)
+    })
+}
+
 /// `approval.threat_patterns:_compile`
 fn compile(locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -141,4 +186,10 @@ fn compile(locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
-pub(super) static NAMES: Names = &[code!("approval.threat_patterns:_compile", compile)];
+pub(super) static NAMES: Names = &[
+    code!(
+        "approval.threat_patterns:mask_negated_forget",
+        mask_negated_forget
+    ),
+    code!("approval.threat_patterns:_compile", compile),
+];

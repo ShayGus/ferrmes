@@ -22,6 +22,7 @@ name without a value is `None` and no `NameError`.
 """
 import ast
 import builtins
+import functools
 import importlib
 import inspect
 import json
@@ -1241,16 +1242,19 @@ class Function:
         return f"list({self.collect(node)})" if isinstance(node, ast.GeneratorExp) else self.value(node)
 
 
-def real_name(name):
-    """The name of a function in the module that has its code. Other modules can import it."""
+def find(name):
+    """The object with this name, such as `cron.jobs:load_jobs`, or `None`."""
     module, _, path = name.partition(":")
     try:
-        thing = importlib.import_module(module)
-        for part in path.split("."):
-            thing = getattr(thing, part)
+        return functools.reduce(getattr, path.split("."), importlib.import_module(module))
     except (AttributeError, ImportError, ValueError):
-        return name
-    return f"{getattr(thing, '__module__', module)}:{getattr(thing, '__qualname__', path)}"
+        return None
+
+
+def real_name(name):
+    """The name of a function in the module that has its code. Other modules can import it."""
+    thing, (module, _, path) = find(name), name.partition(":")
+    return name if thing is None else f"{getattr(thing, '__module__', module)}:{getattr(thing, '__qualname__', path)}"
 
 
 def leave_out(modules, folder):
@@ -1277,13 +1281,20 @@ def leave_out(modules, folder):
             continue
         kept.add(name)
         for code in codes.get(name, ()):
-            todo |= {real_name(text) for text in re.findall(r'"([\w.]+:[\w.]+)"', code)}
+            names = re.findall(r'"([\w.]+:[\w.]+)"', code)
+            todo |= {real_name(text) for text in names}
+            # A name can also be a module, such as `_inbox` in `_inbox.is_inbox_token(part)`.
+            called = [thing for thing in map(find, names) if isinstance(thing, types.ModuleType)]
+            words_of_code = re.findall(r'"(\w+)"', code) if called else ()
+            todo |= {real_name(f"{module.__name__}:{word}") for module in called for word in words_of_code if hasattr(module, word)}
         module, path = name.split(":", 1)
         thing = getattr(sys.modules.get(module), path, None)
         if isinstance(thing, type):
             todo.update(classes.get(name, ()), (f"{base.__module__}:{base.__qualname__}" for base in thing.__mro__))
     for module in modules:
         module.functions = [part for part in module.functions if part[0].split(".<locals>")[0] in kept]
+
+
 def file_name(module):
     return re.sub(r"_+", "_", module.replace(".", "_")).strip("_")
 

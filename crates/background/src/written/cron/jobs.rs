@@ -2,6 +2,63 @@
 
 use ferrmes_stdlib::{code, code::*};
 
+/// `cron.jobs:_ensure_croniter`
+fn ensure_croniter(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        if (world.look_up("cron.jobs:HAS_CRONITER").await?.is_none())
+            && (ordered(
+                world,
+                &call(world, "time:monotonic", Args::default()).await?,
+                &world.look_up("cron.jobs:_croniter_retry_at").await?,
+                std::cmp::Ordering::is_ge,
+            )
+            .await?)
+        {
+            let mut done_1 = block(async {
+                let croniter = world.look_up("croniter:croniter").await?;
+                put_global(world, "cron.jobs", "croniter", croniter.clone()).await?;
+                put_global(world, "cron.jobs", "HAS_CRONITER", Val::Bool(true)).await?;
+                Ok(Flow::Next)
+            })
+            .await;
+            if let Err(error_2) = &done_1 {
+                let error_2 = error_2.clone();
+                if takes(world, &error_2, &world.name("builtins:ImportError")?).await? {
+                    done_1 = block(async {
+                        put_global(
+                            world,
+                            "cron.jobs",
+                            "_croniter_retry_at",
+                            op(
+                                world,
+                                Op::Add,
+                                &call(world, "time:monotonic", Args::default()).await?,
+                                &world.look_up("cron.jobs:_CRONITER_RETRY_SECONDS").await?,
+                            )
+                            .await?,
+                        )
+                        .await?;
+                        Ok(Flow::Next)
+                    })
+                    .await;
+                }
+            }
+            match done_1? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
+        }
+        call(
+            world,
+            "builtins:bool",
+            Args::new([world.look_up("cron.jobs:HAS_CRONITER").await?]),
+        )
+        .await
+    })
+}
+
 /// `cron.jobs:_CronStorePaths.for_dir`
 fn cron_store_paths_for_dir(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -999,6 +1056,243 @@ fn parse_aware(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `cron.jobs:_compute_grace_seconds`
+fn compute_grace_seconds(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let schedule = locals.take("schedule");
+        let grace_minutes = locals.take("grace_minutes");
+        let override_ = world
+            .call(
+                &world.look_up("cron.jobs:jobs_time").await?,
+                "grace_seconds_override",
+                Args::new([grace_minutes.clone()]),
+            )
+            .await?;
+        if !override_.is_none() {
+            return call(
+                world,
+                "builtins:max",
+                Args::new([
+                    override_.clone(),
+                    world.look_up("cron.jobs:_MIN_GRACE_SECONDS").await?,
+                ]),
+            )
+            .await;
+        }
+        let period_seconds = call(
+            world,
+            "cron.jobs:_schedule_cadence_seconds",
+            Args::new([schedule.clone()]),
+        )
+        .await?;
+        if !world.is_true(&period_seconds).await? {
+            return world.look_up("cron.jobs:_MIN_GRACE_SECONDS").await;
+        }
+        call(
+            world,
+            "builtins:max",
+            Args::new([
+                world.look_up("cron.jobs:_MIN_GRACE_SECONDS").await?,
+                call(
+                    world,
+                    "builtins:min",
+                    Args::new([
+                        op(
+                            world,
+                            Op::Floor,
+                            &call(world, "builtins:int", Args::new([period_seconds.clone()]))
+                                .await?,
+                            &Val::Int(2),
+                        )
+                        .await?,
+                        world.look_up("cron.jobs:_MAX_GRACE_SECONDS").await?,
+                    ]),
+                )
+                .await?,
+            ]),
+        )
+        .await
+    })
+}
+
+/// `cron.jobs:_schedule_cadence_seconds`
+fn schedule_cadence_seconds(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let schedule = locals.take("schedule");
+        if !(world
+            .is_instance(&schedule, &world.name("builtins:dict")?)
+            .await?)
+        {
+            return Ok(Val::None);
+        }
+        let kind = world
+            .call(&schedule, "get", Args::new([text("kind")]))
+            .await?;
+        if equal(world, &kind, &text("interval")).await? {
+            let minutes = world
+                .call(&schedule, "get", Args::new([text("minutes")]))
+                .await?;
+            let mut done_1 = block(async {
+                return Ok(Flow::Return(if world.is_true(&minutes).await? {
+                    op(
+                        world,
+                        Op::Mul,
+                        &call(world, "builtins:float", Args::new([minutes.clone()])).await?,
+                        &Val::Float(60.0),
+                    )
+                    .await?
+                } else {
+                    Val::None
+                }));
+            })
+            .await;
+            if let Err(error_2) = &done_1 {
+                let error_2 = error_2.clone();
+                if takes(
+                    world,
+                    &error_2,
+                    &Val::tuple([
+                        world.name("builtins:TypeError")?,
+                        world.name("builtins:ValueError")?,
+                    ]),
+                )
+                .await?
+                {
+                    done_1 = block(async {
+                        return Ok(Flow::Return(Val::None));
+                    })
+                    .await;
+                }
+            }
+            match done_1? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
+        }
+        if (!equal(world, &kind, &text("cron")).await?)
+            || !(world
+                .is_true(&call(world, "cron.jobs:_ensure_croniter", Args::default()).await?)
+                .await?)
+            || (world.look_up("cron.jobs:croniter").await?.is_none())
+        {
+            return Ok(Val::None);
+        }
+        let expr = world
+            .call(&schedule, "get", Args::new([text("expr")]))
+            .await?;
+        if !world.is_true(&expr).await? {
+            return Ok(Val::None);
+        }
+        if contains(
+            world,
+            &world.look_up("cron.jobs:_cron_cadence_cache").await?,
+            &expr,
+        )
+        .await?
+        {
+            return item(
+                world,
+                &world.look_up("cron.jobs:_cron_cadence_cache").await?,
+                &expr,
+            )
+            .await;
+        }
+        let mut result = Val::None;
+        let mut done_3 = block(async {
+            let it = call(
+                world,
+                "cron.jobs:croniter",
+                Args::new([
+                    expr.clone(),
+                    call(world, "cron.jobs:_hermes_now", Args::default()).await?,
+                ]),
+            )
+            .await?;
+            let first = world
+                .call(
+                    &it,
+                    "get_next",
+                    Args::new([world.look_up("cron.jobs:datetime").await?]),
+                )
+                .await?;
+            let gap = world
+                .call(
+                    &op(
+                        world,
+                        Op::Sub,
+                        &world
+                            .call(
+                                &it,
+                                "get_next",
+                                Args::new([world.look_up("cron.jobs:datetime").await?]),
+                            )
+                            .await?,
+                        &first,
+                    )
+                    .await?,
+                    "total_seconds",
+                    Args::default(),
+                )
+                .await?;
+            result = if ordered(world, &gap, &Val::Int(0), std::cmp::Ordering::is_gt).await? {
+                gap.clone()
+            } else {
+                Val::None
+            };
+            Ok(Flow::Next)
+        })
+        .await;
+        if let Err(error_4) = &done_3 {
+            let error_4 = error_4.clone();
+            if takes(world, &error_4, &world.name("builtins:Exception")?).await? {
+                done_3 = block(async {
+                    result = Val::None;
+                    Ok(Flow::Next)
+                })
+                .await;
+            }
+        }
+        match done_3? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        if ordered(
+            world,
+            &call(
+                world,
+                "builtins:len",
+                Args::new([world.look_up("cron.jobs:_cron_cadence_cache").await?]),
+            )
+            .await?,
+            &Val::Int(256),
+            std::cmp::Ordering::is_ge,
+        )
+        .await?
+        {
+            world
+                .call(
+                    &world.look_up("cron.jobs:_cron_cadence_cache").await?,
+                    "clear",
+                    Args::default(),
+                )
+                .await?;
+        }
+        let new_5 = result.clone();
+        put_item(
+            world,
+            &world.look_up("cron.jobs:_cron_cadence_cache").await?,
+            &expr,
+            new_5,
+        )
+        .await?;
+        Ok(result.clone())
+    })
+}
+
 /// `cron.jobs:_with_job`
 fn with_job(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -1333,6 +1627,7 @@ fn ambiguous_job_reference_init(mut locals: Locals) -> BoxFuture<'static, Result
 }
 
 pub(super) static NAMES: Names = &[
+    code!("cron.jobs:_ensure_croniter", ensure_croniter),
     code!(
         "cron.jobs:_CronStorePaths.for_dir",
         cron_store_paths_for_dir
@@ -1355,6 +1650,11 @@ pub(super) static NAMES: Names = &[
     code!("cron.jobs:_ensure_cron_dir", ensure_cron_dir),
     code!("cron.jobs:_ensure_aware", ensure_aware),
     code!("cron.jobs:_parse_aware", parse_aware),
+    code!("cron.jobs:_compute_grace_seconds", compute_grace_seconds),
+    code!(
+        "cron.jobs:_schedule_cadence_seconds",
+        schedule_cadence_seconds
+    ),
     code!("cron.jobs:_with_job", with_job),
     code!("cron.jobs:_normalize_workdir", normalize_workdir),
     code!(

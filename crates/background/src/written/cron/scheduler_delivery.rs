@@ -1901,6 +1901,53 @@ fn iter_home_target_platforms(locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `cron.scheduler_delivery:_relay_fronted_delivery_platforms`
+fn relay_fronted_delivery_platforms(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let connected = locals.take("connected");
+        if !contains(world, &connected, &text("relay")).await? {
+            return call(world, "builtins:set", Args::default()).await;
+        }
+        let mut done_1 = block(async {
+            let relay_fronted_platforms = world
+                .look_up("gateway.relay:relay_fronted_platforms")
+                .await?;
+            return Ok(Flow::Return(
+                world
+                    .call(&relay_fronted_platforms, "__call__", Args::default())
+                    .await?,
+            ));
+        })
+        .await;
+        if let Err(error_2) = &done_1 {
+            let error_2 = error_2.clone();
+            if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
+                done_1 = block(async {
+                    world
+                        .call(
+                            &world.look_up("cron.scheduler_delivery:logger").await?,
+                            "debug",
+                            Args::new([text("relay fronted-platform lookup failed")])
+                                .with("exc_info", error_2.clone()),
+                        )
+                        .await?;
+                    return Ok(Flow::Return(
+                        call(world, "builtins:set", Args::default()).await?,
+                    ));
+                })
+                .await;
+            }
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::None)
+    })
+}
+
 /// `cron.scheduler_delivery:_origin_thread_is_stale`
 fn origin_thread_is_stale(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -2560,6 +2607,63 @@ fn resolve_single_delivery_target_lambda(mut locals: Locals) -> BoxFuture<'stati
             Args::new([job.get(), text("origin")]).with("skipped", skipped.get()),
         )
         .await?)
+    })
+}
+
+/// `cron.scheduler_delivery:_get_standalone_send_timeout`
+fn get_standalone_send_timeout(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let mut done_1 = block(async {
+            let cfg = world
+                .call(
+                    &world.look_up("cron.scheduler_delivery:_sched").await?,
+                    "load_config",
+                    Args::default(),
+                )
+                .await?;
+            let value = call(
+                world,
+                "builtins:int",
+                Args::new([world
+                    .call(
+                        &world
+                            .call(
+                                &cfg,
+                                "get",
+                                Args::new([text("cron"), NewDict::default().done()]),
+                            )
+                            .await?,
+                        "get",
+                        Args::new([text("standalone_send_timeout_seconds"), Val::Int(60)]),
+                    )
+                    .await?]),
+            )
+            .await?;
+            return Ok(Flow::Return(
+                if ordered(world, &value, &Val::Int(0), std::cmp::Ordering::is_gt).await? {
+                    value.clone()
+                } else {
+                    Val::Int(60)
+                },
+            ));
+        })
+        .await;
+        if let Err(error_2) = &done_1 {
+            let error_2 = error_2.clone();
+            if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
+                done_1 = block(async {
+                    return Ok(Flow::Return(Val::Int(60)));
+                })
+                .await;
+            }
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::None)
     })
 }
 
@@ -7385,6 +7489,10 @@ pub(super) static NAMES: Names = &[
         iter_home_target_platforms
     ),
     code!(
+        "cron.scheduler_delivery:_relay_fronted_delivery_platforms",
+        relay_fronted_delivery_platforms
+    ),
+    code!(
         "cron.scheduler_delivery:_origin_thread_is_stale",
         origin_thread_is_stale
     ),
@@ -7396,6 +7504,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "cron.scheduler_delivery:_resolve_single_delivery_target",
         resolve_single_delivery_target
+    ),
+    code!(
+        "cron.scheduler_delivery:_get_standalone_send_timeout",
+        get_standalone_send_timeout
     ),
     code!("cron.scheduler_delivery:bot_chat_message", bot_chat_message),
     code!(

@@ -392,7 +392,8 @@ impl Session {
         let request = self.client_for(&args)?.request(method.clone(), &url);
         let mut request = self.prepare(request, &args)?;
         if let Some(value) = args.named("json") {
-            request = request.json(&to_json(value)?);
+            let text = to_json(value, false, &world).await?;
+            request = request.typed("application/json", Body::Bytes(text.into()));
         } else if let Some(data) = args.named("data") {
             request = with_data(request, data, &world).await?;
         }

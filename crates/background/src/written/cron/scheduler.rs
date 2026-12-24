@@ -138,6 +138,19 @@ fn interpreter_shutting_down(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `cron.scheduler:_is_fd_exhaustion_text`
+fn is_fd_exhaustion_text(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let text_ = locals.take("text");
+        let lowered = world.call(&text_, "lower", Args::default()).await?;
+        Ok(Val::Bool(
+            (contains(world, &lowered, &text("too many open files")).await?)
+                || (contains(world, &lowered, &text("emfile")).await?),
+        ))
+    })
+}
+
 /// `cron.scheduler:_cron_cleanup_timeout_seconds`
 fn cron_cleanup_timeout_seconds(locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -1509,6 +1522,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "cron.scheduler:_interpreter_shutting_down",
         interpreter_shutting_down
+    ),
+    code!(
+        "cron.scheduler:_is_fd_exhaustion_text",
+        is_fd_exhaustion_text
     ),
     code!(
         "cron.scheduler:_cron_cleanup_timeout_seconds",

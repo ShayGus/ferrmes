@@ -607,10 +607,9 @@ impl World {
 
     /// The Python program, for a function that the gateway shares with the agent.
     pub(crate) fn outside_of_helper(&self, name: &str) -> Option<&Arc<dyn Outside>> {
-        self.0
-            .outside
-            .get()
-            .filter(|_| !hermes::is_gateway(module_of(name)))
+        let module = module_of(name);
+        let is_helper = hermes::has_module(module) && !hermes::is_gateway(module);
+        self.0.outside.get().filter(|_| is_helper)
     }
 
     /// How a class of a library reads this field, which depends on the class or on the object.
