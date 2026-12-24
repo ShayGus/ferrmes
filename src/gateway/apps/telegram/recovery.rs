@@ -28,7 +28,7 @@ use crate::gateway::{
 pub(super) const RECOVERY: &str = "_polling_error_task";
 /// The last call of the library before it stops to get messages.
 const LAST_CALL: &str = "updater._Updater__polling_cleanup_cb";
-const HEARTBEAT: &str = "_polling_heartbeat_task";
+pub(super) const HEARTBEAT: &str = "_polling_heartbeat_task";
 const CONFLICT: &str = "telegram_polling_conflict";
 const CLOSE_OLD: &str = "plugins.platforms.telegram.adapter:TelegramAdapter._orphan_and_rebuild_polling_client.\
                          <locals>._orphan_aclose";
@@ -613,7 +613,7 @@ impl<'a> Adapter<'a> {
     }
 }
 
-fn error_of(call: &Call) -> Done<HermesError> {
+pub(super) fn error_of(call: &Call) -> Done<HermesError> {
     call.get("error").ok_or_else(for_python)
 }
 
