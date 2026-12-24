@@ -2,6 +2,7 @@
 
 pub mod address;
 pub mod files;
+pub mod mimes;
 pub mod pattern;
 pub mod python;
 pub mod rules;

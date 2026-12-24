@@ -10,6 +10,7 @@ publish = false
 workspace = true
 
 [dependencies]
+axum.workspace = true
 ferrmes-base.workspace = true
 base64.workspace = true
 brotli-decompressor.workspace = true
@@ -28,6 +29,7 @@ tokio.workspace = true
 tokio-rustls.workspace = true
 tokio-tungstenite.workspace = true
 tokio-util = { workspace = true, features = ["io"] }
+tower-http.workspace = true
 tower-service.workspace = true
 tracing.workspace = true
 url.workspace = true

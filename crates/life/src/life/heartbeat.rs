@@ -1,11 +1,12 @@
 //! The sign of life of the gateway: a small file that it writes each half minute. It is a part of
 //! `gateway/shutdown_watchdog.py` of Hermes, with `gateway/run_startup_liveness.py`.
 //!
-//! The threads that end a gateway that hangs stay in Python: they must work when nothing else does.
+//! The threads that end a gateway that hangs are in `watchdog.rs`.
 
 use std::{fs, io::Write, path::Path};
 
 use rustix::process::{Pid, test_kill_process};
+use serde::de::IgnoredAny;
 use serde_json::{Map, Value, json};
 
 use super::{
@@ -21,7 +22,7 @@ use crate::{
         HermesError, Rule,
         live::Live,
         macros::{flow, plain},
-        values::{HermesPath, Tuple},
+        values::{Bytes, HermesPath, Tuple},
     },
     time::now,
 };
@@ -37,6 +38,22 @@ const USUAL_GRACE: &str = "gateway.shutdown_watchdog:DEFAULT_SHUTDOWN_WATCHDOG_G
 const GUARDS: &str = "gateway.run_startup_liveness";
 
 pub(super) const RULES: &[Rule] = &[
+    // Another program asks for one letter. Only an event loop that goes on can send it.
+    flow!(
+        "gateway.shutdown_watchdog:_tick_socket_handler",
+        |call| async {
+            let writer = Live::argument(call, "writer");
+            let answer = async {
+                writer
+                    .call::<IgnoredAny>("write", [Bytes(b"1".to_vec())])
+                    .await?;
+                writer.call::<IgnoredAny>("drain", ()).await
+            };
+            let answer = except(answer.await);
+            except(writer.call::<IgnoredAny>("close", ()).await)?.ok();
+            answer.map(drop)
+        }
+    ),
     plain!(
         "gateway.shutdown_watchdog:_coerce_float",
         &[],
@@ -132,7 +149,7 @@ pub(super) const RULES: &[Rule] = &[
 ];
 
 /// `max(float(value), floor)`, or the usual number for something that is no number.
-fn at_least(value: &Value, usual: &Value, floor: f64) -> Value {
+pub(super) fn at_least(value: &Value, usual: &Value, floor: f64) -> Value {
     match as_float(value) {
         // `max` of Python keeps its first value if the comparison says no, as with `nan`.
         Some(number) if number < floor => float(floor),

@@ -6,6 +6,7 @@ mod admission;
 mod auth;
 mod authors;
 mod backoff;
+mod begin;
 mod diagnostics;
 mod egress;
 mod link;
@@ -27,6 +28,7 @@ pub static RULES: &[&[Rule]] = &[
     auth::RULES,
     authors::RULES,
     backoff::RULES,
+    begin::RULES,
     diagnostics::RULES,
     egress::RULES,
     link::RULES,

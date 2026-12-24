@@ -60,7 +60,9 @@ let_underscore_must_use = "deny"
 ferrmes-base = { path = "crates/base" }
 ferrmes-objects = { path = "crates/objects" }
 ferrmes-slack = { path = "crates/slack" }
+ferrmes-discord = { path = "crates/discord" }
 ferrmes-net = { path = "crates/net" }
+ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }
@@ -71,18 +73,21 @@ ferrmes-web = { path = "crates/web" }
 ferrmes-life = { path = "crates/life" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
+ferrmes-telegram = { path = "crates/telegram" }
 ferrmes-apps = { path = "crates/apps" }
 ferrmes-relay = { path = "crates/relay" }
-ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-google-chat = { path = "crates/google_chat" }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 ferrmes-teams = { path = "crates/teams" }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
 brotli-decompressor = "6.4.2"
+bytes = "1.12.2"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 cookie_store = "0.22.1"
-encoding_rs = "0.8.35"
+dns-lookup = "4.0.2"
+encoding_rs = "0.8.44"
 fancy-regex = "0.22.0"
 fastrand = "2.5.0"
 flate2 = "1.1.11"
@@ -96,6 +101,7 @@ hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", 
 indexmap = "2.15.0"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
+md-5 = "0.11.0"
 percent-encoding = "2.3.2"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
@@ -113,9 +119,11 @@ tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process",
 tokio-rustls = "0.26.6"
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
+tower-http = { version = "0.7.1", features = ["set-header"] }
 tower-service = "0.3.3"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
+twilight-http-ratelimiting = "0.18.0"
 unicode-normalization = "0.1.26"
 unicode-width = "0.2.3"
 url = { version = "2.5.9", features = ["serde"] }

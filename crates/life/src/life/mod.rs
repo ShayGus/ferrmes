@@ -1,5 +1,6 @@
 //! The life of the gateway: how it starts and ends, and what other programs can read about it.
 
+mod backstop;
 mod boot;
 mod boots;
 mod cache_edge;
@@ -9,6 +10,7 @@ mod control_server;
 mod disk_care;
 mod drain;
 mod drain_watch;
+mod dump;
 mod forensics;
 mod heartbeat;
 mod homes;
@@ -27,10 +29,12 @@ mod memory;
 mod objects;
 mod old_code;
 mod old_packages;
+mod ownership;
 mod pause;
 mod process;
 mod ready;
 mod records;
+mod report;
 mod resolve;
 mod restart;
 mod restart_help;
@@ -42,6 +46,7 @@ mod stall;
 mod start;
 mod state;
 mod status;
+mod status_writer;
 mod stop;
 mod stuck;
 mod suspend;
@@ -50,10 +55,12 @@ mod systemd;
 mod takeover;
 mod tickets;
 mod tokens;
+mod watchdog;
 
 use super::rules::Rule;
 
 pub static RULES: &[&[Rule]] = &[
+    backstop::RULES,
     boot::jobs::RULES,
     boot::program::RULES,
     boot::replace::RULES,
@@ -72,6 +79,7 @@ pub static RULES: &[&[Rule]] = &[
     idle_gates::RULES,
     scopes::RULES,
     sessions_only::RULES,
+    dump::RULES,
     forensics::RULES,
     heartbeat::RULES,
     homes::RULES,
@@ -125,5 +133,14 @@ pub static RULES: &[&[Rule]] = &[
     systemd::RULES,
     takeover::RULES,
     tickets::RULES,
+    ownership::RULES,
+    report::RULES[0],
+    report::RULES[1],
+    report::RULES[2],
+    report::RULES[3],
+    report::RULES[4],
+    report::RULES[5],
+    status_writer::RULES,
     tokens::RULES,
+    watchdog::RULES,
 ];

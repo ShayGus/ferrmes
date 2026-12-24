@@ -35,6 +35,7 @@ pub mod error;
 mod pool;
 pub mod proxy;
 pub mod reply;
+pub mod server;
 pub mod socket;
 pub mod trust;
 pub mod upgrade;
