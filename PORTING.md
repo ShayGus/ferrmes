@@ -18,7 +18,7 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Delivery and live text | 74 | 23,546 | 1,249 | 448 |
 | Queue and turns | 94 | 44,066 | 1,969 | 656 |
 | Who may write, and which chat | 50 | 18,531 | 1,050 | 885 |
-| Commands and chat control | 177 | 60,150 | 2,406 | 1104 |
+| Commands and chat control | 177 | 60,150 | 2,406 | 1199 |
 | Chat apps | 183 | 62,909 | 3,318 | 0 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 244 |
 | Relay | 20 | 6,970 | 320 | 0 |
@@ -28,7 +28,7 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 
 `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
 
-The older terminal server of Hermes (`tui_gateway`) can also run as a program of its own, without a gateway. `test-kit/lists/not_reached.tsv` names its functions that a running gateway cannot reach, each with the reason. They do not need Rust code. `python3 test-kit/not_reached.py --write` writes the list from the code of Hermes.
+The older terminal server of Hermes (`tui_gateway`) can also run as a program of its own, without a gateway. `test-kit/lists/not_reached.tsv` names its functions that a running gateway cannot reach, each with the reason. They do not need Rust code. `python3 test-kit/not_reached.py --write` writes the list from the code of Hermes. `test-kit/lists/ran.tsv` has the functions that ran in real gateways, with the number of test cases in which each one ran; `test-kit/ran.py` records it in about 6 minutes.
 
 ## What it costs today, and how Python goes away
 

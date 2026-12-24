@@ -51,7 +51,7 @@ import types
 from os import environ, getpid, getpid as here
 from queue import SimpleQueue
 
-from ferrmes_wire import Codec
+from ferrmes_wire import Codec, module as module_of
 
 RULES = None  # the `Rules` of this process
 
@@ -350,7 +350,7 @@ class Rules:
         if not colon:
             value = follow(args, path[1:] if path.startswith(".") else f"self.{path}")
         else:
-            value = follow(vars(importlib.import_module(module)) if module else self.python[name][2], path)
+            value = follow(vars(module_of(module)) if module else self.python[name][2], path)
         return value() if need.endswith("()") else value
 
     def _do(self, name, values, message):
