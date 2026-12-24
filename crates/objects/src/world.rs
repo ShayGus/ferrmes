@@ -538,7 +538,9 @@ impl World {
                 if let Some((class, method)) = path.rsplit_once('.')
                     && let Some(Native::Class { .. } | Native::Error(_)) =
                         self.0.natives.get(format!("{module}:{class}").as_str())
-                    && (!method.starts_with("__") || method == "__init__")
+                    && (!method.starts_with("__")
+                        || method == "__init__"
+                        || types::has_item_method(class, method))
                 {
                     return Ok(Val::object(Function::new(name)));
                 }

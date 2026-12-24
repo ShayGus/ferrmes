@@ -226,6 +226,17 @@ pub(crate) fn has(value: &Val, name: &str) -> bool {
     lists.iter().any(|list| list.contains(&name))
 }
 
+/// Whether a class has this method for its places, such as `dict.__setitem__`. A class of Hermes that extends the class
+/// calls it.
+pub(crate) fn has_item_method(class: &str, name: &str) -> bool {
+    let methods = match class {
+        "list" => LIST,
+        "dict" => DICT,
+        _ => return false,
+    };
+    methods.contains(&name)
+}
+
 /// The things in a value that has them already.
 pub(crate) fn items(value: &Val) -> Option<Vec<Val>> {
     Some(match value {
