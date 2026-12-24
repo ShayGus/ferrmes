@@ -145,7 +145,7 @@ pub const RULES: &[Rule] = &[
 pub(super) type Extra = Map<String, Value>;
 
 /// The words for no.
-const NO: [&str; 4] = ["false", "0", "no", "off"];
+pub(super) const NO: [&str; 4] = ["false", "0", "no", "off"];
 
 async fn is_other_profile(any: &Live<'_>) -> Step<bool> {
     Ok(own(any, "_profile_scoped").call::<Truth>("", ()).await?.0)
@@ -158,7 +158,12 @@ async fn secret(any: &Live<'_>, name: &str) -> Step<String> {
 }
 
 /// A setting that is no secret, or `None`.
-async fn setting(any: &Live<'_>, variable: &str, extra: &Extra, key: &str) -> Step<Value> {
+pub(super) async fn setting(
+    any: &Live<'_>,
+    variable: &str,
+    extra: &Extra,
+    key: &str,
+) -> Step<Value> {
     if !is_other_profile(any).await? {
         return own(any, "os.getenv").call("", [variable]).await;
     }
@@ -170,7 +175,7 @@ async fn setting(any: &Live<'_>, variable: &str, extra: &Extra, key: &str) -> St
     })
 }
 
-async fn setting_or(
+pub(super) async fn setting_or(
     any: &Live<'_>,
     variable: &str,
     extra: &Extra,

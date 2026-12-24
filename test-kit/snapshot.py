@@ -51,10 +51,12 @@ import types
 import weakref
 from pathlib import Path, PurePath
 
+import pieces
+
 KIT = Path(__file__).resolve().parent
-HERMES, PYTHON, TARGET = KIT / "hermes", KIT / "venv/bin/python", KIT.parent / "crates/objects/src/hermes.json"
+HERMES, PYTHON, TARGET = (KIT / "hermes").resolve(), KIT / "venv/bin/python", KIT.parent / "crates/objects/src/hermes.json"
 FOLDERS = ("gateway", "tui_gateway", "plugins/platforms")
-# The helpers that the gateway shares with the agent. `crates/helpers` has them in Rust.
+# The helpers that the gateway shares with the agent. See `helpers`.
 HELPERS = frozenset("""
     agent.async_utils agent.deadline agent.estop agent.file_safety agent.i18n agent.i18n_languages
     agent.interrupt_compat agent.monitoring.gateway_health agent.monitoring.gateway_health_export agent.proxy_bypass
@@ -62,18 +64,20 @@ HELPERS = frozenset("""
     agent.safe_worker_policy agent.secret_scope hermes_cli._startup_fast hermes_cli._subprocess_compat
     hermes_cli.active_sessions hermes_cli.approval_mode hermes_cli.cli_config_load hermes_cli.config
     hermes_cli.config_backend hermes_cli.config_backend_selection hermes_cli.config_backups
-    hermes_cli.config_credential_values hermes_cli.config_effective hermes_cli.config_env_refs hermes_cli.config_home
+    hermes_cli.config_credential_values hermes_cli.config_defaults hermes_cli.config_effective hermes_cli.config_env_refs
+    hermes_cli.config_home hermes_cli.config_issues hermes_cli.config_model_section hermes_cli.config_provider_env
     hermes_cli.config_migrations hermes_cli.config_providers hermes_cli.config_read_errors hermes_cli.config_schema
-    hermes_cli.config_secret_display hermes_cli.config_store hermes_cli.config_strict_read hermes_cli.dotenv_parser
+    hermes_cli.config_secret_display hermes_cli.config_store hermes_cli.config_strict_read hermes_cli.default_soul
+    hermes_cli.dotenv_parser
     hermes_cli.env_loader hermes_cli.gateway hermes_cli.gateway_client hermes_cli.gateway_lock_repair
     hermes_cli.gateway_migrate hermes_cli.gateway_migrate_guards hermes_cli.gateway_multiplex_mode
     hermes_cli.gateway_multiplex_served hermes_cli.gateway_runtime hermes_cli.gateway_runtime_attach
     hermes_cli.gateway_runtime_discovery hermes_cli.gateway_runtime_multiplex hermes_cli.home_data_layout
     hermes_cli.home_layout hermes_cli.install_identity hermes_cli.isolated_scope hermes_cli.lifecycle
-    hermes_cli.managed_scope hermes_cli.mem_trim hermes_cli.process_identity hermes_cli.profile_channels
+    hermes_cli.managed_scope hermes_cli.mem_trim hermes_cli.moa_config hermes_cli.process_identity hermes_cli.profile_channels
     hermes_cli.profile_env hermes_cli.profiles hermes_cli.profiles_run_elsewhere hermes_cli.reasoning_persistent
     hermes_cli.resource_limits hermes_cli.runtime_readiness hermes_cli.secret_snapshot hermes_cli.security_advisories
-    hermes_cli.security_audit_startup hermes_cli.status_report hermes_cli.timefmt hermes_cli.update_lock
+    hermes_cli.security_audit_startup hermes_cli.status_report hermes_cli.terminal_env hermes_cli.timefmt hermes_cli.update_lock
     hermes_cli.update_proxy_env hermes_cli.version_info hermes_constants hermes_dir_acl hermes_logging
     hermes_platform.declaration hermes_platform.host.facts hermes_platform.resolver.core hermes_platform.resolver.git
     hermes_scope hermes_startup_watchdog hermes_state_loop_guard hermes_time hermes_yaml pm.environments_adopt
@@ -88,16 +92,30 @@ KINDS = {inspect.Parameter.POSITIONAL_ONLY: "/", inspect.Parameter.POSITIONAL_OR
 PLAIN = (type(None), bool, int, float, str)
 
 
+@functools.cache
+def helpers():
+    """The modules of `HELPERS` that Rust has with all their functions. Until then a module stays in the Python program with
+    its values, because the store would not find its other functions."""
+    done = pieces.in_rust()
+
+    def is_done(module):
+        path = HERMES / (module.replace(".", "/") + ".py")
+        names = pieces.functions(path if path.exists() else path.with_suffix("") / "__init__.py")
+        return names and done.issuperset(f"{module}:{name}" for name in names)
+
+    return frozenset(filter(is_done, HELPERS))
+
+
 def modules():
     for folder in FOLDERS:
         for path in sorted((HERMES / folder).rglob("*.py")):
             yield path.relative_to(HERMES).as_posix().removesuffix(".py").removesuffix("/__init__").replace("/", ".")
-    yield from sorted(HELPERS)
+    yield from sorted(helpers())
 
 
 def is_ours(name):
     return ((name or "").startswith(("gateway.", "tui_gateway.", "plugins.platforms."))
-            or name in ("gateway", "tui_gateway") or name in HELPERS)
+            or name in ("gateway", "tui_gateway") or name in helpers())
 
 
 @functools.cache

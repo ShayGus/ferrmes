@@ -6,7 +6,6 @@ use hyper::{
     Method, StatusCode,
     header::{self, HeaderValue},
 };
-use hyper_util::rt::TokioIo;
 use tokio::time::{Instant, timeout_at};
 use tokio_tungstenite::tungstenite::{
     handshake::{client::generate_key, derive_accept_key},
@@ -120,9 +119,8 @@ impl SocketRequest {
             };
             request = request.header("Sec-WebSocket-Protocol", &protocols.join(comma));
         }
-        let (answer, lease) = request.following(true).upgrade().await?;
+        let answer = request.following(true).upgrade().await?;
         let status = answer.status();
-        //  has another text than .
         let refused = |aiohttp: &str, websockets: &str| {
             let text = match library {
                 Library::Websockets => websockets.to_owned(),
@@ -179,20 +177,10 @@ impl SocketRequest {
         let protocol = chosen
             .find(|name| protocols.iter().any(|known| known == name))
             .map(str::to_owned);
-        let wire = hyper::upgrade::on(answer).await;
-        let wire = wire.map_err(|error| {
+        let wire = answer.upgrade().await.map_err(|error| {
             let why = "The connection did not switch";
             refused(why, why).because(error)
         })?;
-        // The task of the connection ends on its own after the switch.
-        lease.connection.runs.detach();
-        drop(lease.pool);
-        Ok(Socket::open(
-            Box::new(TokioIo::new(wire)),
-            Role::Client,
-            protocol,
-            options,
-        )
-        .await)
+        Ok(Socket::open(Box::new(wire), Role::Client, protocol, options).await)
     }
 }

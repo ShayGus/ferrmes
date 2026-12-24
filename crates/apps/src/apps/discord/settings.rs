@@ -180,7 +180,7 @@ pub(super) const RULES: &[Rule] = &[
         |call| {
             let me = Live::argument(&call, "self");
             async {
-                // The names stay in Python, because the tests of Hermes read them there too.
+                // The names are in the module of Hermes, because its tests read them there too.
                 let names = me.other(&format!("{HERE}_GATE_ENV_KEYS"));
                 let values = each(&me.other(&format!("{HERE}_scoped_gate_env")), &names).await?;
                 let pairs = me
