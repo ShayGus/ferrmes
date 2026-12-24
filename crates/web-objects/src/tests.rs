@@ -23,7 +23,7 @@ async fn server(answer: &'static str) -> String {
 }
 
 fn world() -> World {
-    World::new(crate::names())
+    World::new(crate::names().chain(ferrmes_stdlib::NAMES.iter().copied()))
 }
 
 async fn make(world: &World, name: &str, args: Args) -> Val {
@@ -159,4 +159,86 @@ impl ferrmes_objects::Object for Refuses {
         };
         Box::pin(async move { Ok(world.later(refusal)) })
     }
+}
+
+/// `utils.url_safety` of Hermes 1.0.8 gives these answers.
+#[test]
+fn a_link_leads_only_to_public_addresses() {
+    for (address, is_public) in [
+        ("8.8.8.8", true),
+        ("2606:4700::1111", true),
+        ("192.0.0.9", true),
+        ("0.0.0.0", false),
+        ("127.0.0.1", false),
+        ("10.0.0.1", false),
+        ("169.254.169.254", false),
+        ("100.64.0.1", false),
+        ("::1", false),
+        ("::ffff:10.0.0.1", false),
+        ("64:ff9b::a00:1", false),
+        ("2002:a00:1::", false),
+    ] {
+        let refusal = crate::url_safety::refusal(address.parse().unwrap(), false, &[]);
+        assert_eq!(refusal.is_none(), is_public, "{address}");
+    }
+}
+
+/// `utils.url_safety` of Hermes 1.0.8 gives these answers.
+#[tokio::test]
+async fn an_address_that_can_be_read_in_two_ways_is_not_safe() {
+    let world = world();
+    for url in [
+        "http://a@8.8.8.8/",
+        "http://metadata.google.internal/",
+        "http:///a",
+        "ftp://8.8.8.8/",
+        "file:///etc/passwd",
+        "",
+    ] {
+        let args = Args::new([url.into()]);
+        let answer = make(&world, "utils.url_safety:is_safe_url", args).await;
+        assert!(!answer.is_true(), "{url}");
+    }
+}
+
+#[tokio::test]
+async fn a_stream_reads_and_writes_lines() {
+    let world = world();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut wire, _) = listener.accept().await.unwrap();
+        let mut line = [0; 6];
+        wire.read_exact(&mut line).await.unwrap();
+        wire.write_all(&line).await.unwrap();
+        wire.write_all(b"end").await.unwrap();
+    });
+    let open = world.name("asyncio:open_connection").unwrap();
+    let args = Args::new(["127.0.0.1".into(), i64::from(port).into()]);
+    let ends = wait(&world, &open, "__call__", args).await.unwrap();
+    let end = async |place: i64| {
+        let args = Args::new([place.into()]);
+        world.call(&ends, "__getitem__", args).await.unwrap()
+    };
+    let (reader, writer) = (end(0).await, end(1).await);
+    let line = Args::new([b"NICK\r\n".to_vec().into()]);
+    world.call(&writer, "write", line).await.unwrap();
+    wait(&world, &writer, "drain", Args::default())
+        .await
+        .unwrap();
+    for text in ["b'NICK\\r\\n'", "b'end'", "b''"] {
+        let line = wait(&world, &reader, "readline", Args::default()).await;
+        assert_eq!(line.unwrap().repr(), text);
+    }
+    world.call(&writer, "close", Args::default()).await.unwrap();
+}
+
+#[tokio::test]
+async fn starlette_makes_an_answer_with_json() {
+    let world = world();
+    let content = Val::from_iter([("a", 1_i64)]);
+    let args = Args::new([content, 403_i64.into()]);
+    let page = make(&world, "starlette.responses:JSONResponse", args).await;
+    assert_eq!(field(&page, "status_code").int(), Some(403));
+    assert_eq!(field(&page, "body").repr(), "b'{\"a\":1}'");
 }
