@@ -1153,6 +1153,12 @@ impl World {
                 .await
                 .map(drop);
         }
+        if let Some(object) = value.as_object::<Instance>()
+            && let Some(field) = object.class.descriptor(name, "__set__", self)
+        {
+            let args = Args::new([value.clone(), new]);
+            return self.call(&field, "__set__", args).await.map(drop);
+        }
         if self.outside(value).is_some() {
             let args = Args::new([name.into(), new]);
             return self.call(value, "__setattr__", args).await.map(drop);

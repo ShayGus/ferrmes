@@ -188,12 +188,23 @@ impl Runner {
     /// The answer of the application. The handler can go on after it, as with an answer that goes out piece by piece.
     fn take(self: Arc<Self>, wire: Wire) -> oneshot::Receiver<Response> {
         let (request, answer) = Request::of(wire, self.app.most.clone());
-        let (work, end) = (self.work.clone(), self.end.clone());
-        work.spawn(end.run_until_cancelled_owned(self.work_on(request)));
+        let own = Arc::clone(&self);
+        let task = self.world.start_on_loop(async move {
+            own.work_on(request).await;
+            Ok(Val::None)
+        });
+        let (work, end, world) = (self.work.clone(), self.end.clone(), self.world.clone());
+        work.spawn(async move {
+            let result = end.run_until_cancelled(world.wait(task.clone())).await;
+            if result.is_none() {
+                world.call(&task, "cancel", Args::default()).await.ok();
+                world.wait(task).await.ok();
+            }
+        });
         answer
     }
 
-    async fn work_on(self: Arc<Self>, request: Arc<Request>) {
+    async fn work_on(&self, request: Arc<Request>) {
         let start = Local::now();
         let result = Arc::clone(&self.app).answer(Arc::clone(&request), &self.world);
         let answer = match result.await {
@@ -205,6 +216,14 @@ impl Runner {
                     return;
                 };
                 answer
+            }
+            // The end of the server came first.
+            Err(error)
+                if self
+                    .world
+                    .comes_from(error.class(), "asyncio:CancelledError") =>
+            {
+                return;
             }
             Err(error) => match Answer::of_error(&error) {
                 Some(answer) => answer,

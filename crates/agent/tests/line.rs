@@ -60,7 +60,9 @@ const NAMES: Names = &[
         "plugins.platforms.test.adapter:TestAdapter",
         Native::Class {
             bases: &[],
-            make: |args, _| Box::pin(async move { Ok(format!("app {}", args.items[0].repr()).into()) }),
+            make: |args, _| {
+                Box::pin(async move { Ok(format!("app {}", args.items[0].repr()).into()) })
+            },
         },
     ),
     (
