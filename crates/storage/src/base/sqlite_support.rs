@@ -4121,6 +4121,10 @@ pub(super) static NAMES: Names = &[
     ),
     code!("sqlite_support:_enable_wal", enable_wal),
     code!(
+        "sqlite_support:_enable_wal.<locals>._wal_activated",
+        enable_wal_wal_activated
+    ),
+    code!(
         "sqlite_support:_set_journal_mode_no_wait",
         set_journal_mode_no_wait
     ),

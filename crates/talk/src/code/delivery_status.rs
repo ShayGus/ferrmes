@@ -116,10 +116,8 @@ fn receipts(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             let identity = Val::tuple([
                 world.get(&st, "st_ino").await?,

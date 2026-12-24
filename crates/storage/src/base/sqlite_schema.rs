@@ -6729,12 +6729,36 @@ pub(super) static NAMES: Names = &[
         migrate_misaligned_fts_source
     ),
     code!(
+        "persistence.sqlite._schema:_migrate_misaligned_fts_source.<locals>.needs_align",
+        migrate_misaligned_fts_source_needs_align
+    ),
+    code!(
+        "persistence.sqlite._schema:_migrate_misaligned_fts_source.<locals>.populated",
+        migrate_misaligned_fts_source_populated
+    ),
+    code!(
+        "persistence.sqlite._schema:_migrate_misaligned_fts_source.<locals>.align_locked",
+        migrate_misaligned_fts_source_align_locked
+    ),
+    code!(
+        "persistence.sqlite._schema:_migrate_misaligned_fts_source.<locals>._align",
+        migrate_misaligned_fts_source_align
+    ),
+    code!(
+        "persistence.sqlite._schema:_migrate_misaligned_fts_source.<locals>.align_admitted",
+        migrate_misaligned_fts_source_align_admitted
+    ),
+    code!(
         "persistence.sqlite._schema:_sqlite_table_exists",
         sqlite_table_exists
     ),
     code!(
         "persistence.sqlite._schema:_migrate_trigram_cron_exclusion",
         migrate_trigram_cron_exclusion
+    ),
+    code!(
+        "persistence.sqlite._schema:_migrate_trigram_cron_exclusion.<locals>.<lambda>",
+        migrate_trigram_cron_exclusion_lambda
     ),
     code!(
         "persistence.sqlite._schema:_rebuild_fts_indexes",
@@ -6775,6 +6799,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite._schema:_live_pk_columns",
         live_pk_columns
+    ),
+    code!(
+        "persistence.sqlite._schema:_live_pk_columns.<locals>.<lambda>",
+        live_pk_columns_lambda
     ),
     code!("persistence.sqlite._schema:_rebuild_table", rebuild_table),
     code!(
@@ -6822,7 +6850,19 @@ pub(super) static NAMES: Names = &[
         "persistence.sqlite._schema:_ensure_unique_title_index",
         ensure_unique_title_index
     ),
+    code!(
+        "persistence.sqlite._schema:_ensure_unique_title_index.<locals>.<lambda>",
+        ensure_unique_title_index_lambda
+    ),
     code!("persistence.sqlite._schema:_init_fts", init_fts),
+    code!(
+        "persistence.sqlite._schema:_init_fts.<locals>.ensure_and_rebuild",
+        init_fts_ensure_and_rebuild
+    ),
+    code!(
+        "persistence.sqlite._schema:_init_fts.<locals>.<lambda>",
+        init_fts_lambda
+    ),
     code!(
         "persistence.sqlite._schema:_run_admitted_startup_rebuild",
         run_admitted_startup_rebuild

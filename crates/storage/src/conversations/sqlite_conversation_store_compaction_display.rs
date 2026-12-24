@@ -683,4 +683,12 @@ pub(super) static NAMES: Names = &[
         "persistence.sqlite.conversation._store.compaction_display:_later_tool_copy_ids",
         later_tool_copy_ids
     ),
+    code!(
+        "persistence.sqlite.conversation._store.compaction_display:_later_tool_copy_ids.<locals>.owner",
+        later_tool_copy_ids_owner
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.compaction_display:_later_tool_copy_ids.<locals>.later_copy",
+        later_tool_copy_ids_later_copy
+    ),
 ];

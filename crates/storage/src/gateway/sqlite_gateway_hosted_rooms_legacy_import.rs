@@ -480,6 +480,10 @@ pub(super) static NAMES: Names = &[
         copy_rows
     ),
     code!(
+        "persistence.sqlite.gateway._hosted_rooms_legacy_import:_copy_rows.<locals>.<lambda>",
+        copy_rows_lambda
+    ),
+    code!(
         "persistence.sqlite.gateway._hosted_rooms_legacy_import:import_legacy_rooms",
         import_legacy_rooms
     ),

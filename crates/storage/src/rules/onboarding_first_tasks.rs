@@ -575,6 +575,10 @@ fn task_skills(mut locals: Locals) -> BoxFuture<'static, Result> {
 pub(super) static NAMES: Names = &[
     code!("session_rules.onboarding_first_tasks:_always", always),
     code!("session_rules.onboarding_first_tasks:_plugin", plugin),
+    code!(
+        "session_rules.onboarding_first_tasks:_plugin.<locals>.<lambda>",
+        plugin_lambda
+    ),
     code!("session_rules.onboarding_first_tasks:_connected", connected),
     code!("session_rules.onboarding_first_tasks:_macos", macos),
     code!("session_rules.onboarding_first_tasks:<lambda>:61", lambda),

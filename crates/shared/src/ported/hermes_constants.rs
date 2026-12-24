@@ -144,9 +144,8 @@ fn account_home(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -189,9 +188,8 @@ fn hermes_root_of(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(native_home.clone())
     })
@@ -378,9 +376,8 @@ fn hermes_root_for_environment(mut locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_6? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let env_path = call(
             world,
@@ -531,11 +528,7 @@ fn warn_profile_fallback_once(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if world.is_true(&active).await? && (!equal(world, &active, &text("default")).await?) {
             let msg = {
                 let mut shown_3 = String::new();
@@ -567,11 +560,7 @@ fn warn_profile_fallback_once(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_4, done_5).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_4, done_5).await?;
         }
         Ok(Val::None)
     })
@@ -598,7 +587,7 @@ fn is_hermes_profiles_root(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await?;
                 'search_3: while let Some(thing_5) = each_4.next(world).await? {
                     let marker = thing_5;
-                    if (world
+                    if world
                         .is_true(
                             &world
                                 .call(
@@ -608,7 +597,7 @@ fn is_hermes_profiles_root(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 )
                                 .await?,
                         )
-                        .await?)
+                        .await?
                     {
                         found_2 = true;
                         break 'search_3;
@@ -647,9 +636,8 @@ fn is_hermes_profiles_root(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_7 = block(async {
             return Ok(Flow::Return(Val::Bool(
@@ -689,9 +677,8 @@ fn is_hermes_profiles_root(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_7? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -757,9 +744,8 @@ fn may_be_one_dir(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -887,7 +873,7 @@ fn restoring_profile_homes(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             world
                 .call(
                     &world.look_up("hermes_constants:_RESTORING").await?,
@@ -898,16 +884,7 @@ fn restoring_profile_homes(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -954,9 +931,8 @@ fn refuse_retired_profile_home(mut locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world
             .is_true(&call(world, "posixpath:isabs", Args::new([path.clone()])).await?)
@@ -1129,9 +1105,8 @@ fn is_this_hermes_root(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1231,11 +1206,7 @@ fn mkdir_below_home(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1363,11 +1334,7 @@ fn mkdir_through_pardir(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1541,9 +1508,8 @@ fn run_version_probe(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1687,7 +1653,7 @@ fn hermes_managed_node_tree_present(mut locals: Locals) -> BoxFuture<'static, Re
                 let mut each_10 = Each::of(world, &names).await?;
                 while let Some(thing_11) = each_10.next(world).await? {
                     let name = thing_11;
-                    if (world
+                    if world
                         .is_true(
                             &world
                                 .call(
@@ -1697,7 +1663,7 @@ fn hermes_managed_node_tree_present(mut locals: Locals) -> BoxFuture<'static, Re
                                 )
                                 .await?,
                         )
-                        .await?)
+                        .await?
                     {
                         found_6 = true;
                         break 'search_7;
@@ -1720,7 +1686,7 @@ fn find_node_executable(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_3 = Each::of(world, &Val::tuple([text("/"), text("\\")])).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let sep = thing_4;
-                if (contains(world, &command, &sep).await?) {
+                if contains(world, &command, &sep).await? {
                     found_1 = true;
                     break 'search_2;
                 }
@@ -1949,9 +1915,8 @@ fn legacy_path_has_content(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !(world
             .is_true(
@@ -1988,9 +1953,8 @@ fn legacy_path_has_content(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(true))
     })
@@ -2063,11 +2027,7 @@ fn secure_parent_dir(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -2124,9 +2084,8 @@ fn norm_home_path(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2348,11 +2307,7 @@ fn iter_real_home_candidates(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_2, done_3).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_2, done_3).await?;
         world
             .call(
                 &candidates,
@@ -2608,9 +2563,8 @@ fn resolve_hermes_uid_gid_env_int(mut locals: Locals) -> BoxFuture<'static, Resu
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2674,11 +2628,7 @@ fn chown_to_hermes_uid(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_3 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         Ok(Val::None)
     })
 }
@@ -2793,9 +2743,8 @@ fn prune_scratch_dir_if_due(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut started = Val::Bool(false);
         let scope_3 = call(
@@ -2821,11 +2770,7 @@ fn prune_scratch_dir_if_due(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         Ok(started.clone())
     })
 }
@@ -2950,12 +2895,7 @@ fn scratch_dir_usage_bytes(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_8, done_9).await? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                leave(world, &scope_8, done_9).await?;
             }
         }
         Ok(total.clone())
@@ -3024,11 +2964,7 @@ fn export_scratch_tmp_env(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_1, done_2).await?;
         }
         Ok(changed.clone())
     })
@@ -3547,9 +3483,8 @@ fn apply_ipv4_preference_ipv4_getaddrinfo(mut locals: Locals) -> BoxFuture<'stat
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         world
@@ -3813,10 +3748,8 @@ fn venv_installs_checkout(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if world
                 .is_true(
@@ -4039,6 +3972,14 @@ pub(super) static NAMES: Names = &[
         hermes_root_for_environment
     ),
     code!(
+        "hermes_constants:hermes_root_for_environment.<locals>.user_home",
+        hermes_root_for_environment_user_home
+    ),
+    code!(
+        "hermes_constants:hermes_root_for_environment.<locals>.<lambda>",
+        hermes_root_for_environment_lambda
+    ),
+    code!(
         "hermes_constants:_warn_profile_fallback_once",
         warn_profile_fallback_once
     ),
@@ -4122,6 +4063,10 @@ pub(super) static NAMES: Names = &[
         "hermes_constants:_resolve_hermes_uid_gid",
         resolve_hermes_uid_gid
     ),
+    code!(
+        "hermes_constants:_resolve_hermes_uid_gid.<locals>._env_int",
+        resolve_hermes_uid_gid_env_int
+    ),
     code!("hermes_constants:_chown_to_hermes_uid", chown_to_hermes_uid),
     code!("hermes_constants:prune_scratch_dir", prune_scratch_dir),
     code!(
@@ -4137,6 +4082,10 @@ pub(super) static NAMES: Names = &[
         scratch_dir_usage_bytes
     ),
     code!(
+        "hermes_constants:scratch_dir_usage_bytes.<locals>.<lambda>",
+        scratch_dir_usage_bytes_lambda
+    ),
+    code!(
         "hermes_constants:export_scratch_tmp_env",
         export_scratch_tmp_env
     ),
@@ -4145,12 +4094,24 @@ pub(super) static NAMES: Names = &[
         canonical_model_variants
     ),
     code!(
+        "hermes_constants:_canonical_model_variants.<locals>._add",
+        canonical_model_variants_add
+    ),
+    code!(
+        "hermes_constants:_canonical_model_variants.<locals>._add_with_derivatives",
+        canonical_model_variants_add_with_derivatives
+    ),
+    code!(
         "hermes_constants:resolve_per_model_provider_routing",
         resolve_per_model_provider_routing
     ),
     code!(
         "hermes_constants:apply_ipv4_preference",
         apply_ipv4_preference
+    ),
+    code!(
+        "hermes_constants:apply_ipv4_preference.<locals>._ipv4_getaddrinfo",
+        apply_ipv4_preference_ipv4_getaddrinfo
     ),
     code!(
         "hermes_constants:openrouter_variant_base",

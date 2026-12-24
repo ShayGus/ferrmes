@@ -65,7 +65,7 @@ fn main_scoped_cfg(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Each::of(world, &Val::tuple([text("supports_audio"), text("audio")])).await?;
                 'search_2: while let Some(thing_4) = each_3.next(world).await? {
                     let k = thing_4;
-                    if (contains(world, &model_cfg, &k).await?) {
+                    if contains(world, &model_cfg, &k).await? {
                         found_1 = true;
                         break 'search_2;
                     }
@@ -634,9 +634,8 @@ fn probe(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let streams = list({
             let mut all_4 = Vec::new();
@@ -668,7 +667,7 @@ fn probe(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_10 = Each::of(world, &streams).await?;
             'search_9: while let Some(thing_11) = each_10.next(world).await? {
                 let s = thing_11;
-                if ((equal(
+                if (equal(
                     world,
                     &world
                         .call(&s, "get", Args::new([text("codec_type")]))
@@ -695,7 +694,7 @@ fn probe(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 )
                                 .await?,
                         )
-                        .await?))
+                        .await?)
                 {
                     found_8 = true;
                     break 'search_9;
@@ -762,11 +761,7 @@ fn probe(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_13? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_13?;
         call(
             world,
             "agent.media_input:_Probe",
@@ -778,14 +773,14 @@ fn probe(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let mut each_20 = Each::of(world, &streams).await?;
                     'search_19: while let Some(thing_21) = each_20.next(world).await? {
                         let s = thing_21;
-                        if (equal(
+                        if equal(
                             world,
                             &world
                                 .call(&s, "get", Args::new([text("codec_type")]))
                                 .await?,
                             &text("audio"),
                         )
-                        .await?)
+                        .await?
                         {
                             found_18 = true;
                             break 'search_19;
@@ -1107,12 +1102,7 @@ fn encode_audio(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_6? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_6?;
             if (equal(world, &world.get(&proc, "returncode").await?, &Val::Int(0)).await?)
                 && world
                     .is_true(&world.call(&out, "is_file", Args::default()).await?)
@@ -1233,11 +1223,7 @@ fn file_errors(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1418,9 +1404,8 @@ fn wav_seconds(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1592,20 +1577,12 @@ fn prepare_audio(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_4, done_5).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_4, done_5).await?;
             }
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         call(
             world,
             "agent.media_input:PreparedMedia",
@@ -1697,11 +1674,7 @@ fn check_readable(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1870,12 +1843,7 @@ fn extract_frames(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_5?;
             let frames = call(
                 world,
                 "builtins:sorted",
@@ -1976,9 +1944,8 @@ fn prepare_video(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2128,20 +2095,12 @@ fn prepare_video_2(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_8? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                done_8?;
             }
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let step = op(world, Op::Div, &Val::Float(1.0), &fps).await?;
         let last = op(
             world,
@@ -2364,12 +2323,7 @@ fn build_native_media_parts(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_11? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_11?;
         }
         let [part_13, part_14] = unpack(
             world,
@@ -3335,9 +3289,8 @@ fn estimated_bytes_per_second(mut locals: Locals) -> BoxFuture<'static, Result> 
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if equal(world, &fmt, &text("wav")).await? {
             if (equal(
@@ -3651,6 +3604,10 @@ fn audio_part_context_tokens(mut locals: Locals) -> BoxFuture<'static, Result> {
 pub(super) static NAMES: Names = &[
     code!("agent.media_input:_coerce_mode", coerce_mode),
     code!("agent.media_input:_main_scoped_cfg", main_scoped_cfg),
+    code!(
+        "agent.media_input:_main_scoped_cfg.<locals>._norm",
+        main_scoped_cfg_norm
+    ),
     code!(
         "agent.media_input:lookup_supports_audio",
         lookup_supports_audio

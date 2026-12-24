@@ -808,4 +808,8 @@ pub(super) static NAMES: Names = &[
         "persistence.sqlite.housekeeping._settled_results:compact_settled_results",
         compact_settled_results
     ),
+    code!(
+        "persistence.sqlite.housekeeping._settled_results:compact_settled_results.<locals>.full",
+        compact_settled_results_full
+    ),
 ];

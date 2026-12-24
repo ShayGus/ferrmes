@@ -514,6 +514,10 @@ pub(super) static NAMES: Names = &[
         remote_run_schema_current
     ),
     code!(
+        "persistence.sqlite.gateway._hosted_rooms_schema:_remote_run_schema_current.<locals>.<lambda>",
+        remote_run_schema_current_lambda
+    ),
+    code!(
         "persistence.sqlite.gateway._hosted_rooms_schema:_migrate_remote_run_schema",
         migrate_remote_run_schema
     ),

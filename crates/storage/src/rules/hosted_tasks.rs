@@ -302,7 +302,7 @@ fn normalize_task_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await);
         }
-        let unknown = op(
+        let unknown_ = op(
             world,
             Op::Sub,
             &op(
@@ -328,7 +328,7 @@ fn normalize_task_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
             &call(world, "builtins:set", Args::new([value.clone()])).await?,
         )
         .await?;
-        if world.is_true(&unknown).await? {
+        if world.is_true(&unknown_).await? {
             return Err(raised(
                 world,
                 &call(
@@ -346,7 +346,7 @@ fn normalize_task_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     Args::new([call(
                                         world,
                                         "builtins:sorted",
-                                        Args::new([unknown.clone()]),
+                                        Args::new([unknown_.clone()]),
                                     )
                                     .await?]),
                                 )

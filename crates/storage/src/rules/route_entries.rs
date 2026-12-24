@@ -1511,6 +1511,10 @@ pub(super) static NAMES: Names = &[
         session_source_to_dict
     ),
     code!(
+        "session_rules.route_entries:SessionSource.to_dict.<locals>._optional",
+        session_source_to_dict_optional
+    ),
+    code!(
         "session_rules.route_entries:SessionSource.from_dict",
         session_source_from_dict
     ),

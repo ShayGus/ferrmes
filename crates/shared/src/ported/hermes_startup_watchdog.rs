@@ -126,9 +126,8 @@ return Ok(Flow::Return(world.look_up("hermes_startup_watchdog:DEFAULT_STARTUP_WA
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if ordered(world, &value, &Val::Int(0), std::cmp::Ordering::is_le).await? {
             return world
@@ -186,11 +185,7 @@ fn append_dump(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -210,11 +205,7 @@ fn append_dump(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -306,11 +297,7 @@ fn log_quietly(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -341,11 +328,7 @@ fn mark_lifecycle_exit(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -442,11 +425,7 @@ fn startup_watchdog_handle_disarm(mut locals: Locals) -> BoxFuture<'static, Resu
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         world
             .call(
                 &world.get(&this, "_disarmed_event").await?,
@@ -497,11 +476,7 @@ fn startup_watchdog_handle_kick(mut locals: Locals) -> BoxFuture<'static, Result
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let scope_3 = world.get(&this, "_state_lock").await?;
         enter(world, &scope_3).await?;
         let done_4 = block(async {
@@ -527,11 +502,7 @@ fn startup_watchdog_handle_kick(mut locals: Locals) -> BoxFuture<'static, Result
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         Ok(Val::None)
     })
 }
@@ -568,9 +539,8 @@ fn startup_watchdog_handle_lease(mut locals: Locals) -> BoxFuture<'static, Resul
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if ordered(world, &expected, &Val::Int(0), std::cmp::Ordering::is_le).await? {
             return Ok(Val::None);
@@ -631,11 +601,7 @@ fn startup_watchdog_handle_lease(mut locals: Locals) -> BoxFuture<'static, Resul
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         Ok(Val::None)
     })
 }
@@ -717,9 +683,8 @@ fn startup_watchdog_handle_process_cpu_seconds(locals: Locals) -> BoxFuture<'sta
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -755,11 +720,7 @@ fn startup_watchdog_handle_fire(mut locals: Locals) -> BoxFuture<'static, Result
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let elapsed = op(
             world,
             Op::Sub,
@@ -863,11 +824,7 @@ fn startup_watchdog_handle_fire(mut locals: Locals) -> BoxFuture<'static, Result
                 .await;
             }
         }
-        match done_4? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_4?;
         let mut done_6 = block(async {
             let ledger_thread = call(
                 world,
@@ -906,11 +863,7 @@ fn startup_watchdog_handle_fire(mut locals: Locals) -> BoxFuture<'static, Result
                 done_6 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_6? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_6?;
         world
             .call(
                 &world.get(&this, "_fire_done").await?,
@@ -1027,9 +980,8 @@ fn startup_watchdog_handle_extend_if_armed(mut locals: Locals) -> BoxFuture<'sta
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1064,9 +1016,8 @@ fn startup_watchdog_handle_run(mut locals: Locals) -> BoxFuture<'static, Result>
             })
             .await;
             match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             let remaining = op(
                 world,
@@ -1114,11 +1065,7 @@ fn startup_watchdog_handle_run(mut locals: Locals) -> BoxFuture<'static, Result>
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => continue,
-            }
+            leave(world, &scope_3, done_4).await?;
             if ordered(world, &lease_until, &now, std::cmp::Ordering::is_gt).await? {
                 if !(world
                     .is_true(
@@ -1251,9 +1198,8 @@ if world.is_true(&first_5).await? { first_5 } else { text("unknown") } }, op(wor
             })
             .await;
             match leave(world, &scope_7, done_8).await? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             world.call(&this, "_fire", Args::default()).await?;
             return Ok(Val::None);
@@ -1298,9 +1244,8 @@ fn startup_watchdog_handle_start(mut locals: Locals) -> BoxFuture<'static, Resul
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world.set(&this, "_thread", thread.clone()).await?;
         Ok(Val::Bool(true))
@@ -1387,9 +1332,8 @@ fn arm_startup_watchdog(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
@@ -1412,9 +1356,8 @@ fn arm_startup_watchdog(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1438,11 +1381,7 @@ fn disarm_startup_watchdog(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -1463,11 +1402,7 @@ fn disarm_startup_watchdog(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1490,11 +1425,7 @@ fn with_armed_handle(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             if !handle.is_none() {
                 world
                     .call(
@@ -1528,11 +1459,7 @@ fn with_armed_handle(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1592,11 +1519,7 @@ fn reset_for_tests(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if !handle.is_none() {
             world.call(&handle, "disarm", Args::default()).await?;
         }
@@ -1625,6 +1548,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_startup_watchdog:_write_dump_record",
         write_dump_record
+    ),
+    code!(
+        "hermes_startup_watchdog:_write_dump_record.<locals>.<lambda>",
+        write_dump_record_lambda
     ),
     code!("hermes_startup_watchdog:_log_quietly", log_quietly),
     code!(
@@ -1666,6 +1593,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_startup_watchdog:StartupWatchdogHandle._fire",
         startup_watchdog_handle_fire
+    ),
+    code!(
+        "hermes_startup_watchdog:StartupWatchdogHandle._fire.<locals>.<lambda>",
+        startup_watchdog_handle_fire_lambda
     ),
     code!(
         "hermes_startup_watchdog:StartupWatchdogHandle._exit_escort",

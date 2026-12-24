@@ -3458,8 +3458,16 @@ pub(super) static NAMES: Names = &[
         copy_descriptor
     ),
     code!(
+        "persistence.sqlite._state.dbfile:_copy_descriptor.<locals>.<lambda>",
+        copy_descriptor_lambda
+    ),
+    code!(
         "persistence.sqlite._state.dbfile:_copy_main_image",
         copy_main_image
+    ),
+    code!(
+        "persistence.sqlite._state.dbfile:_copy_main_image.<locals>.<lambda>",
+        copy_main_image_lambda
     ),
     code!(
         "persistence.sqlite._state.dbfile:_parse_sqlite_header",
@@ -3490,12 +3498,32 @@ pub(super) static NAMES: Names = &[
         quarantine_cross_process_lock
     ),
     code!(
+        "persistence.sqlite._state.dbfile:quarantine_cross_process_lock.<locals>._lock",
+        quarantine_cross_process_lock_lock
+    ),
+    code!(
         "persistence.sqlite._state.dbfile:quarantine_invalid_state_db",
         quarantine_invalid_state_db
     ),
     code!(
+        "persistence.sqlite._state.dbfile:quarantine_invalid_state_db.<locals>._do_quarantine",
+        quarantine_invalid_state_db_do_quarantine
+    ),
+    code!(
         "persistence.sqlite._state.dbfile:collect_state_db_stats",
         collect_state_db_stats
+    ),
+    code!(
+        "persistence.sqlite._state.dbfile:collect_state_db_stats.<locals>._scalar",
+        collect_state_db_stats_scalar
+    ),
+    code!(
+        "persistence.sqlite._state.dbfile:collect_state_db_stats.<locals>._int",
+        collect_state_db_stats_int
+    ),
+    code!(
+        "persistence.sqlite._state.dbfile:collect_state_db_stats.<locals>._meta_int",
+        collect_state_db_stats_meta_int
     ),
     code!(
         "persistence.sqlite._state.dbfile:count_db_holders",

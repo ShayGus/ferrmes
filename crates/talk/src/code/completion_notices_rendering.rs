@@ -89,14 +89,14 @@ fn process_notification_batch_render(mut locals: Locals) -> BoxFuture<'static, R
                 let [part_10, part_11] = unpack(world, &thing_9).await?;
                 let event = part_10;
                 let _unused = part_11;
-                if (!equal(
+                if !equal(
                     world,
                     &world
                         .call(&event, "get", Args::new([text("type"), text("completion")]))
                         .await?,
                     &text("completion"),
                 )
-                .await?)
+                .await?
                 {
                     found_6 = true;
                     break 'search_7;
@@ -164,14 +164,14 @@ fn process_notification_batch_display_text(mut locals: Locals) -> BoxFuture<'sta
             let mut each_9 = Each::of(world, &events).await?;
             'search_8: while let Some(thing_10) = each_9.next(world).await? {
                 let event = thing_10;
-                if (!equal(
+                if !equal(
                     world,
                     &world
                         .call(&event, "get", Args::new([text("type"), text("completion")]))
                         .await?,
                     &text("completion"),
                 )
-                .await?)
+                .await?
                 {
                     found_7 = true;
                     break 'search_8;
@@ -383,9 +383,8 @@ fn format_age(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if ordered(world, &s, &Val::Int(60), std::cmp::Ordering::is_lt).await? {
             return Ok({
@@ -499,9 +498,8 @@ fn delegation_config(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -619,7 +617,7 @@ fn delegation_model_not_found(mut locals: Locals) -> BoxFuture<'static, Result> 
             let mut each_12 = Each::of(world, &texts).await?;
             'search_11: while let Some(thing_13) = each_12.next(world).await? {
                 let text_ = thing_13;
-                if ((contains(world, &text_, &model).await?)
+                if (contains(world, &text_, &model).await?)
                     && world
                         .is_true(
                             &call(
@@ -629,7 +627,7 @@ fn delegation_model_not_found(mut locals: Locals) -> BoxFuture<'static, Result> 
                             )
                             .await?,
                         )
-                        .await?)
+                        .await?
                 {
                     found_10 = true;
                     break 'search_11;
@@ -731,11 +729,7 @@ fn delegation_model_not_found_notice(mut locals: Locals) -> BoxFuture<'static, R
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_4, done_5).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_4, done_5).await?;
         Ok(lines.clone())
     })
 }
@@ -862,7 +856,7 @@ fn delegation_wakes_parent(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_7 = Each::of(world, &results).await?;
             'search_6: while let Some(thing_8) = each_7.next(world).await? {
                 let r = thing_8;
-                if (!contains(
+                if !contains(
                     world,
                     &Val::tuple({
                         let mut all_10 = Vec::new();
@@ -894,7 +888,7 @@ fn delegation_wakes_parent(mut locals: Locals) -> BoxFuture<'static, Result> {
                         }
                     },
                 )
-                .await?)
+                .await?
                 {
                     found_5 = true;
                     break 'search_6;
@@ -1825,14 +1819,14 @@ Val::from(shown_12) }, completed_at.clone()]).with("with_goal", Val::Bool(false)
                 let mut each_19 = Each::of(world, &results).await?;
                 'search_18: while let Some(thing_20) = each_19.next(world).await? {
                     let r_2 = thing_20;
-                    if (contains(
+                    if contains(
                         world,
                         &world
                             .look_up("agent.completion_notices.rendering:_STOPPED")
                             .await?,
                         &world.call(&r_2, "get", Args::new([text("status")])).await?,
                     )
-                    .await?)
+                    .await?
                     {
                         found_17 = true;
                         break 'search_18;
@@ -4047,11 +4041,7 @@ fn delegation_attribution_line(mut locals: Locals) -> BoxFuture<'static, Result>
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         if !world.is_true(&info).await? {
             return Ok({
                 let mut shown_5 = String::new();
@@ -4642,6 +4632,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "agent.completion_notices.rendering:_format_batch_delegation",
         format_batch_delegation
+    ),
+    code!(
+        "agent.completion_notices.rendering:_format_batch_delegation.<locals>.<lambda>",
+        format_batch_delegation_lambda
     ),
     code!(
         "agent.completion_notices.rendering:_process_accounting_lines",

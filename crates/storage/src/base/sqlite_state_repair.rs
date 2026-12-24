@@ -4852,6 +4852,10 @@ pub(super) static NAMES: Names = &[
         read_offline
     ),
     code!(
+        "persistence.sqlite._state.repair:_read_offline.<locals>.<lambda>",
+        read_offline_lambda
+    ),
+    code!(
         "persistence.sqlite._state.repair:_claim_repair_attempt",
         claim_repair_attempt
     ),
@@ -4918,8 +4922,20 @@ pub(super) static NAMES: Names = &[
         db_fingerprint
     ),
     code!(
+        "persistence.sqlite._state.repair:_db_fingerprint.<locals>._sample",
+        db_fingerprint_sample
+    ),
+    code!(
         "persistence.sqlite._state.repair:_backup_content_identity",
         backup_content_identity
+    ),
+    code!(
+        "persistence.sqlite._state.repair:_backup_content_identity.<locals>._digest",
+        backup_content_identity_digest
+    ),
+    code!(
+        "persistence.sqlite._state.repair:_backup_content_identity.<locals>._digest.<locals>.<lambda>",
+        backup_content_identity_digest_lambda
     ),
     code!(
         "persistence.sqlite._state.repair:_read_repair_ledger",
@@ -4940,6 +4956,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite._state.repair:_existing_malformed_backups",
         existing_malformed_backups
+    ),
+    code!(
+        "persistence.sqlite._state.repair:_existing_malformed_backups.<locals>.<lambda>",
+        existing_malformed_backups_lambda
     ),
     code!(
         "persistence.sqlite._state.repair:_prune_malformed_backups",
@@ -4987,6 +5007,10 @@ pub(super) static NAMES: Names = &[
         copy_database_snapshot
     ),
     code!(
+        "persistence.sqlite._state.repair:_copy_database_snapshot.<locals>._check_deadline",
+        copy_database_snapshot_check_deadline
+    ),
+    code!(
         "persistence.sqlite._state.repair:_schema_not_built",
         schema_not_built
     ),
@@ -5019,8 +5043,16 @@ pub(super) static NAMES: Names = &[
         install_integrity_check_lease
     ),
     code!(
+        "persistence.sqlite._state.repair:_install_integrity_check_lease.<locals>._on_progress",
+        install_integrity_check_lease_on_progress
+    ),
+    code!(
         "persistence.sqlite._state.repair:_integrity_check_lease",
         integrity_check_lease
+    ),
+    code!(
+        "persistence.sqlite._state.repair:_integrity_check_lease.<locals>._heartbeat",
+        integrity_check_lease_heartbeat
     ),
     code!(
         "persistence.sqlite._state.repair:_db_opens_cleanly",
@@ -5068,8 +5100,16 @@ pub(super) static NAMES: Names = &[
         strategy_dedup_schema
     ),
     code!(
+        "persistence.sqlite._state.repair:_strategy_dedup_schema.<locals>._dedup",
+        strategy_dedup_schema_dedup
+    ),
+    code!(
         "persistence.sqlite._state.repair:_strategy_drop_fts_vacuum",
         strategy_drop_fts_vacuum
+    ),
+    code!(
+        "persistence.sqlite._state.repair:_strategy_drop_fts_vacuum.<locals>.<lambda>",
+        strategy_drop_fts_vacuum_lambda
     ),
     code!(
         "persistence.sqlite._state.repair:_run_repair_strategies",

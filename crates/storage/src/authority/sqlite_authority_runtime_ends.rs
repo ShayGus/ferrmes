@@ -808,6 +808,10 @@ pub(super) static NAMES: Names = &[
         begin_runtime_epoch
     ),
     code!(
+        "persistence.sqlite.authority._runtime_ends:begin_runtime_epoch.<locals>.write",
+        begin_runtime_epoch_write
+    ),
+    code!(
         "persistence.sqlite.authority._runtime_ends:current_epoch",
         current_epoch
     ),
@@ -816,12 +820,24 @@ pub(super) static NAMES: Names = &[
         persist_close
     ),
     code!(
+        "persistence.sqlite.authority._runtime_ends:_persist_close.<locals>.write",
+        persist_close_write
+    ),
+    code!(
         "persistence.sqlite.authority._runtime_ends:forget_persisted_close",
         forget_persisted_close
     ),
     code!(
+        "persistence.sqlite.authority._runtime_ends:forget_persisted_close.<locals>.write",
+        forget_persisted_close_write
+    ),
+    code!(
         "persistence.sqlite.authority._runtime_ends:forget_finished_closes",
         forget_finished_closes
+    ),
+    code!(
+        "persistence.sqlite.authority._runtime_ends:forget_finished_closes.<locals>.write",
+        forget_finished_closes_write
     ),
     code!(
         "persistence.sqlite.authority._runtime_ends:stored_close",
@@ -840,7 +856,15 @@ pub(super) static NAMES: Names = &[
         end_unless_ledger_busy
     ),
     code!(
+        "persistence.sqlite.authority._runtime_ends:_end_unless_ledger_busy.<locals>.write",
+        end_unless_ledger_busy_write
+    ),
+    code!(
         "persistence.sqlite.authority._runtime_ends:finalize_webhook",
         finalize_webhook
+    ),
+    code!(
+        "persistence.sqlite.authority._runtime_ends:finalize_webhook.<locals>.write",
+        finalize_webhook_write
     ),
 ];

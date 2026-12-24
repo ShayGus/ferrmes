@@ -6384,6 +6384,10 @@ pub(super) static NAMES: Names = &[
         read_bot_sessions
     ),
     code!(
+        "persistence.sqlite.conversation.sessions:_read_bot_sessions.<locals>.summary",
+        read_bot_sessions_summary
+    ),
+    code!(
         "persistence.sqlite.conversation.sessions:_roster_session",
         roster_session
     ),
@@ -6428,6 +6432,10 @@ pub(super) static NAMES: Names = &[
         sqlite_session_repository_create_exclusive
     ),
     code!(
+        "persistence.sqlite.conversation.sessions:SQLiteSessionRepository.create_exclusive.<locals>._atomic",
+        sqlite_session_repository_create_exclusive_atomic
+    ),
+    code!(
         "persistence.sqlite.conversation.sessions:SQLiteSessionRepository.reopen",
         sqlite_session_repository_reopen
     ),
@@ -6456,6 +6464,10 @@ pub(super) static NAMES: Names = &[
         sqlite_session_repository_retitle_canonical_bot_chat
     ),
     code!(
+        "persistence.sqlite.conversation.sessions:SQLiteSessionRepository.retitle_canonical_bot_chat.<locals>.write",
+        sqlite_session_repository_retitle_canonical_bot_chat_write
+    ),
+    code!(
         "persistence.sqlite.conversation.sessions:SQLiteSessionRepository.replace_session_config",
         sqlite_session_repository_replace_session_config
     ),
@@ -6468,8 +6480,16 @@ pub(super) static NAMES: Names = &[
         sqlite_session_repository_patch_model_config_at_tip
     ),
     code!(
+        "persistence.sqlite.conversation.sessions:SQLiteSessionRepository.patch_model_config_at_tip.<locals>.<lambda>",
+        sqlite_session_repository_patch_model_config_at_tip_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation.sessions:SQLiteSessionRepository.advance_onboarding_run",
         sqlite_session_repository_advance_onboarding_run
+    ),
+    code!(
+        "persistence.sqlite.conversation.sessions:SQLiteSessionRepository.advance_onboarding_run.<locals>.update",
+        sqlite_session_repository_advance_onboarding_run_update
     ),
     code!(
         "persistence.sqlite.conversation.sessions:SQLiteSessionRepository.update_model",

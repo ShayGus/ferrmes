@@ -83,9 +83,8 @@ fn swallow(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -274,7 +273,7 @@ fn any_managed(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let [part_5, part_6] = unpack(world, &thing_4).await?;
                 let _n = part_5;
                 let d = part_6;
-                if (world
+                if world
                     .is_true(
                         &call(
                             world,
@@ -283,7 +282,7 @@ fn any_managed(mut locals: Locals) -> BoxFuture<'static, Result> {
                         )
                         .await?,
                     )
-                    .await?)
+                    .await?
                 {
                     found_1 = true;
                     break 'search_2;
@@ -1464,9 +1463,8 @@ fn get_bot_mode_protocol_section(mut locals: Locals) -> BoxFuture<'static, Resul
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1645,7 +1643,7 @@ fn capability_fingerprint(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            let end_4 = block(async {
+            block(async {
                 world
                     .call(
                         &reset_hermes_home_override,
@@ -1656,16 +1654,7 @@ fn capability_fingerprint(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await?;
-            match end_4 {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
-            match done_2? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_2?;
             let skills_cfg = if world
                 .is_instance(
                     &world.call(&cfg, "get", Args::new([text("skills")])).await?,
@@ -1800,11 +1789,7 @@ fn capability_fingerprint(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let soul = world.closure(
             "bots.roster_probe:capability_fingerprint.<locals>._soul",
             &[],
@@ -1925,11 +1910,7 @@ fn capability_fingerprint(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_19? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_19?;
         let new_35 = world
             .look_up("bots.roster_probe:_BOT_MODE_PROTOCOL_VERSION")
             .await?;
@@ -2298,11 +2279,7 @@ fn reset_cache_for_tests(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -2317,19 +2294,44 @@ pub(super) static NAMES: Names = &[
     code!("bots.roster_probe:_profile_name", profile_name),
     code!("bots.roster_probe:_profile_for_handle", profile_for_handle),
     code!("bots.roster_probe:_read_yaml_dict", read_yaml_dict),
+    code!(
+        "bots.roster_probe:_read_yaml_dict.<locals>._load",
+        read_yaml_dict_load
+    ),
     code!("bots.roster_probe:_bots_meta", bots_meta),
     code!("bots.roster_probe:_is_bot_managed", is_bot_managed),
     code!("bots.roster_probe:_any_managed", any_managed),
     code!("bots.roster_probe:is_bot_mode_managed", is_bot_mode_managed),
+    code!(
+        "bots.roster_probe:is_bot_mode_managed.<locals>.<lambda>",
+        is_bot_mode_managed_lambda
+    ),
     code!("bots.roster_probe:_role_line", role_line),
     code!("bots.roster_probe:_bullet", bullet),
     code!("bots.roster_probe:_profile_role", profile_role),
+    code!(
+        "bots.roster_probe:_profile_role.<locals>._role",
+        profile_role_role
+    ),
     code!("bots.roster_probe:_friendly_names", friendly_names),
+    code!(
+        "bots.roster_probe:_friendly_names.<locals>._read",
+        friendly_names_read
+    ),
     code!("bots.roster_probe:_display_name", display_name),
     code!("bots.roster_probe:alias_forms", alias_forms),
     code!("bots.roster_probe:local_alias_map", local_alias_map),
+    code!(
+        "bots.roster_probe:local_alias_map.<locals>._build",
+        local_alias_map_build
+    ),
     code!("bots.roster_probe:_peers", peers),
+    code!("bots.roster_probe:_peers.<locals>._names", peers_names),
     code!("bots.roster_probe:_remote_roster", remote_roster),
+    code!(
+        "bots.roster_probe:_remote_roster.<locals>._read",
+        remote_roster_read
+    ),
     code!("bots.roster_probe:local_taken_forms", local_taken_forms),
     code!("bots.roster_probe:_remote_paragraph", remote_paragraph),
     code!("bots.roster_probe:_peer_paragraph", peer_paragraph),
@@ -2338,6 +2340,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "bots.roster_probe:get_bot_mode_protocol_section",
         get_bot_mode_protocol_section
+    ),
+    code!(
+        "bots.roster_probe:get_bot_mode_protocol_section.<locals>.<lambda>",
+        get_bot_mode_protocol_section_lambda
     ),
     code!("bots.roster_probe:has_bot_chat_epoch", has_bot_chat_epoch),
     code!(
@@ -2348,14 +2354,34 @@ pub(super) static NAMES: Names = &[
         "bots.roster_probe:capability_fingerprint",
         capability_fingerprint
     ),
+    code!(
+        "bots.roster_probe:capability_fingerprint.<locals>._soul",
+        capability_fingerprint_soul
+    ),
+    code!(
+        "bots.roster_probe:capability_fingerprint.<locals>._skills",
+        capability_fingerprint_skills
+    ),
+    code!(
+        "bots.roster_probe:capability_fingerprint.<locals>.<lambda>",
+        capability_fingerprint_lambda
+    ),
     code!("bots.roster_probe:epoch_line", epoch_line),
     code!(
         "bots.roster_probe:stored_prompt_capability_stale",
         stored_prompt_capability_stale
     ),
     code!(
+        "bots.roster_probe:stored_prompt_capability_stale.<locals>.<lambda>",
+        stored_prompt_capability_stale_lambda
+    ),
+    code!(
         "bots.roster_probe:stored_bot_chat_prompt_needs_upgrade",
         stored_bot_chat_prompt_needs_upgrade
+    ),
+    code!(
+        "bots.roster_probe:stored_bot_chat_prompt_needs_upgrade.<locals>.<lambda>",
+        stored_bot_chat_prompt_needs_upgrade_lambda
     ),
     code!(
         "bots.roster_probe:_reset_cache_for_tests",

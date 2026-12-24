@@ -3483,6 +3483,10 @@ pub(super) static NAMES: Names = &[
         sqlite_hosted_room_attachment_repository_read_rows
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository._read_rows.<locals>._current",
+        sqlite_hosted_room_attachment_repository_read_rows_current
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository._open",
         sqlite_hosted_room_attachment_repository_open
     ),
@@ -3495,12 +3499,24 @@ pub(super) static NAMES: Names = &[
         sqlite_hosted_room_attachment_repository_reconcile_room_events
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository._reconcile_room_events.<locals>._txn",
+        sqlite_hosted_room_attachment_repository_reconcile_room_events_txn
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository._prune",
         sqlite_hosted_room_attachment_repository_prune
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository._prune.<locals>._txn",
+        sqlite_hosted_room_attachment_repository_prune_txn
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository._sweep_orphans",
         sqlite_hosted_room_attachment_repository_sweep_orphans
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository._sweep_orphans.<locals>._txn",
+        sqlite_hosted_room_attachment_repository_sweep_orphans_txn
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository.prepare",
@@ -3511,27 +3527,59 @@ pub(super) static NAMES: Names = &[
         sqlite_hosted_room_attachment_repository_put
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository.put.<locals>._txn",
+        sqlite_hosted_room_attachment_repository_put_txn
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository.commit_message_with_receipt",
         sqlite_hosted_room_attachment_repository_commit_message_with_receipt
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository.commit_message_with_receipt.<locals>._txn",
+        sqlite_hosted_room_attachment_repository_commit_message_with_receipt_txn
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository.abort_message_commit",
         sqlite_hosted_room_attachment_repository_abort_message_commit
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository.abort_message_commit.<locals>._txn",
+        sqlite_hosted_room_attachment_repository_abort_message_commit_txn
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository.read",
         sqlite_hosted_room_attachment_repository_read
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository.read.<locals>._read",
+        sqlite_hosted_room_attachment_repository_read_read
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository.describe",
         sqlite_hosted_room_attachment_repository_describe
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository.describe.<locals>._read",
+        sqlite_hosted_room_attachment_repository_describe_read
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository.read_range",
         sqlite_hosted_room_attachment_repository_read_range
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository.read_range.<locals>._read",
+        sqlite_hosted_room_attachment_repository_read_range_read
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository.read_viewer",
         sqlite_hosted_room_attachment_repository_read_viewer
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository.read_viewer.<locals>._first",
+        sqlite_hosted_room_attachment_repository_read_viewer_first
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_attachments:SQLiteHostedRoomAttachmentRepository.read_viewer.<locals>._second",
+        sqlite_hosted_room_attachment_repository_read_viewer_second
     ),
 ];

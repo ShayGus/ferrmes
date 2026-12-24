@@ -1458,12 +1458,20 @@ pub(super) static NAMES: Names = &[
         "cron.scheduler:_run_cron_cleanup_with_timeout",
         run_cron_cleanup_with_timeout
     ),
+    code!(
+        "cron.scheduler:_run_cron_cleanup_with_timeout.<locals>._runner",
+        run_cron_cleanup_with_timeout_runner
+    ),
     code!("cron.scheduler:_load_cron_job_config", load_cron_job_config),
     code!(
         "cron.scheduler:_load_prefill_messages",
         load_prefill_messages
     ),
     code!("cron.scheduler:_teardown_cron_agent", teardown_cron_agent),
+    code!(
+        "cron.scheduler:_teardown_cron_agent.<locals>._cleanup_agent",
+        teardown_cron_agent_cleanup_agent
+    ),
     code!(
         "cron.scheduler:_run_external_worker_payload",
         run_external_worker_payload

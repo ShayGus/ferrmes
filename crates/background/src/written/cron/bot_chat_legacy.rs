@@ -321,5 +321,9 @@ fn retry(mut locals: Locals) -> BoxFuture<'static, Result> {
 
 pub(super) static NAMES: Names = &[
     code!("cron.bot_chat_legacy:_records", records),
+    code!(
+        "cron.bot_chat_legacy:_records.<locals>.<lambda>",
+        records_lambda
+    ),
     code!("cron.bot_chat_legacy:_retry", retry),
 ];

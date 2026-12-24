@@ -602,6 +602,10 @@ pub(super) static NAMES: Names = &[
         shared_route_adapters_dispatch_winner
     ),
     code!(
+        "cron.scheduler_preflight:SharedRouteAdapters._dispatch_winner.<locals>.<lambda>",
+        shared_route_adapters_dispatch_winner_lambda
+    ),
+    code!(
         "cron.scheduler_preflight:_preflight_check_delivery",
         preflight_check_delivery
     ),

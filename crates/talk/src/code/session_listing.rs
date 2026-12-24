@@ -53,7 +53,7 @@ fn show_subagent_sessions(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        let end_4 = block(async {
+        block(async {
             world
                 .call(
                     &reset_hermes_home_override,
@@ -64,15 +64,9 @@ fn show_subagent_sessions(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_4 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok({
             let first_5 = Val::Bool(

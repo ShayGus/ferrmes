@@ -101,11 +101,7 @@ fn rewrite_in_place(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let fd = call(
             world,
             "os:open",
@@ -178,29 +174,16 @@ fn rewrite_in_place(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_5, done_6).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_5, done_6).await?;
             Ok(Flow::Next)
         })
         .await;
-        let end_7 = block(async {
+        block(async {
             call(world, "os:close", Args::new([fd.clone()])).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_7 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_4? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_4?;
         call(world, "os:unlink", Args::new([tmp_str.clone()])).await?;
         Ok(Val::None)
     })
@@ -235,11 +218,7 @@ fn copy_fallback(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let scope_3 = call(
             world,
             "utils.files:suppress",
@@ -266,19 +245,11 @@ fn copy_fallback(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_5, done_6).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_5, done_6).await?;
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         call(world, "os:unlink", Args::new([tmp_str.clone()])).await?;
         Ok(Val::None)
     })
@@ -1074,9 +1045,8 @@ fn reads_back_as(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -1191,11 +1161,7 @@ fn serialize_roundtrip_yaml(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         if !world.is_true(&faithful).await? {
             let refuse_overwrite = world
                 .look_up("hermes_cli.config_read_errors:_refuse_overwrite")
@@ -2300,11 +2266,7 @@ fn atomic_roundtrip_yaml_create_exclusive(mut locals: Locals) -> BoxFuture<'stat
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_5, done_6).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_5, done_6).await?;
             call(
                 world,
                 "utils.files:restore_file_mode",
@@ -2328,7 +2290,7 @@ fn atomic_roundtrip_yaml_create_exclusive(mut locals: Locals) -> BoxFuture<'stat
             ));
         })
         .await;
-        let end_8 = block(async {
+        block(async {
             let scope_9 = call(
                 world,
                 "utils.files:suppress",
@@ -2341,23 +2303,13 @@ fn atomic_roundtrip_yaml_create_exclusive(mut locals: Locals) -> BoxFuture<'stat
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_9, done_10).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_9, done_10).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_8 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_4? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2396,9 +2348,8 @@ fn safe_json_loads(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2413,6 +2364,10 @@ pub(super) static NAMES: Names = &[
     code!("utils.files:_rewrite_in_place", rewrite_in_place),
     code!("utils.files:_copy_fallback", copy_fallback),
     code!("utils.files:atomic_yaml_write", atomic_yaml_write),
+    code!(
+        "utils.files:atomic_yaml_write.<locals>._write",
+        atomic_yaml_write_write
+    ),
     code!("utils.files:_roundtrip_load", roundtrip_load),
     code!("utils.files:_entry_tail", entry_tail),
     code!("utils.files:_take_following", take_following),
@@ -2426,6 +2381,10 @@ pub(super) static NAMES: Names = &[
         serialize_roundtrip_yaml
     ),
     code!("utils.files:_roundtrip_dump", roundtrip_dump),
+    code!(
+        "utils.files:_roundtrip_dump.<locals>.<lambda>",
+        roundtrip_dump_lambda
+    ),
     code!(
         "utils.files:_apply_roundtrip_key_op",
         apply_roundtrip_key_op
@@ -2442,6 +2401,22 @@ pub(super) static NAMES: Names = &[
     code!(
         "utils.files:atomic_roundtrip_yaml_save",
         atomic_roundtrip_yaml_save
+    ),
+    code!(
+        "utils.files:atomic_roundtrip_yaml_save.<locals>._unchanged",
+        atomic_roundtrip_yaml_save_unchanged
+    ),
+    code!(
+        "utils.files:atomic_roundtrip_yaml_save.<locals>._merge_seq",
+        atomic_roundtrip_yaml_save_merge_seq
+    ),
+    code!(
+        "utils.files:atomic_roundtrip_yaml_save.<locals>._merge_item",
+        atomic_roundtrip_yaml_save_merge_item
+    ),
+    code!(
+        "utils.files:atomic_roundtrip_yaml_save.<locals>._merge",
+        atomic_roundtrip_yaml_save_merge
     ),
     code!(
         "utils.files:atomic_roundtrip_yaml_create_exclusive",

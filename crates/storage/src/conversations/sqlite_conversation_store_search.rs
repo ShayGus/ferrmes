@@ -721,8 +721,8 @@ fn search_message_fields(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await);
         }
         let requested = call(world, "builtins:set", Args::new([fields.clone()])).await?;
-        let unknown = world.call(&requested, "difference", Args::new([world.look_up("persistence.sqlite.conversation._store.search:_SEARCH_MESSAGE_RESULT_FIELDS").await?])).await?;
-        if world.is_true(&unknown).await? {
+        let unknown_ = world.call(&requested, "difference", Args::new([world.look_up("persistence.sqlite.conversation._store.search:_SEARCH_MESSAGE_RESULT_FIELDS").await?])).await?;
+        if world.is_true(&unknown_).await? {
             return Err(raised(
                 world,
                 &call(
@@ -740,7 +740,7 @@ fn search_message_fields(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     Args::new([call(
                                         world,
                                         "builtins:sorted",
-                                        Args::new([unknown.clone()]),
+                                        Args::new([unknown_.clone()]),
                                     )
                                     .await?]),
                                 )
@@ -3987,8 +3987,20 @@ pub(super) static NAMES: Names = &[
         get_anchored_view
     ),
     code!(
+        "persistence.sqlite.conversation._store.search:get_anchored_view.<locals>._bookend",
+        get_anchored_view_bookend
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.search:get_anchored_view.<locals>._hydrate",
+        get_anchored_view_hydrate
+    ),
+    code!(
         "persistence.sqlite.conversation._store.search:_sanitize_fts5_query",
         sanitize_fts5_query
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.search:_sanitize_fts5_query.<locals>._hold",
+        sanitize_fts5_query_hold
     ),
     code!(
         "persistence.sqlite.conversation._store.search:_contains_cjk",
@@ -4035,6 +4047,10 @@ pub(super) static NAMES: Names = &[
         fts_match_read
     ),
     code!(
+        "persistence.sqlite.conversation._store.search:_fts_match_read.<locals>.read",
+        fts_match_read_read
+    ),
+    code!(
         "persistence.sqlite.conversation._store.search:_detach_fts_for_search",
         detach_fts_for_search
     ),
@@ -4045,6 +4061,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.conversation._store.search:_like_rows",
         like_rows
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.search:_like_rows.<locals>.read",
+        like_rows_read
     ),
     code!(
         "persistence.sqlite.conversation._store.search:_compile_like_boolean_query",
@@ -4089,6 +4109,14 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.conversation._store.search:search_sessions_by_id",
         search_sessions_by_id
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.search:search_sessions_by_id.<locals>.score",
+        search_sessions_by_id_score
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.search:search_sessions_by_id.<locals>.<lambda>",
+        search_sessions_by_id_lambda
     ),
     code!(
         "persistence.sqlite.conversation._store.search:rebuild_fts",

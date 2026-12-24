@@ -1338,12 +1338,24 @@ pub(super) static NAMES: Names = &[
         delivery_obligation_verbs_record_delivery_obligation
     ),
     code!(
+        "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.record_delivery_obligation.<locals>._do",
+        delivery_obligation_verbs_record_delivery_obligation_do
+    ),
+    code!(
         "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.record_crash_left_reply",
         delivery_obligation_verbs_record_crash_left_reply
     ),
     code!(
+        "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.record_crash_left_reply.<locals>._do",
+        delivery_obligation_verbs_record_crash_left_reply_do
+    ),
+    code!(
         "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs._update_state",
         delivery_obligation_verbs_update_state
+    ),
+    code!(
+        "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs._update_state.<locals>._do",
+        delivery_obligation_verbs_update_state_do
     ),
     code!(
         "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.mark_obligation_attempting",
@@ -1362,27 +1374,55 @@ pub(super) static NAMES: Names = &[
         delivery_obligation_verbs_release_runtime_obligation_claim
     ),
     code!(
+        "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.release_runtime_obligation_claim.<locals>._do",
+        delivery_obligation_verbs_release_runtime_obligation_claim_do
+    ),
+    code!(
         "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.sweep_recoverable_obligations",
         delivery_obligation_verbs_sweep_recoverable_obligations
+    ),
+    code!(
+        "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.sweep_recoverable_obligations.<locals>._do",
+        delivery_obligation_verbs_sweep_recoverable_obligations_do
     ),
     code!(
         "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.sweep_failed_obligations_for_runtime",
         delivery_obligation_verbs_sweep_failed_obligations_for_runtime
     ),
     code!(
+        "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.sweep_failed_obligations_for_runtime.<locals>._do",
+        delivery_obligation_verbs_sweep_failed_obligations_for_runtime_do
+    ),
+    code!(
         "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.list_owned_failed_obligations",
         delivery_obligation_verbs_list_owned_failed_obligations
+    ),
+    code!(
+        "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.list_owned_failed_obligations.<locals>._read",
+        delivery_obligation_verbs_list_owned_failed_obligations_read
     ),
     code!(
         "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.list_obligation_owners",
         delivery_obligation_verbs_list_obligation_owners
     ),
     code!(
+        "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.list_obligation_owners.<locals>._read",
+        delivery_obligation_verbs_list_obligation_owners_read
+    ),
+    code!(
         "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.list_runtime_retry_candidates",
         delivery_obligation_verbs_list_runtime_retry_candidates
     ),
     code!(
+        "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.list_runtime_retry_candidates.<locals>._read",
+        delivery_obligation_verbs_list_runtime_retry_candidates_read
+    ),
+    code!(
         "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.list_pending_obligation_sessions",
         delivery_obligation_verbs_list_pending_obligation_sessions
+    ),
+    code!(
+        "persistence.sqlite.gateway._delivery_ledger:DeliveryObligationVerbs.list_pending_obligation_sessions.<locals>._read",
+        delivery_obligation_verbs_list_pending_obligation_sessions_read
     ),
 ];

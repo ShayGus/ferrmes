@@ -1645,18 +1645,38 @@ pub(super) static NAMES: Names = &[
         "persistence_assembly:open_persistence_reader",
         open_persistence_reader
     ),
+    code!(
+        "persistence_assembly:open_persistence_reader.<locals>.bind",
+        open_persistence_reader_bind
+    ),
+    code!(
+        "persistence_assembly:open_persistence_reader.<locals>.release",
+        open_persistence_reader_release
+    ),
     code!("persistence_assembly:open_long_read", open_long_read),
     code!("persistence_assembly:_admin_door", admin_door),
     code!("persistence_assembly:open_store_admin", open_store_admin),
     code!(
+        "persistence_assembly:open_store_admin.<locals>.<lambda>",
+        open_store_admin_lambda
+    ),
+    code!(
         "persistence_assembly:open_profile_repair",
         open_profile_repair
+    ),
+    code!(
+        "persistence_assembly:open_profile_repair.<locals>.<lambda>",
+        open_profile_repair_lambda
     ),
     code!("persistence_assembly:store_home_key", store_home_key),
     code!("persistence_assembly:store_location", store_location),
     code!("persistence_assembly:storage_health", storage_health),
     code!("persistence_assembly:store_exists", store_exists),
     code!("persistence_assembly:live_stores", live_stores),
+    code!(
+        "persistence_assembly:live_stores.<locals>.<lambda>",
+        live_stores_lambda
+    ),
     code!(
         "persistence_assembly:close_stores_under",
         close_stores_under

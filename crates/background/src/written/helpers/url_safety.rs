@@ -2794,6 +2794,14 @@ pub(super) static NAMES: Names = &[
         install_ssrf_guard_on_transport
     ),
     code!(
+        "utils.url_safety:_install_ssrf_guard_on_transport.<locals>.guarded_async",
+        install_ssrf_guard_on_transport_guarded_async
+    ),
+    code!(
+        "utils.url_safety:_install_ssrf_guard_on_transport.<locals>.guarded_sync",
+        install_ssrf_guard_on_transport_guarded_sync
+    ),
+    code!(
         "utils.url_safety:_install_ssrf_guard_on_client",
         install_ssrf_guard_on_client
     ),

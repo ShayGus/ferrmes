@@ -1193,12 +1193,28 @@ pub(super) static NAMES: Names = &[
         token_update_sql
     ),
     code!(
+        "persistence.sqlite.conversation._store.usage:_token_update_sql.<locals>.add",
+        token_update_sql_add
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.usage:_token_update_sql.<locals>.add0",
+        token_update_sql_add0
+    ),
+    code!(
         "persistence.sqlite.conversation._store.usage:update_session_billing_route",
         update_session_billing_route
     ),
     code!(
+        "persistence.sqlite.conversation._store.usage:update_session_billing_route.<locals>._do",
+        update_session_billing_route_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.usage:update_token_counts",
         update_token_counts
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.usage:update_token_counts.<locals>.<lambda>",
+        update_token_counts_lambda
     ),
     code!(
         "persistence.sqlite.conversation._store.usage:_update_token_counts_in_transaction",
@@ -1219,6 +1235,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.conversation._store.usage:record_auxiliary_usage",
         record_auxiliary_usage
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.usage:record_auxiliary_usage.<locals>._write",
+        record_auxiliary_usage_write
     ),
     code!(
         "persistence.sqlite.conversation._store.usage:auxiliary_usage_by_task",

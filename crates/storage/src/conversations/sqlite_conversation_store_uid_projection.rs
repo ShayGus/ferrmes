@@ -1648,6 +1648,10 @@ pub(super) static NAMES: Names = &[
         ensure_uid_index
     ),
     code!(
+        "persistence.sqlite.conversation._store.uid_projection:ensure_uid_index.<locals>.<lambda>",
+        ensure_uid_index_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.uid_projection:has_uid_index",
         has_uid_index
     ),
@@ -1658,6 +1662,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.conversation._store.uid_projection:uid_admit_sql",
         uid_admit_sql
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.uid_projection:uid_admit_sql.<locals>.eligible",
+        uid_admit_sql_eligible
     ),
     code!(
         "persistence.sqlite.conversation._store.uid_projection:search_timestamp_sql",

@@ -412,4 +412,8 @@ pub(super) static NAMES: Names = &[
         "persistence.sqlite.conversation._store.detached_results:_append_detached_result",
         append_detached_result
     ),
+    code!(
+        "persistence.sqlite.conversation._store.detached_results:_append_detached_result.<locals>._do",
+        append_detached_result_do
+    ),
 ];

@@ -1335,15 +1335,31 @@ pub(super) static NAMES: Names = &[
         sqlite_hosted_room_replica_repository_ingest_page
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_replicas:SQLiteHostedRoomReplicaRepository.ingest_page.<locals>.write",
+        sqlite_hosted_room_replica_repository_ingest_page_write
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_replicas:SQLiteHostedRoomReplicaRepository.promote_replica",
         sqlite_hosted_room_replica_repository_promote_replica
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_replicas:SQLiteHostedRoomReplicaRepository.promote_replica.<locals>.write",
+        sqlite_hosted_room_replica_repository_promote_replica_write
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_replicas:SQLiteHostedRoomReplicaRepository.demote_room",
         sqlite_hosted_room_replica_repository_demote_room
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_replicas:SQLiteHostedRoomReplicaRepository.demote_room.<locals>.write",
+        sqlite_hosted_room_replica_repository_demote_room_write
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_replicas:SQLiteHostedRoomReplicaRepository.replica_state",
         sqlite_hosted_room_replica_repository_replica_state
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_replicas:SQLiteHostedRoomReplicaRepository.replica_state.<locals>.<lambda>",
+        sqlite_hosted_room_replica_repository_replica_state_lambda
     ),
 ];

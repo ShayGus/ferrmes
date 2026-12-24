@@ -117,9 +117,8 @@ fn nous_logged_in(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -235,9 +234,8 @@ fn format_renews(mut locals: Locals) -> BoxFuture<'static, Result> {
                         }
                     }
                     match done_4? {
-                        Flow::Next => {}
                         flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
+                        Flow::Next | Flow::Break | Flow::Continue => {}
                     }
                     Ok(Flow::Next)
                 })
@@ -245,9 +243,8 @@ fn format_renews(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok({
             let mut shown_6 = String::new();
@@ -734,9 +731,8 @@ fn usage_model_from_account(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -935,9 +931,8 @@ fn build_usage_model(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

@@ -198,7 +198,7 @@ fn server_declarations(mut locals: Locals) -> BoxFuture<'static, Result> {
                 )
                 .await);
             }
-            let unknown = op(
+            let unknown_ = op(
                 world,
                 Op::Sub,
                 &call(world, "builtins:set", Args::new([raw.clone()])).await?,
@@ -207,7 +207,7 @@ fn server_declarations(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await?,
             )
             .await?;
-            if world.is_true(&unknown).await? {
+            if world.is_true(&unknown_).await? {
                 if !diagnostics.is_none() {
                     world
                         .call(
@@ -231,7 +231,7 @@ fn server_declarations(mut locals: Locals) -> BoxFuture<'static, Result> {
                                             &call(
                                                 world,
                                                 "builtins:sorted",
-                                                Args::new([unknown.clone()]),
+                                                Args::new([unknown_.clone()]),
                                             )
                                             .await?,
                                             ' ',
@@ -255,7 +255,7 @@ fn server_declarations(mut locals: Locals) -> BoxFuture<'static, Result> {
                         let [part_13, part_14] = unpack(world, &thing_12).await?;
                         let key = part_13;
                         let value = part_14;
-                        if !(!contains(world, &unknown, &key).await?) {
+                        if !(!contains(world, &unknown_, &key).await?) {
                             continue;
                         }
                         new_10.put(key.clone(), value.clone());
@@ -344,12 +344,7 @@ fn server_declarations(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_16? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_16?;
             let liveness = world
                 .call(&raw, "get", Args::new([text("liveness")]))
                 .await?;
@@ -724,12 +719,7 @@ fn server_costs(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_8? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_8?;
             if contains(world, &declared, &text("costs")).await? {
                 put_item(
                     world,
@@ -797,9 +787,8 @@ fn inside(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -921,11 +910,7 @@ fn read_json_object(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !(world
             .is_instance(&value, &world.name("builtins:dict")?)
             .await?)
@@ -1268,9 +1253,9 @@ fn validate_manifest(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_11: while let Some(thing_13) = each_12.next(world).await? {
                 let value = thing_13;
-                if (!(world
+                if !(world
                     .is_instance(&value, &world.name("builtins:dict")?)
-                    .await?))
+                    .await?)
                 {
                     found_10 = true;
                     break 'search_11;
@@ -1536,11 +1521,7 @@ fn parse_skill_frontmatter(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !(world
             .is_instance(&parsed, &world.name("builtins:dict")?)
             .await?)
@@ -1661,9 +1642,8 @@ fn discover_skills(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let skills = list(vec![]);
         let mut error = Val::None;
@@ -1744,12 +1724,7 @@ fn discover_skills(mut locals: Locals) -> BoxFuture<'static, Result> {
                     })
                     .await;
                 }
-                match done_6? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_6?;
             }
             if world.is_true(&error).await? {
                 world
@@ -2058,11 +2033,7 @@ fn resolve_scoped_path(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_7? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_7?;
         Ok(resolved.clone())
     })
 }
@@ -2226,11 +2197,7 @@ fn validate_remote_url(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let scheme = world
             .call(
                 &world.get(&parsed, "scheme").await?,
@@ -2322,11 +2289,7 @@ fn validate_remote_url(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_4? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_4?;
             if !world.is_true(&loopback).await? {
                 return Err(raised(
                     world,
@@ -2513,9 +2476,9 @@ fn translate_stdio(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_3 = Each::of(world, &command).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let character = thing_4;
-                if (world
+                if world
                     .is_true(&world.call(&character, "isspace", Args::default()).await?)
-                    .await?)
+                    .await?
                 {
                     found_1 = true;
                     break 'search_2;
@@ -2983,9 +2946,8 @@ fn discover_mcp(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let translators = {
             let new_3 = NewDict::default();
@@ -3123,12 +3085,7 @@ fn discover_mcp(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_8? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_8?;
         }
         Ok(translated.clone())
     })
@@ -3517,7 +3474,15 @@ pub(super) static NAMES: Names = &[
         parse_skill_frontmatter
     ),
     code!("hermes_cli.agent_plugins:_discover_skills", discover_skills),
+    code!(
+        "hermes_cli.agent_plugins:_discover_skills.<locals>.<lambda>",
+        discover_skills_lambda
+    ),
     code!("hermes_cli.agent_plugins:_expand", expand),
+    code!(
+        "hermes_cli.agent_plugins:_expand.<locals>.<lambda>",
+        expand_lambda
+    ),
     code!(
         "hermes_cli.agent_plugins:_resolve_scoped_path",
         resolve_scoped_path
@@ -3537,6 +3502,10 @@ pub(super) static NAMES: Names = &[
     code!("hermes_cli.agent_plugins:_translate_stdio", translate_stdio),
     code!("hermes_cli.agent_plugins:_reject_sse", reject_sse),
     code!("hermes_cli.agent_plugins:_discover_mcp", discover_mcp),
+    code!(
+        "hermes_cli.agent_plugins:_discover_mcp.<locals>.<lambda>",
+        discover_mcp_lambda
+    ),
     code!("hermes_cli.agent_plugins:_validate_root", validate_root),
     code!(
         "hermes_cli.agent_plugins:load_agent_plugin",

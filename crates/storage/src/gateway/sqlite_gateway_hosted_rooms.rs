@@ -6620,6 +6620,14 @@ pub(super) static NAMES: Names = &[
         read_events_page
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_rooms:read_events_page.<locals>.build_page",
+        read_events_page_build_page
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_rooms:read_events_page.<locals>.fits",
+        read_events_page_fits
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_rooms:_claim_owner_locked",
         claim_owner_locked
     ),
@@ -6673,64 +6681,128 @@ pub(super) static NAMES: Names = &[
         sqlite_hosted_room_repository_claim_owner
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.claim_owner.<locals>.<lambda>",
+        sqlite_hosted_room_repository_claim_owner_lambda
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.bind_transport",
         sqlite_hosted_room_repository_bind_transport
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.bind_transport.<locals>.persist",
+        sqlite_hosted_room_repository_bind_transport_persist
     ),
     code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.label_room_session",
         sqlite_hosted_room_repository_label_room_session
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.label_room_session.<locals>.label",
+        sqlite_hosted_room_repository_label_room_session_label
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.ensure_room_member_session",
         sqlite_hosted_room_repository_ensure_room_member_session
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.ensure_room_member_session.<locals>.atomic",
+        sqlite_hosted_room_repository_ensure_room_member_session_atomic
     ),
     code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.record_member_home",
         sqlite_hosted_room_repository_record_member_home
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.record_member_home.<locals>.write",
+        sqlite_hosted_room_repository_record_member_home_write
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.record_attempt_home",
         sqlite_hosted_room_repository_record_attempt_home
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.record_attempt_home.<locals>.write",
+        sqlite_hosted_room_repository_record_attempt_home_write
     ),
     code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.create_room",
         sqlite_hosted_room_repository_create_room
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.create_room.<locals>.write",
+        sqlite_hosted_room_repository_create_room_write
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.rename_room",
         sqlite_hosted_room_repository_rename_room
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.rename_room.<locals>.write",
+        sqlite_hosted_room_repository_rename_room_write
     ),
     code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.replace_members",
         sqlite_hosted_room_repository_replace_members
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.replace_members.<locals>.write",
+        sqlite_hosted_room_repository_replace_members_write
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.append_event",
         sqlite_hosted_room_repository_append_event
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.append_event.<locals>.<lambda>",
+        sqlite_hosted_room_repository_append_event_lambda
     ),
     code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.save_room_settings",
         sqlite_hosted_room_repository_save_room_settings
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.save_room_settings.<locals>.write",
+        sqlite_hosted_room_repository_save_room_settings_write
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.disband_room",
         sqlite_hosted_room_repository_disband_room
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.disband_room.<locals>.write",
+        sqlite_hosted_room_repository_disband_room_write
     ),
     code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.claim_authority",
         sqlite_hosted_room_repository_claim_authority
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.claim_authority.<locals>.write",
+        sqlite_hosted_room_repository_claim_authority_write
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.claim_router_call",
         sqlite_hosted_room_repository_claim_router_call
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.claim_router_call.<locals>.write",
+        sqlite_hosted_room_repository_claim_router_call_write
     ),
     code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.release_router_call",
         sqlite_hosted_room_repository_release_router_call
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.release_router_call.<locals>.write",
+        sqlite_hosted_room_repository_release_router_call_write
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.prune_disbanded_rooms",
         sqlite_hosted_room_repository_prune_disbanded_rooms
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.prune_disbanded_rooms.<locals>.<lambda>",
+        sqlite_hosted_room_repository_prune_disbanded_rooms_lambda
     ),
     code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.owner",
@@ -6769,12 +6841,24 @@ pub(super) static NAMES: Names = &[
         sqlite_hosted_room_repository_list_rooms
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.list_rooms.<locals>.read",
+        sqlite_hosted_room_repository_list_rooms_read
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.room_state",
         sqlite_hosted_room_repository_room_state
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.room_state.<locals>.read",
+        sqlite_hosted_room_repository_room_state_read
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.read_events",
         sqlite_hosted_room_repository_read_events
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.read_events.<locals>.<lambda>",
+        sqlite_hosted_room_repository_read_events_lambda
     ),
     code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.probe_hosted_room",
@@ -6789,23 +6873,47 @@ pub(super) static NAMES: Names = &[
         sqlite_hosted_room_repository_latest_event_payload
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.latest_event_payload.<locals>.<lambda>",
+        sqlite_hosted_room_repository_latest_event_payload_lambda
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.event_by_id",
         sqlite_hosted_room_repository_event_by_id
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.event_by_id.<locals>.<lambda>",
+        sqlite_hosted_room_repository_event_by_id_lambda
     ),
     code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.fenced_room_ids",
         sqlite_hosted_room_repository_fenced_room_ids
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.fenced_room_ids.<locals>.<lambda>",
+        sqlite_hosted_room_repository_fenced_room_ids_lambda
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.record_room_handoff",
         sqlite_hosted_room_repository_record_room_handoff
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.record_room_handoff.<locals>.<lambda>",
+        sqlite_hosted_room_repository_record_room_handoff_lambda
     ),
     code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.handed_room_ids",
         sqlite_hosted_room_repository_handed_room_ids
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.handed_room_ids.<locals>.<lambda>",
+        sqlite_hosted_room_repository_handed_room_ids_lambda
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.import_fenced_rooms",
         sqlite_hosted_room_repository_import_fenced_rooms
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_rooms:SQLiteHostedRoomRepository.import_fenced_rooms.<locals>.<lambda>",
+        sqlite_hosted_room_repository_import_fenced_rooms_lambda
     ),
 ];

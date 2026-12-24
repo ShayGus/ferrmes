@@ -1096,6 +1096,10 @@ pub(super) static NAMES: Names = &[
         first_segments_not_marked_with_their_parent
     ),
     code!(
+        "persistence.sqlite._schema_ddl:_first_segments_not_marked_with_their_parent.<locals>.first_segment",
+        first_segments_not_marked_with_their_parent_first_segment
+    ),
+    code!(
         "persistence.sqlite._schema_ddl:_fts_indexed_content_sql",
         fts_indexed_content_sql
     ),

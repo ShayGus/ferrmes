@@ -717,4 +717,8 @@ pub(super) static NAMES: Names = &[
         "persistence.sqlite.gateway._routes:apply_telegram_topic_migration",
         apply_telegram_topic_migration
     ),
+    code!(
+        "persistence.sqlite.gateway._routes:apply_telegram_topic_migration.<locals>._do",
+        apply_telegram_topic_migration_do
+    ),
 ];

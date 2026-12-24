@@ -785,9 +785,8 @@ fn subscription_manage_url(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if (!contains(
             world,
@@ -1425,6 +1424,10 @@ pub(super) static NAMES: Names = &[
         subscription_manage_url
     ),
     code!("agent.subscription_view:selectable_tiers", selectable_tiers),
+    code!(
+        "agent.subscription_view:selectable_tiers.<locals>.<lambda>",
+        selectable_tiers_lambda
+    ),
     code!("agent.subscription_view:format_tier_row", format_tier_row),
     code!("agent.subscription_view:is_upgrade", is_upgrade),
     code!("agent.subscription_view:_dev_tiers", dev_tiers),

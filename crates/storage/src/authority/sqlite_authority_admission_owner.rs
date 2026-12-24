@@ -1419,6 +1419,10 @@ pub(super) static NAMES: Names = &[
         mark_unknown
     ),
     code!(
+        "persistence.sqlite.authority._admission_owner:_mark_unknown.<locals>.write",
+        mark_unknown_write
+    ),
+    code!(
         "persistence.sqlite.authority._admission_owner:finish_result_precheck",
         finish_result_precheck
     ),
@@ -1462,5 +1466,9 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.authority._admission_owner:compact_api_payloads",
         compact_api_payloads
+    ),
+    code!(
+        "persistence.sqlite.authority._admission_owner:compact_api_payloads.<locals>.write",
+        compact_api_payloads_write
     ),
 ];

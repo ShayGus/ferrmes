@@ -2204,8 +2204,16 @@ pub(super) static NAMES: Names = &[
         reserve_admission_worker
     ),
     code!(
+        "persistence.sqlite.workers._gateway:reserve_admission_worker.<locals>.write",
+        reserve_admission_worker_write
+    ),
+    code!(
         "persistence.sqlite.workers._gateway:lose_admission_worker",
         lose_admission_worker
+    ),
+    code!(
+        "persistence.sqlite.workers._gateway:lose_admission_worker.<locals>.write",
+        lose_admission_worker_write
     ),
     code!(
         "persistence.sqlite.workers._gateway:reserve_child_execution",

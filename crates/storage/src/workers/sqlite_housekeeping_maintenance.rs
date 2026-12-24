@@ -695,7 +695,7 @@ fn prune_filter_where(mut locals: Locals) -> BoxFuture<'static, Result> {
         let lineage_tips_only = locals.take("lineage_tips_only");
         let include_open = locals.take("include_open");
         let filters = locals.take("filters");
-        let unknown = op(
+        let unknown_ = op(
             world,
             Op::Sub,
             &call(world, "builtins:set", Args::new([filters.clone()])).await?,
@@ -704,10 +704,10 @@ fn prune_filter_where(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await?,
         )
         .await?;
-        if world.is_true(&unknown).await? {
+        if world.is_true(&unknown_).await? {
             return Err(raised(world, &call(world, "builtins:TypeError", Args::new([{ let mut shown_1 = String::new();
 shown_1.push_str("SessionMaintenanceMixin._prune_filter_where() got an unexpected keyword argument ");
-shown_1 += &shown(world, &call(world, "builtins:min", Args::new([unknown.clone()])).await?, 'r', "").await?;
+shown_1 += &shown(world, &call(world, "builtins:min", Args::new([unknown_.clone()])).await?, 'r', "").await?;
 Val::from(shown_1) }])).await?).await);
         }
         let clauses = if world.is_true(&include_open).await? {
@@ -3764,6 +3764,14 @@ pub(super) static NAMES: Names = &[
         group_lineage_batches
     ),
     code!(
+        "persistence.sqlite.housekeeping.maintenance:_group_lineage_batches.<locals>.find",
+        group_lineage_batches_find
+    ),
+    code!(
+        "persistence.sqlite.housekeeping.maintenance:_group_lineage_batches.<locals>.union",
+        group_lineage_batches_union
+    ),
+    code!(
         "persistence.sqlite.housekeeping.maintenance:_continuation_parents",
         continuation_parents
     ),
@@ -3798,6 +3806,10 @@ pub(super) static NAMES: Names = &[
     ),
     code!("persistence.sqlite.housekeeping.maintenance:_one", one),
     code!(
+        "persistence.sqlite.housekeeping.maintenance:_one.<locals>.<lambda>",
+        one_lambda
+    ),
+    code!(
         "persistence.sqlite.housekeeping.maintenance:<lambda>:225",
         lambda
     ),
@@ -3822,6 +3834,14 @@ pub(super) static NAMES: Names = &[
         inside_tree
     ),
     code!(
+        "persistence.sqlite.housekeeping.maintenance:_inside_tree.<locals>.key",
+        inside_tree_key
+    ),
+    code!(
+        "persistence.sqlite.housekeeping.maintenance:_inside_tree.<locals>.inside",
+        inside_tree_inside
+    ),
+    code!(
         "persistence.sqlite.housekeeping.maintenance:SQLiteSessionMaintenance.__init__",
         sqlite_session_maintenance_init
     ),
@@ -3830,16 +3850,36 @@ pub(super) static NAMES: Names = &[
         sqlite_session_maintenance_prune_sessions
     ),
     code!(
+        "persistence.sqlite.housekeeping.maintenance:SQLiteSessionMaintenance.prune_sessions.<locals>._do_batch",
+        sqlite_session_maintenance_prune_sessions_do_batch
+    ),
+    code!(
+        "persistence.sqlite.housekeeping.maintenance:SQLiteSessionMaintenance.prune_sessions.<locals>._do_cleanup",
+        sqlite_session_maintenance_prune_sessions_do_cleanup
+    ),
+    code!(
         "persistence.sqlite.housekeeping.maintenance:SQLiteSessionMaintenance.prune_empty_ghost_sessions",
         sqlite_session_maintenance_prune_empty_ghost_sessions
+    ),
+    code!(
+        "persistence.sqlite.housekeeping.maintenance:SQLiteSessionMaintenance.prune_empty_ghost_sessions.<locals>._do_batch",
+        sqlite_session_maintenance_prune_empty_ghost_sessions_do_batch
     ),
     code!(
         "persistence.sqlite.housekeeping.maintenance:SQLiteSessionMaintenance.prune_stale_open_empty_sessions",
         sqlite_session_maintenance_prune_stale_open_empty_sessions
     ),
     code!(
+        "persistence.sqlite.housekeeping.maintenance:SQLiteSessionMaintenance.prune_stale_open_empty_sessions.<locals>._do_batch",
+        sqlite_session_maintenance_prune_stale_open_empty_sessions_do_batch
+    ),
+    code!(
         "persistence.sqlite.housekeeping.maintenance:SQLiteSessionMaintenance.sweep_orphaned_sessions",
         sqlite_session_maintenance_sweep_orphaned_sessions
+    ),
+    code!(
+        "persistence.sqlite.housekeeping.maintenance:SQLiteSessionMaintenance.sweep_orphaned_sessions.<locals>._do",
+        sqlite_session_maintenance_sweep_orphaned_sessions_do
     ),
     code!(
         "persistence.sqlite.housekeeping.maintenance:SQLiteSessionMaintenance.compact_settled_results",
@@ -3868,6 +3908,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.housekeeping.maintenance:SQLiteSessionMaintenance.auto_archive_lineage",
         sqlite_session_maintenance_auto_archive_lineage
+    ),
+    code!(
+        "persistence.sqlite.housekeeping.maintenance:SQLiteSessionMaintenance.auto_archive_lineage.<locals>.<lambda>",
+        sqlite_session_maintenance_auto_archive_lineage_lambda
     ),
     code!(
         "persistence.sqlite.housekeeping.maintenance:SQLiteSessionMaintenance.register_backend_heartbeat",

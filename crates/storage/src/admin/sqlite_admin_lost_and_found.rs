@@ -3380,6 +3380,10 @@ pub(super) static NAMES: Names = &[
         blank_or
     ),
     code!(
+        "persistence.sqlite.admin._lost_and_found:_blank_or.<locals>.<lambda>",
+        blank_or_lambda
+    ),
+    code!(
         "persistence.sqlite.admin._lost_and_found:<lambda>:474",
         lambda_2
     ),
@@ -3424,6 +3428,18 @@ pub(super) static NAMES: Names = &[
         infer_physical_layouts
     ),
     code!(
+        "persistence.sqlite.admin._lost_and_found:infer_physical_layouts.<locals>.fits",
+        infer_physical_layouts_fits
+    ),
+    code!(
+        "persistence.sqlite.admin._lost_and_found:infer_physical_layouts.<locals>.invariants_hold",
+        infer_physical_layouts_invariants_hold
+    ),
+    code!(
+        "persistence.sqlite.admin._lost_and_found:infer_physical_layouts.<locals>.accept",
+        infer_physical_layouts_accept
+    ),
+    code!(
         "persistence.sqlite.admin._lost_and_found:_insert_named_row",
         insert_named_row
     ),
@@ -3438,6 +3454,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.admin._lost_and_found:map_lost_and_found_rows",
         map_lost_and_found_rows
+    ),
+    code!(
+        "persistence.sqlite.admin._lost_and_found:map_lost_and_found_rows.<locals>.records",
+        map_lost_and_found_rows_records
     ),
     code!(
         "persistence.sqlite.admin._lost_and_found:stub_missing_parent_sessions",

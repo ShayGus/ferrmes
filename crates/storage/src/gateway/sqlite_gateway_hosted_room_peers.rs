@@ -2064,72 +2064,148 @@ pub(super) static NAMES: Names = &[
         sqlite_hosted_room_peer_repository_upsert_room_link_record
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.upsert_room_link_record.<locals>.write",
+        sqlite_hosted_room_peer_repository_upsert_room_link_record_write
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.update_room_link_status",
         sqlite_hosted_room_peer_repository_update_room_link_status
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.update_room_link_status.<locals>.<lambda>",
+        sqlite_hosted_room_peer_repository_update_room_link_status_lambda
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.delete_room_link_records",
         sqlite_hosted_room_peer_repository_delete_room_link_records
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.delete_room_link_records.<locals>.<lambda>",
+        sqlite_hosted_room_peer_repository_delete_room_link_records_lambda
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.revoke_room_grant_scope",
         sqlite_hosted_room_peer_repository_revoke_room_grant_scope
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.revoke_room_grant_scope.<locals>.write",
+        sqlite_hosted_room_peer_repository_revoke_room_grant_scope_write
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.reserve_peer_room",
         sqlite_hosted_room_peer_repository_reserve_peer_room
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.reserve_peer_room.<locals>.write",
+        sqlite_hosted_room_peer_repository_reserve_peer_room_write
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.upsert_remote_run_receipt",
         sqlite_hosted_room_peer_repository_upsert_remote_run_receipt
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.upsert_remote_run_receipt.<locals>.write",
+        sqlite_hosted_room_peer_repository_upsert_remote_run_receipt_write
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.retire_room_link_records",
         sqlite_hosted_room_peer_repository_retire_room_link_records
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.retire_room_link_records.<locals>.write",
+        sqlite_hosted_room_peer_repository_retire_room_link_records_write
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.owe_room_grant_revoke",
         sqlite_hosted_room_peer_repository_owe_room_grant_revoke
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.owe_room_grant_revoke.<locals>.<lambda>",
+        sqlite_hosted_room_peer_repository_owe_room_grant_revoke_lambda
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.hold_room_grant_revoke",
         sqlite_hosted_room_peer_repository_hold_room_grant_revoke
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.hold_room_grant_revoke.<locals>.write",
+        sqlite_hosted_room_peer_repository_hold_room_grant_revoke_write
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.settle_room_grant_revoke",
         sqlite_hosted_room_peer_repository_settle_room_grant_revoke
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.settle_room_grant_revoke.<locals>.write",
+        sqlite_hosted_room_peer_repository_settle_room_grant_revoke_write
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.drop_remote_run_receipt",
         sqlite_hosted_room_peer_repository_drop_remote_run_receipt
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.drop_remote_run_receipt.<locals>.write",
+        sqlite_hosted_room_peer_repository_drop_remote_run_receipt_write
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.room_has_peer_obligations",
         sqlite_hosted_room_peer_repository_room_has_peer_obligations
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.room_has_peer_obligations.<locals>.<lambda>",
+        sqlite_hosted_room_peer_repository_room_has_peer_obligations_lambda
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.owes_room_grant_revokes",
         sqlite_hosted_room_peer_repository_owes_room_grant_revokes
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.owes_room_grant_revokes.<locals>.<lambda>",
+        sqlite_hosted_room_peer_repository_owes_room_grant_revokes_lambda
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.due_room_grant_revokes",
         sqlite_hosted_room_peer_repository_due_room_grant_revokes
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.due_room_grant_revokes.<locals>.read",
+        sqlite_hosted_room_peer_repository_due_room_grant_revokes_read
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.due_room_grant_revokes.<locals>.<lambda>",
+        sqlite_hosted_room_peer_repository_due_room_grant_revokes_lambda
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.held_room_grant_revokes",
         sqlite_hosted_room_peer_repository_held_room_grant_revokes
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.held_room_grant_revokes.<locals>.write",
+        sqlite_hosted_room_peer_repository_held_room_grant_revokes_write
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.list_room_link_records",
         sqlite_hosted_room_peer_repository_list_room_link_records
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.list_room_link_records.<locals>.<lambda>",
+        sqlite_hosted_room_peer_repository_list_room_link_records_lambda
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.room_grant_is_revoked",
         sqlite_hosted_room_peer_repository_room_grant_is_revoked
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.room_grant_is_revoked.<locals>.<lambda>",
+        sqlite_hosted_room_peer_repository_room_grant_is_revoked_lambda
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.peer_room_grant_is_current",
         sqlite_hosted_room_peer_repository_peer_room_grant_is_current
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.peer_room_grant_is_current.<locals>.<lambda>",
+        sqlite_hosted_room_peer_repository_peer_room_grant_is_current_lambda
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.probe_peer_room_reservation",
@@ -2138,5 +2214,9 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.remote_run_receipt",
         sqlite_hosted_room_peer_repository_remote_run_receipt
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_peers:SQLiteHostedRoomPeerRepository.remote_run_receipt.<locals>.<lambda>",
+        sqlite_hosted_room_peer_repository_remote_run_receipt_lambda
     ),
 ];

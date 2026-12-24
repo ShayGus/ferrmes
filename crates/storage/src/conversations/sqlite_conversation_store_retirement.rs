@@ -1165,6 +1165,10 @@ pub(super) static NAMES: Names = &[
         retire_prunable
     ),
     code!(
+        "persistence.sqlite.conversation._store.retirement:retire_prunable.<locals>.removable",
+        retire_prunable_removable
+    ),
+    code!(
         "persistence.sqlite.conversation._store.retirement:entry_session_id",
         entry_session_id
     ),

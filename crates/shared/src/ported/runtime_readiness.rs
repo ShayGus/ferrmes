@@ -64,9 +64,8 @@ return Ok(Flow::Return(text("")));
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if world
@@ -557,5 +556,9 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.runtime_readiness:check_runtime_readiness",
         check_runtime_readiness
+    ),
+    code!(
+        "hermes_cli.runtime_readiness:check_runtime_readiness.<locals>.fail",
+        check_runtime_readiness_fail
     ),
 ];

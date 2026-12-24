@@ -1475,6 +1475,10 @@ pub(super) static NAMES: Names = &[
         transcript_segment_page
     ),
     code!(
+        "persistence.sqlite.conversation._store.stored_reads:transcript_segment_page.<locals>.read",
+        transcript_segment_page_read
+    ),
+    code!(
         "persistence.sqlite.conversation._store.stored_reads:segment_page_messages",
         segment_page_messages
     ),

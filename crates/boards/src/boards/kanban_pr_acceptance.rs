@@ -909,6 +909,10 @@ pub(super) static NAMES: Names = &[
         collect_acceptance
     ),
     code!(
+        "hermes_cli.kanban_pr_acceptance:collect_acceptance.<locals>.<lambda>",
+        collect_acceptance_lambda
+    ),
+    code!(
         "hermes_cli.kanban_pr_acceptance:_record_unverifiable_status",
         record_unverifiable_status
     ),

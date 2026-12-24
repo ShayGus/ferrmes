@@ -380,4 +380,8 @@ pub(super) static NAMES: Names = &[
         "cron.scheduler_provider:provider_supports_split_fire",
         provider_supports_split_fire
     ),
+    code!(
+        "cron.scheduler_provider:provider_supports_split_fire.<locals>.overrides",
+        provider_supports_split_fire_overrides
+    ),
 ];

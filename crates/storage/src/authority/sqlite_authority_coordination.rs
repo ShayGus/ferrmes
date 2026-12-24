@@ -4308,6 +4308,14 @@ pub(super) static NAMES: Names = &[
         sqlite_coordination_repository_try_acquire_compression_lock
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.try_acquire_compression_lock.<locals>._do",
+        sqlite_coordination_repository_try_acquire_compression_lock_do
+    ),
+    code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.try_acquire_compression_lock.<locals>._do.<locals>.<lambda>",
+        sqlite_coordination_repository_try_acquire_compression_lock_do_lambda
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.refresh_compression_lock",
         sqlite_coordination_repository_refresh_compression_lock
     ),
@@ -4324,12 +4332,28 @@ pub(super) static NAMES: Names = &[
         sqlite_coordination_repository_try_acquire_turn_lease
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.try_acquire_turn_lease.<locals>._do",
+        sqlite_coordination_repository_try_acquire_turn_lease_do
+    ),
+    code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.try_acquire_turn_lease.<locals>._do.<locals>.<lambda>",
+        sqlite_coordination_repository_try_acquire_turn_lease_do_lambda
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.refresh_turn_lease",
         sqlite_coordination_repository_refresh_turn_lease
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.refresh_turn_lease.<locals>._do",
+        sqlite_coordination_repository_refresh_turn_lease_do
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.release_turn_lease",
         sqlite_coordination_repository_release_turn_lease
+    ),
+    code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.release_turn_lease.<locals>._do",
+        sqlite_coordination_repository_release_turn_lease_do
     ),
     code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.turn_lease_expires_at",
@@ -4344,8 +4368,16 @@ pub(super) static NAMES: Names = &[
         sqlite_coordination_repository_list_unexpired_turn_lease_holders
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.list_unexpired_turn_lease_holders.<locals>._read",
+        sqlite_coordination_repository_list_unexpired_turn_lease_holders_read
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.increment_hygiene_failure_streak",
         sqlite_coordination_repository_increment_hygiene_failure_streak
+    ),
+    code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.increment_hygiene_failure_streak.<locals>._do",
+        sqlite_coordination_repository_increment_hygiene_failure_streak_do
     ),
     code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.reset_hygiene_failure_streak",
@@ -4356,8 +4388,16 @@ pub(super) static NAMES: Names = &[
         sqlite_coordination_repository_request_handoff
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.request_handoff.<locals>._do",
+        sqlite_coordination_repository_request_handoff_do
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.check_handoff_settled",
         sqlite_coordination_repository_check_handoff_settled
+    ),
+    code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.check_handoff_settled.<locals>.<lambda>",
+        sqlite_coordination_repository_check_handoff_settled_lambda
     ),
     code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.claim_handoff",
@@ -4376,6 +4416,10 @@ pub(super) static NAMES: Names = &[
         sqlite_coordination_repository_reclaim_stale_running_handoffs
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.reclaim_stale_running_handoffs.<locals>._do",
+        sqlite_coordination_repository_reclaim_stale_running_handoffs_do
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.get_handoff",
         sqlite_coordination_repository_get_handoff
     ),
@@ -4392,32 +4436,64 @@ pub(super) static NAMES: Names = &[
         sqlite_coordination_repository_record_delegation_dispatch
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.record_delegation_dispatch.<locals>._do",
+        sqlite_coordination_repository_record_delegation_dispatch_do
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.prune_delegation_ledger",
         sqlite_coordination_repository_prune_delegation_ledger
+    ),
+    code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.prune_delegation_ledger.<locals>._do",
+        sqlite_coordination_repository_prune_delegation_ledger_do
     ),
     code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.record_delegation_completion",
         sqlite_coordination_repository_record_delegation_completion
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.record_delegation_completion.<locals>._do",
+        sqlite_coordination_repository_record_delegation_completion_do
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.record_unit_child",
         sqlite_coordination_repository_record_unit_child
+    ),
+    code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.record_unit_child.<locals>._do",
+        sqlite_coordination_repository_record_unit_child_do
     ),
     code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.recover_abandoned_delegations",
         sqlite_coordination_repository_recover_abandoned_delegations
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.recover_abandoned_delegations.<locals>._do",
+        sqlite_coordination_repository_recover_abandoned_delegations_do
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.take_replayable_completions",
         sqlite_coordination_repository_take_replayable_completions
+    ),
+    code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.take_replayable_completions.<locals>._do",
+        sqlite_coordination_repository_take_replayable_completions_do
     ),
     code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.sweep_orphaned_completions",
         sqlite_coordination_repository_sweep_orphaned_completions
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.sweep_orphaned_completions.<locals>._do",
+        sqlite_coordination_repository_sweep_orphaned_completions_do
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository._update_delivery",
         sqlite_coordination_repository_update_delivery
+    ),
+    code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository._update_delivery.<locals>._do",
+        sqlite_coordination_repository_update_delivery_do
     ),
     code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.mark_delegation_delivered",
@@ -4428,8 +4504,16 @@ pub(super) static NAMES: Names = &[
         sqlite_coordination_repository_claim_delivery
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.claim_delivery.<locals>._do",
+        sqlite_coordination_repository_claim_delivery_do
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.release_delivery",
         sqlite_coordination_repository_release_delivery
+    ),
+    code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.release_delivery.<locals>._do",
+        sqlite_coordination_repository_release_delivery_do
     ),
     code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.defer_delivery",
@@ -4448,43 +4532,87 @@ pub(super) static NAMES: Names = &[
         sqlite_coordination_repository_reopen_admitted_completion
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.reopen_admitted_completion.<locals>._do",
+        sqlite_coordination_repository_reopen_admitted_completion_do
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.delete_unscheduled_delegation",
         sqlite_coordination_repository_delete_unscheduled_delegation
+    ),
+    code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.delete_unscheduled_delegation.<locals>._do",
+        sqlite_coordination_repository_delete_unscheduled_delegation_do
     ),
     code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.get_delegation",
         sqlite_coordination_repository_get_delegation
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.get_delegation.<locals>._read",
+        sqlite_coordination_repository_get_delegation_read
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.list_finished_delegations",
         sqlite_coordination_repository_list_finished_delegations
+    ),
+    code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.list_finished_delegations.<locals>._read",
+        sqlite_coordination_repository_list_finished_delegations_read
     ),
     code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.list_inflight_delegations",
         sqlite_coordination_repository_list_inflight_delegations
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.list_inflight_delegations.<locals>._read",
+        sqlite_coordination_repository_list_inflight_delegations_read
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.list_active_delegation_owners",
         sqlite_coordination_repository_list_active_delegation_owners
+    ),
+    code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.list_active_delegation_owners.<locals>._read",
+        sqlite_coordination_repository_list_active_delegation_owners_read
     ),
     code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.has_replayable_completions",
         sqlite_coordination_repository_has_replayable_completions
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.has_replayable_completions.<locals>._read",
+        sqlite_coordination_repository_has_replayable_completions_read
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.list_orphan_completion_owners",
         sqlite_coordination_repository_list_orphan_completion_owners
+    ),
+    code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.list_orphan_completion_owners.<locals>._read",
+        sqlite_coordination_repository_list_orphan_completion_owners_read
     ),
     code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.list_orphan_completions",
         sqlite_coordination_repository_list_orphan_completions
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.list_orphan_completions.<locals>._read",
+        sqlite_coordination_repository_list_orphan_completions_read
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.list_orphan_completion_offers",
         sqlite_coordination_repository_list_orphan_completion_offers
     ),
     code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.list_orphan_completion_offers.<locals>._read",
+        sqlite_coordination_repository_list_orphan_completion_offers_read
+    ),
+    code!(
         "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.get_admitted_completion",
         sqlite_coordination_repository_get_admitted_completion
+    ),
+    code!(
+        "persistence.sqlite.authority.coordination:SQLiteCoordinationRepository.get_admitted_completion.<locals>._read",
+        sqlite_coordination_repository_get_admitted_completion_read
     ),
 ];

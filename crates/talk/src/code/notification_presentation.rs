@@ -55,7 +55,7 @@ fn notification_policy_snapshot(mut locals: Locals) -> BoxFuture<'static, Result
             Ok(Flow::Next)
         })
         .await;
-        let end_5 = block(async {
+        block(async {
             let mut each_6 =
                 Each::of(world, &world.call(&saved, "items", Args::default()).await?).await?;
             while let Some(thing_7) = each_6.next(world).await? {
@@ -81,16 +81,7 @@ fn notification_policy_snapshot(mut locals: Locals) -> BoxFuture<'static, Result
             Ok(Flow::Next)
         })
         .await?;
-        match end_5 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_4? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_4?;
         Ok(Val::None)
     })
 }

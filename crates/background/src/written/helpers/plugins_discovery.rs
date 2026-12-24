@@ -557,4 +557,8 @@ pub(super) static NAMES: Names = &[
         "hermes_cli.plugins_discovery:collect_directory_manifests",
         collect_directory_manifests
     ),
+    code!(
+        "hermes_cli.plugins_discovery:collect_directory_manifests.<locals>._scan",
+        collect_directory_manifests_scan
+    ),
 ];

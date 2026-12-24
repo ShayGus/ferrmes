@@ -1087,6 +1087,10 @@ pub(super) static NAMES: Names = &[
     code!("agent.pet.render:resolve_mode", resolve_mode),
     code!("agent.pet.render:_frame_is_blank", frame_is_blank),
     code!("agent.pet.render:_raw_frames", raw_frames),
+    code!(
+        "agent.pet.render:_raw_frames.<locals>.<lambda>",
+        raw_frames_lambda
+    ),
     code!("agent.pet.render:_frames_for", frames_for),
     code!("agent.pet.render:state_frame_counts", state_frame_counts),
     code!(

@@ -130,11 +130,7 @@ fn file_mutation_identity(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         call(
             world,
             "posixpath:normcase",
@@ -165,9 +161,8 @@ fn file_stat_signature(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::tuple([
             world.get(&st, "st_mtime_ns").await?,
@@ -241,11 +236,7 @@ fn display_flag_enabled(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_2? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_2?;
             let display = if world
                 .is_instance(&cfg, &world.name("builtins:dict")?)
                 .await?
@@ -292,9 +283,8 @@ fn display_flag_enabled(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -404,9 +394,9 @@ fn turn_explainers_mixin_record_file_mutation_result(
                         &container_backend_for_task,
                         "__call__",
                         Args::new([{
-                            let first_6 = task_id.clone();
-                            if world.is_true(&first_6).await? {
-                                first_6
+                            let first_5 = task_id.clone();
+                            if world.is_true(&first_5).await? {
+                                first_5
                             } else {
                                 text("default")
                             }
@@ -432,12 +422,7 @@ fn turn_explainers_mixin_record_file_mutation_result(
                             Ok(Flow::Next)
                         })
                         .await;
-                        match leave(world, &scope_3, done_4).await? {
-                            Flow::Next => {}
-                            Flow::Return(value) => return Ok(value),
-                            Flow::Break => break,
-                            Flow::Continue => continue,
-                        }
+                        leave(world, &scope_3, done_4).await?;
                     }
                 }
             }
@@ -449,9 +434,9 @@ fn turn_explainers_mixin_record_file_mutation_result(
                 Args::new([result.clone()]),
             )
             .await?;
-            let mut each_7 = Each::of(world, &targets).await?;
-            while let Some(thing_8) = each_7.next(world).await? {
-                let path = thing_8;
+            let mut each_6 = Each::of(world, &targets).await?;
+            while let Some(thing_7) = each_6.next(world).await? {
+                let path = thing_7;
                 let identity = call(
                     world,
                     "agent.turn_explainers:_file_mutation_identity",
@@ -463,11 +448,11 @@ fn turn_explainers_mixin_record_file_mutation_result(
                         &state,
                         "setdefault",
                         Args::new([path.clone(), {
-                            let new_9 = NewDict::default();
-                            new_9.put(text("tool"), tool_name.clone());
-                            new_9.put(text("error_preview"), preview.clone());
-                            new_9.put(text("identity"), identity.clone());
-                            new_9.put(
+                            let new_8 = NewDict::default();
+                            new_8.put(text("tool"), tool_name.clone());
+                            new_8.put(text("error_preview"), preview.clone());
+                            new_8.put(text("identity"), identity.clone());
+                            new_8.put(
                                 text("stat"),
                                 call(
                                     world,
@@ -476,15 +461,15 @@ fn turn_explainers_mixin_record_file_mutation_result(
                                 )
                                 .await?,
                             );
-                            new_9.done()
+                            new_8.done()
                         }]),
                     )
                     .await?;
             }
         } else {
             let cleared = set(world, {
-                let mut all_10 = Vec::new();
-                let mut each_11 = Each::of(
+                let mut all_9 = Vec::new();
+                let mut each_10 = Each::of(
                     world,
                     &if world.is_true(&landed).await? {
                         landed_paths.clone()
@@ -493,9 +478,9 @@ fn turn_explainers_mixin_record_file_mutation_result(
                     },
                 )
                 .await?;
-                while let Some(thing_12) = each_11.next(world).await? {
-                    let p_2 = thing_12;
-                    all_10.push(
+                while let Some(thing_11) = each_10.next(world).await? {
+                    let p_2 = thing_11;
+                    all_9.push(
                         call(
                             world,
                             "agent.turn_explainers:_file_mutation_identity",
@@ -504,10 +489,10 @@ fn turn_explainers_mixin_record_file_mutation_result(
                         .await?,
                     );
                 }
-                all_10
+                all_9
             })
             .await?;
-            let mut each_13 = Each::of(
+            let mut each_12 = Each::of(
                 world,
                 &call(
                     world,
@@ -517,10 +502,10 @@ fn turn_explainers_mixin_record_file_mutation_result(
                 .await?,
             )
             .await?;
-            while let Some(thing_14) = each_13.next(world).await? {
-                let [part_15, part_16] = unpack(world, &thing_14).await?;
-                let path = part_15;
-                let info = part_16;
+            while let Some(thing_13) = each_12.next(world).await? {
+                let [part_14, part_15] = unpack(world, &thing_13).await?;
+                let path = part_14;
+                let info = part_15;
                 if contains(
                     world,
                     &cleared,
@@ -1202,11 +1187,7 @@ fn is_turn_explainer_reply(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 .await;
                             }
                         }
-                        match done_19? {
-                            Flow::Next => {}
-                            flow @ Flow::Return(_) => return Ok(flow),
-                            flow => return Ok(flow),
-                        }
+                        done_19?;
                         Ok(Flow::Next)
                     })
                     .await;
@@ -1237,10 +1218,8 @@ fn is_turn_explainer_reply(mut locals: Locals) -> BoxFuture<'static, Result> {
                         }
                     }
                     match done_18? {
-                        Flow::Next => {}
-                        Flow::Return(value) => return Ok(value),
-                        Flow::Break => break,
                         Flow::Continue => continue,
+                        Flow::Next | Flow::Return(_) | Flow::Break => {}
                     }
                     if !(world
                         .is_instance(&variant, &world.name("builtins:str")?)
@@ -1355,6 +1334,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "agent.turn_explainers:TurnExplainersMixin._neutralize_footer_paths",
         turn_explainers_mixin_neutralize_footer_paths
+    ),
+    code!(
+        "agent.turn_explainers:TurnExplainersMixin._neutralize_footer_paths.<locals>.<lambda>",
+        turn_explainers_mixin_neutralize_footer_paths_lambda
     ),
     code!(
         "agent.turn_explainers:TurnExplainersMixin._format_file_mutation_failure_footer",

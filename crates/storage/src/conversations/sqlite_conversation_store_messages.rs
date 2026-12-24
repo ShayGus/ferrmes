@@ -8560,20 +8560,44 @@ pub(super) static NAMES: Names = &[
         append_message
     ),
     code!(
+        "persistence.sqlite.conversation._store.messages:append_message.<locals>._do",
+        append_message_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.messages:append_messages_batch",
         append_messages_batch
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.messages:append_messages_batch.<locals>.<lambda>",
+        append_messages_batch_lambda
     ),
     code!(
         "persistence.sqlite.conversation._store.messages:_append_messages_in_transaction",
         append_messages_in_transaction
     ),
     code!(
+        "persistence.sqlite.conversation._store.messages:_append_messages_in_transaction.<locals>.<lambda>",
+        append_messages_in_transaction_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.messages:_execute_transcript_write",
         execute_transcript_write
     ),
     code!(
+        "persistence.sqlite.conversation._store.messages:_execute_transcript_write.<locals>._restore",
+        execute_transcript_write_restore
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.messages:_execute_transcript_write.<locals>._attempt",
+        execute_transcript_write_attempt
+    ),
+    code!(
         "persistence.sqlite.conversation._store.messages:set_latest_matching_message_display_kind",
         set_latest_matching_message_display_kind
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.messages:set_latest_matching_message_display_kind.<locals>._do",
+        set_latest_matching_message_display_kind_do
     ),
     code!(
         "persistence.sqlite.conversation._store.messages:_reaction_list",
@@ -8584,12 +8608,20 @@ pub(super) static NAMES: Names = &[
         set_message_reaction
     ),
     code!(
+        "persistence.sqlite.conversation._store.messages:set_message_reaction.<locals>._do",
+        set_message_reaction_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.messages:_reaction_row_query",
         reaction_row_query
     ),
     code!(
         "persistence.sqlite.conversation._store.messages:take_unseen_reactions",
         take_unseen_reactions
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.messages:take_unseen_reactions.<locals>._do",
+        take_unseen_reactions_do
     ),
     code!(
         "persistence.sqlite.conversation._store.messages:latest_message_row_id",
@@ -8620,8 +8652,16 @@ pub(super) static NAMES: Names = &[
         replace_messages
     ),
     code!(
+        "persistence.sqlite.conversation._store.messages:replace_messages.<locals>._do",
+        replace_messages_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.messages:clear_messages",
         clear_messages
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.messages:clear_messages.<locals>._do",
+        clear_messages_do
     ),
     code!(
         "persistence.sqlite.conversation._store.messages:replace_messages_in_transaction",
@@ -8658,6 +8698,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.conversation._store.messages:archive_and_compact",
         archive_and_compact
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.messages:archive_and_compact.<locals>.<lambda>",
+        archive_and_compact_lambda
     ),
     code!(
         "persistence.sqlite.conversation._store.messages:_archive_and_compact_on_conn",
@@ -8716,6 +8760,10 @@ pub(super) static NAMES: Names = &[
         ensure_display_order
     ),
     code!(
+        "persistence.sqlite.conversation._store.messages:_ensure_display_order.<locals>._do",
+        ensure_display_order_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.messages:_row_to_message_dict",
         row_to_message_dict
     ),
@@ -8724,8 +8772,16 @@ pub(super) static NAMES: Names = &[
         display_rows_from_conn
     ),
     code!(
+        "persistence.sqlite.conversation._store.messages:_display_rows_from_conn.<locals>.<lambda>",
+        display_rows_from_conn_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.messages:display_message_count",
         display_message_count
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.messages:display_message_count.<locals>.count",
+        display_message_count_count
     ),
     code!(
         "persistence.sqlite.conversation._store.messages:_display_messages_from_conn",
@@ -8760,8 +8816,16 @@ pub(super) static NAMES: Names = &[
         with_removed_identities
     ),
     code!(
+        "persistence.sqlite.conversation._store.messages:_with_removed_identities.<locals>.<lambda>",
+        with_removed_identities_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.messages:_display_set",
         display_set
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.messages:_display_set.<locals>.read",
+        display_set_read
     ),
     code!(
         "persistence.sqlite.conversation._store.messages:get_messages_as_conversation",
@@ -8836,6 +8900,10 @@ pub(super) static NAMES: Names = &[
         rewind_to_message
     ),
     code!(
+        "persistence.sqlite.conversation._store.messages:rewind_to_message.<locals>._do",
+        rewind_to_message_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.messages:message_count",
         message_count
     ),
@@ -8866,5 +8934,17 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.conversation._store.messages:purge_stale_tool_call_markers",
         purge_stale_tool_call_markers
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.messages:purge_stale_tool_call_markers.<locals>._find_affected",
+        purge_stale_tool_call_markers_find_affected
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.messages:purge_stale_tool_call_markers.<locals>._result",
+        purge_stale_tool_call_markers_result
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.messages:purge_stale_tool_call_markers.<locals>._do",
+        purge_stale_tool_call_markers_do
     ),
 ];

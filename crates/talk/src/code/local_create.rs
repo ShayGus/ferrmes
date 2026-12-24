@@ -18,12 +18,12 @@ fn is_secret_env_name(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let s = thing_4;
-                if (contains(
+                if contains(
                     world,
                     &world.call(&name, "upper", Args::default()).await?,
                     &s,
                 )
-                .await?)
+                .await?
                 {
                     found_1 = true;
                     break 'search_2;
@@ -53,12 +53,12 @@ fn travels(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_3 = Each::of(world, &secret).await?;
                 'search_2: while let Some(thing_4) = each_3.next(world).await? {
                     let s = thing_4;
-                    if (contains(
+                    if contains(
                         world,
                         &world.call(&name, "upper", Args::default()).await?,
                         &s,
                     )
-                    .await?)
+                    .await?
                     {
                         found_1 = true;
                         break 'search_2;
@@ -165,8 +165,8 @@ fn normalise_client_env(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let [part_5, part_6] = unpack(world, &thing_4).await?;
                     let k = part_5;
                     let v = part_6;
-                    if (!(world.is_instance(&k, &world.name("builtins:str")?).await?)
-                        || !(world.is_instance(&v, &world.name("builtins:str")?).await?))
+                    if !(world.is_instance(&k, &world.name("builtins:str")?).await?)
+                        || !(world.is_instance(&v, &world.name("builtins:str")?).await?)
                     {
                         found_1 = true;
                         break 'search_2;
@@ -301,9 +301,8 @@ fn retry_matches(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(
             equal(
@@ -558,7 +557,7 @@ fn same_typed_model(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let [part_5, part_6] = unpack(world, &thing_4).await?;
                 let x = part_5;
                 let y = part_6;
-                if ((!world
+                if (!world
                     .call(&x, "get", Args::new([text("model_requested")]))
                     .await?
                     .is_none())
@@ -567,7 +566,7 @@ fn same_typed_model(mut locals: Locals) -> BoxFuture<'static, Result> {
                         &item(world, &x, &text("model_requested")).await?,
                         &world.call(&y, "get", Args::new([text("model")])).await?,
                     )
-                    .await?))
+                    .await?)
                 {
                     found_1 = true;
                     break 'search_2;

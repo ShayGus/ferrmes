@@ -6021,6 +6021,10 @@ pub(super) static NAMES: Names = &[
         copy_state_meta
     ),
     code!(
+        "persistence.sqlite.admin._recovery:_copy_state_meta.<locals>.keep_user_meta",
+        copy_state_meta_keep_user_meta
+    ),
+    code!(
         "persistence.sqlite.admin._recovery:_placeholder_titles",
         placeholder_titles
     ),
@@ -6044,6 +6048,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.admin._recovery:_verify_row_counts",
         verify_row_counts
+    ),
+    code!(
+        "persistence.sqlite.admin._recovery:_verify_row_counts.<locals>.flag",
+        verify_row_counts_flag
     ),
     code!(
         "persistence.sqlite.admin._recovery:_verify_recovered_database",

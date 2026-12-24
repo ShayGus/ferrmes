@@ -2328,6 +2328,10 @@ pub(super) static NAMES: Names = &[
         ledgered_session_ids
     ),
     code!(
+        "persistence.sqlite.admin.profile_repair:_ledgered_session_ids.<locals>._read",
+        ledgered_session_ids_read
+    ),
+    code!(
         "persistence.sqlite.admin.profile_repair:_insert_row",
         insert_row
     ),
@@ -2352,6 +2356,10 @@ pub(super) static NAMES: Names = &[
         sqlite_profile_repair_admin_find_profile_less_telegram_topic_rows
     ),
     code!(
+        "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.find_profile_less_telegram_topic_rows.<locals>._read",
+        sqlite_profile_repair_admin_find_profile_less_telegram_topic_rows_read
+    ),
+    code!(
         "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.count_messages_all",
         sqlite_profile_repair_admin_count_messages_all
     ),
@@ -2360,36 +2368,76 @@ pub(super) static NAMES: Names = &[
         sqlite_profile_repair_admin_relabel_sessions_to_key_profile
     ),
     code!(
+        "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.relabel_sessions_to_key_profile.<locals>._do",
+        sqlite_profile_repair_admin_relabel_sessions_to_key_profile_do
+    ),
+    code!(
         "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.sever_crossed_parents",
         sqlite_profile_repair_admin_sever_crossed_parents
+    ),
+    code!(
+        "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.sever_crossed_parents.<locals>._do",
+        sqlite_profile_repair_admin_sever_crossed_parents_do
     ),
     code!(
         "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.export_session_for_move",
         sqlite_profile_repair_admin_export_session_for_move
     ),
     code!(
+        "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.export_session_for_move.<locals>._read",
+        sqlite_profile_repair_admin_export_session_for_move_read
+    ),
+    code!(
+        "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.export_session_for_move.<locals>._read.<locals>._stored",
+        sqlite_profile_repair_admin_export_session_for_move_read_stored
+    ),
+    code!(
         "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.import_moved_session",
         sqlite_profile_repair_admin_import_moved_session
+    ),
+    code!(
+        "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.import_moved_session.<locals>._do",
+        sqlite_profile_repair_admin_import_moved_session_do
     ),
     code!(
         "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.delete_moved_session",
         sqlite_profile_repair_admin_delete_moved_session
     ),
     code!(
+        "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.delete_moved_session.<locals>._do",
+        sqlite_profile_repair_admin_delete_moved_session_do
+    ),
+    code!(
         "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.rekey_legacy_main_sessions",
         sqlite_profile_repair_admin_rekey_legacy_main_sessions
+    ),
+    code!(
+        "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.rekey_legacy_main_sessions.<locals>._do",
+        sqlite_profile_repair_admin_rekey_legacy_main_sessions_do
     ),
     code!(
         "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.delete_gateway_routing_rows",
         sqlite_profile_repair_admin_delete_gateway_routing_rows
     ),
     code!(
+        "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.delete_gateway_routing_rows.<locals>._do",
+        sqlite_profile_repair_admin_delete_gateway_routing_rows_do
+    ),
+    code!(
         "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.insert_gateway_routing_rows_if_absent",
         sqlite_profile_repair_admin_insert_gateway_routing_rows_if_absent
     ),
     code!(
+        "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.insert_gateway_routing_rows_if_absent.<locals>._do",
+        sqlite_profile_repair_admin_insert_gateway_routing_rows_if_absent_do
+    ),
+    code!(
         "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.relabel_telegram_topic_rows",
         sqlite_profile_repair_admin_relabel_telegram_topic_rows
+    ),
+    code!(
+        "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.relabel_telegram_topic_rows.<locals>._do",
+        sqlite_profile_repair_admin_relabel_telegram_topic_rows_do
     ),
     code!(
         "persistence.sqlite.admin.profile_repair:SQLiteProfileRepairAdmin.stale_legacy_receipt_ids",

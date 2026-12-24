@@ -345,6 +345,10 @@ pub(super) static NAMES: Names = &[
         "persistence.core.aio:AwaitableRepository.__getattr__",
         awaitable_repository_getattr
     ),
+    code!(
+        "persistence.core.aio:AwaitableRepository.__getattr__.<locals>.awaitable",
+        awaitable_repository_getattr_awaitable
+    ),
     code!("persistence.core.aio:_run_on", run_on),
     code!("persistence.core.aio:_complete", complete),
     code!("persistence.core.aio:_refusal", refusal),

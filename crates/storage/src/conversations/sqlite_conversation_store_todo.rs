@@ -406,6 +406,10 @@ pub(super) static NAMES: Names = &[
         get_latest_todo_result
     ),
     code!(
+        "persistence.sqlite.conversation._store.todo:get_latest_todo_result.<locals>.is_todo_call",
+        get_latest_todo_result_is_todo_call
+    ),
+    code!(
         "persistence.sqlite.conversation._store.todo:_todo_copies",
         todo_copies
     ),

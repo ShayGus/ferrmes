@@ -6038,12 +6038,20 @@ pub(super) static NAMES: Names = &[
         insert_session_row
     ),
     code!(
+        "persistence.sqlite.conversation._store.sessions:_insert_session_row.<locals>.<lambda>",
+        insert_session_row_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.sessions:create_session",
         create_session
     ),
     code!(
         "persistence.sqlite.conversation._store.sessions:end_session",
         end_session
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.sessions:end_session.<locals>.<lambda>",
+        end_session_lambda
     ),
     code!(
         "persistence.sqlite.conversation._store.sessions:_end_and_bump",
@@ -6058,16 +6066,32 @@ pub(super) static NAMES: Names = &[
         retire_undrained_queue_rows
     ),
     code!(
+        "persistence.sqlite.conversation._store.sessions:retire_undrained_queue_rows.<locals>.<lambda>",
+        retire_undrained_queue_rows_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.sessions:reopen_session",
         reopen_session
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.sessions:reopen_session.<locals>._do",
+        reopen_session_do
     ),
     code!(
         "persistence.sqlite.conversation._store.sessions:promote_to_session_reset",
         promote_to_session_reset
     ),
     code!(
+        "persistence.sqlite.conversation._store.sessions:promote_to_session_reset.<locals>.<lambda>",
+        promote_to_session_reset_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.sessions:update_session_cwd",
         update_session_cwd
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.sessions:update_session_cwd.<locals>._do",
+        update_session_cwd_do
     ),
     code!(
         "persistence.sqlite.conversation._store.sessions:publish_session_git_metadata",
@@ -6094,16 +6118,32 @@ pub(super) static NAMES: Names = &[
         update_system_prompt
     ),
     code!(
+        "persistence.sqlite.conversation._store.sessions:update_system_prompt.<locals>._do",
+        update_system_prompt_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.sessions:update_session_tool_names",
         update_session_tool_names
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.sessions:update_session_tool_names.<locals>._do",
+        update_session_tool_names_do
     ),
     code!(
         "persistence.sqlite.conversation._store.sessions:update_session_model",
         update_session_model
     ),
     code!(
+        "persistence.sqlite.conversation._store.sessions:update_session_model.<locals>.<lambda>",
+        update_session_model_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.sessions:_write_model_config_patch",
         write_model_config_patch
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.sessions:_write_model_config_patch.<locals>._do",
+        write_model_config_patch_do
     ),
     code!(
         "persistence.sqlite.conversation._store.sessions:_merge_model_config_json",
@@ -6120,6 +6160,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.conversation._store.sessions:update_session_runtime_lock",
         update_session_runtime_lock
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.sessions:update_session_runtime_lock.<locals>.<lambda>",
+        update_session_runtime_lock_lambda
     ),
     code!(
         "persistence.sqlite.conversation._store.sessions:set_session_yolo",
@@ -6158,12 +6202,20 @@ pub(super) static NAMES: Names = &[
         set_lineage_column
     ),
     code!(
+        "persistence.sqlite.conversation._store.sessions:_set_lineage_column.<locals>.<lambda>",
+        set_lineage_column_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.sessions:_set_lineage_column_in_transaction",
         set_lineage_column_in_transaction
     ),
     code!(
         "persistence.sqlite.conversation._store.sessions:set_session_archived",
         set_session_archived
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.sessions:set_session_archived.<locals>._do",
+        set_session_archived_do
     ),
     code!(
         "persistence.sqlite.conversation._store.sessions:_auto_archive_lineage",
@@ -6198,8 +6250,16 @@ pub(super) static NAMES: Names = &[
         chain_search_where
     ),
     code!(
+        "persistence.sqlite.conversation._store.sessions:_chain_search_where.<locals>.like",
+        chain_search_where_like
+    ),
+    code!(
         "persistence.sqlite.conversation._store.sessions:list_recent_sessions_bounded",
         list_recent_sessions_bounded
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.sessions:list_recent_sessions_bounded.<locals>._deadline_progress_handler",
+        list_recent_sessions_bounded_deadline_progress_handler
     ),
     code!(
         "persistence.sqlite.conversation._store.sessions:_list_row",
@@ -6262,16 +6322,40 @@ pub(super) static NAMES: Names = &[
         delete_session
     ),
     code!(
+        "persistence.sqlite.conversation._store.sessions:delete_session.<locals>._do",
+        delete_session_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.sessions:discard_unadmitted_session",
         discard_unadmitted_session
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.sessions:discard_unadmitted_session.<locals>._do",
+        discard_unadmitted_session_do
     ),
     code!(
         "persistence.sqlite.conversation._store.sessions:delete_session_if_empty",
         delete_session_if_empty
     ),
     code!(
+        "persistence.sqlite.conversation._store.sessions:delete_session_if_empty.<locals>._do",
+        delete_session_if_empty_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.sessions:delete_sessions",
         delete_sessions
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.sessions:delete_sessions.<locals>._do",
+        delete_sessions_do
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.sessions:delete_sessions.<locals>._do.<locals>.expand",
+        delete_sessions_do_expand
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.sessions:delete_sessions.<locals>._do.<locals>._guarded_or_busy",
+        delete_sessions_do_guarded_or_busy
     ),
     code!(
         "persistence.sqlite.conversation._store.sessions:count_empty_sessions",
@@ -6280,5 +6364,9 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.conversation._store.sessions:delete_empty_sessions",
         delete_empty_sessions
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.sessions:delete_empty_sessions.<locals>._do",
+        delete_empty_sessions_do
     ),
 ];

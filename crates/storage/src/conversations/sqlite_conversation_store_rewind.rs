@@ -957,6 +957,10 @@ pub(super) static NAMES: Names = &[
         retain_refused_turn_for_display
     ),
     code!(
+        "persistence.sqlite.conversation._store.rewind:retain_refused_turn_for_display.<locals>._do",
+        retain_refused_turn_for_display_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.rewind:_plan_refused_retention",
         plan_refused_retention
     ),

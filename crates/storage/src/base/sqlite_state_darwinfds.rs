@@ -973,6 +973,10 @@ pub(super) static NAMES: Names = &[
         register_fork_reset
     ),
     code!(
+        "persistence.sqlite._state.darwinfds:_register_fork_reset.<locals>.<lambda>",
+        register_fork_reset_lambda
+    ),
+    code!(
         "persistence.sqlite._state.darwinfds:_darwin_libproc",
         darwin_libproc
     ),

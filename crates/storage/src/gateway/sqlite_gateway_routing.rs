@@ -2692,8 +2692,16 @@ pub(super) static NAMES: Names = &[
         sqlite_routing_repository_topic_read_one
     ),
     code!(
+        "persistence.sqlite.gateway.routing:SQLiteRoutingRepository._topic_read_one.<locals>.<lambda>",
+        sqlite_routing_repository_topic_read_one_lambda
+    ),
+    code!(
         "persistence.sqlite.gateway.routing:SQLiteRoutingRepository._topic_read_all",
         sqlite_routing_repository_topic_read_all
+    ),
+    code!(
+        "persistence.sqlite.gateway.routing:SQLiteRoutingRepository._topic_read_all.<locals>.<lambda>",
+        sqlite_routing_repository_topic_read_all_lambda
     ),
     code!(
         "persistence.sqlite.gateway.routing:SQLiteRoutingRepository._routing_entries_for_sessions",
@@ -2712,16 +2720,32 @@ pub(super) static NAMES: Names = &[
         sqlite_routing_repository_replace_routing_entries
     ),
     code!(
+        "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.replace_routing_entries.<locals>._do",
+        sqlite_routing_repository_replace_routing_entries_do
+    ),
+    code!(
         "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.fence_retired_routes",
         sqlite_routing_repository_fence_retired_routes
+    ),
+    code!(
+        "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.fence_retired_routes.<locals>._do",
+        sqlite_routing_repository_fence_retired_routes_do
     ),
     code!(
         "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.record_session_peer",
         sqlite_routing_repository_record_session_peer
     ),
     code!(
+        "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.record_session_peer.<locals>._do",
+        sqlite_routing_repository_record_session_peer_do
+    ),
+    code!(
         "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.adopt_orphan",
         sqlite_routing_repository_adopt_orphan
+    ),
+    code!(
+        "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.adopt_orphan.<locals>._do",
+        sqlite_routing_repository_adopt_orphan_do
     ),
     code!(
         "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.prune_never_active",
@@ -2740,16 +2764,32 @@ pub(super) static NAMES: Names = &[
         sqlite_routing_repository_enable_topic_mode
     ),
     code!(
+        "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.enable_topic_mode.<locals>._to_int",
+        sqlite_routing_repository_enable_topic_mode_to_int
+    ),
+    code!(
         "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.disable_topic_mode",
         sqlite_routing_repository_disable_topic_mode
+    ),
+    code!(
+        "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.disable_topic_mode.<locals>._do",
+        sqlite_routing_repository_disable_topic_mode_do
     ),
     code!(
         "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.delete_topic_binding",
         sqlite_routing_repository_delete_topic_binding
     ),
     code!(
+        "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.delete_topic_binding.<locals>._do",
+        sqlite_routing_repository_delete_topic_binding_do
+    ),
+    code!(
         "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.bind_topic",
         sqlite_routing_repository_bind_topic
+    ),
+    code!(
+        "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.bind_topic.<locals>._do",
+        sqlite_routing_repository_bind_topic_do
     ),
     code!(
         "persistence.sqlite.gateway.routing:SQLiteRoutingRepository.route_retired",

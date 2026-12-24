@@ -44,12 +44,7 @@ fn release_loader(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_3, done_4).await? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                leave(world, &scope_3, done_4).await?;
             }
         }
         let mut each_5 = Each::of(
@@ -76,12 +71,7 @@ fn release_loader(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_7, done_8).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            leave(world, &scope_7, done_8).await?;
         }
         Ok(Val::None)
     })
@@ -112,7 +102,7 @@ fn load(mut locals: Locals) -> BoxFuture<'static, Result> {
             ));
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             call(
                 world,
                 "hermes_yaml:_release_loader",
@@ -122,15 +112,9 @@ fn load(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -168,7 +152,7 @@ fn text_load(mut locals: Locals) -> BoxFuture<'static, Result> {
             ));
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             call(
                 world,
                 "hermes_yaml:_release_loader",
@@ -178,15 +162,9 @@ fn text_load(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -609,6 +587,7 @@ pub(super) static NAMES: Names = &[
     code!("hermes_yaml:_load", load),
     code!("hermes_yaml:text_load", text_load),
     code!("hermes_yaml:safe_dump", safe_dump),
+    code!("hermes_yaml:safe_dump.<locals>.<lambda>", safe_dump_lambda),
     code!(
         "hermes_yaml:_RoundTripEmitter.expect_first_flow_mapping_key",
         round_trip_emitter_expect_first_flow_mapping_key

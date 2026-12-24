@@ -9642,6 +9642,7 @@ pub(super) static NAMES: Names = &[
     code!("hermes_cli.kanban:_print_diagnostics", print_diagnostics),
     code!("hermes_cli.kanban:_print_section", print_section),
     code!("hermes_cli.kanban:_cmd_show", cmd_show),
+    code!("hermes_cli.kanban:_cmd_show.<locals>.field", cmd_show_field),
     code!("hermes_cli.kanban:_cmd_assign", cmd_assign),
     code!("hermes_cli.kanban:_cmd_set_model", cmd_set_model),
     code!("hermes_cli.kanban:_cmd_reclaim", cmd_reclaim),
@@ -9662,9 +9663,22 @@ pub(super) static NAMES: Names = &[
     ),
     code!("hermes_cli.kanban:_goal_gate_error", goal_gate_error),
     code!("hermes_cli.kanban:_cmd_complete", cmd_complete),
+    code!(
+        "hermes_cli.kanban:_cmd_complete.<locals>.op",
+        cmd_complete_op
+    ),
+    code!(
+        "hermes_cli.kanban:_cmd_complete.<locals>.<lambda>",
+        cmd_complete_lambda
+    ),
     code!("hermes_cli.kanban:_cmd_edit", cmd_edit),
     code!("hermes_cli.kanban:_commented", commented),
+    code!("hermes_cli.kanban:_commented.<locals>.run", commented_run),
     code!("hermes_cli.kanban:_cmd_block", cmd_block),
+    code!(
+        "hermes_cli.kanban:_cmd_block.<locals>.ok_msg",
+        cmd_block_ok_msg
+    ),
     code!("hermes_cli.kanban:_cmd_schedule", cmd_schedule),
     code!("hermes_cli.kanban:_cmd_unblock", cmd_unblock),
     code!("hermes_cli.kanban:_cmd_request_review", cmd_request_review),
@@ -9673,6 +9687,10 @@ pub(super) static NAMES: Names = &[
         cmd_request_changes
     ),
     code!("hermes_cli.kanban:_cmd_reopen_review", cmd_reopen_review),
+    code!(
+        "hermes_cli.kanban:_cmd_reopen_review.<locals>.op",
+        cmd_reopen_review_op
+    ),
     code!("hermes_cli.kanban:_cmd_promote", cmd_promote),
     code!("hermes_cli.kanban:_cmd_archive", cmd_archive),
     code!("hermes_cli.kanban:_cmd_stats", cmd_stats),
@@ -9695,7 +9713,15 @@ pub(super) static NAMES: Names = &[
     code!("hermes_cli.kanban:_run_triage_sweep", run_triage_sweep),
     code!("hermes_cli.kanban:_retitled_suffix", retitled_suffix),
     code!("hermes_cli.kanban:_cmd_specify", cmd_specify),
+    code!(
+        "hermes_cli.kanban:_cmd_specify.<locals>.<lambda>",
+        cmd_specify_lambda
+    ),
     code!("hermes_cli.kanban:_decompose_ok_line", decompose_ok_line),
     code!("hermes_cli.kanban:_cmd_decompose", cmd_decompose),
     code!("hermes_cli.kanban:run_slash", run_slash),
+    code!(
+        "hermes_cli.kanban:run_slash.<locals>._usage_for_error",
+        run_slash_usage_for_error
+    ),
 ];

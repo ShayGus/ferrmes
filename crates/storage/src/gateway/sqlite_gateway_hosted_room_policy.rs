@@ -2323,19 +2323,51 @@ pub(super) static NAMES: Names = &[
         sqlite_hosted_room_policy_repository_sync
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_policy:SQLiteHostedRoomPolicyRepository._sync.<locals>._cursor",
+        sqlite_hosted_room_policy_repository_sync_cursor
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_policy:SQLiteHostedRoomPolicyRepository._sync.<locals>._bound",
+        sqlite_hosted_room_policy_repository_sync_bound
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_policy:SQLiteHostedRoomPolicyRepository._sync.<locals>.<lambda>",
+        sqlite_hosted_room_policy_repository_sync_lambda
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_policy:SQLiteHostedRoomPolicyRepository._sync.<locals>._apply",
+        sqlite_hosted_room_policy_repository_sync_apply
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_policy:SQLiteHostedRoomPolicyRepository.snapshot",
         sqlite_hosted_room_policy_repository_snapshot
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_policy:SQLiteHostedRoomPolicyRepository.snapshot.<locals>._read",
+        sqlite_hosted_room_policy_repository_snapshot_read
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_policy:SQLiteHostedRoomPolicyRepository.publication_exists",
         sqlite_hosted_room_policy_repository_publication_exists
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_policy:SQLiteHostedRoomPolicyRepository.publication_exists.<locals>._read",
+        sqlite_hosted_room_policy_repository_publication_exists_read
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_policy:SQLiteHostedRoomPolicyRepository.events_for_task",
         sqlite_hosted_room_policy_repository_events_for_task
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_policy:SQLiteHostedRoomPolicyRepository.events_for_task.<locals>._read",
+        sqlite_hosted_room_policy_repository_events_for_task_read
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_policy:SQLiteHostedRoomPolicyRepository.compact_completed",
         sqlite_hosted_room_policy_repository_compact_completed
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_policy:SQLiteHostedRoomPolicyRepository.compact_completed.<locals>._txn",
+        sqlite_hosted_room_policy_repository_compact_completed_txn
     ),
 ];

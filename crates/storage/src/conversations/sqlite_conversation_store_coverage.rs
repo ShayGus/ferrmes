@@ -2963,6 +2963,10 @@ pub(super) static NAMES: Names = &[
         uncounted_merged_rows
     ),
     code!(
+        "persistence.sqlite.conversation._store.coverage:_uncounted_merged_rows.<locals>.behind",
+        uncounted_merged_rows_behind
+    ),
+    code!(
         "persistence.sqlite.conversation._store.coverage:_tail_originals",
         tail_originals
     ),

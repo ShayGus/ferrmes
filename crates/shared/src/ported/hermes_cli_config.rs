@@ -192,9 +192,8 @@ fn install_method_stamp(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if contains(
@@ -302,9 +301,8 @@ fn detect_install_method(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let git_path = op(world, Op::Div, &root, &text(".git")).await?;
         let mut done_3 = block(async {
@@ -347,9 +345,8 @@ fn detect_install_method(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(text("unknown"))
     })
@@ -378,9 +375,8 @@ fn running_in_container(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -579,9 +575,8 @@ fn get_container_exec_info(locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
@@ -605,9 +600,8 @@ fn get_container_exec_info(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -697,9 +691,8 @@ fn require_parseable_user_config(mut locals: Locals) -> BoxFuture<'static, Resul
             .await;
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let backup_config = world
             .look_up("hermes_cli.config_backups:backup_config")
@@ -1201,12 +1194,7 @@ fn set_nested(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_2? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_2?;
                 i = change(world, Op::Add, &i, &Val::Int(1)).await?;
             } else if world
                 .is_instance(&current, &world.name("builtins:dict")?)
@@ -1421,9 +1409,8 @@ fn locate_nested(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_1? {
-                    Flow::Next => {}
                     Flow::Return(value) => return Ok(value),
-                    Flow::Break | Flow::Continue => continue,
+                    Flow::Next | Flow::Break | Flow::Continue => {}
                 }
                 consumed = Val::Int(1);
             } else if world
@@ -1774,9 +1761,8 @@ fn get_missing_skill_config_vars(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut all_vars = Val::None;
         let mut done_3 = block(async {
@@ -1807,9 +1793,8 @@ fn get_missing_skill_config_vars(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&all_vars).await? {
             return Ok(list(vec![]));
@@ -2165,9 +2150,8 @@ fn validate_config_structure(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let validate_registered_sections = world
@@ -2362,11 +2346,7 @@ fn print_config_warnings(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !world.is_true(&issues).await? {
             return Ok(Val::None);
         }
@@ -2445,9 +2425,8 @@ fn warn_deprecated_cwd_env_vars(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let lines = list(vec![]);
         let mut each_3 = Each::of(
@@ -2602,11 +2581,7 @@ fn persist_migration(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -2720,11 +2695,7 @@ fn ask_yes_no(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::Bool(
             contains(
                 world,
@@ -2813,11 +2784,7 @@ fn migrate_config(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_2 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         let execute_migration_pass = world
             .look_up("hermes_cli.config_migrations:_execute_migration_pass")
             .await?;
@@ -2973,19 +2940,11 @@ fn migrate_config(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_7, done_8).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_7, done_8).await?;
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_5, done_6).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_5, done_6).await?;
         call(
             world,
             "hermes_cli.config:_warn_invalid_platform_toolsets",
@@ -3266,11 +3225,7 @@ fn warn_invalid_platform_toolsets(mut locals: Locals) -> BoxFuture<'static, Resu
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -3638,11 +3593,7 @@ fn offer_skill_config_vars(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_6? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_6?;
         let mut each_8 = Each::of(world, &missing_skill_config).await?;
         while let Some(thing_9) = each_8.next(world).await? {
             let var = thing_9;
@@ -4822,6 +4773,7 @@ fn write_platform_config_field(mut locals: Locals) -> BoxFuture<'static, Result>
         let platform_key = locals.take("platform_key");
         let field_key = locals.take("field_key");
         let value = locals.take("value");
+        let mut _raw = locals.take("raw");
         if world
             .is_true(&call(world, "hermes_cli.config:is_managed", Args::default()).await?)
             .await?
@@ -4945,11 +4897,11 @@ fn commented_sections_for_save(mut locals: Locals) -> BoxFuture<'static, Result>
         if world
             .call(
                 &{
-                    let first_2 = world
+                    let first_1 = world
                         .call(&normalized, "get", Args::new([text("security")]))
                         .await?;
-                    if world.is_true(&first_2).await? {
-                        first_2
+                    if world.is_true(&first_1).await? {
+                        first_1
                     } else {
                         NewDict::default().done()
                     }
@@ -4984,23 +4936,23 @@ fn commented_sections_for_save(mut locals: Locals) -> BoxFuture<'static, Result>
             list(vec![fb.clone()])
         };
         if !({
-            let mut found_3 = false;
-            let mut each_5 = Each::of(world, &fb_entries).await?;
-            'search_4: while let Some(thing_6) = each_5.next(world).await? {
-                let e = thing_6;
-                if (world.is_instance(&e, &world.name("builtins:dict")?).await?
+            let mut found_2 = false;
+            let mut each_4 = Each::of(world, &fb_entries).await?;
+            'search_3: while let Some(thing_5) = each_4.next(world).await? {
+                let e = thing_5;
+                if world.is_instance(&e, &world.name("builtins:dict")?).await?
                     && world
                         .is_true(&world.call(&e, "get", Args::new([text("provider")])).await?)
                         .await?
                     && world
                         .is_true(&world.call(&e, "get", Args::new([text("model")])).await?)
-                        .await?)
+                        .await?
                 {
-                    found_3 = true;
-                    break 'search_4;
+                    found_2 = true;
+                    break 'search_3;
                 }
             }
-            found_3
+            found_2
         }) {
             world
                 .call(
@@ -5011,11 +4963,11 @@ fn commented_sections_for_save(mut locals: Locals) -> BoxFuture<'static, Result>
                 .await?;
         }
         Ok({
-            let first_7 = world
+            let first_6 = world
                 .call(&text(""), "join", Args::new([parts.clone()]))
                 .await?;
-            if world.is_true(&first_7).await? {
-                first_7
+            if world.is_true(&first_6).await? {
+                first_6
             } else {
                 Val::None
             }
@@ -5301,18 +5253,13 @@ fn save_config(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_5, done_6).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_5, done_6).await?;
             Ok(Flow::Next)
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let record_config_saved = world
             .look_up("hermes_cli.observability.shared_metrics_disabled:record_config_saved")
@@ -5404,11 +5351,7 @@ fn sanitize_env_file(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_3, done_4).await?;
             let sanitized = call(
                 world,
                 "hermes_cli.config:_sanitize_env_lines",
@@ -5475,9 +5418,8 @@ fn sanitize_env_file(locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -5516,9 +5458,8 @@ fn read_env_lines(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -5587,7 +5528,7 @@ fn user_config_edit(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await;
-                    let end_4 = block(async {
+                    block(async {
                         world
                             .call(
                                 &world.look_up("hermes_cli.config:_CONFIG_LOCK").await?,
@@ -5598,34 +5539,20 @@ fn user_config_edit(mut locals: Locals) -> BoxFuture<'static, Result> {
                         Ok(Flow::Next)
                     })
                     .await?;
-                    match end_4 {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
-                    match done_3? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    done_3?;
                     return Ok(Flow::Return(Val::None));
                 }
                 Ok(Flow::Next)
             })
             .await;
             match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             let scope_5 = world.look_up("hermes_cli.config:_CONFIG_LOCK").await?;
             enter(world, &scope_5).await?;
             let done_6 = block(async { Ok(Flow::Next) }).await;
-            match leave(world, &scope_5, done_6).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => continue,
-            }
+            leave(world, &scope_5, done_6).await?;
         }
     })
 }
@@ -5647,11 +5574,7 @@ fn env_write_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -5690,11 +5613,7 @@ fn write_env_lines(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let [part_3, part_4] = unpack(
             world,
             &call(
@@ -5734,11 +5653,7 @@ fn write_env_lines(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_6, done_7).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_6, done_7).await?;
             call(
                 world,
                 "hermes_cli.config:atomic_replace",
@@ -5763,21 +5678,13 @@ fn write_env_lines(mut locals: Locals) -> BoxFuture<'static, Result> {
                             done_10 = block(async { Ok(Flow::Next) }).await;
                         }
                     }
-                    match done_10? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    done_10?;
                     return Err(error_9.clone());
                 })
                 .await;
             }
         }
-        match done_5? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_5?;
         if !original_mode.is_none() {
             let mut done_12 = block(async {
                 call(
@@ -5795,11 +5702,7 @@ fn write_env_lines(mut locals: Locals) -> BoxFuture<'static, Result> {
                     done_12 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_12? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_12?;
         } else {
             call(
                 world,
@@ -5828,9 +5731,9 @@ fn quote_env_value(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_3 = Each::of(world, &value).await?;
                 'search_2: while let Some(thing_4) = each_3.next(world).await? {
                     let c = thing_4;
-                    if (world
+                    if world
                         .is_true(&world.call(&c, "isspace", Args::default()).await?)
-                        .await?)
+                        .await?
                     {
                         found_1 = true;
                         break 'search_2;
@@ -5969,11 +5872,7 @@ fn publish_env_value(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let targets = if world
             .is_instance(&scope, &world.name("builtins:dict")?)
             .await?
@@ -6325,11 +6224,7 @@ fn save_env_value(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         call(
             world,
             "hermes_cli.config:_publish_env_value",
@@ -6532,11 +6427,7 @@ fn remove_env_value(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_2, done_3).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_2, done_3).await?;
         call(
             world,
             "hermes_cli.config:_publish_env_value",
@@ -7843,11 +7734,7 @@ Ok(Flow::Next)
 }).await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         if world
             .is_instance(
                 &parsed,
@@ -8106,9 +7993,8 @@ fn redirect_platform_display_key(mut locals: Locals) -> BoxFuture<'static, Resul
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !contains(
             world,
@@ -8241,11 +8127,7 @@ fn exit_if_key_managed(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -8296,11 +8178,7 @@ fn touch_skin_file(mut locals: Locals) -> BoxFuture<'static, Result> {
                     done_1 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         Ok(Val::None)
     })
@@ -8606,11 +8484,7 @@ fn set_config_value(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_2? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_2?;
             call(
                 world,
                 "builtins:print",
@@ -8678,11 +8552,7 @@ fn set_config_value(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_6? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_6?;
             call(
                 world,
                 "builtins:print",
@@ -8834,11 +8704,7 @@ fn set_config_value(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_14, done_15).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_14, done_15).await?;
         let env_var = call(
             world,
             "hermes_cli.config:terminal_config_env_var_for_key",
@@ -9051,11 +8917,7 @@ fn set_user_key(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         let drop_legacy_disabled_for_key = world
             .look_up("tools.mcp.models:drop_legacy_disabled_for_key")
             .await?;
@@ -9124,11 +8986,7 @@ fn set_user_key(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_7, done_8).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_7, done_8).await?;
         Ok(Val::tuple([
             key.clone(),
             value.clone(),
@@ -9462,11 +9320,7 @@ fn unset_config_value(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
             if !world.is_true(&found).await? {
                 call(
                     world,
@@ -9543,11 +9397,7 @@ fn unset_config_value(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_6? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_6?;
             if !world.is_true(&found).await? {
                 call(
                     world,
@@ -9601,11 +9451,7 @@ fn unset_config_value(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_11, done_12).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_11, done_12).await?;
         call(
             world,
             "builtins:print",
@@ -9828,11 +9674,7 @@ fn run_write_command(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -10841,11 +10683,7 @@ fn config_command(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
             return Ok(Val::None);
         }
         call(
@@ -11013,11 +10851,7 @@ fn inject_platform_plugin_env_vars(locals: Locals) -> BoxFuture<'static, Result>
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let mut manifests = call(
             world,
             "builtins:list",
@@ -11069,12 +10903,7 @@ fn inject_platform_plugin_env_vars(locals: Locals) -> BoxFuture<'static, Result>
                     done_6 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_6? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_6?;
         }
         world
             .call(
@@ -11368,6 +11197,10 @@ pub(super) static NAMES: Names = &[
         get_missing_config_fields
     ),
     code!(
+        "hermes_cli.config:get_missing_config_fields.<locals>._check",
+        get_missing_config_fields_check
+    ),
+    code!(
         "hermes_cli.config:get_missing_skill_config_vars",
         get_missing_skill_config_vars
     ),
@@ -11431,8 +11264,16 @@ pub(super) static NAMES: Names = &[
         explicit_config_paths
     ),
     code!(
+        "hermes_cli.config:_explicit_config_paths.<locals>._walk",
+        explicit_config_paths_walk
+    ),
+    code!(
         "hermes_cli.config:_strip_default_values",
         strip_default_values
+    ),
+    code!(
+        "hermes_cli.config:_strip_default_values.<locals>._strip",
+        strip_default_values_strip
     ),
     code!(
         "hermes_cli.config:split_model_config_default",
@@ -11443,6 +11284,10 @@ pub(super) static NAMES: Names = &[
         require_writable_config
     ),
     code!("hermes_cli.config:_write_config_state", write_config_state),
+    code!(
+        "hermes_cli.config:_write_config_state.<locals>.<lambda>.<locals>.<lambda>",
+        write_config_state_lambda_lambda
+    ),
     code!("hermes_cli.config:atomic_config_write", atomic_config_write),
     code!(
         "hermes_cli.config:atomic_config_replace",
@@ -11462,6 +11307,10 @@ pub(super) static NAMES: Names = &[
         commented_sections_for_save
     ),
     code!("hermes_cli.config:save_config", save_config),
+    code!(
+        "hermes_cli.config:save_config.<locals>.<lambda>",
+        save_config_lambda
+    ),
     code!("hermes_cli.config:_parse_env_value", parse_env_value),
     code!(
         "hermes_cli.config:invalidate_env_cache",

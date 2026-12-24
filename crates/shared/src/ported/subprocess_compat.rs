@@ -407,11 +407,7 @@ Ok(Flow::Next)
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -508,9 +504,8 @@ return Ok(Flow::Return(call(world, "subprocess:Popen", Args::new([argv.clone()])
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -552,11 +547,7 @@ fn reap_in_background(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -647,12 +638,7 @@ fn safe_directory_cache_key(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_6? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_6?;
         }
         Ok(Val::tuple({
             let mut all_8 = Vec::new();
@@ -731,9 +717,8 @@ fn git_resolver(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -947,10 +932,8 @@ fn user_safe_directories(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if !equal(world, &world.get(&proc, "returncode").await?, &Val::Int(0)).await? {
                 continue;
@@ -1033,9 +1016,8 @@ fn selected_git_env(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1667,9 +1649,8 @@ fn probe_no_lazy_fetch(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
@@ -1684,9 +1665,8 @@ fn probe_no_lazy_fetch(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1930,9 +1910,8 @@ fn round_trips(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2258,7 +2237,7 @@ fn repo_filter_names(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_10 = Each::of(world, &found).await?;
                 'search_9: while let Some(thing_11) = each_10.next(world).await? {
                     let name = thing_11;
-                    if (world
+                    if world
                         .is_true(
                             &world
                                 .call(
@@ -2270,7 +2249,7 @@ fn repo_filter_names(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 )
                                 .await?,
                         )
-                        .await?)
+                        .await?
                     {
                         found_8 = true;
                         break 'search_9;
@@ -2508,9 +2487,8 @@ fn workspace_git(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let developer_dir = world
             .call(&env, "get", Args::new([text("DEVELOPER_DIR"), text("")]))
@@ -3358,9 +3336,8 @@ fn posix_is_zombie(mut locals: Locals) -> BoxFuture<'static, Result> {
                         }
                     }
                     match done_4? {
-                        Flow::Next => {}
                         flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
+                        Flow::Next | Flow::Break | Flow::Continue => {}
                     }
                     Ok(Flow::Next)
                 })
@@ -3380,9 +3357,8 @@ fn posix_is_zombie(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(false))
     })
@@ -3473,22 +3449,16 @@ fn win32_pid_exists(mut locals: Locals) -> BoxFuture<'static, Result> {
                 )));
             })
             .await;
-            let end_10 = block(async {
+            block(async {
                 world
                     .call(&kernel32, "CloseHandle", Args::new([handle.clone()]))
                     .await?;
                 Ok(Flow::Next)
             })
             .await?;
-            match end_10 {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
             match done_9? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
@@ -3512,9 +3482,8 @@ fn win32_pid_exists(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3581,9 +3550,8 @@ fn pid_exists_stdlib(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(
             !(world
@@ -3686,9 +3654,8 @@ fn process_start_time_stdlib(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3724,9 +3691,8 @@ fn process_start_time(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3754,7 +3720,7 @@ fn text_names_hermes(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let token = thing_4;
-                if (world
+                if world
                     .is_true(
                         &world
                             .call(
@@ -3764,7 +3730,7 @@ fn text_names_hermes(mut locals: Locals) -> BoxFuture<'static, Result> {
                             )
                             .await?,
                     )
-                    .await?)
+                    .await?
                 {
                     found_1 = true;
                     break 'search_2;
@@ -3833,9 +3799,8 @@ fn process_command_is_hermes(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3894,9 +3859,8 @@ fn pid_is_hermes(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let mut current_start_time = Val::None;
@@ -3920,9 +3884,8 @@ fn pid_is_hermes(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if current_start_time.is_none() {
             return Ok(Val::Bool(false));
@@ -3953,9 +3916,8 @@ fn pid_is_hermes(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4007,11 +3969,7 @@ fn kill_process_tree(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_2? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                done_2?;
                 world
                     .call(
                         &deadline_kill_tree,
@@ -4070,20 +4028,15 @@ fn kill_process_tree(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     done_6 = block(async { Ok(Flow::Next) }).await;
                                 }
                             }
-                            match done_6? {
-                                Flow::Next => {}
-                                flow @ Flow::Return(_) => return Ok(flow),
-                                flow => return Ok(flow),
-                            }
+                            done_6?;
                         }
                         return Ok(Flow::Return(Val::None));
                     })
                     .await;
                 }
                 match done_4? {
-                    Flow::Next => {}
                     flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
+                    Flow::Next | Flow::Break | Flow::Continue => {}
                 }
             }
             world
@@ -4112,9 +4065,8 @@ fn kill_process_tree(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_9 = block(async {
             world.call(&proc, "kill", Args::default()).await?;
@@ -4127,11 +4079,7 @@ fn kill_process_tree(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_9 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_9? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_9?;
         Ok(Val::None)
     })
 }
@@ -4174,11 +4122,7 @@ fn legacy_kill_process_tree(mut locals: Locals) -> BoxFuture<'static, Result> {
                     done_1 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         let mut done_3 = block(async {
             world.call(&proc, "kill", Args::default()).await?;
@@ -4191,11 +4135,7 @@ fn legacy_kill_process_tree(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_3 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         if world
             .is_true(
                 &world
@@ -4245,11 +4185,7 @@ fn legacy_kill_process_tree(mut locals: Locals) -> BoxFuture<'static, Result> {
                     done_5 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_5?;
         }
         Ok(Val::None)
     })
@@ -4403,9 +4339,8 @@ fn bounded_probe_run(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         owned = {
             let first_7 = owned.clone();
@@ -4492,9 +4427,8 @@ fn bounded_probe_run(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_8? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -4575,9 +4509,8 @@ fn kill_and_drain(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -4602,11 +4535,7 @@ fn close_job(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -4734,6 +4663,10 @@ pub(super) static NAMES: Names = &[
         suppress_platform_ver_console
     ),
     code!(
+        "hermes_cli._subprocess_compat:suppress_platform_ver_console.<locals>._quiet_syscmd_ver",
+        suppress_platform_ver_console_quiet_syscmd_ver
+    ),
+    code!(
         "hermes_cli._subprocess_compat:windows_detach_popen_kwargs",
         windows_detach_popen_kwargs
     ),
@@ -4779,6 +4712,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli._subprocess_compat:_probe_no_lazy_fetch",
         probe_no_lazy_fetch
+    ),
+    code!(
+        "hermes_cli._subprocess_compat:_probe_no_lazy_fetch.<locals>.git_ok",
+        probe_no_lazy_fetch_git_ok
     ),
     code!(
         "hermes_cli._subprocess_compat:supports_no_lazy_fetch",

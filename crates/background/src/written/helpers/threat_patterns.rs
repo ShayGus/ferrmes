@@ -191,5 +191,9 @@ pub(super) static NAMES: Names = &[
         "approval.threat_patterns:mask_negated_forget",
         mask_negated_forget
     ),
+    code!(
+        "approval.threat_patterns:mask_negated_forget.<locals>.<lambda>",
+        mask_negated_forget_lambda
+    ),
     code!("approval.threat_patterns:_compile", compile),
 ];

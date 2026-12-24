@@ -1542,6 +1542,10 @@ pub(super) static NAMES: Names = &[
     code!("cron.jobs:_current_cron_store", current_cron_store),
     code!("cron.jobs:_jobs_lock_file", jobs_lock_file),
     code!("cron.jobs:_acquire_flock", acquire_flock),
+    code!(
+        "cron.jobs:_acquire_flock.<locals>._try_flock",
+        acquire_flock_try_flock
+    ),
     code!("cron.jobs:_release_flock", release_flock),
     code!("cron.jobs:_jobs_lock", jobs_lock),
     code!("cron.jobs:_fire_job_lock", fire_job_lock),

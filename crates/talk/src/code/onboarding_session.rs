@@ -364,7 +364,7 @@ fn onboarding_prelude(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_4 = Each::of(world, &history).await?;
             'search_3: while let Some(thing_5) = each_4.next(world).await? {
                 let m = thing_5;
-                if ((equal(
+                if (equal(
                     world,
                     &world.call(&m, "get", Args::new([text("role")])).await?,
                     &text("assistant"),
@@ -375,7 +375,7 @@ fn onboarding_prelude(mut locals: Locals) -> BoxFuture<'static, Result> {
                         &world.call(&m, "get", Args::new([text("content")])).await?,
                         &hello.get(),
                     )
-                    .await?))
+                    .await?)
                 {
                     found_2 = true;
                     break 'search_3;
@@ -556,6 +556,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "agent.onboarding_session:onboarding_prelude",
         onboarding_prelude
+    ),
+    code!(
+        "agent.onboarding_session:onboarding_prelude.<locals>.opening",
+        onboarding_prelude_opening
     ),
     code!(
         "agent.onboarding_session:onboarding_turn_note",

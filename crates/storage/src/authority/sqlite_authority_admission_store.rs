@@ -3075,6 +3075,10 @@ pub(super) static NAMES: Names = &[
         admit_session_input
     ),
     code!(
+        "persistence.sqlite.authority._admission_store:admit_session_input.<locals>.write",
+        admit_session_input_write
+    ),
+    code!(
         "persistence.sqlite.authority._admission_store:get_session_admission",
         get_session_admission
     ),
@@ -3091,16 +3095,32 @@ pub(super) static NAMES: Names = &[
         latest_session_admission
     ),
     code!(
+        "persistence.sqlite.authority._admission_store:latest_session_admission.<locals>.<lambda>",
+        latest_session_admission_lambda
+    ),
+    code!(
         "persistence.sqlite.authority._admission_store:claim_session_input",
         claim_session_input
+    ),
+    code!(
+        "persistence.sqlite.authority._admission_store:claim_session_input.<locals>.write",
+        claim_session_input_write
     ),
     code!(
         "persistence.sqlite.authority._admission_store:hold_session_queue",
         hold_session_queue
     ),
     code!(
+        "persistence.sqlite.authority._admission_store:hold_session_queue.<locals>.write",
+        hold_session_queue_write
+    ),
+    code!(
         "persistence.sqlite.authority._admission_store:release_session_queue_hold",
         release_session_queue_hold
+    ),
+    code!(
+        "persistence.sqlite.authority._admission_store:release_session_queue_hold.<locals>.write",
+        release_session_queue_hold_write
     ),
     code!(
         "persistence.sqlite.authority._admission_store:queue_hold",
@@ -3111,8 +3131,16 @@ pub(super) static NAMES: Names = &[
         return_session_claim
     ),
     code!(
+        "persistence.sqlite.authority._admission_store:return_session_claim.<locals>.write",
+        return_session_claim_write
+    ),
+    code!(
         "persistence.sqlite.authority._admission_store:settle_session_input",
         settle_session_input
+    ),
+    code!(
+        "persistence.sqlite.authority._admission_store:settle_session_input.<locals>.write",
+        settle_session_input_write
     ),
     code!(
         "persistence.sqlite.authority._admission_store:_store_result",
@@ -3135,8 +3163,16 @@ pub(super) static NAMES: Names = &[
         record_session_wait
     ),
     code!(
+        "persistence.sqlite.authority._admission_store:record_session_wait.<locals>.write",
+        record_session_wait_write
+    ),
+    code!(
         "persistence.sqlite.authority._admission_store:clear_session_wait",
         clear_session_wait
+    ),
+    code!(
+        "persistence.sqlite.authority._admission_store:clear_session_wait.<locals>.write",
+        clear_session_wait_write
     ),
     code!(
         "persistence.sqlite.authority._admission_store:read_session_wait",
@@ -3147,6 +3183,10 @@ pub(super) static NAMES: Names = &[
         cancel_session_input
     ),
     code!(
+        "persistence.sqlite.authority._admission_store:cancel_session_input.<locals>.write",
+        cancel_session_input_write
+    ),
+    code!(
         "persistence.sqlite.authority._admission_store:steer_replayed",
         steer_replayed
     ),
@@ -3155,20 +3195,40 @@ pub(super) static NAMES: Names = &[
         steer_session_input
     ),
     code!(
+        "persistence.sqlite.authority._admission_store:steer_session_input.<locals>.write",
+        steer_session_input_write
+    ),
+    code!(
         "persistence.sqlite.authority._admission_store:revert_steer_input",
         revert_steer_input
+    ),
+    code!(
+        "persistence.sqlite.authority._admission_store:revert_steer_input.<locals>.write",
+        revert_steer_input_write
     ),
     code!(
         "persistence.sqlite.authority._admission_store:rehome_queued_inputs",
         rehome_queued_inputs
     ),
     code!(
+        "persistence.sqlite.authority._admission_store:rehome_queued_inputs.<locals>.write",
+        rehome_queued_inputs_write
+    ),
+    code!(
         "persistence.sqlite.authority._admission_store:retarget_local_automation",
         retarget_local_automation
     ),
     code!(
+        "persistence.sqlite.authority._admission_store:retarget_local_automation.<locals>.write",
+        retarget_local_automation_write
+    ),
+    code!(
         "persistence.sqlite.authority._admission_store:recover_session_inputs",
         recover_session_inputs
+    ),
+    code!(
+        "persistence.sqlite.authority._admission_store:recover_session_inputs.<locals>.write",
+        recover_session_inputs_write
     ),
     code!(
         "persistence.sqlite.authority._admission_store:_canonical_chain",
@@ -3177,5 +3237,9 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.authority._admission_store:resolve_unknown_session_input",
         resolve_unknown_session_input
+    ),
+    code!(
+        "persistence.sqlite.authority._admission_store:resolve_unknown_session_input.<locals>.write",
+        resolve_unknown_session_input_write
     ),
 ];

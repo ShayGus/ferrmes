@@ -2879,8 +2879,16 @@ pub(super) static NAMES: Names = &[
         shared_metrics_store_record_counter
     ),
     code!(
+        "hermes_cli.observability.shared_metrics.store:SharedMetricsStore.record_counter.<locals>.<lambda>",
+        shared_metrics_store_record_counter_lambda
+    ),
+    code!(
         "hermes_cli.observability.shared_metrics.store:SharedMetricsStore.update_rollup_state",
         shared_metrics_store_update_rollup_state
+    ),
+    code!(
+        "hermes_cli.observability.shared_metrics.store:SharedMetricsStore.update_rollup_state.<locals>.<lambda>",
+        shared_metrics_store_update_rollup_state_lambda
     ),
     code!(
         "hermes_cli.observability.shared_metrics.store:SharedMetricsStore._update_rollup_state",
@@ -2905,6 +2913,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.observability.shared_metrics.store:SharedMetricsStore.record_counter_once_per_day",
         shared_metrics_store_record_counter_once_per_day
+    ),
+    code!(
+        "hermes_cli.observability.shared_metrics.store:SharedMetricsStore.record_counter_once_per_day.<locals>.write",
+        shared_metrics_store_record_counter_once_per_day_write
     ),
     code!(
         "hermes_cli.observability.shared_metrics.store:SharedMetricsStore._latched",

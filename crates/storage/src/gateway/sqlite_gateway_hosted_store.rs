@@ -819,6 +819,10 @@ pub(super) static NAMES: Names = &[
         connect_shared
     ),
     code!(
+        "persistence.sqlite.gateway._hosted_store:_connect_shared.<locals>.<lambda>",
+        connect_shared_lambda
+    ),
+    code!(
         "persistence.sqlite.gateway._hosted_store:_open_reader",
         open_reader
     ),
@@ -849,6 +853,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.gateway._hosted_store:HostedFiles._prepare_profile",
         hosted_files_prepare_profile
+    ),
+    code!(
+        "persistence.sqlite.gateway._hosted_store:HostedFiles._prepare_profile.<locals>.<lambda>",
+        hosted_files_prepare_profile_lambda
     ),
     code!(
         "persistence.sqlite.gateway._hosted_store:HostedFiles._hosted_write",

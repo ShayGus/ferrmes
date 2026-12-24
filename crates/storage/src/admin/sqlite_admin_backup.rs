@@ -3282,6 +3282,10 @@ pub(super) static NAMES: Names = &[
         stepped_attempt
     ),
     code!(
+        "persistence.sqlite.admin._backup:_stepped_attempt.<locals>._progress",
+        stepped_attempt_progress
+    ),
+    code!(
         "persistence.sqlite.admin._backup:_stepped_rollback_journal_copy",
         stepped_rollback_journal_copy
     ),
@@ -3308,6 +3312,14 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.admin._backup:_safe_copy_db",
         safe_copy_db
+    ),
+    code!(
+        "persistence.sqlite.admin._backup:_safe_copy_db.<locals>._check_backup_progress",
+        safe_copy_db_check_backup_progress
+    ),
+    code!(
+        "persistence.sqlite.admin._backup:_safe_copy_db.<locals>.<lambda>",
+        safe_copy_db_lambda
     ),
     code!(
         "persistence.sqlite.admin._backup:_reclaim_abandoned_staging",
@@ -3338,6 +3350,10 @@ pub(super) static NAMES: Names = &[
         verify_sqlite_integrity
     ),
     code!(
+        "persistence.sqlite.admin._backup:verify_sqlite_integrity.<locals>._done",
+        verify_sqlite_integrity_done
+    ),
+    code!(
         "persistence.sqlite.admin._backup:_restore_epoch",
         restore_epoch
     ),
@@ -3356,6 +3372,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.admin._backup:_backup_with_writers_held_off",
         backup_with_writers_held_off
+    ),
+    code!(
+        "persistence.sqlite.admin._backup:_backup_with_writers_held_off.<locals>._progress",
+        backup_with_writers_held_off_progress
     ),
     code!(
         "persistence.sqlite.admin._backup:_replace_db_file",

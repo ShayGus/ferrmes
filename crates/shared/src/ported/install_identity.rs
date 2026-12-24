@@ -80,7 +80,7 @@ fn install_id_file_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             let done_3 = block(async {
                 if world.is_true(&windows).await? {
                     call(
@@ -112,34 +112,16 @@ fn install_id_file_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            let end_4 = block(async {
+            block(async {
                 call(world, "os:close", Args::new([fd.clone()])).await?;
                 Ok(Flow::Next)
             })
             .await?;
-            match end_4 {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
-            match done_3? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_3?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -197,9 +179,8 @@ fn read_existing(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if world
@@ -364,9 +345,8 @@ fn read_or_create_install_id(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
                 match leave(world, &scope_6, done_7).await? {
-                    Flow::Next => {}
                     flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
+                    Flow::Next | Flow::Break | Flow::Continue => {}
                 }
                 Ok(Flow::Next)
             })
@@ -381,17 +361,15 @@ fn read_or_create_install_id(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_5? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -463,9 +441,8 @@ fn get_install_id(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -510,4 +487,8 @@ pub(super) static NAMES: Names = &[
         read_or_create_install_id
     ),
     code!("hermes_cli.install_identity:get_install_id", get_install_id),
+    code!(
+        "hermes_cli.install_identity:get_install_id.<locals>._cached",
+        get_install_id_cached
+    ),
 ];

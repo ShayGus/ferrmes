@@ -838,12 +838,24 @@ pub(super) static NAMES: Names = &[
         read_lineage_page
     ),
     code!(
+        "persistence.sqlite.conversation._store.transcript_paging:_read_lineage_page.<locals>.<lambda>",
+        read_lineage_page_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.transcript_paging:_read_indexed_display_page",
         read_indexed_display_page
     ),
     code!(
+        "persistence.sqlite.conversation._store.transcript_paging:_read_indexed_display_page.<locals>._read",
+        read_indexed_display_page_read
+    ),
+    code!(
         "persistence.sqlite.conversation._store.transcript_paging:_read_plain_page",
         read_plain_page
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.transcript_paging:_read_plain_page.<locals>.<lambda>",
+        read_plain_page_lambda
     ),
     code!(
         "persistence.sqlite.conversation._store.transcript_paging:get_messages_page",

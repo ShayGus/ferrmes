@@ -294,4 +294,5 @@ pub(super) static NAMES: Names = &[
     code!("hermes_scope:_fold", fold),
     code!("hermes_scope:_agent", agent),
     code!("hermes_scope:carry", carry),
+    code!("hermes_scope:carry.<locals>._run", carry_run),
 ];

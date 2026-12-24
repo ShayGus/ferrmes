@@ -44,9 +44,8 @@ return Ok(Flow::Return(Val::Bool(true)));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok({
             let first_4 = world
@@ -218,11 +217,7 @@ fn load_config_passthrough(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let cached = world
             .call(
                 &world
@@ -272,11 +267,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         let new_8 = call(world, "builtins:frozenset", Args::new([result.clone()])).await?;
         put_item(
             world,

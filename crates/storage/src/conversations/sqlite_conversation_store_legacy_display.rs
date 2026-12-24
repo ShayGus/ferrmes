@@ -227,7 +227,13 @@ all_7 })])).await?).await?;
     })
 }
 
-pub(super) static NAMES: Names = &[code!(
-    "persistence.sqlite.conversation._store.legacy_display:legacy_display_page_with_cursor",
-    legacy_display_page_with_cursor
-)];
+pub(super) static NAMES: Names = &[
+    code!(
+        "persistence.sqlite.conversation._store.legacy_display:legacy_display_page_with_cursor",
+        legacy_display_page_with_cursor
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.legacy_display:legacy_display_page_with_cursor.<locals>.fetch",
+        legacy_display_page_with_cursor_fetch
+    ),
+];

@@ -1777,6 +1777,10 @@ pub(super) static NAMES: Names = &[
         commit_refreshed_policy
     ),
     code!(
+        "persistence.sqlite.authority._runtime_picks:commit_refreshed_policy.<locals>.write",
+        commit_refreshed_policy_write
+    ),
+    code!(
         "persistence.sqlite.authority._runtime_picks:_fenced_row",
         fenced_row
     ),
@@ -1789,8 +1793,16 @@ pub(super) static NAMES: Names = &[
         commit_chat_pick
     ),
     code!(
+        "persistence.sqlite.authority._runtime_picks:commit_chat_pick.<locals>.write",
+        commit_chat_pick_write
+    ),
+    code!(
         "persistence.sqlite.authority._runtime_picks:defer_pick",
         defer_pick
+    ),
+    code!(
+        "persistence.sqlite.authority._runtime_picks:defer_pick.<locals>.write",
+        defer_pick_write
     ),
     code!(
         "persistence.sqlite.authority._runtime_picks:deferred_pick",
@@ -1801,11 +1813,23 @@ pub(super) static NAMES: Names = &[
         forget_deferred_pick
     ),
     code!(
+        "persistence.sqlite.authority._runtime_picks:forget_deferred_pick.<locals>.<lambda>",
+        forget_deferred_pick_lambda
+    ),
+    code!(
         "persistence.sqlite.authority._runtime_picks:replace_deferred_pick",
         replace_deferred_pick
     ),
     code!(
+        "persistence.sqlite.authority._runtime_picks:replace_deferred_pick.<locals>.<lambda>",
+        replace_deferred_pick_lambda
+    ),
+    code!(
         "persistence.sqlite.authority._runtime_picks:mark_deferred_pick_asked",
         mark_deferred_pick_asked
+    ),
+    code!(
+        "persistence.sqlite.authority._runtime_picks:mark_deferred_pick_asked.<locals>.<lambda>",
+        mark_deferred_pick_asked_lambda
     ),
 ];

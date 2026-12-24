@@ -687,7 +687,15 @@ pub(super) static NAMES: Names = &[
         carry_into_ordered_sidecar
     ),
     code!(
+        "session_rules.replay_blocks:carry_into_ordered_sidecar.<locals>.plain",
+        carry_into_ordered_sidecar_plain
+    ),
+    code!(
         "session_rules.replay_blocks:carry_into_codex_items",
         carry_into_codex_items
+    ),
+    code!(
+        "session_rules.replay_blocks:carry_into_codex_items.<locals>.text_parts",
+        carry_into_codex_items_text_parts
     ),
 ];

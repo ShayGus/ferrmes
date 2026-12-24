@@ -2460,12 +2460,20 @@ pub(super) static NAMES: Names = &[
         record_hold_stop
     ),
     code!(
+        "persistence.sqlite.workers._runtime_workers:record_hold_stop.<locals>.write",
+        record_hold_stop_write
+    ),
+    code!(
         "persistence.sqlite.workers._runtime_workers:transfer_detached_workers",
         transfer_detached_workers
     ),
     code!(
         "persistence.sqlite.workers._runtime_workers:recheck_detached_hold",
         recheck_detached_hold
+    ),
+    code!(
+        "persistence.sqlite.workers._runtime_workers:recheck_detached_hold.<locals>.write",
+        recheck_detached_hold_write
     ),
     code!(
         "persistence.sqlite.workers._runtime_workers:runtime_lineage",

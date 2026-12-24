@@ -1633,12 +1633,20 @@ pub(super) static NAMES: Names = &[
     ),
     code!("hermes_cli.plugins_cmd_install:_place_tree", place_tree),
     code!(
+        "hermes_cli.plugins_cmd_install:_place_tree.<locals>._install",
+        place_tree_install
+    ),
+    code!(
         "hermes_cli.plugins_cmd_install:_enable_placed",
         enable_placed
     ),
     code!(
         "hermes_cli.plugins_cmd_install:dashboard_install_plugin",
         dashboard_install_plugin
+    ),
+    code!(
+        "hermes_cli.plugins_cmd_install:dashboard_install_plugin.<locals>.<lambda>",
+        dashboard_install_plugin_lambda
     ),
     code!(
         "hermes_cli.plugins_cmd_install:_installed_revision_for_consent",

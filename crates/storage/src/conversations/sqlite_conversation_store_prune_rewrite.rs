@@ -1093,11 +1093,31 @@ pub(super) static NAMES: Names = &[
         rewritten_held_row_ids
     ),
     code!(
+        "persistence.sqlite.conversation._store.prune_rewrite:rewritten_held_row_ids.<locals>.<lambda>",
+        rewritten_held_row_ids_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.prune_rewrite:held_row_mismatches",
         held_row_mismatches
     ),
     code!(
+        "persistence.sqlite.conversation._store.prune_rewrite:held_row_mismatches.<locals>._exact_id",
+        held_row_mismatches_exact_id
+    ),
+    code!(
         "persistence.sqlite.conversation._store.prune_rewrite:rewrite_pruned_rows",
         rewrite_pruned_rows
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.prune_rewrite:rewrite_pruned_rows.<locals>._call_ids",
+        rewrite_pruned_rows_call_ids
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.prune_rewrite:rewrite_pruned_rows.<locals>._resolve",
+        rewrite_pruned_rows_resolve
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.prune_rewrite:rewrite_pruned_rows.<locals>._do",
+        rewrite_pruned_rows_do
     ),
 ];

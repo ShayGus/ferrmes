@@ -1123,9 +1123,8 @@ fn redact_debug_support_text(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(if !max_chars.is_none() {
             item(
@@ -1146,12 +1145,24 @@ pub(super) static NAMES: Names = &[
         redact_secret_assignments
     ),
     code!(
+        "hermes_cli.debug_redaction:_redact_secret_assignments.<locals>._sub",
+        redact_secret_assignments_sub
+    ),
+    code!(
         "hermes_cli.debug_redaction:_decoded_compact_name",
         decoded_compact_name
     ),
     code!(
         "hermes_cli.debug_redaction:_redact_url_params",
         redact_url_params
+    ),
+    code!(
+        "hermes_cli.debug_redaction:_redact_url_params.<locals>._raw_sub",
+        redact_url_params_raw_sub
+    ),
+    code!(
+        "hermes_cli.debug_redaction:_redact_url_params.<locals>._encoded_sub",
+        redact_url_params_encoded_sub
     ),
     code!(
         "hermes_cli.debug_redaction:_redact_headers_and_argv",

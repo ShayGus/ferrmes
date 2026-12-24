@@ -628,9 +628,9 @@ fn is_dense_identifier(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let mut each_3 = Each::of(world, &token).await?;
                     'search_2: while let Some(thing_4) = each_3.next(world).await? {
                         let char = thing_4;
-                        if (world
+                        if world
                             .is_true(&world.call(&char, "isdigit", Args::default()).await?)
-                            .await?)
+                            .await?
                         {
                             found_1 = true;
                             break 'search_2;
@@ -694,9 +694,9 @@ fn is_dense_identifier(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_7 = Each::of(world, &token).await?;
             'search_6: while let Some(thing_8) = each_7.next(world).await? {
                 let char = thing_8;
-                if (world
+                if world
                     .is_true(&world.call(&char, "isdigit", Args::default()).await?)
-                    .await?)
+                    .await?
                 {
                     found_5 = true;
                     break 'search_6;
@@ -1163,6 +1163,10 @@ pub(super) static NAMES: Names = &[
         normalize_temperature_ranges
     ),
     code!(
+        "speech.synthesis.text_normalize:_normalize_temperature_ranges.<locals>.<lambda>",
+        normalize_temperature_ranges_lambda
+    ),
+    code!(
         "speech.synthesis.text_normalize:normalize_symbols_for_tts",
         normalize_symbols_for_tts
     ),
@@ -1175,8 +1179,16 @@ pub(super) static NAMES: Names = &[
         prune_identifier_tokens_for_tts
     ),
     code!(
+        "speech.synthesis.text_normalize:prune_identifier_tokens_for_tts.<locals>.<lambda>",
+        prune_identifier_tokens_for_tts_lambda
+    ),
+    code!(
         "speech.synthesis.text_normalize:smooth_whitespace_for_tts",
         smooth_whitespace_for_tts
+    ),
+    code!(
+        "speech.synthesis.text_normalize:smooth_whitespace_for_tts.<locals>.flush_pending",
+        smooth_whitespace_for_tts_flush_pending
     ),
     code!(
         "speech.synthesis.text_normalize:strip_nonspoken_blocks",

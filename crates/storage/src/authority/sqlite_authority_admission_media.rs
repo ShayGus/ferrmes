@@ -597,6 +597,10 @@ pub(super) static NAMES: Names = &[
         unheld_media
     ),
     code!(
+        "persistence.sqlite.authority._admission_media:unheld_media.<locals>.collect",
+        unheld_media_collect
+    ),
+    code!(
         "persistence.sqlite.authority._admission_media:settled_media",
         settled_media
     ),
@@ -605,11 +609,19 @@ pub(super) static NAMES: Names = &[
         record_retired_media
     ),
     code!(
+        "persistence.sqlite.authority._admission_media:record_retired_media.<locals>.<lambda>",
+        record_retired_media_lambda
+    ),
+    code!(
         "persistence.sqlite.authority._admission_media:retired_candidates",
         retired_candidates
     ),
     code!(
         "persistence.sqlite.authority._admission_media:drop_retired_candidates",
         drop_retired_candidates
+    ),
+    code!(
+        "persistence.sqlite.authority._admission_media:drop_retired_candidates.<locals>.<lambda>",
+        drop_retired_candidates_lambda
     ),
 ];

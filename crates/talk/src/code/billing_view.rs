@@ -46,9 +46,8 @@ fn parse_money(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -908,9 +907,8 @@ fn fetch_portal_state(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut payload = Val::None;
         let mut done_3 = block(async {
@@ -1039,9 +1037,8 @@ fn fetch_portal_state(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let raw_portal = if world
             .is_instance(&payload, &world.name("builtins:dict")?)
@@ -1088,11 +1085,7 @@ fn fetch_portal_state(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_6? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_6?;
         }
         world
             .call(
@@ -1628,6 +1621,10 @@ pub(super) static NAMES: Names = &[
     code!("agent.billing_view:format_money", format_money),
     code!("agent.billing_view:_optional_str", optional_str),
     code!("agent.billing_view:_dict_parser", dict_parser),
+    code!(
+        "agent.billing_view:_dict_parser.<locals>.<lambda>",
+        dict_parser_lambda
+    ),
     code!("agent.billing_view:CardInfo.masked", card_info_masked),
     code!(
         "agent.billing_view:CardInfo.provenance",

@@ -228,10 +228,13 @@ class Module:
         """The Rust code of all functions, and their names."""
         library = "ferrmes_stdlib::{code, code::*}" if self.functions else "ferrmes_objects::Names"
         lines = [f"//! `{self.name}` of Hermes, written by `test-kit/port.py`.", "", f"use {library};", ""]
-        for _, _, code in self.used_functions():
+        used = self.used_functions()
+        for _, _, code in used:
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")
-        lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in self.functions if "<locals>" not in name]
+        # A module can hold an inner function that it made while it loaded. A name that two of them have is no name.
+        counts = Counter(name for name, *_ in used)
+        lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in used if counts[name] == 1]
         lines += ["];", ""]
         return "\n".join(lines)
 

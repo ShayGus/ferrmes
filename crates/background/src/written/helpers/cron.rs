@@ -7316,10 +7316,18 @@ pub(super) static NAMES: Names = &[
         print_store_unwritable
     ),
     code!("hermes_cli.cron:_print_ticker_health", print_ticker_health),
+    code!(
+        "hermes_cli.cron:_print_ticker_health.<locals>._warn",
+        print_ticker_health_warn
+    ),
     code!("hermes_cli.cron:cron_status", cron_status),
     code!(
         "hermes_cli.cron:_print_active_jobs_summary",
         print_active_jobs_summary
+    ),
+    code!(
+        "hermes_cli.cron:_print_active_jobs_summary.<locals>.<lambda>",
+        print_active_jobs_summary_lambda
     ),
     code!(
         "hermes_cli.cron:_scripts_dir_for_cron",

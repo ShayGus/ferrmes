@@ -50,11 +50,7 @@ fn personalities_from_cli_config(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let mut memo = world
             .look_up("hermes_cli.commands_completion:_personalities_memo")
             .await?;
@@ -105,9 +101,8 @@ fn file_size_label(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if ordered(world, &size, &Val::Int(1024), std::cmp::Ordering::is_lt).await? {
             return Ok({
@@ -346,9 +341,8 @@ fn quiet_wrapper(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -765,9 +759,8 @@ fn handoff_completions(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut home = Val::None;
         let mut each_5 = Each::of(world, &platforms).await?;
@@ -805,12 +798,7 @@ fn handoff_completions(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_7? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_7?;
             let home_name = if world.is_true(&home).await? {
                 call(
                     world,
@@ -934,9 +922,8 @@ fn dir_completions(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_6? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let prefix_lower = world.call(&prefix, "lower", Args::default()).await?;
         let mut count = Val::Int(0);
@@ -1294,9 +1281,8 @@ fn slash_command_completer_command_allowed(mut locals: Locals) -> BoxFuture<'sta
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1332,9 +1318,8 @@ fn slash_command_completer_call_provider(mut locals: Locals) -> BoxFuture<'stati
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1435,11 +1420,7 @@ fn slash_command_completer_stacked_skill_completions(
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let [part_3, part_4] = unpack(
             world,
             &call(
@@ -1900,10 +1881,8 @@ fn slash_command_completer_get_project_files(mut locals: Locals) -> BoxFuture<'s
                 }
             }
             match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if (!equal(world, &world.get(&proc, "returncode").await?, &Val::Int(0)).await?)
                 || !(world
@@ -1974,10 +1953,8 @@ fn slash_command_completer_get_project_files(mut locals: Locals) -> BoxFuture<'s
                     }
                 }
                 match done_7? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
                     Flow::Continue => continue,
+                    Flow::Next | Flow::Return(_) | Flow::Break => {}
                 }
             }
             break;
@@ -2772,9 +2749,8 @@ fn slash_command_completer_plugin_commands(mut locals: Locals) -> BoxFuture<'sta
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3209,6 +3185,10 @@ pub(super) static NAMES: Names = &[
     code!("hermes_cli.commands_completion:_split_args", split_args),
     code!("hermes_cli.commands_completion:_quiet", quiet),
     code!(
+        "hermes_cli.commands_completion:_quiet.<locals>.wrapper",
+        quiet_wrapper
+    ),
+    code!(
         "hermes_cli.commands_completion:_skin_completions",
         skin_completions
     ),
@@ -3235,6 +3215,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.commands_completion:_path_completions",
         path_completions
+    ),
+    code!(
+        "hermes_cli.commands_completion:_path_completions.<locals>.<lambda>",
+        path_completions_lambda
     ),
     code!("hermes_cli.commands_completion:_score_path", score_path),
     code!(
@@ -3278,6 +3262,10 @@ pub(super) static NAMES: Names = &[
         slash_command_completer_context_completions
     ),
     code!(
+        "hermes_cli.commands_completion:SlashCommandCompleter._context_completions.<locals>.<lambda>",
+        slash_command_completer_context_completions_lambda
+    ),
+    code!(
         "hermes_cli.commands_completion:SlashCommandCompleter._get_project_files",
         slash_command_completer_get_project_files
     ),
@@ -3286,8 +3274,16 @@ pub(super) static NAMES: Names = &[
         slash_command_completer_fuzzy_file_completions
     ),
     code!(
+        "hermes_cli.commands_completion:SlashCommandCompleter._fuzzy_file_completions.<locals>.<lambda>",
+        slash_command_completer_fuzzy_file_completions_lambda
+    ),
+    code!(
         "hermes_cli.commands_completion:SlashCommandCompleter.get_completions",
         slash_command_completer_get_completions
+    ),
+    code!(
+        "hermes_cli.commands_completion:SlashCommandCompleter.get_completions.<locals>._cmd_completion",
+        slash_command_completer_get_completions_cmd_completion
     ),
     code!(
         "hermes_cli.commands_completion:SlashCommandCompleter._plugin_commands",
@@ -3308,6 +3304,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.commands_completion:SlashCommandAutoSuggest.get_suggestion",
         slash_command_auto_suggest_get_suggestion
+    ),
+    code!(
+        "hermes_cli.commands_completion:SlashCommandAutoSuggest.get_suggestion.<locals>.<lambda>",
+        slash_command_auto_suggest_get_suggestion_lambda
     ),
     code!(
         "hermes_cli.commands_completion:cli_slash_completer",

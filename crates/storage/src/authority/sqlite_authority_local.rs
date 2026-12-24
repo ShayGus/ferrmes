@@ -2539,6 +2539,10 @@ pub(super) static NAMES: Names = &[
         "persistence.sqlite.authority._local:commit_local_session",
         commit_local_session
     ),
+    code!(
+        "persistence.sqlite.authority._local:commit_local_session.<locals>.write",
+        commit_local_session_write
+    ),
     code!("persistence.sqlite.authority._local:_row_cwd", row_cwd),
     code!(
         "persistence.sqlite.authority._local:_row_project_id",
@@ -2547,6 +2551,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.authority._local:release_handed_off_receipts",
         release_handed_off_receipts
+    ),
+    code!(
+        "persistence.sqlite.authority._local:release_handed_off_receipts.<locals>.write",
+        release_handed_off_receipts_write
     ),
     code!(
         "persistence.sqlite.authority._local:local_receipt",
@@ -2574,12 +2582,20 @@ pub(super) static NAMES: Names = &[
         end_idle_local_session
     ),
     code!(
+        "persistence.sqlite.authority._local:end_idle_local_session.<locals>.write",
+        end_idle_local_session_write
+    ),
+    code!(
         "persistence.sqlite.authority._local:local_physical_target",
         local_physical_target
     ),
     code!(
         "persistence.sqlite.authority._local:_untracked_steps",
         untracked_steps
+    ),
+    code!(
+        "persistence.sqlite.authority._local:_untracked_steps.<locals>.<lambda>",
+        untracked_steps_lambda
     ),
     code!(
         "persistence.sqlite.authority._local:adoptable_compression",
@@ -2599,8 +2615,16 @@ pub(super) static NAMES: Names = &[
         adopt_untracked_compression
     ),
     code!(
+        "persistence.sqlite.authority._local:adopt_untracked_compression.<locals>.write",
+        adopt_untracked_compression_write
+    ),
+    code!(
         "persistence.sqlite.authority._local:reset_local_target",
         reset_local_target
+    ),
+    code!(
+        "persistence.sqlite.authority._local:reset_local_target.<locals>.write",
+        reset_local_target_write
     ),
     code!(
         "persistence.sqlite.authority._local:unused_session",

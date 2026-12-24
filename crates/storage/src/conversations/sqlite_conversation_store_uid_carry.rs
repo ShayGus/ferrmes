@@ -776,6 +776,10 @@ pub(super) static NAMES: Names = &[
         carry_uid_timestamps
     ),
     code!(
+        "persistence.sqlite.conversation._store.uid_carry:_carry_uid_timestamps.<locals>.<lambda>",
+        carry_uid_timestamps_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.uid_carry:recover_legacy_carry_uids",
         recover_legacy_carry_uids
     ),

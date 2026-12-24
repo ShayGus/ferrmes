@@ -1861,6 +1861,10 @@ pub(super) static NAMES: Names = &[
         mutate_runtime_session
     ),
     code!(
+        "persistence.sqlite.authority._mutation:mutate_runtime_session.<locals>.write",
+        mutate_runtime_session_write
+    ),
+    code!(
         "persistence.sqlite.authority._mutation:apply_action",
         apply_action
     ),

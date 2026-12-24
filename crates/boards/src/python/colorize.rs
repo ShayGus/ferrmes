@@ -574,6 +574,10 @@ pub(super) static NAMES: Names = &[
     code!("_colorize:get_colors", get_colors),
     code!("_colorize:decolor", decolor),
     code!("_colorize:can_colorize", can_colorize),
+    code!(
+        "_colorize:can_colorize.<locals>._safe_getenv",
+        can_colorize_safe_getenv
+    ),
     code!("_colorize:get_theme", get_theme),
     code!("_colorize:set_theme", set_theme),
 ];

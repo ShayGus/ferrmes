@@ -1087,12 +1087,28 @@ pub(super) static NAMES: Names = &[
         platform_in_use
     ),
     code!(
+        "hermes_cli.left_core_migration.platform_use:platform_in_use.<locals>.tools_selected",
+        platform_in_use_tools_selected
+    ),
+    code!(
+        "hermes_cli.left_core_migration.platform_use:platform_in_use.<locals>.in_use",
+        platform_in_use_in_use
+    ),
+    code!(
+        "hermes_cli.left_core_migration.platform_use:platform_in_use.<locals>.in_use.<locals>.present",
+        platform_in_use_in_use_present
+    ),
+    code!(
         "hermes_cli.left_core_migration.platform_use:_weixin_saved_token",
         weixin_saved_token
     ),
     code!(
         "hermes_cli.left_core_migration.platform_use:weixin_in_use",
         weixin_in_use
+    ),
+    code!(
+        "hermes_cli.left_core_migration.platform_use:weixin_in_use.<locals>.env",
+        weixin_in_use_env
     ),
     code!(
         "hermes_cli.left_core_migration.platform_use:_weixin_notice",

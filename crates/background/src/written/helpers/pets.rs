@@ -1953,4 +1953,8 @@ pub(super) static NAMES: Names = &[
     code!("hermes_cli.pets:_rename_active_if", rename_active_if),
     code!("hermes_cli.pets:_interactive_pick", interactive_pick),
     code!("hermes_cli.pets:register_cli", register_cli),
+    code!(
+        "hermes_cli.pets:register_cli.<locals>.<lambda>",
+        register_cli_lambda
+    ),
 ];

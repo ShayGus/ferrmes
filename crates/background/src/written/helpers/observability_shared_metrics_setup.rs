@@ -947,4 +947,8 @@ pub(super) static NAMES: Names = &[
         "hermes_cli.observability.shared_metrics_setup:record_provider_setup_done",
         record_provider_setup_done
     ),
+    code!(
+        "hermes_cli.observability.shared_metrics_setup:record_provider_setup_done.<locals>.run",
+        record_provider_setup_done_run
+    ),
 ];

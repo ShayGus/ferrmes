@@ -765,6 +765,10 @@ pub(super) static NAMES: Names = &[
         set_session_title
     ),
     code!(
+        "persistence.sqlite.conversation._store.titles:_set_session_title.<locals>.<lambda>",
+        set_session_title_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.titles:_set_session_title_in_transaction",
         set_session_title_in_transaction
     ),
@@ -807,5 +811,9 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.conversation._store.titles:get_next_title_in_lineage",
         get_next_title_in_lineage
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.titles:get_next_title_in_lineage.<locals>.<lambda>",
+        get_next_title_in_lineage_lambda
     ),
 ];

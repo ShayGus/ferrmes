@@ -292,6 +292,10 @@ pub(super) static NAMES: Names = &[
         settle_reply_visibility
     ),
     code!(
+        "persistence.sqlite.conversation._store.reply_delivery:settle_reply_visibility.<locals>._do",
+        settle_reply_visibility_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.reply_delivery:pending_reply_holds",
         pending_reply_holds
     ),

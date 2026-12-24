@@ -2716,6 +2716,10 @@ pub(super) static NAMES: Names = &[
         worker_compression_lock
     ),
     code!(
+        "persistence.sqlite.workers._compression:worker_compression_lock.<locals>.<lambda>",
+        worker_compression_lock_lambda
+    ),
+    code!(
         "persistence.sqlite.workers._compression:worker_cooldown_record",
         worker_cooldown_record
     ),

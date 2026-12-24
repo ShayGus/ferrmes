@@ -1920,6 +1920,10 @@ pub(super) static NAMES: Names = &[
         worker_turn
     ),
     code!(
+        "persistence.sqlite.workers._receipt:_worker_turn.<locals>.<lambda>",
+        worker_turn_lambda
+    ),
+    code!(
         "persistence.sqlite.workers._receipt:_worker_usage",
         worker_usage
     ),
@@ -1942,5 +1946,9 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.workers._receipt:apply_worker_receipt",
         apply_worker_receipt
+    ),
+    code!(
+        "persistence.sqlite.workers._receipt:apply_worker_receipt.<locals>.write",
+        apply_worker_receipt_write
     ),
 ];

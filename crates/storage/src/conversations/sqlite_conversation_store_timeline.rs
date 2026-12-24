@@ -1543,12 +1543,28 @@ pub(super) static NAMES: Names = &[
         lineage_prompt_page
     ),
     code!(
+        "persistence.sqlite.conversation._store.timeline:_lineage_prompt_page.<locals>.<lambda>",
+        lineage_prompt_page_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.timeline:_register_functions",
         register_functions
     ),
     code!(
+        "persistence.sqlite.conversation._store.timeline:_register_functions.<locals>.identity_content",
+        register_functions_identity_content
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.timeline:_register_functions.<locals>.<lambda>",
+        register_functions_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.timeline:get_session_messages_around",
         get_session_messages_around
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.timeline:get_session_messages_around.<locals>.<lambda>",
+        get_session_messages_around_lambda
     ),
     code!(
         "persistence.sqlite.conversation._store.timeline:_segment_prompt_page",
@@ -1557,6 +1573,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.conversation._store.timeline:get_session_timeline",
         get_session_timeline
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.timeline:get_session_timeline.<locals>.<lambda>",
+        get_session_timeline_lambda
     ),
     code!(
         "persistence.sqlite.conversation._store.timeline:_lineage_resume_at",

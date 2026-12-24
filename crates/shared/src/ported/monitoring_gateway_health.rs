@@ -80,7 +80,7 @@ fn contains_any_lambda(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_3 = Each::of(world, &needles.get()).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let needle = thing_4;
-                if (contains(world, &text_, &needle).await?) {
+                if contains(world, &text_, &needle).await? {
                     found_1 = true;
                     break 'search_2;
                 }
@@ -235,7 +235,7 @@ fn classify_exit_reason(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_5 = Each::of(world, &Val::tuple([text("shutdown"), text("stop")])).await?;
             'search_4: while let Some(thing_6) = each_5.next(world).await? {
                 let word = thing_6;
-                if (contains(world, &text_, &word).await?) {
+                if contains(world, &text_, &word).await? {
                     found_3 = true;
                     break 'search_4;
                 }
@@ -507,9 +507,8 @@ fn coerce_pid(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if ordered(world, &pid, &Val::Int(0), std::cmp::Ordering::is_gt).await? {
@@ -558,9 +557,8 @@ fn gateway_status(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -625,9 +623,8 @@ fn parse_active_agents_fallback(mut locals: Locals) -> BoxFuture<'static, Result
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1234,9 +1231,8 @@ fn safe_profile(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1272,9 +1268,8 @@ fn safe_version(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1759,11 +1754,7 @@ fn emit_runtime_status_transition(mut locals: Locals) -> BoxFuture<'static, Resu
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1935,9 +1926,8 @@ fn gateway_diagnostic_log_handler_emit(mut locals: Locals) -> BoxFuture<'static,
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1951,6 +1941,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "agent.monitoring.gateway_health:_contains_any",
         contains_any
+    ),
+    code!(
+        "agent.monitoring.gateway_health:_contains_any.<locals>.<lambda>",
+        contains_any_lambda
     ),
     code!("agent.monitoring.gateway_health:<lambda>:58", lambda),
     code!(
@@ -1995,6 +1989,10 @@ pub(super) static NAMES: Names = &[
         parse_active_agents
     ),
     code!(
+        "agent.monitoring.gateway_health:_parse_active_agents.<locals>.fallback",
+        parse_active_agents_fallback
+    ),
+    code!(
         "agent.monitoring.gateway_health:_dict_or_empty",
         dict_or_empty
     ),
@@ -2007,6 +2005,10 @@ pub(super) static NAMES: Names = &[
         build_gateway_health_snapshot
     ),
     code!(
+        "agent.monitoring.gateway_health:build_gateway_health_snapshot.<locals>.metric",
+        build_gateway_health_snapshot_metric
+    ),
+    code!(
         "agent.monitoring.gateway_health:_safe_profile",
         safe_profile
     ),
@@ -2017,6 +2019,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "agent.monitoring.gateway_health:_lifecycle_events",
         lifecycle_events
+    ),
+    code!(
+        "agent.monitoring.gateway_health:_lifecycle_events.<locals>.health",
+        lifecycle_events_health
     ),
     code!(
         "agent.monitoring.gateway_health:_platform_events",

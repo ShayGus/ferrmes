@@ -2097,8 +2097,16 @@ pub(super) static NAMES: Names = &[
         reopen_if_explicitly_closed
     ),
     code!(
+        "persistence.sqlite.conversation._store.compression:reopen_if_explicitly_closed.<locals>._do",
+        reopen_if_explicitly_closed_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.compression:stamp_legacy_compression_chains",
         stamp_legacy_compression_chains
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.compression:stamp_legacy_compression_chains.<locals>._do",
+        stamp_legacy_compression_chains_do
     ),
     code!(
         "persistence.sqlite.conversation._store.compression:find_live_compression_child",
@@ -2109,12 +2117,20 @@ pub(super) static NAMES: Names = &[
         reopen_orphaned_compression_session
     ),
     code!(
+        "persistence.sqlite.conversation._store.compression:reopen_orphaned_compression_session.<locals>._do",
+        reopen_orphaned_compression_session_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.compression:_publish_child_session_row",
         publish_child_session_row
     ),
     code!(
         "persistence.sqlite.conversation._store.compression:publish_compression_child",
         publish_compression_child
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.compression:publish_compression_child.<locals>.<lambda>",
+        publish_compression_child_lambda
     ),
     code!(
         "persistence.sqlite.conversation._store.compression:_publish_compression_child_on_conn",
@@ -2139,6 +2155,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.conversation._store.compression:restore_compression_failure_cooldown_row",
         restore_compression_failure_cooldown_row
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.compression:restore_compression_failure_cooldown_row.<locals>._do",
+        restore_compression_failure_cooldown_row_do
     ),
     code!(
         "persistence.sqlite.conversation._store.compression:clear_compression_failure_cooldown",
@@ -2189,8 +2209,16 @@ pub(super) static NAMES: Names = &[
         increment_compression_overload_streak
     ),
     code!(
+        "persistence.sqlite.conversation._store.compression:increment_compression_overload_streak.<locals>._do",
+        increment_compression_overload_streak_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.compression:_session_turn_lease_key_on_conn",
         session_turn_lease_key_on_conn
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.compression:_session_turn_lease_key_on_conn.<locals>._row",
+        session_turn_lease_key_on_conn_row
     ),
     code!(
         "persistence.sqlite.conversation._store.compression:finalize_orphaned_compression_sessions",
@@ -2201,12 +2229,20 @@ pub(super) static NAMES: Names = &[
         get_compression_chain
     ),
     code!(
+        "persistence.sqlite.conversation._store.compression:get_compression_chain.<locals>.step",
+        get_compression_chain_step
+    ),
+    code!(
         "persistence.sqlite.conversation._store.compression:get_compression_tip",
         get_compression_tip
     ),
     code!(
         "persistence.sqlite.conversation._store.compression:_compression_tip_on",
         compression_tip_on
+    ),
+    code!(
+        "persistence.sqlite.conversation._store.compression:_compression_tip_on.<locals>.<lambda>",
+        compression_tip_on_lambda
     ),
     code!(
         "persistence.sqlite.conversation._store.compression:_is_compression_child_row",

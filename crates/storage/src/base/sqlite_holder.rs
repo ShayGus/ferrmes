@@ -6434,16 +6434,32 @@ pub(super) static NAMES: Names = &[
         store_holder_write_sql
     ),
     code!(
+        "persistence.sqlite._holder:StoreHolder._write_sql.<locals>._do",
+        store_holder_write_sql_do
+    ),
+    code!(
         "persistence.sqlite._holder:StoreHolder._write_rowcount",
         store_holder_write_rowcount
+    ),
+    code!(
+        "persistence.sqlite._holder:StoreHolder._write_rowcount.<locals>._do",
+        store_holder_write_rowcount_do
     ),
     code!(
         "persistence.sqlite._holder:StoreHolder._read_one",
         store_holder_read_one
     ),
     code!(
+        "persistence.sqlite._holder:StoreHolder._read_one.<locals>.<lambda>",
+        store_holder_read_one_lambda
+    ),
+    code!(
         "persistence.sqlite._holder:StoreHolder._read_all",
         store_holder_read_all
+    ),
+    code!(
+        "persistence.sqlite._holder:StoreHolder._read_all.<locals>.<lambda>",
+        store_holder_read_all_lambda
     ),
     code!(
         "persistence.sqlite._holder:StoreHolder._read_retrying_ioerr",
@@ -6554,8 +6570,16 @@ pub(super) static NAMES: Names = &[
         store_holder_list_meta_prefix
     ),
     code!(
+        "persistence.sqlite._holder:StoreHolder.list_meta_prefix.<locals>.<lambda>",
+        store_holder_list_meta_prefix_lambda
+    ),
+    code!(
         "persistence.sqlite._holder:StoreHolder.queue_token_counts",
         store_holder_queue_token_counts
+    ),
+    code!(
+        "persistence.sqlite._holder:StoreHolder.queue_token_counts.<locals>._drain_at_exit",
+        store_holder_queue_token_counts_drain_at_exit
     ),
     code!(
         "persistence.sqlite._holder:StoreHolder._apply_claimed_batch",

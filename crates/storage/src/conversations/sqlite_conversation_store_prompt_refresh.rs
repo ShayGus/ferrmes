@@ -115,6 +115,10 @@ pub(super) static NAMES: Names = &[
         request_prompt_refresh
     ),
     code!(
+        "persistence.sqlite.conversation._store.prompt_refresh:request_prompt_refresh.<locals>._do",
+        request_prompt_refresh_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.prompt_refresh:prompt_refresh_epoch",
         prompt_refresh_epoch
     ),

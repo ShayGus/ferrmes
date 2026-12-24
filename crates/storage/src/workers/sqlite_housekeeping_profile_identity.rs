@@ -2023,11 +2023,23 @@ pub(super) static NAMES: Names = &[
         sqlite_profile_identity_repository_rekey_profile
     ),
     code!(
+        "persistence.sqlite.housekeeping.profile_identity:SQLiteProfileIdentityRepository.rekey_profile.<locals>._do",
+        sqlite_profile_identity_repository_rekey_profile_do
+    ),
+    code!(
         "persistence.sqlite.housekeeping.profile_identity:SQLiteProfileIdentityRepository.purge_profile",
         sqlite_profile_identity_repository_purge_profile
     ),
     code!(
+        "persistence.sqlite.housekeeping.profile_identity:SQLiteProfileIdentityRepository.purge_profile.<locals>._do",
+        sqlite_profile_identity_repository_purge_profile_do
+    ),
+    code!(
         "persistence.sqlite.housekeeping.profile_identity:SQLiteProfileIdentityRepository.rehome_paths",
         sqlite_profile_identity_repository_rehome_paths
+    ),
+    code!(
+        "persistence.sqlite.housekeeping.profile_identity:SQLiteProfileIdentityRepository.rehome_paths.<locals>._do",
+        sqlite_profile_identity_repository_rehome_paths_do
     ),
 ];

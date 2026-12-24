@@ -626,6 +626,10 @@ pub(super) static NAMES: Names = &[
         retag_kanban_worker_sessions
     ),
     code!(
+        "persistence.sqlite.conversation._store.core:retag_kanban_worker_sessions.<locals>._do",
+        retag_kanban_worker_sessions_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.core:is_kanban_owned_session",
         is_kanban_owned_session
     ),

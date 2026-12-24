@@ -353,6 +353,10 @@ pub(super) static NAMES: Names = &[
         sqlite_state_meta_repository_set_at_admission_boundary
     ),
     code!(
+        "persistence.sqlite.housekeeping.state_meta:SQLiteStateMetaRepository.set_at_admission_boundary.<locals>.write",
+        sqlite_state_meta_repository_set_at_admission_boundary_write
+    ),
+    code!(
         "persistence.sqlite.housekeeping.state_meta:SQLiteStateMetaRepository.list_prefix",
         sqlite_state_meta_repository_list_prefix
     ),

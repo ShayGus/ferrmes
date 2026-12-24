@@ -9743,6 +9743,10 @@ pub(super) static NAMES: Names = &[
         help_formatter_add_argument
     ),
     code!(
+        "argparse:HelpFormatter.add_argument.<locals>.<lambda>",
+        help_formatter_add_argument_lambda
+    ),
+    code!(
         "argparse:HelpFormatter.add_arguments",
         help_formatter_add_arguments
     ),
@@ -9757,6 +9761,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "argparse:HelpFormatter._format_usage",
         help_formatter_format_usage
+    ),
+    code!(
+        "argparse:HelpFormatter._format_usage.<locals>.get_lines",
+        help_formatter_format_usage_get_lines
     ),
     code!(
         "argparse:HelpFormatter._is_long_option",
@@ -9779,8 +9787,16 @@ pub(super) static NAMES: Names = &[
         help_formatter_format_action_invocation
     ),
     code!(
+        "argparse:HelpFormatter._format_action_invocation.<locals>.color_option_strings",
+        help_formatter_format_action_invocation_color_option_strings
+    ),
+    code!(
         "argparse:HelpFormatter._metavar_formatter",
         help_formatter_metavar_formatter
+    ),
+    code!(
+        "argparse:HelpFormatter._metavar_formatter.<locals>.format",
+        help_formatter_metavar_formatter_format
     ),
     code!(
         "argparse:HelpFormatter._format_args",
@@ -10053,6 +10069,18 @@ pub(super) static NAMES: Names = &[
     code!(
         "argparse:ArgumentParser._parse_known_args",
         argument_parser_parse_known_args_2
+    ),
+    code!(
+        "argparse:ArgumentParser._parse_known_args.<locals>.take_action",
+        argument_parser_parse_known_args_take_action
+    ),
+    code!(
+        "argparse:ArgumentParser._parse_known_args.<locals>.consume_optional",
+        argument_parser_parse_known_args_consume_optional
+    ),
+    code!(
+        "argparse:ArgumentParser._parse_known_args.<locals>.consume_positionals",
+        argument_parser_parse_known_args_consume_positionals
     ),
     code!(
         "argparse:ArgumentParser._read_args_from_files",

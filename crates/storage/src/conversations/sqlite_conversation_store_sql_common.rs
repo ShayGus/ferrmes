@@ -706,6 +706,10 @@ pub(super) static NAMES: Names = &[
         in_one_read
     ),
     code!(
+        "persistence.sqlite.conversation._store.sql_common:_in_one_read.<locals>.run",
+        in_one_read_run
+    ),
+    code!(
         "persistence.sqlite.conversation._store.sql_common:_not_pinned_sql",
         not_pinned_sql
     ),

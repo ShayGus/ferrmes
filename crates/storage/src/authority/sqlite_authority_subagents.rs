@@ -3258,6 +3258,10 @@ pub(super) static NAMES: Names = &[
         superseded_reason
     ),
     code!(
+        "persistence.sqlite.authority.subagents:_superseded_reason.<locals>.step",
+        superseded_reason_step
+    ),
+    code!(
         "persistence.sqlite.authority.subagents:_unstarted_auto_claim",
         unstarted_auto_claim
     ),
@@ -3293,12 +3297,24 @@ pub(super) static NAMES: Names = &[
         subagent_ledger_verbs_get_subagent
     ),
     code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.get_subagent.<locals>.<lambda>",
+        subagent_ledger_verbs_get_subagent_lambda
+    ),
+    code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.list_inflight_subagents",
         subagent_ledger_verbs_list_inflight_subagents
     ),
     code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.list_inflight_subagents.<locals>.<lambda>",
+        subagent_ledger_verbs_list_inflight_subagents_lambda
+    ),
+    code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.list_continuable_subagents",
         subagent_ledger_verbs_list_continuable_subagents
+    ),
+    code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.list_continuable_subagents.<locals>.<lambda>",
+        subagent_ledger_verbs_list_continuable_subagents_lambda
     ),
     code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.list_pinned_subagents",
@@ -3309,6 +3325,10 @@ pub(super) static NAMES: Names = &[
         subagent_ledger_verbs_list_auto_resume_candidates
     ),
     code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.list_auto_resume_candidates.<locals>.<lambda>",
+        subagent_ledger_verbs_list_auto_resume_candidates_lambda
+    ),
+    code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.has_owed_subagents",
         subagent_ledger_verbs_has_owed_subagents
     ),
@@ -3317,75 +3337,151 @@ pub(super) static NAMES: Names = &[
         subagent_ledger_verbs_list_waiting_subagents
     ),
     code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.list_waiting_subagents.<locals>.<lambda>",
+        subagent_ledger_verbs_list_waiting_subagents_lambda
+    ),
+    code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.subagent_parent_superseded",
         subagent_ledger_verbs_subagent_parent_superseded
+    ),
+    code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.subagent_parent_superseded.<locals>.<lambda>",
+        subagent_ledger_verbs_subagent_parent_superseded_lambda
     ),
     code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.get_delegation_route",
         subagent_ledger_verbs_get_delegation_route
     ),
     code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.get_delegation_route.<locals>.read",
+        subagent_ledger_verbs_get_delegation_route_read
+    ),
+    code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.put_subagent",
         subagent_ledger_verbs_put_subagent
+    ),
+    code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.put_subagent.<locals>._do",
+        subagent_ledger_verbs_put_subagent_do
     ),
     code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.start_auto_resumed_run",
         subagent_ledger_verbs_start_auto_resumed_run
     ),
     code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.start_auto_resumed_run.<locals>._do",
+        subagent_ledger_verbs_start_auto_resumed_run_do
+    ),
+    code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.checkpoint_subagent",
         subagent_ledger_verbs_checkpoint_subagent
+    ),
+    code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.checkpoint_subagent.<locals>._do",
+        subagent_ledger_verbs_checkpoint_subagent_do
     ),
     code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.mark_subagents_gateway_shutdown",
         subagent_ledger_verbs_mark_subagents_gateway_shutdown
     ),
     code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.mark_subagents_gateway_shutdown.<locals>.<lambda>",
+        subagent_ledger_verbs_mark_subagents_gateway_shutdown_lambda
+    ),
+    code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.apply_subagent_limits",
         subagent_ledger_verbs_apply_subagent_limits
+    ),
+    code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.apply_subagent_limits.<locals>._do",
+        subagent_ledger_verbs_apply_subagent_limits_do
     ),
     code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.claim_subagent",
         subagent_ledger_verbs_claim_subagent
     ),
     code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.claim_subagent.<locals>.<lambda>",
+        subagent_ledger_verbs_claim_subagent_lambda
+    ),
+    code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.hand_back_subagent",
         subagent_ledger_verbs_hand_back_subagent
+    ),
+    code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.hand_back_subagent.<locals>._do",
+        subagent_ledger_verbs_hand_back_subagent_do
     ),
     code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.note_subagent",
         subagent_ledger_verbs_note_subagent
     ),
     code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.note_subagent.<locals>.<lambda>",
+        subagent_ledger_verbs_note_subagent_lambda
+    ),
+    code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.cancel_expired_subagent",
         subagent_ledger_verbs_cancel_expired_subagent
+    ),
+    code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.cancel_expired_subagent.<locals>.<lambda>",
+        subagent_ledger_verbs_cancel_expired_subagent_lambda
     ),
     code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.cancel_manual_subagent_claim",
         subagent_ledger_verbs_cancel_manual_subagent_claim
     ),
     code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.cancel_manual_subagent_claim.<locals>.<lambda>",
+        subagent_ledger_verbs_cancel_manual_subagent_claim_lambda
+    ),
+    code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.claim_auto_resume",
         subagent_ledger_verbs_claim_auto_resume
+    ),
+    code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.claim_auto_resume.<locals>._do",
+        subagent_ledger_verbs_claim_auto_resume_do
     ),
     code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.confirm_auto_start",
         subagent_ledger_verbs_confirm_auto_start
     ),
     code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.confirm_auto_start.<locals>._do",
+        subagent_ledger_verbs_confirm_auto_start_do
+    ),
+    code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.settle_auto_refusal",
         subagent_ledger_verbs_settle_auto_refusal
+    ),
+    code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.settle_auto_refusal.<locals>._do",
+        subagent_ledger_verbs_settle_auto_refusal_do
     ),
     code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.give_up_auto_resume",
         subagent_ledger_verbs_give_up_auto_resume
     ),
     code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.give_up_auto_resume.<locals>._do",
+        subagent_ledger_verbs_give_up_auto_resume_do
+    ),
+    code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.supersede_subagents_for_session",
         subagent_ledger_verbs_supersede_subagents_for_session
     ),
     code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.supersede_subagents_for_session.<locals>._do",
+        subagent_ledger_verbs_supersede_subagents_for_session_do
+    ),
+    code!(
         "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.dismiss_subagent",
         subagent_ledger_verbs_dismiss_subagent
+    ),
+    code!(
+        "persistence.sqlite.authority.subagents:SubagentLedgerVerbs.dismiss_subagent.<locals>._do",
+        subagent_ledger_verbs_dismiss_subagent_do
     ),
 ];

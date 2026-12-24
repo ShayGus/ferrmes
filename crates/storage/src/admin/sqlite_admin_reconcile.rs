@@ -2652,6 +2652,10 @@ pub(super) static NAMES: Names = &[
         budget_arm
     ),
     code!(
+        "persistence.sqlite.admin._reconcile:_Budget.arm.<locals>.progress",
+        budget_arm_progress
+    ),
+    code!(
         "persistence.sqlite.admin._reconcile:_Budget.check",
         budget_check
     ),
@@ -2687,6 +2691,18 @@ pub(super) static NAMES: Names = &[
     code!(
         "persistence.sqlite.admin._reconcile:reconcile_drift_for_browse",
         reconcile_drift_for_browse
+    ),
+    code!(
+        "persistence.sqlite.admin._reconcile:reconcile_drift_for_browse.<locals>.owned",
+        reconcile_drift_for_browse_owned
+    ),
+    code!(
+        "persistence.sqlite.admin._reconcile:reconcile_drift_for_browse.<locals>.too_slow",
+        reconcile_drift_for_browse_too_slow
+    ),
+    code!(
+        "persistence.sqlite.admin._reconcile:reconcile_drift_for_browse.<locals>.not_writable",
+        reconcile_drift_for_browse_not_writable
     ),
     code!(
         "persistence.sqlite.admin._reconcile:repair_declarative_schema",

@@ -718,6 +718,10 @@ pub(super) static NAMES: Names = &[
         read_suffix
     ),
     code!(
+        "persistence.sqlite.conversation._store.lineage_tail:_read_suffix.<locals>.read",
+        read_suffix_read
+    ),
+    code!(
         "persistence.sqlite.conversation._store.lineage_tail:_reach",
         reach
     ),

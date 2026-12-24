@@ -3374,12 +3374,28 @@ pub(super) static NAMES: Names = &[
         fts_storage_optimizer_fts_rebuild_finish
     ),
     code!(
+        "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer._fts_rebuild_finish.<locals>._do",
+        fts_storage_optimizer_fts_rebuild_finish_do
+    ),
+    code!(
         "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer.fts_rebuild_step",
         fts_storage_optimizer_fts_rebuild_step
     ),
     code!(
+        "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer.fts_rebuild_step.<locals>._do",
+        fts_storage_optimizer_fts_rebuild_step_do
+    ),
+    code!(
         "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer._fts_teardown_trash_step",
         fts_storage_optimizer_fts_teardown_trash_step
+    ),
+    code!(
+        "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer._fts_teardown_trash_step.<locals>._do",
+        fts_storage_optimizer_fts_teardown_trash_step_do
+    ),
+    code!(
+        "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer._fts_teardown_trash_step.<locals>._drop",
+        fts_storage_optimizer_fts_teardown_trash_step_drop
     ),
     code!(
         "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer._fts_teardown_start_table",
@@ -3406,12 +3422,20 @@ pub(super) static NAMES: Names = &[
         fts_storage_optimizer_repair_optimize_bookkeeping
     ),
     code!(
+        "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer._repair_optimize_bookkeeping.<locals>._do",
+        fts_storage_optimizer_repair_optimize_bookkeeping_do
+    ),
+    code!(
         "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer.fts_optimize_available",
         fts_storage_optimizer_fts_optimize_available
     ),
     code!(
         "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer._demote_legacy_fts_to_trash",
         fts_storage_optimizer_demote_legacy_fts_to_trash
+    ),
+    code!(
+        "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer._demote_legacy_fts_to_trash.<locals>._stage",
+        fts_storage_optimizer_demote_legacy_fts_to_trash_stage
     ),
     code!(
         "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer._ensure_v23_fts_tables",
@@ -3426,12 +3450,20 @@ pub(super) static NAMES: Names = &[
         fts_storage_optimizer_optimize_vacuum
     ),
     code!(
+        "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer._optimize_vacuum.<locals>._tick",
+        fts_storage_optimizer_optimize_vacuum_tick
+    ),
+    code!(
         "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer._optimize_settle",
         fts_storage_optimizer_optimize_settle
     ),
     code!(
         "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer.optimize_fts_storage",
         fts_storage_optimizer_optimize_fts_storage
+    ),
+    code!(
+        "persistence.sqlite.admin._maintenance:_FtsStorageOptimizer.optimize_fts_storage.<locals>.<lambda>",
+        fts_storage_optimizer_optimize_fts_storage_lambda
     ),
     code!(
         "persistence.sqlite.admin._maintenance:MaintenanceAdmin.vacuum",

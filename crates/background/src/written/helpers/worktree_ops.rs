@@ -4575,6 +4575,10 @@ pub(super) static NAMES: Names = &[
         worktree_commits_all_merged_upstream
     ),
     code!(
+        "hermes_cli.worktree_ops:_worktree_commits_all_merged_upstream.<locals>._memo",
+        worktree_commits_all_merged_upstream_memo
+    ),
+    code!(
         "hermes_cli.worktree_ops:_worktree_current_branch",
         worktree_current_branch
     ),
@@ -4612,6 +4616,14 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.worktree_ops:_classify_prune_candidates",
         classify_prune_candidates
+    ),
+    code!(
+        "hermes_cli.worktree_ops:_classify_prune_candidates.<locals>._get_remote_heads",
+        classify_prune_candidates_get_remote_heads
+    ),
+    code!(
+        "hermes_cli.worktree_ops:_classify_prune_candidates.<locals>._classify",
+        classify_prune_candidates_classify
     ),
     code!("hermes_cli.worktree_ops:removal_blocked", removal_blocked),
     code!(

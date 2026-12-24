@@ -1296,6 +1296,10 @@ pub(super) static NAMES: Names = &[
     code!("hermes_cli.blueprint_cmd:_pick", pick),
     code!("hermes_cli.blueprint_cmd:match_blueprint", match_blueprint),
     code!(
+        "hermes_cli.blueprint_cmd:match_blueprint.<locals>._keys",
+        match_blueprint_keys
+    ),
+    code!(
         "hermes_cli.blueprint_cmd:_humanize_schedule",
         humanize_schedule
     ),

@@ -3302,8 +3302,16 @@ pub(super) static NAMES: Names = &[
         import_session_row
     ),
     code!(
+        "persistence.sqlite.housekeeping._portability:_import_session_row.<locals>._json_value",
+        import_session_row_json_value
+    ),
+    code!(
         "persistence.sqlite.housekeeping._portability:_attach_import_parents",
         attach_import_parents
+    ),
+    code!(
+        "persistence.sqlite.housekeeping._portability:_attach_import_parents.<locals>._would_create_cycle",
+        attach_import_parents_would_create_cycle
     ),
     code!(
         "persistence.sqlite.housekeeping._portability:SessionPortability._with_messages",
@@ -3334,11 +3342,19 @@ pub(super) static NAMES: Names = &[
         session_portability_import_sessions
     ),
     code!(
+        "persistence.sqlite.housekeeping._portability:SessionPortability.import_sessions.<locals>._do",
+        session_portability_import_sessions_do
+    ),
+    code!(
         "persistence.sqlite.housekeeping._portability:SessionPortability.find_foreign_import",
         session_portability_find_foreign_import
     ),
     code!(
         "persistence.sqlite.housekeeping._portability:SessionPortability.import_foreign_history",
         session_portability_import_foreign_history
+    ),
+    code!(
+        "persistence.sqlite.housekeeping._portability:SessionPortability.import_foreign_history.<locals>._do",
+        session_portability_import_foreign_history_do
     ),
 ];

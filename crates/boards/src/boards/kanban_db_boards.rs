@@ -921,5 +921,9 @@ pub(super) static NAMES: Names = &[
     ),
     code!("hermes_cli.kanban_db_boards:create_board", create_board),
     code!("hermes_cli.kanban_db_boards:list_boards", list_boards),
+    code!(
+        "hermes_cli.kanban_db_boards:list_boards.<locals>.<lambda>",
+        list_boards_lambda
+    ),
     code!("hermes_cli.kanban_db_boards:remove_board", remove_board),
 ];

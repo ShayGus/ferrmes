@@ -615,6 +615,10 @@ pub(super) static NAMES: Names = &[
         parse_iso
     ),
     code!(
+        "persistence.sqlite.conversation._store.rules:_parse_iso.<locals>.<lambda>",
+        parse_iso_lambda
+    ),
+    code!(
         "persistence.sqlite.conversation._store.rules:_parse_timestamp_match",
         parse_timestamp_match
     ),

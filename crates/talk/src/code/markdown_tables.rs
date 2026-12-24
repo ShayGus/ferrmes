@@ -1951,14 +1951,26 @@ pub(super) static NAMES: Names = &[
     code!("agent.markdown_tables:_crossing_span", crossing_span),
     code!("agent.markdown_tables:_split_plain_row", split_plain_row),
     code!("agent.markdown_tables:split_table_row", split_table_row),
+    code!(
+        "agent.markdown_tables:split_table_row.<locals>.pairs_as_code",
+        split_table_row_pairs_as_code
+    ),
     code!("agent.markdown_tables:is_table_divider", is_table_divider),
     code!(
         "agent.markdown_tables:looks_like_table_row",
         looks_like_table_row
     ),
     code!("agent.markdown_tables:_render_block", render_block),
+    code!(
+        "agent.markdown_tables:_render_block.<locals>._row",
+        render_block_row
+    ),
     code!("agent.markdown_tables:_hard_break", hard_break),
     code!("agent.markdown_tables:_wrap_to_width", wrap_to_width),
+    code!(
+        "agent.markdown_tables:_wrap_to_width.<locals>._start",
+        wrap_to_width_start
+    ),
     code!("agent.markdown_tables:_render_vertical", render_vertical),
     code!(
         "agent.markdown_tables:realign_markdown_tables",

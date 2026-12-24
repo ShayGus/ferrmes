@@ -1345,8 +1345,16 @@ pub(super) static NAMES: Names = &[
         flush_before_hard_exit
     ),
     code!(
+        "hermes_cli.observability.shared_metrics_process:flush_before_hard_exit.<locals>._flush",
+        flush_before_hard_exit_flush
+    ),
+    code!(
         "hermes_cli.observability.shared_metrics_process:_excepthook",
         excepthook
+    ),
+    code!(
+        "hermes_cli.observability.shared_metrics_process:_excepthook.<locals>.hook",
+        excepthook_hook
     ),
     code!(
         "hermes_cli.observability.shared_metrics_process:purge_pending_receipts",
@@ -1387,5 +1395,9 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.observability.shared_metrics_process:record_watchdog_turn_abort",
         record_watchdog_turn_abort
+    ),
+    code!(
+        "hermes_cli.observability.shared_metrics_process:record_watchdog_turn_abort.<locals>.<lambda>",
+        record_watchdog_turn_abort_lambda
     ),
 ];

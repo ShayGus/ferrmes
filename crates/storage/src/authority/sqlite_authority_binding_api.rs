@@ -648,6 +648,10 @@ pub(super) static NAMES: Names = &[
         bind_api
     ),
     code!(
+        "persistence.sqlite.authority._binding_api:bind_api.<locals>.write",
+        bind_api_write
+    ),
+    code!(
         "persistence.sqlite.authority._binding_api:_heal_replacement",
         heal_replacement
     ),

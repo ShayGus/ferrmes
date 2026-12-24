@@ -4441,8 +4441,16 @@ pub(super) static NAMES: Names = &[
         optional
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_driver:_optional.<locals>.<lambda>",
+        optional_lambda
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_driver:_task_from_row",
         task_from_row
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_driver:_task_from_row.<locals>.<lambda>",
+        task_from_row_lambda
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_driver:_load_task",
@@ -4477,8 +4485,16 @@ pub(super) static NAMES: Names = &[
         settlement
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_driver:_settlement.<locals>.replay",
+        settlement_replay
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_driver:_cancel_replay",
         cancel_replay
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_driver:_cancel_replay.<locals>.<lambda>",
+        cancel_replay_lambda
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_driver:_generations_match",
@@ -4497,32 +4513,64 @@ pub(super) static NAMES: Names = &[
         sqlite_hosted_room_driver_repository_transition
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository._transition.<locals>._txn",
+        sqlite_hosted_room_driver_repository_transition_txn
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository._generation_transition",
         sqlite_hosted_room_driver_repository_generation_transition
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository._generation_transition.<locals>.guard",
+        sqlite_hosted_room_driver_repository_generation_transition_guard
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository._run_fence_transition",
         sqlite_hosted_room_driver_repository_run_fence_transition
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository._run_fence_transition.<locals>.guard",
+        sqlite_hosted_room_driver_repository_run_fence_transition_guard
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.acquire_lease",
         sqlite_hosted_room_driver_repository_acquire_lease
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.acquire_lease.<locals>._txn",
+        sqlite_hosted_room_driver_repository_acquire_lease_txn
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.renew_lease",
         sqlite_hosted_room_driver_repository_renew_lease
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.renew_lease.<locals>._txn",
+        sqlite_hosted_room_driver_repository_renew_lease_txn
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.release_lease",
         sqlite_hosted_room_driver_repository_release_lease
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.release_lease.<locals>._txn",
+        sqlite_hosted_room_driver_repository_release_lease_txn
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.admit_task",
         sqlite_hosted_room_driver_repository_admit_task
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.admit_task.<locals>._txn",
+        sqlite_hosted_room_driver_repository_admit_task_txn
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.start_task",
         sqlite_hosted_room_driver_repository_start_task
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.start_task.<locals>._txn",
+        sqlite_hosted_room_driver_repository_start_task_txn
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.settle_task",
@@ -4557,6 +4605,10 @@ pub(super) static NAMES: Names = &[
         sqlite_hosted_room_driver_repository_defer
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository._defer.<locals>.replay",
+        sqlite_hosted_room_driver_repository_defer_replay
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.requeue_deferred_task",
         sqlite_hosted_room_driver_repository_requeue_deferred_task
     ),
@@ -4569,47 +4621,103 @@ pub(super) static NAMES: Names = &[
         sqlite_hosted_room_driver_repository_requeue_not_admitted_task
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.requeue_not_admitted_task.<locals>.replay",
+        sqlite_hosted_room_driver_repository_requeue_not_admitted_task_replay
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.requeue_not_admitted_task.<locals>.<lambda>",
+        sqlite_hosted_room_driver_repository_requeue_not_admitted_task_lambda
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.cancel_task",
         sqlite_hosted_room_driver_repository_cancel_task
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.cancel_task.<locals>.guard",
+        sqlite_hosted_room_driver_repository_cancel_task_guard
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.begin_task_cancel",
         sqlite_hosted_room_driver_repository_begin_task_cancel
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.begin_task_cancel.<locals>.guard",
+        sqlite_hosted_room_driver_repository_begin_task_cancel_guard
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.complete_task_cancel",
         sqlite_hosted_room_driver_repository_complete_task_cancel
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.complete_task_cancel.<locals>.guard",
+        sqlite_hosted_room_driver_repository_complete_task_cancel_guard
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.mark_attempt_indeterminate",
         sqlite_hosted_room_driver_repository_mark_attempt_indeterminate
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.mark_attempt_indeterminate.<locals>._txn",
+        sqlite_hosted_room_driver_repository_mark_attempt_indeterminate_txn
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.recover_room",
         sqlite_hosted_room_driver_repository_recover_room
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.recover_room.<locals>._txn",
+        sqlite_hosted_room_driver_repository_recover_room_txn
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.prune_published_terminal_tasks",
         sqlite_hosted_room_driver_repository_prune_published_terminal_tasks
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.prune_published_terminal_tasks.<locals>._txn",
+        sqlite_hosted_room_driver_repository_prune_published_terminal_tasks_txn
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.get_task",
         sqlite_hosted_room_driver_repository_get_task
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.get_task.<locals>._read",
+        sqlite_hosted_room_driver_repository_get_task_read
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.list_tasks",
         sqlite_hosted_room_driver_repository_list_tasks
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.list_tasks.<locals>._read",
+        sqlite_hosted_room_driver_repository_list_tasks_read
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.room_task_summary",
         sqlite_hosted_room_driver_repository_room_task_summary
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.room_task_summary.<locals>._read",
+        sqlite_hosted_room_driver_repository_room_task_summary_read
     ),
     code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.room_change_rows",
         sqlite_hosted_room_driver_repository_room_change_rows
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.room_change_rows.<locals>._read",
+        sqlite_hosted_room_driver_repository_room_change_rows_read
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.room_change_rows.<locals>.<lambda>",
+        sqlite_hosted_room_driver_repository_room_change_rows_lambda
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.get_task_for_turn",
         sqlite_hosted_room_driver_repository_get_task_for_turn
+    ),
+    code!(
+        "persistence.sqlite.gateway.hosted_room_driver:SQLiteHostedRoomDriverRepository.get_task_for_turn.<locals>._read",
+        sqlite_hosted_room_driver_repository_get_task_for_turn_read
     ),
 ];

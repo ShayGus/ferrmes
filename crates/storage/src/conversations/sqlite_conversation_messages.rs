@@ -6240,6 +6240,10 @@ pub(super) static NAMES: Names = &[
         append_chunk
     ),
     code!(
+        "persistence.sqlite.conversation.messages:_append_chunk.<locals>._do",
+        append_chunk_do
+    ),
+    code!(
         "persistence.sqlite.conversation.messages:_row_outcomes",
         row_outcomes
     ),
@@ -6260,8 +6264,16 @@ pub(super) static NAMES: Names = &[
         sqlite_message_repository_record_tool_attempt
     ),
     code!(
+        "persistence.sqlite.conversation.messages:SQLiteMessageRepository.record_tool_attempt.<locals>._do",
+        sqlite_message_repository_record_tool_attempt_do
+    ),
+    code!(
         "persistence.sqlite.conversation.messages:SQLiteMessageRepository.tool_attempt_counts",
         sqlite_message_repository_tool_attempt_counts
+    ),
+    code!(
+        "persistence.sqlite.conversation.messages:SQLiteMessageRepository.tool_attempt_counts.<locals>._read",
+        sqlite_message_repository_tool_attempt_counts_read
     ),
     code!(
         "persistence.sqlite.conversation.messages:SQLiteMessageRepository.append_delegation_delivery",

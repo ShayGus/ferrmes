@@ -262,7 +262,7 @@ fn safe_manifest_entry(mut locals: Locals) -> BoxFuture<'static, Result> {
         )
         .await?
         {
-            let unknown = op(
+            let unknown_ = op(
                 world,
                 Op::Sub,
                 &fields,
@@ -280,7 +280,7 @@ fn safe_manifest_entry(mut locals: Locals) -> BoxFuture<'static, Result> {
                 &fields,
             )
             .await?;
-            if world.is_true(&unknown).await? {
+            if world.is_true(&unknown_).await? {
                 return Err(raised(
                     world,
                     &call(
@@ -298,7 +298,7 @@ fn safe_manifest_entry(mut locals: Locals) -> BoxFuture<'static, Result> {
                                         Args::new([call(
                                             world,
                                             "builtins:sorted",
-                                            Args::new([unknown.clone()]),
+                                            Args::new([unknown_.clone()]),
                                         )
                                         .await?]),
                                     )

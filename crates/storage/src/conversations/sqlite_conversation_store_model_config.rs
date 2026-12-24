@@ -173,6 +173,10 @@ pub(super) static NAMES: Names = &[
         update_conversation_model_config_value
     ),
     code!(
+        "persistence.sqlite.conversation._store.model_config:update_conversation_model_config_value.<locals>._do",
+        update_conversation_model_config_value_do
+    ),
+    code!(
         "persistence.sqlite.conversation._store.model_config:session_ids_with_model_config_key",
         session_ids_with_model_config_key
     ),

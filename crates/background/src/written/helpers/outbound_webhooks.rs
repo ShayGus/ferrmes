@@ -1293,10 +1293,22 @@ pub(super) static NAMES: Names = &[
     ),
     code!("agent.outbound_webhooks:flush", flush),
     code!(
+        "agent.outbound_webhooks:flush.<locals>._drained",
+        flush_drained
+    ),
+    code!(
         "agent.outbound_webhooks:_parse_single_target",
         parse_single_target
     ),
+    code!(
+        "agent.outbound_webhooks:_parse_single_target.<locals>.warn",
+        parse_single_target_warn
+    ),
     code!("agent.outbound_webhooks:_make_callback", make_callback),
+    code!(
+        "agent.outbound_webhooks:_make_callback.<locals>._callback",
+        make_callback_callback
+    ),
     code!(
         "agent.outbound_webhooks:_serialize_payload",
         serialize_payload
