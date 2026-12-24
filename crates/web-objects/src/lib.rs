@@ -13,13 +13,20 @@ mod record;
 pub mod ssl;
 #[cfg(test)]
 mod tests;
+mod web;
 mod websockets;
 
 use ferrmes_objects::Names;
 
 /// The lists for [`ferrmes_objects::World::new`].
 pub fn names() -> impl Iterator<Item = Names> {
-    [aiohttp::NAMES, httpx::NAMES, ssl::NAMES, websockets::NAMES]
-        .into_iter()
-        .chain(errors::NAMES)
+    [
+        aiohttp::NAMES,
+        httpx::NAMES,
+        ssl::NAMES,
+        web::NAMES,
+        websockets::NAMES,
+    ]
+    .into_iter()
+    .chain(errors::NAMES)
 }
