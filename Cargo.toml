@@ -73,7 +73,6 @@ ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-email = { path = "crates/email" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
-ferrmes-background = { path = "crates/background" }
 ferrmes-commands = { path = "crates/commands" }
 ferrmes-conversation = { path = "crates/conversation" }
 ferrmes-busy = { path = "crates/busy" }
@@ -102,14 +101,12 @@ bytes = "1.12.2"
 async-trait = "0.1.92"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
-cookie_store = "0.22.1"
 dns-lookup = "4.0.2"
 encoding_rs = "0.8.44"
 fallible-iterator = "0.3.0"
 fancy-regex = "0.22.0"
 croner = "5.1.2"
 fastrand = "2.5.0"
-flate2 = "1.1.11"
 form_urlencoded = "1.2.2"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 glob = "0.3.4"
@@ -140,7 +137,6 @@ matrix-sdk = { version = "0.21.0", default-features = false, features = ["automa
 matrix-sdk-base = "0.21.0"
 matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
 blake2 = "0.11.0"
-matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwarding"] }
 md-5 = "0.11.0"
 nix = { version = "0.32.0", default-features = false, features = ["user"] }
 num-bigint = "0.4.6"
@@ -158,7 +154,6 @@ regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "cookies", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "system", "time"] }
 rustpython-format = { version = "0.4.0", default-features = false, features = ["num-bigint"] }
-ruma = { version = "0.18.0", features = ["client-api-c"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order", "raw_value"] }
 sha1 = "0.11.0"
@@ -195,7 +190,6 @@ uuid = { version = "1.29.3", features = ["v4", "v5"] }
 zstd = "0.14.6"
 uzers = { version = "0.12.2", default-features = false }
 which = "8.0.7"
-
 [lints]
 workspace = true
 
