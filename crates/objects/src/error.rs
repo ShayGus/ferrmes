@@ -5,7 +5,11 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use crate::{Object, Val, value::lock};
+use crate::{
+    Args, Object, Result, Val, World,
+    builtins::{class_of_number, complete, is_class_value},
+    value::lock,
+};
 
 /// An error object. A clone is the same object.
 #[derive(Clone)]
@@ -15,8 +19,30 @@ pub struct ErrorObject {
     class: String,
     args: Mutex<Vec<Val>>,
     fields: Mutex<Vec<(String, Val)>>,
-    /// `str(error)`, when the class has its own way to make it.
+    cause: Mutex<Option<Error>>,
+    /// `str(error)` of a class that makes it from its fields.
     text: Option<String>,
+}
+
+impl ErrorObject {
+    /// `Class.__init__(self, *args)`.
+    pub(crate) fn start(&self, args: Vec<Val>) {
+        complete(self, &args);
+        *lock(&self.args) = args;
+    }
+
+    pub(crate) fn set_cause(&self, cause: Error) {
+        *lock(&self.cause) = Some(cause);
+    }
+
+    /// The arguments, the fields and the cause.
+    pub(crate) fn parts(&self) -> (Vec<Val>, Vec<(String, Val)>, Option<Error>) {
+        (
+            lock(&self.args).clone(),
+            lock(&self.fields).clone(),
+            lock(&self.cause).clone(),
+        )
+    }
 }
 
 impl Error {
@@ -26,12 +52,43 @@ impl Error {
     }
 
     pub fn with_args(class: &str, args: Vec<Val>) -> Self {
-        Self(Arc::new(ErrorObject {
+        // `OSError(2, "...")` is a `FileNotFoundError`.
+        let class = match args.as_slice() {
+            [number, _, ..] if class == "builtins:OSError" && number.int().is_some() => {
+                class_of_number(number.int().unwrap_or_default())
+            }
+            _ => class,
+        };
+        let class = if class == "asyncio.exceptions:CancelledError" {
+            "asyncio:CancelledError"
+        } else {
+            class
+        };
+        let object = ErrorObject {
             class: class.to_owned(),
-            args: Mutex::new(args),
+            args: Mutex::default(),
             fields: Mutex::default(),
+            cause: Mutex::default(),
             text: None,
-        }))
+        };
+        object.start(args);
+        Self(Arc::new(object))
+    }
+
+    /// The error of `raise value`. A class makes a new error.
+    pub async fn from_value(value: &Val, world: &World) -> Result<Self> {
+        let made = if is_class_value(value) {
+            world.call(value, "__call__", Args::default()).await?
+        } else {
+            value.clone()
+        };
+        let error = made.as_object::<ErrorObject>().map(Self);
+        error.ok_or_else(|| {
+            Self::new(
+                "builtins:TypeError",
+                "exceptions must derive from BaseException",
+            )
+        })
     }
 
     /// Gives the error a field, such as `retry_after`.
@@ -41,8 +98,33 @@ impl Error {
         self
     }
 
-    pub(crate) fn no_field(class: &str, name: &str) -> Self {
-        let class = class.rsplit([':', '.']).next().unwrap_or(class);
+    /// Gives the error its own `str(error)`, for a class that makes it from its fields.
+    #[must_use]
+    pub fn with_text(mut self, text: impl Into<String>) -> Self {
+        if let Some(error) = Arc::get_mut(&mut self.0) {
+            error.text = Some(text.into());
+        }
+        self
+    }
+
+    /// The error for a field or a method that an object of this class does not have.
+    pub fn no_field(class: &str, name: &str) -> Self {
+        let whole = class.replace(':', ".");
+        // Python shows the module only for a class that is written in C.
+        let is_c = [
+            "collections.deque",
+            "datetime.",
+            "functools.",
+            "itertools.",
+            "operator.",
+            "re.",
+            "types.",
+        ];
+        let class = if is_c.iter().any(|module| whole.starts_with(module)) {
+            &whole
+        } else {
+            class.rsplit([':', '.']).next().unwrap_or(class)
+        };
         Self::new(
             "builtins:AttributeError",
             format!("'{class}' object has no attribute '{name}'"),
@@ -80,8 +162,11 @@ impl Object for ErrorObject {
     }
 
     fn get(&self, name: &str) -> Option<Val> {
-        if name == "args" {
-            return Some(Val::tuple(lock(&self.args).iter().cloned()));
+        match name {
+            "args" => return Some(Val::tuple(lock(&self.args).iter().cloned())),
+            "__cause__" | "__context__" => return Some(lock(&self.cause).clone().into()),
+            "__traceback__" => return Some(Val::None),
+            _ => {}
         }
         let fields = lock(&self.fields);
         fields
@@ -100,8 +185,8 @@ impl Object for ErrorObject {
     }
 
     fn text(&self) -> Option<String> {
-        if self.text.is_some() {
-            return self.text.clone();
+        if let Some(text) = &self.text {
+            return Some(text.clone());
         }
         if let (Some(number), Some(text)) = (self.get("errno"), self.get("strerror"))
             && self.class.starts_with("builtins:")

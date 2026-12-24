@@ -60,6 +60,7 @@ let_underscore_must_use = "deny"
 ferrmes-base = { path = "crates/base" }
 ferrmes-objects = { path = "crates/objects" }
 ferrmes-net = { path = "crates/net" }
+ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }
@@ -73,6 +74,7 @@ ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
 ferrmes-apps = { path = "crates/apps" }
 ferrmes-relay = { path = "crates/relay" }
+ferrmes-web-objects = { path = "crates/web-objects" }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
@@ -91,8 +93,11 @@ hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "tokio"] }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 indexmap = "2.15.0"
+itertools = "0.16.0"
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
+matchit = "0.8.4"
 percent-encoding = "2.3.2"
+rand = "0.10.5"
 regex = "1.13.2"
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "time"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
@@ -109,7 +114,7 @@ tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process",
 tokio-rustls = "0.26.6"
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
-tower-http = { version = "0.7.1", features = ["set-header"] }
+tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
 tower-service = "0.3.3"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
@@ -118,12 +123,15 @@ unicode-width = "0.2.3"
 url = { version = "2.5.9", features = ["serde"] }
 uuid = { version = "1.29.3", features = ["v4", "v5"] }
 zstd = "0.14.6"
+uzers = { version = "0.12.2", default-features = false }
+which = "8.0.7"
 
 [lints]
 workspace = true
 
 [dependencies]
 ferrmes-base.workspace = true
+ferrmes-objects.workspace = true
 ferrmes-delivery.workspace = true
 ferrmes-access.workspace = true
 ferrmes-commands.workspace = true
@@ -136,6 +144,9 @@ ferrmes-clients.workspace = true
 ferrmes-automation.workspace = true
 ferrmes-apps.workspace = true
 ferrmes-relay.workspace = true
+ferrmes-web-objects.workspace = true
+ferrmes-stdlib.workspace = true
+ferrmes-telegram.workspace = true
 clap.workspace = true
 rustix.workspace = true
 serde_json.workspace = true
