@@ -1,7 +1,7 @@
 //! The gateway without the Python gateway: the functions of Rust work on the objects of the store.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, BTreeSet},
     ffi::OsString,
     process::ExitStatus,
     sync::{Arc, LazyLock, OnceLock},
@@ -18,7 +18,9 @@ use super::{GatewayProblem, pieces};
 pub(super) fn world() -> World {
     let parts = parts().into_iter().flat_map(|(part, lists)| {
         let is_here = move |(name, native): &&(&str, Native)| {
-            is_here(part) || matches!(native, Native::Code(_)) && is_never_left_out(name)
+            is_here(part)
+                || is_module_here(name)
+                || matches!(native, Native::Code(_)) && is_never_left_out(name)
         };
         lists.into_iter().flatten().filter(is_here)
     });
@@ -95,25 +97,95 @@ fn is_never_left_out(name: &str) -> bool {
     name.contains("<locals>") || is_method_of_data(name)
 }
 
+fn module_of(name: &str) -> &str {
+    name.split(':').next().unwrap_or_default()
+}
+
+fn is_of_gateway(module: &str) -> bool {
+    let first = module.split('.').next().unwrap_or_default();
+    ["gateway", "tui_gateway", "plugins", "email"].contains(&first)
+}
+
+/// The parts of each module outside of the gateway that has a function in Rust. A module can be in two parts.
+static PARTS_OF: LazyLock<BTreeMap<&str, BTreeSet<&str>>> = LazyLock::new(|| {
+    let mut all = BTreeMap::<_, BTreeSet<_>>::new();
+    for (part, lists) in parts() {
+        for (name, native) in lists.into_iter().flatten() {
+            if matches!(native, Native::Code(_)) {
+                all.entry(module_of(name)).or_default().insert(part);
+            }
+        }
+    }
+    // Some modules have only functions that were written by hand.
+    let mut by_hand = BTreeMap::new();
+    for (part, rule) in pieces::by_part() {
+        by_hand.entry(module_of(rule.name)).or_insert(part);
+    }
+    for (module, part) in by_hand {
+        all.entry(module).or_insert_with(|| BTreeSet::from([part]));
+    }
+    all.retain(|module, _| !is_of_gateway(module));
+    all
+});
+
+/// Whether the store has the module of this name because of a chosen part.
+fn is_module_here(name: &str) -> bool {
+    let parts = PARTS_OF.get(module_of(name));
+    parts.is_some_and(|parts| parts.iter().any(|part| is_here(part)))
+}
+
 /// Whether the Python program has this module or function of Hermes.
 fn is_left_out(name: &str) -> bool {
-    static PART_OF: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
-        let names = parts().into_iter().flat_map(|(part, lists)| {
-            let functions = lists.into_iter().flatten();
-            functions
-                .filter(|(_, native)| matches!(native, Native::Code(_)))
-                .filter_map(move |(name, _)| Some((name.split_once(':')?.0, part)))
-        });
-        names.collect()
-    });
-    let module = name.split(':').next().unwrap_or_default();
-    let is_of_gateway = ["gateway", "tui_gateway", "plugins", "email"]
-        .contains(&module.split('.').next().unwrap_or_default());
+    let module = module_of(name);
     chosen() != "all"
-        && !is_of_gateway
+        && !is_of_gateway(module)
         && !is_never_left_out(name)
         && !WITH_THE_GATEWAY.contains(&module)
-        && !PART_OF.get(module).is_some_and(|part| is_here(part))
+        && !is_module_here(name)
+}
+
+/// The modules outside of the gateway that have a function in Rust, but are in no part. The agent has them.
+fn in_no_part() -> BTreeSet<&'static str> {
+    let modules = pieces::with_helpers().map(|rule| module_of(rule.name));
+    modules
+        .filter(|module| !is_of_gateway(module) && !WITH_THE_GATEWAY.contains(module))
+        .filter(|module| !PARTS_OF.contains_key(module))
+        .collect()
+}
+
+/// Writes for each module of the chosen parts what the Python program still does. `FERRMES_LOG=ferrmes=info` shows it.
+fn say_what_is_left(world: &World) {
+    let modules = in_no_part();
+    tracing::info!(
+        ?modules,
+        "the Python program does these modules, which are in no part"
+    );
+    for (module, parts) in &*PARTS_OF {
+        let parts: Vec<_> = parts.iter().filter(|part| is_here(part)).collect();
+        if parts.is_empty() {
+            continue;
+        }
+        let start = format!("{module}:");
+        if is_left_out(&start) {
+            tracing::error!(
+                ?parts,
+                module,
+                "the Python program does this module of a chosen part"
+            );
+            continue;
+        }
+        let functions = world.missing(&start);
+        if functions.is_empty() {
+            tracing::info!(?parts, module, "Rust does this module");
+        } else {
+            tracing::info!(
+                ?parts,
+                module,
+                ?functions,
+                "Rust does this module, but the Python program does these functions"
+            );
+        }
+    }
 }
 
 /// Runs `hermes` with these arguments. Its Python code starts, and it asks for the gateway when it is ready for it. Then
@@ -158,6 +230,7 @@ fn run_command(runtime: &Runtime, arguments: Vec<OsString>) -> Result<Outcome, G
 /// Does what `run_gateway` of `hermes_cli/gateway.py` does with the gateway. The last step ends the process.
 fn run_gateway(runtime: &Runtime, arguments: Vec<OsString>, wanted: Wanted) -> Result<(), Error> {
     let world = world();
+    say_what_is_left(&world);
     world.connect(Arc::new(Agent::new(move || {
         launch::command(arguments.clone())
     })));
@@ -216,6 +289,12 @@ mod tests {
             .map(|(name, _)| *name)
             .collect();
         assert_eq!(twice, [""; 0], "the last one of them wins without a word");
+    }
+
+    /// The Python program does such a module, also when all functions of it are in Rust.
+    #[test]
+    fn only_modules_of_the_agent_are_in_no_part() {
+        assert_eq!(in_no_part(), BTreeSet::new());
     }
 
     #[test]
