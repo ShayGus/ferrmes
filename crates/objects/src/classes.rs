@@ -507,6 +507,12 @@ impl Object for Instance {
                 }
                 None => match self.content() {
                     Some(content) => world.call(&content, name, args).await,
+                    None if self.class.is_named_tuple()
+                        && matches!(name, "__add__" | "__getitem__" | "count" | "index") =>
+                    {
+                        let values = self.record().into_iter().map(|(_, value)| value);
+                        world.call(&Val::tuple(values), name, args).await
+                    }
                     None if mixins::has(&self.class, name) => {
                         mixins::call(&Val::Object(self), name, args, world).await
                     }
@@ -585,6 +591,7 @@ impl Object for ClassObject {
                         class.text.tuple.iter().map(|name| name.as_str().into()),
                     )),
                     "__base__" => class.bases().first().map(|base| world.class_value(base)),
+                    "__new__" => world.name("builtins:object.__new__").ok(),
                     // The methods of a class of a library or of `object`.
                     _ => class
                         .bases()

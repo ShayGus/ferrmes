@@ -327,6 +327,19 @@ fn zero() -> Error {
 /// The answer for two values of Python itself. `None` means that they do not fit.
 fn known(operator: Operator, a: &Val, b: &Val) -> Result<Option<Val>> {
     let sign = operator.2;
+    // The keys of a dictionary are a list here, and Python can take them for a set.
+    if matches!((a, b), (Val::List(_), Val::Set(_) | Val::List(_)) | (Val::Set(_), Val::List(_)))
+        && matches!(sign, "&" | "|" | "-" | "^")
+    {
+        let as_set = |value: &Val| match value {
+            Val::List(list) => {
+                let keys = list.items().iter().map(|key| (Key(key.clone()), Val::None)).collect();
+                Val::Set(Arc::new(ferrmes_objects::Set::new(keys, false)))
+            }
+            other => other.clone(),
+        };
+        return known(operator, &as_set(a), &as_set(b));
+    }
     match (a, b, sign) {
         (Val::Text(a), Val::Text(b), "+") => return Ok(Some(format!("{a}{b}").into())),
         (Val::Bytes(a), Val::Bytes(b), "+") => return Ok(Some([&**a, b].concat().into())),

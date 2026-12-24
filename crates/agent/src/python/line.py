@@ -82,6 +82,8 @@ def named(name):
     names, first = vars(module), path.partition(".")[0]
     if first not in names and "__getattr__" in names:  # a module that imports its parts at their first use
         names = {first: names["__getattr__"](first)}
+    if first not in names:
+        raise AttributeError(f"module {module.__name__!r} has no attribute {first!r}")
     return follow(names, path)
 
 

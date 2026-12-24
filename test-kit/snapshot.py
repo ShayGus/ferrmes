@@ -417,7 +417,10 @@ class Snapshot:
         broken, fresh = {}, Fresh()
         for name in modules():
             try:
-                importlib.import_module(name)
+                module = importlib.import_module(name)
+                if "__getattr__" in vars(module):  # it takes its public names from other modules at their first use
+                    for public in getattr(module, "__all__", ()):
+                        getattr(module, public)
             except (Exception, SystemExit) as error:
                 broken[name] = repr(error)
         self.find_requests()

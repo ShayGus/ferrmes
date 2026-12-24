@@ -211,6 +211,9 @@ async fn the_tests_of_hermes_pass() {
     for (name, _) in environ::all() {
         environ::set(&name, None);
     }
+    // Python remembers this folder, so it is the same one for all tests.
+    let files = tempfile::tempdir().unwrap();
+    let files = files.path().to_string_lossy().into_owned();
     for test in tests.tests.iter().filter(|test| test.name.contains(&only)) {
         count += 1;
         let folder = tempfile::Builder::new()
@@ -219,7 +222,7 @@ async fn the_tests_of_hermes_pass() {
             .unwrap();
         let root = fs::canonicalize(folder.path()).unwrap();
         let place = |name: &str| root.join(name).to_string_lossy().into_owned();
-        for name in [HOME, "hermes_test/sessions", "hermes_test/cron", "t"] {
+        for name in [HOME, "hermes_test/sessions", "hermes_test/cron"] {
             fs::create_dir_all(place(name)).unwrap();
         }
         fs::create_dir_all(place("hermes_test/memories")).unwrap();
@@ -228,7 +231,7 @@ async fn the_tests_of_hermes_pass() {
         for (name, value) in [
             ("HOME", &*home),
             ("PATH", "/usr/local/bin:/usr/bin:/bin"),
-            ("TMPDIR", &place("t")),
+            ("TMPDIR", &*files),
             ("TZ", "UTC"),
             ("LANG", "C.UTF-8"),
             ("PYTHONHASHSEED", "0"),

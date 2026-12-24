@@ -35,6 +35,12 @@ pub(crate) const NAMES: Names = &[
     ),
     ("pytest:mark", Native::Value(|| Val::object(Mark))),
     (
+        "pytest:MonkeyPatch.context",
+        Native::Function(|_, _| {
+            Box::pin(async { Ok(Val::object(MonkeyPatch::default())) })
+        }),
+    ),
+    (
         "_pytest.outcomes:Failed",
         Native::Error(&["builtins:Exception"]),
     ),

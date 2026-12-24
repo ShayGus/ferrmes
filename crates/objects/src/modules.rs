@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     Args, Error, Key, Names, Native, Object, Result, Table, Val, World, hermes, value::lock,
-    world::Form,
+    types, world::Form,
 };
 
 /// A module of Hermes. The store makes a name of it when somebody needs it.
@@ -206,7 +206,7 @@ impl Object for Modules {
     }
 
     fn has(&self, name: &str) -> bool {
-        ["__contains__", "__getitem__", "get"].contains(&name)
+        name == "__contains__" || types::has(&Val::Dict(Arc::default()), name)
     }
 
     fn call<'a>(
