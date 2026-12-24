@@ -25,7 +25,7 @@ use tokio::{
 
 use crate::{
     Args, Error, Key, Names, Native, Object, Path, Result, Val, builtins,
-    classes::{Class, ClassObject, Instance, member_value},
+    classes::{Class, ClassObject, Instance},
     error::ErrorObject,
     function::{self, Bound, Function, Method, Remembered},
     hermes::{self, FunctionText},
@@ -642,13 +642,10 @@ impl World {
                 let Some(class) = self.class(name) else {
                     return own;
                 };
-                let known = class.members(self).iter().find(|(_, member)| {
-                    member_value(member).is_some_and(|other| other.is_equal(&own))
-                });
-                known.map_or_else(
-                    || class.member(&own.to_text(), own.clone()),
-                    |(_, member)| member.clone(),
-                )
+                let members = class.members(self);
+                members
+                    .of_value(&own)
+                    .unwrap_or_else(|| members.add(&class, &own.to_text(), own.clone()))
             }
             "$tuple" => Val::tuple(items()),
             "$path" => Path::of(self.in_home(name)),
@@ -986,13 +983,8 @@ impl World {
             && let [(_, name), (_, value)] = fields.as_slice()
         {
             let members = class.members(self);
-            let known = members
-                .iter()
-                .find(|(known, _)| Some(known.as_str()) == name.text());
-            return known.map_or_else(
-                || class.member(&name.to_text(), value.clone()),
-                |(_, member)| member.clone(),
-            );
+            let known = members.of_name(&name.to_text());
+            return known.unwrap_or_else(|| members.add(&class, &name.to_text(), value.clone()));
         }
         let object = Instance::empty(&class);
         for (name, value) in fields {

@@ -9,8 +9,10 @@ use futures_util::future::BoxFuture;
 
 use crate::{
     Args, Error, Object, Result, Table, Val, World,
+    enumeration::{Members, not_valid},
     function::{Bound, Function},
     hermes::{self, ClassText, FieldText, Kind, RecordText},
+    mixins,
     steps::Items,
     table::of_name,
     value::lock,
@@ -25,7 +27,7 @@ pub(crate) struct Class {
     line: OnceLock<Vec<Arc<Self>>>,
     /// The values of the class itself, such as a constant. Everybody can change them.
     values: Mutex<HashMap<String, Val>>,
-    members: OnceLock<Vec<(String, Val)>>,
+    members: OnceLock<Members>,
     /// Whether only the Python program knows its methods.
     is_outside: bool,
 }
@@ -166,37 +168,9 @@ impl Class {
         &self.text.fields
     }
 
-    /// The members of an enumeration, also those with a second name for the same value.
-    pub(crate) fn members(self: &Arc<Self>, world: &World) -> &[(String, Val)] {
-        self.members.get_or_init(|| {
-            let mut members: Vec<(String, Val)> = Vec::new();
-            for (name, value) in &self.text.members {
-                let value = world.read(value);
-                let known = members.iter().find(|(_, other)| {
-                    member_value(other).is_some_and(|other| other.is_equal(&value))
-                });
-                let member = known.map_or_else(
-                    || self.member(name, value.clone()),
-                    |(_, member)| member.clone(),
-                );
-                members.push((name.clone(), member));
-            }
-            members
-        })
-    }
-
-    /// A member that is not in the list, for example a chat app of a plugin.
-    pub(crate) fn member(self: &Arc<Self>, name: &str, value: Val) -> Val {
-        let object = Instance::empty(self);
-        for (field, value) in [
-            ("_name_", Val::from(name)),
-            ("name", name.into()),
-            ("_value_", value.clone()),
-            ("value", value),
-        ] {
-            object.fields().insert(field.into(), value);
-        }
-        Val::Object(object)
+    pub(crate) fn members(self: &Arc<Self>, world: &World) -> &Members {
+        self.members
+            .get_or_init(|| Members::read(self, &self.text.members, world))
     }
 
     /// The names of the fields of a dataclass or of a named tuple.
@@ -213,11 +187,6 @@ impl Class {
             .iter()
             .filter(|field| field.compare && !field.is_only_init)
     }
-}
-
-/// The value of a member of an enumeration.
-pub(crate) fn member_value(member: &Val) -> Option<Val> {
-    member.as_object::<Instance>()?.field("_value_")
 }
 
 /// An object of a class of Hermes.
@@ -242,6 +211,11 @@ impl Instance {
     }
 
     pub(crate) fn field(&self, name: &str) -> Option<Val> {
+        let name = match name {
+            "name" if self.class.is_enumeration() => "_name_",
+            "value" if self.class.is_enumeration() => "_value_",
+            _ => name,
+        };
         of_name(&self.fields(), name).cloned()
     }
 
@@ -474,10 +448,17 @@ impl Object for Instance {
                 }
                 None => match self.content() {
                     Some(content) => world.call(&content, name, args).await,
+                    None if mixins::has(&self.class, name) => {
+                        mixins::call(&Val::Object(self), name, args, world).await
+                    }
                     None => world.common(&Val::Object(self), name, args).await,
                 },
             }
         })
+    }
+
+    fn has(&self, name: &str) -> bool {
+        mixins::has(&self.class, name)
     }
 
     fn is_true(&self) -> bool {
@@ -524,13 +505,9 @@ impl Object for ClassObject {
         Box::pin(async move {
             let class = &self.0;
             if class.is_enumeration() {
-                if let Some((_, member)) =
-                    class.members(world).iter().find(|(known, _)| known == name)
-                {
-                    return Ok(Some(member.clone()));
-                }
-                if name == "__members__" {
-                    return Ok(Some(class.members(world).iter().cloned().collect()));
+                let members = class.members(world);
+                if let Some(found) = members.of_name(name).or_else(|| members.table(name)) {
+                    return Ok(Some(found));
                 }
             }
             Ok(match class.owner(name, world) {
@@ -569,34 +546,19 @@ impl Object for ClassObject {
                 return make(&self.0, args, world).await;
             }
             if self.0.is_enumeration() {
-                let all = || self.0.members(world).iter();
+                let members = self.0.members(world);
                 match name {
-                    "__iter__" => {
-                        let mut members: Vec<Val> = Vec::new();
-                        for (_, member) in all() {
-                            if !members.iter().any(|other| other.is_equal(member)) {
-                                members.push(member.clone());
-                            }
-                        }
-                        return Ok(Items::of(members));
-                    }
+                    "__iter__" => return Ok(Items::of(members.all())),
                     "__getitem__" => {
                         let key = args.text(0, "name")?;
-                        let found = all()
-                            .find(|(known, _)| known == key)
-                            .map(|(_, member)| member.clone());
-                        return found.ok_or_else(|| Error::new("builtins:KeyError", key));
+                        return members
+                            .of_name(key)
+                            .ok_or_else(|| Error::new("builtins:KeyError", key));
                     }
                     "__contains__" => {
-                        let value = args.need(0, "value")?;
-                        return Ok(all()
-                            .any(|(_, member)| {
-                                member.is_equal(value)
-                                    || member_value(member).is_some_and(|own| own.is_equal(value))
-                            })
-                            .into());
+                        return Ok(members.of_value(args.need(0, "value")?).is_some().into());
                     }
-                    "__len__" => return Ok(all().count().into()),
+                    "__len__" => return Ok(members.all().len().into()),
                     _ => {}
                 }
             }
@@ -612,11 +574,8 @@ impl Object for ClassObject {
 async fn make(class: &Arc<Class>, args: Args, world: &World) -> Result {
     if class.is_enumeration() {
         let value = args.need(0, "value").cloned().unwrap_or_default();
-        let found = class.members(world).iter().find(|(_, member)| {
-            member.is_equal(&value) || member_value(member).is_some_and(|own| own.is_equal(&value))
-        });
-        if let Some((_, member)) = found {
-            return Ok(member.clone());
+        if let Some(member) = class.members(world).of_value(&value) {
+            return Ok(member);
         }
         if let Some((_, function)) = class.method("_missing_", world) {
             let of = Val::object(ClassObject(Arc::clone(class)));
@@ -627,8 +586,7 @@ async fn make(class: &Arc<Class>, args: Args, world: &World) -> Result {
                 return Ok(member);
             }
         }
-        let text = format!("{} is not a valid {}", value.repr(), short(&class.name));
-        return Err(Error::new("builtins:ValueError", text));
+        return not_valid(&value, class);
     }
     if world.comes_from(&class.name, "builtins:BaseException") {
         let error: Val = Error::with_args(&class.name, args.items.clone()).into();
