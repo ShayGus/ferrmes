@@ -793,8 +793,11 @@ dependencies = [
  "ferrmes-base",
  "ferrmes-busy",
  "ferrmes-delivery",
+ "ferrmes-net",
  "ferrmes-profiles",
  "ferrmes-turn",
+ "futures-util",
+ "hyper",
  "percent-encoding",
  "regex",
  "rustix",
@@ -804,6 +807,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "url",
  "uuid",
 ]
 
