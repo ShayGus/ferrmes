@@ -115,6 +115,7 @@ matchit = "0.8.4"
 ipnet = "2.12.3"
 percent-encoding = "2.3.2"
 rand = "0.10.5"
+procfs = { version = "0.18.0", default-features = false }
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
 ruma = { version = "0.18.0", features = ["client-api-c"] }
