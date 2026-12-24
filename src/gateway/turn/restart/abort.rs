@@ -49,7 +49,8 @@ pub(in crate::gateway::turn) const RULES: &[Rule] = &[
                 return Ok(false);
             }
             if let Some(stop) = run.child("_stop_task").await? {
-                let me = run.made_by("asyncio:current_task", ()).await?;
+                // `later`: this step must not wait for its own task.
+                let me = run.other("asyncio:current_task").later("", ()).await?;
                 let is_me = match me {
                     Some(me) => stop.same(&me).await?,
                     None => false,

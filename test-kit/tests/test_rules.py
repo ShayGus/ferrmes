@@ -108,6 +108,15 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(self.sent[1], {"id": 1, "result": 1, "ok": "seen 11", "needs": {"number": 11}})
         self.assertEqual(self.counter.number, 20)
 
+    def test_the_thread_that_brings_the_answers_does_not_wait_for_one(self):
+        ours, connection = socket.socketpair()
+        ours.sendall(b'{"id": 1}\n')
+        ours.close()
+        self.rust, self.rules.receive = lambda message: [], lambda message: self.counter.count()
+        with connection:
+            self.rules.receive_all(connection)
+        self.assertEqual(self.sent, [])
+
     def test_a_need_can_be_a_field_of_a_parameter(self):
         self.rust = lambda message: [{"ok": None, "set": {}}]
         asyncio.run(self.counter.dotted(types.SimpleNamespace(internal=True)))

@@ -69,6 +69,26 @@ pub(in crate::gateway) struct HermesPath {
     pub(in crate::gateway) path: PathBuf,
 }
 
+/// A `Path` or its text.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(from = "PathOrText")]
+pub(in crate::gateway) struct AnyPath(pub(in crate::gateway) PathBuf);
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum PathOrText {
+    Path(HermesPath),
+    Text(PathBuf),
+}
+
+impl From<PathOrText> for AnyPath {
+    fn from(path: PathOrText) -> Self {
+        match path {
+            PathOrText::Path(HermesPath { path }) | PathOrText::Text(path) => Self(path),
+        }
+    }
+}
+
 /// A `tuple`. `T` is a Rust tuple or a `Vec`.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(deny_unknown_fields)]

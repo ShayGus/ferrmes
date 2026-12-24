@@ -78,10 +78,7 @@ pub(super) const RULES: &[Rule] = &[
     Rule::plain(
         "gateway.status:looks_like_gateway_command_line",
         &[LAUNCHERS],
-        |call| {
-            let verb = Launchers::of(call)?.verb(&command(call)?);
-            Some((verb.as_deref() == Some("run")).into())
-        },
+        |call| Some(Launchers::of(call)?.is_gateway(&command(call)?).into()),
     )
     .alone(),
     Rule::plain(
@@ -412,6 +409,10 @@ impl Launchers {
             let mut parts = (start..words.len()).map(|from| words[from..].join(" "));
             parts.find_map(|line| self.verb(&line))
         })
+    }
+
+    pub(super) fn is_gateway(&self, line: &str) -> bool {
+        self.verb(line).as_deref() == Some("run")
     }
 
     /// `restart` can also run a gateway in the same process, when no service does it.

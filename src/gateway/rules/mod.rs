@@ -44,6 +44,7 @@ use values::Object;
 /// compiler makes the code of all closures again in each place that names a `const`.
 pub(super) static PIECES: &[&[&[Rule]]] = &[
     access::RULES,
+    apps::RULES,
     apps::telegram::RULES,
     automation::RULES,
     busy::RULES,
@@ -308,6 +309,15 @@ impl HermesError {
     /// `str(error)` of Python.
     #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn text(&self) -> String {
+        let (number, text) = (self.field("errno"), self.field("strerror"));
+        if self.0.class.starts_with("builtins:") && !number.is_null() && !text.is_null() {
+            let file = self.0.attrs.get("filename").map(|file| match file {
+                Value::Object(path) => repr(&path.get("$path").cloned().unwrap_or_default()),
+                file => repr(file),
+            });
+            let file = file.map_or_default(|file| format!(": {file}"));
+            return format!("[Errno {}] {}{file}", str_of(number), str_of(text));
+        }
         match self.0.args.as_slice() {
             [] => String::new(),
             [value] => str_of(value),

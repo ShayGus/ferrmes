@@ -191,6 +191,8 @@ class Codec:
             out["attrs"] |= {k: self.enc(getattr(e, k)) for k in ("errno", "strerror", "filename") if getattr(e, k) is not None}
         if isinstance(e, ImportError):
             out["attrs"]["name"] = e.name
+        if isinstance(e, SystemExit):
+            out["attrs"]["code"] = self.enc(e.code)
         if e.__cause__ is not None:
             out["cause"] = {"$": self.name(type(e.__cause__)), "args": [str(a) for a in e.__cause__.args], "attrs": {}}
         return out

@@ -109,9 +109,10 @@ static PHONE: LazyLock<Regex> = LazyLock::new(|| pattern(r"^\+?[\d\s().\-]+$"));
 static DIGIT: LazyLock<Regex> = LazyLock::new(|| pattern(r"\d"));
 
 /// What [`Names::of`] needs. The names are complete, because functions of other modules need them too.
-pub(super) const FOLDERS: &str = "gateway.whatsapp_identity:_BRIDGE_SESSION_DIRS";
-pub(super) const HOME: &str = "gateway.whatsapp_identity:get_hermes_home()";
-pub(super) const LAUNCH_HOME: &str = "gateway.whatsapp_identity:get_routing_process_hermes_home()";
+pub(in crate::gateway) const FOLDERS: &str = "gateway.whatsapp_identity:_BRIDGE_SESSION_DIRS";
+pub(in crate::gateway) const HOME: &str = "gateway.whatsapp_identity:get_hermes_home()";
+pub(in crate::gateway) const LAUNCH_HOME: &str =
+    "gateway.whatsapp_identity:get_routing_process_hermes_home()";
 
 /// Notes where the bridge of a profile keeps its files. The table stays in Python for now, because Python and its
 /// tests read it.
@@ -127,7 +128,7 @@ async fn register(call: &Call) -> Option<Answer> {
 }
 
 /// The files of one bridge. Two bridges can disagree about a LID, so their files never count together.
-pub(super) struct Names {
+pub(in crate::gateway) struct Names {
     folder: PathBuf,
 }
 
@@ -152,7 +153,7 @@ impl From<NotAName> for HermesError {
 impl Names {
     /// The files of the bridge that got the message. If the caller does not know its home, it is the bridge of the
     /// active profile, or else the one of the home that the gateway started with.
-    pub(super) fn of(call: &Call, receiver: Option<HermesPath>) -> Option<Self> {
+    pub(in crate::gateway) fn of(call: &Call, receiver: Option<HermesPath>) -> Option<Self> {
         let folders: HashMap<String, HermesPath> = call.need(FOLDERS)?;
         let homes = match receiver {
             Some(home) => vec![home],
@@ -170,7 +171,7 @@ impl Names {
     }
 
     /// All names that the files connect with this one, and the name itself without its additions.
-    pub(super) fn all(&self, name: &str) -> BTreeSet<String> {
+    pub(in crate::gateway) fn all(&self, name: &str) -> BTreeSet<String> {
         let mut found = BTreeSet::new();
         let mut waiting = VecDeque::from([normalize(name)]);
         while let Some(name) = waiting.pop_front() {
@@ -253,7 +254,7 @@ fn is_safe(name: &str) -> bool {
 }
 
 /// The bare number: `6012` for `6012:47@s.whatsapp.net`, `6012@lid` and `+6012`.
-pub(super) fn normalize(name: &str) -> String {
+pub(in crate::gateway) fn normalize(name: &str) -> String {
     let name = strip(name).replacen('+', "", 1);
     let end = name.find([':', '@']).unwrap_or(name.len());
     name[..end].to_owned()
@@ -261,7 +262,7 @@ pub(super) fn normalize(name: &str) -> String {
 
 /// The address for a message that the gateway sends. The bridge breaks with a bare phone number, so this adds the
 /// domain. A text that is no phone number stays as it is, and the bridge shows the error.
-fn address(name: &str) -> String {
+pub(in crate::gateway) fn address(name: &str) -> String {
     let mut name = strip(name).to_owned();
     if let Some((user, domain)) = name.split_once('@') {
         if name.contains(':') {
@@ -280,7 +281,7 @@ fn address(name: &str) -> String {
 }
 
 /// The address of a person that a message names. `None` for all other addresses.
-fn mention(name: &str) -> Option<String> {
+pub(in crate::gateway) fn mention(name: &str) -> Option<String> {
     let address = address(name);
     let (user, domain) = address.split_once('@')?;
     let is_person = !user.is_empty()

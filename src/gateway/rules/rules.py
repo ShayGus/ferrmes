@@ -53,6 +53,7 @@ import types
 # Some tests replace functions of the standard library. These names keep the real ones.
 from os import environ, getpid, getpid as here
 from queue import SimpleQueue
+from threading import get_ident
 
 from ferrmes_wire import Codec, module as module_of
 
@@ -217,6 +218,7 @@ class Rules:
         self.free += [Channel(self.free, number) for number in channels]
         self.calls, self.numbers = {}, itertools.count(1)
         self.python = {}  # the functions with their own code
+        self.receiver = None  # the thread that is in `receive_all`
         self.copies = {}  # the same, for each copy of a module
 
     # The functions get a new body.
@@ -277,8 +279,10 @@ class Rules:
     def receive_all(self, connection):
         """Takes all messages of this connection until it ends. One thread does this for all calls, so it must never wait
         for a call. Python collects garbage in the thread that makes the next object, and a `weakref.finalize` of
-        Hermes can then call Rust or wait for a lock. So garbage has to wait while this thread makes objects."""
+        Hermes can then call Rust or wait for a lock. So garbage has to wait while this thread makes objects, and a
+        function that still runs here, because this thread dropped the last use of an object, does not ask Rust."""
         receive, is_on, off, on, parts = connection.recv, gc.isenabled, gc.disable, gc.enable, []
+        self.receiver = get_ident()
         while data := receive(1 << 16):  # this line makes no object that the garbage collection counts
             was_on = is_on()
             off()
@@ -292,6 +296,7 @@ class Rules:
             finally:
                 if was_on:
                     on()
+        self.receiver = None
 
     def way(self):
         """The way for a call that waits with its whole thread."""
@@ -302,6 +307,8 @@ class Rules:
 
     def ask(self, name, args, home):
         """The call of a plain function. `home` has the names that it sees."""
+        if get_ident() == self.receiver:
+            return self.not_in_rust(name, args, home)
         values = Values(args, home)
         with self.way() as way:
             number = self._start(name, args, values, way)
@@ -473,7 +480,9 @@ class Rules:
                 raise values.dec_error(message["error"])
             return values.dec(message["ok"])
         finally:
-            values.objects.clear()  # an error leads to the frame of this call, and that one leads to `values`
+            # An error leads to the frame of this call, and that one leads to `values`. So it must not hold anything large.
+            values.objects.clear()
+            values.args = values.found = {}
 
     def _change(self, name, values, message):
         for what, value in message.get("set", {}).items():
@@ -487,7 +496,8 @@ class Rules:
                 owner.clear()
                 owner.update(value)
         for level, text in message.get("log", ()):
-            logger = values.home.get("logger") or logging.getLogger(values.home["__name__"])
+            names = values.home
+            logger = names.get("logger") or names.get("_log") or logging.getLogger(names["__name__"])
             getattr(logger, level)("%s", text)
 
     def not_in_rust(self, name, args, home):
