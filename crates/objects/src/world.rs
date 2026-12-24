@@ -203,8 +203,8 @@ impl World {
         Self::without(|_| false, names, rules, variable)
     }
 
-    /// The same, but the modules and functions that are left out stay in the Python program. The store still knows the
-    /// classes of such a module, because the gateway makes many objects of them.
+    /// The same, but the modules and functions that are left out stay in the Python program. The store still makes the
+    /// plain data and the errors of such a module itself.
     pub fn without(
         is_left_out: fn(&str) -> bool,
         names: impl IntoIterator<Item = Names>,
@@ -526,7 +526,7 @@ impl World {
         functions
             .entry(name.to_owned())
             .or_insert_with(|| {
-                let text = hermes::function(name).filter(|_| !(self.0.is_left_out)(name));
+                let text = hermes::function(name).filter(|_| !self.is_left_out(name));
                 text.map(Arc::new)
             })
             .clone()
@@ -640,7 +640,10 @@ impl World {
     pub(crate) fn class(&self, name: &str) -> Option<Arc<Class>> {
         lock(&self.0.classes)
             .entry(name.to_owned())
-            .or_insert_with(|| Class::read(name))
+            .or_insert_with(|| {
+                let is_here = |class: &Arc<Class>| class.is_data() || !self.is_left_out(name);
+                Class::read(name).filter(is_here)
+            })
             .clone()
     }
 
@@ -670,7 +673,11 @@ impl World {
 
     /// Whether the store has this module of Hermes.
     pub(crate) fn has_module(&self, name: &str) -> bool {
-        hermes::has_module(name) && !(self.0.is_left_out)(name)
+        hermes::has_module(name) && !self.is_left_out(name)
+    }
+
+    fn is_left_out(&self, name: &str) -> bool {
+        (self.0.is_left_out)(name)
     }
 
     /// The Python program, for a function that the gateway shares with the agent.

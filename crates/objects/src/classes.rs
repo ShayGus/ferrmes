@@ -171,6 +171,14 @@ impl Class {
         self.text.record.is_some()
     }
 
+    /// Whether its objects are only their fields, or errors.
+    pub(crate) fn is_data(&self) -> bool {
+        self.is_record()
+            || self.is_named_tuple()
+            || self.is_enumeration()
+            || self.comes_from("builtins:BaseException")
+    }
+
     /// Whether it only says which names an object must have, see `typing.Protocol`.
     pub(crate) fn is_protocol(&self) -> bool {
         self.text
