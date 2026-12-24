@@ -95,9 +95,8 @@ fn resolve_cron_surface_mode(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(text("thread"))
     })
@@ -306,9 +305,8 @@ fn cron_mirror_delivery_enabled(mut locals: Locals) -> BoxFuture<'static, Result
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -536,9 +534,8 @@ fn redact_cron_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -665,11 +662,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         Ok(Val::None)
     })
 }
@@ -768,9 +761,8 @@ return Ok(Flow::Return(Val::None));
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -834,11 +826,7 @@ fn seed_cron_session(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
             if !platform_enum.is_none() {
                 let seed_chat_id = if world.is_true(&discord_keys_on_thread).await?
                     && (equal(
@@ -982,11 +970,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         Ok(Val::None)
     })
 }
@@ -1101,9 +1085,8 @@ fn seed_cron_channel_session(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1141,9 +1124,8 @@ fn registry_entry(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1457,9 +1439,8 @@ fn get_config_home_channel(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1488,11 +1469,7 @@ fn home_env_lookup(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let read = world.closure(
             "cron.scheduler_delivery:_home_env_lookup.<locals>.read",
             &[],
@@ -1892,11 +1869,7 @@ fn iter_home_target_platforms(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -1940,9 +1913,8 @@ fn relay_fronted_delivery_platforms(mut locals: Locals) -> BoxFuture<'static, Re
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2659,9 +2631,8 @@ fn get_standalone_send_timeout(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2795,9 +2766,8 @@ return Ok(Flow::Return(world.call(&park, "__call__", Args::new([job.clone(), key
 }
 }
 match done_7? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 if owner.is_none() {
 return Ok(Flow::Return({ let mut shown_9 = String::new();
@@ -2826,9 +2796,8 @@ return Ok(Flow::Return(world.call(&park, "__call__", Args::new([job.clone(), key
 }
 }
 match done_10? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 }
 if (!equal(world, &item(world, &receipt, &text("message")).await?, &message).await?) || (!equal(world, &world.call(&receipt, "get", Args::new([text("notification_category"), text("result")])).await?, &if world.is_true(&for_failure).await? { text("diagnostic") } else { text("result") }).await?) {
@@ -2875,9 +2844,8 @@ Val::from(shown_16) }));
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3070,9 +3038,8 @@ new_3.done() }));
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3675,9 +3642,8 @@ return Ok(Flow::Return(Val::Bool(false)));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let is_channel = {
             let first_4 = Val::Bool(
@@ -3794,9 +3760,8 @@ fn cron_delivery_notify_enabled(mut locals: Locals) -> BoxFuture<'static, Result
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3973,11 +3938,7 @@ fn record_delivery_verification(mut locals: Locals) -> BoxFuture<'static, Result
                 .await;
             }
         }
-        match done_16? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_16?;
         Ok(Val::None)
     })
 }
@@ -4356,9 +4317,8 @@ fn inchannel_surface_supported(mut locals: Locals) -> BoxFuture<'static, Result>
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         call(
@@ -4785,11 +4745,7 @@ let new_6 = Val::Bool(!(world.is_true(&item(world, &dispatch.get(), &text("start
 put_item(world, &dispatch.get(), &text("abandoned"), new_6).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_4, done_5).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_4, done_5).await?;
 if world.is_true(&item(world, &dispatch.get(), &text("abandoned")).await?).await? {
 world.call(&future, "cancel", Args::default()).await?;
 msg = { let mut shown_7 = String::new();
@@ -4908,9 +4864,8 @@ return Ok(Flow::Return(Val::tuple([Val::Bool(true), Val::Bool(true), Val::None])
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let send_raw_response = call(
             world,
@@ -5136,9 +5091,8 @@ fn live_send_text_send_once(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .wait(
@@ -5280,9 +5234,8 @@ fn resolve_named_dm_topic(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .call(
@@ -5743,11 +5696,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        match done_4? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_4?;
         Ok(delivered.clone())
     })
 }
@@ -6209,9 +6158,8 @@ fn prepare_target_delivery(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_8? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let [part_10, part_11] = unpack(
             world,
@@ -6719,11 +6667,7 @@ fn deliver_result(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_7, done_8).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_7, done_8).await?;
         let wrap_response = call(
             world,
             "cron.scheduler_delivery:_should_wrap_cron_response",
@@ -6857,11 +6801,7 @@ fn deliver_result(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_13? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_13?;
         let [part_15, part_16] = unpack(
             world,
             &world
@@ -6933,9 +6873,8 @@ fn deliver_result(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_18? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut each_21 = Each::of(world, &skipped).await?;
         while let Some(thing_22) = each_21.next(world).await? {

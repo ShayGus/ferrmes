@@ -38,9 +38,8 @@ fn coerce_config_version(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -155,9 +154,8 @@ fn read_config_version_stamp(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if config.is_none() {
             config = NewDict::default().done();
@@ -574,11 +572,7 @@ fn validate_lsp_edit(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -670,11 +664,7 @@ Val::from(shown_7) }])).await?).await);
 locals.give(doc.clone()).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_4, done_5).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_4, done_5).await?;
         Ok(Val::None)
     })
 }

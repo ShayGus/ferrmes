@@ -44,11 +44,7 @@ fn ensure_croniter(locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         call(
             world,
@@ -240,9 +236,8 @@ fn acquire_flock_try_flock(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -285,21 +280,12 @@ fn release_flock(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        let end_3 = block(async {
+        block(async {
             world.call(&lock_fd, "close", Args::default()).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_3 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -332,7 +318,7 @@ fn jobs_lock(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            let end_3 = block(async {
+            block(async {
                 let own_4 = world.look_up("cron.jobs:_jobs_lock_state").await?;
                 let new = change(
                     world,
@@ -345,16 +331,7 @@ fn jobs_lock(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await?;
-            match end_3 {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
-            match done_2? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_2?;
             return Ok(Val::None);
         }
         let scope_5 = world.look_up("cron.jobs:_jobs_file_lock").await?;
@@ -378,11 +355,7 @@ let done_12 = block(async {
 world.call(&lock_fd, "close", Args::default()).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_11, done_12).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_11, done_12).await?;
 lock_fd = Val::None;
 }
 Ok(Flow::Next)
@@ -397,57 +370,31 @@ Ok(Flow::Next)
 }).await;
 }
 }
-match done_10? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_10?;
 let done_14 = block(async {
 locals.give(Val::None).await?;
 Ok(Flow::Next)
 }).await;
-let end_15 = block(async {
+block(async {
 if !lock_fd.is_none() {
 call(world, "cron.jobs:_release_flock", Args::new([lock_fd.clone()])).await?;
 }
 Ok(Flow::Next)
 }).await?;
-match end_15 {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
-match done_14? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_14?;
 Ok(Flow::Next)
 }).await;
-let end_16 = block(async {
+block(async {
 let new_17 = Val::Int(0);
 world.set(&world.look_up("cron.jobs:_jobs_lock_state").await?, "depth", new_17).await?;
 let new_18 = Val::None;
 world.set(&world.look_up("cron.jobs:_jobs_lock_state").await?, "load_stamp", new_18).await?;
 Ok(Flow::Next)
 }).await?;
-match end_16 {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
-match done_9? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_9?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_5, done_6).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_5, done_6).await?;
         Ok(Val::None)
     })
 }
@@ -493,11 +440,7 @@ fn fire_job_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_2, done_3).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_2, done_3).await?;
         if !(world
             .is_true(
                 &world
@@ -548,21 +491,12 @@ fn fire_job_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            let end_5 = block(async {
+            block(async {
                 world.call(&local_lock, "release", Args::default()).await?;
                 Ok(Flow::Next)
             })
             .await?;
-            match end_5 {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
-            match done_4? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_4?;
             return Ok(Val::None);
         }
         let done_6 = block(async {
@@ -662,18 +596,14 @@ fn fire_job_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_8? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_8?;
             put_item(world, &held_locks, &lock_key, acquired.clone()).await?;
             let done_10 = block(async {
                 locals.give(acquired.clone()).await?;
                 Ok(Flow::Next)
             })
             .await;
-            let end_11 = block(async {
+            block(async {
                 world
                     .call(&held_locks, "pop", Args::new([lock_key.clone(), Val::None]))
                     .await?;
@@ -692,34 +622,16 @@ fn fire_job_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await?;
-            match end_11 {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
-            match done_10? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_10?;
             Ok(Flow::Next)
         })
         .await;
-        let end_12 = block(async {
+        block(async {
             world.call(&local_lock, "release", Args::default()).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_12 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_6? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_6?;
         Ok(Val::None)
     })
 }
@@ -748,9 +660,8 @@ fn under_fire_fence(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -902,9 +813,8 @@ fn is_named_profile_path(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(
             contains(world, &world.get(&path, "parts").await?, &text("profiles")).await?,
@@ -1048,9 +958,8 @@ fn parse_aware(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1167,9 +1076,8 @@ fn schedule_cadence_seconds(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         if (!equal(world, &kind, &text("cron")).await?)
@@ -1255,11 +1163,7 @@ fn schedule_cadence_seconds(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         if ordered(
             world,
             &call(
@@ -1335,9 +1239,8 @@ fn with_job(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(missing.clone())
     })

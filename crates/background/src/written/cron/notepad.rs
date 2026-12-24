@@ -97,19 +97,11 @@ fn transaction(locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_3, done_4).await?;
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -272,11 +264,7 @@ Val::from(shown_7) }])).await?).await);
 world.call(&conn, "execute", Args::new([text("INSERT INTO cron_notepad (job_id, key, value, updated_at)\n               VALUES (?, ?, ?, ?)\n               ON CONFLICT(job_id, key)\n               DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at"), Val::tuple([job_id.clone(), key.clone(), value.clone(), now.clone()])])).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_4, done_5).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_4, done_5).await?;
         Ok({
             let new_8 = NewDict::default();
             new_8.put(text("job_id"), job_id.clone());
@@ -322,11 +310,7 @@ fn get_note(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(if row.is_none() {
             Val::None
         } else {
@@ -362,11 +346,7 @@ fn delete_note(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::Bool(
             ordered(
                 world,
@@ -392,11 +372,7 @@ let conn = entered_3;
 rows = world.call(&world.call(&conn, "execute", Args::new([text("SELECT job_id, key, value, updated_at FROM cron_notepad WHERE job_id=? ORDER BY key"), Val::tuple([call(world, "builtins:str", Args::new([job_id.clone()])).await?])])).await?, "fetchall", Args::default()).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(list({
             let mut all_4 = Vec::new();
             let mut each_5 = Each::of(world, &rows).await?;
@@ -448,11 +424,7 @@ fn clear_notepad(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         world.get(&cur, "rowcount").await
     })
 }

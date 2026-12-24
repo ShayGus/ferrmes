@@ -264,11 +264,7 @@ Ok(Flow::Next)
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -350,11 +346,7 @@ let connection = entered_5;
 row = world.call(&world.call(&connection, "execute", Args::new([text("SELECT 1 FROM send_consent_windows WHERE closed_at IS NULL AND opened_at <= ? LIMIT 1"), Val::tuple([call(world, "hermes_cli.observability.shared_metrics_install_run:_today_start", Args::default()).await?])])).await?, "fetchone", Args::default()).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_3, done_4).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_3, done_4).await?;
 Ok(Flow::Next)
 }).await;
         if let Err(error_6) = &done_2 {
@@ -367,9 +359,8 @@ Ok(Flow::Next)
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(!row.is_none()))
     })
@@ -464,9 +455,8 @@ fn claim_receipt(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(claimed.clone())
     })
@@ -604,12 +594,7 @@ fn report_pending_installs(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_4? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_4?;
                 let fields = call(
                     world,
                     "hermes_cli.observability.shared_metrics_install_run:install_run_fields",
@@ -727,9 +712,8 @@ fn report_pending_installs(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

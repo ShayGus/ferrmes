@@ -97,7 +97,6 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `sha1` | To check the signature of an SMS |
 | `nix` | The rights and the owner of files |
 | `procfs` | What Linux says about a program: its start, its parent, its memory and its connections (`psutil`) |
-| `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
 | `encoding_rs` | `encode` and `decode` for all texts that are not UTF-8, ASCII or Latin-1 |
 | `form_urlencoded` | `parse_qs` and `parse_qsl` |
 | `glob` | `fnmatch`, and the names in `Path.glob` |
@@ -116,19 +115,6 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
 `crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
-These parts are our own code, although a library has something like it:
-
-| Own code | Why |
-| --- | --- |
-| `helpers/yaml`: what a text such as `yes`, `010` or `1:30` means in YAML | The crates for YAML follow version 1.2 of YAML, and Hermes version 1.1, where these texts have another meaning |
-| `secrets/dotenv.rs`: the file with the secrets (`.env`) | `dotenvy` stops at the first wrong line and puts in the values of other names. Hermes keeps the other lines and the text as it is |
-| `helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` also takes `${NAME:-other}`, which Hermes leaves as it is |
-| `delivery/voice/alike.rs`: how alike two texts are | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
-| `delivery/media/kinds.rs`: file endings for kinds of files | Hermes has a short list of its own, and the result is the name of a file that people see |
-`crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
-| `image`, `jpeg-encoder` | To make pictures smaller for Telegram and SimpleX. Hermes uses Pillow |
-| `signal-hook` | The signals that stop or restart the gateway |
-| `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
 ## Own code where a library exists
 
@@ -153,6 +139,9 @@ A library does the work wherever one can. Each library here was tried with a sma
 | ntfy | `ntfy` 0.9 | Its own rules for a new connection |
 | `crates/helpers/src/yaml`: what a text such as `yes`, `010` or `1:30` means | the crates for YAML | They follow version 1.2 of YAML, and Hermes version 1.1, where these texts have another meaning. `libyaml-safer` reads the file |
 | `crates/helpers/src/start/memory.rs`: `malloc_trim` | none found | No crate calls it, and `unsafe` is forbidden here. So the call stays a name of Python |
+| `crates/helpers/src/secrets/dotenv.rs`: the file with the secrets (`.env`) | `dotenvy` | It stops at the first wrong line and puts in the values of other names. Hermes keeps the other lines and the text as it is |
+| `crates/background/src/cron/crontab.rs`: what the text of a time plan means | `croner` 5.1 | It refuses `5/15` and `fri-mon`, which Hermes takes. So we read the text, and `croner` finds the times |
+| `crates/stdlib/src/lexer`: the class `shlex.shlex` | `shlex` 2.0, `shell-words` | They split a whole text. Hermes gives the class its own signs between the words, to find a dangerous command in a script |
 | `crates/helpers/src/helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` | It also takes `${NAME:-other}`, which Hermes leaves as it is |
 | `crates/delivery/src/delivery/voice/alike.rs`: how alike two texts are | `similar`, `difflib` | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
 | `crates/delivery/src/delivery/media/kinds.rs`: file endings for kinds of files | `mime_guess` 2.0 | Hermes has a short list of its own, and the result is the name of a file that people see |
@@ -169,18 +158,6 @@ A library does the work wherever one can. Each library here was tried with a sma
 | IRC | `irc` 1.1 | It works when we do its login ourselves and give it a list of 1,000 names. The answers to the server are then inside the library, and the Hermes tests check them one by one, so the lines are ours |
 | Kinds of files | `mime_guess` 2.0 | 39 of 154 endings have another kind than in Python, and it knows kinds that Python does not have. Hermes chooses voice, music or file with the kind |
 
-`crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
-`crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
-
-These parts are our own code, although a library has something like it:
-
-| Own code | Why |
-| --- | --- |
-| `helpers/yaml`: what a text such as `yes`, `010` or `1:30` means in YAML | The crates for YAML follow version 1.2 of YAML, and Hermes version 1.1, where these texts have another meaning |
-| `helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` also takes `${NAME:-other}`, which Hermes leaves as it is |
-| `delivery/voice/alike.rs`: how alike two texts are | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
-| `delivery/media/kinds.rs`: file endings for kinds of files | Hermes has a short list of its own, and the result is the name of a file that people see |
-
 `crates/stdlib` has the functions of the Python library under their Python names. Each part uses a ready crate where one gives the results of Python 3.14. `test-kit/stdlib.py` compares them. These parts are own code, and this is why (tried on 2026-12-24):
 
 - `urlsplit`, `urljoin`: `url` changes the address (20 of 30 results differ), and `fluent-uri` refuses spaces (8 of 30).
@@ -195,15 +172,6 @@ These parts are our own code, although a library has something like it:
 - `queue`: `flume` and `async-channel` have no `task_done` and no `join`.
 - `weakref`: `weak-table` keeps no order, and Hermes needs the order of a dictionary.
 - Errors of `re`: `fancy-regex` and `regex` have other texts and places. They do the search.
-`crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
-These parts are our own code, although a library has something like it:
-
-| Own code | Why |
-| --- | --- |
-| `helpers/yaml`: what a text such as `yes`, `010` or `1:30` means in YAML | The crates for YAML follow version 1.2 of YAML, and Hermes version 1.1, where these texts have another meaning |
-| `helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` also takes `${NAME:-other}`, which Hermes leaves as it is |
-| `delivery/voice/alike.rs`: how alike two texts are | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
-| `delivery/media/kinds.rs`: file endings for kinds of files | Hermes has a short list of its own, and the result is the name of a file that people see |
 
 `crates/pm` reads the store and the environments that the package tool of Hermes (`pm/`) makes. The format of these files is from Hermes, so no crate reads them. `object` reads the head of a program (its loader and its processor), `configparser` reads `pip.conf`, and `shlex` writes a command for a person. The glibc version comes from the system program `getconf`, because Rust has no safe call for it. The downloads and the new environments stay in the worker program of Hermes, `pm/worker.py`, as in Hermes itself: the gateway starts it and talks JSON lines with it.
 

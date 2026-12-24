@@ -1487,6 +1487,14 @@ fn lines(text: &str, keep: bool) -> Vec<String> {
     lines
 }
 
+/// Whether the bytes, or one of the bytes in a tuple, are right.
+fn any_of(value: &Val, is_right: impl Fn(&[u8]) -> bool) -> bool {
+    match value {
+        Val::Tuple(items) => items.iter().filter_map(Val::bytes).any(is_right),
+        _ => value.bytes().is_some_and(is_right),
+    }
+}
+
 async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World) -> Result {
     let first = args.items.first().cloned().unwrap_or_default();
     let part = first.bytes().unwrap_or_default();
@@ -1501,8 +1509,8 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
             codec.decode(bytes, &errors)?.into()
         }
         "hex" => base16(bytes).into(),
-        "startswith" => bytes.starts_with(part).into(),
-        "endswith" => bytes.ends_with(part).into(),
+        "startswith" => any_of(&first, |start| bytes.starts_with(start)).into(),
+        "endswith" => any_of(&first, |end| bytes.ends_with(end)).into(),
         "find" => find(bytes).map_or_else(|| (-1_i32).into(), Val::from),
         "__contains__" => first
             .int()

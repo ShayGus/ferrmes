@@ -166,7 +166,7 @@ fn record_model_friction(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        let end_7 = block(async {
+        block(async {
             if !token.is_none() {
                 let reset_hermes_home_override = world
                     .look_up("hermes_constants:reset_hermes_home_override")
@@ -182,15 +182,9 @@ fn record_model_friction(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_7 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

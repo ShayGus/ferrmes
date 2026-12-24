@@ -50,7 +50,7 @@ fn bound(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             if !token.is_none() {
                 let reset_hermes_home_override = world
                     .look_up("hermes_constants:reset_hermes_home_override")
@@ -66,16 +66,7 @@ fn bound(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -366,9 +357,8 @@ fn begin_provider_setup(mut locals: Locals) -> BoxFuture<'static, Result> {
             })
             .await;
             match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             Ok(Flow::Next)
         })
@@ -393,9 +383,8 @@ fn begin_provider_setup(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -456,9 +445,8 @@ fn finish_provider_setup(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             let scope_5 = call(
                 world,
@@ -497,11 +485,7 @@ fn finish_provider_setup(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_5, done_6).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_5, done_6).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -525,9 +509,8 @@ fn finish_provider_setup(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -701,12 +684,7 @@ fn report_abandoned_setups(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_3?;
             if !(world
                 .is_true(
                     &world
@@ -796,10 +774,8 @@ fn report_abandoned_setups(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_6? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             let fields = if world
                 .is_instance(&record, &world.name("builtins:dict")?)
@@ -870,9 +846,8 @@ home.set(call(world, "builtins:str", Args::new([world.call(&get_hermes_home, "__
 Ok(Flow::Next)
 }).await;
 match leave(world, &scope_2, done_3).await? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 let run = world.closure("hermes_cli.observability.shared_metrics_setup:record_provider_setup_done.<locals>.run", &[], record_provider_setup_done_run, vec![], &[("home", &home), ("provider", &provider), ("surface", &surface)]);
 if world.is_true(&background).await? {
@@ -903,9 +878,8 @@ Ok(Flow::Next)
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

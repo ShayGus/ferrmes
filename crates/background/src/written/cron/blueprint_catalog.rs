@@ -644,9 +644,8 @@ fn resolve_schedule(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_7? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -893,11 +892,7 @@ fn fill_blueprint(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_16? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_16?;
         let spec = {
             let new_19 = NewDict::default();
             new_19.put(text("prompt"), prompt.clone());

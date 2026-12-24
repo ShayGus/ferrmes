@@ -59,11 +59,7 @@ Ok(Flow::Next)
 }).await;
                 }
             }
-            match done_2? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_2?;
         }
         Ok(Val::None)
     })

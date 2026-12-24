@@ -394,6 +394,21 @@ macro_rules! tested {
     };
 }
 
+/// `heapq.merge`. Each part is in order, so a sort of all things gives the same. It reads all of them at once.
+async fn merge(args: Args, world: &World) -> Result {
+    let mut all = Vec::new();
+    for part in &args.items {
+        all.extend(world.items(part).await?);
+    }
+    let sorted = world.look_up("builtins:sorted").await?;
+    let args = Args {
+        items: vec![all.into_iter().collect()],
+        named: args.named,
+    };
+    let all = world.call(&sorted, "__call__", args).await?;
+    world.iterator(&all).await
+}
+
 pub(crate) static NAMES: Names = &[
     ("itertools:chain", class!(&[], calling!(chain))),
     ("itertools:chain.from_iterable", calls!(chain_all)),
@@ -453,6 +468,7 @@ pub(crate) static NAMES: Names = &[
         tested!("itertools:dropwhile", Way::After),
     ),
     ("itertools:starmap", tested!("itertools:starmap", Way::Star)),
+    ("heapq:merge", calls!(merge)),
     (
         "itertools:combinations",
         class!(&[], calling!(combinations)),

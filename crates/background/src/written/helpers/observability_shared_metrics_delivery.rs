@@ -138,12 +138,12 @@ fn bound_deferred_writes(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut all_5 = Vec::new();
                 let mut each_6 = Each::of(world, &dropped).await?;
                 while let Some(thing_7) = each_6.next(world).await? {
-                    let item__2 = thing_7;
+                    let item_2 = thing_7;
                     all_5.push(
                         call(
                             world,
                             "builtins:getattr",
-                            Args::new([item__2.clone(), text("operations"), Val::Int(1)]),
+                            Args::new([item_2.clone(), text("operations"), Val::Int(1)]),
                         )
                         .await?,
                     );

@@ -112,9 +112,8 @@ fn cron_inactivity_seconds(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -220,9 +219,8 @@ fn cron_cleanup_timeout_seconds(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(default.clone())
     })
@@ -291,9 +289,8 @@ fn run_cron_cleanup_with_timeout(mut locals: Locals) -> BoxFuture<'static, Resul
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let done = Shared::of(call(world, "threading:Event", Args::default()).await?);
@@ -385,21 +382,12 @@ fn run_cron_cleanup_with_timeout_runner(mut locals: Locals) -> BoxFuture<'static
                 .await;
             }
         }
-        let end_3 = block(async {
+        block(async {
             world.call(&done.get(), "set", Args::default()).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_3 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -644,11 +632,7 @@ fn load_cron_job_config(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         model = {
             let first_14 = world
                 .call(
@@ -725,11 +709,7 @@ Val::from(shown_15) }])).await?).await);
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_16, done_17).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_16, done_17).await?;
         call(
             world,
             "cron.scheduler:_CronJobConfig",
@@ -853,11 +833,7 @@ fn load_prefill_messages(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_4, done_5).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_4, done_5).await?;
             return Ok(Flow::Return(
                 if world
                     .is_instance(&prefill_messages, &world.name("builtins:list")?)
@@ -893,9 +869,8 @@ fn load_prefill_messages(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -972,11 +947,7 @@ fn teardown_cron_agent_cleanup_agent(mut locals: Locals) -> BoxFuture<'static, R
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let mut done_3 = block(async {
             let cleanup_stale_async_clients = world
                 .look_up("agent.auxiliary_client:cleanup_stale_async_clients")
@@ -1008,11 +979,7 @@ fn teardown_cron_agent_cleanup_agent(mut locals: Locals) -> BoxFuture<'static, R
                 .await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         Ok(Val::None)
     })
 }
@@ -1082,7 +1049,7 @@ fn run_external_worker_payload(mut locals: Locals) -> BoxFuture<'static, Result>
                 .await;
             }
         }
-        let end_3 = block(async {
+        block(async {
             let mut done_4 = block(async {
                 world
                     .call(
@@ -1100,23 +1067,13 @@ fn run_external_worker_payload(mut locals: Locals) -> BoxFuture<'static, Result>
                     done_4 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_4? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_4?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_3 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let build_profile_secret_scope = world
             .look_up("agent.secret_scope:build_profile_secret_scope")
@@ -1187,11 +1144,7 @@ world.call(&ack_file, "flush", Args::default()).await?;
 call(world, "os:fsync", Args::new([world.call(&ack_file, "fileno", Args::default()).await?])).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_13, done_14).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_13, done_14).await?;
 call(world, "os:replace", Args::new([ack_tmp_path.clone(), ack_path.clone()])).await?;
 Ok(Flow::Next)
 }).await;
@@ -1204,11 +1157,7 @@ return Err(error_17.clone());
 }).await;
 }
 }
-match done_12? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_12?;
 Ok(Flow::Next)
 }).await;
 if let Err(error_18) = &done_10 {
@@ -1221,9 +1170,8 @@ return Ok(Flow::Return(Val::Bool(false)));
 }
 }
 match done_10? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 if !(world.is_true(&call(world, "cron.scheduler:adopt_worker_fire_claim", Args::new([job.clone(), execution_id.clone()])).await?).await?) {
 return Ok(Flow::Return(Val::Bool(false)));
@@ -1239,14 +1187,10 @@ let done_22 = block(async {
 world.call(&world.call(&ack_path, "with_suffix", Args::new([text(".stderr")])).await?, "unlink", Args::default().with("missing_ok", Val::Bool(true))).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_21, done_22).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_21, done_22).await?;
 return Ok(Flow::Return(completed.clone()));
 }).await;
-let end_23 = block(async {
+block(async {
 if old_external_execution.is_none() {
 call(world, "os:environ.pop", Args::new([text("_HERMES_CRON_EXTERNAL_WORKER"), Val::None])).await?;
 }
@@ -1256,26 +1200,19 @@ put_item(world, &world.look_up("os:environ").await?, &text("_HERMES_CRON_EXTERNA
 }
 Ok(Flow::Next)
 }).await?;
-match end_23 {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
 match done_20? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 Ok(Flow::Next)
 }).await;
 match leave(world, &scope_8, done_9).await? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 Ok(Flow::Next)
 }).await;
-        let end_25 = block(async {
+        block(async {
             if !secret_token.is_none() {
                 world
                     .call(
@@ -1304,15 +1241,9 @@ Ok(Flow::Next)
             Ok(Flow::Next)
         })
         .await?;
-        match end_25 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_7? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1355,11 +1286,7 @@ fn notify_provider_jobs_changed(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1497,11 +1424,7 @@ fn create_job_with_scheduler_registration(mut locals: Locals) -> BoxFuture<'stat
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(job.clone())
     })
 }

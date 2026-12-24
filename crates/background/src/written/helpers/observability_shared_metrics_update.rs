@@ -510,9 +510,8 @@ fn epoch(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1548,9 +1547,8 @@ fn claim_update_id(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut done_3 = block(async {
 let mut each_4 = Each::of(world, &item(world, &call(world, "builtins:sorted", Args::new([world.call(&directory, "iterdir", Args::default()).await?]).with("key", world.closure("hermes_cli.observability.shared_metrics_update:_claim_update_id.<locals>.<lambda>", &[], claim_update_id_lambda, vec![Param { name: "p", kind: "", default: None }], &[])).with("reverse", Val::Bool(true))).await?, &slice(world, world.look_up("hermes_cli.observability.shared_metrics_update:_RECORDED_KEEP").await?, Val::None, Val::None).await?).await?).await?;
@@ -1566,11 +1564,7 @@ Ok(Flow::Next)
                 done_3 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         Ok(Val::tuple([Val::Bool(true), latch.clone()]))
     })
 }
@@ -1660,9 +1654,8 @@ return Ok(Flow::Return(Val::Bool(false)));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1815,12 +1808,7 @@ fn report_pending_updates(locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_4? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_4?;
                 let saved = {
                     let first_6 = Val::Bool(
                         !(world
@@ -1869,9 +1857,8 @@ fn report_pending_updates(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

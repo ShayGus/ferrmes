@@ -127,6 +127,12 @@ pub(crate) static NAMES: Names = &[
             quickly!(|args: &Args| args.need(0, "mapping").cloned())
         ),
     ),
+    // The name that the class has itself.
+    (
+        "builtins:mappingproxy",
+        Native::Same("types:MappingProxyType"),
+    ),
+    ("builtins:NoneType", Native::Same("types:NoneType")),
     ("types:NoneType", class!(&[], quickly!(|_: &Args| Ok(())))),
     ("types:FunctionType", only_compared!()),
     ("types:LambdaType", only_compared!()),

@@ -110,9 +110,8 @@ fn cmd_list(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let query = world
             .call(
@@ -364,9 +363,8 @@ fn cmd_install(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -1116,7 +1114,7 @@ fn cmd_show(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_17 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        let end_30 = block(async {
+        block(async {
             world
                 .call(&out, "write", Args::new([text("\u{1b}[?25h")]))
                 .await?;
@@ -1127,16 +1125,7 @@ fn cmd_show(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_30 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_17? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_17?;
         Ok(Val::Int(0))
     })
 }
@@ -1423,11 +1412,7 @@ fn cmd_doctor(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_16? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_16?;
         call(
             world,
             "builtins:print",
@@ -1670,9 +1655,8 @@ fn set_pet_scale(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -1824,9 +1808,8 @@ fn interactive_pick(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_6? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if 'compare: {
             let side_11 = Val::Int(0);

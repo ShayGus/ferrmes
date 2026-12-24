@@ -243,6 +243,7 @@ macro_rules! sums {
                 concat!("hashlib:", $name),
                 quick!(|args: &Args| Ok::<_, Error>(Val::object(Hash::new($name, None, args.given(0, "data"))?))),
             ),)*
+            ("_hashlib:openssl_sha1", Native::Same("hashlib:sha1")),
             (
                 "hashlib:new",
                 quick!(|args: &Args| {

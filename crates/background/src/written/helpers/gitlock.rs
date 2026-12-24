@@ -32,9 +32,8 @@ fn git_proc_running(locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let git_program = world
@@ -99,9 +98,8 @@ fn git_proc_running(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if equal(world, &world.look_up("os:name").await?, &text("nt")).await? {
             return Ok({
@@ -211,10 +209,9 @@ fn psutil_git_running(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_4? {
-                    Flow::Next => {}
                     flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
                     Flow::Continue => continue,
+                    Flow::Next | Flow::Break => {}
                 }
             }
             Ok(Flow::Next)
@@ -240,9 +237,8 @@ fn psutil_git_running(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(false))
     })
@@ -338,11 +334,7 @@ fn sweep_stale(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 done_4 = block(async { Ok(Flow::Next) }).await;
                             }
                         }
-                        match done_4? {
-                            Flow::Next => {}
-                            flow @ Flow::Return(_) => return Ok(flow),
-                            flow => return Ok(flow),
-                        }
+                        done_4?;
                     }
                     world.call(&entry, "unlink", Args::default()).await?;
                     world
@@ -386,12 +378,7 @@ fn sweep_stale(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_3?;
         }
         Ok(removed.clone())
     })
@@ -483,11 +470,7 @@ fn mark_unmarked_packs_promisor(mut locals: Locals) -> BoxFuture<'static, Result
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_4, done_5).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_4, done_5).await?;
                 Ok(Flow::Next)
             })
             .await;
@@ -514,12 +497,7 @@ fn mark_unmarked_packs_promisor(mut locals: Locals) -> BoxFuture<'static, Result
                     .await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_3?;
         }
         if world.is_true(&marked).await? {
             world

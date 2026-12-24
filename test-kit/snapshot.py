@@ -34,11 +34,13 @@ import collections
 import concurrent.futures
 import contextlib
 import contextvars
+import copy
 import dataclasses
 import datetime
 import enum
 import functools
-import importlib
+import importlib.machinery
+import importlib.util
 import inspect
 import ipaddress
 import itertools
@@ -52,9 +54,11 @@ import tempfile
 import threading
 import types
 import weakref
+from annotationlib import Format
 from pathlib import Path, PurePath
 
 import pieces
+import port
 
 KIT = Path(__file__).resolve().parent
 HERMES, PYTHON, TARGET = (KIT / "hermes").resolve(), KIT / "venv/bin/python", KIT.parent / "crates/objects/src/hermes.json"
@@ -62,6 +66,8 @@ FOLDERS = ("gateway", "tui_gateway", "plugins/platforms")
 HELPERS = (KIT / "lists/helpers.txt").read_text().split()  # the modules that the gateway shares with the agent, see `helpers`
 # The same for modules of which Rust has only the functions that the gateway uses, written with `port.py --asked`.
 ASKED = frozenset((KIT / "lists/asked_helpers.txt").read_text().split())
+# Modules of the Python library that `port.py` writes in Rust too, because classes of Hermes come from their classes.
+LIBRARY = ("logging", "logging.handlers", "shlex")
 KINDS = {inspect.Parameter.POSITIONAL_ONLY: "/", inspect.Parameter.POSITIONAL_OR_KEYWORD: "", inspect.Parameter.VAR_POSITIONAL: "*",
          inspect.Parameter.KEYWORD_ONLY: "=", inspect.Parameter.VAR_KEYWORD: "**"}
 PLAIN = (type(None), bool, int, float, str)
@@ -71,14 +77,13 @@ PLAIN = (type(None), bool, int, float, str)
 def helpers():
     """The modules of `HELPERS` that Rust has with all their functions. Until then a module stays in the Python program with
     its values, because the store would not find its other functions."""
-    done = pieces.in_rust()
+    done = pieces.in_rust() | port.ONLY_WINDOWS
 
     def is_done(module):
-        path = HERMES / (module.replace(".", "/") + ".py")
-        names = pieces.functions(path if path.exists() else path.with_suffix("") / "__init__.py")
-        return done.issuperset(f"{module}:{name}" for name in names)
+        path = Path(importlib.util.find_spec(module).origin)
+        return done.issuperset(f"{module}:{name}" for name in pieces.functions(path))
 
-    return ASKED.union(filter(is_done, HELPERS))
+    return ASKED.union(filter(is_done, [*HELPERS, *LIBRARY]))
 
 
 def modules():
@@ -88,6 +93,38 @@ def modules():
     yield from sorted(helpers())
 
 
+class Fresh:
+    """The helpers keep what they found out, such as the version of the program. The store must begin without it, as a new
+    process does. So this remembers the names of each helper module just after it loaded, and puts them back."""
+
+    # Another module puts itself into this list while it loads.
+    STAYS = {("agent.onboarding_record", "_ended_listeners")}
+
+    def __init__(self):
+        self.modules = {}
+        load = importlib.machinery.SourceFileLoader.exec_module
+
+        def exec_module(loader, module):
+            load(loader, module)
+            if module.__name__ in HELPERS:
+                self.modules[module.__name__] = {
+                    name: (value, copy.copy(value)) for name, value in vars(module).items()
+                    if not name.startswith("__") and isinstance(value, (*PLAIN, dict, list, set, tuple, collections.deque))}
+
+        importlib.machinery.SourceFileLoader.exec_module = exec_module
+
+    def put_back(self):
+        for name, values in self.modules.items():
+            for key, (value, first) in values.items():
+                if (name, key) in self.STAYS or not hasattr(module := sys.modules[name], key):
+                    continue
+                if isinstance(value, (dict, list, set, collections.deque)) and value != first:
+                    value.clear()
+                    (value.update if isinstance(value, (dict, set)) else value.extend)(first)
+                if getattr(module, key) is not value:
+                    setattr(module, key, value)
+
+
 def is_ours(name):
     return ((name or "").startswith(("gateway.", "tui_gateway.", "plugins.platforms."))
             or name in ("gateway", "tui_gateway") or name in helpers())
@@ -95,8 +132,10 @@ def is_ours(name):
 
 @functools.cache
 def is_hermes(name):
+    if name in LIBRARY:
+        return True
     file = getattr(sys.modules.get(name), "__file__", None)
-    return bool(file) and Path(file).is_relative_to(HERMES)
+    return bool(file) and Path(file).is_relative_to(HERMES) or name in helpers()  # `argparse` is one of them
 
 
 @functools.cache
@@ -194,8 +233,6 @@ class Snapshot:
             return {"make": "collections:defaultdict", "args": [self.value(value.default_factory)], "dict": pairs()}
         if kind is collections.deque:
             return {"make": "collections:deque", "args": [None, value.maxlen], "list": items()}
-        if isinstance(value, logging.Logger):
-            return {"make": "logging:getLogger", "args": [value.name]}
         if kind is contextvars.ContextVar:
             named = {}
             with contextlib.suppress(LookupError):  # `get(other)` would not give the default of the variable
@@ -293,7 +330,7 @@ class Snapshot:
             around = around.__wrapped__
         entry["is"] = kinds
         entry["params"] = [[p.name, KINDS[p.kind]] + ([] if p.default is p.empty else [self.value(p.default)])
-                           for p in inspect.signature(inner, follow_wrapped=False).parameters.values()]
+                           for p in inspect.signature(inner, follow_wrapped=False, annotation_format=Format.FORWARDREF).parameters.values()]
         if cells:
             entry["around"] = {key: self.cell(cell) for key, cell in cells.items()}
         return value
@@ -398,17 +435,27 @@ class Snapshot:
         return {"is": "value", "value": self.value(value)}
 
     def take(self):
-        broken = {}
+        broken, fresh = {}, Fresh()
         for name in modules():
             try:
                 importlib.import_module(name)
             except (Exception, SystemExit) as error:
                 broken[name] = repr(error)
         self.find_requests()
+        fresh.put_back()
+        # The log as a new process has it.
+        logging.disable(logging.NOTSET)
+        logging._handlerList.clear()
+        # The modules load in another order in each run.
+        for table in (loggers := logging.Logger.manager.loggerDict, *(node.loggerMap for node in loggers.values()
+                                                                      if isinstance(node, logging.PlaceHolder))):
+            rows = sorted(table.items(), key=lambda row: getattr(row[0], "name", row[0]))
+            table.clear()
+            table.update(rows)
         for name in modules():
             if module := sys.modules.get(name):
                 self.modules[name] = {key: self.value(value) for key, value in list(vars(module).items())
-                                      if not key.startswith("__") and key != "annotations"
+                                      if not key.startswith("__") and key not in ("annotations", "_startTime")
                                       and not (isinstance(value, types.ModuleType) and value.__name__ == f"{name}.{key}")}
         return {"modules": self.modules, "classes": self.classes, "functions": self.functions, "objects": self.objects,
                 "broken": broken, "unknown": self.unknown}

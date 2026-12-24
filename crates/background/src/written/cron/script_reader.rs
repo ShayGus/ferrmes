@@ -107,11 +107,7 @@ fn on_cloud_path(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok({
             let first_3 = call(
                 world,
@@ -216,9 +212,8 @@ fn read_script(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut data = Val::None;
         let mut done_3 = block(async {
@@ -344,20 +339,14 @@ fn read_script(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        let end_5 = block(async {
+        block(async {
             call(world, "os:close", Args::new([descriptor.clone()])).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_5 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world
             .is_true(

@@ -7,37 +7,39 @@
     reason = "this runs the pieces of the test, and a piece with other parts of Python must stop it"
 )]
 
+mod compare;
+#[expect(dead_code, reason = "`tests/hermes` uses the other functions")]
 mod run;
 
 use std::path::Path;
 
-use ferrmes_objects::{CONTEXT_NAMES, Names, Native, World};
+use ferrmes_base::rules::Rule;
+use ferrmes_objects::{Names, World};
 
-const HERMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-kit/hermes");
+/// The helpers of Hermes that the storage calls.
+static RULES: &[&&[&[Rule]]] = &[
+    &ferrmes_conversation::RULES,
+    &ferrmes_helpers::helpers::RULES,
+    &ferrmes_helpers::secrets::RULES,
+    &ferrmes_helpers::settings::RULES,
+];
 
-/// A helper of Hermes that is in a package above this one.
-const HELPERS: Names = &[(
-    "hermes_cli._startup_fast:project_root_str",
-    Native::Function(|_, _| Box::pin(async { Ok(HERMES.into()) })),
-)];
+fn world(names: impl Iterator<Item = Names>) -> World {
+    let rules = RULES.iter().copied().flat_map(|part| part.iter());
+    let rules = rules.copied().flatten();
+    World::with_rules(names, rules, ferrmes_stdlib::environ::get)
+}
 
+/// The names of the packages above this one, and a clock that stands still.
 fn names() -> impl Iterator<Item = Names> {
-    let own = [CONTEXT_NAMES, HELPERS].into_iter();
-    let library = ferrmes_stdlib::NAMES.iter().copied();
-    own.chain(library)
-        .chain(ferrmes_storage::NAMES.iter().copied())
+    ferrmes_storage::names()
+        .chain(ferrmes_boards::NAMES.into_iter().flatten().copied())
+        .chain([compare::fixed::NAMES])
 }
 
-fn world() -> World {
-    let world = World::new(names());
-    world.set_root(HERMES);
-    world
-}
-
-/// Runs all pieces, or the ones of the file in `STDLIB_CASES`.
 #[tokio::test(flavor = "multi_thread")]
 async fn each_result_is_the_one_of_python() {
-    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/results.json");
-    let bad = run::compare(&here, false).await;
+    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python");
+    let bad = compare::compare(&here, false).await;
     assert!(bad.is_empty(), "{bad}");
 }

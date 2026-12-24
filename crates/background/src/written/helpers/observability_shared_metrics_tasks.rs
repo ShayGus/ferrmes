@@ -359,11 +359,7 @@ fn scan_window(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_5? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_5?;
         let window = item(world, &op(world, Op::Add, &item(world, &names, &slice(world, start.clone(), Val::None, Val::None).await?).await?, &item(world, &names, &slice(world, Val::None, start.clone(), Val::None).await?).await?).await?, &slice(world, Val::None, world.look_up("hermes_cli.observability.shared_metrics.tasks:MAX_FILES_INSPECTED_PER_START").await?, Val::None).await?).await?;
         let mut done_7 = block(async {
             world
@@ -407,11 +403,7 @@ fn scan_window(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_7? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_7?;
         Ok(window.clone())
     })
 }
@@ -452,11 +444,7 @@ fn report_dead_task_ledgers(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -479,11 +467,7 @@ fn report_dead_task_ledgers(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -562,10 +546,8 @@ fn report_pass(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             if claimed.is_none() {
                 continue;
@@ -606,12 +588,7 @@ fn report_pass(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_5?;
             let original = if !(world
                 .is_true(
                     &world
@@ -729,9 +706,8 @@ fn report_dead_task_ledgers_once(mut locals: Locals) -> BoxFuture<'static, Resul
             })
             .await;
             match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             let bind_profile_scope = world
                 .look_up("agent.runtime_scope:bind_profile_scope")
@@ -759,11 +735,7 @@ fn report_dead_task_ledgers_once(mut locals: Locals) -> BoxFuture<'static, Resul
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_4, done_5).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_4, done_5).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -787,9 +759,8 @@ fn report_dead_task_ledgers_once(mut locals: Locals) -> BoxFuture<'static, Resul
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

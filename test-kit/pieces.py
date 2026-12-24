@@ -84,15 +84,17 @@ def writers(path):
     return {macro: first[1] for macro, first in firsts.items() if first}
 
 
-def in_rust(without=None):
-    """The functions that Rust has, as `module:Class.function`. The files in the folder `without` do not count."""
+def in_rust(without=()):
+    """The functions that Rust has, as `module:Class.function`. The files in the folders `without` do not count."""
     names = set()
     for path in (KIT.parent / "crates").rglob("*.rs"):
-        if without in path.parents:
+        if any(folder in path.parents for folder in without):
             continue
         code = path.read_text()
         names |= set(re.findall(r"(?:Rule::\w+|\w+!)\(\s*\"([\w.]+:[\w.]+)\"", code))
         names |= set(re.findall(r"`([\w.]+:[\w.]+)` of Hermes", code))
+        # A line of the list of a library, such as `("shlex:quote", quick!(quote))`.
+        names |= set(re.findall(r"\(\s*\"([\w.]+:[\w.]+)\",\s*\w+!\(", code))
         constants = dict(re.findall(r"^const (\w+): &str = \"([\w.]+:[\w.]+)\";", code, re.MULTILINE))
         names |= {constants.get(name, "") for name in re.findall(r"(?:Rule::\w+|\w+!)\(\s*([A-Z_]+),", code)}
         # A macro of the file or of its folder can write the first part of all names, and then the list has only their ends.

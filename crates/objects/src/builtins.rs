@@ -33,7 +33,6 @@ pub(crate) const NAMES: &[Names] = &[
     asyncio::NAMES,
     threads::NAMES,
     records::NAMES,
-    crate::logging::NAMES,
     crate::modules::NAMES,
     crate::CONTEXT_NAMES,
 ];
@@ -185,6 +184,7 @@ const OWN: Names = &[
         class!([], |args, world| bytes(&args, world).await),
     ),
     ("builtins:bytearray", Native::Same("builtins:bytes")),
+    ("builtins:memoryview", Native::Same("builtins:bytes")),
     (
         "builtins:bytes.fromhex",
         work!(|args, _| {

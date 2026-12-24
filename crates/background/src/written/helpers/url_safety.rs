@@ -172,9 +172,8 @@ fn resolve_allow_private_urls(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(false))
     })
@@ -202,9 +201,8 @@ fn managed_allow_private_urls(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let managed = world
             .call(
@@ -298,9 +296,8 @@ fn resolve_fake_ip_ranges(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let entries = if world
             .is_instance(&raw, &world.name("builtins:str")?)
@@ -362,10 +359,8 @@ fn resolve_fake_ip_ranges(locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             let clash = {
                 let mut found_7 = None;
@@ -553,11 +548,7 @@ fn url_hostname(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         call(
             world,
             "utils.url_safety:_normalize_hostname",
@@ -686,9 +677,8 @@ fn authority_ambiguity(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_12? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -715,9 +705,8 @@ fn parse_ip(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1238,9 +1227,8 @@ return Ok(Flow::Return(Val::Bool(false)));
 }
 }
 match done_2? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 let mut each_4 = Each::of(world, &call(world, "utils.url_safety:_iter_resolved_ips", Args::new([addr_info.clone()])).await?).await?;
 while let Some(thing_5) = each_4.next(world).await? {
@@ -1281,9 +1269,8 @@ return Ok(Flow::Return(Val::Bool(false)));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1405,9 +1392,8 @@ return Ok(Flow::Return(Val::Bool(false)));
 }
 }
 match done_5? {
-Flow::Next => {}
 flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
+Flow::Next | Flow::Break | Flow::Continue => {}
 }
 let mut each_7 = Each::of(world, &call(world, "utils.url_safety:_iter_resolved_ips", Args::new([addr_info.clone()])).await?).await?;
 while let Some(thing_8) = each_7.next(world).await? {
@@ -1454,9 +1440,8 @@ return Ok(Flow::Return(Val::Bool(true)));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1593,11 +1578,7 @@ fn resolved_http_connect_ips(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_4? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_4?;
         let safe_ips = list(vec![]);
         let mut each_7 = Each::of(
             world,
@@ -1973,10 +1954,8 @@ fn ssrfguarded_async_network_backend_connect_tcp(mut locals: Locals) -> BoxFutur
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         return Err(raised(
@@ -2128,10 +2107,8 @@ fn ssrfguarded_network_backend_connect_tcp(mut locals: Locals) -> BoxFuture<'sta
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         return Err(raised(
@@ -2227,23 +2204,14 @@ fn origin_scope(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             world
                 .call(&schemes_by_origin_var, "reset", Args::new([token.clone()]))
                 .await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -2452,9 +2420,8 @@ fn install_ssrf_guard_on_transport_guarded_async(mut locals: Locals) -> BoxFutur
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2483,9 +2450,8 @@ fn install_ssrf_guard_on_transport_guarded_sync(mut locals: Locals) -> BoxFuture
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

@@ -116,12 +116,7 @@ fn send_media_via_adapter(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_17? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_17?;
             if world.is_true(&dropped).await? {
                 world
                     .call(
@@ -328,11 +323,7 @@ fn send_media_via_adapter(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_36? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                done_36?;
                 raw = call(
                     world,
                     "builtins:getattr",
@@ -468,10 +459,8 @@ fn send_media_via_adapter(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_24? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         Ok(errors.clone())

@@ -1,4 +1,4 @@
-//! `base64`, `binascii` and `codecs`.
+//! `base64`, `binascii`, `codecs` and `zlib.crc32`.
 
 use base64::{
     Engine as _,
@@ -150,6 +150,14 @@ fn coding(args: &Args) -> Result<(Codec, String)> {
 
 pub(crate) static NAMES: Names = &[
     ("binascii:Error", Native::Error(&["builtins:ValueError"])),
+    (
+        "zlib:crc32",
+        quick!(
+            |args: &Args| Ok::<_, Error>(i128::from(crc32fast::hash(&bytes(
+                args.need(0, "data")?
+            )?)))
+        ),
+    ),
     (
         "binascii:hexlify",
         quick!(|args: &Args| Ok::<_, Error>(

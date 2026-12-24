@@ -1013,6 +1013,8 @@ pub(crate) static NAMES: Names = &[
     ("os:fdopen", calls!(open)),
     ("io:open", calls!(open)),
     ("builtins:open", Native::Same("io:open")),
+    ("_io:open", Native::Same("io:open")),
+    ("_io:StringIO", Native::Same("io:StringIO")),
     (
         "io:StringIO",
         class!(&["io:TextIOBase"], quickly!(string_io)),

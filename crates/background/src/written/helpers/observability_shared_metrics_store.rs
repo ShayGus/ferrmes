@@ -39,17 +39,13 @@ fn writing_batch(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let done_4 = block(async {
             locals.give(Val::None).await?;
             Ok(Flow::Next)
         })
         .await;
-        let end_5 = block(async {
+        block(async {
 let scope_6 = world.look_up("hermes_cli.observability.shared_metrics.store:_DEFERRING_STORES_LOCK").await?;
 enter(world, &scope_6).await?;
 let done_7 = block(async {
@@ -63,23 +59,10 @@ world.call(&world.look_up("hermes_cli.observability.shared_metrics.store:_DEFERR
 }
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_6, done_7).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_6, done_7).await?;
 Ok(Flow::Next)
 }).await?;
-        match end_5 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_4? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_4?;
         Ok(Val::None)
     })
 }
@@ -211,11 +194,7 @@ fn ensure_private(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -360,11 +339,7 @@ let connection = entered_3;
 row = world.call(&world.call(&connection, "execute", Args::new([text("SELECT value FROM telemetry_state WHERE key = ?"), Val::tuple([world.look_up("hermes_cli.observability.shared_metrics.store:_INSTALL_SNAPSHOT_STATE_KEY").await?])])).await?, "fetchone", Args::default()).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let last = if !row.is_none() {
             world
                 .call(
@@ -427,9 +402,8 @@ world.call(&connection, "execute", Args::new([text("INSERT INTO telemetry_state(
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(true))
     })
@@ -640,11 +614,7 @@ fn shared_metrics_store_update_rollup_state_2(mut locals: Locals) -> BoxFuture<'
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let [part_3, part_4] = unpack(
             world,
             &world
@@ -918,11 +888,7 @@ fn shared_metrics_store_latched(mut locals: Locals) -> BoxFuture<'static, Result
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         call(
             world,
             "builtins:frozenset",
@@ -1005,11 +971,7 @@ fn shared_metrics_store_forget_latches(mut locals: Locals) -> BoxFuture<'static,
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -1049,9 +1011,8 @@ world.call(&this, "_record_counter_in_transaction", Args::new([connection.clone(
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(true))
     })
@@ -1186,11 +1147,7 @@ let connection = entered_3;
 row = world.call(&world.call(&connection, "execute", Args::new([world.look_up("hermes_cli.observability.shared_metrics.store:_PENDING_PERIOD_COUNT_SQL").await?])).await?, "fetchone", Args::default()).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let mut each_4 = Each::of(
             world,
             &call(
@@ -1246,11 +1203,7 @@ fn shared_metrics_store_write_or_defer(mut locals: Locals) -> BoxFuture<'static,
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -1283,11 +1236,7 @@ fn shared_metrics_store_write_batch(mut locals: Locals) -> BoxFuture<'static, Re
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let [part_6, part_7] = unpack(
             world,
             &world
@@ -1320,11 +1269,7 @@ fn shared_metrics_store_write_batch(mut locals: Locals) -> BoxFuture<'static, Re
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_10, done_11).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_10, done_11).await?;
                 Ok(Flow::Next)
             })
             .await;
@@ -1340,11 +1285,7 @@ fn shared_metrics_store_write_batch(mut locals: Locals) -> BoxFuture<'static, Re
                     .await;
                 }
             }
-            match done_9? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_9?;
             Ok(Flow::Next)
         })
         .await;
@@ -1373,11 +1314,7 @@ register = part_20;
 world.set(&this, "_drain_at_exit", part_21).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_17, done_18).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_17, done_18).await?;
 if world.is_true(&register).await? {
 call(world, "atexit:register", Args::new([world.get(&this, "drain_deferred").await?])).await?;
 let scope_22 = world.look_up("hermes_cli.observability.shared_metrics.store:_DEFERRING_STORES_LOCK").await?;
@@ -1386,11 +1323,7 @@ let done_23 = block(async {
 world.call(&world.look_up("hermes_cli.observability.shared_metrics.store:_DEFERRING_STORES").await?, "append", Args::new([this.clone()])).await?;
 Ok(Flow::Next)
 }).await;
-match leave(world, &scope_22, done_23).await? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+leave(world, &scope_22, done_23).await?;
 }
 if !world.is_true(&busy).await? {
 return Err(error_16.clone());
@@ -1399,11 +1332,7 @@ Ok(Flow::Next)
 }).await;
             }
         }
-        match done_8? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_8?;
         Ok(Val::None)
     })
 }
@@ -1494,9 +1423,8 @@ fn shared_metrics_store_claim_overflow(mut locals: Locals) -> BoxFuture<'static,
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1524,11 +1452,7 @@ fn shared_metrics_store_restore_overflow(mut locals: Locals) -> BoxFuture<'stati
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_1, done_2).await?;
         }
         Ok(Val::None)
     })
@@ -1672,11 +1596,7 @@ fn shared_metrics_store_drain_deferred(mut locals: Locals) -> BoxFuture<'static,
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -1701,11 +1621,7 @@ fn shared_metrics_store_drain_batch(mut locals: Locals) -> BoxFuture<'static, Re
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if !world.is_true(&pending).await? {
             return Ok(Val::None);
         }
@@ -1747,11 +1663,7 @@ fn shared_metrics_store_drain_batch(mut locals: Locals) -> BoxFuture<'static, Re
                     Ok(Flow::Next)
                 })
                 .await;
-                match leave(world, &scope_9, done_10).await? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                leave(world, &scope_9, done_10).await?;
                 Ok(Flow::Next)
             })
             .await;
@@ -1767,11 +1679,7 @@ fn shared_metrics_store_drain_batch(mut locals: Locals) -> BoxFuture<'static, Re
                     .await;
                 }
             }
-            match done_8? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_8?;
             Ok(Flow::Next)
         })
         .await;
@@ -1818,11 +1726,7 @@ fn shared_metrics_store_drain_batch(mut locals: Locals) -> BoxFuture<'static, Re
                             Ok(Flow::Next)
                         })
                         .await;
-                        match leave(world, &scope_16, done_17).await? {
-                            Flow::Next => {}
-                            flow @ Flow::Return(_) => return Ok(flow),
-                            flow => return Ok(flow),
-                        }
+                        leave(world, &scope_16, done_17).await?;
                         return Ok(Flow::Return(Val::None));
                     }
                     world
@@ -1844,9 +1748,8 @@ fn shared_metrics_store_drain_batch(mut locals: Locals) -> BoxFuture<'static, Re
             }
         }
         match done_7? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1911,11 +1814,7 @@ fn shared_metrics_store_export_and_prune(mut locals: Locals) -> BoxFuture<'stati
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(exported.clone())
     })
 }
@@ -1933,11 +1832,7 @@ let connection = entered_3;
 rows = world.call(&world.call(&connection, "execute", Args::new([text("\n                SELECT period_start, metric_name, hermes_version, os_family, architecture,\n                    install_method, dimensions_json, value, packaged_value\n                FROM counter_aggregates\n                ORDER BY period_start, hermes_version, os_family, architecture, install_method,\n                    metric_name, dimensions_json\n                ")])).await?, "fetchall", Args::default()).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(list({
             let mut all_4 = Vec::new();
             let mut each_5 = Each::of(world, &rows).await?;
@@ -2026,29 +1921,16 @@ fn shared_metrics_store_connection(mut locals: Locals) -> BoxFuture<'static, Res
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_3, done_4).await?;
             Ok(Flow::Next)
         })
         .await;
-        let end_5 = block(async {
+        block(async {
             world.call(&connection, "close", Args::default()).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_5 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -2081,19 +1963,11 @@ fn shared_metrics_store_write(mut locals: Locals) -> BoxFuture<'static, Result> 
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_4, done_5).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_4, done_5).await?;
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -2168,11 +2042,7 @@ world.call(&connection, "execute", Args::new([statement.clone()])).await?;
 world.call(&connection, "execute", Args::new([text("INSERT INTO telemetry_state(key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"), Val::tuple([world.look_up("hermes_cli.observability.shared_metrics.store:_STORE_SCHEMA_VERSION").await?])])).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -2263,9 +2133,8 @@ fn shared_metrics_store_parse_state_timestamp(mut locals: Locals) -> BoxFuture<'
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(if world.get(&parsed, "tzinfo").await?.is_none() {
             Val::None
@@ -2307,11 +2176,7 @@ while !world.call(&this, "_create_package_in_transaction", Args::new([connection
 }
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -2345,9 +2210,8 @@ fn shared_metrics_store_create_package(mut locals: Locals) -> BoxFuture<'static,
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2706,11 +2570,7 @@ connection = entered_3;
 rows = world.call(&world.call(&connection, "execute", Args::new([text("SELECT package_id, payload_json FROM package_outbox WHERE exported_at IS NULL ORDER BY created_at, package_id")])).await?, "fetchall", Args::default()).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let exported = list(vec![]);
         let mut each_4 = Each::of(world, &rows).await?;
         while let Some(thing_5) = each_4.next(world).await? {
@@ -2758,12 +2618,7 @@ connection = entered_9;
 world.call(&connection, "execute", Args::new([text("UPDATE package_outbox SET exported_at = ? WHERE package_id = ? AND exported_at IS NULL"), Val::tuple([call(world, "hermes_cli.observability.shared_metrics.store:_isoformat", Args::new([call(world, "hermes_cli.observability.shared_metrics.store:_utc_now", Args::default()).await?])).await?, package_id.clone()])])).await?;
 Ok(Flow::Next)
 }).await;
-            match leave(world, &scope_7, done_8).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            leave(world, &scope_7, done_8).await?;
             world
                 .call(&exported, "append", Args::new([path.clone()]))
                 .await?;
@@ -2795,11 +2650,7 @@ connection = entered_4;
 rows = world.call(&world.call(&connection, "execute", Args::new([text("SELECT package_id FROM package_outbox WHERE exported_at IS NOT NULL AND exported_at < ? ORDER BY exported_at, package_id"), Val::tuple([cutoff_timestamp.clone()])])).await?, "fetchall", Args::default()).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_2, done_3).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_2, done_3).await?;
         let removable_package_ids = list(vec![]);
         let mut package_id = Val::None;
         let mut each_5 = Each::of(world, &rows).await?;
@@ -2862,12 +2713,7 @@ Ok(Flow::Next)
                     .await;
                 }
             }
-            match done_7? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_7?;
         }
         let scope_10 = world.call(&this, "_write", Args::default()).await?;
         let entered_12 = enter(world, &scope_10).await?;
@@ -2885,11 +2731,7 @@ world.call(&connection, "execute", Args::new([text("DELETE FROM package_outbox W
 world.call(&connection, "execute", Args::new([text("\n                    DELETE FROM counter_aggregates\n                    WHERE period_start < ? AND (value = packaged_value OR metric_name = ?) AND NOT EXISTS (\n                        SELECT 1 FROM package_outbox WHERE exported_at IS NULL\n                          AND substr(package_outbox.period_start, 1, 10)\n                              = counter_aggregates.period_start\n                    )\n                    "), Val::tuple([world.call(&world.call(&cutoff, "date", Args::default()).await?, "isoformat", Args::default()).await?, world.look_up("hermes_cli.observability.shared_metrics.store:DELIVERY_METRIC").await?])])).await?;
 Ok(Flow::Next)
 }).await;
-        match leave(world, &scope_10, done_11).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_10, done_11).await?;
         Ok(Val::None)
     })
 }
@@ -2969,12 +2811,7 @@ all_5 })])).await?, "fetchall", Args::default()).await?;
                         .await;
                     }
                 }
-                match done_8? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_8?;
             }
             world
                 .call(

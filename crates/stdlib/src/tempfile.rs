@@ -146,6 +146,15 @@ fn named_file(args: &Args) -> Result<Val> {
     }))
 }
 
+/// `tempfile.TemporaryFile`: the same without a name in the folder.
+fn temporary_file(args: &Args) -> Result<Val> {
+    let options = Options::with_default(args, 0, "w+b")?;
+    let file = Place::of(args, 4)?.make(|_, folder| tempfile::tempfile_in(folder))?;
+    let file = Arc::new(OwnedFd::from(file));
+    let name = descriptors::publish(&file);
+    Ok(Val::object(File::new(file, name.into(), &options)))
+}
+
 /// `tempfile.TemporaryDirectory`. The folder goes with the scope, with `cleanup`, or with the object.
 struct Folder {
     path: PathBuf,
@@ -229,6 +238,7 @@ pub(crate) static NAMES: Names = &[
     ),
     ("tempfile:mktemp", quick!(mktemp)),
     ("tempfile:NamedTemporaryFile", quick!(named_file)),
+    ("tempfile:TemporaryFile", quick!(temporary_file)),
     (
         "tempfile:TemporaryDirectory",
         class!(&[], quickly!(temporary_folder)),

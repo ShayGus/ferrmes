@@ -49,9 +49,8 @@ return Ok(Flow::Return(world.call(&value, "lower", Args::default()).await?));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .call(&normalize_provider, "__call__", Args::new([value.clone()]))

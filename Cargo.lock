@@ -1834,6 +1834,7 @@ dependencies = [
  "ferrmes-automation",
  "ferrmes-background",
  "ferrmes-base",
+ "ferrmes-boards",
  "ferrmes-busy",
  "ferrmes-clients",
  "ferrmes-commands",
@@ -2030,6 +2031,14 @@ dependencies = [
  "tracing-subscriber",
  "unicode-normalization",
  "uuid",
+]
+
+[[package]]
+name = "ferrmes-boards"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
 ]
 
 [[package]]
@@ -2435,8 +2444,16 @@ dependencies = [
 name = "ferrmes-shared"
 version = "0.1.0"
 dependencies = [
+ "ferrmes-access",
+ "ferrmes-base",
+ "ferrmes-helpers",
  "ferrmes-objects",
  "ferrmes-stdlib",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -2466,12 +2483,21 @@ dependencies = [
  "base16ct 1.0.0",
  "base64 0.22.1",
  "chrono",
+ "crc32fast",
  "dns-lookup",
  "fallible-iterator",
  "fancy-regex",
+ "ferrmes-access",
+ "ferrmes-background",
  "ferrmes-base",
+ "ferrmes-boards",
+ "ferrmes-conversation",
+ "ferrmes-helpers",
  "ferrmes-objects",
+ "ferrmes-pm",
+ "ferrmes-shared",
  "ferrmes-storage",
+ "ferrmes-talk",
  "form_urlencoded",
  "futures-util",
  "glob",
@@ -2484,6 +2510,7 @@ dependencies = [
  "jiff 1.1.1",
  "libc",
  "md-5",
+ "nix",
  "path-clean",
  "pathdiff",
  "percent-encoding",
