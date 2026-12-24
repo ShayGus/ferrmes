@@ -35,14 +35,11 @@ const PASSING: &[&str] = &[
 ];
 
 static STATUS: LazyLock<Regex> = LazyLock::new(|| {
-    python::pattern(
-        r"(?i)(?:\bHTTP\b|\bError code\b|\bstatus(?: code)?\b)\W{0,3}(\b[45]\d\d\b)",
-    )
+    python::pattern(r"(?i)(?:\bHTTP\b|\bError code\b|\bstatus(?: code)?\b)\W{0,3}(\b[45]\d\d\b)")
 });
 static CLASS: LazyLock<Regex> =
     LazyLock::new(|| python::pattern(r"^(?:[\w.]+\.)?([A-Z]\w*(?:Error|Timeout|Exception))\s*:"));
-static IDLE: LazyLock<Regex> =
-    LazyLock::new(|| python::pattern(r"idle for \d+s\s*\(limit \d+s\)"));
+static IDLE: LazyLock<Regex> = LazyLock::new(|| python::pattern(r"idle for \d+s\s*\(limit \d+s\)"));
 static COMMON_CLASS: LazyLock<Regex> =
     LazyLock::new(|| python::pattern(r"^(RuntimeError|Exception|ValueError|HTTPStatusError):\s*"));
 static OLD_CODE: LazyLock<Regex> =
@@ -278,9 +275,7 @@ fn action(reason: &str) -> &'static str {
             "Sign in again with /login (or `{relogin}` in a terminal), or pin a working provider with `hermes cron edit \
              {job_id} --provider <name>`, then `hermes cron run {job_id}` to retry."
         }
-        "model_not_found" => {
-            "Pick another model with `hermes cron edit {job_id} --model <name>`."
-        }
+        "model_not_found" => "Pick another model with `hermes cron edit {job_id} --model <name>`.",
         "upstream_blocked" => {
             "A firewall in front of the provider blocked the request (not your key): set a User-Agent via \
              `extra_headers` on the provider's custom_providers entry, or pin another provider with `hermes cron edit \
@@ -335,8 +330,7 @@ async fn old_login(near: &Live<'_>) -> Done<(String, String)> {
     if remedy(near, &json!(provider), "").await?.is_empty() {
         return Ok(Default::default());
     }
-    let selector: String =
-        ask(near, "hermes_constants:profile_cli_selector", json!([])).await?;
+    let selector: String = ask(near, "hermes_constants:profile_cli_selector", json!([])).await?;
     let command = if of_jobs.is_empty() {
         String::new()
     } else {
@@ -578,7 +572,9 @@ async fn note(
         };
         let named =
             json!({"job_name": get(job, "name"), "output_file": output, "failure_type": kind});
-        let Tuple { items: (trouble, _) } = near
+        let Tuple {
+            items: (trouble, _),
+        } = near
             .other("cron.incidents:upsert_incident")
             .call_named::<Tuple<(String, bool)>>("", json!([id, error]), named)
             .await?;
@@ -706,9 +702,11 @@ pub static RULES: &[Rule] = &[
             Ok(job.script_failed(&detail))
         }
     ),
-    plain!(copy!("script_failure_summary"), &[], |call, text: String| {
-        script_summary(&text)
-    }),
+    plain!(
+        copy!("script_failure_summary"),
+        &[],
+        |call, text: String| { script_summary(&text) }
+    ),
     flow!(
         copy!("source_failure_notice"),
         |call, job_name: String, job_id: String, text: String| async {
@@ -721,16 +719,18 @@ pub static RULES: &[Rule] = &[
         &[],
         |call, job_name: String, reason: String| blocked(&job_name, &reason)
     ),
-    plain!("cron.scheduler:_job_route_pinned", &[], |call, job: Plain| {
-        is_pinned(job.0.as_object()?)
-    }),
-    flow!(
-        "cron.scheduler:_fallback_chain_phrase",
-        |call, job: Option<Plain>| async {
-            let job = job.map(|Plain(job)| job);
-            backup(&near!(call), job.as_ref().and_then(Value::as_object)).await
-        }
+    plain!(
+        "cron.scheduler:_job_route_pinned",
+        &[],
+        |call, job: Plain| { is_pinned(job.0.as_object()?) }
     ),
+    flow!("cron.scheduler:_fallback_chain_phrase", |call,
+                                                    job: Option<
+        Plain,
+    >| async {
+        let job = job.map(|Plain(job)| job);
+        backup(&near!(call), job.as_ref().and_then(Value::as_object)).await
+    }),
     flow!(
         "cron.scheduler:_failure_streak_nudge",
         |call, job: Plain| async {
@@ -778,9 +778,7 @@ pub static RULES: &[Rule] = &[
     ),
     flow!(
         "cron.scheduler:_mark_incident_alerted",
-        |call, incident_id: Option<String>| async {
-            mark_told(&near!(call), incident_id).await
-        }
+        |call, incident_id: Option<String>| async { mark_told(&near!(call), incident_id).await }
     ),
     plain!(
         "cron.scheduler:stale_code_yield_labels",

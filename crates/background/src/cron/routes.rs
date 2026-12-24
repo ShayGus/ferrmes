@@ -77,7 +77,12 @@ async fn folder_in_pass(pass: &Live<'_>, name: &Value) -> Done<Option<HermesPath
 /// `_primary_routes(primary_home, strict_managed=…)`: the routes in the settings of the default profile.
 async fn read_routes(near: &Live<'_>, home: &HermesPath, is_strict: bool) -> Done<Value> {
     let scope = make(near, "agent.runtime_scope:scope_for_profile", json!([home])).await?;
-    let Truth(is_own) = ask(near, "hermes_cli.profile_env:is_process_home", json!([home])).await?;
+    let Truth(is_own) = ask(
+        near,
+        "hermes_cli.profile_env:is_process_home",
+        json!([home]),
+    )
+    .await?;
     let named = json!({"hydrate_secrets": false, "terminal": false, "stamp_home": !is_own});
     let bind = near.other("agent.runtime_scope:bind_state");
     let Plain(layers) = bind
@@ -164,12 +169,8 @@ async fn routes_of_pass<'a>(near: &Live<'a>, home: &HermesPath) -> Done<(Value, 
 /// `None` for the second one: they cannot be read. It is `_primary_route_tables_for_current_home()`.
 async fn tables(near: &Live<'_>) -> Done<Tuple<(Vec<Value>, Option<Vec<Value>>)>> {
     let read = async {
-        let AnyPath(primary) = ask(
-            near,
-            "hermes_constants:get_default_hermes_root",
-            json!([]),
-        )
-        .await?;
+        let AnyPath(primary) =
+            ask(near, "hermes_constants:get_default_hermes_root", json!([])).await?;
         let home = ask(near, "hermes_constants:get_hermes_home", json!([])).await?;
         let home = expanded(near, home).await?;
         if expanded(near, AnyPath(primary.clone())).await? == home {
@@ -312,8 +313,7 @@ async fn serves(this: &Live<'_>, platform: &Live<'_>, target: Option<Live<'_>>) 
         return Ok(false);
     }
     let place = Place::of(this, app_name(platform).await?, &target).await?;
-    let has_open_thread =
-        place.thread.is_some() && !THREADS_OF_CHATS.contains(&place.app.as_str());
+    let has_open_thread = place.thread.is_some() && !THREADS_OF_CHATS.contains(&place.app.as_str());
     let is_telegram = place.app == "telegram";
     let own = things(this, json!(this.child("_routes").await?)).await?;
     for route in &own {
@@ -606,13 +606,13 @@ pub const RULES: &[Rule] = &[
             read_routes(&Live::name(call, PASS), &primary_home, strict_managed.0).await
         }
     ),
+    flow!("cron.scheduler_preflight:_platform_key", |call| async {
+        app_name(&Live::argument(call, "platform")).await
+    }),
     flow!(
-        "cron.scheduler_preflight:_platform_key",
-        |call| async { app_name(&Live::argument(call, "platform")).await }
-    ),
-    flow!("cron.scheduler_preflight:SharedRouteAdapters.__init__", |call| {
-        start(call)
-    })
+        "cron.scheduler_preflight:SharedRouteAdapters.__init__",
+        |call| { start(call) }
+    )
     .keeps(&["self"]),
     flow!(
         "cron.scheduler_preflight:SharedRouteAdapters._live_own",
@@ -631,7 +631,9 @@ pub const RULES: &[Rule] = &[
             let this = Live::argument(call, "self");
             match now(&this, this.child("_owned").await?).await? {
                 Some(owned) => Ok(json!(owned)),
-                None => Ok(json!(Tuple { items: Vec::<Value>::new() })),
+                None => Ok(json!(Tuple {
+                    items: Vec::<Value>::new()
+                })),
             }
         }
     )

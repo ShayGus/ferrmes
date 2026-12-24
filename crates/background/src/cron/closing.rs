@@ -21,7 +21,8 @@ use super::{
     store::Store,
 };
 
-const EMPTY: &str = "Agent completed but produced empty response (model error, timeout, or misconfiguration)";
+const EMPTY: &str =
+    "Agent completed but produced empty response (model error, timeout, or misconfiguration)";
 const LOST: &str = "Fire claim ownership lost; stale result was discarded.";
 
 /// `fail_empty_response(d, final_response)`.
@@ -45,8 +46,7 @@ async fn interrupted(near: &Live<'_>, job: &Live<'_>, run: &Value, error: &Value
         };
         if let Err(error) = except(keep.await)? {
             let id = python::str_of(&id);
-            let text =
-                format!("Failed recording delivery_error for interrupted job {id}: {error}");
+            let text = format!("Failed recording delivery_error for interrupted job {id}: {error}");
             log_to(near, LOG, "debug", &text).await?;
         }
     }
@@ -112,17 +112,8 @@ impl End<'_, '_> {
         if let Some(owner) = owner {
             set(&mut named, "expected_fire_owner", owner.into());
         }
-        set(
-            &mut named,
-            "silent",
-            (self.is_good && !self.is_sent).into(),
-        );
-        if self
-            .delivery
-            .field::<Truth>("blocked_config")
-            .await?
-            .0
-        {
+        set(&mut named, "silent", (self.is_good && !self.is_sent).into());
+        if self.delivery.field::<Truth>("blocked_config").await?.0 {
             set(&mut named, "status", "blocked_config".into());
         }
         Ok(named)
@@ -284,12 +275,7 @@ async fn enter<'a>(near: &Live<'a>, job: &Job, run: &Value, record: &Value) -> D
         .part_of_named("", (), named)
         .await?;
     let snapshot = "cron.scheduler_delivery:_snapshot_delivery_job";
-    let snapshot = make(
-        near,
-        snapshot,
-        json!([Plain(Value::Object(job.clone()))]),
-    )
-    .await?;
+    let snapshot = make(near, snapshot, json!([Plain(Value::Object(job.clone()))])).await?;
     let home: String = ask(near, "hermes_constants:hermes_home_key", json!([])).await?;
     let bound = near
         .other("cron.execution_identity:_BoundCronExecution")

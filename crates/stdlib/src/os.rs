@@ -852,7 +852,10 @@ pub(crate) static NAMES: Names = &[
             Ok::<_, Error>(over(own.numbers().map(Val::from).to_vec()))
         }),
     ),
-    ("os:stat_result.__len__", quick!(|_: &Args| Ok::<_, Error>(10))),
+    (
+        "os:stat_result.__len__",
+        quick!(|_: &Args| Ok::<_, Error>(10)),
+    ),
     (
         "os:stat_result.__getitem__",
         quick!(|args: &Args| {

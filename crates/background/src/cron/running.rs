@@ -313,12 +313,7 @@ pub struct Owned<'a, 'b> {
 }
 
 impl<'a, 'b> Owned<'a, 'b> {
-    pub async fn enter(
-        near: &Live<'a>,
-        id: &str,
-        owner: &str,
-        token: &'b Live<'a>,
-    ) -> Done<Self> {
+    pub async fn enter(near: &Live<'a>, id: &str, owner: &str, token: &'b Live<'a>) -> Done<Self> {
         let home = home(near).await?;
         let home = HermesPath {
             path: files::resolve(&home.path),
