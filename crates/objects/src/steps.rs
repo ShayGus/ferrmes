@@ -15,14 +15,15 @@ use futures_util::{
 use crate::{
     Args, Error, Object, Result, Val, World,
     error::ErrorObject,
-    frame::{Frame, Work},
+    code::Gate,
+    frame::Work,
     task::Coroutine,
     value::lock,
 };
 
 /// A function that works until it gives a value, and goes on when the caller wants the next one.
 struct Paused {
-    frame: Arc<Frame>,
+    gate: Arc<Gate>,
     work: Mutex<Option<BoxFuture<'static, Result>>>,
     has_begun: Mutex<bool>,
     has_given: Mutex<bool>,
@@ -38,9 +39,9 @@ enum Next {
 
 impl Paused {
     fn new(work: Work) -> Self {
-        let frame = work.frame();
+        let gate = work.gate();
         Self {
-            frame,
+            gate,
             work: Mutex::new(Some(Box::pin(work.run()))),
             has_begun: Mutex::default(),
             has_given: Mutex::default(),
@@ -54,7 +55,7 @@ impl Paused {
             return self.from_the_list(sent);
         };
         if mem::replace(&mut *lock(&self.has_begun), true) {
-            if let Some(back) = lock(&self.frame.resume).take() {
+            if let Some(back) = lock(&self.gate.resume).take() {
                 back.send(sent).ok();
             }
         } else if let Err(error) = sent {
@@ -62,7 +63,7 @@ impl Paused {
         }
         let next = poll_fn(|context| match work.poll_unpin(context) {
             Poll::Ready(result) => Poll::Ready(Next::Ended(result)),
-            Poll::Pending => lock(&self.frame.given)
+            Poll::Pending => lock(&self.gate.given)
                 .take()
                 .map_or(Poll::Pending, |value| Poll::Ready(Next::Given(value))),
         })

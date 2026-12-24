@@ -24,7 +24,7 @@ use tokio::{
 };
 
 use crate::{
-    Args, Error, Key, Names, Native, Object, Path, Result, Val, builtins,
+    Args, Body, Error, Key, Names, Native, Object, Path, Result, Val, builtins,
     classes::{Class, ClassObject, Instance},
     error::ErrorObject,
     function::{self, Bound, Function, Method, Remembered},
@@ -44,6 +44,8 @@ pub struct World(Arc<Inner>);
 struct Inner {
     natives: HashMap<&'static str, &'static Native>,
     rules: HashMap<&'static str, &'static Rule>,
+    /// The functions of Hermes whose code works on the values of the store.
+    code: HashMap<&'static str, Body>,
     /// Reads a variable of the environment.
     variable: fn(&str) -> Option<String>,
     /// The values and functions that the store made already, by their name.
@@ -180,13 +182,18 @@ impl World {
         variable: fn(&str) -> Option<String>,
     ) -> Self {
         let all = builtins::NAMES.iter().copied().flatten();
-        let natives = all
-            .chain(names.into_iter().flatten())
-            .map(|(name, native)| (*name, native))
-            .collect();
+        let (mut natives, mut code) = (HashMap::new(), HashMap::new());
+        for (name, native) in all.chain(names.into_iter().flatten()) {
+            if let Native::Code(body) = native {
+                code.insert(*name, *body);
+            } else {
+                natives.insert(*name, native);
+            }
+        }
         Self(Arc::new(Inner {
             natives,
             rules: rules.into_iter().map(|rule| (rule.name, rule)).collect(),
+            code,
             variable,
             values: Mutex::default(),
             classes: Mutex::default(),
@@ -324,7 +331,7 @@ impl World {
 
     pub(crate) async fn call_function(&self, function: &Arc<Function>, mut args: Args) -> Result {
         let name = function.name.as_str();
-        if function.parameters.is_some() {
+        if function.is_made() {
             return function::run(function, &FunctionText::default(), args, self).await;
         }
         match self.0.natives.get(name) {
@@ -389,12 +396,17 @@ impl World {
         let function = function.as_object::<Function>();
         function.is_some_and(|function| {
             self.0.rules.contains_key(function.name.as_str())
+                || function.body(self).is_some()
                 || self.0.natives.contains_key(function.name.as_str())
         })
     }
 
     pub(crate) fn rule(&self, name: &str) -> Option<&'static Rule> {
         self.0.rules.get(name).copied()
+    }
+
+    pub(crate) fn code(&self, name: &str) -> Option<Body> {
+        self.0.code.get(name).copied()
     }
 
     pub(crate) fn remembered(&self, name: &str, key: &Key) -> Option<Val> {
@@ -467,7 +479,7 @@ impl World {
             Some(Native::Function(_)) => Val::object(Function::new(name)),
             Some(Native::Class { .. } | Native::Error(_)) => Val::object(Function::of_class(name)),
             Some(Native::Same(other)) => self.name(other)?,
-            Some(Native::Field(_)) => return Err(missing()),
+            Some(Native::Field(_) | Native::Code(_)) => return Err(missing()),
             None => {
                 let (module, path) = name.split_once(':').unwrap_or((name, ""));
                 if let Some(module) = self.module(module) {
@@ -1002,7 +1014,7 @@ impl World {
             return Some(class.0.name.clone());
         }
         let function = value.as_object::<Function>()?;
-        (function.parameters.is_none() && function.known.is_empty()).then(|| function.name.clone())
+        function.is_plain().then(|| function.name.clone())
     }
 
     /// Runs work as this thread, for a question of the Python program: the thread itself waits for the answer of Python

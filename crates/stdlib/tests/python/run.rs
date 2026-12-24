@@ -6,25 +6,25 @@ use std::{
     sync::{Arc, LazyLock, Mutex},
 };
 
-use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Native, Object, Result, Val, World};
+use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
 use serde_json::Value;
 
 type Later<'a, T = Val> = BoxFuture<'a, Result<T>>;
 
 static WORLD: LazyLock<World> = LazyLock::new(|| {
-    let own = [CONTEXT_NAMES];
-    World::new(own.into_iter().chain(ferrmes_stdlib::NAMES.iter().copied()))
+    World::new(names())
 });
+
+fn names() -> impl Iterator<Item = Names> {
+    let own = [CONTEXT_NAMES].into_iter();
+    let library = ferrmes_stdlib::NAMES.iter().copied();
+    own.chain(library).chain(ferrmes_storage::NAMES.iter().copied())
+}
 
 /// The classes that a class comes from.
 static BASES: LazyLock<HashMap<&str, &[&str]>> = LazyLock::new(|| {
-    let own = [CONTEXT_NAMES];
-    let all = own
-        .into_iter()
-        .chain(ferrmes_stdlib::NAMES.iter().copied())
-        .flatten();
-    all.filter_map(|(name, native)| match native {
+    names().flatten().filter_map(|(name, native)| match native {
         Native::Class { bases, .. } | Native::Error(bases) => Some((*name, *bases)),
         _ => None,
     })
@@ -108,9 +108,8 @@ fn named(name: String, is_module: bool) -> Val {
 }
 
 fn is_module(name: &str) -> bool {
-    let all = ferrmes_stdlib::NAMES.iter().copied().flatten();
-    let mut all = all
-        .chain(CONTEXT_NAMES)
+    let mut all = names()
+        .flatten()
         .map(|(name, _)| name.split_once(':').unwrap_or_default().0);
     name == "builtins"
         || all.any(|module| {

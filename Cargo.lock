@@ -1975,6 +1975,7 @@ dependencies = [
  "fancy-regex",
  "ferrmes-base",
  "ferrmes-objects",
+ "ferrmes-storage",
  "form_urlencoded",
  "futures-util",
  "glob",
@@ -2010,6 +2011,14 @@ dependencies = [
  "uuid",
  "uzers",
  "which",
+]
+
+[[package]]
+name = "ferrmes-storage"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
 ]
 
 [[package]]

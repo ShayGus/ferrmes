@@ -8,6 +8,7 @@
 mod asyncio;
 mod builtins;
 mod classes;
+mod code;
 pub mod codec;
 mod context;
 mod enumeration;
@@ -32,6 +33,7 @@ mod types;
 mod value;
 mod world;
 
+pub use code::{Body, Locals, Param, Shared};
 pub use context::{Context, NAMES as CONTEXT_NAMES, Variable};
 pub use error::Error;
 pub use moment::DateTime;
