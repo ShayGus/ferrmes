@@ -24,6 +24,8 @@ const WAIT: Duration = Duration::from_secs(30);
 const LIVE_OWNER_STALE: f64 = 7200.0;
 const CLAIM_HEADROOM: f64 = 3.0;
 const FINISHED: &str = "('completed','failed','unknown','cancelled','missed')";
+/// The states that the program with the run gave it: nobody may change them later.
+const BY_OWNER: [&str; 3] = ["completed", "failed", "cancelled"];
 const NEWEST_FIRST: &str = "ORDER BY julianday(claimed_at) DESC, claimed_at DESC, id DESC";
 
 /// What stops a run of a program that is gone.
@@ -40,6 +42,11 @@ pub type Run = Map<String, Value>;
 pub struct Owner {
     pub id: String,
     pub pid: i64,
+}
+
+/// `status in FIRER_FINISHED_STATES`.
+pub fn is_finished(status: &Value) -> bool {
+    status.as_str().is_some_and(|status| BY_OWNER.contains(&status))
 }
 
 impl Owner {
