@@ -8,7 +8,12 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     loose::{Float, to_text},
-    rules::{Rule, live::Live, macros::plain, values::is_true},
+    rules::{
+        Rule,
+        live::Live,
+        macros::plain,
+        values::{Tuple, is_true},
+    },
     step::{Step, log_error, new},
 };
 
@@ -23,7 +28,7 @@ pub(super) const RULES: &[Rule] = &[
         |call| {
             // The trace helps to find faults, so a fault of its own must not stop a turn.
             let default: Value = call.get("default").unwrap_or_default();
-            let args: Vec<Value> = call.get("args")?;
+            let Tuple { items: args }: Tuple<Vec<Value>> = call.get("args")?;
             let named: Value = call.get("kwargs")?;
             let work = Live::argument(&call, "fn");
             match work.make_named("", args, named).await {

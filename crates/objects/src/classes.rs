@@ -32,6 +32,14 @@ pub(crate) struct Class {
     is_outside: bool,
 }
 
+/// Whether this function belongs to a class of Hermes whose objects are only their fields, or errors.
+pub fn is_method_of_data(name: &str) -> bool {
+    let class = name
+        .rsplit_once('.')
+        .and_then(|(class, _)| Class::read(class));
+    class.is_some_and(|class| class.is_data())
+}
+
 impl Class {
     pub(crate) fn read(name: &str) -> Option<Arc<Self>> {
         Some(Arc::new(Self {

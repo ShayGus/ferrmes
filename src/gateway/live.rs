@@ -8,7 +8,7 @@ use std::{
 };
 
 use ferrmes_agent::{Agent, Outcome, Wanted, launch};
-use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Native, Val, World};
+use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Native, Val, World, is_method_of_data};
 use ferrmes_stdlib::{atexit, environ};
 use tokio::runtime::Runtime;
 
@@ -16,8 +16,13 @@ use super::{GatewayProblem, pieces};
 
 /// The store with the functions of Rust.
 pub(super) fn world() -> World {
-    let parts = parts().into_iter().filter(|(part, _)| is_here(part));
-    let names = names().chain(parts.flat_map(|(_, names)| names));
+    let parts = parts().into_iter().flat_map(|(part, lists)| {
+        let is_here = move |(name, native): &&(&str, Native)| {
+            is_here(part) || matches!(native, Native::Code(_)) && is_never_left_out(name)
+        };
+        lists.into_iter().flatten().filter(is_here)
+    });
+    let names = names().flatten().chain(parts);
     World::without(is_left_out, names, pieces::with_helpers(), environ::get)
 }
 
@@ -80,8 +85,13 @@ const WITH_THE_GATEWAY: [&str; 7] = [
     "logging.handlers",
 ];
 
-/// Whether the Python program has this module or function of Hermes. It cannot find a function that another function
-/// made (`<locals>`) by its name, so the store runs those that the gateway holds.
+/// Whether the store runs this function, also when the Python program has its module. Python cannot find a function
+/// that another function made (`<locals>`) by its name.
+fn is_never_left_out(name: &str) -> bool {
+    name.contains("<locals>") || is_method_of_data(name)
+}
+
+/// Whether the Python program has this module or function of Hermes.
 fn is_left_out(name: &str) -> bool {
     static PART_OF: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
         let names = parts().into_iter().flat_map(|(part, lists)| {
@@ -97,7 +107,7 @@ fn is_left_out(name: &str) -> bool {
         .contains(&module.split('.').next().unwrap_or_default());
     chosen() != "all"
         && !is_of_gateway
-        && !name.contains("<locals>")
+        && !is_never_left_out(name)
         && !WITH_THE_GATEWAY.contains(&module)
         && !PART_OF.get(module).is_some_and(|part| is_here(part))
 }

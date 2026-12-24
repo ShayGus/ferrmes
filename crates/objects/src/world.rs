@@ -200,20 +200,21 @@ impl World {
         rules: impl IntoIterator<Item = &'static Rule>,
         variable: fn(&str) -> Option<String>,
     ) -> Self {
-        Self::without(|_| false, names, rules, variable)
+        Self::without(|_| false, names.into_iter().flatten(), rules, variable)
     }
 
     /// The same, but the modules and functions that are left out stay in the Python program. The store still makes the
-    /// plain data and the errors of such a module itself.
+    /// plain data and the errors of such a module itself, so their methods must not be left out, see
+    /// [`is_method_of_data`](crate::is_method_of_data).
     pub fn without(
         is_left_out: fn(&str) -> bool,
-        names: impl IntoIterator<Item = Names>,
+        names: impl IntoIterator<Item = &'static (&'static str, Native)>,
         rules: impl IntoIterator<Item = &'static Rule>,
         variable: fn(&str) -> Option<String>,
     ) -> Self {
         let all = builtins::NAMES.iter().copied().flatten();
         let (mut natives, mut code) = (HashMap::new(), HashMap::new());
-        for (name, native) in all.chain(names.into_iter().flatten()) {
+        for (name, native) in all.chain(names) {
             if let Native::Code(body) = native {
                 code.insert(*name, *body);
             } else {
