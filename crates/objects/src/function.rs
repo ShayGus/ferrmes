@@ -188,13 +188,18 @@ impl Object for Function {
                 let module = self.name.split(':').next().unwrap_or_default();
                 return world.look_up(&format!("{module}:__dict__")).await.map(Some);
             }
-            Ok(
-                if self.is_class || world.is_native(&format!("{}.{name}", self.name)) {
-                    world.name(&format!("{}.{name}", self.name)).ok()
-                } else {
-                    None
-                },
-            )
+            let whole = format!("{}.{name}", self.name);
+            if !self.is_class && !world.is_native(&whole) {
+                return Ok(None);
+            }
+            if !self.is_class || world.is_native(&self.name) {
+                return Ok(world.name(&whole).ok());
+            }
+            // The Python program has the class, such as one of pydantic, and knows its members.
+            match world.look_up(&whole).await {
+                Err(error) if error.class() != "builtins:AttributeError" => Err(error),
+                found => Ok(found.ok()),
+            }
         })
     }
 
