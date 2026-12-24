@@ -1,0 +1,40 @@
+[package]
+name = "ferrmes-net"
+description = "A part of ferrmes. HTTP and web sockets, for the chat apps and for the web address of the gateway."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+ferrmes-base.workspace = true
+base64.workspace = true
+brotli-decompressor.workspace = true
+cookie_store.workspace = true
+flate2.workspace = true
+futures-util.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+percent-encoding.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+socket2.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+tokio-tungstenite.workspace = true
+tokio-util = { workspace = true, features = ["io"] }
+tower-http.workspace = true
+tower-service.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+zstd.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

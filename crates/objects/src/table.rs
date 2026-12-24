@@ -9,6 +9,11 @@ use crate::Val;
 /// The content of a dictionary, in the order in which the keys came.
 pub type Table = IndexMap<Key, Val>;
 
+/// What a table has under a name.
+pub(crate) fn of_name<'a>(table: &'a Table, name: &str) -> Option<&'a Val> {
+    table.get(&Key::from(name))
+}
+
 /// A value as a key. Two keys are the same when `==` of Python says so: `1`, `1.0` and `True` are one key.
 #[derive(Clone)]
 pub struct Key(pub Val);

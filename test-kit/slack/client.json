@@ -1,0 +1,4156 @@
+{
+ "files": {
+  "note.txt": "a note",
+  "empty.bin": ""
+ },
+ "cases": {
+  "message": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "chat_postMessage",
+     "args": {
+      "channel": "C1",
+      "text": "hello é 😀 & <x>",
+      "thread_ts": "1.1",
+      "mrkdwn": true,
+      "blocks": [
+       {
+        "type": "section",
+        "text": {
+         "type": "mrkdwn",
+         "text": "é*x*"
+        }
+       }
+      ],
+      "reply_broadcast": null
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.postMessage",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "text": "hello é 😀 & <x>",
+      "blocks": [
+       {
+        "type": "section",
+        "text": {
+         "type": "mrkdwn",
+         "text": "é*x*"
+        }
+       }
+      ],
+      "thread_ts": "1.1",
+      "mrkdwn": true
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "message_no_unfurl": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "chat_postMessage",
+     "args": {
+      "channel": "C1",
+      "text": "",
+      "unfurl_links": false,
+      "unfurl_media": false
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.postMessage",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "text": "",
+      "unfurl_links": false,
+      "unfurl_media": false
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "ephemeral": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "chat_postEphemeral",
+     "args": {
+      "channel": "C1",
+      "user": "U1",
+      "text": "only you",
+      "thread_ts": null
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.postEphemeral",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "user": "U1",
+      "text": "only you"
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "update": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "chat_update",
+     "args": {
+      "channel": "C1",
+      "ts": "1.2",
+      "text": "new",
+      "blocks": []
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.update",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "ts": "1.2",
+      "text": "new",
+      "blocks": []
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "update_files": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "chat_update",
+     "args": {
+      "channel": "C1",
+      "ts": "1.2",
+      "text": "new",
+      "file_ids": [
+       "F1",
+       "F2"
+      ]
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.update",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "ts": "1.2",
+      "text": "new",
+      "file_ids": "F1,F2"
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "delete": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "chat_delete",
+     "args": {
+      "channel": "C1",
+      "ts": "1.2"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.delete",
+     "query": [
+      [
+       "channel",
+       "C1"
+      ],
+      [
+       "ts",
+       "1.2"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "stream_start": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "chat_startStream",
+     "args": {
+      "channel": "C1",
+      "thread_ts": "1.1",
+      "markdown_text": "a",
+      "recipient_user_id": "U1",
+      "recipient_team_id": null
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.startStream",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "thread_ts": "1.1",
+      "markdown_text": "a",
+      "recipient_user_id": "U1"
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "stream_append": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "chat_appendStream",
+     "args": {
+      "channel": "C1",
+      "ts": "1.2",
+      "markdown_text": "b"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.appendStream",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "ts": "1.2",
+      "markdown_text": "b"
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "stream_stop": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "chat_stopStream",
+     "args": {
+      "channel": "C1",
+      "ts": "1.2",
+      "blocks": [
+       {
+        "type": "section",
+        "text": {
+         "type": "mrkdwn",
+         "text": "é*x*"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.stopStream",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "ts": "1.2",
+      "blocks": [
+       {
+        "type": "section",
+        "text": {
+         "type": "mrkdwn",
+         "text": "é*x*"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "status": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "assistant_threads_setStatus",
+     "args": {
+      "channel_id": "C1",
+      "thread_ts": "1.1",
+      "status": "is thinking..."
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/assistant.threads.setStatus",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel_id": "C1",
+      "thread_ts": "1.1",
+      "status": "is thinking..."
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "status_messages": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "assistant_threads_setStatus",
+     "args": {
+      "channel_id": "C1",
+      "thread_ts": "1.1",
+      "status": "x",
+      "loading_messages": [
+       "a",
+       "b"
+      ]
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/assistant.threads.setStatus",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel_id": "C1",
+      "thread_ts": "1.1",
+      "status": "x",
+      "loading_messages": [
+       "a",
+       "b"
+      ]
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "title": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "assistant_threads_setTitle",
+     "args": {
+      "channel_id": "C1",
+      "thread_ts": "1.1",
+      "title": "A title & more"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/assistant.threads.setTitle",
+     "query": [
+      [
+       "channel_id",
+       "C1"
+      ],
+      [
+       "thread_ts",
+       "1.1"
+      ],
+      [
+       "title",
+       "A title & more"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "prompts": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "assistant_threads_setSuggestedPrompts",
+     "args": {
+      "channel_id": "C1",
+      "thread_ts": "1.1",
+      "prompts": [
+       {
+        "title": "a",
+        "message": "b"
+       }
+      ]
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/assistant.threads.setSuggestedPrompts",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel_id": "C1",
+      "prompts": [
+       {
+        "title": "a",
+        "message": "b"
+       }
+      ],
+      "thread_ts": "1.1"
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "prompts_title": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "assistant_threads_setSuggestedPrompts",
+     "args": {
+      "channel_id": "C1",
+      "prompts": [],
+      "title": "t"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/assistant.threads.setSuggestedPrompts",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel_id": "C1",
+      "prompts": [],
+      "title": "t"
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "view": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "views_open",
+     "args": {
+      "trigger_id": "1.2.3",
+      "view": {
+       "type": "modal",
+       "blocks": [
+        {
+         "type": "section",
+         "text": {
+          "type": "mrkdwn",
+          "text": "é*x*"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/views.open",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "trigger_id": "1.2.3",
+      "view": {
+       "type": "modal",
+       "blocks": [
+        {
+         "type": "section",
+         "text": {
+          "type": "mrkdwn",
+          "text": "é*x*"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "auth": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "auth_team": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {
+      "team_id": "T1"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [
+      [
+       "team_id",
+       "T1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "open_user": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "conversations_open",
+     "args": {
+      "users": [
+       "U1",
+       "U2"
+      ]
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/conversations.open",
+     "query": [
+      [
+       "users",
+       "U1,U2"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "open_text": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "conversations_open",
+     "args": {
+      "users": "U1"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/conversations.open",
+     "query": [
+      [
+       "users",
+       "U1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "react": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "reactions_add",
+     "args": {
+      "channel": "C1",
+      "timestamp": "1.2",
+      "name": "eyes"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/reactions.add",
+     "query": [
+      [
+       "channel",
+       "C1"
+      ],
+      [
+       "name",
+       "eyes"
+      ],
+      [
+       "timestamp",
+       "1.2"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "unreact": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "reactions_remove",
+     "args": {
+      "channel": "C1",
+      "timestamp": "1.2",
+      "name": "eyes"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/reactions.remove",
+     "query": [
+      [
+       "channel",
+       "C1"
+      ],
+      [
+       "name",
+       "eyes"
+      ],
+      [
+       "timestamp",
+       "1.2"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "info": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "conversations_info",
+     "args": {
+      "channel": "C1"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/conversations.info",
+     "query": [
+      [
+       "channel",
+       "C1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "info_more": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "conversations_info",
+     "args": {
+      "channel": "C1",
+      "include_num_members": true,
+      "include_locale": false
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/conversations.info",
+     "query": [
+      [
+       "channel",
+       "C1"
+      ],
+      [
+       "include_locale",
+       "0"
+      ],
+      [
+       "include_num_members",
+       "1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "replies": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "conversations_replies",
+     "args": {
+      "channel": "C1",
+      "ts": "1.1",
+      "limit": 30,
+      "inclusive": true,
+      "latest": null
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/conversations.replies",
+     "query": [
+      [
+       "channel",
+       "C1"
+      ],
+      [
+       "inclusive",
+       "1"
+      ],
+      [
+       "limit",
+       "30"
+      ],
+      [
+       "ts",
+       "1.1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "history": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "conversations_history",
+     "args": {
+      "channel": "C1",
+      "limit": 1,
+      "oldest": "1.0",
+      "inclusive": false
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/conversations.history",
+     "query": [
+      [
+       "channel",
+       "C1"
+      ],
+      [
+       "inclusive",
+       "0"
+      ],
+      [
+       "limit",
+       "1"
+      ],
+      [
+       "oldest",
+       "1.0"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "list": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "conversations_list",
+     "args": {
+      "types": [
+       "public_channel",
+       "private_channel"
+      ],
+      "limit": 200,
+      "exclude_archived": true,
+      "cursor": "dXNlcg=="
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/conversations.list",
+     "query": [
+      [
+       "cursor",
+       "dXNlcg=="
+      ],
+      [
+       "exclude_archived",
+       "1"
+      ],
+      [
+       "limit",
+       "200"
+      ],
+      [
+       "types",
+       "public_channel,private_channel"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "own_list": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "users_conversations",
+     "args": {
+      "types": "public_channel,private_channel",
+      "limit": 200,
+      "exclude_archived": true,
+      "cursor": null
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/users.conversations",
+     "query": [
+      [
+       "exclude_archived",
+       "1"
+      ],
+      [
+       "limit",
+       "200"
+      ],
+      [
+       "types",
+       "public_channel,private_channel"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "user": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "users_info",
+     "args": {
+      "user": "U1"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/users.info",
+     "query": [
+      [
+       "user",
+       "U1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "users": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "users_list",
+     "args": {
+      "limit": 200,
+      "cursor": "a=b&c d+e"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/users.list",
+     "query": [
+      [
+       "cursor",
+       "a=b&c d+e"
+      ],
+      [
+       "limit",
+       "200"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "file": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_info",
+     "args": {
+      "file": "F1"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/files.info",
+     "query": [
+      [
+       "file",
+       "F1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "connect": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "apps_connections_open",
+     "args": {
+      "app_token": "xapp-1"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 40\r\n\r\n{\"ok\": true, \"url\": \"wss://x/?ticket=1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/apps.connections.open",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xapp-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "url": "wss://x/?ticket=1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "direct_json": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "api_call",
+     "args": {
+      "api_method": "chat.startStream",
+      "json": {
+       "channel": "C1",
+       "chunks": [
+        {
+         "type": "x"
+        }
+       ],
+       "none": null
+      }
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.startStream",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "chunks": [
+       {
+        "type": "x"
+       }
+      ],
+      "none": null
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "direct_params": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "api_call",
+     "args": {
+      "api_method": "users.info",
+      "http_verb": "GET",
+      "params": {
+       "user": "U1",
+       "n": 1.5,
+       "yes": true,
+       "no": false,
+       "none": null,
+       "list": [
+        "a",
+        "b"
+       ]
+      }
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/users.info",
+     "query": [
+      [
+       "list",
+       "a"
+      ],
+      [
+       "list",
+       "b"
+      ],
+      [
+       "n",
+       "1.5"
+      ],
+      [
+       "no",
+       "0"
+      ],
+      [
+       "user",
+       "U1"
+      ],
+      [
+       "yes",
+       "1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "direct_data": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "api_call",
+     "args": {
+      "api_method": "chat.postMessage",
+      "data": {
+       "channel": "C1",
+       "text": "a b"
+      }
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.postMessage",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": "channel=C1&text=a+b"
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "direct_empty": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "api_call",
+     "args": {
+      "api_method": "auth.test"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "direct_token": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "api_call",
+     "args": {
+      "api_method": "auth.test",
+      "params": {
+       "token": "xoxb-other"
+      }
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-other",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "direct_token_json": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "api_call",
+     "args": {
+      "api_method": "auth.test",
+      "json": {
+       "token": "xoxb-other",
+       "a": 1
+      }
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-other",
+     "body": {
+      "a": 1
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "direct_json_get": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "api_call",
+     "args": {
+      "api_method": "auth.test",
+      "http_verb": "GET",
+      "json": {
+       "a": 1
+      }
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackRequestError",
+     "text": "Json data can only be submitted as POST requests. GET requests should use the 'params' argument."
+    }
+   ]
+  },
+  "token_spaces": {
+   "token": " xoxb-1\n",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "own_token": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "chat_postMessage",
+     "args": {
+      "channel": "C1",
+      "text": "x",
+      "token": "xoxb-1"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.postMessage",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "text": "x"
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "wrong_channel": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "chat_postMessage",
+     "args": {
+      "channel": "C1",
+      "text": "x"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 43\r\n\r\n{\"ok\": false, \"error\": \"channel_not_found\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.postMessage",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "text": "x"
+     }
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/chat.postMessage, status: 200)\nThe server responded with: {'ok': False, 'error': 'channel_not_found'}",
+     "status": 200,
+     "data": {
+      "ok": false,
+      "error": "channel_not_found"
+     },
+     "retry-after": null
+    }
+   ]
+  },
+  "wrong_with_more": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "chat_postMessage",
+     "args": {
+      "channel": "C1",
+      "text": "x"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 161\r\n\r\n{\"ok\": false, \"error\": \"invalid_blocks\", \"errors\": [\"a 'quoted' \\\"one\\\"\"], \"response_metadata\": {\"messages\": [\"[ERROR] é\\n\"]}, \"n\": null, \"yes\": true, \"f\": 1.5}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.postMessage",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "text": "x"
+     }
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/chat.postMessage, status: 200)\nThe server responded with: {'ok': False, 'error': 'invalid_blocks', 'errors': ['a \\'quoted\\' \"one\"'], 'response_metadata': {'messages': ['[ERROR] é\\n']}, 'n': None, 'yes': True, 'f': 1.5}",
+     "status": 200,
+     "data": {
+      "ok": false,
+      "error": "invalid_blocks",
+      "errors": [
+       "a 'quoted' \"one\""
+      ],
+      "response_metadata": {
+       "messages": [
+        "[ERROR] é\n"
+       ]
+      },
+      "n": null,
+      "yes": true,
+      "f": 1.5
+     },
+     "retry-after": null
+    }
+   ]
+  },
+  "too_many": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "chat_postMessage",
+     "args": {
+      "channel": "C1",
+      "text": "x"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 37\r\nRetry-After: 7\r\n\r\n{\"ok\": false, \"error\": \"ratelimited\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.postMessage",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "text": "x"
+     }
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/chat.postMessage, status: 429)\nThe server responded with: {'ok': False, 'error': 'ratelimited'}",
+     "status": 429,
+     "data": {
+      "ok": false,
+      "error": "ratelimited"
+     },
+     "retry-after": "7"
+    }
+   ]
+  },
+  "too_many_get": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "users_info",
+     "args": {
+      "user": "U1"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 37\r\nRetry-After: 7\r\n\r\n{\"ok\": false, \"error\": \"ratelimited\"}"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/users.info",
+     "query": [
+      [
+       "user",
+       "U1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/users.info, status: 429)\nThe server responded with: {'ok': False, 'error': 'ratelimited'}",
+     "status": 429,
+     "data": {
+      "ok": false,
+      "error": "ratelimited"
+     },
+     "retry-after": "7"
+    }
+   ]
+  },
+  "server_error_json": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 37\r\n\r\n{\"ok\": false, \"error\": \"fatal_error\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/auth.test, status: 500)\nThe server responded with: {'ok': False, 'error': 'fatal_error'}",
+     "status": 500,
+     "data": {
+      "ok": false,
+      "error": "fatal_error"
+     },
+     "retry-after": null
+    }
+   ]
+  },
+  "server_error_page": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/html\r\nContent-Length: 17\r\n\r\n<html>down</html>"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/auth.test, status: 503)\nThe server responded with: {}",
+     "status": 503,
+     "data": {},
+     "retry-after": null
+    }
+   ]
+  },
+  "server_error_text": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: 14\r\n\r\nupstream error"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/auth.test, status: 502)\nThe server responded with: upstream error",
+     "status": 502,
+     "data": "upstream error",
+     "retry-after": null
+    }
+   ]
+  },
+  "ok_but_500": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 12\r\n\r\n{\"ok\": true}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/auth.test, status: 500)\nThe server responded with: {'ok': True}",
+     "status": 500,
+     "data": {
+      "ok": true
+     },
+     "retry-after": null
+    }
+   ]
+  },
+  "not_modified": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 201 Created\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 12\r\n\r\n{\"ok\": true}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/auth.test, status: 201)\nThe server responded with: {'ok': True}",
+     "status": 201,
+     "data": {
+      "ok": true
+     },
+     "retry-after": null
+    }
+   ]
+  },
+  "no_ok": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 14\r\n\r\n{\"error\": \"x\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/auth.test, status: 200)\nThe server responded with: {'error': 'x'}",
+     "status": 200,
+     "data": {
+      "error": "x"
+     },
+     "retry-after": null
+    }
+   ]
+  },
+  "empty_object": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 2\r\n\r\n{}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/auth.test, status: 200)\nThe server responded with: {}",
+     "status": 200,
+     "data": {},
+     "retry-after": null
+    }
+   ]
+  },
+  "empty_body": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 0\r\n\r\n"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/auth.test, status: 200)\nThe server responded with: None",
+     "status": 200,
+     "data": null,
+     "retry-after": null
+    }
+   ]
+  },
+  "spaces": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 4\r\n\r\n  \n "
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/auth.test, status: 200)\nThe server responded with: None",
+     "status": 200,
+     "data": null,
+     "retry-after": null
+    }
+   ]
+  },
+  "null": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 4\r\n\r\nnull"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/auth.test, status: 200)\nThe server responded with: None",
+     "status": 200,
+     "data": null,
+     "retry-after": null
+    }
+   ]
+  },
+  "zero": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 1\r\n\r\n0"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/auth.test, status: 200)\nThe server responded with: 0",
+     "status": 200,
+     "data": 0,
+     "retry-after": null
+    }
+   ]
+  },
+  "number": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 1\r\n\r\n5"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "builtins:AttributeError",
+     "text": "'int' object has no attribute 'get'"
+    }
+   ]
+  },
+  "text_json": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 4\r\n\r\n\"ok\""
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "builtins:AttributeError",
+     "text": "'str' object has no attribute 'get'"
+    }
+   ]
+  },
+  "list_json": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 3\r\n\r\n[1]"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "builtins:AttributeError",
+     "text": "'list' object has no attribute 'get'"
+    }
+   ]
+  },
+  "empty_list": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 2\r\n\r\n[]"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/auth.test, status: 200)\nThe server responded with: []",
+     "status": 200,
+     "data": [],
+     "retry-after": null
+    }
+   ]
+  },
+  "true_json": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 4\r\n\r\ntrue"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "builtins:AttributeError",
+     "text": "'bool' object has no attribute 'get'"
+    }
+   ]
+  },
+  "plain_text": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 4\r\n\r\nfine"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "builtins:AttributeError",
+     "text": "'str' object has no attribute 'get'"
+    }
+   ]
+  },
+  "plain_text_empty": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 0\r\n\r\n"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/auth.test, status: 200)\nThe server responded with: ",
+     "status": 200,
+     "data": "",
+     "retry-after": null
+    }
+   ]
+  },
+  "page": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 18\r\n\r\n<html>login</html>"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/auth.test, status: 200)\nThe server responded with: {}",
+     "status": 200,
+     "data": {},
+     "retry-after": null
+    }
+   ]
+  },
+  "no_kind": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\n{\"ok\": true}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/auth.test, status: 200)\nThe server responded with: {}",
+     "status": 200,
+     "data": {},
+     "retry-after": null
+    }
+   ]
+  },
+  "other_json_kind": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.slack+json\r\nContent-Length: 12\r\n\r\n{\"ok\": true}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "big_letters_kind": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: Application/JSON\r\nContent-Length: 12\r\n\r\n{\"ok\": true}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "broken_json": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 10\r\n\r\n{\"ok\": tru"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "Unexpectedly failed to read the response body: Received a response in a non-JSON format: {\"ok\": tru\nThe server responded with: <ClientResponse(http://{HOST}/api/auth.test) [200 OK]>\n<CIMultiDictProxy('Content-Type': 'application/json', 'Content-Length': '10')>\n\nThe server responded with: <ClientResponse(http://{HOST}/api/auth.test) [200 OK]>\n<CIMultiDictProxy('Content-Type': 'application/json', 'Content-Length': '10')>\n"
+    }
+   ]
+  },
+  "broken_json_long": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 267\r\n\r\n  <html>\r\n  <body>\néééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\n</html>"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "Unexpectedly failed to read the response body: Received a response in a non-JSON format: <html><body>éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé...\nThe server responded with: <ClientResponse(http://{HOST}/api/auth.test) [200 OK]>\n<CIMultiDictProxy('Content-Type': 'application/json', 'Content-Length': '267')>\n\nThe server responded with: <ClientResponse(http://{HOST}/api/auth.test) [200 OK]>\n<CIMultiDictProxy('Content-Type': 'application/json', 'Content-Length': '267')>\n"
+    }
+   ]
+  },
+  "half_letters": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 46\r\n\r\n{\"ok\": true, \"text\": \"a\\ud83d b \\ud83d\\ude00\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "text": "a� b 😀"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "deep_answer": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 45\r\nX-OAuth-Scopes: chat:write\r\n\r\n{\"ok\": true, \"a\": {\"b\": [1, 2.0, null, \"x\"]}}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "a": {
+       "b": [
+        1,
+        2.0,
+        null,
+        "x"
+       ]
+      }
+     },
+     "status": 200,
+     "scopes": "chat:write"
+    }
+   ]
+  },
+  "drop_then_ok": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "chat_postMessage",
+     "args": {
+      "channel": "C1",
+      "text": "x"
+     }
+    }
+   ],
+   "answers": [
+    "drop",
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.postMessage",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "text": "x"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/chat.postMessage",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "text": "x"
+     }
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "drop_two_times": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "chat_postMessage",
+     "args": {
+      "channel": "C1",
+      "text": "x"
+     }
+    }
+   ],
+   "answers": [
+    "drop",
+    "drop"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/chat.postMessage",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "text": "x"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/chat.postMessage",
+     "query": [],
+     "content-type": "application/json;charset=utf-8",
+     "authorization": "Bearer xoxb-1",
+     "body": {
+      "channel": "C1",
+      "text": "x"
+     }
+    }
+   ],
+   "gave": [
+    {
+     "error": "aiohttp:ServerDisconnectedError",
+     "text": "Server disconnected"
+    }
+   ]
+  },
+  "drop_get": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "users_info",
+     "args": {
+      "user": "U1"
+     }
+    }
+   ],
+   "answers": [
+    "drop",
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/users.info",
+     "query": [
+      [
+       "user",
+       "U1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    },
+    {
+     "method": "GET",
+     "path": "/api/users.info",
+     "query": [
+      [
+       "user",
+       "U1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "cut": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 100\r\n\r\n{"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "aiohttp:ClientPayloadError",
+     "text": "Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 1 of 100 bytes).'>"
+    }
+   ]
+  },
+  "no_http": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "hello, this is no HTTP\r\n\r\n"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "aiohttp:ClientResponseError",
+     "text": "400, message=\"Bad status line:\\n  Expected HTTP/, RTSP/ or ICE/:\\n\\n  b'hello, this is no HTTP'\\n    ^\", url='http://{HOST}/api/auth.test'"
+    }
+   ]
+  },
+  "wait": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    }
+   ],
+   "answers": [
+    "wait"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "builtins:TimeoutError",
+     "text": ""
+    }
+   ]
+  },
+  "two_calls": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "auth_test",
+     "args": {}
+    },
+    {
+     "name": "users_info",
+     "args": {
+      "user": "U1"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}",
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 40\r\n\r\n{\"ok\": false, \"error\": \"user_not_found\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/auth.test",
+     "query": [],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    },
+    {
+     "method": "GET",
+     "path": "/api/users.info",
+     "query": [
+      [
+       "user",
+       "U1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "ts": "1.2",
+      "channel": "C1"
+     },
+     "status": 200,
+     "scopes": null
+    },
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/users.info, status: 200)\nThe server responded with: {'ok': False, 'error': 'user_not_found'}",
+     "status": 200,
+     "data": {
+      "ok": false,
+      "error": "user_not_found"
+     },
+     "retry-after": null
+    }
+   ]
+  },
+  "upload_path": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_upload_v2",
+     "args": {
+      "channel": "C1",
+      "file": "{DIR}/note.txt",
+      "thread_ts": "1.1",
+      "initial_comment": "look"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {LENGTH}\r\n\r\n{\"ok\": true, \"upload_url\": \"http://{HOST}/upload/1?a=b\", \"file_id\": \"F1\"}",
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\n\r\nOK - 6",
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 58\r\n\r\n{\"ok\": true, \"files\": [{\"id\": \"F1\", \"title\": \"note.txt\"}]}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/files.getUploadURLExternal",
+     "query": [
+      [
+       "filename",
+       "note.txt"
+      ],
+      [
+       "length",
+       "6"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/upload/1",
+     "query": [
+      [
+       "a",
+       "b"
+      ]
+     ],
+     "content-type": "application/octet-stream",
+     "authorization": null,
+     "body": "a note"
+    },
+    {
+     "method": "POST",
+     "path": "/api/files.completeUploadExternal",
+     "query": [
+      [
+       "channel_id",
+       "C1"
+      ],
+      [
+       "files",
+       "[{\"id\": \"F1\", \"title\": \"note.txt\"}]"
+      ],
+      [
+       "initial_comment",
+       "look"
+      ],
+      [
+       "thread_ts",
+       "1.1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "files": [
+       {
+        "id": "F1",
+        "title": "note.txt"
+       }
+      ],
+      "file": {
+       "id": "F1",
+       "title": "note.txt"
+      }
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "upload_name": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_upload_v2",
+     "args": {
+      "channel": "C1",
+      "file": "{DIR}/note.txt",
+      "filename": "other name.txt",
+      "title": "T",
+      "initial_comment": "",
+      "thread_ts": null
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {LENGTH}\r\n\r\n{\"ok\": true, \"upload_url\": \"http://{HOST}/upload/1?a=b\", \"file_id\": \"F1\"}",
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\n\r\nOK - 6",
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 58\r\n\r\n{\"ok\": true, \"files\": [{\"id\": \"F1\", \"title\": \"note.txt\"}]}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/files.getUploadURLExternal",
+     "query": [
+      [
+       "filename",
+       "other name.txt"
+      ],
+      [
+       "length",
+       "6"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/upload/1",
+     "query": [
+      [
+       "a",
+       "b"
+      ]
+     ],
+     "content-type": "application/octet-stream",
+     "authorization": null,
+     "body": "a note"
+    },
+    {
+     "method": "POST",
+     "path": "/api/files.completeUploadExternal",
+     "query": [
+      [
+       "channel_id",
+       "C1"
+      ],
+      [
+       "files",
+       "[{\"id\": \"F1\", \"title\": \"T\"}]"
+      ],
+      [
+       "initial_comment",
+       ""
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "files": [
+       {
+        "id": "F1",
+        "title": "note.txt"
+       }
+      ],
+      "file": {
+       "id": "F1",
+       "title": "note.txt"
+      }
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "upload_content": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_upload_v2",
+     "args": {
+      "channel": "C1",
+      "content": "é text",
+      "filename": "a.md"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {LENGTH}\r\n\r\n{\"ok\": true, \"upload_url\": \"http://{HOST}/upload/1?a=b\", \"file_id\": \"F1\"}",
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\n\r\nOK - 6",
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 58\r\n\r\n{\"ok\": true, \"files\": [{\"id\": \"F1\", \"title\": \"note.txt\"}]}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/files.getUploadURLExternal",
+     "query": [
+      [
+       "filename",
+       "a.md"
+      ],
+      [
+       "length",
+       "7"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/upload/1",
+     "query": [
+      [
+       "a",
+       "b"
+      ]
+     ],
+     "content-type": "application/octet-stream",
+     "authorization": null,
+     "body": "é text"
+    },
+    {
+     "method": "POST",
+     "path": "/api/files.completeUploadExternal",
+     "query": [
+      [
+       "channel_id",
+       "C1"
+      ],
+      [
+       "files",
+       "[{\"id\": \"F1\", \"title\": \"a.md\"}]"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "files": [
+       {
+        "id": "F1",
+        "title": "note.txt"
+       }
+      ],
+      "file": {
+       "id": "F1",
+       "title": "note.txt"
+      }
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "upload_content_no_name": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_upload_v2",
+     "args": {
+      "channel": "C1",
+      "content": "text"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {LENGTH}\r\n\r\n{\"ok\": true, \"upload_url\": \"http://{HOST}/upload/1?a=b\", \"file_id\": \"F1\"}",
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\n\r\nOK - 6",
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 58\r\n\r\n{\"ok\": true, \"files\": [{\"id\": \"F1\", \"title\": \"note.txt\"}]}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/files.getUploadURLExternal",
+     "query": [
+      [
+       "filename",
+       "Uploaded file"
+      ],
+      [
+       "length",
+       "4"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/upload/1",
+     "query": [
+      [
+       "a",
+       "b"
+      ]
+     ],
+     "content-type": "application/octet-stream",
+     "authorization": null,
+     "body": "text"
+    },
+    {
+     "method": "POST",
+     "path": "/api/files.completeUploadExternal",
+     "query": [
+      [
+       "channel_id",
+       "C1"
+      ],
+      [
+       "files",
+       "[{\"id\": \"F1\", \"title\": \"Uploaded file\"}]"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "files": [
+       {
+        "id": "F1",
+        "title": "note.txt"
+       }
+      ],
+      "file": {
+       "id": "F1",
+       "title": "note.txt"
+      }
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "upload_empty": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_upload_v2",
+     "args": {
+      "channel": "C1",
+      "file": "{DIR}/empty.bin"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {LENGTH}\r\n\r\n{\"ok\": true, \"upload_url\": \"http://{HOST}/upload/1?a=b\", \"file_id\": \"F1\"}",
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\n\r\nOK - 6",
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 58\r\n\r\n{\"ok\": true, \"files\": [{\"id\": \"F1\", \"title\": \"note.txt\"}]}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/files.getUploadURLExternal",
+     "query": [
+      [
+       "filename",
+       "empty.bin"
+      ],
+      [
+       "length",
+       "0"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/upload/1",
+     "query": [
+      [
+       "a",
+       "b"
+      ]
+     ],
+     "content-type": "application/octet-stream",
+     "authorization": null,
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/api/files.completeUploadExternal",
+     "query": [
+      [
+       "channel_id",
+       "C1"
+      ],
+      [
+       "files",
+       "[{\"id\": \"F1\", \"title\": \"empty.bin\"}]"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "files": [
+       {
+        "id": "F1",
+        "title": "note.txt"
+       }
+      ],
+      "file": {
+       "id": "F1",
+       "title": "note.txt"
+      }
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "upload_two": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_upload_v2",
+     "args": {
+      "channel": "C1",
+      "initial_comment": "both",
+      "thread_ts": "1.1",
+      "file_uploads": [
+       {
+        "file": "{DIR}/note.txt",
+        "filename": "a.txt"
+       },
+       {
+        "content": "b",
+        "title": "B",
+        "alt_txt": "a picture",
+        "snippet_type": "python",
+        "highlight_type": "python"
+       }
+      ]
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {LENGTH}\r\n\r\n{\"ok\": true, \"upload_url\": \"http://{HOST}/upload/1?a=b\", \"file_id\": \"F1\"}",
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {LENGTH}\r\n\r\n{\"ok\": true, \"upload_url\": \"http://{HOST}/upload/2\", \"file_id\": \"F2\"}",
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\n\r\nOK - 6",
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\n\r\nOK - 6",
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 51\r\n\r\n{\"ok\": true, \"files\": [{\"id\": \"F1\"}, {\"id\": \"F2\"}]}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/files.getUploadURLExternal",
+     "query": [
+      [
+       "filename",
+       "a.txt"
+      ],
+      [
+       "length",
+       "6"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/api/files.getUploadURLExternal",
+     "query": [
+      [
+       "alt_txt",
+       "a picture"
+      ],
+      [
+       "filename",
+       "Uploaded file"
+      ],
+      [
+       "length",
+       "1"
+      ],
+      [
+       "snippet_type",
+       "python"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/upload/1",
+     "query": [
+      [
+       "a",
+       "b"
+      ]
+     ],
+     "content-type": "application/octet-stream",
+     "authorization": null,
+     "body": "a note"
+    },
+    {
+     "method": "POST",
+     "path": "/upload/2",
+     "query": [],
+     "content-type": "application/octet-stream",
+     "authorization": null,
+     "body": "b"
+    },
+    {
+     "method": "POST",
+     "path": "/api/files.completeUploadExternal",
+     "query": [
+      [
+       "channel_id",
+       "C1"
+      ],
+      [
+       "files",
+       "[{\"id\": \"F1\", \"title\": \"a.txt\"}, {\"id\": \"F2\", \"title\": \"B\", \"highlight_type\": \"python\"}]"
+      ],
+      [
+       "initial_comment",
+       "both"
+      ],
+      [
+       "thread_ts",
+       "1.1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "files": [
+       {
+        "id": "F1"
+       },
+       {
+        "id": "F2"
+       }
+      ]
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  },
+  "upload_no_file": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_upload_v2",
+     "args": {
+      "channel": "C1",
+      "file": "{DIR}/missing.txt"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [],
+   "gave": [
+    {
+     "error": "builtins:FileNotFoundError",
+     "text": "[Errno 2] No such file or directory: b'{DIR}/missing.txt'"
+    }
+   ]
+  },
+  "upload_folder": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_upload_v2",
+     "args": {
+      "channel": "C1",
+      "file": "{DIR}"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [],
+   "gave": [
+    {
+     "error": "builtins:IsADirectoryError",
+     "text": "[Errno 21] Is a directory: b'{DIR}'"
+    }
+   ]
+  },
+  "upload_nothing": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_upload_v2",
+     "args": {
+      "channel": "C1"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 42\r\n\r\n{\"ok\": true, \"ts\": \"1.2\", \"channel\": \"C1\"}"
+   ],
+   "requests": [],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackRequestError",
+     "text": "Any of file, content, and file_uploads must be specified."
+    }
+   ]
+  },
+  "upload_refused": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_upload_v2",
+     "args": {
+      "channel": "C1",
+      "content": "x",
+      "filename": "a"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 48\r\n\r\n{\"ok\": false, \"error\": \"not_allowed_token_type\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/files.getUploadURLExternal",
+     "query": [
+      [
+       "filename",
+       "a"
+      ],
+      [
+       "length",
+       "1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/files.getUploadURLExternal, status: 200)\nThe server responded with: {'ok': False, 'error': 'not_allowed_token_type'}",
+     "status": 200,
+     "data": {
+      "ok": false,
+      "error": "not_allowed_token_type"
+     },
+     "retry-after": null
+    }
+   ]
+  },
+  "upload_not_taken": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_upload_v2",
+     "args": {
+      "channel": "C1",
+      "content": "x",
+      "filename": "a"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {LENGTH}\r\n\r\n{\"ok\": true, \"upload_url\": \"http://{HOST}/upload/1?a=b\", \"file_id\": \"F1\"}",
+    "HTTP/1.1 507 Insufficient Storage\r\nContent-Type: text/plain\r\nContent-Length: 8\r\n\r\nno space"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/files.getUploadURLExternal",
+     "query": [
+      [
+       "filename",
+       "a"
+      ],
+      [
+       "length",
+       "1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/upload/1",
+     "query": [
+      [
+       "a",
+       "b"
+      ]
+     ],
+     "content-type": "application/octet-stream",
+     "authorization": null,
+     "body": "x"
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackRequestError",
+     "text": "Failed to upload a file (status: 507, body: no space, filename: a, title: a)"
+    }
+   ]
+  },
+  "upload_not_taken_page": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_upload_v2",
+     "args": {
+      "channel": "C1",
+      "content": "x",
+      "filename": "a",
+      "title": "t"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {LENGTH}\r\n\r\n{\"ok\": true, \"upload_url\": \"http://{HOST}/upload/1?a=b\", \"file_id\": \"F1\"}",
+    "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/html\r\nContent-Length: 6\r\n\r\n<html>"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/files.getUploadURLExternal",
+     "query": [
+      [
+       "filename",
+       "a"
+      ],
+      [
+       "length",
+       "1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/upload/1",
+     "query": [
+      [
+       "a",
+       "b"
+      ]
+     ],
+     "content-type": "application/octet-stream",
+     "authorization": null,
+     "body": "x"
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackRequestError",
+     "text": "Failed to upload a file (status: 500, body: {}, filename: a, title: t)"
+    }
+   ]
+  },
+  "upload_not_shown": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_upload_v2",
+     "args": {
+      "channel": "C1",
+      "content": "x",
+      "filename": "a"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {LENGTH}\r\n\r\n{\"ok\": true, \"upload_url\": \"http://{HOST}/upload/1?a=b\", \"file_id\": \"F1\"}",
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\n\r\nOK - 6",
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 43\r\n\r\n{\"ok\": false, \"error\": \"channel_not_found\"}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/files.getUploadURLExternal",
+     "query": [
+      [
+       "filename",
+       "a"
+      ],
+      [
+       "length",
+       "1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/upload/1",
+     "query": [
+      [
+       "a",
+       "b"
+      ]
+     ],
+     "content-type": "application/octet-stream",
+     "authorization": null,
+     "body": "x"
+    },
+    {
+     "method": "POST",
+     "path": "/api/files.completeUploadExternal",
+     "query": [
+      [
+       "channel_id",
+       "C1"
+      ],
+      [
+       "files",
+       "[{\"id\": \"F1\", \"title\": \"a\"}]"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "slack_sdk.errors:SlackApiError",
+     "text": "The request to the Slack API failed. (url: http://{HOST}/api/files.completeUploadExternal, status: 200)\nThe server responded with: {'ok': False, 'error': 'channel_not_found'}",
+     "status": 200,
+     "data": {
+      "ok": false,
+      "error": "channel_not_found"
+     },
+     "retry-after": null
+    }
+   ]
+  },
+  "upload_no_files": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_upload_v2",
+     "args": {
+      "channel": "C1",
+      "content": "x",
+      "filename": "a"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {LENGTH}\r\n\r\n{\"ok\": true, \"upload_url\": \"http://{HOST}/upload/1?a=b\", \"file_id\": \"F1\"}",
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\n\r\nOK - 6",
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 12\r\n\r\n{\"ok\": true}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/files.getUploadURLExternal",
+     "query": [
+      [
+       "filename",
+       "a"
+      ],
+      [
+       "length",
+       "1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/upload/1",
+     "query": [
+      [
+       "a",
+       "b"
+      ]
+     ],
+     "content-type": "application/octet-stream",
+     "authorization": null,
+     "body": "x"
+    },
+    {
+     "method": "POST",
+     "path": "/api/files.completeUploadExternal",
+     "query": [
+      [
+       "channel_id",
+       "C1"
+      ],
+      [
+       "files",
+       "[{\"id\": \"F1\", \"title\": \"a\"}]"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "error": "builtins:TypeError",
+     "text": "object of type 'NoneType' has no len()"
+    }
+   ]
+  },
+  "upload_drop": {
+   "token": "xoxb-1",
+   "calls": [
+    {
+     "name": "files_upload_v2",
+     "args": {
+      "channel": "C1",
+      "content": "x",
+      "filename": "a"
+     }
+    }
+   ],
+   "answers": [
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {LENGTH}\r\n\r\n{\"ok\": true, \"upload_url\": \"http://{HOST}/upload/1?a=b\", \"file_id\": \"F1\"}",
+    "drop",
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 6\r\n\r\nOK - 6",
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: 58\r\n\r\n{\"ok\": true, \"files\": [{\"id\": \"F1\", \"title\": \"note.txt\"}]}"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/files.getUploadURLExternal",
+     "query": [
+      [
+       "filename",
+       "a"
+      ],
+      [
+       "length",
+       "1"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    },
+    {
+     "method": "POST",
+     "path": "/upload/1",
+     "query": [
+      [
+       "a",
+       "b"
+      ]
+     ],
+     "content-type": "application/octet-stream",
+     "authorization": null,
+     "body": "x"
+    },
+    {
+     "method": "POST",
+     "path": "/upload/1",
+     "query": [
+      [
+       "a",
+       "b"
+      ]
+     ],
+     "content-type": "application/octet-stream",
+     "authorization": null,
+     "body": "x"
+    },
+    {
+     "method": "POST",
+     "path": "/api/files.completeUploadExternal",
+     "query": [
+      [
+       "channel_id",
+       "C1"
+      ],
+      [
+       "files",
+       "[{\"id\": \"F1\", \"title\": \"a\"}]"
+      ]
+     ],
+     "content-type": "application/x-www-form-urlencoded",
+     "authorization": "Bearer xoxb-1",
+     "body": ""
+    }
+   ],
+   "gave": [
+    {
+     "data": {
+      "ok": true,
+      "files": [
+       {
+        "id": "F1",
+        "title": "note.txt"
+       }
+      ],
+      "file": {
+       "id": "F1",
+       "title": "note.txt"
+      }
+     },
+     "status": 200,
+     "scopes": null
+    }
+   ]
+  }
+ }
+}
