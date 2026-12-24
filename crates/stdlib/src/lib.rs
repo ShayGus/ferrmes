@@ -6,15 +6,10 @@
 //!
 //! A method of an object is a name too: `pathlib:Path.exists` gets the path as its first argument.
 
-#![expect(
-    dead_code,
-    reason = "the parts for processes, JSON and patterns use them"
-)]
-
 mod arguments;
 pub mod atexit;
+mod base64;
 mod clock;
-pub mod codec;
 mod collections;
 mod contextlib;
 mod copy;
@@ -26,7 +21,10 @@ mod fcntl;
 mod fnmatch;
 mod forms;
 mod functools;
+mod hashlib;
+mod inspect;
 mod io;
+mod ipaddress;
 mod iterate;
 mod itertools;
 pub mod json;
@@ -35,8 +33,8 @@ mod operator;
 mod os;
 mod os_path;
 mod pathlib;
-mod percent;
 mod prelude;
+mod psutil;
 mod queue;
 mod random;
 mod re;
@@ -44,11 +42,15 @@ mod record;
 mod shutil;
 mod signal;
 mod socket;
+mod sqlite3;
 mod stat;
 mod subprocess;
 pub mod sys;
+mod system;
 mod tempfile;
+mod texts;
 mod time;
+mod traceback;
 mod types;
 mod urllib_parse;
 mod weakref;
@@ -58,6 +60,7 @@ use ferrmes_objects::Names;
 /// All lists of names, for [`ferrmes_objects::World::new`].
 pub static NAMES: &[Names] = &[
     atexit::NAMES,
+    base64::NAMES,
     collections::NAMES,
     contextlib::NAMES,
     copy::NAMES,
@@ -66,13 +69,18 @@ pub static NAMES: &[Names] = &[
     fcntl::NAMES,
     fnmatch::NAMES,
     functools::NAMES,
+    hashlib::NAMES,
+    inspect::NAMES,
     io::NAMES,
+    ipaddress::NAMES,
     itertools::NAMES,
     json::NAMES,
     operator::NAMES,
     os::NAMES,
     os_path::NAMES,
     pathlib::NAMES,
+    psutil::NAMES,
+    psutil::WORDS,
     queue::NAMES,
     random::NAMES,
     re::NAMES,
@@ -80,11 +88,17 @@ pub static NAMES: &[Names] = &[
     signal::NAMES,
     socket::CONSTANTS,
     socket::NAMES,
+    sqlite3::ALL[0],
+    sqlite3::ALL[1],
     stat::NAMES,
     subprocess::NAMES,
     sys::NAMES,
+    system::ERRNO,
+    system::NAMES,
     tempfile::NAMES,
+    texts::NAMES,
     time::NAMES,
+    traceback::NAMES,
     types::NAMES,
     urllib_parse::NAMES,
     weakref::NAMES,

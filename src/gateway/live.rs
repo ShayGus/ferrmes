@@ -6,8 +6,8 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-use ferrmes_agent::{Agent, launch};
-use ferrmes_objects::{CONTEXT_NAMES, Names, Val, World};
+use ferrmes_agent::{Agent, Outcome, Wanted, launch};
+use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Val, World};
 use ferrmes_stdlib::environ;
 use tokio::runtime::Runtime;
 
@@ -15,7 +15,7 @@ use super::{GatewayProblem, pieces};
 
 /// The store with all functions of Rust.
 pub(super) fn world() -> World {
-    World::with_rules(names(), pieces::all(), environ::get)
+    World::with_rules(names(), pieces::with_helpers(), environ::get)
 }
 
 fn names() -> impl Iterator<Item = Names> {
@@ -29,11 +29,22 @@ fn names() -> impl Iterator<Item = Names> {
     .chain(ferrmes_web_objects::names())
 }
 
-/// Runs `hermes` with these arguments. Its Python code starts, and it asks for the gateway when it is ready for it.
+/// Runs `hermes` with these arguments. Its Python code starts, and it asks for the gateway when it is ready for it. Then
+/// the gateway runs alone, up to the first question for the agent.
 pub(super) fn run(
     runtime: &Runtime,
     arguments: Vec<OsString>,
 ) -> Result<ExitStatus, GatewayProblem> {
+    match run_command(runtime, arguments.clone())? {
+        Outcome::Ended(status) => Ok(status),
+        Outcome::Wanted(wanted) => {
+            run_gateway(runtime, arguments, wanted).map_err(GatewayProblem::Loop)?;
+            Ok(ExitStatus::default())
+        }
+    }
+}
+
+fn run_command(runtime: &Runtime, arguments: Vec<OsString>) -> Result<Outcome, GatewayProblem> {
     let world = world();
     let agent = Arc::new(Agent::new(move || launch::command(arguments.clone())));
     world.connect(Arc::clone(&agent) as _);
@@ -47,16 +58,48 @@ pub(super) fn run(
         .block_on(runtime, work)
         .map_err(GatewayProblem::Loop)?;
     let end = Arc::into_inner(end).and_then(OnceLock::into_inner);
-    Ok(end.transpose()?.unwrap_or_default())
+    Ok(end
+        .transpose()?
+        .unwrap_or_else(|| Outcome::Ended(ExitStatus::default())))
 }
 
+/// Does what `run_gateway` of `hermes_cli/gateway.py` does with the gateway. The last step ends the process.
+fn run_gateway(runtime: &Runtime, arguments: Vec<OsString>, wanted: Wanted) -> Result<(), Error> {
+    let world = world();
+    world.connect(Arc::new(Agent::new(move || {
+        launch::command(arguments.clone())
+    })));
+    let own = world.clone();
+    let work = async move {
+        let run = own.function("gateway.run_exit_backstop:exit_after_teardown");
+        let start = own.name("gateway.run_bootstrap:start_gateway")?;
+        let mut args = wanted.args.clone();
+        args.items.insert(0, start);
+        let gateway = wanted.context(&own).scope(own.run(&run, args));
+        let code = match gateway.await {
+            Ok(is_good) => i32::from(!own.is_true(&is_good).await?),
+            Err(error) if error.class() == "builtins:SystemExit" => match error.args().first() {
+                None | Some(Val::None) => 0,
+                Some(code) => code
+                    .int()
+                    .and_then(|code| i32::try_from(code).ok())
+                    .unwrap_or(1),
+            },
+            Err(error) => return Err(error),
+        };
+        let end = own.function("gateway.run:_exit_after_graceful_shutdown");
+        own.run(&end, Args::new([code.into()])).await
+    };
+    world.block_on(runtime, work).map(drop)
+}
+
+#[cfg(test)]
+mod plugin;
 #[cfg(test)]
 mod turn;
 
 #[cfg(test)]
 mod tests {
-    use ferrmes_objects::Args;
-
     use super::*;
 
     #[test]
