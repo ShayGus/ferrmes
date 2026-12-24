@@ -265,8 +265,8 @@ mod tests {
     use super::*;
     use opus2::{Application, Encoder};
 
-    const ANN: Id = Id(7);
-    const BOB: Id = Id(8);
+    const ANN: Id = 7;
+    const BOB: Id = 8;
 
     /// Speaks for so many packets of 20 milliseconds. Returns the moment after them.
     fn speak(
