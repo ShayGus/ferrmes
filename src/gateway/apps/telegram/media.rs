@@ -543,9 +543,9 @@ pub(super) async fn remove(path: Option<String>) {
 
 /// A rule that sends one file. `$file` is the name of the argument with the path or the address.
 macro_rules! send {
-    ($method:literal, $file:ident, [$($more:ident),*], |$adapter:ident, $send:ident| $work:expr) => {
+    ($name:literal, $file:ident, [$($more:ident),*], |$adapter:ident, $send:ident| $work:expr) => {
         flow!(
-            concat!("plugins.platforms.telegram.adapter:TelegramAdapter.", $method),
+            concat!("plugins.platforms.telegram.adapter:TelegramAdapter.", $name),
             needs!(uploads!(""), limits!()),
             |call, chat_id: Value, $file: String, caption: Option<String>, reply_to: Value, metadata: Option<Dict>| async {
                 let $adapter = Adapter::of(call).with_own_uploads()?;
@@ -569,6 +569,12 @@ fn not_connected() -> Done<Value> {
     value(&failed("Not connected"))
 }
 
+/// These functions also do the work of the helpers that only they call:
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._caption_1024` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._media_send_kwargs` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._missing_media_path_error` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._send_voice_bubble` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._warn_then` of Hermes
 pub(super) const RULES: &[Rule] = &[
     send!("send_voice", audio_path, [kwargs], |adapter, send| async {
         if adapter.is("_bot", false) {

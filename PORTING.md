@@ -19,12 +19,12 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Queue and turns | 94 | 44,066 | 1,969 | 1,700 | 1,793 | 1,693 |
 | Who may write, and which chat | 50 | 18,531 | 1,050 | 900 | 1,038 | 900 |
 | Commands and chat control | 177 | 60,150 | 2,406 | 1,373 | 1,733 | 1,368 |
-| Chat apps | 183 | 62,909 | 3,318 | 0 | 3,318 | 0 |
+| Chat apps | 183 | 62,909 | 3,318 | 762 | 3,317 | 762 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 808 | 1,308 | 808 |
 | Relay | 20 | 6,970 | 320 | 0 | 310 | 0 |
 | Life of the gateway | 62 | 18,298 | 880 | 39 | 880 | 39 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 279 | 1,263 | 279 |
-| **All** | 793 | 285,706 | 13,898 | 6,258 | 12,888 | 6,246 |
+| **All** | 793 | 285,706 | 13,898 | 7,020 | 12,887 | 7,008 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -91,6 +91,10 @@ The table counts each of these as not in Rust. Their pieces have no other work l
 The older terminal server of Hermes (`tui_gateway`) can also run as a program of its own, without a gateway. A gateway answers most requests of a client itself, and gives only some of them to this server. So a part of its code runs only without a gateway, and does not need Rust code. `python3 test-kit/not_reached.py --write` finds these functions in the code of Hermes: a function stays in the count if any code that a gateway can reach has its name, also for an error or a rare command. `test-kit/lists/not_reached.tsv` has the exact reason of each one. `test-kit/lists/ran.tsv` has the functions that ran in real gateways, with the number of test cases in which each one ran. `test-kit/ran.py` records it in about 6 minutes. A function that ran is never in the other list.
 
 <!-- test-kit/pieces.py writes this list -->
+
+**Only the command `hermes setup` calls it, and that is no gateway.**
+
+- `plugins.platforms.telegram.adapter`: interactive_setup
 
 **It needs an open chat of the older server, and a gateway has none there.**
 

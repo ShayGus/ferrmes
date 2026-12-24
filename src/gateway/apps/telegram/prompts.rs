@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use super::{
     ADAPTER, Done,
     adapter::{Adapter, settings},
-    buttons::{button, escape, html_form, in_twos, keyboard, label, words},
+    buttons::{all_words, button, escape, html_form, in_twos, keyboard, label, words},
     errors::Problem,
     message::needs,
     picker,
@@ -23,7 +23,7 @@ use crate::gateway::{
     rules::{
         Rule,
         live::Live,
-        macros::{flow, for_python},
+        macros::{flow, for_python, plain},
         values::{Dict, Object, Tuple, to_text},
     },
 };
@@ -255,7 +255,62 @@ pub(super) async fn many_choices<'a>(
     keyboard(near, rows).await
 }
 
+/// A line of Hermes for the card of a permission. Its first word is bold.
+async fn bold_label(near: &Live<'_>, key: &str) -> Done<String> {
+    let line = words(near, key, json!({})).await?;
+    Ok(match line.split_once(':') {
+        Some((label, rest)) => format!("<b>{}:</b>{}", escape(label), escape(rest)),
+        None => format!("<b>{}</b>", escape(&line)),
+    })
+}
+
+/// These functions also do the work of the helpers that only they call:
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._send_prompt` of Hermes
+/// - `plugins.platforms.telegram.adapter:_bold_label_html` of Hermes
 pub(super) const RULES: &[Rule] = &[
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter._EA_HEADER",
+        |call| async {
+            let near = Live::argument(call, "self");
+            let text = words(&near, "gateway.exec_approval.header", json!({})).await?;
+            Ok(format!("⚠️ <b>{}</b>\n\n", escape(&text)))
+        }
+    ),
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter._EA_REASON_LABEL",
+        |call| async {
+            let near = Live::argument(call, "self");
+            let text = words(&near, "gateway.exec_approval.reason_label", json!({})).await?;
+            Ok(format!("{}: ", escape(&text)))
+        }
+    ),
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter._EA_SMART_DENY_LINE",
+        |call| async {
+            let near = Live::argument(call, "self");
+            let line = bold_label(&near, "gateway.exec_approval.smart_deny_line").await?;
+            Ok(format!("\n\n{line}"))
+        }
+    ),
+    plain!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter._ea_escape",
+        &[],
+        |call, text: String| escape(&text)
+    ),
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter._EA_ACTION_LABELS",
+        |call| async {
+            const ANSWERS: [&str; 4] = ["once", "session", "always", "deny"];
+            // They are shorter than the usual words, because two buttons share a row on a phone.
+            let texts = ANSWERS.map(|answer| label(&format!("approval.action_{answer}")));
+            let texts = all_words(&Live::argument(call, "self"), texts).await?;
+            let labels = ANSWERS
+                .map(str::to_owned)
+                .into_iter()
+                .zip(texts.map(Value::from));
+            Ok(labels.collect::<Map<_, _>>())
+        }
+    ),
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter._send_control_message",
         prompt!(),

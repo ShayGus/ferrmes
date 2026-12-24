@@ -14,7 +14,8 @@ use super::{
     polling::{IS_STOPPING, LAST_NEWS, NOW, ROUND, ROUND_START, STALL},
     received::change,
     recovery::RECOVERY,
-    tasks::{is_running, start},
+    stop::NAMES,
+    tasks::{event_loop, is_running, keep, start},
 };
 use crate::gateway::{
     access::ask::is_a,
@@ -488,6 +489,26 @@ async fn can_call(object: &Live<'_>, method: &str) -> Done<bool> {
 
 const MOST_LOOKS: &str = ":_INGRESS_DISPATCH_STALL_HEARTBEATS";
 
+/// Asks for the name of the bot in the background, because a message names other bots and not this one. The person can
+/// have given the bot a new name.
+async fn ask_name_again(adapter: &Live<'_>) -> Done<()> {
+    if is_running(adapter.child(NAMES).await?.as_ref()).await?
+        || adapter.call::<Truth>("_bot_identity_is_fresh", ()).await?.0
+        || event_loop(adapter).await.is_err()
+    {
+        return Ok(());
+    }
+    let work = adapter.later("_refresh_bot_identity", ()).await?;
+    let task = start(adapter, work).await?;
+    adapter.set(NAMES, &task).await?;
+    if let Some(running) = adapter.child("_background_tasks").await?
+        && running.is_one_of(&["builtins:set"]).await?
+    {
+        keep(adapter, &task).await?;
+    }
+    Ok(())
+}
+
 pub(super) const RULES: &[Rule] = &[
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter._polling_heartbeat_loop",
@@ -553,6 +574,10 @@ pub(super) const RULES: &[Rule] = &[
         "plugins.platforms.telegram.adapter:TelegramAdapter._bot_identity_refresh_loop",
         &["name"],
         |call| async { Adapter::of(call).keep_name().await }
+    ),
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter._schedule_bot_identity_recheck",
+        |call| async { ask_name_again(&Live::argument(call, "self")).await }
     ),
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter._refresh_bot_identity",

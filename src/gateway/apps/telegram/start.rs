@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use super::{
     ADAPTER, Done,
     adapter::Adapter,
+    batches::read,
     errors::Problem,
     polling::{IS_BROKEN, TAKES_NEWS, closes},
     received::change,
@@ -18,7 +19,7 @@ use super::{
 use crate::gateway::{
     access::ask::is_a,
     delivery::caught,
-    python::{repr, strip, yes_or_no},
+    python::{repr, strip, whole_number, yes_or_no},
     rules::{
         HermesError, Rule,
         live::Live,
@@ -585,6 +586,48 @@ impl<'a> Adapter<'a> {
         Ok(())
     }
 
+    /// The menu of commands of a forum. A forum does not use the menu that all groups have.
+    async fn send_menu_to_forum(&self, message: &Live<'_>) -> Done<()> {
+        const COMMANDS: &str = "hermes_cli.commands_platforms";
+        const KNOWN: &str = "_forum_command_registered";
+        let (near, own) = (&self.it, self.name());
+        let Some(chat) = message.child("chat").await? else {
+            return Ok(());
+        };
+        let [is_forum, id] = read(&chat, ["is_forum", "id"]).await?;
+        if !is_true(&is_forum) {
+            return Ok(());
+        }
+        let id = whole_number(&id).ok_or_else(for_python)?;
+        if near
+            .part(KNOWN)
+            .await?
+            .call::<bool>("__contains__", [id])
+            .await?
+        {
+            return Ok(());
+        }
+        let most: Value = near
+            .function(&format!("{COMMANDS}:telegram_menu_max_commands"), ())
+            .await?;
+        let find = Object::name(&format!("{COMMANDS}:telegram_menu_commands"));
+        let found = near
+            .other("asyncio:to_thread")
+            .part_of_named("", [find], json!({"max_commands": most}))
+            .await?;
+        let commands = found.item(0).await?.ok_or_else(for_python)?;
+        let rows = near.part_of("_bot_commands", [&commands]).await?;
+        let place = nested("telegram:BotCommandScopeChat", &json!([id]));
+        near.call_named::<Value>("_bot.set_my_commands", [&rows], json!({"scope": place}))
+            .await?;
+        near.call::<()>(&format!("{KNOWN}.add"), [id]).await?;
+        tracing::info!(
+            "[{own}] Lazy-registered {} commands for forum chat {id}",
+            rows.length().await?
+        );
+        Ok(())
+    }
+
     /// The slow work after the start. No fault of it stops the bot.
     async fn work_after_start(&self) -> Done<()> {
         let (near, own) = (&self.it, self.name());
@@ -747,6 +790,21 @@ pub(super) const RULES: &[Rule] = &[
         "plugins.platforms.telegram.adapter:TelegramAdapter._register_command_menu",
         &["name"],
         |call| async { Adapter::of(call).send_menu().await }
+    ),
+    flow!(
+        "plugins.platforms.telegram.adapter:TelegramAdapter._ensure_forum_commands",
+        &["name"],
+        |call| async {
+            let (adapter, message) = (Adapter::of(call), Live::argument(call, "message"));
+            let work = async { caught(adapter.send_menu_to_forum(&message).await) };
+            // Two first messages must not make the menu two times.
+            if let Err(error) = adapter.it.hold("_forum_lock", work).await? {
+                let shown = Problem::new(&adapter.it, error).await?.shown;
+                let own = adapter.name();
+                tracing::warn!("[{own}] Forum command lazy-registration failed: {shown}");
+            }
+            Ok(())
+        }
     ),
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter._bot_commands",

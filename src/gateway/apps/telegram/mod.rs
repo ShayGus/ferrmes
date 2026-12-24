@@ -4,10 +4,12 @@ mod adapter;
 mod addresses;
 mod admission;
 mod album;
+mod alone;
 mod answers;
 mod arrivals;
 mod batches;
 mod buttons;
+mod cards;
 mod code;
 mod codes;
 mod connections;
@@ -16,6 +18,7 @@ mod drafts;
 mod edit;
 mod errors;
 mod events;
+mod facts;
 mod files;
 mod first_round;
 mod gates;
@@ -35,6 +38,7 @@ mod parts;
 mod pauses;
 mod people;
 mod picker;
+mod pictures;
 mod plain;
 mod polling;
 mod prompts;
@@ -45,12 +49,14 @@ mod rich_send;
 mod routes;
 mod send;
 mod sent;
+mod settings;
 mod stars;
 mod start;
 mod state;
 mod stop;
 mod tasks;
 mod topics;
+mod typing;
 mod updates;
 mod watch;
 mod words;
@@ -65,10 +71,12 @@ const ADAPTER: &str = "plugins.platforms.telegram.adapter";
 pub(in crate::gateway) const RULES: &[&[Rule]] = &[
     album::RULES,
     admission::RULES,
+    alone::RULES,
     answers::RULES,
     arrivals::RULES,
     batches::RULES,
     buttons::RULES,
+    cards::RULES,
     code::RULES,
     codes::RULES,
     connections::RULES,
@@ -77,6 +85,7 @@ pub(in crate::gateway) const RULES: &[&[Rule]] = &[
     edit::RULES,
     errors::RULES,
     events::RULES,
+    facts::RULES,
     files::RULES,
     first_round::RULES,
     gates::RULES,
@@ -95,6 +104,7 @@ pub(in crate::gateway) const RULES: &[&[Rule]] = &[
     pauses::RULES,
     people::RULES,
     picker::RULES,
+    pictures::RULES,
     plain::RULES,
     polling::RULES,
     prompts::RULES,
@@ -104,10 +114,12 @@ pub(in crate::gateway) const RULES: &[&[Rule]] = &[
     rich_send::RULES,
     routes::RULES,
     send::RULES,
+    settings::RULES,
     start::RULES,
     state::RULES,
     stop::RULES,
     topics::RULES,
+    typing::RULES,
     updates::RULES,
     watch::RULES,
     words::RULES,

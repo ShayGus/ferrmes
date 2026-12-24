@@ -4,6 +4,8 @@
 //! short one is here, and after a long one the file goes out by itself. An upload that is maybe in the chat never goes
 //! out a second time.
 
+use std::path::Path;
+
 use serde_json::{Map, Value, json};
 
 use super::{
@@ -17,6 +19,7 @@ use super::{
     sent::{Sent, failed, flooded, sent},
 };
 use crate::gateway::{
+    access::ask::is_a,
     delivery::caught,
     python::{is_true, repr},
     rules::{
@@ -37,6 +40,36 @@ const LATER: &str = "plugins.platforms.telegram.telegram_media_flood:TelegramMed
                      <locals>._later";
 const FORGET_COPY: &str = "plugins.platforms.telegram.telegram_media_flood:TelegramMediaFloodMixin.\
                            _defer_media_upload.<locals>.<lambda>";
+
+/// Copies a file into a folder of its own, because the caller deletes the file after the send.
+async fn own_copy(near: &Live<'_>, path: &str) -> Done<Option<String>> {
+    let name = &path[path.rfind('/').map_or(0, |slash| slash + 1)..];
+    let make = near.other("tempfile:mkdtemp");
+    let mut folder = None;
+    let work = async {
+        let new: String = make
+            .call_named("", (), json!({"prefix": "hermes-tg-flood-"}))
+            .await?;
+        let kept = format!("{new}/{name}");
+        folder = Some(new);
+        near.function::<Value>("shutil:copy2", (path, &kept))
+            .await?;
+        Ok(kept)
+    };
+    let error = match work.await {
+        Ok(kept) => return Ok(Some(kept)),
+        Err(error) => error,
+    };
+    if !is_a(near, &error, &["builtins:OSError"]).await? {
+        return Err(error);
+    }
+    let error: String = near.function("builtins:str", [error]).await?;
+    tracing::warn!("Could not keep a copy of {name} for the deferred upload: {error}");
+    if let Some(folder) = folder {
+        std::fs::remove_dir_all(folder).ok();
+    }
+    Ok(None)
+}
 
 /// The needs of a function that sends files.
 macro_rules! uploads {
@@ -657,6 +690,10 @@ pub(super) fn missing(label: &str, path: &str) -> String {
     error
 }
 
+/// These functions also do the work of the helpers that only they call:
+/// - `plugins.platforms.telegram.telegram_media_flood:TelegramMediaFloodMixin._defer_media_upload` of Hermes
+/// - `plugins.platforms.telegram.telegram_media_flood:TelegramMediaFloodMixin._media_flood_recover` of Hermes
+/// - `plugins.platforms.telegram.telegram_media_flood:TelegramMediaFloodMixin._send_local_file` of Hermes
 pub(super) const RULES: &[Rule] = &[
     flow!(
         "plugins.platforms.telegram.telegram_media_flood:TelegramMediaFloodMixin._send_media",
@@ -741,6 +778,27 @@ pub(super) const RULES: &[Rule] = &[
             Adapter::of(call)
                 .send_now(&target, &again, wait, kept.as_deref(), &what)
                 .await
+        }
+    ),
+    flow!(
+        "plugins.platforms.telegram.telegram_media_flood:_keep_private_copy",
+        |call, path: String| async { own_copy(&Live::argument(call, "path"), &path).await }
+    ),
+    inner!(
+        "plugins.platforms.telegram.telegram_media_flood:_discard_finished_copy",
+        |call| async {
+            let copying = Live::argument(call, "copying");
+            if !copying.call::<bool>("cancelled", ()).await?
+                && copying
+                    .call::<Option<HermesError>>("exception", ())
+                    .await?
+                    .is_none()
+                && let Some(kept) = copying.call::<Option<String>>("result", ()).await?
+                && let Some(folder) = Path::new(&kept).parent()
+            {
+                tokio::fs::remove_dir_all(folder).await.ok();
+            }
+            Ok(())
         }
     ),
     inner!(FORGET_COPY, |_call, kept: String| async {

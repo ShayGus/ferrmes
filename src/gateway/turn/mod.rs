@@ -44,6 +44,8 @@ pub(super) mod tools;
 
 use super::rules::Rule;
 
+pub(super) use main::media::wave_length;
+
 pub(super) const RULES: &[&[Rule]] = &[
     agents::bounds::RULES,
     agents::chosen::RULES,

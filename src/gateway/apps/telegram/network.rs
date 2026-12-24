@@ -73,7 +73,7 @@ const fn is_internal(address: Ipv4Addr) -> bool {
 }
 
 /// The public IPv4 addresses of a list. The others go into the log.
-fn public<'t>(texts: impl IntoIterator<Item = &'t str>) -> Vec<String> {
+pub(super) fn public<'t>(texts: impl IntoIterator<Item = &'t str>) -> Vec<String> {
     let mut good = Vec::new();
     for text in texts {
         let text = strip(text);
@@ -577,6 +577,7 @@ async fn system_addresses(near: &Live<'_>) -> Done<Vec<String>> {
     Ok(once(all.unwrap_or_default()))
 }
 
+/// These functions also do the work of `plugins.platforms.telegram.telegram_network:_env_number` of Hermes.
 pub(super) const RULES: &[Rule] = &[
     flow!(
         "plugins.platforms.telegram.telegram_network:_describe_transport_error",

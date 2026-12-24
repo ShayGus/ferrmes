@@ -1309,6 +1309,16 @@ const STICKER: &[&str] = needs!(
     ),
 );
 
+/// These functions also do the work of the helpers that only they call:
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._append_observed_note` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._attach_cached` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._cache_replied_media` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._ext_from_path` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._int_or_zero` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._note_instead_of_media` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._observed_media_source` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._set_cached_media` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._telegram_media_too_large_note` of Hermes
 pub(super) const RULES: &[Rule] = &[
     flow!(
         "plugins.platforms.telegram.telegram_media_fetch:fetch_telegram_file",

@@ -7,6 +7,7 @@ use super::{
     Done,
     adapter::{Adapter, settings},
     errors::Problem,
+    gates::read_again,
     groups::normal_kind,
     ids,
     message::{Message, needs},
@@ -301,6 +302,7 @@ const EDITS: &[&str] = &[
     ".update.edited_message.text",
 ];
 
+/// These functions also do the work of `plugins.platforms.telegram.adapter:TelegramAdapter._is_id_like` of Hermes.
 pub(super) const RULES: &[Rule] = &[
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter._on_platform_update",
@@ -338,11 +340,7 @@ pub(super) const RULES: &[Rule] = &[
         &[".update.message_reaction", ".update.edited_message"],
         |call| async {
             let near = Live::argument(call, "self");
-            near.function::<()>(
-                "plugins.platforms.telegram.adapter:refresh_telegram_gates",
-                [&near],
-            )
-            .await?;
+            read_again(&near).await?;
             if !get(call, REACTION)?.is_null() {
                 return near
                     .part_of(

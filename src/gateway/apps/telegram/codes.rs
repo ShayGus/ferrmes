@@ -318,6 +318,8 @@ impl<'a> Adapter<'a> {
             message = Some((sent.clone(), id.clone()));
             Vec::new()
         };
+        // The answer can come at once, and the log must not get it. So the filter begins before the question goes out.
+        self.count_waiting(1).await?;
         let result = self
             .ask_person(
                 "send_vault_code_prompt",
@@ -326,7 +328,11 @@ impl<'a> Adapter<'a> {
                 async { Ok(Some(question)) },
                 keep,
             )
-            .await?;
+            .await;
+        if result.is_err() || message.is_none() {
+            self.count_waiting(-1).await?;
+        }
+        let result = result?;
         let Some((message, id)) = message else {
             return Ok(result);
         };
@@ -350,7 +356,6 @@ impl<'a> Adapter<'a> {
             },
         });
         self.state(CARDS).await?.put("", &key, card).await?;
-        self.count_waiting(1).await?;
         let known = json!({"self": self.it, "key": key});
         let end = self.it.callback(TIME_IS_UP, known, &[]).await?;
         let clock = self
@@ -375,6 +380,11 @@ const ANSWER: &[&str] = &[
     ".msg.reply_to_message.message_id",
 ];
 
+/// These functions also do the work of the helpers that only they call:
+/// - `plugins.platforms.telegram.telegram_vault_code:TelegramVaultCodeMixin._mark_vault_code_card` of Hermes
+/// - `plugins.platforms.telegram.telegram_vault_code:TelegramVaultCodeMixin._pop_vault_code_reply` of Hermes
+/// - `plugins.platforms.telegram.telegram_vault_code:TelegramVaultCodeMixin._vault_code_notice` of Hermes
+/// - `plugins.platforms.telegram.telegram_vault_code:_t` of Hermes
 pub(super) const RULES: &[Rule] = &[
     flow!(
         "plugins.platforms.telegram.telegram_vault_code:TelegramVaultCodeMixin.send_vault_code_prompt",

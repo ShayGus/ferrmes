@@ -1,4 +1,5 @@
 # test-kit/not_reached.py writes this list: functions that run only when the older terminal server is its own program.
+plugins.platforms.telegram.adapter:interactive_setup	Only the command `hermes setup` calls it, and that is no gateway.
 tui_gateway._stdin_recovery:_stdin_nonblock	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway._stdin_recovery:_stdin_sockopt	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway._stdin_recovery:diagnose_stdin_state	It needs an open chat of the older server, and a gateway has none there.

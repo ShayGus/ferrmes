@@ -34,6 +34,14 @@ static COMMAND: Pattern = Pattern::new(
     "",
 );
 
+/// These functions also do the work of the helpers that only they call:
+/// - `plugins.platforms.telegram.telegram_entities:_code_point_index` of Hermes
+/// - `plugins.platforms.telegram.telegram_entities:_expand_quote_links` of Hermes
+/// - `plugins.platforms.telegram.telegram_entities:_rich_addressing_entities` of Hermes
+/// - `plugins.platforms.telegram.telegram_entities:_rich_inline` of Hermes
+/// - `plugins.platforms.telegram.telegram_entities:_rich_lines` of Hermes
+/// - `plugins.platforms.telegram.telegram_entities:_utf16_length` of Hermes
+/// - `plugins.platforms.telegram.telegram_entities:addressing_sources` of Hermes
 pub(super) const RULES: &[Rule] = &[
     flow!(
         "plugins.platforms.telegram.telegram_entities:rich_message_text",

@@ -26,6 +26,9 @@ static ANYWHERE: Pattern = Pattern::new(r"(?<![A-Za-z0-9_`/])@([A-Za-z0-9_]{2,31
 static OTHER_BOT: Pattern = Pattern::new("[a-z0-9_]{2,29}bot", "i");
 static AFTER_COMMAND: Pattern = Pattern::new(r"^[,:-]*\s*", "");
 
+/// These functions also do the work of the helpers that only they call:
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._entity_span` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._entity_type` of Hermes
 pub(super) const RULES: &[Rule] = &[
     flow!(
         "plugins.platforms.telegram.telegram_addressing:foreign_command_target",

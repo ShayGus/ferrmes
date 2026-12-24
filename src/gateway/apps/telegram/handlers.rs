@@ -385,6 +385,10 @@ async fn location(call: &Call) -> Done<()> {
     adapter.it.call("handle_message", [event]).await
 }
 
+/// These functions also do the work of the helpers that only they call:
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._build_triggered_event` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._gate_or_observe` of Hermes
+/// - `plugins.platforms.telegram.adapter:TelegramAdapter._log_blocked_user` of Hermes
 pub(super) const RULES: &[Rule] = &[
     flow!(
         "plugins.platforms.telegram.adapter:TelegramAdapter._handle_text_message",
