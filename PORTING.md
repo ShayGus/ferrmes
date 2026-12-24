@@ -17,14 +17,14 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Delivery and live text | 74 | 23,546 | 1,249 | 1,245 | 1,245 | 1,245 |
 | Queue and turns | 94 | 44,066 | 1,969 | 1,789 | 1,793 | 1,782 |
-| Who may write, and which chat | 50 | 18,531 | 1,030 | 1,018 | 1,018 | 1,018 |
+| Who may write, and which chat | 50 | 18,531 | 1,030 | 1,021 | 1,018 | 1,018 |
 | Commands and chat control | 177 | 60,150 | 2,401 | 1,668 | 1,728 | 1,662 |
 | Chat apps | 183 | 62,909 | 3,318 | 2,930 | 3,301 | 2,930 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 1,307 | 1,308 | 1,307 |
 | Relay | 20 | 6,970 | 320 | 304 | 310 | 304 |
 | Life of the gateway | 62 | 18,298 | 880 | 828 | 828 | 828 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,262 | 1,263 | 1,259 |
-| **All** | 793 | 285,706 | 13,873 | 12,351 | 12,794 | 12,335 |
+| **All** | 793 | 285,706 | 13,873 | 12,354 | 12,794 | 12,335 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -108,6 +108,8 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `rustpython-format`, `num-bigint` | `text % values` |
 | `sha1`, `sha2`, `md-5` | `hashlib` |
 | `tempfile`, `which`, `uzers` | Files and folders for a short time, `shutil.which`, and the names of users |
+| `caseless` | `casefold` for the names of secrets |
+| `shlex` | `shlex.split`, to find secrets in a command |
 | `signal-hook` | The signals that stop or restart the gateway |
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
@@ -139,6 +141,7 @@ A library does the work wherever one can. Here it cannot give the same behavior 
 | SimpleX | `simploxide-client` 0.14 | Its own rules for a new connection |
 | ntfy | `ntfy` 0.9 | Its own rules for a new connection |
 | `crates/helpers/src/yaml`: what a text such as `yes`, `010` or `1:30` means | the crates for YAML | They follow version 1.2 of YAML, and Hermes version 1.1, where these texts have another meaning. `libyaml-safer` reads the file |
+| `crates/helpers/src/start/memory.rs`: `malloc_trim` | none found | No crate calls it, and `unsafe` is forbidden here. So the call stays a name of Python |
 | `crates/helpers/src/helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` | It also takes `${NAME:-other}`, which Hermes leaves as it is |
 | `crates/delivery/src/delivery/voice/alike.rs`: how alike two texts are | `similar`, `difflib` | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
 | `crates/delivery/src/delivery/media/kinds.rs`: file endings for kinds of files | `mime_guess` 2.0 | Hermes has a short list of its own, and the result is the name of a file that people see |

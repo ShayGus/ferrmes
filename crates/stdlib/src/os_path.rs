@@ -392,6 +392,14 @@ pub(crate) static NAMES: Names = names! {
     "isdir" => is_kind(stat::FOLDER),
     "islink" => is_kind(stat::LINK),
     "ismount" => ismount,
+    "samestat" => |args: &Args| {
+        let status = |place, name| {
+            let status = args.need(place, name)?.as_object::<os::Status>();
+            let status = status.ok_or_else(|| type_error("os.stat_result expected"))?;
+            Ok::<_, ferrmes_objects::Error>((status.0.st_dev, status.0.st_ino))
+        };
+        Ok(status(0, "s1")? == status(1, "s2")?)
+    },
     "samefile" => samefile,
     "getsize" => |args: &Args| Ok(i128::from(status(args)?.st_size)),
     "getmtime" => |args: &Args| Ok(os::Status(status(args)?).changed()),

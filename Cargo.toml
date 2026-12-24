@@ -65,6 +65,7 @@ ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
 ferrmes-email = { path = "crates/email" }
 ferrmes-stdlib = { path = "crates/stdlib" }
+ferrmes-storage = { path = "crates/storage" }
 ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }

@@ -11,7 +11,7 @@ use crate::{
     Args, Dict, Error, Object, Result, Table, Val, World,
     enumeration::{Members, not_valid},
     function::{Bound, Function},
-    hermes::{self, ClassText, FieldText, Kind, RecordText},
+    hermes::{self, ClassText, FieldText, Kind, NameText, RecordText},
     mixins,
     steps::Items,
     table::of_name,
@@ -97,6 +97,11 @@ impl Class {
             }
             Some((Arc::clone(class), class.text.names.get(name)?.kind))
         })
+    }
+
+    /// The text of a name that the class has itself.
+    pub(crate) fn own_name(&self, name: &str) -> Option<&NameText> {
+        self.text.names.get(name)
     }
 
     pub(crate) fn has(self: &Arc<Self>, name: &str, world: &World) -> bool {
