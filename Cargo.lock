@@ -1087,6 +1087,7 @@ version = "0.1.0"
 dependencies = [
  "base16ct",
  "base64 0.22.1",
+ "clap",
  "ferrmes-access",
  "ferrmes-base",
  "ferrmes-busy",
@@ -1533,6 +1534,7 @@ name = "ferrmes-turn"
 version = "0.1.0"
 dependencies = [
  "base16ct",
+ "clap",
  "ferrmes-access",
  "ferrmes-base",
  "ferrmes-busy",

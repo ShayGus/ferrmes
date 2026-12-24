@@ -327,3 +327,27 @@ pub fn with_all(mut named: Value, more: Value) -> Value {
     }
     named
 }
+
+/// Reads the arguments of a program, such as `argparse` does: a long name can be shorter, and a wrong one ends the
+/// program with the code 2. Without `given` they come from the command line.
+pub async fn arguments(
+    near: &Live<'_>,
+    command: clap::Command,
+    given: Option<Vec<String>>,
+) -> Done<clap::ArgMatches> {
+    let given = match given {
+        Some(given) => given,
+        None => {
+            let rest = made("builtins:slice", &(1, Value::Null));
+            let all = Object::name("sys:argv");
+            near.function("operator:getitem", (all, rest)).await?
+        }
+    };
+    let command = command.no_binary_name(true).infer_long_args(true);
+    command.try_get_matches_from(given).map_err(|wrong| {
+        if let Err(error) = wrong.print() {
+            tracing::debug!("the text about the arguments has no reader: {error}");
+        }
+        HermesError::new("builtins:SystemExit", wrong.exit_code())
+    })
+}

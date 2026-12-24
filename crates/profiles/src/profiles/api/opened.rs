@@ -42,9 +42,14 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     // One connection serves all threads. So the steps of two threads must not mix.
     inner!(WITH_LOCK, |call| async {
         let method = Live::argument(call, "method");
-        let args = each_of(&method.given("args")).await?;
-        let store = method.other("operator:itemgetter").part_of("", [0]).await?;
-        let store = store.part_of("", [given("args")]).await?;
+        let mut args = each_of(&method.given("args")).await?;
+        let store = match Live::optional(call, "self") {
+            Some(store) => {
+                args.insert(0, json!(store));
+                store
+            }
+            None => method.given("args").part_of("__getitem__", [0]).await?,
+        };
         let work = method.make_named("", args, all_of(call, "kwargs").await?.into());
         store.hold("_lock", work).await
     }),
