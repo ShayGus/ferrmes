@@ -1242,6 +1242,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "ferrmes-access",
+ "ferrmes-agent",
  "ferrmes-apps",
  "ferrmes-automation",
  "ferrmes-base",
@@ -1253,6 +1254,7 @@ dependencies = [
  "ferrmes-objects",
  "ferrmes-profiles",
  "ferrmes-relay",
+ "ferrmes-stdlib",
  "ferrmes-turn",
  "ferrmes-web",
  "ferrmes-web-objects",
@@ -1288,6 +1290,23 @@ dependencies = [
  "tokio",
  "tracing",
  "unicode-width",
+]
+
+[[package]]
+name = "ferrmes-agent"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ferrmes-base",
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+ "futures-util",
+ "rustix",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1628,11 +1647,13 @@ dependencies = [
  "ferrmes-base",
  "futures-util",
  "indexmap 2.15.0",
+ "rand 0.10.5",
  "serde",
  "serde_json",
  "tokio",
  "tokio-util",
  "tracing",
+ "which",
 ]
 
 [[package]]
@@ -1696,6 +1717,37 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "ferrmes-stdlib"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "base64 0.22.1",
+ "chrono",
+ "fancy-regex",
+ "ferrmes-base",
+ "ferrmes-objects",
+ "futures-util",
+ "indexmap 2.15.0",
+ "itertools 0.16.0",
+ "jiff 1.1.1",
+ "percent-encoding",
+ "process-wrap",
+ "rand 0.10.5",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "unicode-normalization",
+ "uuid",
+ "uzers",
+ "which",
 ]
 
 [[package]]
@@ -2708,6 +2760,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "itertools"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "de7aab33a5f321dcd218eee5771b2b5fab21fcc09c39b40b7e2adb8fd882bfe8"
+dependencies = [
+ "either",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2737,6 +2798,7 @@ checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
 dependencies = [
  "jiff-core 1.1.1",
  "jiff-static 1.1.1",
+ "jiff-tzdb 1.0.0",
  "jiff-tzdb-platform 1.0.0",
  "log",
  "portable-atomic",
@@ -3129,6 +3191,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "matchers"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9"
+dependencies = [
+ "regex-automata",
+]
+
+[[package]]
 name = "matchit"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3179,7 +3250,7 @@ dependencies = [
  "http",
  "imbl",
  "indexmap 2.15.0",
- "itertools",
+ "itertools 0.15.0",
  "js_int",
  "language-tags",
  "matrix-sdk-base",
@@ -3279,7 +3350,7 @@ dependencies = [
  "futures-util",
  "hkdf",
  "hmac",
- "itertools",
+ "itertools 0.15.0",
  "js_option",
  "matrix-sdk-common",
  "pbkdf2",
@@ -3313,7 +3384,7 @@ dependencies = [
  "getrandom 0.4.4",
  "gloo-utils",
  "hkdf",
- "itertools",
+ "itertools 0.15.0",
  "js-sys",
  "matrix-sdk-base",
  "matrix-sdk-crypto",
@@ -3347,7 +3418,7 @@ dependencies = [
  "deadpool",
  "deadpool-sync",
  "fs4",
- "itertools",
+ "itertools 0.15.0",
  "matrix-sdk-base",
  "matrix-sdk-crypto",
  "matrix-sdk-store-encryption",
@@ -3497,6 +3568,18 @@ name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
+
+[[package]]
+name = "nix"
+version = "0.32.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
+dependencies = [
+ "bitflags",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+]
 
 [[package]]
 name = "nu-ansi-term"
@@ -3862,6 +3945,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "process-wrap"
+version = "11.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a09c5e166b18572c1a5a18ba88b6626bb6c869fb63f1f20da7246b173e9e140"
+dependencies = [
+ "futures",
+ "indexmap 2.15.0",
+ "nix",
+ "tokio",
+]
+
+[[package]]
 name = "prost"
 version = "0.14.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3878,7 +3973,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
 dependencies = [
  "anyhow",
- "itertools",
+ "itertools 0.15.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -4449,7 +4544,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.101.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5466,10 +5561,14 @@ version = "0.3.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e98ad6ef3fc67ef03a0d0907ced80cb96de58862a9bcca4cb7b97405178c213"
 dependencies = [
+ "matchers",
  "nu-ansi-term",
+ "once_cell",
+ "regex-automata",
  "sharded-slab",
  "smallvec",
  "thread_local",
+ "tracing",
  "tracing-core",
 ]
 
@@ -5677,6 +5776,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "uzers"
+version = "0.12.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b8275fb1afee25b4111d2dc8b5c505dbbc4afd0b990cb96deb2d88bff8be18d"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5876,6 +5984,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "293198dcebfb821155b5092ab94b5a82ff180eddd7241df3bd6e66a4ffd1a585"
 dependencies = [
  "rustls-pki-types",
+]
+
+[[package]]
+name = "which"
+version = "8.0.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02dcfab1bfc27ac683a5d3575510a6790986484b7ff56ccfc0aece0ec490f7db"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

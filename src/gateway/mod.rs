@@ -6,7 +6,6 @@
 
 #[cfg(test)]
 mod bridge;
-#[cfg(test)]
 mod live;
 mod pieces;
 mod program;
@@ -15,14 +14,25 @@ mod swap;
 use ferrmes_base::{files, rules};
 #[cfg(test)]
 use ferrmes_delivery::delivery;
-use std::{ffi::OsString, process::ExitStatus};
+use std::{env, ffi::OsString, process::ExitStatus};
+use tokio::runtime::Runtime;
 
 pub(crate) use rules::log::{is_in_a_call, layer as lines_for_hermes};
 
 /// The gateway could not start, or nobody knows how it ended.
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
-pub struct GatewayError(#[from] program::ProgramError);
+pub struct GatewayError(#[from] GatewayProblem);
+
+#[derive(Debug, thiserror::Error)]
+enum GatewayProblem {
+    #[error(transparent)]
+    Program(#[from] program::ProgramError),
+    #[error(transparent)]
+    Agent(#[from] ferrmes_agent::ProgramError),
+    #[error("the event loop of the gateway broke: {0}")]
+    Loop(ferrmes_objects::Error),
+}
 
 /// The gateway of the installed Hermes could not change.
 #[derive(Debug, thiserror::Error)]
@@ -50,7 +60,20 @@ pub(crate) fn swap(action: Swap) -> Result<String, SwapError> {
     })
 }
 
+/// With this variable, the gateway runs without the Python gateway: Rust has its objects, and Python only the agent.
+const LIVE: &str = "FERRMES_LIVE";
+
 /// Runs the gateway until it ends. `arguments` are those of the `hermes` command.
-pub(crate) async fn run(arguments: Vec<OsString>) -> Result<ExitStatus, GatewayError> {
-    Ok(program::run(arguments).await?)
+///
+/// It is not `async`, because a program that waits for a future of this library gets all the code of that future
+/// a second time, and the release build then needs more than 16 GB of memory.
+pub(crate) fn run(runtime: &Runtime, arguments: Vec<OsString>) -> Result<ExitStatus, GatewayError> {
+    let end = if env::var_os(LIVE).is_some() {
+        live::run(runtime, arguments)
+    } else {
+        runtime
+            .block_on(program::run(arguments))
+            .map_err(GatewayProblem::from)
+    };
+    Ok(end?)
 }
