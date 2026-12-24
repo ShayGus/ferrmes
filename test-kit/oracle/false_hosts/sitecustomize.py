@@ -1,6 +1,7 @@
 """Lets a gateway with Slack, Discord, LINE or SMS talk to `chat_server.py`. Python loads it at its start, because
 its folder is in `PYTHONPATH`. The code of Hermes does not change."""
 import importlib.util
+import json
 import os
 import sys
 
@@ -22,6 +23,8 @@ def discord_requests(module):
         return await connect(self, url, **more)
 
     module.HTTPClient.ws_connect = connect_here
+    get = module.HTTPClient.get_from_cdn
+    module.HTTPClient.get_from_cdn = lambda self, url: get(self, url.replace(FILES_OF_DISCORD, os.environ["FALSE_DISCORD"]))
 
 
 def discord_events(module):
@@ -29,6 +32,19 @@ def discord_events(module):
     start = socket.from_client.__func__
     socket.DEFAULT_GATEWAY = type(socket.DEFAULT_GATEWAY)(os.environ["FALSE_DISCORD"].replace("http", "ws", 1))
     socket.from_client = classmethod(lambda cls, client, **more: start(cls, client, **{**more, "compress": False}))
+
+
+def files(module):
+    """What Hermes gets with `httpx` from the hosts of the files."""
+    hosts, find = json.loads(os.environ["FERRMES_FALSE_HOSTS"]), module.AsyncClient._transport_for_url
+
+    class Here(module.AsyncHTTPTransport):
+        async def handle_async_request(self, request):
+            here = module.URL(hosts[request.url.host])
+            request.url = request.url.copy_with(scheme=here.scheme, host=here.host, port=here.port)
+            return await super().handle_async_request(request)
+
+    module.AsyncClient._transport_for_url = lambda self, url: Here() if url.host in hosts else find(self, url)
 
 
 def line(module):
@@ -40,15 +56,16 @@ def twilio(module):
     module.TWILIO_API_BASE = module.TWILIO_API_BASE.replace("https://api.twilio.com", os.environ["FALSE_TWILIO"])
 
 
-CHANGES = {}
+FILES_OF_DISCORD = "https://cdn.discordapp.com"
+CHANGES = {"httpx": files} if "FERRMES_FALSE_HOSTS" in os.environ else {}
 if "FALSE_SLACK" in os.environ:
     CHANGES["slack_sdk.web.async_base_client"] = slack
 if "FALSE_DISCORD" in os.environ:
     CHANGES |= {"discord.http": discord_requests, "discord.gateway": discord_events}
 if "FALSE_LINE" in os.environ:
-    CHANGES["hermes_plugins.platforms__line.adapter"] = line
+    CHANGES |= dict.fromkeys(("hermes_plugins.platforms__line.adapter", "plugins.platforms.line.adapter"), line)
 if "FALSE_TWILIO" in os.environ:
-    CHANGES["hermes_plugins.platforms__sms.adapter"] = twilio
+    CHANGES |= dict.fromkeys(("hermes_plugins.platforms__sms.adapter", "plugins.platforms.sms.adapter"), twilio)
 
 
 class Finder:

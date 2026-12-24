@@ -178,7 +178,7 @@ impl Object for Message {
                     ))
                 }),
                 "reply" => world.later(async move {
-                    let mut draft = super::draft(&args)?;
+                    let mut draft = super::message(&args)?;
                     draft.reply = Some(self.to_reply(None));
                     Ok(same(&self.channel.send(draft).await?))
                 }),

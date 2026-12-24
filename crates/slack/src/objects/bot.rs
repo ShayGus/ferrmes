@@ -205,7 +205,8 @@ fn arguments(asks: &[String], about: &About, message: Message) -> Args {
         None => Val::None,
     };
     let is_message = body::event(&json).and_then(body::kind) == Some("message");
-    asks.iter().fold(Args::default(), |args, name| {
+    let asks = asks.iter().filter(|name| !name.starts_with('*'));
+    asks.fold(Args::default(), |args, name| {
         let value = match name.as_str() {
             "body" => whole.clone(),
             "event" => event(),

@@ -107,7 +107,7 @@ pub(in crate::busy) const RULES: &[Rule] = &[
         Live::argument(call, "tasks")
             .call::<()>("discard", [&done])
             .await?;
-        if done.call::<bool>("cancelled", ()).await? {
+        if done.says("cancelled", ()).await? {
             return Ok(());
         }
         // This also takes the error out of the task.
@@ -448,7 +448,7 @@ async fn drain(owner: &Live<'_>, grace: f64) -> Step<usize> {
     let mut pending = Vec::new();
     for index in 0..tasks.length().await? {
         if let Some(task) = tasks.item(index).await?
-            && !task.call::<bool>("done", ()).await?
+            && !task.says("done", ()).await?
         {
             pending.push(task);
         }

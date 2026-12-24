@@ -76,6 +76,7 @@ fn with_agent<W: Future<Output = Result> + Send + 'static>(work: impl FnOnce(Wor
     let world = World::new(
         ferrmes_agent::NAMES
             .iter()
+            .chain(ferrmes_stdlib::NAMES)
             .copied()
             .chain([CONTEXT_NAMES, NAMES]),
     );
@@ -175,6 +176,42 @@ fn a_function_changes_a_list_of_the_caller() {
         Ok(Val::tuple([items, parts]))
     });
     assert_eq!(items.repr(), "([1, 2, 3, 4], {'old': 1, 'new': [1]})");
+}
+
+#[test]
+fn plain_values_of_a_library_have_a_copy_on_each_side() {
+    let texts = with_agent(|world| async move {
+        let make = async |class: &str, args: Vec<Val>, named: Vec<(String, Val)>| {
+            let class = world.name(class)?;
+            let args = Args { items: args, named };
+            world.call(&class, "__call__", args).await
+        };
+        let zone = make("zoneinfo:ZoneInfo", vec!["Europe/Berlin".into()], vec![]).await?;
+        let parts = [2026, 10, 24, 12].map(Val::from).to_vec();
+        let named = vec![("tzinfo".to_owned(), zone.clone())];
+        let time = make("datetime:datetime", parts, named).await?;
+        let day = make("datetime:timedelta", vec![1.into()], vec![]).await?;
+        let fixed = make("datetime:timezone", vec![day.clone()], vec![]).await;
+        assert!(fixed.is_err(), "a day is too long for a zone");
+        let hours = vec![0.into(), 7200.into()];
+        let hours = make("datetime:timedelta", hours, vec![]).await?;
+        let fixed = make("datetime:timezone", vec![hours, "here".into()], vec![]).await?;
+        let zones = Val::tuple([zone, fixed]);
+        let values = ask(&world, "later", [time, day, zones]).await?;
+        let values = world.items(&values).await?;
+        assert_eq!(world.class_of(&values[0]), "datetime:datetime");
+        Ok(values.iter().map(|value| Val::from(value.repr())).collect())
+    });
+    let texts = texts.repr().replace('\\', "");
+    for part in [
+        "datetime.datetime(2026, 10, 25, 12, 0, tzinfo=zoneinfo.ZoneInfo(key='Europe/Berlin'))",
+        "datetime.timedelta(days=1)",
+        "datetime.date(2026, 10, 24)",
+        "datetime.time(12, 0, tzinfo=zoneinfo.ZoneInfo(key='Europe/Berlin'))",
+        "datetime.timezone(datetime.timedelta(seconds=7200), 'here')",
+    ] {
+        assert!(texts.contains(part), "{part} is not in {texts}");
+    }
 }
 
 #[test]
@@ -280,7 +317,7 @@ fn a_thread_forgets_a_turn() {
         kept.push(world.on_thread(number, keep("three")).await?);
         drop(first);
         // The next thread gets the same thread of Python.
-        let threads: Vec<_> = kept.iter().map(|answer| answer.to_json()).collect();
+        let threads: Vec<_> = kept.iter().map(ferrmes_objects::Val::to_json).collect();
         let next = world.new_thread();
         kept.push(world.on_thread(next.number(), keep("four")).await?);
         assert_eq!(

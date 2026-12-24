@@ -70,12 +70,19 @@ ferrmes-pm = { path = "crates/pm" }
 ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
 ferrmes-stdlib = { path = "crates/stdlib" }
+ferrmes-storage = { path = "crates/storage" }
+ferrmes-talk = { path = "crates/talk" }
 ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-email = { path = "crates/email" }
-ferrmes-storage = { path = "crates/storage" }
 ferrmes-contracts = { path = "crates/contracts" }
+ferrmes-boards = { path = "crates/boards" }
+ferrmes-storage-authority = { path = "crates/storage-authority" }
+ferrmes-storage-base = { path = "crates/storage-base" }
+ferrmes-storage-chats = { path = "crates/storage-chats" }
+ferrmes-storage-rooms = { path = "crates/storage-rooms" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
+ferrmes-background = { path = "crates/background" }
 ferrmes-commands = { path = "crates/commands" }
 ferrmes-conversation = { path = "crates/conversation" }
 ferrmes-busy = { path = "crates/busy" }
@@ -84,6 +91,8 @@ ferrmes-profiles = { path = "crates/profiles" }
 ferrmes-web = { path = "crates/web" }
 ferrmes-life = { path = "crates/life" }
 ferrmes-helpers = { path = "crates/helpers" }
+ferrmes-shared = { path = "crates/shared" }
+ferrmes-spare = { path = "crates/spare" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
@@ -99,10 +108,12 @@ async-imap = { version = "0.12.0", default-features = false, features = ["runtim
 azure_core = { version = "1.1.0", default-features = false, features = ["reqwest", "reqwest_rustls", "tokio"] }
 azure_identity = { version = "1.0.0", default-features = false }
 base16ct = { version = "1.0.0", features = ["alloc"] }
+bstr = "1.14.0"
 base64 = "0.22.1"
 bech32 = "0.11.1"
 blake2 = "0.11.0"
 bytes = "1.12.2"
+caseless = "0.2.2"
 async-trait = "0.1.92"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
@@ -138,21 +149,21 @@ jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
 md-5 = "0.11.0"
-libc = "0.2.192"
-matchit = "0.8.4"
-matrix-sdk = { version = "0.21.0", default-features = false, features = ["automatic-room-key-forwarding", "e2e-encryption", "rustls-aws-lc-rs", "socks"] }
-matrix-sdk-base = "0.21.0"
 lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs", "builder", "hostname", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
+libc = "0.2.192"
 libyaml-safer = "0.3.0"
 mail-parser = { version = "1.0.6", features = ["full_encoding"] }
-nix = { version = "0.32.0", default-features = false, features = ["user"] }
+matchit = "0.8.4"
+nix = { version = "0.32.0", default-features = false, features = ["fs", "user"] }
+matrix-sdk = { version = "0.21.0", default-features = false, features = ["automatic-room-key-forwarding", "e2e-encryption", "rustls-aws-lc-rs", "socks"] }
+matrix-sdk-base = "0.21.0"
 num-bigint = "0.4.6"
 num-traits = "0.2.19"
+object = { version = "0.41.1", default-features = false, features = ["elf", "read_core", "std"] }
 oem_cp = "2.1.2"
 path-clean = "1.0.1"
 pathdiff = "0.2.3"
 opus2 = "0.4.0"
-object = { version = "0.41.1", default-features = false, features = ["elf", "read_core", "std"] }
 percent-encoding = "2.3.2"
 procfs = { version = "0.18.0", default-features = false }
 process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
@@ -161,7 +172,7 @@ rand_distr = "0.6.0"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "cookies", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "system", "time"] }
-rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite = { version = "0.43.0", features = ["backup", "bundled", "functions", "hooks"] }
 rust-netrc = "0.1.2"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 rustpython-format = { version = "0.4.0", default-features = false, features = ["num-bigint"] }
@@ -182,9 +193,9 @@ tokio-io-timeout = "1.2.1"
 tokio-rustls = "0.26.6"
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
-tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
 tower-layer = "0.3.3"
+tower = { version = "0.5.3", features = ["util"] }
 tower-service = "0.3.3"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["env-filter", "fmt", "std"] }
@@ -194,7 +205,6 @@ twilight-model = "0.18.0"
 unicode-normalization = "0.1.26"
 unicode-width = "0.2.3"
 url = { version = "2.5.9", features = ["serde"] }
-uuencoding = "0.3.1"
 uuid = { version = "1.29.3", features = ["v4", "v5"] }
 zstd = "0.14.6"
 uzers = { version = "0.12.2", default-features = false }
@@ -216,8 +226,11 @@ ferrmes-profiles.workspace = true
 ferrmes-web.workspace = true
 ferrmes-life.workspace = true
 ferrmes-helpers.workspace = true
+ferrmes-shared.workspace = true
+ferrmes-spare.workspace = true
 ferrmes-clients.workspace = true
 ferrmes-automation.workspace = true
+ferrmes-background.workspace = true
 ferrmes-apps.workspace = true
 ferrmes-relay.workspace = true
 ferrmes-slack.workspace = true
@@ -225,6 +238,9 @@ ferrmes-pm.workspace = true
 ferrmes-web-objects.workspace = true
 ferrmes-contracts.workspace = true
 ferrmes-stdlib.workspace = true
+ferrmes-boards.workspace = true
+ferrmes-storage.workspace = true
+ferrmes-talk.workspace = true
 ferrmes-telegram.workspace = true
 ferrmes-discord.workspace = true
 ferrmes-email.workspace = true
@@ -242,3 +258,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+
+[dev-dependencies]
+futures-util.workspace = true
+serde.workspace = true

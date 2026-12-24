@@ -55,7 +55,7 @@ impl Locals {
 
     /// The value of an argument.
     pub fn take(&mut self, name: &str) -> Val {
-        self.values.get_mut(name).map(mem::take).unwrap_or_default()
+        self.values.get_mut(name).map_or_default(mem::take)
     }
 
     /// A name that this function and another one inside or around it use.

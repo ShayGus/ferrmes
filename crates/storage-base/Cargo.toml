@@ -1,0 +1,14 @@
+[package]
+name = "ferrmes-storage-base"
+description = "A part of ferrmes-storage. The connection to the file, its tables and its start, and the rules of a chat."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-objects.workspace = true
+ferrmes-stdlib.workspace = true

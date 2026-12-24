@@ -4,12 +4,13 @@ use super::rules::Rule;
 use ferrmes_access::access;
 use ferrmes_apps::apps;
 use ferrmes_automation::automation;
+use ferrmes_background::cron;
 use ferrmes_busy::busy;
 use ferrmes_clients::clients;
 use ferrmes_commands::commands;
 use ferrmes_conversation as conversation;
 use ferrmes_delivery::delivery;
-use ferrmes_helpers::{helpers, secrets, settings};
+use ferrmes_helpers::{helpers, redact, secrets, settings, start};
 use ferrmes_life::life;
 use ferrmes_pm as pm;
 use ferrmes_profiles::profiles;
@@ -59,12 +60,16 @@ static PIECES: &[&&[&[Rule]]] = &[
 /// The helpers of Hermes outside of the gateway. The Python program does not ask Rust for them, because its agent has
 /// them beside it. The store does, and also the test kit with `rules.py --helpers`.
 static HELPERS: &[&&[&[Rule]]] = &[
+    &cron::RULES,
     &conversation::RULES,
     &helpers::RULES,
     &pm::RULES,
+    &redact::RULES,
     &profiles::PASSED_ON,
     &secrets::RULES,
     &settings::RULES,
+    &start::RULES,
+    &turn::OF_HELPERS,
 ];
 
 /// The functions of the gateway. The Python program can ask for these.
@@ -77,6 +82,15 @@ pub(super) fn with_helpers() -> impl Iterator<Item = &'static Rule> {
     all().chain(rules_of(HELPERS))
 }
 
+/// The helpers with the part of [`live`](super::live) that their module belongs to, when nothing else gives it one.
+pub(super) fn by_part() -> impl Iterator<Item = (&'static str, &'static Rule)> {
+    static JOBS: &[&&[&[Rule]]] = &[&cron::RULES];
+    static TALK: &[&&[&[Rule]]] = &[&conversation::RULES, &turn::OF_HELPERS];
+    [("jobs", JOBS), ("talk", TALK), ("shared", HELPERS)]
+        .into_iter()
+        .flat_map(|(part, pieces)| rules_of(pieces).map(move |rule| (part, rule)))
+}
+
 fn rules_of(pieces: &'static [&&[&[Rule]]]) -> impl Iterator<Item = &'static Rule> {
     pieces
         .iter()
@@ -87,8 +101,13 @@ fn rules_of(pieces: &'static [&&[&[Rule]]]) -> impl Iterator<Item = &'static Rul
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use super::{
-        super::rules::{Rules, Which, often::OFTEN},
+        super::{
+            program::SUMS,
+            rules::{Rules, Which, often::OFTEN},
+        },
         all,
     };
 
@@ -99,6 +118,21 @@ mod tests {
         "plugins.platforms.a2a.protocol:TurnTracker.",
         "tui_gateway.git_probe:",
     ];
+
+    #[test]
+    fn python_knows_the_module_of_each_function() {
+        let modules = SUMS.lines().filter_map(|line| line.split_once('\t'));
+        let modules: HashSet<_> = modules.map(|(module, _)| module).collect();
+        let unknown = all().filter(|rule| {
+            let module = rule.name.split(':').next().unwrap_or_default();
+            !modules.contains(module)
+        });
+        let unknown: Vec<_> = unknown.map(|rule| rule.name).collect();
+        assert_eq!(
+            unknown, [""; 0],
+            "the Python gateway does not start with them"
+        );
+    }
 
     #[test]
     fn rust_has_the_functions_that_python_calls_often() {

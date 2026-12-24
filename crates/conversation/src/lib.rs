@@ -12,6 +12,7 @@ mod goals;
 mod heartbeat;
 mod held;
 mod hints;
+mod history;
 mod loops;
 mod menus;
 mod people;
@@ -24,6 +25,8 @@ mod turns;
 
 use ferrmes_base::{files, python, rules};
 use ferrmes_commands::commands::{loose, step};
+
+pub use turns::uids::NEW_UID;
 
 use rules::Rule;
 
@@ -64,4 +67,8 @@ pub static RULES: &[&[Rule]] = &[
     bots::receipts::RULES,
     bots::relay::RULES,
     bots::roster::RULES,
+    history::cleanup::RULES,
+    history::export::RULES,
+    history::owners::RULES,
+    history::times::RULES,
 ];

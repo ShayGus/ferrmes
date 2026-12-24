@@ -74,7 +74,7 @@ async fn generate(request: &Request<'_>) -> Step<Value> {
         _ => USUAL_SIZE,
     };
     let most = most.min(MOST_SIZE);
-    let make = async {
+    let work = async {
         let wish = json!({"prompt": prompt, "aspect_ratio": form});
         let answer: String = tool("_handle_image_generate").call("", [wish]).await?;
         let made = parse(&answer).ok();
@@ -84,7 +84,7 @@ async fn generate(request: &Request<'_>) -> Step<Value> {
             HermesError::new("builtins:ValueError", "the answer of the tool is no JSON")
         })
     };
-    let made = match except(make.await)? {
+    let made = match except(work.await)? {
         Ok(made) => made,
         Err(error) => return Ok(request.no(5071, error.to_string())),
     };

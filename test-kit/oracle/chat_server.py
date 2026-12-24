@@ -57,6 +57,7 @@ class ChatServer:
 
     TIMES = None  # the pattern of the names that this server makes from the time
     MESSAGES = ()  # how the names of the requests begin that send or change a message
+    BEFORE = ""  # the first part of each path, which `answer` does not get
     REPLIES = {}  # what the model says to a text that only this app has
     programs = None  # a folder with the programs of this app
     more_settings = {}  # settings of Hermes that are not for the app
@@ -81,7 +82,7 @@ class ChatServer:
                 given = {**dict(urllib.parse.parse_qsl(path.query)), **self.given()}
                 with server.change:
                     server.headers = self.headers
-                    status, body = server.answer(self.command, path.path.strip("/"), given)
+                    status, body = server.answer(self.command, path.path.strip("/").removeprefix(server.BEFORE), given)
                     server.change.notify_all()
                 if callable(body):  # an answer without an end
                     self.close_connection = True
@@ -90,9 +91,10 @@ class ChatServer:
                     with contextlib.suppress(OSError):
                         return body(self.wfile)
                     return None
-                body = b"" if body is None else json.dumps(body).encode()
+                kind, body = body if type(body) is tuple else (  # a file has its own type
+                    "application/json", b"" if body is None else json.dumps(body).encode())
                 self.send_response(status)
-                self.send_header("content-type", "application/json")
+                self.send_header("content-type", kind)
                 self.send_header("content-length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
@@ -115,6 +117,11 @@ class ChatServer:
         self.http.daemon_threads = True
         self.port = self.http.server_port
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
+
+    def more_hosts(self, *names):
+        """The gateway gets the files of these hosts here too."""
+        hosts = json.loads(self.env["FERRMES_FALSE_HOSTS"])
+        self.env["FERRMES_FALSE_HOSTS"] = json.dumps(hosts | dict.fromkeys(names, f"http://127.0.0.1:{self.port}"))
 
     def note(self, do, **what):
         """Remembers what the bot did. A name that this server made is its place in the list of these names."""

@@ -102,10 +102,10 @@ pub const RULES: &[Rule] = &[
             .part_of("", [why])
             .await?;
         if let Some(ready) = line.child("_descriptor_ready").await? {
-            if !ready.call::<bool>("done", ()).await? {
+            if !ready.says("done", ()).await? {
                 ready.call::<Value>("set_exception", [&error]).await?;
             }
-            if !ready.call::<bool>("cancelled", ()).await? {
+            if !ready.says("cancelled", ()).await? {
                 ready.call::<Value>("exception", ()).await?;
             }
         }
@@ -153,7 +153,7 @@ pub const RULES: &[Rule] = &[
             .await?;
         line.call::<Value>("_fail_pending", [settle]).await?;
         if let Some(idle) = line.child("_going_idle_ack").await?
-            && !idle.call::<bool>("done", ()).await?
+            && !idle.says("done", ()).await?
         {
             idle.call::<Value>("set_exception", [closed]).await?;
         }
@@ -367,7 +367,7 @@ async fn open_ones<'a>(line: &Live<'a>) -> Step<Vec<Live<'a>>> {
     let mut open = Vec::new();
     for index in 0..all.length().await? {
         if let Some(waiting) = all.item(index).await?
-            && !waiting.call::<bool>("done", ()).await?
+            && !waiting.says("done", ()).await?
         {
             open.push(waiting);
         }
@@ -404,7 +404,7 @@ async fn dial(line: &Live<'_>) -> Step<()> {
         .await?;
     // Somebody can still wait for the connector since an earlier call. This call answers that one too.
     let is_waiting = match line.child("_descriptor_ready").await? {
-        Some(ready) => !ready.call::<bool>("done", ()).await?,
+        Some(ready) => !ready.says("done", ()).await?,
         None => false,
     };
     if !is_waiting {
@@ -441,7 +441,7 @@ async fn dial(line: &Live<'_>) -> Step<()> {
     for (platform, bot) in bots(line).await? {
         hello(line, &platform, &bot).await?;
     }
-    if line.call::<bool>("_reader.done", ()).await? {
+    if line.says("_reader.done", ()).await? {
         if line
             .call::<Truth>("_refused_without_credentials", ())
             .await?

@@ -10,7 +10,7 @@ use std::{
 use ferrmes_base::python::{float_text, quoted, quoted_bytes};
 use serde_json::{Map, Number, Value};
 
-use crate::{Error, Key, Object, Table};
+use crate::{Error, Key, Object, Table, classes::Instance};
 
 /// A value. A clone of a list, a dictionary, a set or an object is the same thing, as a second name for it in Python.
 #[derive(Clone, Default)]
@@ -187,6 +187,11 @@ impl Val {
         }
     }
 
+    /// What [`crate::World::fill`] gave to an object of a class of Hermes.
+    pub fn content(&self) -> Option<Self> {
+        self.as_object::<Instance>()?.content()
+    }
+
     /// The object as the Rust type that made it.
     pub fn as_object<T: Object>(&self) -> Option<Arc<T>> {
         match self {
@@ -310,13 +315,15 @@ impl Val {
             (Self::Tuple(a), Self::Tuple(b)) => same_items(a, b),
             (Self::List(a), Self::List(b)) => {
                 Arc::ptr_eq(a, b) || {
-                    let (a, b) = (a.items().clone(), b.items().clone());
+                    let a = a.items().clone();
+                    let b = b.items().clone();
                     same_items(&a, &b)
                 }
             }
             (Self::Dict(a), Self::Dict(b)) => {
                 Arc::ptr_eq(a, b) || {
-                    let (a, b) = (a.items().clone(), b.items().clone());
+                    let a = a.items().clone();
+                    let b = b.items().clone();
                     a.len() == b.len()
                         && a.iter().all(|(key, value)| {
                             b.get(key).is_some_and(|other| value.is_equal(other))
@@ -325,7 +332,8 @@ impl Val {
             }
             (Self::Set(a), Self::Set(b)) => {
                 Arc::ptr_eq(a, b) || {
-                    let (a, b) = (a.items().clone(), b.items().clone());
+                    let a = a.items().clone();
+                    let b = b.items().clone();
                     a.len() == b.len() && a.keys().all(|key| b.contains_key(key))
                 }
             }

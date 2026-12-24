@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::{CLOCK, MODULE_BASE, Result, caught, is_current, is_interrupted, sleep, track};
 use crate::{
     delivery::{
-        chunks::{Measure, messages},
+        chunks::{COUNTS, Measure, messages},
         failures::{flood_wait, is_flood},
         objects::shown,
         sent::Sent,
@@ -46,6 +46,7 @@ macro_rules! state {
             LENGTH,
             "builtins:len",
             "gateway.platforms.base:utf16_len",
+            "plugins.platforms.matrix.adapter:_utf8_len",
         ];
 
         impl State {
@@ -252,8 +253,6 @@ pub(super) const RULES: &[Rule] = &[
         |call| async { Box::pin(watch(call)).await }
     ),
 ];
-
-const COUNTS: &[&str] = &["builtins:len", "gateway.platforms.base:utf16_len"];
 
 /// Puts the number of repeats behind a line. After the end of a block of code it needs a line of its own, because the
 /// block has no end with other text on that line.

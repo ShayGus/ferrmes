@@ -18,7 +18,7 @@ use md5::Md5;
 use tokio::sync::Mutex as Turn;
 
 use crate::{
-    draft::Draft,
+    draft::{Draft, Ready},
     names::{Made, no_method, only_ascii, trust, wrong_type},
     wire::{Place, cause},
 };
@@ -136,8 +136,10 @@ impl Sender {
 
     /// The steps of `smtp.send`, but each of them has its own error in Python.
     async fn send(&self, smtp: &mut AsyncSmtpConnection, mail: &Draft) -> Result {
-        let mail = mail.message()?;
-        let (people, text) = (mail.envelope(), mail.formatted());
+        let Ready {
+            envelope: people,
+            text,
+        } = mail.message()?;
         let mut about = Vec::new();
         let mut addresses = people.from().into_iter().chain(people.to());
         if !addresses.all(|address| AsRef::<str>::as_ref(address).is_ascii()) {
@@ -154,7 +156,7 @@ impl Sender {
         let start = smtp.command(Mail::new(people.from().cloned(), about));
         if let Err(why) = start.await {
             let error = wrong(&why, &self.host, "SMTPSenderRefused");
-            let sender = people.from().map(ToString::to_string).unwrap_or_default();
+            let sender = people.from().map_or_default(ToString::to_string);
             let error = match refusal(&why) {
                 Some([number, text]) => with_answer(
                     Error::with_args(

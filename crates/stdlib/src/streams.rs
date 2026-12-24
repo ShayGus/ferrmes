@@ -98,7 +98,7 @@ impl Object for Reader {
 }
 
 impl Reader {
-    fn new(stream: impl AsyncRead + Send + Unpin + 'static, limit: usize) -> Val {
+    fn of(stream: impl AsyncRead + Send + Unpin + 'static, limit: usize) -> Val {
         let source = Source {
             stream: Box::new(stream),
             came: Vec::new(),
@@ -187,7 +187,7 @@ impl Object for Writer {
 }
 
 impl Writer {
-    fn new(
+    fn of(
         mut stream: impl AsyncWrite + Send + Unpin + 'static,
         socket: Val,
         peer: Val,
@@ -333,8 +333,8 @@ impl Ends {
     ) -> [Val; 2] {
         let (read, write) = tokio::io::split(stream);
         [
-            Reader::new(read, limit),
-            Writer::new(write, self.socket, self.peer, self.own),
+            Reader::of(read, limit),
+            Writer::of(write, self.socket, self.peer, self.own),
         ]
     }
 }

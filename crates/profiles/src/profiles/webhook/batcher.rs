@@ -1,6 +1,6 @@
 //! The queue of the events for timed jobs. Each job has one batch that waits and at most one batch that runs.
 
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use crate::{
@@ -115,7 +115,12 @@ async fn state(this: &Live<'_>, key: &Value, more: Value) -> Done<Value> {
 }
 
 /// The number for a setting. `None` in the settings is the default.
-async fn number(this: &Live<'_>, kind: &str, value: Option<&Value>, default: f64) -> Done<f64> {
+async fn number<T: DeserializeOwned>(
+    this: &Live<'_>,
+    kind: &str,
+    value: Option<&Value>,
+    default: T,
+) -> Done<T> {
     match value.filter(|value| !value.is_null()) {
         Some(value) => this.function(kind, [value]).await,
         None => Ok(default),
@@ -125,33 +130,34 @@ async fn number(this: &Live<'_>, kind: &str, value: Option<&Value>, default: f64
 /// Puts an event into the batch of its job. The batch starts when it is full, or when no other event comes for a while.
 async fn add(this: &Live<'_>, key: &Value, event: &Name, settings: &Dictionary) -> Done<Value> {
     const NAMES: [&str; 3] = ["max_events", "window_seconds", "max_wait_seconds"];
-    const DEFAULTS: [f64; 3] = [20.0, 30.0, 300.0];
-    let batch = match this.make("_pending.get", [key]).await? {
-        Some(batch) => batch,
-        None => {
-            let now: Value = this.call("_clock", ()).await?;
-            let new = this.other("gateway.platforms.webhook_batch:_Batch");
-            let new = new.part_of_named("", (), json!({"first_at": now})).await?;
-            this.put("_pending", key, &new).await?;
-            new
-        }
+    const MOST: i64 = 20;
+    const SECONDS: [f64; 2] = [30.0, 300.0];
+    let batch = if let Some(batch) = this.make("_pending.get", [key]).await? {
+        batch
+    } else {
+        let now: Value = this.call("_clock", ()).await?;
+        let new = this.other("gateway.platforms.webhook_batch:_Batch");
+        let new = new.part_of_named("", (), json!({"first_at": now})).await?;
+        this.put("_pending", key, &new).await?;
+        new
     };
     let events: Vec<Record<Name>> = batch.field("events").await?;
     if events.iter().any(|held| held.fields == *event) {
         return state(this, key, json!({"queued": false})).await;
     }
     let [most, window, longest] = NAMES.map(|name| settings.named(name));
-    let most = number(this, "builtins:int", most, DEFAULTS[0]).await? as usize;
-    if events.len() >= most {
+    let most = number(this, "builtins:int", most, MOST).await?;
+    let count = i64::try_from(events.len()).unwrap_or(i64::MAX);
+    if count >= most {
         // The batch is full and waits for the one that runs. It does not grow without a limit.
         return state(this, key, json!({"queued": false, "full": true})).await;
     }
     tell(&batch, "events.append", [this.given("event")]).await?;
-    if events.len() + 1 >= most {
+    if count + 1 >= most {
         settle(this, key, &batch).await?;
     } else {
-        let window = number(this, "builtins:float", window, DEFAULTS[1]).await?;
-        let longest = number(this, "builtins:float", longest, DEFAULTS[2]).await?;
+        let window = number(this, "builtins:float", window, SECONDS[0]).await?;
+        let longest = number(this, "builtins:float", longest, SECONDS[1]).await?;
         let (first, now): (f64, f64) = (
             batch.field("first_at").await?,
             this.call("_clock", ()).await?,
@@ -170,7 +176,7 @@ async fn add(this: &Live<'_>, key: &Value, event: &Name, settings: &Dictionary) 
 
 /// Cancels a task that still runs.
 async fn stop(task: &Live<'_>) -> Done<()> {
-    if !task.call::<bool>("done", ()).await? {
+    if !task.says("done", ()).await? {
         tell(task, "cancel", ()).await?;
     }
     Ok(())

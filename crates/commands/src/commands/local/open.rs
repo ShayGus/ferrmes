@@ -69,7 +69,7 @@ pub(super) const RULES: &[Rule] = &[
         let policy = Live::optional(&call, "policy");
         let route: Value = call.get("route")?;
         let fire = async {
-            let is_done = is_true(&gate.call("future.done", ()).await?);
+            let is_done = gate.says("future.done", ()).await?;
             if let Some(policy) = policy.filter(|_| !is_done) {
                 // A chat without the settings of the person has no plugins.
                 if !is_true(&policy.field("ignore_user_config").await?) {
@@ -85,7 +85,7 @@ pub(super) const RULES: &[Rule] = &[
     function!("gateway.session_open:_Gate.release", |call| {
         let gate = Live::argument(&call, "self");
         let release = async {
-            if !is_true(&gate.call("future.done", ()).await?) {
+            if !gate.says("future.done", ()).await? {
                 gate.call::<Value>("future.set_result", [Value::Null])
                     .await?;
             }
@@ -156,7 +156,7 @@ async fn can_join(open: &Live<'_>) -> Step<bool> {
     let Some(ahead) = open.child("ahead").await? else {
         return Ok(false);
     };
-    Ok(!is_true(&ahead.call("task.done", ()).await?))
+    Ok(!ahead.says("task.done", ()).await?)
 }
 
 /// Waits for the event before this one and for the clients, and then tells the plugins.

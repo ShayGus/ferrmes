@@ -96,10 +96,24 @@ impl Function {
         }
     }
 
-    /// The code of the function, when it has no rule.
+    /// The name `Class.member`. The Python program has some of the classes, such as those of pydantic, and knows their
+    /// members.
+    async fn member(&self, name: &str, world: &World) -> Result<Option<Val>> {
+        let whole = format!("{}.{name}", self.name);
+        if !self.is_class || world.is_native(&self.name) {
+            return Ok(world.name(&whole).ok());
+        }
+        match world.look_up(&whole).await {
+            Err(error) if error.class() != "builtins:AttributeError" => Err(error),
+            found => Ok(found.ok()),
+        }
+    }
+
+    /// The code of the function, when it has no rule. The code of a function with a rule runs when the rule has no answer.
     pub(crate) fn body(&self, world: &World) -> Option<Body> {
         match &self.own {
             Some(own) => Some(own.body),
+            None if world.rule(&self.name).is_some() => None,
             None => world.code(&self.name),
         }
     }
@@ -187,13 +201,12 @@ impl Object for Function {
                 let module = self.name.split(':').next().unwrap_or_default();
                 return world.look_up(&format!("{module}:__dict__")).await.map(Some);
             }
-            Ok(
-                if self.is_class || world.is_native(&format!("{}.{name}", self.name)) {
-                    world.name(&format!("{}.{name}", self.name)).ok()
-                } else {
-                    None
-                },
-            )
+            let is_known = self.is_class || world.is_native(&format!("{}.{name}", self.name));
+            if is_known {
+                self.member(name, world).await
+            } else {
+                Ok(None)
+            }
         })
     }
 
@@ -235,9 +248,9 @@ impl Object for Function {
                     _ => function,
                 });
             }
-            match world.name(&format!("{}.{name}", self.name)) {
-                Ok(function) => world.call(&function, "__call__", args).await,
-                Err(_) => world.common(&Val::Object(self), name, args).await,
+            match self.member(name, world).await? {
+                Some(function) => world.call(&function, "__call__", args).await,
+                None => world.common(&Val::Object(self), name, args).await,
             }
         })
     }
@@ -448,7 +461,7 @@ fn bind_to(name: &str, params: &[Bind<'_>], args: Args) -> Result<IndexMap<Strin
         // Python names the positional ones first, and the others only when none of those is missing.
         let kind = |param: &Bind<'_>| param.kind == "=";
         let is_named = missing.iter().all(|param| kind(param));
-        let names = missing
+        let quoted = missing
             .iter()
             .filter(|param| kind(param) == is_named)
             .map(|param| format!("'{}'", param.name))
@@ -458,7 +471,7 @@ fn bind_to(name: &str, params: &[Bind<'_>], args: Args) -> Result<IndexMap<Strin
         } else {
             "positional"
         };
-        let names = match names.as_slice() {
+        let list = match quoted.as_slice() {
             [] => format!("'{}'", first.name),
             [one] => one.clone(),
             [one, two] => format!("{one} and {two}"),
@@ -470,7 +483,7 @@ fn bind_to(name: &str, params: &[Bind<'_>], args: Args) -> Result<IndexMap<Strin
             .count();
         let end = if count == 1 { "" } else { "s" };
         return Err(wrong(format!(
-            "missing {count} required {kind} argument{end}: {names}"
+            "missing {count} required {kind} argument{end}: {list}"
         )));
     }
     Ok(bound)
@@ -564,7 +577,7 @@ pub(crate) async fn run(
     {
         return Ok(value);
     }
-    let way = way(&function.kinds, text);
+    let way = way(function.kinds, text);
     let is_async = matches!(way, Way::Async | Way::AsyncSteps | Way::AsyncScope);
     let work = frame::Work::new(world, function, bound, is_async)?;
     let value = match way {
@@ -625,17 +638,42 @@ fn signature(function: &Function, world: &World) -> Option<Val> {
     Some(params.collect())
 }
 
-/// The parameters that a caller can give, for a function that looks at them.
+/// The parameters that a caller can give, as Python writes them: `event`, `*args`, `**named`. A single `*` is before the
+/// ones that need their name.
 pub(crate) fn parameters(function: &Function, world: &World) -> Option<Vec<String>> {
     if let Some(parameters) = &function.parameters {
-        return Some(parameters.clone());
+        let mut names = parameters.clone();
+        // A callback with `*args` gets the named ones too, also when its rule does not say so.
+        let has_named = names.iter().any(|name| name.starts_with("**"));
+        if !has_named && names.first().is_some_and(|name| name == ALL) {
+            names.push("**kwargs".to_owned());
+        }
+        return Some(names);
     }
     if let Some(own) = &function.own {
-        let names = own.params.iter().map(|param| param.name.to_owned());
-        return Some(names.collect());
+        let params = own.params.iter().map(|param| (param.name, param.kind));
+        return Some(as_written(params));
     }
     let text = world.function_text(&function.name)?;
-    Some(text.params.iter().map(|param| param.name.clone()).collect())
+    // The code around the function gave these already.
+    let is_known = |name: &str| {
+        text.around.contains_key(name) || function.known.iter().any(|(known, _)| known == name)
+    };
+    let params = text.params.iter();
+    let params = params.map(|param| (param.name.as_str(), param.kind.as_str()));
+    Some(as_written(params.filter(|(name, _)| !is_known(name))))
+}
+
+fn as_written<'a>(params: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for (name, kind) in params {
+        if kind == "=" && !names.iter().any(|name| name.starts_with('*')) {
+            names.push("*".to_owned());
+        }
+        let stars = if kind.starts_with('*') { kind } else { "" };
+        names.push(format!("{stars}{name}"));
+    }
+    names
 }
 
 /// The values of the functions with `functools.cache`.

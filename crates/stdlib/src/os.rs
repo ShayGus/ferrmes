@@ -196,6 +196,16 @@ fn read(args: &Args) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+fn pread(args: &Args) -> Result<Vec<u8>> {
+    let refused = |_| os_error(Errno::INVAL.raw_os_error(), &[]);
+    let length = usize::try_from(args.need_whole(1, "n")?).map_err(refused)?;
+    let offset = u64::try_from(args.need_whole(2, "offset")?).map_err(refused)?;
+    let mut bytes = vec![0; length];
+    let count = rustix::io::pread(given_file(args)?, &mut bytes, offset).here()?;
+    bytes.truncate(count);
+    Ok(bytes)
+}
+
 fn write(args: &Args) -> Result<usize> {
     let data = args.need(1, "data")?;
     let bytes = data.bytes();
@@ -539,7 +549,8 @@ pub(crate) fn send_signal(pid: i64, signal: i64) -> Result<()> {
         .checked_neg()
         .filter(|group| *group > 1)
         .and_then(Pid::from_raw);
-    let done = match (Pid::from_raw(pid).filter(|_| pid > 0), group, signal) {
+    let process = Some(pid).filter(|pid| *pid > 0).and_then(Pid::from_raw);
+    let done = match (process, group, signal) {
         (Some(pid), _, Some(signal)) => rustix::process::kill_process(pid, signal),
         (Some(pid), _, None) if number == 0 => rustix::process::test_kill_process(pid),
         (_, Some(group), Some(signal)) => rustix::process::kill_process_group(group, signal),
@@ -564,9 +575,11 @@ fn killpg(args: &Args) -> Result<()> {
 }
 
 fn pid(args: &Args) -> Result<Option<Pid>> {
-    let pid = i32::try_from(args.need_whole(0, "pid")?);
-    pid.map(Pid::from_raw)
-        .map_err(|_| os_error(Errno::SRCH.raw_os_error(), &[]))
+    let pid = i32::try_from(args.need_whole(0, "pid")?).ok();
+    let missing = || os_error(Errno::SRCH.raw_os_error(), &[]);
+    // No program has a number below zero.
+    let pid = pid.filter(|pid| *pid >= 0).ok_or_else(missing)?;
+    Ok(Pid::from_raw(pid))
 }
 
 fn number_of(pid: Pid) -> i32 {
@@ -816,6 +829,16 @@ pub(crate) static NAMES: Names = &[
     ("os:O_CLOEXEC", value!(OFlags::CLOEXEC.bits())),
     ("os:O_NOFOLLOW", value!(OFlags::NOFOLLOW.bits())),
     ("os:O_DIRECTORY", value!(OFlags::DIRECTORY.bits())),
+    (
+        "os:makedev",
+        quick!(|args: &Args| {
+            let part = |place, name| {
+                Ok::<_, Error>(u32::try_from(args.need_whole(place, name)?).unwrap_or(u32::MAX))
+            };
+            Ok::<_, Error>(rustix::fs::makedev(part(0, "major")?, part(1, "minor")?))
+        }),
+    ),
+    ("os:O_PATH", value!(OFlags::PATH.bits())),
     ("os:EX_OK", value!(0)),
     ("os:EX_USAGE", value!(64)),
     ("os:EX_UNAVAILABLE", value!(69)),
@@ -916,6 +939,7 @@ pub(crate) static NAMES: Names = &[
     ("os:open", quick!(open)),
     ("os:close", quick!(close)),
     ("os:read", slow!(read)),
+    ("os:pread", slow!(pread)),
     ("os:write", slow!(write)),
     ("os:lseek", quick!(lseek)),
     ("os:truncate", quick!(truncate)),
@@ -1030,6 +1054,7 @@ pub(crate) static NAMES: Names = &[
     ),
     ("os:kill", quick!(kill)),
     ("os:killpg", quick!(killpg)),
+    ("os:waitpid", quick!(crate::subprocess::waitpid)),
     ("os:_exit", quick!(exit)),
     ("os:sysconf", quick!(sysconf)),
     (

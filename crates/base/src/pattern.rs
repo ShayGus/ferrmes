@@ -49,7 +49,10 @@ impl Pattern {
         } else {
             format!("(?{})", self.flags)
         };
-        let pattern = in_rust(&self.source, self.flags.contains('m'), false);
+        let mut pattern = in_rust(&self.source, self.flags.contains('m'), false);
+        if self.flags.contains('i') {
+            pattern = with_turkish_i(&pattern);
+        }
         let regex = RegexBuilder::new(&format!("{flags}{before}(?:{pattern}){after}"))
             .backtrack_limit(MOST_STEPS)
             .build();
@@ -190,6 +193,31 @@ pub fn in_rust(source: &str, has_lines: bool, is_ascii: bool) -> String {
                 Some('d') => result.extend(["[", digit, "]"]),
                 Some('D') => result.extend(["[^", digit, "]"]),
                 Some('b') if is_ascii && !is_set => result += r"(?-u:\b)",
+                Some('u') if is_half(letters.clone()) => {
+                    // A text in Rust never has half of a pair of surrogates, so no letter fits. A range of them is one.
+                    let skipped = if is_half_end(letters.clone().skip(4)) {
+                        11
+                    } else {
+                        4
+                    };
+                    letters.nth(skipped - 1);
+                    result += r"\P{any}";
+                }
+                Some(first @ '0'..='7') => {
+                    // The number of a letter, or outside of a set also the one of a group.
+                    let mut number = first.to_string();
+                    while number.len() < 3
+                        && let Some(digit) = letters.next_if(|digit| matches!(digit, '0'..='7'))
+                    {
+                        number.push(digit);
+                    }
+                    let code = u32::from_str_radix(&number, 8).unwrap_or_default();
+                    if is_set || first == '0' || number.len() == 3 {
+                        result += &format!(r"\x{{{code:x}}}");
+                    } else {
+                        result.extend(["\\", &number]);
+                    }
+                }
                 Some(next) => result.extend(['\\', next]),
                 None => result += r"\\",
             },
@@ -216,9 +244,95 @@ pub fn in_rust(source: &str, has_lines: bool, is_ascii: bool) -> String {
     result
 }
 
+/// Whether the next four letters are the number of half of a pair, such as `d800`.
+fn is_half(letters: impl Iterator<Item = char>) -> bool {
+    let number: String = letters.take(4).collect();
+    u32::from_str_radix(&number, 16).is_ok_and(|number| (0xd800..=0xdfff).contains(&number))
+}
+
+/// The same for the rest of a range, such as `-\udfff`.
+fn is_half_end(mut letters: impl Iterator<Item = char>) -> bool {
+    letters.by_ref().take(3).eq(r"-\u".chars()) && is_half(letters)
+}
+
+/// In a search without upper and lower case, Python takes `İ` and `ı` for an `i` too, and Rust does not.
+fn with_turkish_i(pattern: &str) -> String {
+    const MORE: &str = "İı";
+    let is_i = |letter: char| letter.eq_ignore_ascii_case(&'i');
+    let mut result = String::with_capacity(pattern.len() + 16);
+    let mut letters = pattern.chars().peekable();
+    let mut is_set = false;
+    while let Some(letter) = letters.next() {
+        result.push(letter);
+        match letter {
+            '\\' => result.extend(letters.next()),
+            '[' if !is_set => is_set = true,
+            ']' if is_set => is_set = false,
+            // The name of a group and the flags of a group are no letters of the text.
+            '(' if !is_set && letters.next_if_eq(&'?').is_some() => {
+                result.push('?');
+                if letters.next_if_eq(&'P').is_some() {
+                    result.push('P');
+                    let mut is_name = true;
+                    while let Some(letter) = letters.next_if(|_| is_name) {
+                        is_name = !matches!(letter, '>' | ')');
+                        result.push(letter);
+                    }
+                } else {
+                    while let Some(flag) = letters.next_if(char::is_ascii_alphabetic) {
+                        result.push(flag);
+                    }
+                }
+            }
+            _ if is_set => {
+                let mut last = letter;
+                if letters.next_if_eq(&'-').is_some() {
+                    result.push('-');
+                    if let Some(end) = letters.next_if(|&end| end != ']') {
+                        result.push(end);
+                        last = end;
+                        if end == '\\' {
+                            result.extend(letters.next());
+                        }
+                    }
+                }
+                if ['i', 'I'].iter().any(|i| (letter..=last).contains(i)) {
+                    result += MORE;
+                }
+            }
+            _ if is_i(letter) => {
+                result.pop();
+                result.extend(["[i", MORE, "]"]);
+            }
+            _ => {}
+        }
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn half_of_a_pair_fits_no_letter() {
+        let finds = |pattern: &'static str, text: &str| Pattern::new(pattern, "").find(text);
+        assert_eq!(finds(r"[\ud800-\udfff]", "a😀"), None);
+        assert_eq!(finds(r"[\ud800-\udfffb]", "ab"), Some(1..2));
+        assert_eq!(finds(r"[^\ud800-\udfff]", "a"), Some(0..1));
+        assert_eq!(finds(r"a|\ud800", "ba"), Some(1..2));
+        assert_eq!(finds(r"\u0061", "ba"), Some(1..2));
+    }
+
+    #[test]
+    fn a_search_without_case_takes_the_turkish_letters_too() {
+        let finds = |pattern: &'static str, text: &str| Pattern::new(pattern, "i").find(text);
+        assert_eq!(finds("cookie", "COOKİE"), Some(0..7));
+        assert_eq!(finds("[a-z]+", "xıy"), Some(0..4));
+        assert_eq!(finds("[^h-j]", "İ"), None);
+        assert_eq!(finds("(?P<id>i)(?P=id)", "ıı"), Some(0..4));
+        assert_eq!(finds("[_-]i", "-I"), Some(0..2));
+    }
 
     /// The results come from `re` of Python with the same patterns.
     #[test]
@@ -227,6 +341,8 @@ mod tests {
         assert_eq!(finds(r"a\sb", "a\u{1c}b"), Some(0..3));
         assert_eq!(finds(r"[^\S\n]+", "a \u{1d}\n"), Some(1..3));
         assert_eq!(finds(r"\w+", "e\u{301}"), Some(0..1));
+        assert_eq!(finds(r"[\041-\071\073-\176]*:", " a;b: c"), Some(3..5));
+        assert_eq!(finds(r"(a)\1\101", "aaA"), Some(0..3));
         assert_eq!(finds(r"a$", "a\n"), Some(0..1));
         assert_eq!(finds(r"a$", "a\n\n"), None);
         assert_eq!(finds(r"a\Z", "a\n"), None);

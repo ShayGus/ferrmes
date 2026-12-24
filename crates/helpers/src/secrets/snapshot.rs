@@ -229,7 +229,7 @@ impl Snapshot<'_> {
         }
         self.expand(near, &mut values, &from, &layers).await?;
         for (name, value) in &layers[FILL] {
-            let own = values.get(name).map(str_of).unwrap_or_default();
+            let own = values.get(name).map_or_default(str_of);
             if from.get(name) == Some(&json!(FILE)) && cleaned(name, &own).is_empty() {
                 values.insert(name.clone(), value.clone());
                 from.insert(name.clone(), FILL.into());

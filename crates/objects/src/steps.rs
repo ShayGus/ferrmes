@@ -48,7 +48,7 @@ impl Paused {
     /// Goes on with a value or with an error of the caller.
     async fn go_on(&self, sent: Result) -> Next {
         let Some(mut work) = lock(&self.work).take() else {
-            return self.from_the_list(sent);
+            return self.next_of_the_list(sent);
         };
         if mem::replace(&mut *lock(&self.has_begun), true) {
             if let Some(back) = lock(&self.gate.resume).take() {
@@ -72,13 +72,13 @@ impl Paused {
             }
             Next::Ended(Ok(Val::List(list))) if !*lock(&self.has_given) => {
                 *lock(&self.list) = Some(list.items().clone().into_iter());
-                self.from_the_list(Ok(Val::None))
+                self.next_of_the_list(Ok(Val::None))
             }
             end @ Next::Ended(_) => end,
         }
     }
 
-    fn from_the_list(&self, sent: Result) -> Next {
+    fn next_of_the_list(&self, sent: Result) -> Next {
         let mut list = lock(&self.list);
         if let Err(error) = sent {
             *list = None;
@@ -344,6 +344,44 @@ impl Object for Items {
                 "__next__" => {
                     let next = lock(&self.0).next();
                     next.ok_or_else(|| Error::with_args("builtins:StopIteration", Vec::new()))
+                }
+                _ => Err(Error::no_field(self.class(), name)),
+            }
+        })
+    }
+}
+
+/// `iter(function, end)`: the answers of the function, until one of them is `end`.
+pub(crate) struct Answers {
+    pub(crate) function: Val,
+    pub(crate) end: Val,
+}
+
+impl Object for Answers {
+    fn class(&self) -> &'static str {
+        "builtins:callable_iterator"
+    }
+
+    fn has(&self, name: &str) -> bool {
+        ["__iter__", "__next__"].contains(&name)
+    }
+
+    fn call<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        _args: Args,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            match name {
+                "__iter__" => Ok(Val::Object(self)),
+                "__next__" => {
+                    let args = Args::default();
+                    let answer = world.call(&self.function, "__call__", args).await?;
+                    if answer.is_equal(&self.end) {
+                        return Err(Error::with_args("builtins:StopIteration", Vec::new()));
+                    }
+                    Ok(answer)
                 }
                 _ => Err(Error::no_field(self.class(), name)),
             }

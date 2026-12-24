@@ -247,7 +247,7 @@ async fn cancel(
     let Some(task) = task else {
         return Ok(());
     };
-    if !task.is_one_of(&["asyncio:Task"]).await? || task.call::<Truth>("done", ()).await?.0 {
+    if !task.is_one_of(&["asyncio:Task"]).await? || task.says("done", ()).await? {
         return Ok(());
     }
     task.call::<Value>("cancel", ()).await?;
@@ -255,7 +255,7 @@ async fn cancel(
     let wait = Live::name(call, "asyncio:wait");
     wait.make_named("", [[&task]], json!({"timeout": limit}))
         .await?;
-    let Truth(is_over) = task.call("done", ()).await?;
+    let is_over = task.says("done", ()).await?;
     if is_over {
         return Ok(());
     }

@@ -104,6 +104,28 @@ pub(in crate::automation) const RULES: &[Rule] = &[
     }),
 ];
 
+/// What the rooms remember about the rules of a discussion. It has a limit for the number of open events.
+async fn checkpoint(this: &Live<'_>, placement: &str) -> Done<Value> {
+    let of = |name: &str| format!("{SERVICE}:{name}");
+    let [members, rounds, more]: [i64; 3] = [
+        this.other(&of("discussion.MAX_DISCUSSION_MEMBERS"))
+            .field("")
+            .await?,
+        this.field("discussion_limits.max_rounds").await?,
+        this.other(&of("router.MAX_DISCUSSION_CONTINUES"))
+            .field("")
+            .await?,
+    ];
+    // Each `Continue` of a person gives one more budget.
+    let most = (1 + 2 * members * rounds + 2) * (more + 1);
+    let checkpoint = json!({"placement": placement, "max_active_events": most});
+    Ok(made_with(
+        &of("HostedRoomPolicyCheckpoint"),
+        &[inside(this, "store")],
+        checkpoint,
+    ))
+}
+
 /// The constructor. The locks have an order: [`ROUTES`] before [`super::PLANS`], and the lock of a stop before both.
 async fn start(call: &Call, placement: String) -> Done<()> {
     let this = Live::argument(call, "self");
@@ -141,23 +163,7 @@ async fn start(call: &Call, placement: String) -> Done<()> {
     let placed = json!({"placement": placement});
     let prune = this.other(&of("hosted_rooms.prune_disbanded_rooms"));
     prune.make_named("", [own("store")], placed).await?;
-    let [members, rounds, more]: [i64; 3] = [
-        this.other(&of("discussion.MAX_DISCUSSION_MEMBERS"))
-            .field("")
-            .await?,
-        this.field("discussion_limits.max_rounds").await?,
-        this.other(&of("router.MAX_DISCUSSION_CONTINUES"))
-            .field("")
-            .await?,
-    ];
-    // Each `Continue` of a person gives one more budget.
-    let most = (1 + 2 * members * rounds + 2) * (more + 1);
-    let checkpoint = json!({"placement": placement, "max_active_events": most});
-    let checkpoint = made_with(
-        &of("HostedRoomPolicyCheckpoint"),
-        &[own("store")],
-        checkpoint,
-    );
+    let checkpoint = checkpoint(&this, &placement).await?;
     let lock = made("threading:Lock", &NONE);
     let rows = [
         ("_policy_lock", made("threading:RLock", &NONE)),

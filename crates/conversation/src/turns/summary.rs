@@ -577,12 +577,11 @@ pub(crate) fn for_display(message: &Message) -> Option<Message> {
 pub(crate) fn steer_text(text: &str) -> Option<String> {
     use super::texts::{STEER_MARKER_CLOSE, STEER_MARKER_LEAD, STEER_MARKER_OPEN};
 
-    let rest = match text.split_once(STEER_MARKER_OPEN) {
-        Some((_, rest)) => rest,
-        None => {
-            let (_, rest) = text.split_once(STEER_MARKER_LEAD)?;
-            rest.split_once('\n').map_or(rest, |(_, rest)| rest)
-        }
+    let rest = if let Some((_, rest)) = text.split_once(STEER_MARKER_OPEN) {
+        rest
+    } else {
+        let (_, rest) = text.split_once(STEER_MARKER_LEAD)?;
+        rest.split_once('\n').map_or(rest, |(_, rest)| rest)
     };
     let (words, _) = rest.split_once(STEER_MARKER_CLOSE)?;
     let words = strip(words);

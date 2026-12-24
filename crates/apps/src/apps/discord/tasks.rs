@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::HERE;
 use crate::{
     commands::step::Step,
-    rules::{HermesError, live::Live, values::Truth},
+    rules::{HermesError, live::Live},
 };
 
 /// The object that a step had to give.
@@ -40,7 +40,7 @@ pub(super) async fn start_method<'a>(
 }
 
 pub(super) async fn is_done(task: &Live<'_>) -> Step<bool> {
-    Ok(task.call::<Truth>("done", ()).await?.0)
+    Ok(task.says("done", ()).await?)
 }
 
 /// `await work`.

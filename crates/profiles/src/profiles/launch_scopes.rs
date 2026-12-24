@@ -279,12 +279,11 @@ async fn follow(copy: &Live<'_>, is_first: bool) -> Done<()> {
 async fn bind(call: &Call) -> Done<()> {
     let near = Live::argument(call, "launch_home");
     let home = near.other(PATH).part_of("", [&near]).await?;
-    let prepared = match Live::optional(call, "prepared") {
-        Some(prepared) => Some(prepared),
-        None => {
-            let known = "agent.prepared_scopes:prepared_for";
-            near.made_by(known, (&home, "launch")).await?
-        }
+    let prepared = if let Some(prepared) = Live::optional(call, "prepared") {
+        Some(prepared)
+    } else {
+        let known = "agent.prepared_scopes:prepared_for";
+        near.made_by(known, (&home, "launch")).await?
     };
     let (secrets, terminal) = match &prepared {
         Some(prepared) => (part(prepared, 0), prepared.make("__getitem__", [1]).await?),

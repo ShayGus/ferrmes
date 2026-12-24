@@ -63,6 +63,16 @@ fn exit(args: &Args) -> Result<()> {
     Err(Error::with_args("builtins:SystemExit", args).with("code", code.unwrap_or_default()))
 }
 
+/// `sys.getrefcount(object)`. The number is not the one of Python, but it grows with each new user.
+fn count_users(args: &Args) -> Result<usize> {
+    Ok(match args.need(0, "object")? {
+        Val::Object(object) => Arc::strong_count(object),
+        Val::List(list) => Arc::strong_count(list),
+        Val::Dict(dict) => Arc::strong_count(dict),
+        _ => 1,
+    })
+}
+
 /// `importlib.util.find_spec(name)`: whether the Python of Hermes has a module, in the folders of
 /// `sys.path`.
 fn find_spec(args: &Args) -> Result<Val> {
@@ -89,6 +99,41 @@ fn version() -> Val {
     Val::object(Record::new("sys:version_info", names, items))
 }
 
+/// `sys.flags` of a Python that starts without options.
+fn flags() -> Val {
+    let names = &[
+        "debug",
+        "inspect",
+        "interactive",
+        "optimize",
+        "dont_write_bytecode",
+        "no_user_site",
+        "no_site",
+        "ignore_environment",
+        "verbose",
+        "bytes_warning",
+        "quiet",
+        "hash_randomization",
+        "isolated",
+        "dev_mode",
+        "utf8_mode",
+        "warn_default_encoding",
+        "safe_path",
+        "int_max_str_digits",
+    ];
+    let value = |name: &&str| match *name {
+        "hash_randomization" => 1.into(),
+        "dev_mode" | "safe_path" => false.into(),
+        "int_max_str_digits" => 4300.into(),
+        _ => 0.into(),
+    };
+    Val::object(Record::new(
+        "sys:flags",
+        names,
+        names.iter().map(value).collect(),
+    ))
+}
+
 pub(crate) static NAMES: Names = &[
     ("importlib.util:find_spec", slow!(find_spec)),
     ("sys:platform", value!("linux")),
@@ -102,16 +147,20 @@ pub(crate) static NAMES: Names = &[
     ),
     ("sys:maxsize", value!(i64::MAX)),
     ("sys:maxunicode", value!(0x0010_ffff)),
+    // The version of Python that this code acts as, for the files that Hermes writes.
+    ("sys:version", value!("3.14.6 (ferrmes)")),
     ("sys:version_info", value!(version())),
-    ("sys:stdin", value!(INPUT.get())),
-    ("sys:stdout", value!(OUTPUT.get())),
-    ("sys:stderr", value!(ERRORS.get())),
+    ("sys:flags", value!(flags())),
+    ("sys:stdin", Native::Changing(|| INPUT.get())),
+    ("sys:stdout", Native::Changing(|| OUTPUT.get())),
+    ("sys:stderr", Native::Changing(|| ERRORS.get())),
     ("sys:__stdout__", value!(File::standard(1, "<stdout>").ok())),
     ("sys:__stderr__", value!(File::standard(2, "<stderr>").ok())),
-    ("sys:argv", value!(ARGUMENTS.get())),
-    ("sys:executable", value!(PROGRAM.get())),
-    ("sys:path", value!(PLACES.get())),
+    ("sys:argv", Native::Changing(|| ARGUMENTS.get())),
+    ("sys:executable", Native::Changing(|| PROGRAM.get())),
+    ("sys:path", Native::Changing(|| PLACES.get())),
     ("sys:exit", quick!(exit)),
+    ("sys:getrefcount", quick!(count_users)),
     (
         "sys:_getframe",
         calls!(async |args: Args, world: &World| {
@@ -125,4 +174,19 @@ pub(crate) static NAMES: Names = &[
     ),
     ("sys:getfilesystemencoding", quick!(|_: &Args| Ok("utf-8"))),
     ("sys:getdefaultencoding", quick!(|_: &Args| Ok("utf-8"))),
+    ("sys:implementation.name", value!("cpython")),
+    (
+        "sys:getrefcount",
+        quick!(|args: &Args| {
+            let count = match args.need(0, "object")? {
+                Val::Object(object) => Arc::strong_count(object),
+                _ => 1, // a plain value has no owners
+            };
+            Ok::<_, Error>(count)
+        }),
+    ),
+    (
+        "sysconfig:get_platform",
+        quick!(|_: &Args| Ok::<_, Error>(format!("linux-{}", std::env::consts::ARCH))),
+    ),
 ];

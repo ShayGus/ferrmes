@@ -148,12 +148,6 @@ impl Line {
         self.messages.send(message).ok();
     }
 
-    /// Writes a line into the log of Hermes. The context says which chat it belongs to.
-    pub(crate) fn log(&self, logger: &str, level: &str, text: &str) {
-        let context = self.contexts.number_of(&Context::current());
-        self.send(json!({"log": [logger, level, text], "cx": context}).into());
-    }
-
     /// Writes the messages. Each time it also tells what Rust does not have any more.
     pub(crate) async fn write(
         &self,
@@ -462,7 +456,7 @@ impl Line {
         let own = world.clone();
         let work = Arc::clone(&context).scope(async move { question.run(&own).await });
         let answer = move |result: Result| {
-            let answer = line.answer(id, result, &args, &raw, &context, number, &world);
+            let answer = line.answer(id, &result, &args, &raw, &context, number, &world);
             line.send(answer);
         };
         let world = reader.world;
@@ -502,7 +496,7 @@ impl Line {
     fn answer(
         &self,
         id: u64,
-        result: Result,
+        result: &Result,
         args: &Args,
         raw: &[Option<Value>],
         context: &Arc<Context>,
@@ -512,7 +506,7 @@ impl Line {
         let mut writer = Writer::new(&self.objects, world);
         let mut parts = Map::new();
         parts.insert("re".to_owned(), id.into());
-        let (name, value) = match &result {
+        let (name, value) = match result {
             Ok(value) => ("ok", writer.value(value)),
             Err(error) if error.class() == "asyncio.exceptions:CancelledError" => {
                 ("cancelled", true.into())

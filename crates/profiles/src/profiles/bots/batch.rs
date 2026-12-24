@@ -131,7 +131,7 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             // somebody cancels the caller.
             let work = Live::argument(call, "work");
             let mut is_cancelled = false;
-            while !work.call::<bool>("done", ()).await? {
+            while !work.says("done", ()).await? {
                 let all = made("builtins:list", &[[&work]]);
                 match work.other("asyncio:wait").make("", [all]).await {
                     Err(error) if error.is(CANCELLED) => is_cancelled = true,

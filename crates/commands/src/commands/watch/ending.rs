@@ -124,14 +124,14 @@ async fn quiet<T>(any: &Live<'_>, done: Step<T>, level: &str, text: &str) -> Ste
 
 /// Whether the caller is the first one. The name has `True` from now on.
 async fn is_first(any: &Live<'_>, lock: &str, name: &str) -> Step<bool> {
-    let look = async {
+    let check = async {
         if is_true(&server(any, name).field("").await?) {
             return Ok(false);
         }
         put(any, name, true).await?;
         Ok(true)
     };
-    server(any, lock).hold("", look).await
+    server(any, lock).hold("", check).await
 }
 
 /// Starts a thread that does not hold the end of the program.
@@ -270,13 +270,11 @@ async fn on_signal(signal: &Live<'_>, frame: Option<Live<'_>>) -> Step<()> {
             .function::<IgnoredAny>("os:kill", (own, signal))
             .await
     };
-    match except(end.await)? {
-        Ok(_) => Ok(()),
-        Err(_) => {
-            let number: i64 = signal.function("builtins:int", [signal]).await?;
-            Err(HermesError::new("builtins:SystemExit", 128 + number))
-        }
+    if except(end.await)?.is_ok() {
+        return Ok(());
     }
+    let number: i64 = signal.function("builtins:int", [signal]).await?;
+    Err(HermesError::new("builtins:SystemExit", 128 + number))
 }
 
 /// The handlers for the end of the program. Python allows them only in the main thread. The web server saves them and

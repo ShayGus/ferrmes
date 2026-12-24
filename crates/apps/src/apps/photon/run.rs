@@ -78,10 +78,10 @@ pub(super) const RULES: &[Rule] = &[
     ),
     plain!(
         "plugins.platforms.photon.adapter:PhotonAdapter._sidecar_url",
-        &["self._sidecar_bind", "self._sidecar_port"],
+        &["_sidecar_bind", "_sidecar_port"],
         |call, path: String| {
             let read = |name| call.need::<Value>(name).map(|value| str_of(&value));
-            let (host, port) = (read("self._sidecar_bind")?, read("self._sidecar_port")?);
+            let (host, port) = (read("_sidecar_bind")?, read("_sidecar_port")?);
             format!("http://{host}:{port}{path}")
         }
     ),
@@ -211,7 +211,7 @@ async fn disconnect(bot: &Live<'_>) -> Step<()> {
     let waiting = bot.other("builtins:list").part_of("", [waiting]).await?;
     for pair in waiting.items().await? {
         if let Some(task) = pair.item(1).await?
-            && !task.call::<Truth>("done", ()).await?.0
+            && !task.says("done", ()).await?
         {
             task.call::<IgnoredAny>("cancel", ()).await?;
         }
