@@ -109,7 +109,7 @@ pub(super) const RULES: &[Rule] = &[
             let any = Live::name(&call, "tui_gateway.server:__dict__");
             let root: String = call.get("root")?;
             is_ours(true, &root).then_some(())?;
-            of_git(&any, &root).await
+            async { call.give_all(of_git(&any, &root).await?).await }.await
         }
     ),
     function!(
@@ -117,7 +117,7 @@ pub(super) const RULES: &[Rule] = &[
         |call| {
             let root: String = call.get("root")?;
             is_ours(true, &root).then_some(())?;
-            Step::Ok(walked(&root, usize::MAX))
+            call.give_all(walked(&root, usize::MAX)).await
         }
     ),
     function!(

@@ -28,6 +28,7 @@ use crate::{
     python::{NoValue, parse, strip, words},
     rules::{
         Answer, Call, HermesError, Rule,
+        live::Live,
         log::blocking,
         values::{AnyText, Dict, HermesPath, Object, is_true},
     },
@@ -69,6 +70,37 @@ const STORE: &[&str] = &[
     whatsapp::HOME,
     whatsapp::LAUNCH_HOME,
 ];
+
+/// What a thread knows about its own lock of a folder. All stores of one folder share it.
+async fn holder<'a>(folder: &Live<'a>) -> Result<Live<'a>, HermesError> {
+    let guard = folder.other("gateway.pairing:_dir_lock_holders_guard");
+    let find = async {
+        let name: String = folder.function("builtins:str", [folder]).await?;
+        let new = folder.other("threading:local").part_of("", ()).await?;
+        let known = folder.other("gateway.pairing:_dir_lock_holders");
+        known.part_of("setdefault", (name, new)).await
+    };
+    guard.hold("", find).await
+}
+
+/// Lets nobody else change the files. The lock between programs comes first, because the gateway needs the one of the
+/// store for each message, and a program can keep the other one for 10 seconds.
+async fn locked(call: &Call) -> Result<(), HermesError> {
+    let store = Live::argument(call, "self");
+    let HermesPath { path } = store.field(FOLDER).await?;
+    let folder = store.part(FOLDER).await?;
+    let holder = store.other("gateway.pairing:_dir_lock_holder");
+    let holder = holder.part_of("", [folder]).await?;
+    let folder = path.display();
+    let late = format!("Timed out waiting for the pairing store lock ({folder})");
+    let file = HermesPath {
+        path: path.join(".lock"),
+    };
+    let lock = store.other("hermes_cli.auth:_file_lock");
+    let work = async { call.give::<Value>(Value::Null).await.map(drop) };
+    let work = store.hold("_lock", work);
+    lock.within("", (file, holder, 10.0, late), work).await
+}
 const STORE_AND_PYTHON: &[&str] = &[
     FOLDER,
     TIME,
@@ -103,6 +135,19 @@ pub(super) const RULES: &[Rule] = &[
         &[GLOBAL_FOLDER, ACTIVE_HOME, HOME, PROFILE_HOME, NEW_LOCK],
         |call| Box::pin(async move { open(&call).await }),
     ),
+    function!("gateway.pairing:_dir_lock_holder", &[], |call| {
+        holder(&Live::argument(&call, "directory"))
+            .await
+            .map(|holder| json!(holder))
+    }),
+    Rule::plain(
+        "gateway.pairing:PairingStore.profile",
+        &["_profile"],
+        |call| Some(call.need::<Value>("_profile")?.into()),
+    ),
+    function!("gateway.pairing:PairingStore._locked", &[], |call| {
+        locked(&call).await.map(|()| Value::Null)
+    }),
     Rule::plain(
         "gateway.pairing:PairingStore._pending_path",
         &[FOLDER],

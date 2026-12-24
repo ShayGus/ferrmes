@@ -49,6 +49,18 @@ pub(super) const RULES: &[Rule] = &[
         COUNTS,
         |call, s: String, budget: i64| async { Ok(len(start(call, "len_fn", &s, budget).await?)) }
     ),
+    flow!(
+        "gateway.platforms.helpers:_cp_budget",
+        COUNTS,
+        |call, budget: Value| async {
+            if Measure::of(call, "len_fn") == Some(Measure::Letters) {
+                return Ok(budget);
+            }
+            let text = Live::argument(call, "text");
+            let find = text.other("gateway.platforms.base:_custom_unit_to_cp");
+            find.call("", (&text, budget, text.given("len_fn"))).await
+        }
+    ),
     Rule::plain("gateway.platforms.base:utf16_len", &[], |call| {
         Some(Measure::Utf16.size(&call.get::<String>("s")?).into())
     }),
