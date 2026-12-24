@@ -1040,6 +1040,7 @@ dependencies = [
  "serde_json",
  "socket2",
  "tempfile",
+ "thiserror",
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",
@@ -1238,14 +1239,19 @@ name = "ferrmes-web-objects"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "encoding_rs",
  "ferrmes-base",
  "ferrmes-net",
  "ferrmes-objects",
  "futures-util",
  "hyper",
+ "matchit",
+ "percent-encoding",
  "serde_json",
  "tokio",
+ "tokio-util",
+ "tracing",
  "url",
 ]
 
@@ -1732,6 +1738,12 @@ dependencies = [
  "http-body",
  "pin-project-lite",
 ]
+
+[[package]]
+name = "http-range-header"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9171a2ea8a68358193d15dd5d70c1c10a2afc3e7e4c5bc92bc9f025cebd7359c"
 
 [[package]]
 name = "httparse"
@@ -3595,9 +3607,19 @@ checksum = "08a05a66a4fdd61cbbe0a1d755ffe0ca6aba159dd4820936a0ff8a8278245b9c"
 dependencies = [
  "bitflags",
  "bytes",
+ "futures-core",
+ "futures-util",
  "http",
+ "http-body",
+ "http-body-util",
+ "http-range-header",
+ "httpdate",
+ "mime",
+ "mime_guess",
  "percent-encoding",
  "pin-project-lite",
+ "tokio",
+ "tokio-util",
  "tower-layer",
  "tower-service",
 ]

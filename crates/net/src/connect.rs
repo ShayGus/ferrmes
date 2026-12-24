@@ -488,7 +488,7 @@ pub(super) fn late(library: Library, kind: ErrorKind, shown: &str) -> String {
 }
 
 /// `('127.0.0.1', 80)`, as Python shows the address of a socket.
-fn python_address(address: &SocketAddr) -> String {
+pub(super) fn python_address(address: &SocketAddr) -> String {
     match address {
         SocketAddr::V4(address) => format!("('{}', {})", address.ip(), address.port()),
         SocketAddr::V6(address) => {
