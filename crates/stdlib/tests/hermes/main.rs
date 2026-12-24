@@ -29,7 +29,7 @@ use ferrmes_base::rules::Rule;
 use ferrmes_objects::{
     Args, Error, Form, Names, Native, Outside, Result, Val, World, is_method_of_data,
 };
-use ferrmes_stdlib::environ;
+use ferrmes_stdlib::{environ, sys};
 use futures_util::FutureExt;
 use serde::Deserialize;
 use serde_json::Value;
@@ -39,12 +39,18 @@ use run::{Scope, WORLD};
 /// The helpers that Rust has by hand.
 static RULES: &[&&[&[Rule]]] = &[
     &ferrmes_access::access::RULES,
+    &ferrmes_apps::apps::a2a::RULES,
+    &ferrmes_apps::apps::mattermost::RULES,
+    &ferrmes_apps::apps::photon::RULES,
+    &ferrmes_apps::apps::whatsapp::RULES,
+    &ferrmes_apps::apps::whatsapp_cloud::RULES,
     &ferrmes_automation::automation::RULES,
     &ferrmes_busy::busy::RULES,
     &ferrmes_commands::commands::RULES,
     &ferrmes_delivery::delivery::RULES,
     &ferrmes_life::life::RULES,
     &ferrmes_profiles::profiles::RULES,
+    &ferrmes_relay::relay::RULES,
     &ferrmes_turn::turn::RULES,
     &ferrmes_background::cron::RULES,
     &ferrmes_conversation::RULES,
@@ -277,6 +283,9 @@ async fn the_tests_of_hermes_pass() {
     // Python remembers this folder, so it is the same one for all tests.
     let files = tempfile::tempdir().unwrap();
     let files = files.path().to_string_lossy().into_owned();
+    let python = fs::canonicalize(run::HERMES).unwrap();
+    let python = python.with_file_name("venv").join("bin/python");
+    sys::set("executable", python.to_string_lossy().as_ref().into());
     for test in tests.tests.iter().filter(|test| test.name.contains(&only)) {
         count += 1;
         let folder = tempfile::Builder::new()
