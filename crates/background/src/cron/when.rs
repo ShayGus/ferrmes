@@ -156,6 +156,14 @@ impl When {
         clock_text(self.clock) + &offset_text(self.offset)
     }
 
+    /// `time.strftime("%Z")` for a zone with a name, such as `CET`.
+    pub fn zone_letters(&self) -> Option<String> {
+        self.zone.0.iana_name()?;
+        let time = jiff::Timestamp::from_microsecond(self.utc().timestamp_micros()).ok()?;
+        let zone = self.zone.0.to_offset_info(time);
+        Some(zone.abbreviation().to_owned())
+    }
+
     /// `str(time.utcoffset())`.
     pub fn offset_as_text(&self) -> String {
         let seconds = self.offset.num_seconds();

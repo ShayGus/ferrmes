@@ -35,6 +35,7 @@ pub fn names() -> impl Iterator<Item = Names> {
         http_server::NAMES,
         asgi::NAMES,
         boundary::NAMES,
+        http_server::NAMES,
         httpx::NAMES,
         short::NAMES,
         ssl::NAMES,

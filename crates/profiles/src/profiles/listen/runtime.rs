@@ -144,7 +144,8 @@ async fn dashboard(call: &Call) -> Done<()> {
             return answer(&scope, content, 500, &given("receive")).await;
         }
     };
-    web.make("app", args).await.map(drop)
+    let app: Live<'_> = web.part("app").await?;
+    app.make("", args).await.map(drop)
 }
 
 /// Ends a socket that is not open yet.

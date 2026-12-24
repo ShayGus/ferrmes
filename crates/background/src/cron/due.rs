@@ -783,7 +783,8 @@ fn rounded(seconds: f64) -> f64 {
     format!("{seconds:.1}").parse().unwrap_or(seconds)
 }
 
-fn append(file: &std::path::Path, line: &str) -> Done<()> {
+/// Adds a line to a file.
+pub fn append(file: &std::path::Path, line: &str) -> Done<()> {
     use std::io::Write;
     if let Some(folder) = file.parent() {
         super::files::make_folder(folder)?;
@@ -802,9 +803,9 @@ pub fn as_values(jobs: Vec<Job>) -> Vec<Plain> {
         .collect()
 }
 
-/// `cron.scheduler:get_due_jobs` by the name that a test can replace.
-pub async fn by_name(near: &Live<'_>) -> Done<Vec<Job>> {
-    let jobs: Vec<Plain> = ask(near, "cron.scheduler:get_due_jobs", json!([])).await?;
+/// The jobs from a function of Hermes that a test can replace, such as `cron.scheduler:get_due_jobs`.
+pub async fn jobs_of(near: &Live<'_>, name: &str) -> Done<Vec<Job>> {
+    let jobs: Vec<Plain> = ask(near, name, json!([])).await?;
     let job = |Plain(job)| match job {
         Value::Object(job) => Some(job),
         _ => None,
