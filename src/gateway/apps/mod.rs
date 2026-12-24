@@ -11,6 +11,8 @@ pub(super) mod line;
 pub(super) mod matrix;
 pub(super) mod mattermost;
 pub(super) mod ntfy;
+pub(super) mod photon;
+pub(super) mod raft;
 pub(super) mod signal;
 pub(super) mod simplex;
 pub(super) mod slack;

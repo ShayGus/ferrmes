@@ -1,11 +1,13 @@
 //! The message "is thinking" in Google Chat. The app has no sign for it, so the bot writes a message and puts the answer
 //! into it. A removed message would leave a line in the chat.
 
+use std::iter;
+
 use serde_json::{Value, json};
 
 use super::{
     HERE,
-    problems::{is_an_answer, problem},
+    problems::{is_an_answer, note, problem},
     send::body,
 };
 use crate::gateway::{
@@ -15,7 +17,11 @@ use crate::gateway::{
         step::{Step, except},
     },
     python::{is_true, str_of},
-    rules::{Rule, live::Live, values::is_word},
+    rules::{
+        Rule,
+        live::Live,
+        values::{Tuple, is_word},
+    },
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -55,16 +61,15 @@ pub(super) const RULES: &[Rule] = &[
     function!(
         "plugins.platforms.google_chat.adapter:GoogleChatAdapter._patch_quietly",
         |call| {
-            let text: Value = call.get("text")?;
+            let (text, line): (Value, Value) = (call.get("text")?, call.get("log_msg")?);
+            let more: Tuple<Vec<Value>> = call.get("log_args")?;
             let me = Live::argument(&call, "self");
             async {
                 let args = (me.given("message_name"), json!({"text": text}));
                 let changed = me.part_of("_patch_message", args).await;
                 if let Err(error) = except(changed)? {
-                    tracing::debug!(
-                        "[GoogleChat] typing-card patch failed: {}",
-                        problem(&me, &error).await?.text
-                    );
+                    let line = iter::once(line).chain(more.items);
+                    note(&me, &error, line.collect()).await?;
                 }
                 Step::Ok(())
             }
@@ -176,10 +181,8 @@ async fn make(me: &Live<'_>) -> Step<()> {
         me.put("_typing_messages", &chat, id).await
     };
     if let Err(error) = except(work.await)? {
-        tracing::debug!(
-            "[GoogleChat] send_typing background create failed: {}",
-            problem(me, &error).await?.text
-        );
+        let line = "[GoogleChat] send_typing background create failed";
+        note(me, &error, vec![line.into()]).await?;
     }
     Ok(())
 }
