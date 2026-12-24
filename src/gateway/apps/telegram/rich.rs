@@ -135,20 +135,17 @@ fn expanded(text: &str) -> Cow<'_, str> {
     }
     let (mut result, mut column) = (String::with_capacity(text.len() + 8), 0);
     for letter in text.chars() {
-        match letter {
-            '\t' => {
-                let spaces = 4 - column % 4;
-                result.extend(std::iter::repeat_n(' ', spaces));
-                column += spaces;
-            }
-            _ => {
-                result.push(letter);
-                column = if matches!(letter, '\n' | '\r') {
-                    0
-                } else {
-                    column + 1
-                };
-            }
+        if letter == '\t' {
+            let spaces = 4 - column % 4;
+            result.extend(std::iter::repeat_n(' ', spaces));
+            column += spaces;
+        } else {
+            result.push(letter);
+            column = if matches!(letter, '\n' | '\r') {
+                0
+            } else {
+                column + 1
+            };
         }
     }
     Cow::Owned(result)

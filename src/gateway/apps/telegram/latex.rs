@@ -8,7 +8,14 @@ use std::{ops::Range, sync::LazyLock};
 use crate::gateway::{
     pattern::{Pattern, group, place},
     python::strip,
+    rules::{Rule, macros::plain},
 };
+
+pub(super) const RULES: &[Rule] = &[plain!(
+    "plugins.platforms.telegram.telegram_latex:normalize_latex_macros",
+    &[],
+    |call, prose: String| with_signs(&prose)
+)];
 
 const SIGNS: &[(&str, &str)] = &[
     // Arrows.
@@ -179,7 +186,7 @@ static ADDRESS: Pattern = Pattern::new(
 
 fn sign(word: Option<&str>) -> String {
     let found = SIGNS.iter().find(|(known, _)| Some(*known) == word);
-    found.map(|(_, sign)| *sign).unwrap_or_default().to_owned()
+    found.map_or_default(|(_, sign)| *sign).to_owned()
 }
 
 fn outside_addresses(text: &str, change: impl Fn(&str) -> String) -> String {

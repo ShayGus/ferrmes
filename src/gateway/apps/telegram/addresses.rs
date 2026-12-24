@@ -64,7 +64,7 @@ struct End {
     is_open: bool,
     /// The start of the address.
     address: usize,
-    end: usize,
+    place: usize,
 }
 
 struct Opener {
@@ -238,7 +238,7 @@ impl<'t> Scan<'t> {
                 self.ends.push(End {
                     is_open: true,
                     address: start,
-                    end: start + self::length(&address[..first]),
+                    place: start + self::length(&address[..first]),
                 });
                 for opener in openers {
                     self.openers[opener].close = Some(end);
@@ -332,7 +332,7 @@ impl<'t> Scan<'t> {
             && let Some(end) = opener.close.map(|end| &self.ends[end])
             && end.is_open
         {
-            self.found.entry(end.address).or_insert(end.end);
+            self.found.entry(end.address).or_insert(end.place);
         }
         opener.is_alive = false;
     }

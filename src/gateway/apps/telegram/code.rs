@@ -22,7 +22,7 @@ static FENCE_START: Pattern = Pattern::new(
     concat!(block_prefix!(), r"(?P<fence>`{3,}(?![^`\n]*`)|~{3,})"),
     "",
 );
-/// Models also begin a block after some words, such as "Here is the code: ```bash".
+/// Models also begin a block after some words, on the line of these words.
 static LATE_FENCE_START: Pattern =
     Pattern::new(r"(?:(?!```)[^\n])*(?P<fence>`{3,})[^`\s]*[ \t]*\r?$", "");
 static FENCE_END: Pattern = Pattern::new(

@@ -1,6 +1,6 @@
 //! Bold and italic text: which `*` belong together. It is the first half of `telegram_markdown.py` of Hermes.
 //!
-//! The rules are those of CommonMark with some changes for chats. A run such as `***` can open or close more than one
+//! The rules are those of `CommonMark` with some changes for chats. A run such as `***` can open or close more than one
 //! style, and signs without a partner stay as they are. All places are bytes.
 
 use std::{collections::HashMap, mem};
@@ -245,7 +245,8 @@ impl Pairing {
             match opener.left {
                 0 => self.cut(depth),
                 1 => {
-                    self.doubles[depth] = depth.checked_sub(1).and_then(|below| self.doubles[below])
+                    self.doubles[depth] =
+                        depth.checked_sub(1).and_then(|below| self.doubles[below]);
                 }
                 _ => {}
             }

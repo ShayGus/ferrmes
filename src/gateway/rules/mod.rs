@@ -66,8 +66,9 @@ pub(super) struct Rule {
     pub(super) name: &'static str,
     /// What the function reads besides its parameters: `config.extra` is `self.config.extra`, `.event.internal` is a
     /// field of the parameter `event`, `:LIMIT` is a name of its module, `time:time` is a name of another module, and
-    /// `time:time()` is the value of that call. `$env:PORT` is a variable of the environment. So a test of Hermes can
-    /// still replace these things.
+    /// `time:time()` is the value of that call. `$env:PORT` is a variable of the environment.
+    /// `.message.entities[type,user.id]` is a list with these fields of each entity. So a test of Hermes can still
+    /// replace these things.
     needs: &'static [&'static str],
     work: Work,
     /// Whether the function does something more when Python cancels it, see [`Rule::with_end`].

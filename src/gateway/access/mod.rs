@@ -75,6 +75,8 @@ mod typed_commands;
 mod variables;
 mod whatsapp;
 
+pub(super) use event::is_command;
+
 use super::rules::Rule;
 
 pub(super) const RULES: &[&[Rule]] = &[

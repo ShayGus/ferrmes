@@ -1,4 +1,4 @@
-//! Markdown in the form of Telegram ("MarkdownV2"). It is `telegram_markdown.py` of Hermes, with the stars and the
+//! Markdown in the form of Telegram ("`MarkdownV2`"). It is `telegram_markdown.py` of Hermes, with the stars and the
 //! addresses in files of their own.
 //!
 //! Telegram refuses a message when one sign in it is wrong. So each finished part is hidden behind a short name first,
@@ -168,13 +168,13 @@ fn can_open(target: &str) -> bool {
 }
 
 /// A link that Telegram cannot open becomes its text.
-fn with_good_links(text: &str) -> String {
+pub(super) fn with_good_links(text: &str) -> String {
     if !text.contains("](") {
         return text.to_owned();
     }
     outside(text, |part_of_text| {
         LINK.replace(part_of_text, |link| {
-            let shown = if can_open(part(link, 2)) { 0 } else { 1 };
+            let shown = usize::from(!can_open(part(link, 2)));
             part(link, shown).to_owned()
         })
     })
