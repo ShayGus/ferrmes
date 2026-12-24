@@ -35,7 +35,8 @@ these.
 
 `thread` says where a call runs. 1 is the event loop: Rust and Python have one each, and they count as the same one.
 Each other thread of Rust has a thread of Python, so `threading.local` and locks work. A thread that waits for an answer
-does the calls that come for it, as if the other program were a function that it called.
+does the calls that come for it, as if the other program were a function that it called. A thread of Python can have an
+event loop of its own, such as the one of the MCP servers. Then `async` functions run on that loop.
 
 `cx` is the context of `contextvars`. Each context of Rust has one in Python. A context that Rust copied begins with
 `from`, the number of a snapshot of the other one, and `snap` in an answer is the number of a new snapshot.
@@ -145,6 +146,12 @@ class StandIn:
 
     def __str__(self):
         return self._ferrmes[0].ask(on=self, do="__str__", args=())
+
+    def __copy__(self):
+        return self._ferrmes[0].call("copy:copy", (self,), {})
+
+    def __deepcopy__(self, _):
+        return self._ferrmes[0].call("copy:deepcopy", (self,), {})
 
 
 def special(name):
@@ -555,6 +562,10 @@ class Thread:
 
     def __init__(self, number):
         self.number, self.box, self.answers, self.inside = number, SimpleQueue(), {}, None  # `inside` a question of Rust
+        self.loop = None  # the event loop that it runs, or that it had before
+
+    def has_loop(self):
+        return self.loop is not None and self.loop.is_running()
 
     def answer(self, line, number):
         """Waits for the answer to a question. Until then, it does what Rust asks from this thread."""
@@ -575,7 +586,8 @@ class ContextOfRust:
 
     def __init__(self, line, number, own):
         self.number, self.own, self.synced, self.dead = number, own, {}, line.dead_contexts
-        self.thread, self.tasks = None, 0
+        self.thread, self.tasks = None, 0  # `tasks` counts the ones that are in it now, all on `loop`
+        self.loop = None
         self.last = None
 
     def __del__(self):
@@ -596,7 +608,6 @@ class Line:
     def __init__(self, connection, variables, marks, clean):
         self.connection, self.lock = connection, threading.RLock()
         self.loop, self.on_loop = None, Thread(1)
-        self.is_loop_ready = False
         self.numbers, self.pending = itertools.count(1), {}
         self.own_threads, self.local = itertools.count(-1, -1), threading.local()
         self.workers, self.idle = {}, []  # the threads that belong to threads of Rust
@@ -683,7 +694,7 @@ class Line:
             self.give(message)
         elif "cancel" in message:
             self.cancelled.add(message["cancel"])
-            self._on_loop(self.cancel, message["cancel"])
+            self.cancel(message["cancel"])
         elif "end" in message and (worker := self.workers.pop(message["end"], None)):
             self.threads.pop(message["end"], None)
             worker.box.put({"end": True})
@@ -701,34 +712,34 @@ class Line:
             thread = self.idle.pop() if self.idle else self._new_worker()
             self.threads[number] = self.workers[number] = thread
         thread.box.put(message)
-        if number == 1:
-            self._on_loop(self.step)
+        self._on_loop(thread, self.step, thread)
 
-    def _on_loop(self, work, *args):
-        """Lets the event loop do something. Before its start, the messages wait for it."""
-        if self.is_loop_ready:
-            with contextlib.suppress(RuntimeError):  # the loop is closed, and the program ends
-                self.loop.call_soon_threadsafe(work, *args)
+    @staticmethod
+    def _on_loop(thread, work, *args):
+        """Lets the event loop of a thread do something. Before the start of the usual one, the messages wait for it."""
+        if thread.loop is not None:
+            with contextlib.suppress(RuntimeError):  # the loop is closed
+                thread.loop.call_soon_threadsafe(work, *args)
 
     def begin(self, loop):
         """The event loop runs now."""
         self.loop = loop
         self.local.thread = self.on_loop
-        self.is_loop_ready = True
+        self.on_loop.loop = loop
         for _ in range(self.on_loop.box.qsize()):
-            loop.call_soon(self.step)
+            loop.call_soon(self.step, self.on_loop)
 
-    def step(self):
-        """One message for the event loop. Another call that waited there can have done it already."""
-        if self.on_loop.box.empty():
+    def step(self, thread):
+        """One message for an event loop. Another call that waited there can have done it already."""
+        if thread.box.empty():
             return
-        message = self.on_loop.box.get()
+        message = thread.box.get()
         if message is None:
-            self.on_loop.box.put(None)
+            thread.box.put(None)
         elif "re" in message:
-            self.on_loop.answers[message["re"]] = message
+            thread.answers[message["re"]] = message
         else:
-            self.do(message, self.on_loop)
+            self.do(message, thread)
 
     def _new_worker(self):
         worker = Thread(None)
@@ -814,7 +825,7 @@ class Line:
         if CONTEXT.get(None) is context and context.is_current():
             return context, None, True
         # Python refuses to be in a context two times.
-        is_free = context.thread is None and (thread is self.on_loop or not context.tasks)
+        is_free = context.thread is None and (not context.tasks or context.loop is thread.loop)
         return context, context.own if is_free else context.own.copy(), is_free
 
     def _begin(self, context):
@@ -853,7 +864,7 @@ class Line:
         args = [values.dec(item) for item in message["args"]]
         more = {name: values.dec(item) for name, item in message["named"].items()}
         value = value(*args, **more)
-        if message.get("as") != "later" and thread is self.on_loop and inspect.isawaitable(value):
+        if message.get("as") != "later" and thread.has_loop() and inspect.isawaitable(value):
             return self.start(value, message, values, thread, context, place, is_own, args, more)
         return {"ok": self.shaped(value, message, values), **self.changed(message, args, more, values)}
 
@@ -932,8 +943,8 @@ class Line:
 
     def start(self, work, message, values, thread, context, place, is_own, args=(), more=None):
         """Waits for the work in a task of the event loop, and sends the answer."""
-        if thread is not self.on_loop:
-            raise RuntimeError("only the event loop can wait for an async function")
+        if not thread.has_loop():
+            raise RuntimeError("only an event loop can wait for an async function")
 
         async def wait():
             try:
@@ -951,9 +962,10 @@ class Line:
         if place is None:
             place = context.own if context else contextvars.copy_context()
         if context:
+            context.loop = context.loop if context.tasks else thread.loop
             context.tasks += 1
         number = message["id"]
-        self.tasks[number] = task = asyncio.Task(wait(), loop=self.loop, context=place)
+        self.tasks[number] = task = asyncio.Task(wait(), loop=thread.loop, context=place)
         task.add_done_callback(functools.partial(self._ended, number, context), context=contextvars.Context())
         if number in self.cancelled:
             task.cancel()
@@ -965,7 +977,8 @@ class Line:
 
     def cancel(self, number):
         if task := self.tasks.get(number):
-            task.cancel()
+            with contextlib.suppress(RuntimeError):  # the loop is closed
+                task.get_loop().call_soon_threadsafe(task.cancel)
 
     # The questions of Python.
 
@@ -1024,7 +1037,9 @@ class Line:
             if not future.done():
                 future.set_result(None)
 
-        message = self.question(self.thread(), parts, Values(self))
+        thread = self.thread()
+        thread.loop = loop
+        message = self.question(thread, parts, Values(self))
         number, message["async"] = message["id"], True
         self.pending[number] = lambda answer: loop.call_soon_threadsafe(put, answer)
         self.send(message)

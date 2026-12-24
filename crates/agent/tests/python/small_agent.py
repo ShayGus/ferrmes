@@ -2,6 +2,7 @@
 import asyncio
 import contextlib
 import contextvars
+import copy
 import dataclasses
 import enum
 import threading
@@ -157,6 +158,35 @@ def keep_in_a_thread(function):
     thread.start()
     thread.join()
     return answers
+
+
+def on_its_own_loop(function):
+    """A thread with an event loop, such as the one of the MCP servers."""
+    async def who():
+        await asyncio.sleep(0.01)
+        return threading.get_ident()
+
+    async def work():
+        lock = asyncio.Lock()
+        threads = await function(lock, who)
+        slow = asyncio.create_task(function(lock, lambda: Agent("slow").think(9)))
+        await asyncio.sleep(0.2)
+        slow.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await slow
+        answers.extend([threads == [threading.get_ident()] * 2, lock.locked(), slow.cancelled(), steps[-1]])
+
+    answers = []
+    thread = threading.Thread(target=lambda: asyncio.run(work()))
+    thread.start()
+    thread.join()
+    return answers
+
+
+def copy_of(thing):
+    other = copy.copy(thing)
+    other.word = "new"
+    return [thing.word, other.word]
 
 
 def make(cls, *args):

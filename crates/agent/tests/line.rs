@@ -42,6 +42,37 @@ const NAMES: Names = &[
         }),
     ),
     (
+        // `async with lock: return await asyncio.gather(work(), work())`
+        "ferrmes.test:two_in_a_lock",
+        Native::Function(|args, world| {
+            let (world, lock, work) = (world.clone(), args.items[0].clone(), args.items[1].clone());
+            Box::pin(async move {
+                Ok(world.clone().later(async move {
+                    let enter = world.call(&lock, "__aenter__", Args::default()).await?;
+                    world.wait(enter).await?;
+                    let tasks = [(); 2].map(|()| {
+                        let (world, work) = (world.clone(), work.clone());
+                        world.clone().start(async move {
+                            let work = world.call(&work, "__call__", Args::default()).await?;
+                            world.wait(work).await
+                        })
+                    });
+                    let mut answers: Vec<Result> = Vec::new();
+                    for task in tasks {
+                        if answers.iter().any(Result::is_err) {
+                            world.call(&task, "cancel", Args::default()).await?;
+                        }
+                        answers.push(world.wait(task).await);
+                    }
+                    let nothing = Args::new([Val::None, Val::None, Val::None]);
+                    let leave = world.call(&lock, "__aexit__", nothing).await?;
+                    world.wait(leave).await?;
+                    answers.into_iter().collect()
+                }))
+            })
+        }),
+    ),
+    (
         "ferrmes.test:down",
         Native::Function(|args, world| {
             Box::pin(async move {
@@ -164,6 +195,17 @@ fn an_error_stays_the_same_one() {
         ask(&world, "call_and_catch", [world.name("ferrmes.test:lose")?]).await
     });
     assert_eq!(result.to_text(), "caught 'lost'");
+}
+
+#[test]
+fn python_can_copy_an_object_of_rust() {
+    let words = with_agent(|world| async move {
+        let space = world.name("types:SimpleNamespace")?;
+        let args = Args::new([]).with("word", "old");
+        let thing = world.call(&space, "__call__", args).await?;
+        ask(&world, "copy_of", [thing]).await
+    });
+    assert_eq!(words.repr(), "['old', 'new']");
 }
 
 #[test]
@@ -298,6 +340,18 @@ fn a_question_goes_back_to_the_same_thread_of_python() {
 }
 
 #[test]
+fn a_thread_of_python_can_have_its_own_event_loop() {
+    let answers = with_agent(|world| async move {
+        let locked = world.name("ferrmes.test:two_in_a_lock")?;
+        ask(&world, "on_its_own_loop", [locked]).await
+    });
+    assert_eq!(
+        answers.to_json(),
+        Some(json!([true, false, true, "cancelled"]))
+    );
+}
+
+#[test]
 fn a_thread_forgets_a_turn() {
     let result = with_agent(|world| async move {
         let keep = |value: &'static str| {
@@ -316,14 +370,16 @@ fn a_thread_forgets_a_turn() {
             .await?;
         kept.push(world.on_thread(number, keep("three")).await?);
         drop(first);
-        // The next thread gets the same thread of Python.
-        let threads: Vec<_> = kept.iter().map(ferrmes_objects::Val::to_json).collect();
-        let next = world.new_thread();
-        kept.push(world.on_thread(next.number(), keep("four")).await?);
-        assert_eq!(
-            kept.last().unwrap().to_json().unwrap()[0],
-            threads[0].as_ref().unwrap()[0]
-        );
+        // The thread of Python makes itself clean at its end. Then a later one gets it again.
+        let same = kept[0].to_json().unwrap()[0].clone();
+        let last = loop {
+            let next = world.new_thread();
+            let last = world.on_thread(next.number(), keep("four")).await?;
+            if last.to_json().unwrap()[0] == same {
+                break last;
+            }
+        };
+        kept.push(last);
         Ok(kept.into_iter().collect())
     });
     let kept = result.to_json().unwrap();

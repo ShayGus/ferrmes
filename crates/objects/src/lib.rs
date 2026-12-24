@@ -34,7 +34,7 @@ mod types;
 mod value;
 mod world;
 
-pub use calls::frame;
+pub use calls::{frame, handled, handling};
 pub use classes::is_method_of_data;
 pub use code::{Body, Locals, Param, Shared};
 pub use context::{Context, NAMES as CONTEXT_NAMES, Variable};

@@ -2514,6 +2514,7 @@ dependencies = [
  "path-clean",
  "pathdiff",
  "percent-encoding",
+ "pin-project-lite",
  "process-wrap",
  "procfs",
  "rand 0.10.5",

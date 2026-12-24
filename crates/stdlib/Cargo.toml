@@ -34,6 +34,7 @@ path-clean.workspace = true
 pathdiff.workspace = true
 nix.workspace = true
 percent-encoding.workspace = true
+pin-project-lite.workspace = true
 process-wrap.workspace = true
 procfs.workspace = true
 rand.workspace = true

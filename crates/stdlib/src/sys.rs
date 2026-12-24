@@ -2,6 +2,8 @@
 
 use std::{path::PathBuf, sync::LazyLock};
 
+use ferrmes_objects::handled;
+
 use crate::{io::File, prelude::*, record::Record, types::Fields};
 
 /// Values that Hermes can change, such as `sys.stdout`.
@@ -55,6 +57,17 @@ pub fn set(name: &str, value: Val) -> bool {
     };
     *lock(&place.0) = value;
     true
+}
+
+/// `sys.exc_info()`. Rust has no traceback.
+async fn exc_info(world: &World) -> Result {
+    let error = Val::from(handled());
+    let class = if error.is_none() {
+        Val::None
+    } else {
+        world.get(&error, "__class__").await?
+    };
+    Ok(Val::tuple([class, error, Val::None]))
 }
 
 fn exit(args: &Args) -> Result<()> {
@@ -148,6 +161,14 @@ pub(crate) static NAMES: Names = &[
     ("sys:executable", Native::Changing(|| PROGRAM.get())),
     ("sys:path", Native::Changing(|| PLACES.get())),
     ("sys:exit", quick!(exit)),
+    (
+        "sys:exception",
+        quick!(|_: &Args| Ok::<_, Error>(handled())),
+    ),
+    (
+        "sys:exc_info",
+        calls!(async |_: Args, world: &World| exc_info(world).await),
+    ),
     (
         "sys:_getframe",
         calls!(async |args: Args, world: &World| {

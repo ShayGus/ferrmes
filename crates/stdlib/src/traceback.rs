@@ -1,6 +1,8 @@
 //! `traceback`. Rust has no frames of Python, so an error is its text and its causes, and a stack is
 //! empty.
 
+use ferrmes_objects::handled;
+
 use crate::prelude::*;
 
 /// The class as a traceback names it: `ValueError`, `json.decoder.JSONDecodeError`.
@@ -26,8 +28,14 @@ fn only(error: &Val) -> String {
 
 /// `traceback.format_exception(error)`, or with the old form `(class, error, traceback)`.
 async fn format_exception(args: Args, world: &World) -> Result<Vec<String>> {
-    let first = args.need(0, "exc")?;
-    let mut error = args.given(1, "value").unwrap_or(first).clone();
+    let error = args.given(1, "value").or(args.given(0, "exc"));
+    lines_of(error.cloned().unwrap_or_default(), world).await
+}
+
+async fn lines_of(mut error: Val, world: &World) -> Result<Vec<String>> {
+    if error.is_none() {
+        return Ok(vec!["NoneType: None\n".to_owned()]);
+    }
     let mut lines = vec![only(&error)];
     while let Ok(cause) = world.get(&error, "__cause__").await
         && !cause.is_none()
@@ -40,6 +48,41 @@ async fn format_exception(args: Args, world: &World) -> Result<Vec<String>> {
     }
     lines.reverse();
     Ok(lines)
+}
+
+/// `traceback.format_exc()`: the error of the `except` block that runs now.
+async fn format_exc(world: &World) -> Result<String> {
+    Ok(lines_of(handled().into(), world).await?.concat())
+}
+
+/// `logging.Handler.handleError(record)`: a line that does not get into a log goes to the terminal. Python looks into
+/// the frames of the error here, and Rust has none.
+async fn handle_error(args: Args, world: &World) -> Result<()> {
+    let errors = crate::sys::errors();
+    let is_wanted = world.look_up("logging:raiseExceptions").await?.is_true();
+    if !is_wanted || errors.is_none() {
+        return Ok(());
+    }
+    let record = args.need(1, "record")?;
+    let text = format!(
+        "--- Logging error ---\n{}Call stack:\nLogged from file {}, line {}\nMessage: {}\nArguments: {}\n",
+        format_exc(world).await?,
+        world.get(record, "filename").await?.to_text(),
+        world.get(record, "lineno").await?.to_text(),
+        world.get(record, "msg").await?.repr(),
+        world.get(record, "args").await?.to_text(),
+    );
+    let written = world.call(&errors, "write", Args::new([text.into()]));
+    match written.await {
+        Err(error)
+            if !world
+                .is_instance(&error.clone().into(), &world.name("builtins:OSError")?)
+                .await? =>
+        {
+            Err(error)
+        }
+        _ => Ok(()),
+    }
 }
 
 /// `traceback.print_exception(error, file=None)`, or with the old form `(class, error, traceback, limit, file)`.
@@ -78,6 +121,14 @@ pub(crate) static NAMES: Names = &[
     (
         "traceback:print_exception",
         calls!(async |args: Args, world: &World| print_exception(args, world).await),
+    ),
+    (
+        "traceback:format_exc",
+        calls!(async |_: Args, world: &World| format_exc(world).await),
+    ),
+    (
+        "logging:Handler.handleError",
+        calls!(async |args: Args, world: &World| handle_error(args, world).await),
     ),
     ("traceback:format_stack", nothing!()),
     ("traceback:extract_tb", nothing!()),

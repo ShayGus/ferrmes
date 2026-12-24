@@ -259,7 +259,16 @@ impl Task {
         world: &World,
         work: impl Future<Output = Result> + Send + 'static,
     ) -> Arc<Self> {
-        Self::spawn(world, LOOP_THREAD, at_the_end_of_a_task_stop(work))
+        Self::start_on_loop_of(LOOP_THREAD, world, work)
+    }
+
+    /// The same for the event loop of another thread.
+    pub(crate) fn start_on_loop_of(
+        thread: u64,
+        world: &World,
+        work: impl Future<Output = Result> + Send + 'static,
+    ) -> Arc<Self> {
+        Self::spawn(world, thread, at_the_end_of_a_task_stop(work))
     }
 
     fn spawn(

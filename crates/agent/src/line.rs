@@ -461,7 +461,6 @@ impl Line {
         };
         let world = reader.world;
         if thread != LOOP {
-            // The thread of Python waits for the answer, so the one of Rust does nothing else.
             let place = (thread < 0).then(|| {
                 let mut threads = lock(&self.threads);
                 let place = threads.entry(thread);
@@ -471,6 +470,18 @@ impl Line {
                 || u64::try_from(thread).unwrap_or_default(),
                 |place| place.number(),
             );
+            if is_async {
+                // The thread of Python has an event loop of its own, and a task there waits for the answer.
+                let task = world.start_on_loop_of(number, work);
+                lock(&self.tasks).insert(id, (task.clone(), false));
+                let world = world.clone();
+                tokio::spawn(async move {
+                    answer(world.wait(task).await);
+                    drop(place);
+                });
+                return;
+            }
+            // The thread of Python waits for the answer, so the one of Rust does nothing else.
             let work = world.on_thread(number, work);
             on_a_thread(async move {
                 answer(work.await);

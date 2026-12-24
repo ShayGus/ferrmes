@@ -26,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     Args, Body, Error, Locals, Object, Result, Table, Val, World,
+    calls::work_on,
     classes::{ClassObject, Instance},
     code::Gate,
     context::Context,
@@ -57,6 +58,8 @@ pub(crate) struct Frame {
     scopes: Mutex<IndexMap<u64, Val>>,
     found: Mutex<HashMap<&'static str, Val>>,
     sent: Mutex<HashMap<&'static str, String>>,
+    /// The error of the last call that had one. When the function writes about an error, it is this one.
+    last_error: Mutex<Option<Error>>,
     /// Whether it waits for the work of the `async` functions that it calls.
     is_async: bool,
     /// The calls of a function that can make more than one at a time.
@@ -78,6 +81,14 @@ struct OpenCall {
     /// It ends when the function does not wait for the call any more.
     is_wanted: Arc<Mutex<Option<oneshot::Sender<Reply>>>>,
     work: BoxFuture<'static, ()>,
+}
+
+/// Whether a call writes the error of an `except` block into the log: `logger.exception(text)`, or
+/// `logger.error(text, exc_info=True)`.
+fn names_the_error(message: &Value) -> bool {
+    let path = message.get("do").and_then(Value::as_str);
+    let method = path.and_then(|path| path.rsplit('.').next());
+    method == Some("exception") || message.pointer("/named/exc_info") == Some(&Value::Bool(true))
 }
 
 /// The number of an object, as `id` gives it. It is the same while the object lives.
@@ -124,6 +135,7 @@ impl Work {
             scopes: Mutex::default(),
             found: Mutex::default(),
             sent: Mutex::default(),
+            last_error: Mutex::default(),
             is_async,
             calls: (is_async && !rule.is_in_step()).then(Mutex::default),
             gate: Arc::default(),
@@ -377,9 +389,16 @@ impl Frame {
         if let Some(message) = &shown {
             tracing::trace!(name = self.name, message, "calls");
         }
-        let result = self.act(message).await;
-        if let (Some(message), Err(error)) = (&shown, &result) {
-            tracing::debug!(name = self.name, message, %error, "a call ended with an error");
+        let error = names_the_error(&message).then(|| lock(&self.last_error).clone());
+        let result = match error.flatten() {
+            Some(error) => work_on(error, self.act(message)).await,
+            None => self.act(message).await,
+        };
+        if let Err(error) = &result {
+            if let Some(message) = &shown {
+                tracing::debug!(name = self.name, message, %error, "a call ended with an error");
+            }
+            *lock(&self.last_error) = Some(error.clone());
         }
         let needs = if has_changes {
             self.look_up_needs().await
@@ -493,7 +512,12 @@ impl Frame {
         }
         for line in log.as_array().into_iter().flatten() {
             if let (Some(level), Some(text)) = (line[0].as_str(), line[1].as_str()) {
-                self.world.log(&self.home, level, text).await;
+                let write = self.world.log(&self.home, level, text);
+                let error = lock(&self.last_error).clone();
+                match error.filter(|_| level == "exception") {
+                    Some(error) => work_on(error, write).await,
+                    None => write.await,
+                }
             }
         }
         Ok(())

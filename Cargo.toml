@@ -163,6 +163,7 @@ path-clean = "1.0.1"
 pathdiff = "0.2.3"
 opus2 = "0.4.0"
 percent-encoding = "2.3.2"
+pin-project-lite = "0.2.19"
 procfs = { version = "0.18.0", default-features = false }
 process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
 rand = "0.10.5"

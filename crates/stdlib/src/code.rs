@@ -1,10 +1,17 @@
 //! What the functions that `test-kit/port.py` writes use: the operators and the statements of Python.
 
-use std::{cmp::Ordering, vec};
+use std::{
+    cell::Cell,
+    cmp::Ordering,
+    pin::Pin,
+    task::{Context, Poll},
+    vec,
+};
 
 pub use ferrmes_objects::{Args, Error, Locals, Names, Native, Param, Result, Shared, Val, World};
-use ferrmes_objects::{Dict, Key, List};
+use ferrmes_objects::{Dict, Key, List, handling};
 pub use futures_util::future::BoxFuture;
+use pin_project_lite::pin_project;
 use std::sync::Arc;
 
 use crate::{
@@ -21,9 +28,46 @@ pub enum Flow {
     Continue,
 }
 
-/// A block that can raise an error or leave the function.
-pub async fn block(work: impl Future<Output = Result<Flow>>) -> Result<Flow> {
-    work.await
+thread_local! {
+    /// The error that [`takes`] found for the `except` block that starts next. Nothing waits between the two.
+    static TAKEN: Cell<Option<Error>> = const { Cell::new(None) };
+}
+
+pin_project! {
+    /// What [`block`] gives.
+    pub struct Block<F> {
+        #[pin]
+        work: F,
+        is_started: bool,
+        // The error of an `except` block.
+        error: Option<Error>,
+    }
+}
+
+impl<F: Future> Future for Block<F> {
+    type Output = F::Output;
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<F::Output> {
+        let this = self.project();
+        if !*this.is_started {
+            *this.is_started = true;
+            *this.error = TAKEN.take();
+        }
+        match this.error {
+            Some(error) => handling(error.clone(), || this.work.poll(context)),
+            None => this.work.poll(context),
+        }
+    }
+}
+
+/// A block that can raise an error or leave the function. The block of an `except` knows its error, for
+/// `sys.exception`.
+pub fn block<F: Future<Output = Result<Flow>>>(work: F) -> Block<F> {
+    Block {
+        work,
+        is_started: false,
+        error: None,
+    }
 }
 
 /// The names of a list of functions.
@@ -416,7 +460,11 @@ pub async fn raised_from(world: &World, value: &Val, cause: &Val) -> Error {
 
 /// Whether `except class` takes the error.
 pub async fn takes(world: &World, error: &Error, class: &Val) -> Result<bool> {
-    world.is_instance(&error.clone().into(), class).await
+    let is_taken = world.is_instance(&error.clone().into(), class).await?;
+    if is_taken {
+        TAKEN.set(Some(error.clone()));
+    }
+    Ok(is_taken)
 }
 
 /// The start of `with`.

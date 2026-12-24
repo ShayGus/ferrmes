@@ -1,8 +1,9 @@
-//! Which function of Hermes called which, for `sys._getframe`.
+//! Which function of Hermes called which, for `sys._getframe`, and the error that a function works on, for
+//! `sys.exception`.
 
 use std::sync::Arc;
 
-use crate::{Object, Val, function::Function, world::World};
+use crate::{Error, Object, Val, function::Function, world::World};
 
 /// A function that runs now, and the one that called it.
 struct Frame {
@@ -12,6 +13,22 @@ struct Frame {
 
 tokio::task_local! {
     static NOW: Arc<Frame>;
+    static HANDLED: Error;
+}
+
+/// `sys.exception()`: the error of the `except` block that runs now.
+pub fn handled() -> Option<Error> {
+    HANDLED.try_with(Clone::clone).ok()
+}
+
+/// Runs a step of an `except` block that has this error.
+pub fn handling<T>(error: Error, step: impl FnOnce() -> T) -> T {
+    HANDLED.sync_scope(error, step)
+}
+
+/// The same, for the whole work.
+pub(crate) async fn work_on<T>(error: Error, work: impl Future<Output = T>) -> T {
+    HANDLED.scope(error, work).await
 }
 
 /// Runs the work of a function.

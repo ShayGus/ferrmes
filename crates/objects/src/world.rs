@@ -1278,6 +1278,15 @@ impl World {
         Val::Object(Task::start_on_loop(self, work))
     }
 
+    /// The same for the event loop that a thread has for itself, such as the one of the MCP servers.
+    pub fn start_on_loop_of(
+        &self,
+        thread: u64,
+        work: impl Future<Output = Result> + Send + 'static,
+    ) -> Val {
+        Val::Object(Task::start_on_loop_of(thread, self, work))
+    }
+
     /// The place of a thread that only the Python program has. Its number is free again when the place goes away.
     pub fn new_thread(&self) -> Place {
         Place::outside(self)
