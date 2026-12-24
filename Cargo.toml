@@ -154,7 +154,7 @@ serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_ord
 sha1 = "0.11.0"
 sha2 = "0.11.3"
 rust-netrc = "0.1.2"
-rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite = { version = "0.43.0", features = ["backup", "bundled", "functions", "hooks"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 signal-hook = { version = "0.4.6", default-features = false }
 socket2 = { version = "0.6.7", features = ["all"] }

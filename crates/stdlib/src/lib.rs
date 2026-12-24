@@ -89,6 +89,7 @@ pub static NAMES: &[Names] = &[
     signal::NAMES,
     sqlite3::ALL[0],
     sqlite3::ALL[1],
+    sqlite3::ALL[2],
     socket::CONSTANTS,
     socket::NAMES,
     stat::NAMES,

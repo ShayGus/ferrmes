@@ -6,10 +6,13 @@ use std::{collections::VecDeque, path::PathBuf, time::Duration};
 
 use fallible_iterator::FallibleIterator;
 use futures_util::future::BoxFuture;
+use ferrmes_objects::Caller;
 use rusqlite::{
-    Batch, Connection, Error as Failure, OpenFlags, Statement,
+    Batch, Connection, Error as Failure, InterruptHandle, OpenFlags, Statement,
+    backup::{Backup, StepResult},
     config::DbConfig,
     ffi,
+    functions::FunctionFlags,
     types::{Value, ValueRef},
 };
 
@@ -21,6 +24,7 @@ const OPERATIONAL: &str = "sqlite3:OperationalError";
 const PROGRAMMING: &str = "sqlite3:ProgrammingError";
 const INTERFACE: &str = "sqlite3:InterfaceError";
 const ROW: &str = "sqlite3:Row";
+const CONNECTION: &str = "sqlite3:Connection";
 
 fn wrong_use(text: impl Into<Val>) -> Error {
     Error::new(PROGRAMMING, text)
@@ -64,6 +68,7 @@ codes! {
     SQLITE_CORRUPT_INDEX,
     SQLITE_CORRUPT_SEQUENCE,
     SQLITE_CORRUPT_VTAB,
+    SQLITE_DONE,
     SQLITE_ERROR,
     SQLITE_ERROR_SNAPSHOT,
     SQLITE_FULL,
@@ -82,6 +87,7 @@ codes! {
     SQLITE_NOMEM,
     SQLITE_NOTADB,
     SQLITE_NOTFOUND,
+    SQLITE_OK,
     SQLITE_PERM,
     SQLITE_PROTOCOL,
     SQLITE_RANGE,
@@ -89,8 +95,43 @@ codes! {
     SQLITE_READONLY_DBMOVED,
     SQLITE_READONLY_DIRECTORY,
     SQLITE_READONLY_RECOVERY,
+    SQLITE_ROW,
     SQLITE_SCHEMA,
     SQLITE_TOOBIG,
+}
+
+macro_rules! settings {
+    ($($name:ident),* $(,)?) => {
+        /// A setting of `Connection.setconfig`.
+        fn setting_of(number: i128) -> Result<DbConfig> {
+            [$(DbConfig::$name),*]
+                .into_iter()
+                .find(|setting| i128::from(*setting as i32) == number)
+                .ok_or_else(|| value_error(format!("unknown config 'op': {number}")))
+        }
+
+        static SETTINGS: Names = &[$(
+            (concat!("sqlite3:", stringify!($name)), value!(DbConfig::$name as i32)),
+        )*];
+    };
+}
+
+settings! {
+    SQLITE_DBCONFIG_ENABLE_FKEY,
+    SQLITE_DBCONFIG_ENABLE_TRIGGER,
+    SQLITE_DBCONFIG_ENABLE_FTS3_TOKENIZER,
+    SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE,
+    SQLITE_DBCONFIG_ENABLE_QPSG,
+    SQLITE_DBCONFIG_TRIGGER_EQP,
+    SQLITE_DBCONFIG_RESET_DATABASE,
+    SQLITE_DBCONFIG_DEFENSIVE,
+    SQLITE_DBCONFIG_WRITABLE_SCHEMA,
+    SQLITE_DBCONFIG_LEGACY_ALTER_TABLE,
+    SQLITE_DBCONFIG_DQS_DML,
+    SQLITE_DBCONFIG_DQS_DDL,
+    SQLITE_DBCONFIG_ENABLE_VIEW,
+    SQLITE_DBCONFIG_LEGACY_FILE_FORMAT,
+    SQLITE_DBCONFIG_TRUSTED_SCHEMA,
 }
 
 /// The class that Python takes for a code of the library.
@@ -145,6 +186,9 @@ struct Database {
     /// The word after `BEGIN`. `None` starts no transaction by itself.
     isolation: Mutex<Option<String>>,
     row_factory: Mutex<Val>,
+    /// It makes the values of columns with text: `str`, `bytes` or a function that gets the bytes.
+    text_factory: Mutex<Val>,
+    interrupt: InterruptHandle,
 }
 
 impl Object for Database {
@@ -156,6 +200,7 @@ impl Object for Database {
         let ask = |work: fn(&Connection) -> Val| lock(&self.connection).as_ref().map(work);
         match name {
             "row_factory" => Some(lock(&self.row_factory).clone()),
+            "text_factory" => Some(lock(&self.text_factory).clone()),
             "isolation_level" => Some(lock(&self.isolation).clone().into()),
             "in_transaction" => ask(|connection| (!connection.is_autocommit()).into()),
             "total_changes" => ask(|connection| i128::from(connection.total_changes()).into()),
@@ -166,6 +211,7 @@ impl Object for Database {
     fn set(&self, name: &str, value: Val) -> bool {
         match name {
             "row_factory" => *lock(&self.row_factory) = value,
+            "text_factory" => *lock(&self.text_factory) = value,
             "isolation_level" => *lock(&self.isolation) = value.text().map(str::to_owned),
             _ => return false,
         }
@@ -177,7 +223,7 @@ impl Database {
     fn with<T>(&self, work: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
         let connection = lock(&self.connection);
         let connection = connection.as_ref();
-        work(connection.ok_or_else(|| wrong_use("Cannot operate on a closed database."))?)
+        work(connection.ok_or_else(closed)?)
     }
 
     /// `COMMIT` or `ROLLBACK`, when there is a transaction.
@@ -191,12 +237,29 @@ impl Database {
     }
 }
 
-fn connect(args: &Args) -> Result {
-    let name = args.path(0, "database")?;
-    if args.named("factory").is_some() {
-        let text = "the gateway in Rust has only the usual class of a connection";
-        return Err(Error::new("builtins:NotImplementedError", text));
+async fn connect(mut args: Args, world: &World) -> Result {
+    let factory = args.given(5, "factory").cloned();
+    if let Some(class) = factory
+        && world.name_of(&class).as_deref() != Some(CONNECTION)
+    {
+        args.named.retain(|(name, _)| name != "factory");
+        return world.call(&class, "__call__", args).await;
     }
+    let text = world.name("builtins:str")?;
+    apart(move || open(&args, text)).await
+}
+
+/// `sqlite3.Connection.__init__`, for a class of Hermes that comes from it.
+async fn init(mut args: Args, world: &World) -> Result<()> {
+    let object = args.items.remove(0);
+    let text = world.name("builtins:str")?;
+    let content = apart(move || open(&args, text)).await?;
+    world.fill(&object, content);
+    Ok(())
+}
+
+fn open(args: &Args, text_factory: Val) -> Result {
+    let name = args.path(0, "database")?;
     let is_address = args.flag(7, "uri", false);
     let limit = args.float(1, "timeout")?.unwrap_or(5.0);
     let isolation = match args.given(3, "isolation_level") {
@@ -223,6 +286,8 @@ fn connect(args: &Args) -> Result {
         .set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_FKEY, false)
         .map_err(error_of)?;
     Ok(Val::object(Database {
+        interrupt: connection.get_interrupt_handle(),
+        text_factory: Mutex::new(text_factory),
         connection: Mutex::new(Some(connection)),
         isolation: Mutex::new(isolation),
         row_factory: Mutex::default(),
@@ -256,12 +321,23 @@ fn to_sql(value: &Val, place: usize) -> Result<Value> {
     })
 }
 
+/// What makes the values of columns with text.
+enum Texts {
+    Text,
+    Bytes,
+    Function(Val, Caller),
+}
+
 /// The value of a column.
-fn from_sql(value: ValueRef<'_>, column: &str) -> Result {
+fn from_sql(value: ValueRef<'_>, column: &str, texts: &Texts) -> Result {
     Ok(match value {
         ValueRef::Null => Val::None,
         ValueRef::Integer(number) => number.into(),
         ValueRef::Real(number) => number.into(),
+        ValueRef::Text(text) if matches!(texts, Texts::Bytes) => text.to_vec().into(),
+        ValueRef::Text(text) if let Texts::Function(function, caller) = texts => {
+            caller.call(function, Args::new([text.to_vec().into()]))?
+        }
         ValueRef::Text(text) => std::str::from_utf8(text)
             .map_err(|_| {
                 let shown = String::from_utf8_lossy(text);
@@ -359,6 +435,7 @@ struct Answer {
 fn run(
     connection: &Connection,
     isolation: Option<&str>,
+    texts: &Texts,
     sql: &str,
     all: &[Given],
 ) -> Result<Answer> {
@@ -394,7 +471,7 @@ fn run(
         while let Some(row) = found.next().map_err(error_of)? {
             let values = names.iter().enumerate();
             let values =
-                values.map(|(place, name)| from_sql(row.get_ref(place).map_err(error_of)?, name));
+                values.map(|(place, name)| from_sql(row.get_ref(place).map_err(error_of)?, name, texts));
             rows.push_back(values.collect::<Result<_>>()?);
         }
         drop(found);
@@ -466,7 +543,13 @@ impl Cursor {
         })
     }
 
-    async fn execute(self: &Arc<Self>, sql: &Val, all: Vec<Given>, is_many: bool) -> Result<()> {
+    async fn execute(
+        self: &Arc<Self>,
+        sql: &Val,
+        all: Vec<Given>,
+        is_many: bool,
+        world: &World,
+    ) -> Result<()> {
         let sql = sql.text().ok_or_else(|| {
             let class = class_name(sql);
             type_error(format!("execute() argument 1 must be str, not {class}"))
@@ -478,6 +561,12 @@ impl Cursor {
             let text = "executemany() can only execute DML statements.";
             return Err(wrong_use(text));
         }
+        let factory = lock(&self.database.text_factory).clone();
+        let texts = match world.name_of(&factory).as_deref() {
+            Some("builtins:str") => Texts::Text,
+            Some("builtins:bytes") => Texts::Bytes,
+            _ => Texts::Function(factory, world.caller()),
+        };
         let (own, sql) = (Arc::clone(self), sql.to_owned());
         apart(move || {
             let last = lock(&own.state).last;
@@ -489,7 +578,7 @@ impl Cursor {
             let isolation = isolation.as_deref();
             let answer = own
                 .database
-                .with(|connection| run(connection, isolation, &sql, &all))?;
+                .with(|connection| run(connection, isolation, &texts, &sql, &all))?;
             let mut state = lock(&own.state);
             state.names = (!answer.names.is_empty()).then(|| answer.names.into());
             state.rows = answer.rows;
@@ -628,7 +717,7 @@ async fn execute(args: Args, world: &World) -> Result {
     let cursor = cursor_of(&args)?;
     let given = Given::of(args.get(2, "parameters"), world).await?;
     let sql = args.need(1, "sql")?;
-    cursor.execute(sql, vec![given], false).await?;
+    cursor.execute(sql, vec![given], false, world).await?;
     Ok(Val::Object(cursor))
 }
 
@@ -638,7 +727,7 @@ async fn execute_many(args: Args, world: &World) -> Result {
     for given in world.items(args.need(2, "parameters")?).await? {
         all.push(Given::of(Some(&given), world).await?);
     }
-    cursor.execute(args.need(1, "sql")?, all, true).await?;
+    cursor.execute(args.need(1, "sql")?, all, true, world).await?;
     Ok(Val::Object(cursor))
 }
 
@@ -691,8 +780,232 @@ fn close(args: &Args) -> Result<()> {
     }
 }
 
-/// The names, and the numbers of the errors.
-pub(crate) static ALL: [Names; 2] = [NAMES, CODES];
+/// `connection.create_function(name, narg, func, *, deterministic=False)`. `None` takes the function away.
+async fn create_function(args: Args, world: &World) -> Result<()> {
+    let caller = world.caller();
+    apart(move || {
+        let name = args.text(1, "name")?.to_owned();
+        let count = args.whole(2, "narg")?.unwrap_or(-1);
+        let count = i32::try_from(count).unwrap_or(-1);
+        let database = args.me::<Database>()?;
+        let Some(function) = args.get(3, "func").cloned() else {
+            return database.with(|connection| {
+                connection.remove_function(name.as_str(), count).map_err(error_of)
+            });
+        };
+        let mut flags = FunctionFlags::SQLITE_UTF8;
+        flags.set(
+            FunctionFlags::SQLITE_DETERMINISTIC,
+            args.named("deterministic").is_some_and(Val::is_true),
+        );
+        let work = move |given: &rusqlite::functions::Context<'_>| {
+            let values = (0..given.len()).map(|place| from_sql(given.get_raw(place), "", &Texts::Text));
+            let values = values.collect::<Result<Vec<_>>>()?;
+            to_sql(&caller.call(&function, Args::new(values))?, 0)
+        };
+        let work = move |given: &mut rusqlite::functions::Context<'_>| {
+            work(given).map_err(|error| {
+                tracing::debug!(%error, "a function for SQLite ended with an error");
+                Failure::UserFunctionError("user-defined function raised exception".into())
+            })
+        };
+        database.with(|connection| {
+            let done = connection.create_scalar_function(name.as_str(), count, flags, work);
+            done.map_err(error_of)
+        })
+    })
+    .await
+}
+
+/// `connection.set_progress_handler(handler, n)`: the work of the database stops when `handler()` is true.
+async fn set_progress_handler(args: Args, world: &World) -> Result<()> {
+    let caller = world.caller();
+    apart(move || {
+        let steps = args.whole(2, "n")?.unwrap_or_default();
+        let steps = i32::try_from(steps).unwrap_or(i32::MAX);
+        let handler = args.get(1, "progress_handler").cloned();
+        let handler = handler.map(|function| {
+            move || match caller.call(&function, Args::default()) {
+                Ok(answer) => answer.is_true(),
+                Err(error) => {
+                    tracing::debug!(%error, "the progress handler for SQLite ended with an error");
+                    true
+                }
+            }
+        });
+        let database = args.me::<Database>()?;
+        let mut connection = lock(&database.connection);
+        let connection = connection.as_mut().ok_or_else(closed)?;
+        connection.progress_handler(steps, handler).map_err(error_of)
+    })
+    .await
+}
+
+/// `source.backup(target, *, pages=-1, progress=None, name="main", sleep=0.250)`.
+async fn backup(args: Args, world: &World) -> Result<()> {
+    let caller = world.caller();
+    apart(move || {
+        let source = args.me::<Database>()?;
+        let target = args.need(1, "target")?;
+        let target = target.as_object::<Database>().ok_or_else(|| {
+            let class = class_name(target);
+            type_error(format!("backup() argument 1 must be sqlite3.Connection, not {class}"))
+        })?;
+        if Arc::ptr_eq(&source, &target) {
+            return Err(value_error("target cannot be the same connection instance"));
+        }
+        let pages = args.named("pages").and_then(Val::int).unwrap_or(-1);
+        let pages = i32::try_from(pages).ok().filter(|pages| *pages != 0).unwrap_or(-1);
+        let progress = args.named("progress").filter(|function| !function.is_none());
+        let rest = args.named("sleep").and_then(crate::arguments::number_of).unwrap_or(0.25);
+        let rest = Duration::try_from_secs_f64(rest).unwrap_or_default();
+        let name = args.named("name").and_then(Val::text).unwrap_or("main");
+        // Always in the same order, so that two copies at once do not wait for each other.
+        let (own, other);
+        let (from, mut to) = if Arc::as_ptr(&source) < Arc::as_ptr(&target) {
+            own = lock(&source.connection);
+            other = lock(&target.connection);
+            (own, other)
+        } else {
+            other = lock(&target.connection);
+            own = lock(&source.connection);
+            (own, other)
+        };
+        let from = from.as_ref().ok_or_else(closed)?;
+        let to = to.as_mut().ok_or_else(closed)?;
+        if !to.is_autocommit() {
+            return Err(Error::new(OPERATIONAL, "target is in transaction"));
+        }
+        let work = Backup::new_with_names(from, name, to, "main").map_err(error_of)?;
+        loop {
+            let step = work.step(pages);
+            let code = match &step {
+                Ok(StepResult::Done) => ffi::SQLITE_DONE,
+                Ok(StepResult::Busy) => ffi::SQLITE_BUSY,
+                Ok(StepResult::Locked) => ffi::SQLITE_LOCKED,
+                Ok(_) => ffi::SQLITE_OK,
+                Err(Failure::SqliteFailure(error, _)) => error.extended_code,
+                Err(_) => ffi::SQLITE_ERROR,
+            };
+            if let Some(function) = progress {
+                let now = work.progress();
+                let args = [code.into(), now.remaining.into(), now.pagecount.into()];
+                caller.call(function, Args::new(args))?;
+            }
+            match step.map_err(error_of)? {
+                StepResult::Done => return Ok(()),
+                StepResult::Busy | StepResult::Locked => std::thread::sleep(rest),
+                _ => {}
+            }
+        }
+    })
+    .await
+}
+
+fn closed() -> Error {
+    wrong_use("Cannot operate on a closed database.")
+}
+
+/// `connection.setconfig(op, enable=True)`.
+fn set_config(args: &Args) -> Result<()> {
+    let setting = setting_of(args.whole(1, "op")?.unwrap_or_default().into())?;
+    let is_on = args.flag(2, "enable", true);
+    let database = args.me::<Database>()?;
+    database.with(|connection| {
+        let is_now = connection.set_db_config(setting, is_on).map_err(error_of)?;
+        if is_now == is_on {
+            Ok(())
+        } else {
+            Err(Error::new(OPERATIONAL, "Unable to set config"))
+        }
+    })
+}
+
+fn get_config(args: &Args) -> Result<bool> {
+    let setting = setting_of(args.whole(1, "op")?.unwrap_or_default().into())?;
+    let database = args.me::<Database>()?;
+    database.with(|connection| connection.db_config(setting).map_err(error_of))
+}
+
+/// `sqlite3.complete_statement`: whether the text ends with a whole statement. The states and the words are those of
+/// `sqlite3_complete`, which the crate does not have: a trigger ends only with `;END;`.
+fn is_complete(sql: &str) -> bool {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Word {
+        End,
+        Space,
+        Other,
+        Explain,
+        Create,
+        Temp,
+        Trigger,
+        EndWord,
+    }
+    // Rows: before the first word, start, normal, explain, create, trigger, semicolon, end.
+    const NEXT: [[usize; 8]; 8] = [
+        [1, 0, 2, 3, 4, 2, 2, 2],
+        [1, 1, 2, 3, 4, 2, 2, 2],
+        [1, 2, 2, 2, 2, 2, 2, 2],
+        [1, 3, 3, 2, 4, 2, 2, 2],
+        [1, 4, 2, 2, 2, 4, 5, 2],
+        [6, 5, 5, 5, 5, 5, 5, 5],
+        [6, 6, 5, 5, 5, 5, 5, 7],
+        [1, 7, 5, 5, 5, 5, 5, 5],
+    ];
+    let mut state = 0;
+    let mut rest = sql;
+    while let Some(first) = rest.chars().next() {
+        let after = |start: usize, end: &str| {
+            let found = rest[start..].find(end);
+            found.map(|place| &rest[start + place + end.len()..])
+        };
+        let word;
+        (word, rest) = match first {
+            ';' => (Word::End, &rest[1..]),
+            ' ' | '\r' | '\t' | '\n' | '\x0c' => (Word::Space, &rest[1..]),
+            '/' if rest.starts_with("/*") => match after(2, "*/") {
+                Some(rest) => (Word::Space, rest),
+                None => return false,
+            },
+            '-' if rest.starts_with("--") => match after(2, "\n") {
+                Some(rest) => (Word::Space, rest),
+                None => return state == 1,
+            },
+            '[' => match after(1, "]") {
+                Some(rest) => (Word::Other, rest),
+                None => return false,
+            },
+            '`' | '"' | '\'' => match after(1, &first.to_string()) {
+                Some(rest) => (Word::Other, rest),
+                None => return false,
+            },
+            _ => {
+                let is_letter = |sign: char| {
+                    sign.is_ascii_alphanumeric() || sign == '_' || sign == '$' || !sign.is_ascii()
+                };
+                if is_letter(first) {
+                    let end = rest.find(|sign| !is_letter(sign)).unwrap_or(rest.len());
+                    let word = match rest[..end].to_ascii_lowercase().as_str() {
+                        "create" => Word::Create,
+                        "trigger" => Word::Trigger,
+                        "temp" | "temporary" => Word::Temp,
+                        "end" => Word::EndWord,
+                        "explain" => Word::Explain,
+                        _ => Word::Other,
+                    };
+                    (word, &rest[end..])
+                } else {
+                    (Word::Other, &rest[first.len_utf8()..])
+                }
+            }
+        };
+        state = NEXT[state][word as usize];
+    }
+    state == 1
+}
+
+/// The names, the numbers of the errors, and the settings.
+pub(crate) static ALL: [Names; 3] = [NAMES, CODES, SETTINGS];
 
 static NAMES: Names = &[
     ("sqlite3:Warning", Native::Error(&["builtins:Exception"])),
@@ -706,11 +1019,37 @@ static NAMES: Names = &[
     ("sqlite3:DataError", Native::Error(&[DATABASE])),
     ("sqlite3:NotSupportedError", Native::Error(&[DATABASE])),
     ("sqlite3:sqlite_version", value!(rusqlite::version())),
-    ("sqlite3:connect", slow!(connect)),
+    (
+        "sqlite3:sqlite_version_info",
+        value!(Val::tuple(rusqlite::version().split('.').map(|part| {
+            part.parse::<i64>().unwrap_or_default().into()
+        }))),
+    ),
+    (
+        "sqlite3:complete_statement",
+        quick!(|args: &Args| Ok::<_, Error>(is_complete(args.text(0, "statement")?))),
+    ),
+    ("sqlite3:connect", calls!(connect)),
     ("_sqlite3:connect", Native::Same("sqlite3:connect")),
     (
-        "sqlite3:Connection",
-        class!(&[], crate::forms::slowly!(connect)),
+        CONNECTION,
+        class!(&[], crate::forms::calling!(connect)),
+    ),
+    ("sqlite3:Connection.__init__", calls!(init)),
+    ("sqlite3:Connection.backup", calls!(backup)),
+    ("sqlite3:Connection.create_function", calls!(create_function)),
+    (
+        "sqlite3:Connection.set_progress_handler",
+        calls!(set_progress_handler),
+    ),
+    ("sqlite3:Connection.setconfig", slow!(set_config)),
+    ("sqlite3:Connection.getconfig", slow!(get_config)),
+    (
+        "sqlite3:Connection.interrupt",
+        quick!(|args: &Args| {
+            args.me::<Database>()?.interrupt.interrupt();
+            Ok::<_, Error>(())
+        }),
     ),
     ("sqlite3:Connection.execute", calls!(execute)),
     ("sqlite3:Connection.executemany", calls!(execute_many)),

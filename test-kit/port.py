@@ -2,11 +2,13 @@
 """Writes Python functions of Hermes as Rust functions that work on the values of the store.
 
 usage: port.py FOLDER MODULE...
+       port.py FOLDER...
 
 FOLDER is a folder of a package, such as `crates/storage/src/base`. Each module gives one file there, and `mod.rs` has
 the list of all names (`NAMES`). `cargo fmt` runs over them. A function that the script cannot write stops it, with the
 name and the line. The script leaves out each function that Rust has in another folder, such as a rule. So a function
-that needs other code than Python has gets it there, by hand.
+that needs other code than Python has gets it there, by hand. `persistence.core.*` is a module with all modules in it.
+Without a module, the script writes the modules of the last time again, and it takes more than one folder.
 
 The next steps for a new module: put it into `HELPERS` in `test-kit/snapshot.py` and run that script, give `NAMES` of the
 folder to `World::new`, and compare the functions with Python in `crates/stdlib/tests/python/cases`, see `stdlib.py`.
@@ -46,7 +48,12 @@ OPERATORS = {ast.Add: "Add", ast.Sub: "Sub", ast.Mult: "Mul", ast.Div: "Div", as
              ast.Pow: "Pow", ast.BitOr: "Or", ast.BitAnd: "And", ast.BitXor: "Xor", ast.LShift: "Left", ast.RShift: "Right"}
 ORDERS = {ast.Lt: "is_lt", ast.LtE: "is_le", ast.Gt: "is_gt", ast.GtE: "is_ge"}
 ALLOWED = ["unused_assignments"]
+# They use names of `ctypes` that only Windows has, and the store runs on Linux.
+ONLY_WINDOWS = {"persistence.sqlite._state.holders:_rm_ctypes"}
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+
+
+FROM = "//! From: "
 
 
 class CannotWrite(Exception):
@@ -106,6 +113,8 @@ class Names(ast.NodeVisitor):
             self.bound[name] = None
         for line in [function.body] if isinstance(function, ast.Lambda) else function.body:
             self.visit(line)
+        if "locals" in self.used:
+            self.used.update(self.params)
         for name in self.globals | self.others:
             self.bound.pop(name, None)
 
@@ -223,7 +232,7 @@ class Module:
                 decorators = {ast.unparse(part).rpartition(".")[2] for part in node.decorator_list}
                 end = next((f".{part}" for part in decorators if part in ("setter", "deleter")), "")
                 name = f"{self.name}:{owner}{node.name}{end}"
-                if "overload" not in decorators and name not in self.done:
+                if "overload" not in decorators and name not in self.done | ONLY_WINDOWS:
                     self.function(node, name, klass, None)
                 self.lambdas([*node.decorator_list, node.args], owner, klass)
             elif isinstance(node, ast.ClassDef):
@@ -263,7 +272,7 @@ class Module:
             name += "_"
         whole, number = name, 2
         while name in self.taken:
-            name, number = f"{whole}_{number}", number + 1
+            name, number = f"{whole.rstrip('_')}_{number}", number + 1
         self.taken.add(name)
         return name
 
@@ -313,7 +322,7 @@ class Function:
             word = ("this" if word == "self" else word + "_") if not word[0].isdigit() else "n" + word
         whole, number = word, 2
         while word in taken:
-            word, number = f"{whole}_{number}", number + 1
+            word, number = f"{whole.rstrip('_')}_{number}", number + 1
         return word
 
     def new(self, start):
@@ -337,6 +346,8 @@ class Function:
         for name in sorted(self.free):
             lines.append(f"let {self.rust[name]} = locals.shared({rust_text(name)});")
         if isinstance(self.node, ast.Lambda):
+            for name in self.names.bound.keys() - set(self.names.params):
+                lines.append(f"let mut {self.rust[name]} = Val::None;")
             lines.append(f"Ok({self.value(self.node.body)})")
         else:
             self.places[id(self.node.body)] = [name for name in self.names.bound if name not in self.names.params]
@@ -447,21 +458,29 @@ class Function:
         self.in_block = before
         return "\n".join(lines) + ("" if ends else "\nOk(Flow::Next)")
 
-    def follow(self, flow, in_loop):
-        """What the code around a block does after it. `in_loop` is whether `break` in the block means a loop here."""
-        back = "return Ok(flow)" if self.in_block else None
-        lines = ["Flow::Next => {}"]
+    def follow(self, flow, nodes):
+        """What the code around the block of these lines does after it."""
+        ways = self.ways(nodes)
+        if not ways:
+            return [f"{flow};"]
+        lines, others = [], ["Flow::Next"]
         if self.in_block:
-            lines.append("flow @ Flow::Return(_) => return Ok(flow),")
-        else:
+            up = ["Flow::Return(_)"] if "return" in ways else []
+            if self.end is None:
+                up += [f"Flow::{way.title()}" for way in ("break", "continue") if way in ways]
+            if up:
+                pattern = " | ".join(up)
+                lines.append(f"flow @ {f'({pattern})' if len(up) > 1 else pattern} => return Ok(flow),")
+        elif "return" in ways:
             lines.append("Flow::Return(value) => return Ok(value),")
-        if in_loop:
-            lines += [f"Flow::Break => {self.end},", "Flow::Continue => continue,"]
-        elif back:
-            lines.append(f"flow => {back},")
-        else:
-            lines.append("Flow::Break | Flow::Continue => {}")
-        return [f"match {flow} {{", *lines, "}"]
+        if "return" not in ways:
+            others.append("Flow::Return(_)")
+        for way, code in (("break", self.end), ("continue", "continue")):
+            if way not in ways:
+                others.append(f"Flow::{way.title()}")
+            elif self.end:
+                lines.append(f"Flow::{way.title()} => {code},")
+        return [f"match {flow} {{", *lines, f"{' | '.join(others)} => {{}}", "}"]
 
     # Statements.
 
@@ -602,23 +621,26 @@ class Function:
 
     def do_While(self, node):
         if isinstance(node.test, ast.Constant) and node.test.value:
-            has_break = self.has_break(node.body)
-            return self.loop("loop", node), not has_break
+            node.orelse = []
+            return self.loop("loop", node), "break" not in self.ways(node.body)
         return self.loop(f"while {self.test(node.test)}", node)
 
-    def has_break(self, nodes):
+    def ways(self, nodes, in_loop=False):
+        """How these lines can leave their block: `return`, and `break` and `continue` of a loop around them."""
+        found = set()
         for node in nodes:
-            if isinstance(node, ast.Break):
-                return True
-            if isinstance(node, (ast.For, ast.While, ast.AsyncFor)):
-                if self.has_break(node.orelse):
-                    return True
-            elif not isinstance(node, (*FUNCTIONS, ast.ClassDef)):
-                parts = [*getattr(node, "body", ()), *getattr(node, "orelse", ()), *getattr(node, "finalbody", ())]
-                parts += [line for handler in getattr(node, "handlers", ()) for line in handler.body]
-                if self.has_break(parts):
-                    return True
-        return False
+            word = type(node).__name__.lower()
+            if word == "return" or word in ("break", "continue") and not in_loop:
+                found.add(word)
+            is_loop = isinstance(node, (ast.For, ast.While, ast.AsyncFor))
+            if isinstance(node, (*FUNCTIONS, ast.ClassDef)):
+                continue
+            found |= self.ways(getattr(node, "body", ()), in_loop or is_loop)
+            for part in (getattr(node, "orelse", ()), getattr(node, "finalbody", ())):
+                found |= self.ways(part, in_loop)
+            for handler in getattr(node, "handlers", ()):
+                found |= self.ways(handler.body, in_loop)
+        return found
 
     def do_For(self, node):
         each, thing = self.new("each"), self.new("thing")
@@ -643,9 +665,6 @@ class Function:
         code = self.nested(nodes)
         self.end = before
         return code
-
-    def after_block(self, flow):
-        return self.follow(flow, bool(self.end))
 
     def do_With(self, node):
         return self.with_items(node.items, node, "")
@@ -674,7 +693,7 @@ class Function:
         self.in_block, self.end = before
         body = "\n".join([*start, *body] + ([] if ends else ["Ok(Flow::Next)"]))
         lines += [f"let {done} = block(async {{\n{body}\n}}).await;"]
-        return lines + self.after_block(f"leave{end}(world, &{scope}, {done}).await?")
+        return lines + self.follow(f"leave{end}(world, &{scope}, {done}).await?", node.body)
 
     def do_Try(self, node):
         done = self.new("done")
@@ -692,7 +711,7 @@ class Function:
                 self.errors.append(error)
                 if self.places.pop(id(handler), None):
                     self.fresh[handler.name] = Names.of(*handler.body).stores[handler.name] > 0
-                start = self.assign(ast.Name(handler.name, ast.Store()), f"{error}.clone().into()") if handler.name else []
+                start = self.assign(ast.Name(handler.name, ast.Store()), f"Val::from({error}.clone())") if handler.name else []
                 code = "\n".join([*start, f"{done} = block(async {{\n{self.inner_block(handler.body)}\n}}).await;"])
                 self.errors.pop()
                 parts.append((test, code))
@@ -710,11 +729,12 @@ class Function:
             lines += [f"{done} = block(async {{\n{self.inner_block(node.orelse)}\n}}).await;", "}"]
         if node.finalbody:
             end = self.new("end")
-            lines.append(f"let {end} = block(async {{\n{self.inner_block(node.finalbody)}\n}}).await?;")
-            lines += self.after_block(end)
+            code = f"block(async {{\n{self.inner_block(node.finalbody)}\n}}).await?"
+            lines.append(f"let {end} = {code};" if self.ways(node.finalbody) else f"{code};")
+            lines += self.follow(end, node.finalbody) if self.ways(node.finalbody) else []
         if lines[0].startswith(f"let mut {done}") and not any(f"{done} = " in line for line in lines[1:]):
             lines[0] = lines[0].replace("let mut ", "let ", 1)
-        return lines + self.after_block(f"{done}?")
+        return lines + self.follow(f"{done}?", [*node.body, *(line for part in node.handlers for line in part.body), *node.orelse])
 
     def do_Raise(self, node):
         if node.exc is None:
@@ -899,8 +919,8 @@ class Function:
         if isinstance(operator, (ast.Is, ast.IsNot)):
             sign = "!" if isinstance(operator, ast.IsNot) else ""
             if isinstance(right, ast.Constant) and right.value is None:
-                own = self.ref(left)
-                own = own[1:] if re.fullmatch(r"&\w+", own) else self.value(left)
+                own = self.ref(left) if isinstance(left, ast.Name) else self.value(left)
+                own = own[1:] if re.fullmatch(r"&\w+", own) else own
                 return f"{sign}{own}.is_none()"
             if isinstance(right, ast.Constant) and isinstance(right.value, bool):
                 return f"{sign}matches!({self.value(left)}, Val::Bool({str(right.value).lower()}))"
@@ -1137,8 +1157,8 @@ class Function:
                 end = f"match {found} {{ Some({found}) => {found}, None => return Err(Error::with_args(\"builtins:StopIteration\", Vec::new())) }}"
         else:
             is_any = name == "any"
-            sign = "" if is_any else "!"
-            inside = lambda: [f"if {sign}{self.paren(self.test(comprehension.elt))} {{", f"{found} = {str(is_any).lower()};",
+            test = lambda: self.test(comprehension.elt) if is_any else "!" + self.paren(self.test(comprehension.elt))
+            inside = lambda: [f"if {test()} {{", f"{found} = {str(is_any).lower()};",
                               f"break {label};", "}"]
             start, end = f"let mut {found} = {str(not is_any).lower()};", found
         lines = self.comprehend(comprehension.generators, inside, comprehension.elt)
@@ -1162,7 +1182,13 @@ class Function:
                 return self.short(node, "next")
             if function.id == "isinstance":
                 return f"Val::Bool({self.is_instance(node)})"
-            if function.id in ("locals", "globals", "eval", "exec", "vars") and not node.args:
+            if function.id == "locals" and self.is_first(node):
+                new = self.new("new")
+                lines = [f"{new}.put(text({rust_text(name)}), {self.of_Name(ast.Name(name, ast.Load()))});" for name in self.names.params]
+                return "{ " + "\n".join([f"let {new} = NewDict::default();", *lines, f"{new}.done()"]) + " }"
+            if function.id == "globals":
+                return f"world.get(&world.name({rust_text(self.module.name)})?, \"__dict__\").await?"
+            if function.id in ("locals", "eval", "exec", "vars") and not node.args:
                 self.fail(node, f"`{function.id}()`")
             return f"call(world, {rust_text(f'builtins:{function.id}')}, {self.args(node)}).await?"
         if isinstance(function, ast.Attribute):
@@ -1174,6 +1200,12 @@ class Function:
         if isinstance(function, ast.Name) and self.find(function.id)[0] == "global":
             return f"call(world, {rust_text(f'{self.module.name}:{function.id}')}, {self.args(node)}).await?"
         return f"world.call({self.ref(function)}, \"__call__\", {self.args(node)}).await?"
+
+    def is_first(self, node):
+        """Whether it is in the first line of the function, where the parameters are all names that have a value."""
+        body = self.node.body
+        is_text = isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant)
+        return any(part is node for part in ast.walk(body[1 if is_text else 0]))
 
     def is_instance(self, node):
         return f"world.is_instance({self.ref(node.args[0])}, {self.ref(node.args[1])}).await?"
@@ -1205,27 +1237,50 @@ class Function:
         return f"list({self.collect(node)})" if isinstance(node, ast.GeneratorExp) else self.value(node)
 
 
-def main():
-    folder, *names = sys.argv[1:]
-    if not names:
-        sys.exit(__doc__)
-    sys.path.insert(0, str(HERMES))
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
-    files, done = {}, pieces.in_rust(without=folder.resolve())
+def modules(names):
+    """The modules, with those inside of `name.*`."""
     for name in names:
+        if not name.endswith(".*"):
+            yield name
+            continue
+        for path in sorted((HERMES / name[:-2].replace(".", "/")).rglob("*.py")):
+            yield path.relative_to(HERMES).as_posix().removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+
+
+def write(folder, names, done):
+    folder.mkdir(parents=True, exist_ok=True)
+    files = {}
+    for name in modules(names):
         file = re.sub(r"_+", "_", name.split(".", 1)[-1].replace(".", "_")).strip("_")
-        files[file] = Module(name, done).write()
+        module = Module(name, done)
+        code = module.write()
+        if module.functions:
+            files[file] = code
+    for path in folder.glob("*.rs"):
+        if path.stem not in files:
+            path.unlink()
     for file, code in files.items():
         (folder / f"{file}.rs").write_text(code)
-    known = sorted(path.stem for path in folder.glob("*.rs") if path.stem != "mod")
-    lines = ["//! Functions of Hermes that `test-kit/port.py` wrote. Change the script and not these files.", ""]
-    lines += ["#![allow(", *(f"    {name}," for name in ALLOWED), '    reason = "a script writes these files, line by line from Python"', ")]", ""]
+    known = sorted(files)
+    lines = ["//! Functions of Hermes that `test-kit/port.py` wrote. Change the script and not these files.", "//!", FROM + " ".join(names)]
+    lines += ["", "#![allow(", *(f"    {name}," for name in ALLOWED), '    reason = "a script writes these files, line by line from Python"', ")]", ""]
     lines += [f"mod {file};" for file in known]
     lines += ["", "use ferrmes_objects::Names;", "", "/// All names of this folder.",
               f"pub static NAMES: &[Names] = &[{', '.join(f'{file}::NAMES' for file in known)}];", ""]
     (folder / "mod.rs").write_text("\n".join(lines))
     subprocess.run(["rustfmt", "--edition", "2024", str(folder / "mod.rs")], check=True)
+
+
+def main():
+    folders = [Path(name).resolve() for name in sys.argv[1:] if "/" in name]
+    names = [name for name in sys.argv[1:] if "/" not in name]
+    if not folders or names and len(folders) > 1:
+        sys.exit(__doc__)
+    sys.path.insert(0, str(HERMES))
+    done = pieces.in_rust(without=folders)
+    for folder in folders:
+        known = names or re.search(rf"^{re.escape(FROM)}(.*)", (folder / "mod.rs").read_text(), re.MULTILINE)[1].split()
+        write(folder, known, done)
 
 
 if __name__ == "__main__":

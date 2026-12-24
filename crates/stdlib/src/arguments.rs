@@ -84,8 +84,9 @@ impl Arguments for Args {
     }
 
     fn me<T: Object>(&self) -> Result<Arc<T>> {
-        let own = self.items.first().and_then(Val::as_object);
-        own.ok_or_else(|| {
+        let own = self.items.first();
+        let content = || own.and_then(Val::content)?.as_object();
+        own.and_then(Val::as_object).or_else(content).ok_or_else(|| {
             let given = self.items.first().map_or("nothing", class_name);
             type_error(format!("this method is not for '{given}' objects"))
         })

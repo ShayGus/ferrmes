@@ -263,7 +263,14 @@ impl Object for Instance {
     }
 
     fn set(&self, name: &str, value: Val) -> bool {
-        self.fields().insert(name.into(), value);
+        // A field of the class of a library, such as `row_factory` of a connection.
+        let is_of_content = matches!(
+            self.content(),
+            Some(Val::Object(content)) if content.get(name).is_some() && content.set(name, value.clone())
+        );
+        if !is_of_content {
+            self.fields().insert(name.into(), value);
+        }
         true
     }
 
