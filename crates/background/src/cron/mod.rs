@@ -1,12 +1,11 @@
 //! Timed jobs: the `cron` package of Hermes.
 
 use ferrmes_access::access::ask::{Done, except};
-use ferrmes_base::rules::{HermesError, live::Live};
+use ferrmes_base::rules::{HermesError, Rule, live::Live};
 use serde_json::{Map, Value};
 
 pub mod authority;
 pub mod cancel;
-pub mod changes;
 pub mod claims;
 pub mod clock;
 pub mod closing;
@@ -45,6 +44,31 @@ pub mod timing;
 pub mod when;
 pub mod worker;
 pub mod worktrees;
+
+/// The functions of the timed jobs that Rust has.
+pub static RULES: &[&[Rule]] = &[
+    authority::RULES,
+    cancel::RULES,
+    closing::RULES,
+    failure::RULES,
+    fire::RULES,
+    incidents::RULES,
+    monitor::RULES,
+    names::RULES,
+    outcome::RULES,
+    ownership::RULES,
+    pending::RULES,
+    pregate::RULES,
+    provider::RULES,
+    queue::RULES,
+    routes::RULES,
+    running::RULES,
+    script::RULES,
+    thread::RULES,
+    tick::RULES,
+    worker::RULES,
+    worktrees::RULES,
+];
 
 /// A timed job, as it is in `jobs.json`. A person can edit the file, so each field can have each type.
 pub type Job = Map<String, Value>;

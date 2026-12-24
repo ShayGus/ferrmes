@@ -578,7 +578,8 @@ class Function:
         lines = []
         for target in node.targets:
             if isinstance(target, ast.Name):
-                lines += self.assign(target, "Val::None")
+                if not self.find(target.id)[1].startswith("_"):  # else no line reads the name
+                    lines += self.assign(target, "Val::None")
             elif isinstance(target, ast.Attribute):
                 lines.append(f"remove_field(world, {self.ref(target.value)}, {rust_text(self.field(target.attr))}).await?;")
             elif isinstance(target, ast.Subscript):
@@ -600,10 +601,10 @@ class Function:
             lines += ["else {", *other, "}"]
         return lines, ends and other_ends
 
-    def loop(self, head, node, start=()):
+    def loop(self, head, node, start=(), is_endless=False):
         """A loop. `else` of a loop runs when no `break` ended it."""
         label = "'" + self.new("whole") if node.orelse else None
-        before, self.end = self.end, f"break {label} false" if label else "break"
+        before, self.end = self.end, "{}" if is_endless else f"break {label} false" if label else "break"
         body, _ = self.body(node.body)
         self.end = before
         lines = [f"{head} {{", *start, *body, "}"]
@@ -616,7 +617,7 @@ class Function:
     def do_While(self, node):
         if isinstance(node.test, ast.Constant) and node.test.value:
             has_break = self.has_break(node.body)
-            return self.loop("loop", node), not has_break
+            return self.loop("loop", node, is_endless=not has_break), not has_break
         return self.loop(f"while {self.test(node.test)}", node)
 
     def has_break(self, nodes):
@@ -705,7 +706,7 @@ class Function:
                 self.errors.append(error)
                 if self.places.pop(id(handler), None):
                     self.fresh[handler.name] = Names.of(*handler.body).stores[handler.name] > 0
-                start = self.assign(ast.Name(handler.name, ast.Store()), f"{error}.clone().into()") if handler.name else []
+                start = self.assign(ast.Name(handler.name, ast.Store()), f"Val::from({error}.clone())") if handler.name else []
                 code = "\n".join([*start, f"{done} = block(async {{\n{self.inner_block(handler.body)}\n}}).await;"])
                 self.errors.pop()
                 parts.append((test, code))
@@ -1153,8 +1154,8 @@ class Function:
                 end = f"match {found} {{ Some({found}) => {found}, None => return Err(Error::with_args(\"builtins:StopIteration\", Vec::new())) }}"
         else:
             is_any = name == "any"
-            sign = "" if is_any else "!"
-            inside = lambda: [f"if {sign}{self.paren(self.test(comprehension.elt))} {{", f"{found} = {str(is_any).lower()};",
+            test = lambda: self.test(comprehension.elt) if is_any else f"!{self.paren(self.test(comprehension.elt))}"
+            inside = lambda: [f"if {test()} {{", f"{found} = {str(is_any).lower()};",
                               f"break {label};", "}"]
             start, end = f"let mut {found} = {str(not is_any).lower()};", found
         lines = self.comprehend(comprehension.generators, inside, comprehension.elt)

@@ -6,6 +6,7 @@ use std::{fs, path::PathBuf};
 
 use ferrmes_access::access::ask::{Done, ask, except, must};
 use ferrmes_base::{
+    difflib::unified_diff,
     python,
     rules::{
         Rule,
@@ -20,7 +21,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::{
-    Job, changes, clock, edit,
+    Job, clock, edit,
     files::{make_folder, os_at, read_text, remove},
     get, log_to,
     store::Store,
@@ -62,8 +63,15 @@ fn hash(output: &str) -> String {
 
 /// `build_monitor_diff(old, new)`.
 fn diff(old: &str, new: &str) -> String {
-    let (old, new) = (lines(old), lines(new));
-    cut(&changes::unified(&old, &new), MOST_OF_CHANGES, "diff")
+    let ended = |text| -> Vec<String> {
+        let lines = lines(text).into_iter();
+        lines.map(|line| format!("{line}\n")).collect()
+    };
+    let (old, new) = (ended(old), ended(new));
+    let [old, new] = [&old, &new].map(|lines| lines.iter().map(String::as_str).collect::<Vec<_>>());
+    let changes = unified_diff(&old, &new, "previous", "current").concat();
+    let changes = changes.strip_suffix('\n').unwrap_or(&changes);
+    cut(changes, MOST_OF_CHANGES, "diff")
 }
 
 fn cut(text: &str, most: usize, name: &str) -> String {

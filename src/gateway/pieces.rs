@@ -4,12 +4,13 @@ use super::rules::Rule;
 use ferrmes_access::access;
 use ferrmes_apps::apps;
 use ferrmes_automation::automation;
+use ferrmes_background::cron;
 use ferrmes_busy::busy;
 use ferrmes_clients::clients;
 use ferrmes_commands::commands;
 use ferrmes_conversation as conversation;
 use ferrmes_delivery::delivery;
-use ferrmes_helpers::helpers;
+use ferrmes_helpers::{helpers, secrets, settings};
 use ferrmes_life::life;
 use ferrmes_profiles::profiles;
 use ferrmes_relay::relay;
@@ -57,15 +58,22 @@ static PIECES: &[&&[&[Rule]]] = &[
 
 /// The helpers of Hermes outside of the gateway. The Python program does not ask Rust for them, because its agent has
 /// them beside it. The store does, and also the test kit with `rules.py --helpers`.
-static HELPERS: &[&&[&[Rule]]] = &[&conversation::RULES, &helpers::RULES];
+static HELPERS: &[&&[&[Rule]]] = &[
+    &cron::RULES,
+    &conversation::RULES,
+    &helpers::RULES,
+    &secrets::RULES,
+    &settings::RULES,
+];
 
-/// The functions that the Python program can ask for.
-pub(super) fn of_gateway() -> impl Iterator<Item = &'static Rule> {
+/// The functions of the gateway. The Python program can ask for these.
+pub(super) fn all() -> impl Iterator<Item = &'static Rule> {
     rules_of(PIECES)
 }
 
-pub(super) fn all() -> impl Iterator<Item = &'static Rule> {
-    of_gateway().chain(rules_of(HELPERS))
+/// The same with the helpers, for a gateway without Python.
+pub(super) fn with_helpers() -> impl Iterator<Item = &'static Rule> {
+    all().chain(rules_of(HELPERS))
 }
 
 fn rules_of(pieces: &'static [&&[&[Rule]]]) -> impl Iterator<Item = &'static Rule> {

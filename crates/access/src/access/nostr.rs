@@ -1,38 +1,22 @@
 //! The two forms of an id in Nostr: `npub1...` is for people, and the 64 hex digits are for programs. It is a part of
 //! `gateway/authz_mixin.py` of Hermes. The chat app Buzz has these ids.
 //!
-//! The first form is `bech32` (BIP 173): five bits for each letter, with a check sum at the end.
+//! The first form is `bech32` (BIP 173). The library `bech32` does the work of `gateway.authz_mixin:_bech32_polymod` of
+//! Hermes, of `gateway.authz_mixin:_bech32_hrp_expand` of Hermes and of `gateway.authz_mixin:_convertbits` of Hermes.
 
-use serde::Deserialize;
+use base16ct::lower::encode_string;
+use bech32::{
+    Bech32, Hrp,
+    primitives::decode::{CheckedHrpstring, CheckedHrpstringError},
+};
 use serde_json::json;
 
 use crate::{
     python::strip,
-    rules::{
-        Rule,
-        values::{Set, Tuple},
-    },
+    rules::{Rule, values::Set},
 };
 
 pub(super) const RULES: &[Rule] = &[
-    Rule::plain("gateway.authz_mixin:_bech32_polymod", &[], |call| {
-        let values: Vec<u32> = call.get("values")?;
-        Some(check_sum(&values).into())
-    }),
-    Rule::plain("gateway.authz_mixin:_bech32_hrp_expand", &[], |call| {
-        let name: String = call.get("hrp")?;
-        Some(json!(expand(&name)).into())
-    }),
-    Rule::plain("gateway.authz_mixin:_convertbits", &[], |call| {
-        let values: Data = call.get("data")?;
-        let (from, to): (u32, u32) = (call.get("frombits")?, call.get("tobits")?);
-        // A group of bits must fit into the numbers here. Python has no such limit.
-        if !(1..=16).contains(&from) || !(1..=16).contains(&to) {
-            return None;
-        }
-        let answer = regroup(&values.items()?, from, to, call.get("pad")?);
-        Some(json!(answer).into())
-    }),
     Rule::plain("gateway.authz_mixin:_npub_to_hex", &[], |call| {
         let id: String = call.get("npub")?;
         Some(to_hex(&id).into())
@@ -49,124 +33,22 @@ pub(super) const RULES: &[Rule] = &[
     ),
 ];
 
-/// Any list of numbers.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Data {
-    List(Vec<i64>),
-    Tuple(Tuple<Vec<i64>>),
-}
-
-impl Data {
-    /// `None` is a number that this file cannot hold.
-    fn items(self) -> Option<Vec<Result<u32, Negative>>> {
-        let (Self::List(items) | Self::Tuple(Tuple { items })) = self;
-        let number = |item: i64| match u32::try_from(item) {
-            Ok(item) => Some(Ok(item)),
-            Err(_) if item < 0 => Some(Err(Negative)),
-            Err(_) => None,
-        };
-        items.into_iter().map(number).collect()
-    }
-}
-
-struct Negative;
-
-const LETTERS: &str = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
-const GENERATOR: [u32; 5] = [
-    0x3B6A_57B2,
-    0x2650_8E6D,
-    0x1EA1_19FA,
-    0x3D42_33DD,
-    0x2A14_62B3,
-];
-
-fn check_sum(values: &[u32]) -> u32 {
-    values.iter().fold(1, |sum, value| {
-        let top = sum >> 25;
-        let sum = ((sum & 0x01FF_FFFF) << 5) ^ value;
-        let parts = GENERATOR.iter().enumerate();
-        parts
-            .filter(|(bit, _)| (top >> bit) & 1 == 1)
-            .fold(sum, |sum, (_, part)| sum ^ part)
-    })
-}
-
-/// The name before the `1`, for the check sum.
-fn expand(name: &str) -> Vec<u32> {
-    let letters = || name.chars().map(u32::from);
-    letters()
-        .map(|letter| letter >> 5)
-        .chain([0])
-        .chain(letters().map(|letter| letter & 31))
-        .collect()
-}
-
-/// Groups of `from` bits become groups of `to` bits. `None` means that a value is too big, or that bits are left.
-fn regroup(
-    values: &[Result<u32, Negative>],
-    from: u32,
-    to: u32,
-    fills_last: bool,
-) -> Option<Vec<u64>> {
-    let (mut held, mut count) = (0_u64, 0);
-    let most = (1 << to) - 1;
-    let mut answer = Vec::new();
-    for value in values {
-        let value = value.as_ref().ok().filter(|value| *value >> from == 0)?;
-        held = (held << from) | u64::from(*value);
-        count += from;
-        while count >= to {
-            count -= to;
-            answer.push((held >> count) & most);
-        }
-        held &= (1 << count) - 1;
-    }
-    let rest = (held << (to - count)) & most;
-    if fills_last {
-        if count > 0 {
-            answer.push(rest);
-        }
-    } else if count >= from || rest != 0 {
-        return None;
-    }
-    Some(answer)
-}
-
 /// The hex digits of `npub1...`. `None` is another text, or one with a wrong letter.
 pub fn to_hex(id: &str) -> Option<String> {
     let id = strip(id).to_lowercase();
-    let letters = id.strip_prefix("npub1")?;
-    let values: Option<Vec<u32>> = letters
-        .chars()
-        .map(|letter| LETTERS.find(letter)?.try_into().ok())
-        .collect();
-    let values = values?;
-    let all = [expand("npub"), values.clone()].concat();
-    if check_sum(&all) != 1 {
-        return None;
-    }
-    let data = values.get(..values.len().saturating_sub(6))?;
-    let data: Vec<_> = data.iter().copied().map(Ok).collect();
-    let bytes = regroup(&data, 5, 8, false)?;
-    let hex = bytes.iter().map(|byte| format!("{byte:02x}"));
-    (bytes.len() == 32).then(|| hex.collect())
+    let found = CheckedHrpstring::new::<Bech32>(&id).ok()?;
+    let key: [u8; 32] = found.byte_iter().collect::<Vec<_>>().try_into().ok()?;
+    // The library does not look at the bits that fill the last letter.
+    (to_npub(&key)? == id).then(|| encode_string(&key))
 }
 
 /// The 32 bytes of a key as `npub1...`.
 pub fn to_npub(key: &[u8; 32]) -> Option<String> {
-    let bytes: Vec<_> = key.iter().map(|byte| Ok(u32::from(*byte))).collect();
-    let mut values: Vec<u32> = regroup(&bytes, 8, 5, true)?
-        .into_iter()
-        .map(|value| value.try_into().ok())
-        .collect::<Option<_>>()?;
-    let sum = check_sum(&[expand("npub"), values.clone(), vec![0; 6]].concat()) ^ 1;
-    values.extend((0..6).map(|place| (sum >> (5 * (5 - place))) & 31));
-    let letters = values.into_iter().map(|value| {
-        let at = usize::try_from(value).ok()?;
-        LETTERS[at..].chars().next()
-    });
-    Some(format!("npub1{}", letters.collect::<Option<String>>()?))
+    encoded("npub", key)
+}
+
+fn encoded(name: &str, key: &[u8; 32]) -> Option<String> {
+    bech32::encode::<Bech32>(Hrp::parse(name).ok()?, key).ok()
 }
 
 /// Why a private key in the form `nsec1...` is wrong.
@@ -194,26 +76,16 @@ pub fn secret_key(text: &str) -> Result<[u8; 32], WrongKey> {
     if name != "nsec" {
         return Err(WrongKey::Name);
     }
-    let value = |letter| LETTERS.find(letter)?.try_into().ok();
-    let values: Option<Vec<u32>> = letters.chars().map(value).collect();
-    let values = values.ok_or(WrongKey::Letter)?;
-    if check_sum(&[expand(name), values.clone()].concat()) != 1 {
-        return Err(WrongKey::CheckSum);
-    }
-    let (mut held, mut count, mut key) = (0_u32, 0, Vec::new());
-    for value in &values[..values.len() - 6] {
-        held = (held << 5) | value;
-        count += 5;
-        if count >= 8 {
-            count -= 8;
-            key.extend(u8::try_from(held >> count));
-            held &= (1 << count) - 1;
-        }
-    }
-    if held != 0 {
+    let found = CheckedHrpstring::new::<Bech32>(&lower).map_err(|error| match error {
+        CheckedHrpstringError::Checksum(_) => WrongKey::CheckSum,
+        _ => WrongKey::Letter,
+    })?;
+    let key: Vec<u8> = found.byte_iter().collect();
+    let key = key.try_into().map_err(|_| WrongKey::Length)?;
+    if encoded(name, &key).is_none_or(|text| text != lower) {
         return Err(WrongKey::Padding);
     }
-    key.try_into().map_err(|_| WrongKey::Length)
+    Ok(key)
 }
 
 /// The hex form of each `npub1...` in a list. An entry with a mistake stays as it is, and it never fits an id.
@@ -260,11 +132,21 @@ mod tests {
     }
 
     #[test]
-    fn the_last_group_can_be_filled() {
-        let bytes = [Ok(0xFF_u32), Ok(1)];
-        assert_eq!(regroup(&bytes, 8, 5, true), Some(vec![31, 28, 0, 16]));
-        assert_eq!(regroup(&bytes, 8, 5, false), None);
-        assert_eq!(regroup(&[Err(Negative)], 8, 5, true), None);
-        assert_eq!(regroup(&[Ok(256)], 8, 5, true), None);
+    fn a_wrong_private_key_says_what_is_wrong() {
+        let key = encoded("nsec", &[7; 32]).unwrap_or_default();
+        assert_eq!(secret_key(&key), Ok([7; 32]));
+        assert_eq!(secret_key(&key.to_uppercase()), Ok([7; 32]));
+        let short = bech32::encode::<Bech32>(Hrp::parse_unchecked("nsec"), &[7; 31]);
+        for (text, wrong) in [
+            (key.replacen('n', "N", 1), WrongKey::MixedCase),
+            (key.replace('1', ""), WrongKey::Form),
+            ("nsec1qqq".to_owned(), WrongKey::Form),
+            (key.replacen("nsec", "npub", 1), WrongKey::Name),
+            (format!("{}b", &key[..key.len() - 1]), WrongKey::Letter),
+            (format!("{key}q"), WrongKey::CheckSum),
+            (short.unwrap_or_default(), WrongKey::Length),
+        ] {
+            assert_eq!(secret_key(&text), Err(wrong), "{text}");
+        }
     }
 }

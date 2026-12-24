@@ -116,6 +116,20 @@ pub trait Outside: Send + Sync {
     fn end_thread(&self, number: u64);
 }
 
+fn module_of(name: &str) -> &str {
+    name.split_once(':').map_or("", |(module, _)| module)
+}
+
+/// Whether the function is one that the gateway shares with the agent. While Rust does not have it, Python does its
+/// work. All others belong to the gateway, and there is no gateway in Python.
+fn is_helper(name: &str) -> bool {
+    let module = module_of(name);
+    let package = module.split('.').next().unwrap_or_default();
+    hermes::has_module(module)
+        && !["gateway", "tui_gateway"].contains(&package)
+        && !module.starts_with("plugins.platforms.")
+}
+
 /// The kinds of plain data with fields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecordKind {
@@ -313,6 +327,12 @@ impl World {
             let Val::Object(target) = object else {
                 return types::call(object, name, args, self).await;
             };
+            if name == "__call__"
+                && let Some(work) = self.outside_call(target.as_ref())
+            {
+                args.items.insert(0, object.clone());
+                return work(args, self).await;
+            }
             if name == "__call__" || target.is_outside() || target.has(name) {
                 return Arc::clone(target).call(name, args, self).await;
             }
@@ -346,9 +366,13 @@ impl World {
             }
             _ => {}
         }
-        if let Some(text) = self.function_text(name)
-            && self.outside_function(function).is_none()
+        if self.rule(name).is_none()
+            && is_helper(name)
+            && let Some(outside) = self.0.outside.get()
         {
+            return outside.ask(None, name, Some(args), Form::Later, self).await;
+        }
+        if let Some(text) = self.function_text(name) {
             // A decorator of Hermes: Rust has the function around, with the function in it as the first argument.
             let mut around = text
                 .kinds
@@ -925,7 +949,9 @@ impl World {
         } else {
             method
         };
-        if let Some(outside) = self.outside(&owner) {
+        let is_native = method == "__call__"
+            && matches!(&owner, Val::Object(owner) if self.outside_call(owner.as_ref()).is_some());
+        if let Some(outside) = self.outside(&owner).filter(|_| !is_native) {
             return outside
                 .ask(Some(&owner), method, Some(args), form, self)
                 .await
@@ -949,16 +975,26 @@ impl World {
         matches!(value, Val::Object(object) if object.is_outside()).then(|| self.0.outside.get())?
     }
 
+    /// What Rust does for a call of an object of the Python program. The names have it as `<class>.__call__`.
+    fn outside_call(&self, object: &dyn Object) -> Option<crate::object::Function> {
+        if !object.is_outside() {
+            return None;
+        }
+        let name = format!("{}.__call__", object.class());
+        match self.0.natives.get(name.as_str())? {
+            Native::Function(work) => Some(*work),
+            _ => None,
+        }
+    }
+
     /// The Python program, when it has this function.
     fn outside_function(&self, function: &Function) -> Option<&Arc<dyn Outside>> {
-        let module = function
-            .name
-            .split_once(':')
-            .map_or("", |(module, _)| module);
+        let name = function.name.as_str();
+        // A module without a text has rules only for some of its functions, and its values are in Python.
         let is_here = function.parameters.is_some()
-            || self.0.natives.contains_key(function.name.as_str())
-            || self.0.rules.contains_key(function.name.as_str())
-            || hermes::is_gateway(module);
+            || self.0.natives.contains_key(name)
+            || (self.rule(name).is_some() && self.function_text(name).is_some())
+            || (hermes::has_module(module_of(name)) && !is_helper(name));
         if is_here { None } else { self.0.outside.get() }
     }
 
