@@ -30,7 +30,30 @@ class Listener:
             return [*self.got]
 
 
-MAIN.Listener = Listener
+class Answers:
+    """An `async` function that remembers what it gets, and always has the same answer. Without one it raises an error."""
+
+    def __init__(self, answer=None):
+        self.answer, self.got = answer, []
+
+    async def __call__(self, event):
+        self.got.append((event,))
+        if self.answer is None:
+            raise ValueError("no answer")
+        return self.answer
+
+    def calls(self):
+        return [*self.got]
+
+
+class Routes:
+    """A server for `App` that serves nothing."""
+
+    def register_route(self, method, path, handler):
+        pass
+
+
+MAIN.Listener, MAIN.Answers, MAIN.Routes = Listener, Answers, Routes
 sys.modules["script"] = MAIN
 
 

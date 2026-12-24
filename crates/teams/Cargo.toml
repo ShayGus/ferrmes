@@ -1,0 +1,24 @@
+[package]
+name = "ferrmes-teams"
+description = "A part of ferrmes. The connection to Microsoft Teams, in place of the Teams SDK for Python."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-net.workspace = true
+ferrmes-objects.workspace = true
+base64.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+indexmap.workspace = true
+jsonwebtoken.workspace = true
+percent-encoding.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true

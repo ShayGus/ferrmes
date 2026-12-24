@@ -15,7 +15,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .init();
-    let names = [ferrmes_google_chat::NAMES].concat();
+    let names = [ferrmes_google_chat::NAMES, ferrmes_teams::NAMES].concat();
     let mut script = Script::new(World::new(names.into_iter().chain([NAMES])));
     for line in stdin().lines() {
         let step: Value = serde_json::from_str(&line?)?;

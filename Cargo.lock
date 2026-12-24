@@ -929,6 +929,7 @@ version = "0.1.0"
 dependencies = [
  "ferrmes-google-chat",
  "ferrmes-objects",
+ "ferrmes-teams",
  "futures-util",
  "serde_json",
  "tokio",
@@ -1042,6 +1043,24 @@ dependencies = [
  "sha2",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "ferrmes-teams"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "ferrmes-net",
+ "ferrmes-objects",
+ "futures-util",
+ "indexmap 2.15.0",
+ "jsonwebtoken",
+ "percent-encoding",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
