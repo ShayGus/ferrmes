@@ -1078,6 +1078,10 @@ pub(crate) const NAMES: Names = &[
         Native::Same("concurrent.futures.thread:ThreadPoolExecutor"),
     ),
     (
+        "concurrent.futures._base:as_completed",
+        Native::Same("concurrent.futures:as_completed"),
+    ),
+    (
         "concurrent.futures:as_completed",
         work!(|args, world| {
             let tasks: Vec<_> = world

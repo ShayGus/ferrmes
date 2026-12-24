@@ -286,7 +286,7 @@ async fn the_end_of_the_server_ends_all_work() {
     let mut seen = lock(&listener.seen).clone();
     seen.sort();
     let gone = "{'type': 'websocket.disconnect', 'code': 1012}";
-    assert_eq!(seen, ["asyncio:CancelledError", gone]);
+    assert_eq!(seen, ["asyncio.exceptions:CancelledError", gone]);
 }
 
 #[tokio::test]

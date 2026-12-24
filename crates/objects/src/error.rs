@@ -60,7 +60,7 @@ impl Error {
             _ => class,
         };
         let class = if class == "asyncio.exceptions:CancelledError" {
-            "asyncio:CancelledError"
+            "asyncio.exceptions:CancelledError"
         } else {
             class
         };
