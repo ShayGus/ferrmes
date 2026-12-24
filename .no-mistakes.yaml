@@ -22,7 +22,9 @@ review:
         and line on both sides.
         2. Find the Hermes tests of that source in test-kit/hermes/tests. Report each test that does not run
         on the Rust code. It counts when the Hermes test itself runs on it, or a Rust test has the same cases.
-        A difference is allowed only when the intent names it and says why.
+        Only the owner of the project can allow a difference. It counts as allowed only when the intent
+        quotes the owner's approval of it. Report every other difference, also when the intent names it.
+        Behavior that Hermes does not have is a difference too, so do not skip it.
 test:
   instructions: |
     Hermes v1.0.8 does not change, and its answers are saved in the repository.
