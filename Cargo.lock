@@ -431,6 +431,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
+name = "bech32"
+version = "0.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32637268377fc7b10a8c6d51de3e7fba1ce5dd371a96e342b34e6078db558e7f"
+
+[[package]]
 name = "bit-set"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1849,6 +1855,7 @@ version = "0.1.0"
 dependencies = [
  "base16ct 1.0.0",
  "base64 0.22.1",
+ "bech32",
  "chrono",
  "ferrmes-base",
  "ferrmes-commands",
@@ -2188,8 +2195,10 @@ dependencies = [
  "libyaml-safer",
  "nix",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "tracing",
 ]
@@ -2508,6 +2517,7 @@ dependencies = [
  "ferrmes-objects",
  "ferrmes-stdlib",
  "futures-util",
+ "http-body-util",
  "hyper",
  "idna",
  "ipnet",

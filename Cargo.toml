@@ -2,7 +2,7 @@
 members = ["crates/*", "test-kit/libraries"]
 exclude = ["vendor/songbird"]
 
-# songbird 0.6.1 with two small changes, see vendor/songbird/CHANGES.md.
+# songbird 0.6.1 with small changes, see vendor/songbird/CHANGES.md.
 [patch.crates-io]
 songbird = { path = "vendor/songbird" }
 
@@ -129,6 +129,7 @@ ipnet = "2.12.3"
 itertools = "0.16.0"
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 jpeg-encoder = "0.7.1"
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 blake2 = "0.11.0"
 lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs", "builder", "hostname", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }

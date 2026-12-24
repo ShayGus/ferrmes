@@ -39,6 +39,11 @@ class Discord(ChatServer):
                     "application": {"id": APP, "flags": 0}})
                 with self.change:
                     self.change.notify_all()
+            else:
+                self.asks(message)
+
+    def asks(self, message):
+        """What the bot wants besides its start."""
 
     def happens(self, kind, what):
         self.number += 1
