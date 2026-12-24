@@ -1,5 +1,6 @@
 //! Mattermost. It is `plugins/platforms/mattermost` of Hermes.
 
+mod begin;
 mod files;
 mod incoming;
 mod listen;
@@ -30,6 +31,7 @@ use app;
 use crate::rules::Rule;
 
 pub static RULES: &[&[Rule]] = &[
+    begin::RULES,
     files::RULES,
     incoming::RULES,
     listen::RULES,

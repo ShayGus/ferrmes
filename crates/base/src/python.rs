@@ -78,6 +78,15 @@ pub fn json_dumps(value: &impl Serialize) -> serde_json::Result<String> {
     dumps(value, ONE_LINE)
 }
 
+/// The text of `json.dumps(value, ensure_ascii=False)`.
+pub fn json_dumps_utf8(value: &impl Serialize) -> serde_json::Result<String> {
+    let layout = OneLine {
+        is_ascii: false,
+        ..ONE_LINE
+    };
+    dumps(value, layout)
+}
+
 /// The text of `json.dumps(value, separators=(",", ":"))`.
 pub fn json_dumps_compact(value: &impl Serialize) -> serde_json::Result<String> {
     let layout = OneLine {

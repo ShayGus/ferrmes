@@ -80,7 +80,7 @@ pub(super) const RULES: &[Rule] = &[
 ];
 
 /// A code of an error or of an end, such as `telegram_polling_conflict`. Other text can have an address or a login.
-fn is_code(text: &str) -> bool {
+pub(super) fn is_code(text: &str) -> bool {
     let is_small = |letter: char| letter.is_ascii_lowercase();
     text.len() <= 64
         && text.starts_with(is_small)
@@ -90,7 +90,7 @@ fn is_code(text: &str) -> bool {
 }
 
 /// What anybody can read about one chat app. A field that is not here can have a secret in it.
-fn public_app(app: &Value) -> Map<String, Value> {
+pub(super) fn public_app(app: &Value) -> Map<String, Value> {
     const STATES: [&str; 9] = [
         "connected",
         "connecting",

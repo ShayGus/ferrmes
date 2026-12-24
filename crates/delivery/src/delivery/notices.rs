@@ -2,6 +2,7 @@
 //! that started the work, as a message that no person wrote. It is the third part of `gateway/run_notifications.py`
 //! of Hermes.
 
+use serde::de::IgnoredAny;
 use serde_json::{Map, Value, json};
 
 use super::{
@@ -120,6 +121,30 @@ pub(super) const RULES: &[Rule] = &[
         |call, raw_sid: Value| async {
             let this = Live::argument(call, "self");
             profile_with(&this, &Live::argument(call, "evt"), &raw_sid).await
+        }
+    ),
+    // The events of such a session do not name a profile.
+    flow!(
+        "gateway.run_notifications:GatewayNotificationsMixin._served_api_server_event_scope",
+        &[],
+        |call, raw_sid: Value| async {
+            let this = Live::argument(call, "self");
+            let find = "_served_api_server_wake_profile";
+            let args = json!([this.given("evt"), raw_sid]);
+            let profile = match method_in_thread(&this, find, args).await? {
+                Some(profile) => profile.field("").await?,
+                None => Value::Null,
+            };
+            let scope = if is_true(&profile) {
+                scope_of(&this, &raw_sid, &profile).await?
+            } else {
+                let main =
+                    "tui_gateway.launch_profile_policy:async_launch_profile_scope_if_multiplexed";
+                let scope = this.other(main).later("", ()).await?;
+                scope.ok_or_else(|| HermesError::new("builtins:TypeError", "there is no scope"))?
+            };
+            let given = call.give::<IgnoredAny>(Value::Null);
+            scope.hold("", given).await.map(drop)
         }
     ),
     flow!(

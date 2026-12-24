@@ -28,10 +28,12 @@ use super::{
 };
 use crate::{
     access::identity::login_of,
+    commands::step::new,
     python::{self, OnlyPython, is_true, json_dumps},
     rules::{
         Answer, Call, HermesError, Rule,
-        macros::plain,
+        live::Live,
+        macros::{flow, plain},
         values::{Bytes, HermesPath, Plain, Tuple},
     },
 };
@@ -81,6 +83,24 @@ const STATUS: &[&str] = &[
 const CLIENT: &[&str] = &[USER, WINDOWS];
 
 pub(super) const RULES: &[Rule] = &[
+    // A handler can wait for a long time, so three kinds of requests have threads of their own.
+    flow!(
+        "gateway.control_dispatch:ControlRequestDispatcher.__init__",
+        |call| async {
+            let this = Live::argument(call, "self");
+            let threads = |name: &str| {
+                let about = json!({"thread_name_prefix": name});
+                new("gateway.control_dispatch:ThreadPoolExecutor", (), about)
+            };
+            this.set("_controls", threads("gateway-control")).await?;
+            let verbs = json!({
+                "hosted-producer": threads("gateway-hosted-producer"),
+                "cron-fire": threads("gateway-cron-fire"),
+                "cron-run-now": threads("gateway-cron-run-now"),
+            });
+            this.set("_by_verb", verbs).await
+        }
+    ),
     plain!(
         "gateway.control_socket:_home_hash",
         &[USER],

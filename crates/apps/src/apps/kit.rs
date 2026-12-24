@@ -9,8 +9,9 @@ use serde_json::{Map, Value, json};
 use crate::rules::values::NEW;
 use crate::{
     commands::step::Step,
-    python::repr,
+    python::{class_name, repr},
     rules::{
+        HermesError,
         live::Live,
         values::{Tuple, is_true, to_text},
     },
@@ -32,6 +33,52 @@ pub fn word_of(map: &Map<String, Value>, key: &str) -> String {
 /// `bool(map.get(key))`.
 pub fn is_set(map: &Map<String, Value>, key: &str) -> bool {
     map.get(key).is_some_and(is_true)
+}
+
+/// Gives a new object its fields.
+pub async fn fill(this: &Live<'_>, fields: Value) -> Step<()> {
+    this.call("__dict__.update", [fields]).await
+}
+
+/// Does the part of a new adapter that is the same for all chat apps.
+pub async fn begin(this: &Live<'_>, app: impl Serialize) -> Step<()> {
+    let base = this.other("gateway.platforms.base:BasePlatformAdapter.__init__");
+    base.call("", (this, this.given("config"), app)).await
+}
+
+/// `config.extra or {}`: the settings of the app in `config.yaml`, for a function of Python and as values.
+pub async fn settings_of<'a>(this: &Live<'a>) -> Step<(Live<'a>, Map<String, Value>)> {
+    let config = this.given("config");
+    let known: Option<Value> = config.known_field("extra").await?;
+    match known {
+        Some(Value::Object(known)) if !known.is_empty() => Ok((config.part("extra").await?, known)),
+        _ => {
+            let none = this.other("builtins:dict").part_of("", ()).await?;
+            Ok((none, Map::new()))
+        }
+    }
+}
+
+/// The text, for a function that only a text has, such as `strip`.
+pub fn text_for<'v>(value: &'v Value, function: &str) -> Step<&'v str> {
+    value.as_str().ok_or_else(|| {
+        let class = class_name(value);
+        let why = format!("'{class}' object has no attribute '{function}'");
+        HermesError::new("builtins:AttributeError", why)
+    })
+}
+
+/// Gives a chat app to the gateway. The names of its settings are in the file `gateway_env.py` beside the adapter.
+pub async fn plug_in(context: &Live<'_>, folder: &str, mut about: Value) -> Step<()> {
+    let own = |name: &str| context.other(&format!("{folder}.gateway_env:{name}"));
+    about["env_overrides"] = json!(own("ENV_OVERRIDES"));
+    about["env_enable_credentials"] = json!(own("ENV_ENABLE_CREDENTIALS"));
+    if let (Some(about), Value::Object(rights)) =
+        (about.as_object_mut(), own("AUTHZ").field("").await?)
+    {
+        about.extend(rights);
+    }
+    context.call_named("register_platform", (), about).await
 }
 
 /// `SendResult(...)`: what happened to a message.
