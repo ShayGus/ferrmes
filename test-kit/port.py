@@ -56,7 +56,7 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
 # Inner functions that a line of a module makes, such as `is_used = checker("name")`. The store has them with their values.
-MADE = set(re.findall(r'"\$fn": ?"([^"]+<locals>[^"]+)", ?"cells"', (KIT.parent / "crates/objects/src/hermes.json").read_text()))
+MADE = set(re.findall(r'"\$fn": ?"([^"]+<locals>[^"]+)"', (KIT.parent / "crates/objects/src/hermes.json").read_text()))
 FROM = "//! From: "
 ASKED = "--asked"
 
