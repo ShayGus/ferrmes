@@ -3,6 +3,7 @@
 use std::net::IpAddr;
 
 use ferrmes_objects::{Result, Val};
+use ferrmes_stdlib::urllib_parse::Server;
 use percent_encoding::percent_decode_str;
 
 use super::answer::url_error;
@@ -20,33 +21,22 @@ pub(super) fn scheme_of(url: &str) -> Option<String> {
 pub(super) struct Origin {
     pub(super) scheme: String,
     pub(super) host: String,
-    port: Option<u16>,
+    pub(super) port: Option<u16>,
 }
 
 impl Origin {
     pub(super) fn of(url: &str) -> Result<Self> {
-        let scheme = scheme_of(url).unwrap_or_default();
-        let (host, port) = host_of(url);
-        let port = match port {
-            None | Some("") => match scheme.as_str() {
-                "http" => Some(80),
-                "https" => Some(443),
-                _ => None,
-            },
-            Some(port) => {
-                let number: Option<u64> = port.parse().ok();
-                let text = if number.is_some() {
-                    "Port out of range 0-65535".to_owned()
-                } else {
-                    let port = Val::from(port).repr();
-                    format!("Port could not be cast to integer value as {port}")
-                };
-                let number = number.and_then(|number| u16::try_from(number).ok());
-                Some(number.ok_or_else(|| raise("builtins:ValueError", &text))?)
-            }
+        let server = Server::of(url)?;
+        let usual = match server.scheme.as_str() {
+            "http" => Some(80),
+            "https" => Some(443),
+            _ => None,
         };
-        let host = host.trim_end_matches('.').to_owned();
-        Ok(Self { scheme, host, port })
+        Ok(Self {
+            port: server.port()?.or(usual),
+            host: server.host.trim_end_matches('.').to_owned(),
+            scheme: server.scheme,
+        })
     }
 }
 
@@ -57,26 +47,9 @@ impl From<Origin> for Val {
     }
 }
 
-/// The host in small letters, without the brackets of IPv6, and the text after it.
-pub(super) fn host_of(url: &str) -> (String, Option<&str>) {
-    let rest = url.split_once("//").map_or("", |(_, rest)| rest);
-    let place = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let place = place.rsplit('@').next().unwrap_or_default();
-    let (host, port) = match place
-        .strip_prefix('[')
-        .and_then(|place| place.split_once(']'))
-    {
-        Some((host, port)) => (host, port.strip_prefix(':')),
-        None => place
-            .split_once(':')
-            .map_or((place, None), |(host, port)| (host, Some(port))),
-    };
-    (host.to_lowercase(), port)
-}
-
-pub(super) fn dials_loopback(url: &str) -> bool {
-    let (host, _) = host_of(url);
-    host == "localhost." || is_loopback(&host)
+pub(super) fn dials_loopback(url: &str) -> Result<bool> {
+    let host = Server::of(url)?.host;
+    Ok(host == "localhost." || is_loopback(&host))
 }
 
 /// `agent.proxy_bypass.is_loopback_host`
@@ -85,13 +58,15 @@ pub(super) fn is_loopback(host: &str) -> bool {
     host == "localhost" || ip.is_ok_and(|ip| ip.is_loopback())
 }
 
-/// Plain HTTP carries a secret only to this computer. The error is the text for the person.
-pub(super) fn may_have_secret(url: &str) -> std::result::Result<(), String> {
-    let scheme = scheme_of(url).unwrap_or_default();
-    let (host, _) = host_of(url);
-    if matches!(scheme.as_str(), "https" | "wss")
-        || matches!(scheme.as_str(), "http" | "ws") && is_loopback(&host)
-    {
+/// Plain HTTP carries a secret only to this computer.
+pub(super) fn may_have_secret(url: &str) -> Result<()> {
+    let Server { scheme, host, .. } = Server::of(url)?;
+    let is_safe = match scheme.as_str() {
+        "https" | "wss" => true,
+        "http" | "ws" => is_loopback(&host),
+        _ => false,
+    };
+    if is_safe {
         return Ok(());
     }
     let scheme = if scheme.is_empty() {
@@ -99,9 +74,10 @@ pub(super) fn may_have_secret(url: &str) -> std::result::Result<(), String> {
     } else {
         &scheme
     };
-    Err(format!(
+    let text = format!(
         "{scheme}://{host} must use https:// or wss:// (plaintext http:// and ws:// are accepted only for localhost)"
-    ))
+    );
+    Err(raise("builtins:ValueError", &text))
 }
 
 /// The path of a file in a `file:` address, without its scheme.

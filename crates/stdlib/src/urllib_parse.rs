@@ -211,6 +211,45 @@ fn host_and_port(netloc: &str) -> (Option<&str>, Option<&str>) {
     )
 }
 
+/// `parts.hostname`, with the zone of IPv6 as it is.
+fn hostname(netloc: &str) -> Option<String> {
+    host_and_port(netloc)
+        .0
+        .map(|host| match host.split_once('%') {
+            Some((host, scope)) => format!("{}%{scope}", host.to_lowercase()),
+            None => host.to_lowercase(),
+        })
+}
+
+/// The server in an address, for Rust code that must read an address as `urlsplit` does.
+pub struct Server {
+    pub scheme: String,
+    /// In small letters. Empty when the address has none.
+    pub host: String,
+    netloc: String,
+}
+
+impl Server {
+    pub fn of(url: &str) -> Result<Self> {
+        let parts = Parts::of(url, None, true)?;
+        let netloc = parts.netloc.unwrap_or_default();
+        Ok(Self {
+            scheme: parts.scheme.unwrap_or_default(),
+            host: hostname(&netloc).unwrap_or_default(),
+            netloc,
+        })
+    }
+
+    pub fn port(&self) -> Result<Option<u16>> {
+        port(&self.netloc)
+    }
+
+    /// The host as it stands in the address, with a name of a person and a port.
+    pub fn netloc(&self) -> &str {
+        &self.netloc
+    }
+}
+
 /// `parts.port`.
 fn port(netloc: &str) -> Result<Option<u16>> {
     let Some(port) = host_and_port(netloc).1 else {
@@ -232,14 +271,7 @@ fn more(parts: &Record, name: &str) -> Option<Val> {
     let netloc = parts.text("netloc");
     let person = netloc.rsplit_once('@').map(|(person, _)| person);
     Some(match name {
-        "hostname" => {
-            let host = host_and_port(&netloc).0;
-            let host = host.map(|host| match host.split_once('%') {
-                Some((host, scope)) => format!("{}%{scope}", host.to_lowercase()),
-                None => host.to_lowercase(),
-            });
-            host.into()
-        }
+        "hostname" => hostname(&netloc).into(),
         "username" => person
             .map(|person| person.split(':').next().unwrap_or_default())
             .into(),

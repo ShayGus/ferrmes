@@ -19,12 +19,12 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Queue and turns | 94 | 44,066 | 1,969 | 1,789 | 1,793 | 1,782 |
 | Who may write, and which chat | 50 | 18,531 | 1,030 | 1,020 | 1,018 | 1,017 |
 | Commands and chat control | 177 | 60,150 | 2,401 | 1,668 | 1,728 | 1,662 |
-| Chat apps | 183 | 62,909 | 3,318 | 2,973 | 3,301 | 2,973 |
+| Chat apps | 183 | 62,909 | 3,318 | 3,100 | 3,301 | 3,100 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 1,307 | 1,308 | 1,307 |
 | Relay | 20 | 6,970 | 320 | 304 | 310 | 304 |
 | Life of the gateway | 62 | 18,298 | 880 | 828 | 828 | 828 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,262 | 1,263 | 1,259 |
-| **All** | 793 | 285,706 | 13,873 | 12,396 | 12,794 | 12,377 |
+| **All** | 793 | 285,706 | 13,873 | 12,523 | 12,794 | 12,504 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -165,6 +165,7 @@ A library does the work wherever one can. Each library here was tried with a sma
 
 `crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
 `crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
+
 These parts are our own code, although a library has something like it:
 
 | Own code | Why |
@@ -189,6 +190,7 @@ These parts are our own code, although a library has something like it:
 - `weakref`: `weak-table` keeps no order, and Hermes needs the order of a dictionary.
 - Errors of `re`: `fancy-regex` and `regex` have other texts and places. They do the search.
 `crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
+`crates/pm` reads the store and the environments that the package tool of Hermes (`pm/`) makes. The format of these files is from Hermes, so no crate reads them. `object` reads the head of a program (its loader and its processor), `configparser` reads `pip.conf`, and `shlex` writes a command for a person. The glibc version comes from the system program `getconf`, because Rust has no safe call for it. The downloads and the new environments stay in the worker program of Hermes, `pm/worker.py`, as in Hermes itself: the gateway starts it and talks JSON lines with it.
 
 ## Functions that stay in Python until the whole module is in Rust
 

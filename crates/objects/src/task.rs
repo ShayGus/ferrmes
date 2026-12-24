@@ -15,7 +15,7 @@ use futures_util::{
 use tokio::sync::Notify;
 
 use crate::{
-    Args, Context, Error, Object, Result, Val, World,
+    Args, Context, Dict, Error, Object, Result, Val, World,
     asyncio::{FOREVER, seconds},
     value::lock,
 };
@@ -178,6 +178,8 @@ pub(crate) struct Task {
     context: Arc<Context>,
     /// The task of the event loop that does the work of a future of a thread.
     source: Mutex<Option<Weak<Self>>>,
+    /// The fields that Hermes gives it.
+    fields: Dict,
 }
 
 #[derive(Default)]
@@ -214,6 +216,7 @@ impl Task {
             me: Weak::clone(me),
             context,
             source: Mutex::default(),
+            fields: Dict::default(),
         })
     }
 
@@ -413,6 +416,20 @@ impl Object for Task {
             Kind::Future => "asyncio:Future",
             Kind::Thread => "concurrent.futures:Future",
         }
+    }
+
+    fn get(&self, name: &str) -> Option<Val> {
+        self.fields.get(name)
+    }
+
+    fn set(&self, name: &str, value: Val) -> bool {
+        self.fields.put(name, value);
+        true
+    }
+
+    fn remove(&self, name: &str) -> bool {
+        let gone = self.fields.items().shift_remove(&crate::Key::from(name));
+        gone.is_some()
     }
 
     fn has(&self, name: &str) -> bool {

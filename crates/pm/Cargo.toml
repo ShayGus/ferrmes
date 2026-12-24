@@ -1,0 +1,29 @@
+[package]
+name = "ferrmes-pm"
+description = "A part of ferrmes. The package tool of Hermes: its store of programs, its Python environments, and the requests to its worker."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+configparser.workspace = true
+ferrmes-base.workspace = true
+object.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+base16ct.workspace = true
+shlex.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
