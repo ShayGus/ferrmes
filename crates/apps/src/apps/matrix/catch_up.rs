@@ -17,11 +17,19 @@ use crate::{
     rules::{
         HermesError, Rule,
         live::Live,
+        macros::flow,
         values::{Set, Tuple},
     },
 };
 
 pub(super) const RULES: &[Rule] = &[
+    function!(
+        "plugins.platforms.matrix.adapter_catch_up:persistent_sync_store",
+        |call| { careful_store(&Live::argument(&call, "store_dir")).await }
+    ),
+    flow!(SAVE, |call| async {
+        save_place(&Live::argument(call, "store")).await
+    }),
     function!(
         "plugins.platforms.matrix.adapter_catch_up:load_since",
         |call| {
@@ -349,6 +357,86 @@ async fn is_refused(error: &Live<'_>) -> Step<bool> {
         .and_then(|status| status.as_i64())
         .is_some_and(|status| (400..500).contains(&status));
     Ok(is_no && !is_told_to_wait(error).await?)
+}
+
+/// The class of the library that knows how far the bot read.
+const PLACE: &str = "mautrix.client.state_store:MemorySyncStore";
+const SAVE: &str = "plugins.platforms.matrix.adapter_catch_up:persistent_sync_store.<locals>.PersistentSyncStore.put_next_batch";
+
+/// The place in the list of all events, which goes into a file before the bot sees the events.
+async fn careful_store<'a>(folder: &Live<'a>) -> Step<Live<'a>> {
+    let store = folder.other(PLACE).part_of("", ()).await?;
+    let known = json!({"store": store, "store_dir": folder, "user_id": folder.given("user_id")});
+    for flag in ["_checkpoint_failed", "_checkpoint_unlink_failed"] {
+        store.set(flag, false).await?;
+    }
+    let save = store.callback(SAVE, known, &["token"]).await?;
+    store.set("put_next_batch", save).await?;
+    Ok(store)
+}
+
+/// Saves how far the bot read. A problem with the file does not stop the bot.
+async fn save_place(store: &Live<'_>) -> Step<()> {
+    let token: Value = store.given("token").field("").await?;
+    if token == store.call::<Value>("get_next_batch", ()).await? {
+        return Ok(());
+    }
+    let file = store
+        .given("store_dir")
+        .part_of("__truediv__", ["sync_token.json"])
+        .await?;
+    let path = async || store.function::<String>("builtins:str", [&file]).await;
+    let write = async {
+        let new = file.part_of("with_suffix", [".tmp"]).await?;
+        let place = json!({
+            "user_id": store.given("user_id"),
+            "next_batch": token,
+            "saved_at": store.function::<f64>(&format!("{FILE}time.time"), ()).await?,
+        });
+        let place: String = store
+            .function(&format!("{FILE}json.dumps"), [place])
+            .await?;
+        new.call_named::<IgnoredAny>("write_text", [place], json!({"encoding": "utf-8"}))
+            .await?;
+        store
+            .function::<IgnoredAny>(&format!("{FILE}replace"), (new, &file))
+            .await?;
+        Step::Ok(())
+    };
+    if let Err(error) = write.await {
+        if !is_a(store, &error, &["builtins:OSError"]).await? {
+            return Err(error);
+        }
+        let named = json!({"missing_ok": true});
+        if let Err(error) = file.call_named::<IgnoredAny>("unlink", (), named).await {
+            if !is_a(store, &error, &["builtins:OSError"]).await? {
+                return Err(error);
+            }
+            if !store.is_on("_checkpoint_unlink_failed").await? {
+                tracing::error!(
+                    "Matrix: could not remove stale catch-up checkpoint {}; a restart may repeat up to 100 messages",
+                    path().await?
+                );
+            }
+            store.set("_checkpoint_unlink_failed", true).await?;
+        }
+        if !store.is_on("_checkpoint_failed").await? {
+            tracing::warn!(
+                "Matrix: could not save catch-up checkpoint {}; catch-up after a restart is skipped until a \
+                 checkpoint is saved again",
+                path().await?
+            );
+        }
+        store.set("_checkpoint_failed", true).await?;
+    } else {
+        for flag in ["_checkpoint_failed", "_checkpoint_unlink_failed"] {
+            store.set(flag, false).await?;
+        }
+    }
+    store
+        .other(&format!("{PLACE}.put_next_batch"))
+        .run("", (store, token))
+        .await
 }
 
 /// Gives the library a place to save how far the bot read. An adapter that only sends leaves the saved place alone.

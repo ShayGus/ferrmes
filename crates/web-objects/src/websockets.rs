@@ -34,6 +34,9 @@ use crate::{
 
 const LIBRARY: Library = Library::Websockets;
 
+/// The number of `websockets.protocol.State.OPEN`. `CLOSED` is 3.
+const OPEN: i64 = 1;
+
 pub(crate) const NAMES: Names = &[
     (
         "websockets.asyncio.client:connect",
@@ -54,16 +57,28 @@ pub(crate) const NAMES: Names = &[
     (
         "gateway.relay.ws_transport:_TlsOrLoopbackHops",
         Native::Class {
-            bases: &[],
-            make: |_, _| {
-                Box::pin(async {
-                    Err(Error::new(
-                        "builtins:TypeError",
-                        "only connect makes a connection",
-                    ))
-                })
-            },
+            bases: &["websockets.asyncio.client:ClientConnection"],
+            make: only_connect,
         },
+    ),
+    (
+        "websockets.asyncio.client:ClientConnection",
+        Native::Class {
+            bases: &[],
+            make: only_connect,
+        },
+    ),
+    // Hermes only asks if a connection is open.
+    (
+        "websockets.protocol:State",
+        Native::Class {
+            bases: &["enum:IntEnum"],
+            make: |args, _| Box::pin(async move { args.need(0, "value").cloned() }),
+        },
+    ),
+    (
+        "websockets.protocol:State.OPEN",
+        Native::Value(|| OPEN.into()),
     ),
     (
         "websockets.sync.client:connect",
@@ -119,6 +134,16 @@ async fn open(args: &Args, is_async: bool, only_secure_proxy: bool) -> Result {
         .await
         .map_err(|error| lost(&error, LIBRARY, &url))?;
     Ok(Val::object(Connection::new(socket, is_async)))
+}
+
+/// The constructor of a class that Hermes only names.
+fn only_connect(_: Args, _: &World) -> BoxFuture<'_, Result> {
+    Box::pin(async {
+        Err(raise(
+            "builtins:TypeError",
+            "only connect makes a connection",
+        ))
+    })
 }
 
 /// The check of the relay: no redirect to an address without TLS, except on this computer.
@@ -437,8 +462,7 @@ impl Object for Connection {
             "subprotocol" => self.protocol.clone().into(),
             "close_code" => closed().map(|closed| usize::from(closed.code())).into(),
             "close_reason" => closed().map(|closed| closed.reason().to_owned()).into(),
-            // `websockets.protocol.State`: 1 is open, 3 is closed.
-            "state" => if self.sender.is_closed() { 3 } else { 1 }.into(),
+            "state" => if self.sender.is_closed() { 3 } else { OPEN }.into(),
             _ => return None,
         })
     }

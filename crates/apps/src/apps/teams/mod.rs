@@ -1,7 +1,8 @@
-//! The chat app Microsoft Teams. The library of Microsoft, the web server and the login stay in Python, and Rust decides
-//! what the bot does with the messages.
+//! The chat app Microsoft Teams. `ferrmes_teams` does the work of the library of Microsoft.
 
+mod begin;
 mod cards;
+mod connection;
 mod inbound;
 mod send;
 mod settings;
@@ -10,7 +11,9 @@ mod summary;
 use crate::rules::Rule;
 
 pub static RULES: &[&[Rule]] = &[
+    begin::RULES,
     cards::RULES,
+    connection::RULES,
     inbound::RULES,
     send::RULES,
     settings::RULES,

@@ -7,7 +7,7 @@ use crate::{
     client::{Options, Timeouts},
     connect::Lookup,
     error::{ErrorKind, Library},
-    proxy::{Proxies, Proxy},
+    proxy::{Proxies, Proxy, all_in_environment, is_in_no_proxy},
     socket::{Frame, SocketOptions},
 };
 use serde_json::json;
@@ -710,4 +710,44 @@ mod server {
                 .starts_with("HTTP/1.1 400 ")
         );
     }
+}
+
+/// The answers of `urllib.request` of Python 3.14.
+#[test]
+fn a_name_without_a_proxy_counts_for_its_lower_names() {
+    let lists = [
+        "*", "*,z", "a.b", ".a.b", " A.B , z", "a.b:80", "::1", "[::1]", "b", ".", "", ":", "1",
+    ];
+    let answers: [(&str, &[usize]); 11] = [
+        ("a.b", &[0, 2, 3, 4, 8]),
+        ("A.b:80", &[0, 2, 3, 4, 5, 8]),
+        ("x.a.b", &[0, 2, 3, 4, 8]),
+        ("xa.b", &[0, 8]),
+        ("::1", &[0, 6, 11]),
+        ("[::1]:80", &[0, 7]),
+        ("a.b:", &[0, 2, 3, 4, 8]),
+        ("a.b:x", &[0]),
+        ("b", &[0, 8]),
+        ("", &[0, 9]),
+        ("a.b.", &[0, 9]),
+    ];
+    for (host, expected) in answers {
+        let is_in = |place: &usize| is_in_no_proxy(host, lists[*place]);
+        let found: Vec<_> = (0..lists.len()).filter(is_in).collect();
+        assert_eq!(found, expected, "{host}");
+    }
+
+    let variables = [
+        ("HTTP_PROXY", "of a client"),
+        ("REQUEST_METHOD", "GET"),
+        ("HTTPS_PROXY", "large"),
+        ("https_proxy", ""),
+        ("NO_proxy", "mixed"),
+        ("FTP_PROXY", "ftp"),
+    ];
+    let variables = variables.map(|(name, value)| (name.to_owned(), value.to_owned()));
+    let found = all_in_environment(&variables);
+    let expected = [("no", "mixed"), ("ftp", "ftp")];
+    let expected = expected.map(|(name, value)| (name.to_owned(), value.to_owned()));
+    assert_eq!(found, expected.into());
 }
