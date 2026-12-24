@@ -1,7 +1,7 @@
 """Sends the calls of a Hermes test to the Rust program, with the code that the running gateway uses too.
 
 The Rust side is `src/gateway/bridge.rs`. Its first line is `{"table": {...}}`: the Hermes functions that Rust has. Then
-both sides send the lines that `src/gateway/rules/rules.py` describes.
+both sides send the lines that `crates/base/src/rules/rules.py` describes.
 """
 import grp
 import os

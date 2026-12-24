@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Counts which functions of the Hermes gateway are in Rust, and writes the table into PORTING.md.
 
-`--write` also writes `src/gateway/rules/hermes.tsv`, which has a check sum for each module of the gateway. ferrmes gives
+`--write` also writes `src/gateway/program/hermes.tsv`, which has a check sum for each module of the gateway. ferrmes gives
 a module to Rust only if the installed Hermes has the same one.
 
 usage: pieces.py [--write] [--files PIECE]
 
 `lists/pieces.tsv` gives each Hermes module to one piece: the first pattern that fits counts. The Rust functions are
-the entries of the rule lists in `src/gateway/`, and those that a comment names: `gateway.chat_mute:is_muted` of Hermes.
+the entries of the rule lists in `crates/`, and those that a comment names: `gateway.chat_mute:is_muted` of Hermes.
 That is a function that only other Rust code calls, so it has no entry. In a module of `lists/whole_modules.txt` all
 functions count. A gateway cannot reach the functions of `lists/not_reached.tsv`, and it never runs a function whose
 body is only `...`: they are in the first number, but not in the second one. `--files` prints the modules of one piece, with their lines and the number of their functions.
@@ -23,7 +23,7 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
 HERMES, PORTING = KIT / "hermes", KIT.parent / "PORTING.md"
-SUMS = KIT.parent / "src/gateway/rules/hermes.tsv"
+SUMS = KIT.parent / "src/gateway/program/hermes.tsv"
 BEGIN, END = "<!-- test-kit/pieces.py writes this table -->\n", "<!-- end of the table -->\n"
 BEGIN_LIST, END_LIST = "<!-- test-kit/pieces.py writes this list -->\n", "<!-- end of the list -->\n"
 
@@ -84,7 +84,7 @@ def writers(path):
 def in_rust():
     """The functions that Rust has, as `module:Class.function`."""
     names = set()
-    for path in (KIT.parent / "src" / "gateway").rglob("*.rs"):
+    for path in (KIT.parent / "crates").rglob("*.rs"):
         code = path.read_text()
         names |= set(re.findall(r"(?:Rule::\w+|\w+!)\(\s*\"([\w.]+:[\w.]+)\"", code))
         names |= set(re.findall(r"`([\w.]+:[\w.]+)` of Hermes", code))

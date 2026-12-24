@@ -1,0 +1,30 @@
+[package]
+name = "ferrmes-access"
+description = "A part of ferrmes. Who may write, and which chat a message belongs to."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-base.workspace = true
+ferrmes-delivery.workspace = true
+ferrmes-commands.workspace = true
+base16ct.workspace = true
+base64.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+hmac.workspace = true
+regex.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+unicode-width.workspace = true

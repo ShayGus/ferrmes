@@ -28,7 +28,7 @@ The swap writes two small files into the packages of the Python of Hermes, [`fer
 ferrmes needs an installed Hermes v1.0.8. `swap on` and `gateway run` take the first `hermes` in `PATH`. ferrmes starts its Python with the unchanged program behind it. The two processes are one gateway:
 
 - ferrmes is the process that others know. It has the name, the number and the exit code of the gateway, and it gets the signals. When it dies, the Python program dies too. When the Python program ends, ferrmes ends with the same exit code or signal.
-- The Python program runs `hermes gateway run` with all its options. When it comes to a function that Rust has, Rust does the work. When a module is not the one of Hermes v1.0.8, Python does all the work of this module. [`src/gateway/program/host.py`](src/gateway/program/host.py) and [`src/gateway/rules/rules.py`](src/gateway/rules/rules.py) say how.
+- The Python program runs `hermes gateway run` with all its options. When it comes to a function that Rust has, Rust does the work. When a module is not the one of Hermes v1.0.8, Python does all the work of this module. [`src/gateway/program/host.py`](src/gateway/program/host.py) and [`crates/base/src/rules/rules.py`](crates/base/src/rules/rules.py) say how.
 
 So the settings, files, tools, skills, plugins, models and chat apps are those of Hermes. An existing home works without a change, and Hermes can take it back at any time.
 
@@ -80,4 +80,4 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 
 ## License
 
-The recorded sessions in the test kit, some messages in `src/gateway/` and the file `tests/gateway/webhook_targets.py` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `crates/` and the file `tests/gateway/webhook_targets.py` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
