@@ -12,10 +12,9 @@ use std::{
 
 use serde_json::json;
 
-use super::{
-    files::replace_file,
-    program::launch::{self, LaunchError},
-};
+use ferrmes_agent::launch::{self, LaunchError};
+
+use super::files::replace_file;
 
 const MODULE: &str = include_str!("swap/ferrmes_swap.py");
 /// Python runs this line at each start.

@@ -53,6 +53,8 @@ pub(crate) struct Frame {
     scopes: Mutex<IndexMap<u64, Val>>,
     found: Mutex<HashMap<&'static str, Val>>,
     sent: Mutex<HashMap<&'static str, String>>,
+    /// Whether it waits for the work of the `async` functions that it calls.
+    is_async: bool,
     /// The calls of a function that can make more than one at a time.
     calls: Option<Mutex<Calls>>,
     /// What a generator gives to its caller, and the way back.
@@ -97,15 +99,13 @@ impl Work {
         world: &World,
         function: &Function,
         args: IndexMap<String, Val>,
+        is_async: bool,
     ) -> Result<Self> {
         let Some(rule) = world.rule(&function.name) else {
             tracing::error!(name = function.name, "this function is not in Rust yet");
             let text = format!("{} is not in Rust yet", function.name);
             return Err(Error::new("builtins:NotImplementedError", text));
         };
-        let is_async = world
-            .function_text(&function.name)
-            .is_some_and(|text| text.kinds.iter().any(|kind| kind == "async"));
         Ok(Self(Arc::new(Frame {
             world: world.clone(),
             rule,
@@ -116,6 +116,7 @@ impl Work {
             scopes: Mutex::default(),
             found: Mutex::default(),
             sent: Mutex::default(),
+            is_async,
             calls: (is_async && !rule.is_in_step()).then(Mutex::default),
             given: Mutex::default(),
             resume: Mutex::default(),
@@ -128,6 +129,7 @@ impl Work {
 
     pub(crate) async fn run(self) -> Result {
         let frame = self.0;
+        tracing::trace!(name = frame.name, "starts");
         let args = frame.encoded_args()?;
         let needs = frame.look_up_needs().await;
         let cancelled = CancellationToken::new();
@@ -141,7 +143,12 @@ impl Work {
             Ok(done) => frame.end(done).await,
             Err(error) => Err(error),
         };
-        frame.leave_all(result).await
+        let result = frame.leave_all(result).await;
+        match &result {
+            Ok(_) => tracing::trace!(name = frame.name, "ends"),
+            Err(error) => tracing::debug!(name = frame.name, %error, "ended with an error"),
+        }
+        result
     }
 }
 
@@ -348,7 +355,14 @@ impl Frame {
 
     async fn perform(self: &Arc<Self>, message: Value) -> Reply {
         let has_changes = message.get("set").is_some();
+        let shown = tracing::enabled!(tracing::Level::DEBUG).then(|| message.to_string());
+        if let Some(message) = &shown {
+            tracing::trace!(name = self.name, message, "calls");
+        }
         let result = self.act(message).await;
+        if let (Some(message), Err(error)) = (&shown, &result) {
+            tracing::debug!(name = self.name, message, %error, "a call ended with an error");
+        }
         let needs = if has_changes {
             self.look_up_needs().await
         } else {
@@ -420,7 +434,12 @@ impl Frame {
             Some("later" | "scope") => Form::Later,
             Some(_) => Form::Object,
         };
-        let value = self.world.ask(&on, path, args, wanted).await?;
+        let (value, is_ready) = self.world.ask(&on, path, args, wanted).await?;
+        let value = if is_ready || !self.is_async {
+            value
+        } else {
+            self.world.wait(value).await?
+        };
         if form == Some("scope") {
             let entered = enter(&self.world, &value).await?;
             lock(&self.scopes).insert(number, value);
@@ -788,9 +807,10 @@ impl Frame {
 
     /// A name of a module, as this function sees it.
     async fn named(&self, name: &str) -> Result {
-        if name == "ferrmes_rules:RULES.inner" {
+        if let Some(kind) = name.strip_prefix("ferrmes_rules:RULES.") {
             return Ok(Val::object(Inner {
                 home: self.home.clone(),
+                is_scope: kind == "scope",
             }));
         }
         let name = name
@@ -885,9 +905,10 @@ impl Host for Frame {
     }
 }
 
-/// `ferrmes_rules:RULES.inner`: makes a function of Rust that Hermes can call.
+/// `RULES.inner` and `RULES.scope` of `rules.py`: they make a function of Rust that Hermes can call, or a scope.
 struct Inner {
     home: String,
+    is_scope: bool,
 }
 
 impl Object for Inner {
@@ -899,7 +920,7 @@ impl Object for Inner {
         self: Arc<Self>,
         _name: &'a str,
         args: Args,
-        _world: &'a World,
+        world: &'a World,
     ) -> BoxFuture<'a, Result> {
         Box::pin(async move {
             let name = args.text(0, "name")?;
@@ -921,7 +942,20 @@ impl Object for Inner {
             } else {
                 name.split(':').next().unwrap_or_default().to_owned()
             };
-            Ok(Val::object(Function::inner(name, home, known, parameters)))
+            let kinds: &[&str] = if self.is_scope {
+                &["steps", "scope"]
+            } else if world.rule(name).is_some_and(Rule::is_in_step) {
+                &["async"]
+            } else {
+                &[]
+            };
+            let function = Function::inner(name, home, known, parameters, kinds);
+            if self.is_scope {
+                return world
+                    .call_function(&Arc::new(function), Args::default())
+                    .await;
+            }
+            Ok(Val::object(function))
         })
     }
 }

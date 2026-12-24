@@ -69,11 +69,33 @@ fn task_of(value: Val, world: &World) -> Arc<Task> {
     Task::start(world, async move { owner.wait(value).await })
 }
 
-/// Runs a function on a thread of its own.
-fn on_thread(function: Val, args: Args, world: &World) -> Arc<Task> {
-    threads::start(world, None, None, move |world| {
-        Box::pin(async move { world.call(&function, "__call__", args).await })
-    })
+/// `safe_schedule_threadsafe` of Hermes: starts async work on the event loop from another thread. Without an event loop,
+/// the work ends unused and the answer is `None`.
+async fn schedule(args: Args, world: &World) -> Result {
+    let (work, event_loop) = (args.need(0, "coro")?, args.need(1, "loop")?);
+    if !event_loop.is_none() {
+        return Ok(Val::Object(threads::from_loop(work.clone(), world)));
+    }
+    if world.has(work, "close").await {
+        world.call(work, "close", Args::default()).await?;
+    }
+    let text = args.named("log_message").map_or_else(
+        || "Failed to schedule coroutine on loop".to_owned(),
+        Val::to_text,
+    );
+    let level = args.named("log_level").cloned().unwrap_or(10.into());
+    let logger = match args.named("logger").filter(|logger| !logger.is_none()) {
+        Some(logger) => logger.clone(),
+        None => {
+            let name = Args::new(["agent.async_utils".into()]);
+            world
+                .call(&world.name("logging:getLogger")?, "__call__", name)
+                .await?
+        }
+    };
+    let line = [level, "%s: %s".into(), text.into(), "loop is None".into()];
+    world.call(&logger, "log", Args::new(line)).await?;
+    Ok(Val::None)
 }
 
 /// Waits for a task that works on also when nobody waits for it any more.
@@ -364,7 +386,10 @@ impl Object for Loop {
                         return Ok(Val::Object(wrap(&future, world)));
                     }
                     let function = args.items.remove(0);
-                    Val::Object(wrap(&Val::Object(on_thread(function, args, world)), world))
+                    Val::Object(wrap(
+                        &Val::Object(threads::run(function, args, Arc::default(), world)),
+                        world,
+                    ))
                 }
                 "is_running" => true.into(),
                 "is_closed" | "get_debug" => false.into(),
@@ -1001,7 +1026,7 @@ pub(crate) const NAMES: Names = &[
             let function = args.items.remove(0);
             let owner = world.clone();
             Ok(Coroutine::of(async move {
-                look_at(on_thread(function, args, &owner)).await
+                look_at(threads::run(function, args, crate::Context::copy(), &owner)).await
             }))
         }),
     ),
@@ -1083,6 +1108,16 @@ pub(crate) const NAMES: Names = &[
             };
             task::within(place, world.wait(first(&args))).await
         }),
+    ),
+    // Two functions of the agent that only the gateway needs here. Their work is on the event loop of the gateway.
+    (
+        "agent.async_utils:safe_schedule_threadsafe",
+        work!(|args, world| schedule(args, world).await),
+    ),
+    // It reads the error of a task, so that nobody says that the error was lost. The store says nothing about it.
+    (
+        "agent.async_utils:consume_detached_task_result",
+        work!(|_, _| Ok(Val::None)),
     ),
     (
         "asyncio:run_coroutine_threadsafe",

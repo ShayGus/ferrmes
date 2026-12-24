@@ -149,15 +149,18 @@ impl Args {
     }
 }
 
+/// The Rust function behind a name.
+pub type Function = for<'a> fn(Args, &'a World) -> BoxFuture<'a, Result>;
+
 /// A name of a module that is Rust. Each package gives a list of its names.
 pub enum Native {
     /// A function, such as `asyncio:sleep`.
-    Function(for<'a> fn(Args, &'a World) -> BoxFuture<'a, Result>),
+    Function(Function),
     /// A class. `bases` are the classes that it comes from, the nearest first, without `builtins:object`. `make` is
     /// its constructor.
     Class {
         bases: &'static [&'static str],
-        make: for<'a> fn(Args, &'a World) -> BoxFuture<'a, Result>,
+        make: Function,
     },
     /// A class of errors, with the classes that it comes from.
     Error(&'static [&'static str]),

@@ -16,6 +16,7 @@ pub mod adapters;
 mod admit;
 mod allowed;
 mod app_list;
+mod app_table;
 pub mod app_text;
 mod app_work;
 mod approvals;
@@ -24,6 +25,7 @@ mod attachments;
 mod bots;
 mod busy;
 mod chat_list;
+mod checked_requests;
 mod command_rights;
 mod credentials;
 pub mod dictionary;
@@ -42,6 +44,7 @@ mod mute;
 mod names;
 mod native_media;
 pub mod nostr;
+mod open_chats;
 mod owner;
 mod pairing;
 mod parked;
@@ -65,13 +68,16 @@ mod source;
 pub mod steps;
 mod strangers;
 mod surface;
+mod thread_reset;
 mod thread_titles;
 mod threads;
 mod topics;
 mod turn_marks;
 mod turn_start;
 mod turn_text;
+mod turn_values;
 mod typed_commands;
+mod unnamed;
 mod variables;
 pub mod whatsapp;
 
@@ -85,6 +91,7 @@ pub static RULES: &[&[Rule]] = &[
     admit::RULES,
     allowed::RULES,
     app_list::RULES,
+    app_table::RULES,
     app_text::RULES,
     app_work::RULES,
     approvals::RULES,
@@ -92,6 +99,7 @@ pub static RULES: &[&[Rule]] = &[
     bots::RULES,
     busy::RULES,
     chat_list::RULES,
+    checked_requests::RULES,
     command_rights::RULES,
     credentials::RULES,
     display::RULES,
@@ -108,6 +116,7 @@ pub static RULES: &[&[Rule]] = &[
     names::RULES,
     native_media::RULES,
     nostr::RULES,
+    open_chats::RULES,
     owner::RULES,
     pairing::RULES,
     parked::RULES,
@@ -128,13 +137,16 @@ pub static RULES: &[&[Rule]] = &[
     shared::RULES,
     strangers::RULES,
     surface::RULES,
+    thread_reset::RULES,
     thread_titles::RULES,
     threads::RULES,
     topics::RULES,
     turn_marks::RULES,
     turn_start::RULES,
     turn_text::RULES,
+    turn_values::RULES,
     typed_commands::RULES,
+    unnamed::RULES,
     variables::RULES,
     whatsapp::RULES,
 ];

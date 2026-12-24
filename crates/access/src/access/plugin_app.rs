@@ -54,6 +54,37 @@ macro_rules! send_file {
 }
 
 pub(super) const RULES: &[Rule] = &[
+    function!(
+        "gateway.platform_adapter:AdapterFactory.__call__",
+        &[],
+        |call| async {
+            let factory = Live::argument(&call, "self");
+            let settings = factory.given("config");
+            let Truth(has_cards) = factory.field("cards").await?;
+            let class = if has_cards {
+                "gateway.platforms.plugin:CardAdapter"
+            } else {
+                "gateway.platforms.plugin:PluginAdapter"
+            };
+            let name: Value = factory.field("name").await?;
+            let app = factory.made_by("gateway.config:Platform", [name]).await?;
+            let transport = factory.make("create", [&settings]).await?;
+            let adapter = factory.other(class);
+            let adapter = adapter.make("", (&settings, app, transport)).await?;
+            Ok::<_, HermesError>(json!(adapter))
+        }
+        .await
+    ),
+    app!("PluginAdapter.__init__", |near, _call| async {
+        let this = near.given("self");
+        let class = near.other("gateway.platforms.plugin:PluginAdapter");
+        let above = near.other("builtins:super").part_of("", (class, &this));
+        let args = (near.given("config"), near.given("platform"));
+        above.await?.run("__init__", args).await?;
+        this.set("transport", near.given("transport")).await?;
+        this.set("_connection", Value::Null).await
+    }
+    .await),
     app!("PluginAdapter.connect", |near, call| {
         let is_again: Value = call.get("is_reconnect")?;
         connect(&near.given("self"), &is_again).await

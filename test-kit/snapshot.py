@@ -18,12 +18,13 @@ A value has the format of `wire.py`, and: `{"$obj": 5}` is an object of the list
 this call, and `{"class": name, "fields": {...}}` is an object of a class of Hermes.
 
 The script imports all modules two times, with another home and another environment. What is different then depends on
-the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, and for another value the file has
-`{"$changes": true}`: Rust has to make it itself.
+the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, one of Hermes itself with `$HERMES`, and for another value the file has
+`{"$changes": place}`: Rust has to make it itself.
 """
 import argparse
 import asyncio
 import collections
+import contextlib
 import contextvars
 import dataclasses
 import enum
@@ -54,18 +55,20 @@ HELPERS = frozenset("""
     agent.safe_worker_policy agent.secret_scope hermes_cli._startup_fast hermes_cli._subprocess_compat
     hermes_cli.active_sessions hermes_cli.approval_mode hermes_cli.cli_config_load hermes_cli.config
     hermes_cli.config_backend hermes_cli.config_backend_selection hermes_cli.config_backups
-    hermes_cli.config_credential_values hermes_cli.config_effective hermes_cli.config_env_refs hermes_cli.config_home
+    hermes_cli.config_credential_values hermes_cli.config_defaults hermes_cli.config_effective hermes_cli.config_env_refs
+    hermes_cli.config_home hermes_cli.config_issues hermes_cli.config_model_section hermes_cli.config_provider_env
     hermes_cli.config_migrations hermes_cli.config_providers hermes_cli.config_read_errors hermes_cli.config_schema
-    hermes_cli.config_secret_display hermes_cli.config_store hermes_cli.config_strict_read hermes_cli.dotenv_parser
+    hermes_cli.config_secret_display hermes_cli.config_store hermes_cli.config_strict_read hermes_cli.default_soul
+    hermes_cli.dotenv_parser
     hermes_cli.env_loader hermes_cli.gateway hermes_cli.gateway_client hermes_cli.gateway_lock_repair
     hermes_cli.gateway_migrate hermes_cli.gateway_migrate_guards hermes_cli.gateway_multiplex_mode
     hermes_cli.gateway_multiplex_served hermes_cli.gateway_runtime hermes_cli.gateway_runtime_attach
     hermes_cli.gateway_runtime_discovery hermes_cli.gateway_runtime_multiplex hermes_cli.home_data_layout
     hermes_cli.home_layout hermes_cli.install_identity hermes_cli.isolated_scope hermes_cli.lifecycle
-    hermes_cli.managed_scope hermes_cli.mem_trim hermes_cli.process_identity hermes_cli.profile_channels
+    hermes_cli.managed_scope hermes_cli.mem_trim hermes_cli.moa_config hermes_cli.process_identity hermes_cli.profile_channels
     hermes_cli.profile_env hermes_cli.profiles hermes_cli.profiles_run_elsewhere hermes_cli.reasoning_persistent
     hermes_cli.resource_limits hermes_cli.runtime_readiness hermes_cli.secret_snapshot hermes_cli.security_advisories
-    hermes_cli.security_audit_startup hermes_cli.status_report hermes_cli.timefmt hermes_cli.update_lock
+    hermes_cli.security_audit_startup hermes_cli.status_report hermes_cli.terminal_env hermes_cli.timefmt hermes_cli.update_lock
     hermes_cli.update_proxy_env hermes_cli.version_info hermes_constants hermes_dir_acl hermes_logging
     hermes_platform.declaration hermes_platform.host.facts hermes_platform.resolver.core hermes_platform.resolver.git
     hermes_scope hermes_startup_watchdog hermes_state_loop_guard hermes_time hermes_yaml pm.environments_adopt
@@ -169,9 +172,9 @@ class Snapshot:
         if isinstance(value, logging.Logger):
             return {"make": "logging:getLogger", "args": [value.name]}
         if kind is contextvars.ContextVar:
-            empty = object()
-            default = contextvars.Context().run(value.get, empty)
-            named = {} if default is empty else {"default": self.value(default)}
+            named = {}
+            with contextlib.suppress(LookupError):  # `get(other)` would not give the default of the variable
+                named["default"] = self.value(contextvars.Context().run(value.get))
             return {"make": "contextvars:ContextVar", "args": [value.name], "named": named}
         if kind is object:
             return {"make": "builtins:object", "args": []}
@@ -228,13 +231,25 @@ class Snapshot:
             elif code and code.co_filename.endswith("contextlib.py"):
                 kinds.append("scope")
             elif code:
-                kinds.append(f"in {around.__module__}:{code.co_qualname}")
+                kinds.append(f"in {self.around(around)}")
             around = around.__wrapped__
         entry["is"] = kinds
         entry["params"] = [[p.name, KINDS[p.kind]] + ([] if p.default is p.empty else [self.value(p.default)])
                            for p in inspect.signature(inner, follow_wrapped=False).parameters.values()]
         if inner.__closure__:
             entry["around"] = {name: self.cell(cell) for name, cell in zip(inner.__code__.co_freevars, inner.__closure__) if name != "__class__"}
+        return name
+
+    def around(self, function):
+        """The function that a decorator of Hermes puts around another one. Its first parameter is the one inside."""
+        code = function.__code__
+        name = f"{function.__globals__['__name__']}:{code.co_qualname}"
+        if name not in self.functions and is_hermes(name.partition(":")[0]):
+            kinds = [word for word, test in (("async", inspect.iscoroutinefunction),) if test(function)]
+            inside, = code.co_freevars
+            own = inspect.signature(function, follow_wrapped=False).parameters.values()
+            self.functions[name] = {"is": kinds, "params": [[inside, "/"], *([p.name, KINDS[p.kind]] + (
+                [] if p.default is p.empty else [self.value(p.default)]) for p in own)]}
         return name
 
     def cell(self, cell):
@@ -284,7 +299,7 @@ class Snapshot:
                        "__abstractmethods__", "_abc_impl", "__dataclass_fields__", "__dataclass_params__", "__match_args__",
                        "__classdictcell__", "__conditional_annotations__"):
                 continue
-            if isinstance(value, enum.Enum) and issubclass(cls, enum.Enum) or issubclass(cls, enum.Enum) and key.startswith(("_", "__")) and not isinstance(value, types.FunctionType):
+            if isinstance(value, enum.Enum) and issubclass(cls, enum.Enum) or issubclass(cls, enum.Enum) and key.startswith("_") and not isinstance(value, (types.FunctionType, classmethod, staticmethod, property)):
                 continue
             if isinstance(value, (types.MemberDescriptorType, types.GetSetDescriptorType)) or type(value).__name__ == "_tuplegetter":
                 continue
@@ -314,8 +329,8 @@ class Snapshot:
         for name in modules():
             if module := sys.modules.get(name):
                 self.modules[name] = {key: self.value(value) for key, value in list(vars(module).items())
-                                      if not key.startswith("__") and not isinstance(value, types.ModuleType) and key != "annotations"
-                                      or isinstance(value, types.ModuleType) and is_ours(value.__name__) and value.__name__ != f"{name}.{key}"}
+                                      if not key.startswith("__") and key != "annotations"
+                                      and not (isinstance(value, types.ModuleType) and value.__name__ == f"{name}.{key}")}
         return {"modules": self.modules, "classes": self.classes, "functions": self.functions, "objects": self.objects,
                 "broken": broken, "unknown": self.unknown}
 
@@ -323,7 +338,9 @@ class Snapshot:
 def run(folder, user):
     home = Path(folder) / user
     home.mkdir()
-    environment = {"PATH": f"/usr/bin:/bin:/{user}", "HOME": str(home), "HERMES_HOME": str(home / ".hermes"), "USER": user, "LANG": "C.UTF-8",
+    # The path of a program is another one in each run, so Rust looks for it.
+    programs = {"ada": "/usr/bin:/bin", "bob": "/bin:/usr/bin"}[user]
+    environment = {"PATH": programs, "HOME": str(home), "HERMES_HOME": str(home / ".hermes"), "USER": user, "LANG": "C.UTF-8",
                    "PYTHONHASHSEED": "0", "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(home)}
     code = f"import sys; sys.argv = ['hermes']; sys.path.insert(0, {str(KIT)!r}); import snapshot; snapshot.write()"
     subprocess.run([PYTHON, "-c", code], env=environment, cwd=home, check=True)
@@ -340,17 +357,19 @@ def joined(one, other, path, changes):
     """The first value, with a mark in each place where the second one is different."""
     if type(one) is not type(other):
         changes.append(path)
-        return {"$changes": True}
-    if isinstance(one, dict) and one.keys() == other.keys():
+        return {"$changes": path}
+    if isinstance(one, dict) and one.keys() == other.keys() and (one == other or "$hex" not in one):
         return {key: joined(value, other[key], f"{path}/{key}", changes) for key, value in one.items()}
     if isinstance(one, list) and len(one) == len(other):
         return [joined(a, b, f"{path}/{number}", changes) for number, (a, b) in enumerate(zip(one, other))]
+    if isinstance(one, str) and one == other:
+        return re.sub(rf"^{re.escape(str(HERMES))}(?=/|$)", "$HERMES", one)
     if one != other:
         for folder, word in ((".hermes", "$HERMES_HOME"), ("", "$HOME")):
             if isinstance(one, str) and (text := in_home(one, "ada", folder, word)) == in_home(other, "bob", folder, word):
                 return text
         changes.append(path)
-        return {"$changes": True}
+        return {"$changes": path}
     return one
 
 
