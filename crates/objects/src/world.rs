@@ -294,7 +294,7 @@ impl World {
             let Val::Object(target) = object else {
                 return types::call(object, name, args, self).await;
             };
-            if name == "__call__" || target.has(name) {
+            if name == "__call__" || target.is_outside() || target.has(name) {
                 return Arc::clone(target).call(name, args, self).await;
             }
             if let Some((_, native)) = self.of_class(target.class(), name)
@@ -1092,6 +1092,10 @@ impl World {
                 .await
                 .map(drop);
         }
+        if self.outside(value).is_some() {
+            let args = Args::new([name.into(), new]);
+            return self.call(value, "__setattr__", args).await.map(drop);
+        }
         match value {
             Val::Object(object) if object.set(name, new) => Ok(()),
             _ => Err(Error::no_field(&self.class_of(value), name)),
@@ -1106,6 +1110,11 @@ impl World {
             }
             if let Some(items) = value.as_object::<Items>() {
                 return Ok(items.rest());
+            }
+            if let Some(outside) = self.outside(value) {
+                let args = Some(Args::new([value.clone()]));
+                let all = outside.ask(None, "builtins:list", args, Form::Value, self);
+                return Ok(types::items(&all.await?).unwrap_or_default());
             }
             if let Some(object) = value.as_object::<Instance>() {
                 if object.class.is_named_tuple() {
@@ -1190,11 +1199,24 @@ impl World {
                 }
             }
         }
+        if let (Val::Object(object), Some(outside)) = (value, self.outside(value)) {
+            let can_be_false = object.has("__bool__") || object.has("__len__");
+            let args = Some(Args::new([value.clone()]));
+            return Ok(!can_be_false
+                || outside
+                    .ask(None, "builtins:bool", args, Form::Value, self)
+                    .await?
+                    .is_true());
+        }
         Ok(value.is_true())
     }
 
     /// `str(value)`.
     pub async fn text(&self, value: &Val) -> Result<String> {
+        if self.outside(value).is_some() {
+            let text = self.call(value, "__str__", Args::default()).await?;
+            return Ok(text.to_text());
+        }
         if let Val::Object(object) = value
             && let Some(class) = self.class(object.class())
         {
