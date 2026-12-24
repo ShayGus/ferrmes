@@ -76,7 +76,13 @@ def follow(content, path):
 def named(name):
     """The object with this name, such as `agent.i18n:t`."""
     module, _, path = name.partition(":")
-    return follow(vars(module_of(module)), path) if path else module_of(module)
+    module = module_of(module)
+    if not path:
+        return module
+    names, first = vars(module), path.partition(".")[0]
+    if first not in names and "__getattr__" in names:  # a module that imports its parts at their first use
+        names = {first: names["__getattr__"](first)}
+    return follow(names, path)
 
 
 def name_of(thing):

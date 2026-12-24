@@ -937,6 +937,8 @@ pub(crate) const NAMES: Names = &[
             count(&args, 1)
         ))),
     ),
+    // The class of `threading.Lock` says this name of itself.
+    ("_thread:lock", Native::Same("threading:Lock")),
     (
         "threading:RLock",
         class!([], |_, _| Ok(Val::object(OwnGate::default()))),

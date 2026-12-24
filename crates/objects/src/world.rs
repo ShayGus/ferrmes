@@ -1099,6 +1099,9 @@ impl World {
                 (Some((_, Native::Function(_))), _) => method(),
                 (_, Val::Object(object)) if object.has(name) => method(),
                 (_, Val::Object(_)) if name == "__class__" => Some(self.type_of(value)),
+                (_, Val::Object(_)) if name == "__call__" && builtins::can_call(value, self) => {
+                    method()
+                }
                 (_, Val::Object(_)) => None,
                 (_, other) if name == "__class__" => Some(self.type_of(other)),
                 (_, other) => {
