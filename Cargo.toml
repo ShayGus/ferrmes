@@ -77,7 +77,6 @@ ferrmes-relay = { path = "crates/relay" }
 ferrmes-google-chat = { path = "crates/google_chat" }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 ferrmes-teams = { path = "crates/teams" }
-ferrmes-web-objects = { path = "crates/web-objects" }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
 brotli-decompressor = "6.4.2"
