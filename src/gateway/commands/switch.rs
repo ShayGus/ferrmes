@@ -51,7 +51,7 @@ pub(super) const RULES: &[Rule] = &[
         |call| {
             let wanted = (call.get("raw_input")?, call.get("explicit_provider")?);
             let change = Change::of(&call);
-            find(&change.gateway, &change.ctx, wanted, call.get("source")?).await
+            find(&change.gateway, &change.ctx, wanted).await
         }
     )
     .in_step(),
@@ -184,7 +184,6 @@ async fn find(
     gateway: &Live<'_>,
     ctx: &Live<'_>,
     (wanted, provider): (Value, Value),
-    source: Value,
 ) -> Step<Value> {
     if let Some(error) = old_code(gateway).await? {
         return Ok(json!({"$tuple": [null, error]}));
@@ -213,7 +212,9 @@ async fn find(
     }
     let warn = "hermes_cli.context_switch_guard:enrich_model_switch_warnings_for_gateway";
     let named = json!({
-        "session_key": ctx.field::<Value>("session_key").await?, "source": source,
+        "session_key": ctx.field::<Value>("session_key").await?,
+        // The chat itself, because a copy of it does not know the profile that its bot belongs to.
+        "source": gateway.given("source"),
         "custom_providers": ctx.field::<Value>("custom_provs").await?,
         "load_gateway_config": gateway.other("gateway.run:_load_gateway_config"),
     });

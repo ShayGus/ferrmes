@@ -13,6 +13,7 @@ use crate::gateway::{
         macros::flow,
         values::{Tuple, members},
     },
+    turn::tools::inside,
 };
 
 const PENDING: &str = "gateway.run:_AGENT_PENDING_SENTINEL";
@@ -569,7 +570,8 @@ async fn resolve(turn: &Live<'_>, app: Value, prompt: Value) -> Step<Value> {
         tracing::debug!("Created new agent for session {chat} (sig={sign})");
         agent
     };
-    let known: (Value, Value) = fields(turn, &["_ctx.source", "_ctx.user_config"]).await?;
+    // The chat itself, because a copy of it does not know the profile that its bot belongs to.
+    let known = ["_ctx.source", "_ctx.user_config"].map(|field| inside(turn, field));
     let quiet: Value = runner.call("_idle_compact_after_for_source", known).await?;
     agent
         .set("compression_idle_compact_after_seconds", quiet)

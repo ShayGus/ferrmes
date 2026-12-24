@@ -519,17 +519,15 @@ async fn set_turn<'a>(run: &Live<'a>) -> Done<Option<Live<'a>>> {
     };
     let api = "gateway.session_api_turn:api_session_vars";
     let api: Dictionary = run.function(api, ()).await?;
-    let [person, person_name, event, key, id] = attributes(
-        &context,
-        [
-            "actor_user_id",
-            "actor_user_name",
-            "turn_event",
-            "session_key",
-            "session_id",
-        ],
-    )
-    .await?;
+    let person = [
+        "actor_user_id",
+        "actor_user_name",
+        "session_key",
+        "session_id",
+    ];
+    let [person, person_name, key, id] = attributes(&context, person).await?;
+    // The message itself, not a copy: when another person joins the turn, the message loses its sender.
+    let event = context.child("turn_event").await?;
     let or_empty = |value: Value| some(&value).cloned().unwrap_or_else(|| "".into());
     let named = json!({
         "platform": inside(&source, "platform.value"),
