@@ -94,6 +94,8 @@ pub struct Item {
     pub custom_id: Option<String>,
     data: Cell<ItemData>,
     action: Mutex<Option<Action>>,
+    /// The function of Hermes for a use, when it has one.
+    callback: Mutex<objects::Val>,
 }
 
 impl std::fmt::Debug for Item {
@@ -121,6 +123,7 @@ impl Item {
             custom_id,
             data,
             action: Mutex::default(),
+            callback: Mutex::default(),
         })
     }
 
@@ -191,6 +194,14 @@ impl Item {
 
     pub fn action(&self) -> Option<Action> {
         lock(&self.action).clone()
+    }
+
+    pub fn callback(&self) -> objects::Val {
+        lock(&self.callback).clone()
+    }
+
+    pub fn set_callback(&self, function: objects::Val) {
+        *lock(&self.callback) = function;
     }
 
     pub fn kind(&self) -> Kind {
@@ -384,6 +395,8 @@ struct Kept {
     store: Weak<Store>,
     message: Option<Id>,
     keys: HashSet<(u64, String)>,
+    /// The object of Hermes that has the view must live as long as somebody can use the view.
+    _owner: Option<Arc<dyn objects::Object>>,
 }
 
 /// What makes a view a form: its title and what happens when somebody sends it.
@@ -404,6 +417,9 @@ pub struct View {
     on_timeout: Mutex<Option<Expired>>,
     form: Option<Form>,
     kept: Mutex<Option<Kept>>,
+    owner: Mutex<Option<Weak<dyn objects::Object>>>,
+    /// The fields that Hermes puts on a form.
+    fields: Mutex<HashMap<String, objects::Val>>,
 }
 
 impl std::fmt::Debug for View {
@@ -446,7 +462,34 @@ impl View {
             on_timeout: Mutex::default(),
             form,
             kept: Mutex::default(),
+            owner: Mutex::default(),
+            fields: Mutex::default(),
         })
+    }
+
+    /// The object of Hermes whose view this is.
+    pub fn set_owner(&self, owner: &Arc<dyn objects::Object>) {
+        *lock(&self.owner) = Some(Arc::downgrade(owner));
+    }
+
+    pub fn owner(&self) -> Option<Arc<dyn objects::Object>> {
+        lock(&self.owner).as_ref()?.upgrade()
+    }
+
+    pub fn is_form(&self) -> bool {
+        self.form.is_some()
+    }
+
+    pub fn title(&self) -> Option<&str> {
+        self.form.as_ref().map(|form| form.title.as_str())
+    }
+
+    pub fn field(&self, name: &str) -> Option<objects::Val> {
+        lock(&self.fields).get(name).cloned()
+    }
+
+    pub fn set_field(&self, name: &str, value: objects::Val) {
+        lock(&self.fields).insert(name.to_owned(), value);
     }
 
     pub fn set_on_timeout(&self, action: Expired) {
@@ -681,6 +724,7 @@ impl Store {
             store: Arc::downgrade(self),
             message,
             keys: keys.clone(),
+            _owner: view.owner(),
         };
         let before = lock(&view.kept).replace(kept);
         {

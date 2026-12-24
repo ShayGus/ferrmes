@@ -1,20 +1,35 @@
 //! A question to another gateway that has one time limit for all its parts: the search for the address, the
 //! connection, and each piece of the answer. It never follows the answer to another address.
 
+use std::{
+    collections::BTreeSet,
+    net::{IpAddr, ToSocketAddrs},
+    str::FromStr,
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
+
+use ferrmes_net::{
+    body::Body,
+    client::{Options, Timeouts},
+    connect::{Guard, Lookup, Refusal},
+    error::{ErrorKind, Library, WebError},
+};
+use futures_util::future::BoxFuture;
+use hyper::Method;
 use serde_json::{Value, json};
+use tokio::task::spawn_blocking;
+use url::Url;
 
 use crate::{
-    access::ask::{Done, except, is_a, things},
-    busy::{NONE, made},
-    rules::{
-        Call, HermesError, Rule,
-        live::Live,
-        macros::{flow, inner},
-        values::{Bytes, Object, Tuple},
+    access::{
+        ask::{Done, except, is_a},
+        dictionary::Dictionary,
     },
-    turn::tools::{
-        all_of, each_of, error_of, given, inside, made_with, new, set_all, start_as, tell,
-    },
+    busy::made,
+    python::str_of,
+    rules::{Call, HermesError, Rule, live::Live, macros::flow, values::Bytes},
+    turn::tools::{all_of, error_of, given, new, set_all, start_as},
 };
 
 macro_rules! here {
@@ -29,14 +44,8 @@ macro_rules! http {
     };
 }
 
-const CLOCK: &str = here!("time.monotonic");
-const PLAIN: &str = here!("_DeadlineHandler.http_open.<locals>.connection");
-const FETCH: &str = here!("open_peer_url.<locals>.fetch");
-const REFUSED: &str = "urllib.error:HTTPError";
 /// These arguments stay in Python.
-const KEPT: &[&str] = &[
-    "args", "budget", "kwargs", "request", "response", "result", "sock", "target",
-];
+const KEPT: &[&str] = &["args", "kwargs", "request", "response"];
 
 /// A question that the next connection answers when the first one cannot. Hermes makes these methods in a loop.
 macro_rules! ask {
@@ -57,159 +66,9 @@ macro_rules! ask {
 }
 
 pub(in crate::automation) const RULES: &[Rule] = &[
-    flow!(here!("_Budget.__init__"), |call, timeout: f64| async {
-        let this = Live::argument(call, "self");
-        let end = this.function::<f64>(CLOCK, ()).await? + timeout;
-        let rows = [
-            ("deadline", end.into()),
-            ("lock", made("threading:Lock", &NONE)),
-            ("sockets", json!([])),
-            ("closed", false.into()),
-        ];
-        set_all(&this, &rows).await
-    }),
-    flow!(here!("_Budget.remaining"), |call| async {
-        let this = Live::argument(call, "self");
-        let left = this.field::<f64>("deadline").await? - this.function::<f64>(CLOCK, ()).await?;
-        if this.field("closed").await? || left <= 0.0 {
-            return Err(late());
-        }
-        Ok(left)
-    }),
-    flow!(here!("_Budget.track"), |call| async {
-        let this = Live::argument(call, "self");
-        let socket = this.given("sock");
-        let keep = async {
-            if this.field("closed").await? {
-                tell(&socket, "close", ()).await?;
-                return Err(late());
-            }
-            tell(&this, "sockets.append", [&socket]).await
-        };
-        this.hold("lock", keep).await?;
-        Ok(socket)
-    })
-    .keeps(KEPT),
-    flow!(here!("_Budget.connect"), |call| async {
-        // The search for the address can take longer than the limit. Then the connection closes before it carries a
-        // secret.
-        let this = Live::argument(call, "self");
-        let left: f64 = this.call("remaining", ()).await?;
-        let address = (given("address"), left, given("source_address"));
-        let socket = this
-            .other(here!("socket.create_connection"))
-            .part_of("", address)
-            .await?;
-        this.part_of("track", [socket]).await
-    }),
-    flow!(here!("_Budget.close"), |call| async {
-        let this = Live::argument(call, "self");
-        let close = async {
-            this.set("closed", true).await?;
-            for socket in things(&this, inside(&this, "sockets")).await? {
-                // This also ends a read that waits.
-                let end = tell(&socket, "shutdown", [Object::name("socket:SHUT_RDWR")]).await;
-                match end {
-                    Err(error) if is_a(&this, &error, &["builtins:OSError"]).await? => {}
-                    done => done?,
-                }
-                tell(&socket, "close", ()).await?;
-            }
-            tell(&this, "sockets.clear", ()).await
-        };
-        this.hold("lock", close).await
-    }),
-    flow!(here!("_HTTPSConnection.__init__"), |call| async {
-        let this = Live::argument(call, "self");
-        let budget = this.given("budget");
-        let args = each_of(&this.given("args")).await?;
-        let args: Vec<_> = [json!(this)].into_iter().chain(args).collect();
-        let start = this.other("http.client:HTTPSConnection.__init__");
-        start
-            .call_named::<()>("", args, all_of(call, "kwargs").await?.into())
-            .await?;
-        let rows = [
-            ("_budget", json!(budget)),
-            ("_create_connection", inside(&budget, "connect")),
-        ];
-        set_all(&this, &rows).await
-    })
-    .keeps(KEPT),
-    flow!(here!("_HTTPSConnection.connect"), |call| async {
-        let this = Live::argument(call, "self");
-        this.function::<()>("http.client:HTTPSConnection.connect", [&this])
-            .await?;
-        // The secure connection takes the place of the plain one.
-        this.make("_budget.track", [inside(&this, "sock")])
-            .await
-            .map(drop)
-    }),
-    flow!(here!("_DeadlineHandler.__init__"), |call| async {
-        let this = Live::argument(call, "self");
-        start_as(&this, "urllib.request:HTTPSHandler", Vec::new()).await?;
-        this.set("budget", given("budget")).await
-    })
-    .keeps(KEPT),
-    flow!(here!("_DeadlineHandler.http_open"), |call| async {
-        let this = Live::argument(call, "self");
-        let known = json!({"budget": inside(&this, "budget")});
-        let connect = this.callback(PLAIN, known, &["*args", "**kwargs"]).await?;
-        this.part_of("do_open", (connect, given("request"))).await
-    })
-    .keeps(KEPT),
-    inner!(PLAIN, |call| async {
-        let budget = Live::argument(call, "budget");
-        let args = each_of(&budget.given("args")).await?;
-        let named = all_of(call, "kwargs").await?.into();
-        let client = budget
-            .other("http.client:HTTPConnection")
-            .part_of_named("", args, named)
-            .await?;
-        client
-            .set("_create_connection", inside(&budget, "connect"))
-            .await?;
-        Ok::<_, HermesError>(client)
-    })
-    .keeps(KEPT),
-    flow!(here!("_DeadlineHandler.https_open"), |call| async {
-        let this = Live::argument(call, "self");
-        let budget = json!({"budget": inside(&this, "budget")});
-        let connect = made_with(
-            "functools:partial",
-            &[Object::name(here!("_HTTPSConnection"))],
-            budget,
-        );
-        this.part_of("do_open", (connect, given("request"))).await
-    })
-    .keeps(KEPT),
-    Rule::plain(here!("_NoRedirect.redirect_request"), &[], |_| {
-        Some(Value::Null.into())
-    }),
-    flow!(here!("_fetch"), |call| fetch(call)).keeps(KEPT),
     flow!(here!("open_peer_url"), |call, timeout: f64| open_url(
         call, timeout
     ))
-    .keeps(KEPT),
-    inner!(FETCH, |call| async {
-        let result = Live::argument(call, "result");
-        let answer = result.other(here!("_fetch"));
-        let answer = answer
-            .part_of("", (given("request"), given("budget")))
-            .await;
-        let done = match except(answer) {
-            Ok(Ok(answer)) => tell(&result, "set_result", [answer]).await,
-            Ok(Err(error)) => tell(&result, "set_exception", [error]).await,
-            Err(end) => Err(end),
-        };
-        // A search for the address that is late keeps its place until it ends.
-        let targets = result.other(here!("_attempt_targets"));
-        let forget = async { tell(&targets, "remove", [given("target")]).await };
-        result
-            .other(here!("_attempt_lock"))
-            .hold("", forget)
-            .await?;
-        done
-    })
     .keeps(KEPT),
     flow!(
         http!("_set_response_socket_timeout"),
@@ -264,107 +123,134 @@ async fn itself<'a>(near: &Live<'a>, value: Value) -> Done<Live<'a>> {
         .await
 }
 
-/// Asks the other gateway, and reads its answer to the end. A refusal is an error with the answer in it.
-async fn fetch<'a>(call: &'a Call) -> Done<Live<'a>> {
-    let request = Live::argument(call, "request");
-    let budget = Live::argument(call, "budget");
-    request
-        .function::<()>("agent.ssl_verify:install_truststore", ())
-        .await?;
-    let handlers = (
-        made(here!("_DeadlineHandler"), &[&budget]),
-        made(here!("_NoRedirect"), &NONE),
-    );
-    let opener = request
-        .other("urllib.request:build_opener")
-        .part_of("", handlers)
-        .await?;
-    let left: f64 = budget.call("remaining", ()).await?;
-    let limit = json!({"timeout": left});
-    let response = match opener.part_of_named("open", [&request], limit).await {
-        Err(error) if error.is(REFUSED) => itself(&request, json!(error)).await?,
-        response => response?,
-    };
-    let read = async {
-        let code: i64 = response.field("code").await?;
-        let most = if code >= 300 {
-            http!("MAX_PEER_ERROR_RESPONSE_BYTES")
-        } else {
-            http!("MAX_PEER_RESPONSE_BYTES")
-        };
-        let named =
-            json!({"max_bytes": Object::name(most), "deadline": inside(&budget, "deadline")});
-        let body = request.other(http!("_read_bounded_response"));
-        let body = body.part_of_named("", [&response], named).await?;
-        let body = made("io:BytesIO", &[body]);
-        let (address, headers) = (inside(&request, "full_url"), inside(&response, "headers"));
-        if code >= 300 {
-            let refusal = (address, code, "peer request refused", headers, body);
-            return Err(error_of(&request, REFUSED, refusal).await?);
-        }
-        let answer = request.other("urllib.response:addinfourl");
-        answer.part_of("", (body, headers, address, code)).await
-    };
-    response.hold("", read).await
+/// The place of a request. Only so many requests wait at the same time, and one for each gateway. The search for an
+/// address cannot stop early, so a late one keeps its place until it ends.
+struct Place(Target);
+
+type Target = (String, Option<u16>);
+
+const MOST_PLACES: usize = 4;
+static PLACES: Mutex<BTreeSet<Target>> = Mutex::new(BTreeSet::new());
+
+impl Place {
+    fn take(target: Target) -> Option<Self> {
+        let mut places = PLACES.lock().unwrap_or_else(PoisonError::into_inner);
+        (places.len() < MOST_PLACES && places.insert(target.clone())).then(|| Self(target))
+    }
 }
 
-/// Asks in another thread. The caller waits no longer than its limit, and a gateway has only a few such threads.
+impl Drop for Place {
+    fn drop(&mut self) {
+        let mut places = PLACES.lock().unwrap_or_else(PoisonError::into_inner);
+        places.remove(&self.0);
+    }
+}
+
+/// The search for the address of a gateway.
+struct Search(Arc<Place>);
+
+impl Guard for Search {
+    fn addresses<'a>(
+        &'a self,
+        _scheme: &'a str,
+        host: &'a str,
+        port: u16,
+    ) -> BoxFuture<'a, Result<Vec<IpAddr>, Refusal>> {
+        let (place, host) = (Arc::clone(&self.0), host.to_owned());
+        Box::pin(async move {
+            let search = spawn_blocking(move || {
+                let found = (host, port).to_socket_addrs();
+                drop(place);
+                found
+            });
+            Ok(search.await??.map(|address| address.ip()).collect())
+        })
+    }
+}
+
+/// Asks the other gateway, and reads its answer to the end. A refusal is an error with the answer in it. It never goes
+/// on to another address, because the request has a secret.
 async fn open_url<'a>(call: &'a Call, timeout: f64) -> Done<Live<'a>> {
     let request = Live::argument(call, "request");
-    let address = request.other("urllib.parse:urlsplit");
-    let address = address.part_of("", [inside(&request, "full_url")]).await?;
-    let port = match address.field::<Option<u16>>("port").await? {
-        Some(port) if port > 0 => port,
-        _ if address.field::<String>("scheme").await? == "https" => 443,
-        _ => 80,
+    let limit = Duration::try_from_secs_f64(timeout).map_err(|_| late())?;
+    let address: String = request.field("full_url").await?;
+    let url = Url::parse(&address).map_err(|error| wrong(&error))?;
+    let host = url.host_str().unwrap_or_default().to_owned();
+    let Some(place) = Place::take((host, url.port_or_known_default())) else {
+        let text = "peer request capacity reached; retry later";
+        return Err(HermesError::new("builtins:TimeoutError", text));
     };
-    let host: Value = address.field("hostname").await?;
-    let target = json!(Tuple {
-        items: (host, port)
-    });
-    let budget = request
-        .other(here!("_Budget"))
-        .part_of("", [timeout])
-        .await?;
-    let result = new(&request, "concurrent.futures:Future").await?;
-    let known = json!({"request": request, "budget": budget, "result": result, "target": target});
-    let work = request.callback(FETCH, known, &[]).await?;
-    let thread = request.other("agent.memory_provider:spawn_context_thread");
-    let name = json!({"name": "room-revoke-http"});
-    let thread = thread.part_of_named("", [work], name).await?;
-    let targets = request.other(here!("_attempt_targets"));
-    let start = async {
-        let most: usize = request
-            .other(here!("_MAX_OUTSTANDING_ATTEMPTS"))
-            .field("")
-            .await?;
-        let is_open: bool = targets.call("__contains__", [&target]).await?;
-        if is_open || targets.call::<usize>("__len__", ()).await? >= most {
-            let text = "peer request capacity reached; retry later";
-            return Err(HermesError::new("builtins:TimeoutError", text));
+    let place = Arc::new(place);
+    let method: String = request.call("get_method", ()).await?;
+    let method = Method::from_str(&method).map_err(|error| wrong(&error))?;
+    let headers: Dictionary = request.field("headers").await?;
+    let options = Options {
+        timeouts: Timeouts::total(limit),
+        lookup: Lookup::Guarded(Arc::new(Search(Arc::clone(&place)))),
+        ..Options::new(Library::Httpx)
+    };
+    let mut question = options
+        .build()
+        .request(method, &address)
+        .header("Accept-Encoding", "identity")
+        .header("Connection", "close");
+    for (name, value) in &headers.0 {
+        question = question.header(&str_of(name), &str_of(value));
+    }
+    if let Some(Bytes(body)) = request.field("data").await? {
+        question = question.body(Body::Bytes(body.into()));
+    }
+    let mut reply = match question.send().await {
+        Ok(reply) => reply,
+        Err(error) => return Err(unreachable(&request, &error).await?),
+    };
+    let code = reply.status();
+    let most: usize = if code >= 300 {
+        request.other(http!("MAX_PEER_ERROR_RESPONSE_BYTES"))
+    } else {
+        request.other(http!("MAX_PEER_RESPONSE_BYTES"))
+    }
+    .field("")
+    .await?;
+    let said = new(&request, "email.message:Message").await?;
+    for (name, value) in reply.headers() {
+        let value = String::from_utf8_lossy(value.as_bytes());
+        said.put("", name.as_str(), value).await?;
+    }
+    let body = match reply.bytes_up_to(most).await {
+        Ok(body) => made("io:BytesIO", &[Bytes(body.into())]),
+        Err(error) if error.kind() == ErrorKind::TooLarge => {
+            return Err(error_of(&request, http!("_PeerResponseTooLarge"), ()).await?);
         }
-        tell(&targets, "add", [&target]).await?;
-        let start = tell(&thread, "start", ()).await;
-        if let Err(error) = &start
-            && error.is("builtins:RuntimeError")
-        {
-            tell(&targets, "remove", [&target]).await?;
+        Err(error) => return Err(unreachable(&request, &error).await?),
+    };
+    if code >= 300 {
+        let refusal = (address, code, "peer request refused", said, body);
+        return Err(error_of(&request, "urllib.error:HTTPError", refusal).await?);
+    }
+    let answer = request.other("urllib.response:addinfourl");
+    answer.part_of("", (body, said, address, code)).await
+}
+
+fn wrong(error: &dyn std::error::Error) -> HermesError {
+    HermesError::new("builtins:ValueError", error.to_string())
+}
+
+/// The error of `urllib` for a request without an answer. The caller looks at its reason: when there was no connection,
+/// the other gateway does not know the request.
+async fn unreachable(near: &Live<'_>, error: &WebError) -> Done<HermesError> {
+    if error.kind().is_timeout() {
+        return Ok(late());
+    }
+    let text = error.to_string();
+    let reason = match error.number() {
+        _ if matches!(error.kind(), ErrorKind::Resolve | ErrorKind::Blocked) => {
+            made("socket:gaierror", &[text])
         }
-        start
+        Some(number) => made("builtins:OSError", &[json!(number), json!(text)]),
+        None => text.into(),
     };
-    request
-        .other(here!("_attempt_lock"))
-        .hold("", start)
-        .await?;
-    let wait = async {
-        let left: f64 = budget.call("remaining", ()).await?;
-        result
-            .part_of_named("result", (), json!({"timeout": left}))
-            .await
-    };
-    let done = wait.await;
-    tell(&budget, "close", ()).await?;
-    done
+    error_of(near, "urllib.error:URLError", [reason]).await
 }
 
 /// Gives the connection behind an answer the rest of the time.
@@ -451,4 +337,24 @@ async fn read_all(response: &Live<'_>, most: usize, deadline: f64) -> Done<Vec<u
         body.extend(piece);
     }
     Err(too_large().await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gateway_has_one_place_and_all_have_four() {
+        let target = |port: u16| ("192.0.2.1".to_owned(), Some(port));
+        let first = Place::take(target(1)).unwrap();
+        assert!(Place::take(target(1)).is_none());
+        let others: Vec<_> = (2..=4)
+            .filter_map(|port| Place::take(target(port)))
+            .collect();
+        assert_eq!(others.len(), 3);
+        assert!(Place::take(target(5)).is_none());
+        drop(first);
+        assert!(Place::take(target(5)).is_some());
+        assert!(Place::take(target(1)).is_some());
+    }
 }

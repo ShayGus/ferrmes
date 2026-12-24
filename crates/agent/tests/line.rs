@@ -57,6 +57,15 @@ const NAMES: Names = &[
         }),
     ),
     (
+        "plugins.platforms.test.adapter:TestAdapter",
+        Native::Class {
+            bases: &[],
+            make: |args, _| {
+                Box::pin(async move { Ok(format!("app {}", args.items[0].repr()).into()) })
+            },
+        },
+    ),
+    (
         "ferrmes.test:lose",
         Native::Function(|_, _| Box::pin(async { Err(Error::new("builtins:KeyError", "lost")) })),
     ),
@@ -201,6 +210,15 @@ fn both_sides_have_the_variables_of_a_chat() {
 }
 
 #[test]
+fn python_makes_a_chat_app_of_rust() {
+    let app = with_agent(|world| async move {
+        let class = world.name("plugins.platforms.test.adapter:TestAdapter")?;
+        ask(&world, "make", [class, 5.into()]).await
+    });
+    assert_eq!(app.repr(), "[True, 'app 5']");
+}
+
+#[test]
 fn a_thread_of_python_calls_rust() {
     let answers = with_agent(|world| async move {
         let hear = world.name("ferrmes.test:hear")?;
@@ -260,10 +278,21 @@ fn a_thread_forgets_a_turn() {
         let threads: Vec<_> = kept.iter().map(|answer| answer.to_json()).collect();
         let next = world.new_thread();
         kept.push(world.on_thread(next.number(), keep("four")).await?);
-        assert_eq!(kept.last().unwrap().to_json().unwrap()[0], threads[0].as_ref().unwrap()[0]);
+        assert_eq!(
+            kept.last().unwrap().to_json().unwrap()[0],
+            threads[0].as_ref().unwrap()[0]
+        );
         Ok(kept.into_iter().collect())
     });
     let kept = result.to_json().unwrap();
-    let before: Vec<_> = kept.as_array().unwrap().iter().map(|answer| &answer[1]).collect();
-    assert_eq!(before, [&json!(null), &json!("one"), &json!(null), &json!(null)]);
+    let before: Vec<_> = kept
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|answer| &answer[1])
+        .collect();
+    assert_eq!(
+        before,
+        [&json!(null), &json!("one"), &json!(null), &json!(null)]
+    );
 }

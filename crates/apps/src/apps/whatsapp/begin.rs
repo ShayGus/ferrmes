@@ -4,7 +4,7 @@
 use std::{collections::BTreeSet, fs, path::Path};
 
 use serde::de::IgnoredAny;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use crate::{
     apps::kit::{begin, failed, fill, plug_in, settings_of},
@@ -16,6 +16,7 @@ use crate::{
         macros::{flow, inner},
         values::{HermesPath, Set, Tuple},
     },
+    turn::tools::{all_of, each_of},
 };
 
 const FOLDER: &str = "plugins.platforms.whatsapp";
@@ -38,31 +39,30 @@ pub const RULES: &[Rule] = &[
         "plugins.platforms.whatsapp.adapter:_needs_bridge",
         |call| async {
             let method = Live::argument(call, "method");
-            let names = method
-                .other("inspect:signature")
-                .part_of("", [&method])
-                .await?;
-            let names: Vec<String> = method
-                .function("builtins:list", [names.part("parameters").await?])
-                .await?;
-            let words: Vec<&str> = names.iter().map(String::as_str).collect();
-            let known = json!({"method": method, "names": names});
-            let guarded = method.callback(GUARDED, known, &words).await?;
+            let guarded = method.callback(GUARDED, json!({"method": method}), &["*args"]);
+            let guarded = guarded.await?;
             let wrap = own(&method, "wraps").part_of("", [&method]).await?;
             wrap.part_of("", [guarded]).await
         }
     ),
-    inner!(GUARDED, |call, names: Vec<String>| async {
-        let bot = Live::argument(call, "self");
+    inner!(GUARDED, |call| async {
+        let method = Live::argument(call, "method");
+        let args = method.given("args");
+        let mut all = each_of(&args).await?;
+        // The store gives the bot on its own. Python gives it as the first of all arguments.
+        let bot = match Live::optional(call, "self") {
+            Some(bot) => {
+                all.insert(0, json!(bot));
+                bot
+            }
+            None => args.part_of("__getitem__", [0]).await?,
+        };
         let why: Value = bot.call("_bridge_unavailable", ()).await?;
         if is_true(&why) {
             return Ok(failed(why));
         }
-        let given = names
-            .iter()
-            .filter_map(|name| Some((name.clone(), json!(Live::optional(call, name)?))));
-        let given: Map<String, Value> = given.collect();
-        bot.given("method").call_named("", (), given.into()).await
+        let named = all_of(call, "kwargs").await?;
+        method.call_named("", all, named.into()).await
     }),
     flow!(
         "plugins.platforms.whatsapp.adapter:_import_aiohttp",
