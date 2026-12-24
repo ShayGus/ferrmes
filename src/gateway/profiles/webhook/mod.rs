@@ -12,6 +12,7 @@ pub(super) mod mcp;
 pub(super) mod replay;
 pub(super) mod request;
 pub(super) mod routes;
+pub(super) mod seen;
 pub(super) mod send;
 pub(super) mod signature;
 pub(super) mod template;

@@ -161,11 +161,11 @@ async fn of_source<'a>(runner: &Live<'a>, source: Option<Live<'a>>) -> Step<Foun
     if !is_here(&source).await? {
         return Ok(None);
     }
-    let id: Value = source.field("chat_id").await?;
     for authority in authorities(runner).await? {
         let Some(chats) = authority.child("sessions").await? else {
             continue;
         };
+        let id: Value = source.field("chat_id").await?;
         if let Some(live) = chats.make("get", [&id]).await?
             && is_here(&live.part("source").await?).await?
         {

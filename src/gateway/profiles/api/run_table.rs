@@ -117,6 +117,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
             })
         },
     ),
+    // `gateway.platforms.api_server:APIServerAdapter._set_run_status` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_set_run_status",
         &[ENDS_AT],
@@ -170,6 +171,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
             })
         },
     ),
+    // `gateway.platforms.api_server:APIServerAdapter._release_run_owner_if_forgotten` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_release_run_owner_if_forgotten",
         &[],
@@ -181,6 +183,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
             })
         },
     ),
+    // `gateway.platforms.api_server:APIServerAdapter._sweep_orphaned_runs` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_sweep_orphaned_runs",
         &[],
@@ -192,6 +195,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         },
     )
     .in_step(),
+    // `gateway.platforms.api_server:APIServerAdapter._sweep_orphaned_runs_once` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_sweep_orphaned_runs_once",
         &[LONGEST_EVENTS, LONGEST_STATE],
@@ -466,6 +470,7 @@ async fn gateway_ends(call: &Call) -> Result<usize, HermesError> {
 }
 
 /// Takes the run out of these tables. When it is in no table, it has no owner any more.
+/// `gateway.platforms.api_server_runs:_forget_run` of Hermes.
 pub(super) async fn forget(call: &Call, id: &str, tables: &[&str]) -> Result<(), HermesError> {
     let remove = |table: &&str| {
         if table.ends_with("_ids") {

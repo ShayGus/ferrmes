@@ -103,6 +103,7 @@ fn list_files(rules: &Value) -> Vec<&str> {
 
 /// The path that a person wrote into the settings. `~/.hermes` is the home of the profile, and a short path begins
 /// there. The outer `None` means that Python could not look it up, and the inner one is an empty path.
+/// `gateway.platforms.webhook_filters:_resolve_profile_path` of Hermes.
 async fn profile_path(call: &Call, home: &Path, name: &str) -> Option<Option<PathBuf>> {
     let name = strip(name);
     let name: String = ask(call, "os.path:expandvars", json!([name])).await.ok()?;
@@ -146,6 +147,7 @@ impl<'a> Rules<'a> {
         }
     }
 
+    /// `gateway.platforms.webhook_filters:WebhookRouteProcessor.filter_matches` of Hermes.
     fn matches(&mut self, rule: &Value) -> Option<bool> {
         let Value::Object(parts) = rule else {
             tracing::warn!("[webhook] Ignoring invalid filter spec: {}", repr(rule));
@@ -214,6 +216,7 @@ impl<'a> Rules<'a> {
     }
 
     /// The value of a field such as `payload.pull_request.number`. `None` is a field that the event does not have.
+    /// `gateway.platforms.webhook_filters:WebhookRouteProcessor.resolve_filter_field` of Hermes.
     fn field(&self, name: Option<&Value>) -> Result<Option<Cow<'a, Value>>, Halt> {
         let Some(name) = name.and_then(Value::as_str) else {
             return Ok(None);
@@ -241,6 +244,7 @@ impl<'a> Rules<'a> {
     }
 
     /// The values in a file: a JSON list, the names of a JSON object, or one value in each line.
+    /// `gateway.platforms.webhook_filters:_load_filter_file_values` of Hermes.
     fn list(&mut self, name: &Value) -> Vec<Value> {
         let path = name.as_str().and_then(|name| self.paths.get(name));
         let Some(Some(path)) = path else {
@@ -292,6 +296,7 @@ fn follow<'a, 'b>(value: &'a Value, parts: impl Iterator<Item = &'b str>) -> Opt
     Some(value)
 }
 
+/// `gateway.platforms.webhook_filters:_op_contains` of Hermes.
 fn contains(value: &Value, part: &Value) -> bool {
     match value {
         Value::Array(items) => items.iter().any(|item| equal(item, part)),
@@ -301,6 +306,7 @@ fn contains(value: &Value, part: &Value) -> bool {
 }
 
 /// The text that a regular expression sees.
+/// `gateway.platforms.webhook_filters:_stringify_filter_value` of Hermes.
 fn text_of(value: &Value) -> String {
     match value {
         // To write a value of JSON as text cannot fail.
@@ -484,6 +490,7 @@ fn exit_code(status: std::process::ExitStatus) -> i32 {
 }
 
 /// The file of a script. It must be in the folder `scripts` of the home, also when a link leads to it.
+/// `gateway.platforms.webhook_filters:_resolve_script_path` of Hermes.
 async fn script_path(call: &Call, home: &Path, script: &Value) -> Option<Result<PathBuf, String>> {
     let Some(name) = script.as_str().filter(|name| !strip(name).is_empty()) else {
         return Some(Err("script path is empty".to_owned()));

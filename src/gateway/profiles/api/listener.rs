@@ -104,6 +104,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
             Some(json!(result).into())
         },
     ),
+    // `gateway.platforms.api_server:APIServerAdapter.send_clarify` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_authority_runs:send_clarify",
         &[],

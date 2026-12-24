@@ -28,12 +28,12 @@ import contextlib
 import dataclasses
 import datetime
 import enum
-import importlib
 import inspect
 import math
 import pkgutil
 import sys
 import types
+from importlib import import_module  # by its name, because a test of Hermes can replace it in its module
 from pathlib import Path, PurePath
 
 
@@ -43,7 +43,7 @@ def module(name):
     package, _, last = name.rpartition(".")
     if name not in sys.modules and isinstance(found := getattr(sys.modules.get(package), last, None), types.ModuleType):
         return found
-    return importlib.import_module(name)
+    return import_module(name)
 
 
 def is_error(cls):
@@ -86,7 +86,7 @@ class Codec:
         mods = [persistence]
         for m in pkgutil.walk_packages(persistence.__path__, "persistence."):
             if ".sqlite" not in m.name:
-                mods.append(importlib.import_module(m.name))
+                mods.append(import_module(m.name))
         mods += [sys.modules[n] for n in ("builtins",)]
         for mod in mods:
             for v in vars(mod).values():

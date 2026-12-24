@@ -41,6 +41,7 @@ const TABLES: [&str; 6] = [
 ];
 
 pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
+    // `gateway.platforms.api_server:APIServerAdapter._handle_runs` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_handle_runs",
         &[HEADERS, LONGEST_NAME, OWN_NAME, PROFILE],
@@ -128,6 +129,7 @@ fn until() -> Value {
 }
 
 /// The answer to a request that started a run, now or before.
+/// `gateway.platforms.api_server_runs:_accepted_response` of Hermes.
 fn accepted(id: &str, status: &Value, chat: &Value, is_old: bool) -> Value {
     let mut headers = json!({});
     if is_old {
@@ -145,6 +147,7 @@ fn accepted(id: &str, status: &Value, chat: &Value, is_old: bool) -> Value {
 }
 
 /// The run that the same request started before, or the refusal of another request with the same key.
+/// `gateway.platforms.api_server_runs:_replay_or_conflict` of Hermes.
 async fn replay(call: &Call, how: &str, saved: &Value, chat: &Value) -> Result<Value, Halt> {
     if how == "conflict" {
         let text = "Idempotency-Key was already used with a different request payload";
@@ -166,6 +169,7 @@ async fn replay(call: &Call, how: &str, saved: &Value, chat: &Value) -> Result<V
 }
 
 /// What the client says to the agent.
+/// `gateway.platforms.api_server_runs:_run_user_message` of Hermes.
 fn message(input: &Value) -> Result<Value, Halt> {
     let no = |text| Halt::from(refused(400, text, json!({})));
     if !is_true(input) {
@@ -187,6 +191,7 @@ fn message(input: &Value) -> Result<Value, Halt> {
 }
 
 /// The chat before the message, if the request has it.
+/// `gateway.platforms.api_server_runs:_resolve_conversation_history` of Hermes.
 fn given_before(body: &Value) -> Result<Vec<Value>, Halt> {
     let history = body.get("conversation_history").unwrap_or_default();
     if !is_true(history) {
@@ -582,6 +587,7 @@ impl<'a> Launch<'a> {
     }
 
     /// The program that has the chat open can put the message into another chat. Then the run names that one.
+    /// `gateway.platforms.api_server_runs:_retarget_to_delivered_chat` of Hermes.
     async fn follow_chat(&self, elsewhere: &Live<'_>, session: &str) -> Result<(), HermesError> {
         let Some(record) = elsewhere.item(1).await? else {
             return Ok(());

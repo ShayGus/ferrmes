@@ -91,11 +91,24 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         &[HIS_LONGEST_NAME],
         |call| Box::pin(async move { finish(wrong_change(&call).await) }),
     ),
+    // `gateway.platforms.api_server:APIServerAdapter._handle_update_job` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_cron_jobs:handle_update_job",
         &[FIELDS, UPDATE],
         |call| Box::pin(async move { finish(update(&call).await) }),
     ),
+    // The provider of the timed jobs learns that a client changed them.
+    Rule::flow(TELL_PROVIDER, &[], |call| {
+        Box::pin(async move {
+            let tell = "cron.scheduler:_notify_provider_jobs_changed";
+            let done = ask::<Value>(&call, tell, json!([])).await;
+            let done = done.map(|_| Value::Null);
+            Some(match done {
+                Err(error) if error.is_cancel() => Answer::raises(error),
+                _ => Value::Null.into(),
+            })
+        })
+    }),
     Rule::flow(
         "gateway.platforms.api_server:APIServerAdapter._handle_list_jobs",
         &[QUERY, LIST],

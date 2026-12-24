@@ -131,6 +131,7 @@ impl Named {
 
     /// The answer that this request got before. It comes before each look at the chat, because the chat went on since
     /// then.
+    /// `gateway.platforms.api_server_openai_routes:OpenAICompatRoutesMixin._responses_durable_replay` of Hermes.
     pub(super) async fn answered(
         &self,
         call: &Call,
@@ -175,6 +176,7 @@ impl Named {
 }
 
 /// Whether a saved request has its answer. An older Hermes saved the request before the turn.
+/// `gateway.platforms.api_server_openai_routes:_settled` of Hermes.
 pub(super) fn is_settled(saved: &Value) -> bool {
     saved
         .get("response")
@@ -188,6 +190,7 @@ pub(super) fn answer_again(saved: &Value) -> Value {
 }
 
 /// Sends the events of an answer again. An answer that had no events gets its first and its last one.
+/// `gateway.platforms.api_server_openai_routes:OpenAICompatRoutesMixin._replay_sse_responses` of Hermes.
 async fn replay(call: &Call, saved: &Value) -> Result<Value, HermesError> {
     let header = |name| saved.get("headers").and_then(|headers| headers.get(name));
     let [session, key] = ["X-Hermes-Session-Id", "X-Hermes-Session-Key"]

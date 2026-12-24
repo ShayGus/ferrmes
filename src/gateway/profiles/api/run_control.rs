@@ -74,6 +74,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
     ),
 ];
 
+/// `gateway.platforms.api_server_runs:_run_not_found` of Hermes.
 pub(super) fn not_found(id: &str) -> Value {
     let text = format!("Run not found: {id}");
     refused(404, &text, json!({"code": "run_not_found"}))
@@ -124,6 +125,7 @@ struct Run<'a> {
 
 impl<'a> Run<'a> {
     /// `or_alive` takes a run that works but has no state.
+    /// `gateway.platforms.api_server_runs:_load_owned_run` of Hermes.
     async fn load(call: &'a Call, right: Option<&str>, or_alive: bool) -> Result<Self, Halt> {
         let id = allowed(call, right).await?;
         let own = Live::argument(call, "self");
@@ -151,6 +153,7 @@ impl<'a> Run<'a> {
 }
 
 /// Tells all who watch the run what its client did.
+/// `gateway.platforms.api_server_runs:_mark_run_event` of Hermes.
 async fn mark(call: &Call, id: &str, event: &str, more: Value) -> Result<(), HermesError> {
     let own = Live::argument(call, "self");
     let state = own.call_named::<Value>(
@@ -171,6 +174,7 @@ async fn mark(call: &Call, id: &str, event: &str, more: Value) -> Result<(), Her
 }
 
 /// Gives the answer of the client to the owner of the chat.
+/// `gateway.platforms.api_server_runs:_respond_authority_run` of Hermes.
 async fn respond(call: &Call, id: &str, body: &Value, kind: &str) -> Result<Value, Halt> {
     let respond = Live::name(
         call,
