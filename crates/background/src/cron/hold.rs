@@ -1,6 +1,6 @@
 //! When a job runs again after a failure that is not its own: `cron/quota_hold.py` and `cron/unreachable_retry.py`.
 
-use ferrmes_access::access::ask::{Done, ask, except};
+use ferrmes_access::access::ask::{Done, ask, except, must};
 use ferrmes_base::{
     python,
     rules::{live::Live, values::Plain},
@@ -99,6 +99,31 @@ pub async fn plan_hold(
     );
     log_to(near, LOG, "warning", &text).await?;
     Ok(true)
+}
+
+/// `hold_notice(job, hold_seconds)`: the part of the message of a failed run that says when the job goes on.
+pub async fn notice(near: &Live<'_>, job: &Job, seconds: &Value) -> Done<String> {
+    let Some(seconds) = python::number(seconds).filter(|seconds| *seconds != 0.0) else {
+        return Ok(String::new());
+    };
+    if !record::is_recurring(job) {
+        return Ok(String::new());
+    }
+    let now = must(near.made_by("cron.quota_hold:_hermes_now", ()).await?)?;
+    let end = clock::when(&now).await?.after(seconds + HOLD_SLACK);
+    let zone = match end.zone_letters() {
+        Some(zone) => zone,
+        None => now
+            .call::<Option<String>>("tzname", ())
+            .await?
+            .unwrap_or_default(),
+    };
+    let until = end.clock().format("%Y-%m-%d %H:%M");
+    let hours = seconds / 3600.0;
+    Ok(format!(
+        "\nThe provider's usage window is closed for about {hours:.1}h. This job is held through {until} {zone} and \
+         resumes at the first safe opportunity afterwards; no further alerts are sent while the provider is unavailable."
+    ))
 }
 
 /// Why a run failed before it did anything.

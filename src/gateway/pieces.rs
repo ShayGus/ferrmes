@@ -66,13 +66,14 @@ static HELPERS: &[&&[&[Rule]]] = &[
     &start::RULES,
 ];
 
-/// The functions that the Python program can ask for.
-pub(super) fn of_gateway() -> impl Iterator<Item = &'static Rule> {
+/// The functions of the gateway. The Python program can ask for these.
+pub(super) fn all() -> impl Iterator<Item = &'static Rule> {
     rules_of(PIECES)
 }
 
-pub(super) fn all() -> impl Iterator<Item = &'static Rule> {
-    of_gateway().chain(rules_of(HELPERS))
+/// The same with the helpers, for a gateway without Python.
+pub(super) fn with_helpers() -> impl Iterator<Item = &'static Rule> {
+    all().chain(rules_of(HELPERS))
 }
 
 fn rules_of(pieces: &'static [&&[&[Rule]]]) -> impl Iterator<Item = &'static Rule> {
