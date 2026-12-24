@@ -25,12 +25,13 @@ A function that another function made has `<locals>` in its name, and many funct
 has copies of the functions of the other modules.
 
 The script imports all modules two times, with another home and another environment. What is different then depends on
-the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, and for another value the file has
+the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, one of Hermes itself with `$HERMES`, and for another value the file has
 `{"$changes": place}`: Rust has to make it itself.
 """
 import argparse
 import asyncio
 import collections
+import contextlib
 import contextvars
 import dataclasses
 import enum
@@ -159,9 +160,9 @@ class Snapshot:
         if isinstance(value, logging.Logger):
             return {"make": "logging:getLogger", "args": [value.name]}
         if kind is contextvars.ContextVar:
-            empty = object()
-            default = contextvars.Context().run(value.get, empty)
-            named = {} if default is empty else {"default": self.value(default)}
+            named = {}
+            with contextlib.suppress(LookupError):  # `get(other)` would not give the default of the variable
+                named["default"] = self.value(contextvars.Context().run(value.get))
             return {"make": "contextvars:ContextVar", "args": [value.name], "named": named}
         if kind is object:
             return {"make": "builtins:object", "args": []}
@@ -323,7 +324,7 @@ class Snapshot:
                        "__abstractmethods__", "_abc_impl", "__dataclass_fields__", "__dataclass_params__", "__match_args__",
                        "__classdictcell__", "__conditional_annotations__"):
                 continue
-            if isinstance(value, enum.Enum) and issubclass(cls, enum.Enum) or issubclass(cls, enum.Enum) and key.startswith(("_", "__")) and not isinstance(value, types.FunctionType):
+            if isinstance(value, enum.Enum) and issubclass(cls, enum.Enum) or issubclass(cls, enum.Enum) and key.startswith("_") and not isinstance(value, (types.FunctionType, classmethod, staticmethod, property)):
                 continue
             if isinstance(value, (types.MemberDescriptorType, types.GetSetDescriptorType)) or type(value).__name__ == "_tuplegetter":
                 continue
@@ -367,7 +368,9 @@ class Snapshot:
 def run(folder, user):
     home = Path(folder) / user
     home.mkdir()
-    environment = {"PATH": f"/usr/bin:/bin:/{user}", "HOME": str(home), "HERMES_HOME": str(home / ".hermes"), "USER": user, "LANG": "C.UTF-8",
+    # The path of a program is another one in each run, so Rust looks for it.
+    programs = {"ada": "/usr/bin:/bin", "bob": "/bin:/usr/bin"}[user]
+    environment = {"PATH": programs, "HOME": str(home), "HERMES_HOME": str(home / ".hermes"), "USER": user, "LANG": "C.UTF-8",
                    "PYTHONHASHSEED": "0", "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(home)}
     code = f"import sys; sys.argv = ['hermes']; sys.path.insert(0, {str(KIT)!r}); import snapshot; snapshot.write()"
     subprocess.run([PYTHON, "-c", code], env=environment, cwd=home, check=True)
@@ -389,6 +392,8 @@ def joined(one, other, path, changes):
         return {key: joined(value, other[key], f"{path}/{key}", changes) for key, value in one.items()}
     if isinstance(one, list) and len(one) == len(other):
         return [joined(a, b, f"{path}/{number}", changes) for number, (a, b) in enumerate(zip(one, other))]
+    if isinstance(one, str) and one == other:
+        return re.sub(rf"^{re.escape(str(HERMES))}(?=/|$)", "$HERMES", one)
     if one != other:
         for folder, word in ((".hermes", "$HERMES_HOME"), ("", "$HOME")):
             if isinstance(one, str) and (text := in_home(one, "ada", folder, word)) == in_home(other, "bob", folder, word):

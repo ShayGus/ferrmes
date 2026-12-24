@@ -263,6 +263,9 @@ impl Line {
         {
             self.environ.take(all, changed.unwrap_or_default());
         }
+        if let Some(Value::String(folder)) = message.remove("root") {
+            world.set_root(&folder);
+        }
         if let Some(Value::Object(classes)) = message.remove("classes") {
             self.objects.learn(classes);
         }

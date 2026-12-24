@@ -22,6 +22,7 @@ mod datetime;
 mod descriptors;
 pub mod environ;
 mod errors;
+mod fcntl;
 mod fnmatch;
 mod forms;
 mod functools;
@@ -29,6 +30,7 @@ mod io;
 mod iterate;
 mod itertools;
 pub mod json;
+mod member;
 mod operator;
 mod os;
 mod os_path;
@@ -41,7 +43,9 @@ mod re;
 mod record;
 mod shutil;
 mod socket;
+mod signal;
 mod stat;
+mod subprocess;
 pub mod sys;
 mod tempfile;
 mod time;
@@ -59,6 +63,7 @@ pub static NAMES: &[Names] = &[
     copy::NAMES,
     datetime::NAMES,
     environ::NAMES,
+    fcntl::NAMES,
     fnmatch::NAMES,
     functools::NAMES,
     io::NAMES,
@@ -74,7 +79,9 @@ pub static NAMES: &[Names] = &[
     shutil::NAMES,
     socket::CONSTANTS,
     socket::NAMES,
+    signal::NAMES,
     stat::NAMES,
+    subprocess::NAMES,
     sys::NAMES,
     tempfile::NAMES,
     time::NAMES,
