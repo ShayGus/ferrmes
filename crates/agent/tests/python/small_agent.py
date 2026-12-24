@@ -152,3 +152,7 @@ def keep_in_a_thread(function):
     thread.start()
     thread.join()
     return answers
+
+
+def make(cls, *args):
+    return [isinstance(cls, type), cls(*args)]

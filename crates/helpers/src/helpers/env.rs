@@ -36,7 +36,7 @@ pub(super) const RULES: &[Rule] = &[
     .alone(),
 ];
 
-pub(super) const ENVIRON: &str = "os:environ";
+pub(crate) const ENVIRON: &str = "os:environ";
 
 /// Whether a setting says yes. A text says it with one of four words.
 pub(crate) fn is_truthy(value: &Value, default: bool) -> bool {

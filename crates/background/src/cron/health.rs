@@ -400,3 +400,17 @@ fn probe_now(folder: &Path) -> Option<HermesError> {
     };
     written().err().map(|error| HermesError::os(&error))
 }
+
+/// `forget_stores(stores)`: no profile of this program uses them now.
+pub async fn forget(near: &Live<'_>, stores: impl IntoIterator<Item = String>) -> Done<()> {
+    let forget = async {
+        for store in stores {
+            for records in [DEGRADED, RECOVERED] {
+                let records = near.other(records);
+                records.call::<Value>("pop", json!([store, null])).await?;
+            }
+        }
+        Ok(())
+    };
+    near.other(LOCK).hold("", forget).await
+}

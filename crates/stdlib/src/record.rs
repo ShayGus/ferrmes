@@ -82,6 +82,13 @@ impl Object for Record {
         )
     }
 
+    fn parts(&self) -> Option<Vec<(String, Val)>> {
+        let names = self.names.iter().map(|name| (*name).to_owned());
+        self.class
+            .starts_with("psutil.")
+            .then(|| names.zip(self.items.iter().cloned()).collect())
+    }
+
     fn has(&self, name: &str) -> bool {
         [
             "__getitem__",

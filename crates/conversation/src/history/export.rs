@@ -418,11 +418,13 @@ impl Text<'_, '_> {
         lines.push(String::new());
         let messages = self.session.get("messages").and_then(Value::as_array);
         let messages: Vec<_> = messages.into_iter().flatten().filter_map(dict).collect();
-        let shown = messages
-            .into_iter()
-            .filter(|message: &&Row| message.get("role").is_none_or(|role| role != "system"));
-        let mut shown = shown.peekable();
-        if shown.peek().is_none() {
+        let mut shown = Vec::new();
+        for message in messages {
+            if message.get("role").is_none_or(|role| role != "system") {
+                shown.push(message);
+            }
+        }
+        if shown.is_empty() {
             lines.extend(["_No messages found._".to_owned(), String::new()]);
         }
         for message in shown {

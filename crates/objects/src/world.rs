@@ -25,7 +25,7 @@ use tokio::{
 
 use crate::{
     Args, Error, Key, Names, Native, Object, Path, Result, Val, builtins,
-    classes::{Class, ClassObject, Instance, member_value},
+    classes::{Class, ClassObject, Instance},
     error::ErrorObject,
     function::{self, Bound, Function, Method, Remembered},
     hermes::{self, FunctionText},
@@ -112,6 +112,20 @@ pub trait Outside: Send + Sync {
 
     /// A thread of the store has ended. A new one can have the same number.
     fn end_thread(&self, number: u64);
+}
+
+fn module_of(name: &str) -> &str {
+    name.split_once(':').map_or("", |(module, _)| module)
+}
+
+/// Whether the function is one that the gateway shares with the agent. While Rust does not have it, Python does its
+/// work. All others belong to the gateway, and there is no gateway in Python.
+fn is_helper(name: &str) -> bool {
+    let module = module_of(name);
+    let package = module.split('.').next().unwrap_or_default();
+    hermes::has_module(module)
+        && !["gateway", "tui_gateway"].contains(&package)
+        && !module.starts_with("plugins.platforms.")
 }
 
 /// The kinds of plain data with fields.
@@ -336,6 +350,12 @@ impl World {
                 return self.call(&self.name(other)?, "__call__", args).await;
             }
             _ => {}
+        }
+        if self.rule(name).is_none()
+            && is_helper(name)
+            && let Some(outside) = self.0.outside.get()
+        {
+            return outside.ask(None, name, Some(args), Form::Later, self).await;
         }
         if let Some(text) = self.function_text(name) {
             // A decorator of Hermes: Rust has the function around, with the function in it as the first argument.
@@ -645,13 +665,10 @@ impl World {
                 let Some(class) = self.class(name) else {
                     return own;
                 };
-                let known = class.members(self).iter().find(|(_, member)| {
-                    member_value(member).is_some_and(|other| other.is_equal(&own))
-                });
-                known.map_or_else(
-                    || class.member(&own.to_text(), own.clone()),
-                    |(_, member)| member.clone(),
-                )
+                let members = class.members(self);
+                members
+                    .of_value(&own)
+                    .unwrap_or_else(|| members.add(&class, &own.to_text(), own.clone()))
             }
             "$tuple" => Val::tuple(items()),
             "$path" => Path::of(self.in_home(name)),
@@ -931,13 +948,12 @@ impl World {
 
     /// The Python program, when it has this function.
     fn outside_function(&self, function: &Function) -> Option<&Arc<dyn Outside>> {
-        let module = function
-            .name
-            .split_once(':')
-            .map_or("", |(module, _)| module);
+        let name = function.name.as_str();
+        // A module without a text has rules only for some of its functions, and its values are in Python.
         let is_here = function.parameters.is_some()
-            || self.0.natives.contains_key(function.name.as_str())
-            || hermes::has_module(module);
+            || self.0.natives.contains_key(name)
+            || (self.rule(name).is_some() && self.function_text(name).is_some())
+            || (hermes::has_module(module_of(name)) && !is_helper(name));
         if is_here { None } else { self.0.outside.get() }
     }
 
@@ -976,12 +992,12 @@ impl World {
         let Record {
             kind,
             class: name,
+            is_frozen,
             fields,
-            ..
         } = record;
         let class = self.class(&name).unwrap_or_else(|| {
             let names = fields.iter().map(|(name, _)| name.clone());
-            let made = Arc::new(Class::outside(&name, kind, names.collect()));
+            let made = Arc::new(Class::outside(&name, kind, is_frozen, names.collect()));
             lock(&self.0.classes).insert(name, Some(Arc::clone(&made)));
             made
         });
@@ -989,13 +1005,8 @@ impl World {
             && let [(_, name), (_, value)] = fields.as_slice()
         {
             let members = class.members(self);
-            let known = members
-                .iter()
-                .find(|(known, _)| Some(known.as_str()) == name.text());
-            return known.map_or_else(
-                || class.member(&name.to_text(), value.clone()),
-                |(_, member)| member.clone(),
-            );
+            let known = members.of_name(&name.to_text());
+            return known.unwrap_or_else(|| members.add(&class, &name.to_text(), value.clone()));
         }
         let object = Instance::empty(&class);
         for (name, value) in fields {

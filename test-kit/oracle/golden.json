@@ -2490,6 +2490,484 @@
    "{\"responses\": [{\"question\": \"Which name?\", \"choices_offered\": null, \"status\": \"answered\", \"user_response\": \"Something else\"}], \"outcome\": \"submitted\"}"
   ]
  },
+ "a_person_speaks_in_discord": {
+  "messages": [
+   {
+    "do": "answer",
+    "with_response": "1",
+    "type": 5,
+    "data": {
+     "flags": 64
+    }
+   },
+   {
+    "do": "answer"
+   },
+   {
+    "do": "send",
+    "content": "Joined voice channel **Voice**.\nVoice pipeline: **classic transcription** (record → STT → agent → TTS).\nI'll speak my replies and listen to you. Use /voice leave to disconnect.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "**[Voice]** <@<hex>>: I am a tone of 300 for 1.5 seconds, with 1 ears at 16000",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "📬 No home channel is set for Discord. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "I hear you.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "**[Voice]** <@<hex>>: I am a tone of 700 for 0.8 seconds, with 1 ears at 16000",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "I hear you again, and more.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "answer",
+    "with_response": "1",
+    "type": 5,
+    "data": {
+     "flags": 64
+    }
+   },
+   {
+    "do": "answer"
+   },
+   {
+    "do": "send",
+    "content": "Voice mode: TTS (voice reply to all messages)\nVoice channel: #Voice\nParticipants: 1\n  - Ann",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "answer",
+    "with_response": "1",
+    "type": 5,
+    "data": {
+     "flags": 64
+    }
+   },
+   {
+    "do": "answer"
+   },
+   {
+    "do": "send",
+    "content": "Left voice channel.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   }
+  ],
+  "signs": {
+   "voice": [
+    {
+     "do": "voice",
+     "guild_id": 700000000000000010,
+     "channel_id": 700000000000000011,
+     "self_mute": false,
+     "self_deaf": false
+    },
+    {
+     "do": "voice",
+     "kind": "identify",
+     "server_id": "<hex>",
+     "user_id": "<hex>",
+     "session_id": "of-test_bot",
+     "token": "voice-1"
+    },
+    {
+     "do": "voice",
+     "kind": "protocol",
+     "mode": "aead_xchacha20_poly1305_rtpsize",
+     "protocol": "udp"
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 1,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 1,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "guild_id": 700000000000000010,
+     "channel_id": null,
+     "self_mute": false,
+     "self_deaf": false
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "closed": true
+    }
+   ]
+  },
+  "exit code": null,
+  "questions": [
+   [
+    "I am a tone of 300 for 1.5 seconds, with 1 ears at 16000\n\n[Voice: the user is talking with you by voice and your reply is read aloud. Talk the way you would in conversation: one to three short sentences unless they ask for detail; no markdown, lists, tables or code blocks. Say each number once with one unit system, naturally (\"about 8 degrees, feels like 7\"), and never read out URLs or file paths. When the full answer is long, give the gist and say the details are in the chat. Do not announce what you are about to do or narrate your tool calls: start with the answer, and keep it a brief spoken answer, not a written report.]\n\n[Voice channel now: [Voice channel: #Voice — 1 participant(s)]\n  - Ann]"
+   ],
+   [
+    "I am a tone of 300 for 1.5 seconds, with 1 ears at 16000\n\n[Voice: the user is talking with you by voice and your reply is read aloud. Talk the way you would in conversation: one to three short sentences unless they ask for detail; no markdown, lists, tables or code blocks. Say each number once with one unit system, naturally (\"about 8 degrees, feels like 7\"), and never read out URLs or file paths. When the full answer is long, give the gist and say the details are in the chat. Do not announce what you are about to do or narrate your tool calls: start with the answer, and keep it a brief spoken answer, not a written report.]\n\n[Voice channel now: [Voice channel: #Voice — 1 participant(s)]\n  - Ann]",
+    "I am a tone of 700 for 0.8 seconds, with 1 ears at 16000\n\n[Voice: the user is talking with you by voice and your reply is read aloud. Talk the way you would in conversation: one to three short sentences unless they ask for detail; no markdown, lists, tables or code blocks. Say each number once with one unit system, naturally (\"about 8 degrees, feels like 7\"), and never read out URLs or file paths. When the full answer is long, give the gist and say the details are in the chat. Do not announce what you are about to do or narrate your tool calls: start with the answer, and keep it a brief spoken answer, not a written report.]"
+   ]
+  ],
+  "tones": [
+   [
+    510.0,
+    0.6
+   ],
+   [
+    670.0,
+    0.6
+   ]
+  ]
+ },
+ "a_person_speaks_in_discord_with_the_mixer": {
+  "messages": [
+   {
+    "do": "answer",
+    "with_response": "1",
+    "type": 5,
+    "data": {
+     "flags": 64
+    }
+   },
+   {
+    "do": "answer"
+   },
+   {
+    "do": "send",
+    "content": "Joined voice channel **Voice**.\nVoice pipeline: **classic transcription** (record → STT → agent → TTS).\nI'll speak my replies and listen to you. Use /voice leave to disconnect.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "**[Voice]** <@<hex>>: I am a tone of 300 for 1.5 seconds, with 1 ears at 16000",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "📬 No home channel is set for Discord. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "I hear you.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "**[Voice]** <@<hex>>: I am a tone of 700 for 0.8 seconds, with 1 ears at 16000",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "send",
+    "content": "I hear you again, and more.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "answer",
+    "with_response": "1",
+    "type": 5,
+    "data": {
+     "flags": 64
+    }
+   },
+   {
+    "do": "answer"
+   },
+   {
+    "do": "send",
+    "content": "Voice mode: TTS (voice reply to all messages)\nVoice channel: #Voice\nParticipants: 1\n  - Ann",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   },
+   {
+    "do": "answer",
+    "with_response": "1",
+    "type": 5,
+    "data": {
+     "flags": 64
+    }
+   },
+   {
+    "do": "answer"
+   },
+   {
+    "do": "send",
+    "content": "Left voice channel.",
+    "components": [],
+    "enforce_nonce": true,
+    "tts": false,
+    "allowed_mentions": {
+     "replied_user": true,
+     "parse": [
+      "users"
+     ]
+    }
+   }
+  ],
+  "signs": {
+   "voice": [
+    {
+     "do": "voice",
+     "guild_id": 700000000000000010,
+     "channel_id": 700000000000000011,
+     "self_mute": false,
+     "self_deaf": false
+    },
+    {
+     "do": "voice",
+     "kind": "identify",
+     "server_id": "<hex>",
+     "user_id": "<hex>",
+     "session_id": "of-test_bot",
+     "token": "voice-1"
+    },
+    {
+     "do": "voice",
+     "kind": "protocol",
+     "mode": "aead_xchacha20_poly1305_rtpsize",
+     "protocol": "udp"
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 1,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 1,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "guild_id": 700000000000000010,
+     "channel_id": null,
+     "self_mute": false,
+     "self_deaf": false
+    },
+    {
+     "do": "voice",
+     "kind": "speaking",
+     "speaking": 0,
+     "delay": 0,
+     "ssrc": 1001
+    },
+    {
+     "do": "voice",
+     "closed": true
+    }
+   ]
+  },
+  "exit code": null,
+  "questions": [
+   [
+    "I am a tone of 300 for 1.5 seconds, with 1 ears at 16000\n\n[Voice: the user is talking with you by voice and your reply is read aloud. Talk the way you would in conversation: one to three short sentences unless they ask for detail; no markdown, lists, tables or code blocks. Say each number once with one unit system, naturally (\"about 8 degrees, feels like 7\"), and never read out URLs or file paths. When the full answer is long, give the gist and say the details are in the chat. Do not announce what you are about to do or narrate your tool calls: start with the answer, and keep it a brief spoken answer, not a written report.]\n\n[Voice channel now: [Voice channel: #Voice — 1 participant(s)]\n  - Ann]"
+   ],
+   [
+    "I am a tone of 300 for 1.5 seconds, with 1 ears at 16000\n\n[Voice: the user is talking with you by voice and your reply is read aloud. Talk the way you would in conversation: one to three short sentences unless they ask for detail; no markdown, lists, tables or code blocks. Say each number once with one unit system, naturally (\"about 8 degrees, feels like 7\"), and never read out URLs or file paths. When the full answer is long, give the gist and say the details are in the chat. Do not announce what you are about to do or narrate your tool calls: start with the answer, and keep it a brief spoken answer, not a written report.]\n\n[Voice channel now: [Voice channel: #Voice — 1 participant(s)]\n  - Ann]",
+    "I am a tone of 700 for 0.8 seconds, with 1 ears at 16000\n\n[Voice: the user is talking with you by voice and your reply is read aloud. Talk the way you would in conversation: one to three short sentences unless they ask for detail; no markdown, lists, tables or code blocks. Say each number once with one unit system, naturally (\"about 8 degrees, feels like 7\"), and never read out URLs or file paths. When the full answer is long, give the gist and say the details are in the chat. Do not announce what you are about to do or narrate your tool calls: start with the answer, and keep it a brief spoken answer, not a written report.]"
+   ]
+  ],
+  "tones": [
+   [
+    510.0,
+    0.6
+   ],
+   [
+    670.0,
+    0.6
+   ]
+  ]
+ },
  "a_person_started_the_gateway": true,
  "a_person_writes_by_email": {
   "messages": [
