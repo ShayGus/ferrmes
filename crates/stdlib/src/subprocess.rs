@@ -4,11 +4,12 @@
 //! program that ended stays in the list of the system until somebody asks for its number.
 
 use std::{
+    collections::VecDeque,
     fs::File as StdFile,
     os::fd::OwnedFd,
     path::PathBuf,
     process::{ExitStatus, Stdio},
-    sync::Weak,
+    sync::{LazyLock, Weak},
     time::Duration,
 };
 
@@ -352,11 +353,73 @@ fn feed(file: OwnedFd, bytes: Vec<u8>) -> Result<()> {
     Ok(())
 }
 
+type Child = Arc<tokio::sync::Mutex<Box<dyn ChildWrapper>>>;
+
+/// The programs whose `Popen` is gone, and how those of them ended that nobody asked about.
+#[derive(Default)]
+struct Left {
+    running: Vec<(u32, Child)>,
+    ended: VecDeque<(u32, i32)>,
+}
+
+/// So many ends stay here for `os.waitpid`.
+const ENDS: usize = 4096;
+static LEFT: LazyLock<Mutex<Left>> = LazyLock::new(Mutex::default);
+
+impl Left {
+    /// Looks which programs ended. The system then takes them from its list.
+    fn look(&mut self) {
+        let Self { running, ended } = self;
+        running.retain(|(pid, child)| {
+            let status = child.try_lock().map(|mut child| child.try_wait());
+            match status {
+                Ok(Ok(Some(status))) => ended.push_back((*pid, status.into_raw())),
+                Ok(Err(_)) => {}
+                Ok(Ok(None)) | Err(_) => return true,
+            }
+            false
+        });
+        let more = ended.len().saturating_sub(ENDS);
+        ended.drain(..more);
+    }
+}
+
+/// `os.waitpid(pid, WNOHANG)`, for the programs whose `Popen` is gone. Python would also take the end of a program from a
+/// `Popen` that still waits for it, and the `Popen` would then have a wrong number.
+pub(crate) fn waitpid(args: &Args) -> Result {
+    let pid = args.need_whole(0, "pid")?;
+    if args.need_whole(1, "options")? != 1 {
+        let text = "the gateway in Rust waits for a program only with WNOHANG";
+        return Err(Error::new("builtins:NotImplementedError", text));
+    }
+    let is_asked = |own: u32| pid == -1 || i64::from(own) == pid;
+    let mut left = lock(&LEFT);
+    left.look();
+    let place = left.ended.iter().position(|(own, _)| is_asked(*own));
+    let ended = place.and_then(|place| left.ended.remove(place));
+    let (own, status) = match ended {
+        Some(ended) => ended,
+        None if left.running.iter().any(|(own, _)| is_asked(*own)) => (0, 0),
+        None => return Err(os_error(rustix::io::Errno::CHILD.raw_os_error(), &[])),
+    };
+    Ok(Val::tuple([Val::from(own), Val::from(status)]))
+}
+
+impl Drop for Popen {
+    fn drop(&mut self) {
+        if lock(&self.code).is_none() {
+            let mut left = lock(&LEFT);
+            left.running.push((self.pid, Arc::clone(&self.child)));
+            left.look();
+        }
+    }
+}
+
 /// `subprocess.Popen`.
 pub(crate) struct Popen {
     plan: Plan,
     pid: u32,
-    child: tokio::sync::Mutex<Box<dyn ChildWrapper>>,
+    child: Child,
     code: Mutex<Option<i32>>,
     /// The file objects of our ends.
     files: [Val; 3],
@@ -413,7 +476,7 @@ impl Popen {
         Ok(Self {
             plan,
             pid: child.id().unwrap_or_default(),
-            child: tokio::sync::Mutex::new(child),
+            child: Arc::new(tokio::sync::Mutex::new(child)),
             code: Mutex::default(),
             files,
             ends,

@@ -32,6 +32,7 @@ md-5.workspace = true
 path-clean.workspace = true
 pathdiff.workspace = true
 libc.workspace = true
+nix.workspace = true
 percent-encoding.workspace = true
 process-wrap.workspace = true
 procfs.workspace = true
@@ -53,6 +54,14 @@ uzers.workspace = true
 which.workspace = true
 
 [dev-dependencies]
+ferrmes-access.workspace = true
+ferrmes-background.workspace = true
+ferrmes-conversation.workspace = true
+ferrmes-pm.workspace = true
+ferrmes-shared.workspace = true
+ferrmes-talk.workspace = true
+ferrmes-helpers.workspace = true
 ferrmes-storage.workspace = true
+ferrmes-boards.workspace = true
 serde.workspace = true
 serde_json.workspace = true

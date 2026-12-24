@@ -10,7 +10,7 @@ use std::{
 use ferrmes_base::python::{float_text, quoted, quoted_bytes};
 use serde_json::{Map, Number, Value};
 
-use crate::{Error, Key, Object, Table};
+use crate::{Error, Key, Object, Table, classes::Instance};
 
 /// A value. A clone of a list, a dictionary, a set or an object is the same thing, as a second name for it in Python.
 #[derive(Clone, Default)]
@@ -185,6 +185,11 @@ impl Val {
             Self::Bytes(bytes) => Some(bytes),
             _ => None,
         }
+    }
+
+    /// What [`crate::World::fill`] gave to an object of a class of Hermes.
+    pub fn content(&self) -> Option<Self> {
+        self.as_object::<Instance>()?.content()
     }
 
     /// The object as the Rust type that made it.

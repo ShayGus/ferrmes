@@ -6,9 +6,13 @@
 //!
 //! A method of an object is a name too: `pathlib:Path.exists` gets the path as its first argument.
 
+// The files of `log` name this package as all others do that `test-kit/port.py` writes.
+extern crate self as ferrmes_stdlib;
+
 mod arguments;
 pub mod atexit;
 mod base64;
+mod callers;
 mod clock;
 pub mod code;
 mod collections;
@@ -23,6 +27,7 @@ mod fcntl;
 mod fnmatch;
 mod forms;
 mod functools;
+mod gettext;
 mod hashlib;
 mod inspect;
 mod io;
@@ -30,6 +35,7 @@ mod ipaddress;
 mod iterate;
 mod itertools;
 pub mod json;
+mod log;
 mod member;
 mod operator;
 mod os;
@@ -47,6 +53,7 @@ pub mod socket;
 mod sqlite3;
 mod stat;
 mod streams;
+mod structs;
 mod subprocess;
 pub mod sys;
 mod system;
@@ -55,6 +62,7 @@ mod texts;
 mod time;
 mod traceback;
 mod types;
+mod unicodedata;
 pub mod urllib_parse;
 mod weakref;
 
@@ -64,6 +72,7 @@ use ferrmes_objects::Names;
 pub static NAMES: &[Names] = &[
     atexit::NAMES,
     base64::NAMES,
+    callers::NAMES,
     collections::NAMES,
     contextlib::NAMES,
     copy::NAMES,
@@ -73,12 +82,15 @@ pub static NAMES: &[Names] = &[
     fcntl::NAMES,
     fnmatch::NAMES,
     functools::NAMES,
+    gettext::NAMES,
     hashlib::NAMES,
     inspect::NAMES,
     io::NAMES,
     ipaddress::NAMES,
     itertools::NAMES,
     json::NAMES,
+    log::NAMES[0],
+    log::NAMES[1],
     operator::NAMES,
     os::NAMES,
     os_path::NAMES,
@@ -90,14 +102,13 @@ pub static NAMES: &[Names] = &[
     re::NAMES,
     shutil::NAMES,
     signal::NAMES,
-    socket::CONSTANTS,
-    socket::NAMES,
-    socket::CONSTANTS,
-    socket::NAMES,
-    signal::NAMES,
     sqlite3::ALL[0],
     sqlite3::ALL[1],
+    sqlite3::ALL[2],
+    socket::CONSTANTS,
+    socket::NAMES,
     stat::NAMES,
+    structs::NAMES,
     streams::NAMES,
     subprocess::NAMES,
     sys::NAMES,
@@ -108,6 +119,7 @@ pub static NAMES: &[Names] = &[
     time::NAMES,
     traceback::NAMES,
     types::NAMES,
+    unicodedata::NAMES,
     urllib_parse::NAMES,
     weakref::NAMES,
 ];

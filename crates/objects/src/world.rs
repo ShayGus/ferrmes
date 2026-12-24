@@ -18,7 +18,7 @@ use futures_util::{FutureExt, future::BoxFuture};
 use rand::random;
 use serde_json::Value;
 use tokio::{
-    runtime::Runtime,
+    runtime::{Handle, Runtime},
     sync::mpsc::{UnboundedSender, unbounded_channel},
     task::{LocalSet, coop::unconstrained, spawn_local},
 };
@@ -250,6 +250,15 @@ impl World {
         }
     }
 
+    /// Calls functions from a thread of a library that cannot wait, such as `SQLite`, for the task that runs here.
+    pub fn caller(&self) -> Caller {
+        Caller {
+            world: self.clone(),
+            here: task::here(),
+            runtime: Handle::current(),
+        }
+    }
+
     /// Does the work of a function without `async`. On the event loop nothing else runs meanwhile, as in Python.
     pub(crate) async fn at_once<T>(&self, work: impl Future<Output = T>) -> T {
         if !HAS_LOOP.get() {
@@ -332,7 +341,10 @@ impl World {
                 args.items.insert(0, object.clone());
                 return work(args, self).await;
             }
-            if COMMON.contains(&name) && object.as_object::<Instance>().is_none() {
+            // An object or an error of a class of Hermes can have its own `__str__`.
+            let has_own = object.as_object::<Instance>().is_some()
+                || object.as_object::<ErrorObject>().is_some();
+            if COMMON.contains(&name) && !has_own {
                 return self.common(object, name, args).await;
             }
             Arc::clone(target).call(name, args, self).await
@@ -490,6 +502,7 @@ impl World {
         let missing = || Error::new("builtins:AttributeError", format!("there is no {name}"));
         let value = match self.0.natives.get(name) {
             Some(Native::Value(make)) => make(),
+            Some(Native::Changing(read)) => return Ok(read()),
             Some(Native::Function(_)) => Val::object(Function::new(name)),
             Some(Native::Class { .. } | Native::Error(_)) => Val::object(Function::of_class(name)),
             Some(Native::Same(other)) => self.name(other)?,
@@ -1194,6 +1207,13 @@ impl World {
             let args = Args::new([name.into(), new]);
             return self.call(value, "__setattr__", args).await.map(drop);
         }
+        if let Some(module) = value.as_object::<Library>() {
+            let whole = format!("{}:{name}", module.0);
+            if self.0.natives.contains_key(whole.as_str()) || self.python().is_none() {
+                lock(&self.0.values).insert(whole, new);
+                return Ok(());
+            }
+        }
         match value {
             Val::Object(object) if object.set(name, new) => Ok(()),
             _ => Err(Error::no_field(&self.class_of(value), name)),
@@ -1357,6 +1377,22 @@ impl World {
             }
             _ => return Err(Error::no_field(&self.class_of(value), name)),
         })
+    }
+}
+
+/// See [`World::caller`].
+#[derive(Clone)]
+pub struct Caller {
+    world: World,
+    here: Here,
+    runtime: Handle,
+}
+
+impl Caller {
+    /// `function(*args)`. It must not run on a thread of the runtime, because it blocks.
+    pub fn call(&self, function: &Val, args: Args) -> Result {
+        let work = self.world.call(function, "__call__", args);
+        self.runtime.block_on(task::within(self.here.clone(), work))
     }
 }
 

@@ -443,6 +443,34 @@ fn disk_usage(args: &Args) -> Result<Val> {
     )))
 }
 
+/// `shutil.get_terminal_size(fallback)`: the size that the environment or the terminal gives.
+fn get_terminal_size(args: &Args) -> Result<Val> {
+    let own = |name: &str| {
+        let size = crate::environ::get(name)?.trim().parse::<u16>().ok()?;
+        (size > 0).then_some(size)
+    };
+    let (columns, lines) = (own("COLUMNS"), own("LINES"));
+    let real = rustix::termios::tcgetwinsize(rustix::stdio::stdout()).ok();
+    let real =
+        real.map(|size| [size.ws_col, size.ws_row].map(|size| Some(size).filter(|size| *size > 0)));
+    let [real_columns, real_lines] = real.unwrap_or_default();
+    let fallback = |place: usize, usual: u16| match args.get(0, "fallback") {
+        Some(Val::Tuple(sizes)) => sizes.iter().nth(place).cloned().unwrap_or_default(),
+        _ => usual.into(),
+    };
+    let columns = columns
+        .or(real_columns)
+        .map_or_else(|| fallback(0, 80), Val::from);
+    let lines = lines
+        .or(real_lines)
+        .map_or_else(|| fallback(1, 24), Val::from);
+    Ok(Val::object(Record::new(
+        "os:terminal_size",
+        &["columns", "lines"],
+        vec![columns, lines],
+    )))
+}
+
 /// `shutil.copyfileobj`: the two are file objects, also ones of Hermes.
 async fn copyfileobj(args: Args, world: &World) -> Result<()> {
     let (from, to) = (args.need(0, "fsrc")?, args.need(1, "fdst")?);
@@ -483,6 +511,7 @@ pub(crate) static NAMES: Names = &[
     ("shutil:copytree", calls!(copytree)),
     ("shutil:move", slow!(move_path)),
     ("shutil:disk_usage", quick!(disk_usage)),
+    ("shutil:get_terminal_size", quick!(get_terminal_size)),
     (
         "shutil:ignore_patterns",
         quick!(|args: &Args| {
