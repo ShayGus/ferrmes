@@ -10,7 +10,7 @@ macro_rules! plain {
     };
     ($name:expr, $needs:expr, |$call:ident $(, $param:ident: $type:ty)* $(,)?| $work:expr) => {
         $crate::gateway::rules::Rule::plain($name, $needs, |$call| {
-            $(let $param: $type = $call.get(stringify!($param))?;)*
+            $(let $param: $type = $call.get(stringify!($param).trim_start_matches("r#"))?;)*
             $crate::gateway::rules::Answer::of(&$work)
         })
     };
@@ -25,7 +25,7 @@ macro_rules! flow {
         $crate::gateway::rules::Rule::flow($name, $needs, |call| {
             Box::pin(async move {
                 let $call = &call;
-                $(let $param: $type = $call.get(stringify!($param))?;)*
+                $(let $param: $type = $call.get(stringify!($param).trim_start_matches("r#"))?;)*
                 $crate::gateway::rules::macros::answer($work.await)
             })
         })
@@ -39,7 +39,7 @@ macro_rules! inner {
         $crate::gateway::rules::Rule::flow($name, &[], |call| {
             Box::pin(async move {
                 let $call = &call;
-                $(let $param: $type = $call.get(stringify!($param))?;)*
+                $(let $param: $type = $call.get(stringify!($param).trim_start_matches("r#"))?;)*
                 $crate::gateway::rules::macros::answer($work.await)
             })
         })

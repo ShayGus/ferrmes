@@ -90,6 +90,7 @@ use super::{
 };
 
 pub(super) use adapter::with_caption;
+pub(super) use media::Address;
 #[cfg(test)]
 pub(super) use secrets::prepare;
 

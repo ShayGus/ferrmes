@@ -72,14 +72,16 @@ pub(super) const RULES: &[Rule] = &[
         .await
     }),
     file!("media_upload_seconds", |near, call| {
-        let sources: Value = call.get("sources")?;
-        let sources = members(&sources)?.clone();
         async {
+            // Python can make the items while somebody reads them, so they are read one time only.
+            let sources = near.other("builtins:tuple");
+            let sources = sources.part_of("", [Object::argument("sources")]).await?;
+            let shown: Value = sources.field("").await?;
             let mut size = 0;
-            for (index, source) in sources.iter().enumerate() {
+            for (index, source) in members(&shown).into_iter().flatten().enumerate() {
                 size += match path_of(source) {
                     Some(path) => fs::metadata(path.path).map_or(0, |file| file.len()),
-                    None => open_size(&near, index).await?,
+                    None => open_size(&sources, index).await?,
                 };
             }
             #[expect(clippy::cast_precision_loss, reason = "no file is so large")]
@@ -170,13 +172,13 @@ fn path_of(source: &Value) -> Option<HermesPath> {
 
 /// The size of a file that Python has open. An id or an address has none.
 /// It is `gateway.platforms.helpers:_on_disk_size` of Hermes, with the part for paths in the rule.
-async fn open_size(near: &Live<'_>, index: usize) -> Done<u64> {
-    let Some(file) = near.given("sources").item(index).await? else {
+async fn open_size(sources: &Live<'_>, index: usize) -> Done<u64> {
+    let Some(file) = sources.item(index).await? else {
         return Ok(0);
     };
     let size = async {
         let number: Value = file.call("fileno", ()).await?;
-        let state = must(near.made_by("os:fstat", (number,)).await?)?;
+        let state = must(sources.made_by("os:fstat", (number,)).await?)?;
         state.field("st_size").await
     };
     match size.await {
@@ -187,7 +189,7 @@ async fn open_size(near: &Live<'_>, index: usize) -> Done<u64> {
                 "builtins:OSError",
                 "builtins:ValueError",
             ];
-            if is_a(near, &error, &expected).await? {
+            if is_a(sources, &error, &expected).await? {
                 Ok(0)
             } else {
                 Err(error)
