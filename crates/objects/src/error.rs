@@ -5,8 +5,11 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use futures_util::future::BoxFuture;
+
 use crate::{
     Args, Object, Result, Val, World,
+    above::find,
     builtins::{class_of_number, complete, is_class_value},
     value::lock,
 };
@@ -193,6 +196,40 @@ impl Object for ErrorObject {
         &self.class
     }
 
+    /// A field, or a name of a class of Hermes.
+    fn look<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result<Option<Val>>> {
+        Box::pin(async move {
+            if let Some(value) = self.get(name) {
+                return Ok(Some(value));
+            }
+            let Some(of) = world.class(&self.class) else {
+                return Ok(None);
+            };
+            let bases = of.bases().iter().map(String::as_str);
+            let bases = bases.filter(|base| world.class(base).is_some());
+            let line = std::iter::once(of.name.as_str()).chain(bases);
+            find(line, &of, &Val::Object(Arc::clone(&self) as _), name, world).await
+        })
+    }
+
+    fn call<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        args: Args,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            match Arc::clone(&self).look(name, world).await? {
+                Some(function) => world.call(&function, "__call__", args).await,
+                None => world.common(&Val::Object(self), name, args).await,
+            }
+        })
+    }
+
     fn get(&self, name: &str) -> Option<Val> {
         match name {
             "args" => return Some(Val::tuple(lock(&self.args).iter().cloned())),
@@ -208,6 +245,14 @@ impl Object for ErrorObject {
     }
 
     fn set(&self, name: &str, value: Val) -> bool {
+        if name == "args" {
+            *lock(&self.args) = match &value {
+                Val::Tuple(items) => items.to_vec(),
+                Val::List(items) => items.items().clone(),
+                other => vec![other.clone()],
+            };
+            return true;
+        }
         let mut fields = lock(&self.fields);
         match fields.iter_mut().find(|(known, _)| known == name) {
             Some((_, old)) => *old = value,

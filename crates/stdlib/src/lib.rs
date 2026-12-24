@@ -10,6 +10,7 @@ mod arguments;
 pub mod atexit;
 mod base64;
 mod clock;
+pub mod code;
 mod collections;
 mod contextlib;
 mod copy;
