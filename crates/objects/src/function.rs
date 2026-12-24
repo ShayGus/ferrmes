@@ -630,7 +630,9 @@ fn signature(function: &Function, world: &World) -> Option<Val> {
 pub(crate) fn parameters(function: &Function, world: &World) -> Option<Vec<String>> {
     if let Some(parameters) = &function.parameters {
         let mut names = parameters.clone();
-        if names.first().is_some_and(|name| name == ALL) {
+        // A callback with `*args` gets the named ones too, also when its rule does not say so.
+        let has_named = names.iter().any(|name| name.starts_with("**"));
+        if !has_named && names.first().is_some_and(|name| name == ALL) {
             names.push("**kwargs".to_owned());
         }
         return Some(names);
