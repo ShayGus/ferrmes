@@ -10,6 +10,7 @@ use super::{
     prompts::keep,
     taps::chosen,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     apps::{
         documents::{self, Content, MOST_BYTES},
@@ -279,7 +280,7 @@ async fn event(
     });
     let source = bot.part_of_named("build_source", (), named).await?;
     Ok(json!({
-        "$new": "plugins.platforms.whatsapp_cloud.adapter:MessageEvent", "args": [], "named": {
+        (NEW.as_str()): "plugins.platforms.whatsapp_cloud.adapter:MessageEvent", "args": [], "named": {
             "text": text, "message_type": kind_of(&kind, &message), "source": source, "raw_message": raw,
             "message_id": id, "reply_to_message_id": quoted.id, "reply_to_text": quoted.text,
             "reply_to_is_own_message": quoted.is_own, "media_urls": paths, "media_types": types,

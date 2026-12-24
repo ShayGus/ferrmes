@@ -78,6 +78,7 @@ OF_THE_GATEWAY = {
     "gateway.windows_proactor_accept": (WINDOWS, "dropped_peer GuardedAccept.__init__ GuardedAccept.__call__ "
                                         "GuardedAccept._issue_accept"),
 }
+OF_THE_SETUP = "Only the command `hermes gateway setup` calls it, and that is no gateway"
 # Only code for a turn or for an open chat uses these: the agent for the tests of Hermes, the computer of the person that
 # an open chat uses, the program for `/` commands, and the requests about the apps of an open chat.
 FOR_A_CHAT = {
@@ -522,6 +523,9 @@ def main():
         if gone := set(names) - set(every):
             raise SystemExit(f"{module} has no {', '.join(sorted(gone))}")
         lines += [f"{module}:{name}\t{reason}.\n" for name in sorted(names)]
+    for path in sorted((HERMES / "plugins/platforms").rglob("*.py")):
+        module = ".".join(path.relative_to(HERMES).with_suffix("").parts).removesuffix(".__init__")
+        lines += [f"{module}:{name}\t{OF_THE_SETUP}.\n" for name in functions_of(path) if name.lstrip("_") == "interactive_setup"]
     print(f"{len(lines)} functions")
     if options.write:
         LIST.write_text(HEAD + "".join(lines))

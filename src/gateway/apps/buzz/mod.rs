@@ -2,23 +2,23 @@
 //!
 //! Orders go through the program `buzz` of Block. News comes over a connection to the server, or the bot asks for it.
 
-pub(super) mod answers;
-pub(super) mod channels;
-pub(super) mod cursors;
-pub(super) mod events;
-pub(super) mod files;
-pub(super) mod incoming;
-pub(super) mod keys;
-pub(super) mod links;
-pub(super) mod listen;
-pub(super) mod names;
-pub(super) mod orders;
-pub(super) mod outgoing;
-pub(super) mod run;
-pub(super) mod settings;
-pub(super) mod standalone;
+mod answers;
+mod channels;
+mod cursors;
+mod events;
+mod files;
+mod incoming;
+mod keys;
+mod links;
+mod listen;
+mod names;
+mod orders;
+mod outgoing;
+mod run;
+mod settings;
+mod standalone;
 
-use crate::gateway::rules::live::Live;
+use crate::gateway::rules::{Rule, live::Live};
 
 /// A method of the chat app.
 macro_rules! app {
@@ -61,6 +61,24 @@ macro_rules! task {
 }
 
 use {app, fact, task};
+
+pub(in crate::gateway) const RULES: &[&[Rule]] = &[
+    answers::RULES,
+    channels::RULES,
+    cursors::RULES,
+    events::RULES,
+    files::RULES,
+    incoming::RULES,
+    keys::RULES,
+    links::RULES,
+    listen::RULES,
+    names::RULES,
+    orders::RULES,
+    outgoing::RULES,
+    run::RULES,
+    settings::RULES,
+    standalone::RULES,
+];
 
 const MODULE: &str = "plugins.platforms.buzz.adapter";
 

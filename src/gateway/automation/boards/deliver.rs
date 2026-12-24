@@ -7,6 +7,7 @@ use super::{
     route::{metadata_of, workspace_of},
     words::{Event, WAKES, words_of},
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{
         ask::{Done, except, is_a},
@@ -577,8 +578,7 @@ async fn send_all(own: &Live<'_>) -> Done<bool> {
                 "record_notify_ping".into(),
                 inside(own, "sub"),
             ];
-            let save =
-                json!({"$new": "functools:partial", "args": save, "named": {"event_id": id}});
+            let save = json!({(NEW.as_str()): "functools:partial", "args": save, "named": {"event_id": id}});
             own.other(OFF_LOOP).make("", [save]).await?;
             tell(own, "clear_failures", ()).await
         };
@@ -695,7 +695,8 @@ async fn pings_and_wakes(own: &Live<'_>, app: &Value) -> Done<Option<Vec<Wake>>>
     };
     let mut wakes = Vec::new();
     for events in groups.into_iter().filter(|events| !events.is_empty()) {
-        let part = json!({"$new": "builtins:dict", "args": [news], "named": {"events": events}});
+        let part =
+            json!({(NEW.as_str()): "builtins:dict", "args": [news], "named": {"events": events}});
         let rows = [
             ("d", part),
             ("wake_handoff", "".into()),

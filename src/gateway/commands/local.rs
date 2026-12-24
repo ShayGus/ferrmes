@@ -19,7 +19,7 @@ mod title;
 pub(super) use create::parse;
 
 use super::step::{Step, except};
-use crate::gateway::rules::{HermesError, Rule, live::Live};
+use crate::gateway::rules::Rule;
 
 pub(super) const OF_ADAPTER: &[Rule] = adapter::RULES;
 pub(super) const OF_CREATE: &[Rule] = create::RULES;
@@ -39,15 +39,4 @@ pub(super) const RULES: &[Rule] = settings::RULES;
 /// What the work gives, or nothing after an error that says nothing to a person. A cancel goes on.
 async fn if_known<T: Default>(work: impl Future<Output = Step<T>>) -> Step<T> {
     Ok(except(work.await)?.unwrap_or_default())
-}
-
-/// The database of this owner of the chats. Without one, the error is the one of `None.bindings`: some steps go on
-/// after it.
-async fn storage<'a>(authority: &Live<'a>) -> Step<Live<'a>> {
-    let find = "gateway.session_persistence:authority_persistence";
-    let store = authority.made_by(find, [authority]).await?;
-    store.ok_or_else(|| {
-        let text = "'NoneType' object has no attribute 'bindings'";
-        HermesError::new("builtins:AttributeError", text)
-    })
 }

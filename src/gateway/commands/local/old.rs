@@ -5,7 +5,6 @@ use serde_json::{Map, Value, json};
 
 use super::super::{
     history::is_history,
-    local::storage,
     loose::{is_text, text},
     picker::{has, is_native},
     step::{Explain, Step, is_a, new, read, reason, refusal},
@@ -15,6 +14,7 @@ use super::{
     restore::{RESTORE, source},
 };
 use crate::gateway::{
+    busy::storage,
     python::{json_dumps, repr, strip},
     rules::{
         HermesError, Rule,

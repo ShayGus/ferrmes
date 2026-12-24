@@ -3,6 +3,7 @@
 use serde_json::{Map, Value, json};
 
 use super::{people, text::with_names};
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::app_text::hidden_phone,
     apps::kit::text_of,
@@ -390,7 +391,7 @@ async fn pass_on(
     let author = people::author_of(quote);
     let is_own = people::is_own(bot, quoted.as_deref(), author.as_deref()).await?;
     let event = json!({
-        "$new": "plugins.platforms.signal.adapter:MessageEvent", "args": [], "named": {
+        (NEW.as_str()): "plugins.platforms.signal.adapter:MessageEvent", "args": [], "named": {
             "source": place.source,
             "message_type": kind_of(&types, &message.files),
             "media_urls": paths,

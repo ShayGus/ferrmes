@@ -9,6 +9,7 @@ use super::{
     state::died,
     token::headers,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{adapters::text, ask::is_a},
     apps::{
@@ -97,7 +98,8 @@ pub(in crate::gateway) const RULES: &[Rule] = &[
             Err(error) if error.class_name() == "CancelledError" => {
                 // The thread still writes. The session must stay locked until it is ready.
                 if let Some(work) = work {
-                    let all = json!({"$new": "builtins:set", "args": [[work]], "named": {}});
+                    let all =
+                        json!({(NEW.as_str()): "builtins:set", "args": [[work]], "named": {}});
                     bot.other("asyncio:wait").make("", [all]).await?;
                     work.make("exception", ()).await?;
                 }

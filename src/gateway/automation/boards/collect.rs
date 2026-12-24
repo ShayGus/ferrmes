@@ -224,6 +224,7 @@ async fn collect<'a>(own: &Live<'a>) -> Done<Live<'a>> {
         Ok(())
     };
     let module = board_module(own).await?;
+    // `gateway.kanban_watchers_notifier:_pin_first` of Hermes.
     module
         .within("pin_first_board_resolution", (), look)
         .await?;

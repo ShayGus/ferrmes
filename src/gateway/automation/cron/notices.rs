@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{
         ask::{Done, except, is_a, must},
@@ -193,7 +194,7 @@ impl<'a> Notices<'a> {
         let work = must(work)?.later("", (event, near)).await?;
         let task = must(near.given("loop").later("create_task", [work]).await?)?;
         let end = json!({
-            "$new": "functools:partial",
+            (NEW.as_str()): "functools:partial",
             "args": [Object::name(FAILED)],
             "named": {"event": event, "store": self.store},
         });

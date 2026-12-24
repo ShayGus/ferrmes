@@ -10,6 +10,7 @@ use super::{
     KEPT,
     chats::{chat_in, key_of},
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::ask::{Done, is_a},
     busy::{made, values},
@@ -234,7 +235,7 @@ fn moved(route: Option<Value>) -> Value {
     let event = json!(Object::argument("evt"));
     match route {
         Some(route) => {
-            json!({"$new": "builtins:dict", "args": [event], "named": {"session_key": route}})
+            json!({(NEW.as_str()): "builtins:dict", "args": [event], "named": {"session_key": route}})
         }
         None => event,
     }

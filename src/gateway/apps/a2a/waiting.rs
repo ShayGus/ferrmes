@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::{app, protocol, tasks::set_result};
 use crate::gateway::{
-    commands::step::{Step, is_a, log_error},
+    commands::step::{Step, is_a, log_error, new},
     rules::{Rule, live::Live, values::Tuple},
 };
 
@@ -91,7 +91,7 @@ async fn add<'a>(bot: &Live<'a>, task: &str, context: &str) -> Step<Live<'a>> {
         bot.call::<()>("_active_tasks.add", [task]).await?;
         let items = (context, &future);
         bot.put("_pending", task, Tuple { items }).await?;
-        let none = json!({"$new": "collections:deque", "args": [], "named": {}});
+        let none = new("collections:deque", (), json!({}));
         let order = bot
             .part_of("_pending_order.setdefault", (context, none))
             .await?;

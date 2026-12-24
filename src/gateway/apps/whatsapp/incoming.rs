@@ -5,6 +5,7 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 
 use super::gate::{bare_id, is_answer_to_bot, without_bot};
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     apps::{
         documents::{self, Content, MOST_BYTES},
@@ -215,7 +216,7 @@ async fn take(bot: &Live<'_>) -> Step<()> {
     let mark = bot.later("_send_read_receipt", [&message]).await?;
     let mark = bot.other("asyncio:create_task").later("", [mark]).await?;
     // Python forgets a task that nobody holds.
-    let new = json!({"$new": "builtins:set", "args": [], "named": {}});
+    let new = json!({(NEW.as_str()): "builtins:set", "args": [], "named": {}});
     let tasks = bot
         .part_of("__dict__.setdefault", ("_background_tasks", new))
         .await?;
@@ -561,7 +562,7 @@ async fn event(bot: &Live<'_>, data: &Map<String, Value>) -> Step<Value> {
     let author = bare_id(&text_of(data.get("quotedParticipant")));
     let author = Some(author).filter(|author| is_answer && !author.is_empty());
     Ok(json!({
-        "$new": "plugins.platforms.whatsapp.adapter:MessageEvent", "args": [], "named": {
+        (NEW.as_str()): "plugins.platforms.whatsapp.adapter:MessageEvent", "args": [], "named": {
             "text": text, "message_type": kind.object(), "source": source, "raw_message": message,
             "message_id": data.get("messageId"), "media_urls": paths, "media_types": types,
             "media_text_inlined": is_inside, "metadata": about,

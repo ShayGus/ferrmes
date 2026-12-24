@@ -2,23 +2,26 @@
 //!
 //! The server and the client of the library of Python stay. The rules of the protocol around them are here.
 
-pub(super) mod agents;
-pub(super) mod client;
-pub(super) mod counts;
-pub(super) mod logs;
-pub(super) mod messages;
-pub(super) mod plugin;
-pub(super) mod pushes;
-pub(super) mod queries;
-pub(super) mod run;
-pub(super) mod security;
-pub(super) mod server;
-pub(super) mod signature;
-pub(super) mod tasks;
-pub(super) mod turns;
-pub(super) mod waiting;
+mod agents;
+mod client;
+mod counts;
+mod logs;
+mod messages;
+mod plugin;
+mod pushes;
+mod queries;
+mod run;
+mod security;
+mod server;
+mod signature;
+mod tasks;
+mod turns;
+mod waiting;
 
-use crate::gateway::{commands::step::Step, rules::live::Live};
+use crate::gateway::{
+    commands::step::Step,
+    rules::{Rule, live::Live},
+};
 
 /// A method of the chat app.
 macro_rules! app {
@@ -34,6 +37,24 @@ macro_rules! app {
 }
 
 use app;
+
+pub(in crate::gateway) const RULES: &[&[Rule]] = &[
+    agents::RULES,
+    client::RULES,
+    counts::RULES,
+    logs::RULES,
+    messages::RULES,
+    plugin::RULES,
+    pushes::RULES,
+    queries::RULES,
+    run::RULES,
+    security::RULES,
+    server::RULES,
+    signature::RULES,
+    tasks::RULES,
+    turns::RULES,
+    waiting::RULES,
+];
 
 /// A name of the file with the rules of the protocol.
 fn protocol<'a>(any: &Live<'a>, name: &str) -> Live<'a> {

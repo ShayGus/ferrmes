@@ -53,15 +53,7 @@ pub(super) const RULES: &[Rule] = &[
         "gateway.platforms.base:resolve_channel_prompt",
         &[],
         |_call, config_extra: Dict, channel_id: Value, parent_id: Value| {
-            let prompts = config_extra.0.get("channel_prompts").and_then(dictionary);
-            let prompts = prompts.cloned().unwrap_or_default();
-            let of_chat = |id: &Value| -> Option<String> {
-                let id = Some(id).filter(|id| is_true(id))?.as_str()?;
-                let prompt = prompts.get(id).filter(|prompt| !prompt.is_null())?;
-                let prompt = strip(&to_text(prompt)?).to_owned();
-                Some(prompt).filter(|prompt| !prompt.is_empty())
-            };
-            of_chat(&channel_id).or_else(|| of_chat(&parent_id))
+            chat_prompt(&config_extra.0, &channel_id, &parent_id)
         }
     ),
     plain!(
@@ -87,6 +79,22 @@ pub(super) const RULES: &[Rule] = &[
         }
     ),
 ];
+
+/// The words that the owner gives the agent for a chat or a topic, else the ones of the chat around it.
+pub(in crate::gateway) fn chat_prompt(
+    extra: &Map<String, Value>,
+    chat: &Value,
+    parent: &Value,
+) -> Option<String> {
+    let prompts = extra.get("channel_prompts").and_then(dictionary)?;
+    let of_chat = |id: &Value| -> Option<String> {
+        let id = Some(id).filter(|id| is_true(id))?.as_str()?;
+        let prompt = prompts.get(id).filter(|prompt| !prompt.is_null())?;
+        let prompt = strip(&to_text(prompt)?).to_owned();
+        Some(prompt).filter(|prompt| !prompt.is_empty())
+    };
+    of_chat(chat).or_else(|| of_chat(parent))
+}
 
 /// The skills that a chat always has. `None` means that the entries do not have this chat.
 fn skills(entries: &[Value], id: &str) -> Option<Vec<String>> {

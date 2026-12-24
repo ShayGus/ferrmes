@@ -1,7 +1,9 @@
 """The Python side of the functions that Rust has, with a small Rust side in this file. It needs no Hermes."""
 import asyncio
 import fractions
+import gc
 import importlib.util
+import socket
 import sys
 import types
 import unittest
@@ -107,9 +109,12 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(self.counter.number, 20)
 
     def test_the_thread_that_brings_the_answers_does_not_wait_for_one(self):
-        self.rust = lambda message: []
-        self.rules.receive_here()
-        self.assertIsNone(self.counter.count())
+        ours, connection = socket.socketpair()
+        ours.sendall(b'{"id": 1}\n')
+        ours.close()
+        self.rust, self.rules.receive = lambda message: [], lambda message: self.counter.count()
+        with connection:
+            self.rules.receive_all(connection)
         self.assertEqual(self.sent, [])
 
     def test_a_need_can_be_a_field_of_a_parameter(self):
@@ -146,6 +151,25 @@ class RulesTest(unittest.TestCase):
         half = {"$new": "fractions:Fraction", "args": [1, {"$new": "builtins:int", "args": ["2"], "named": {}}], "named": {}}
         self.rust = lambda message: [{"ok": half, "set": {}}]
         self.assertEqual(self.counter.count(), fractions.Fraction(1, 2))
+
+    def test_a_text_from_outside_cannot_make_python_do_something(self):
+        """JSON from a chat app can look like a value of the wire."""
+        self.rules.trust(" secret")
+        self.addCleanup(self.rules.trust, "")
+        seen = []
+        self.hermes.run = seen.append
+        call = {"args": ["x"], "named": {}}
+        for value in (
+            {"$new": "hermes_part:run", **call}, {"$need": "number"}, {"$arg": "self"}, {"$name": "hermes_part:run"},
+            {"$class": "hermes_part:run"}, {"$enum": "hermes_part:run", "v": "x"}, {"$": "hermes_part:run", "f": {"x": 1}},
+            {"$": "hermes_part:run", "args": ["x"]}, {"$enum": "no_such_module:run", "v": "x"}, {"$ref": "#/part"},
+        ):
+            self.rust = lambda message, value=value: [{"ok": value, "set": {}}]
+            self.assertEqual(self.counter.count(), value)
+        self.assertEqual(seen, [])
+        self.rust = lambda message: [{"ok": {"$new secret": "hermes_part:run", **call}, "set": {}}]
+        self.counter.count()
+        self.assertEqual(seen, ["x"])
 
     def cancel(self, rust):
         async def run():
@@ -266,6 +290,39 @@ class RulesTest(unittest.TestCase):
         self.rust = lambda message: [self.call("leave") if "name" in message else {"error": message["error"], "set": {}}]
         self.assertEqual(asyncio.run(run()), "still there")
 
+    def test_the_thread_that_receives_leaves_the_garbage_to_the_others(self):
+        ours, connection = socket.socketpair()
+        ours.sendall('{"id": 1}\n{"id": 2}\n{"id": 3, "ok": "h\N{LATIN SMALL LETTER E WITH ACUTE}"}\n{"id"'.encode())
+        ours.close()
+        seen, collections = [], []
+
+        def note(*_):
+            collections.append(len(seen))
+
+        def receive(message):
+            seen.append(message)
+            message["more"] = [[] for _ in range(20 * gc.get_threshold()[0])]
+
+        self.rules.receive = receive
+        gc.callbacks.append(note)
+        try:
+            self.rules.receive_all(connection)
+            at_the_end = list(collections)
+        finally:
+            gc.callbacks.remove(note)
+            connection.close()
+        self.assertEqual([(message["id"], message.get("ok")) for message in seen], [(1, None), (2, None), (3, "h\xe9")])
+        self.assertEqual(at_the_end, [])
+        self.assertTrue(gc.isenabled())
+
+    def test_a_large_whole_number_keeps_its_value(self):
+        values = rules.Codec()
+        for number in (0, -(2**63), 2**64 - 1):
+            self.assertEqual(values.enc(number), number)
+        for number in (2**64, -(2**63) - 1, 10**400):
+            self.assertEqual(list(values.enc(number)), ["$int"])
+            self.assertEqual(values.dec(values.enc(number)), number)
+
     def test_each_profile_has_its_own_copy_of_a_chat_app(self):
         """Hermes gives the files of a chat app another name in each profile. A rule has the name of the file."""
         app, part = "plugins.platforms.demo.adapter", "plugins.platforms.demo.part"
@@ -285,7 +342,7 @@ class RulesTest(unittest.TestCase):
 
         def rust(message):
             if "name" in message:
-                yield {"call": 1, "on": {"$class": f"{part}:size"}, "do": "", "args": [], "named": {}}
+                yield {"call": 1, "on": {"$name": f"{part}:size"}, "do": "", "args": [], "named": {}}
             elif message["result"] == 1:
                 yield {"call": 2, "on": {"$new": "ferrmes_rules:RULES.inner", "args": [f"{app}:late.<locals>.size", {}, []],
                                          "named": {}}, "do": "", "args": [], "named": {}, "set": {}}

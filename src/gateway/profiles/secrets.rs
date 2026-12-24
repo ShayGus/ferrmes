@@ -11,12 +11,12 @@ pub(super) fn secrets_match(given: &[u8], expected: &[u8]) -> bool {
 }
 
 /// Whether both are the same. The time shows only whether the lengths are the same.
-pub(super) fn is_same(a: &[u8], b: &[u8]) -> bool {
+pub(in crate::gateway) fn is_same(a: &[u8], b: &[u8]) -> bool {
     a.ct_eq(b).into()
 }
 
 /// The HMAC-SHA256 of the parts, one after the other.
-pub(super) fn hmac_sha256(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
+pub(in crate::gateway) fn hmac_sha256(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
     let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(key) else {
         unreachable!("HMAC takes a key of any length")
     };

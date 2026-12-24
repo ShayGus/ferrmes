@@ -395,7 +395,7 @@ async fn parts_lines(place: &Place<'_>, agent: &Live<'_>) -> Step<Vec<String>> {
                 label = id;
             }
         }
-        #[allow(clippy::cast_precision_loss, reason = "a count of tokens is small")]
+        #[expect(clippy::cast_precision_loss, reason = "a count of tokens is small")]
         let share = match total {
             Some(total) if total != 0.0 => (tokens as f64 / total * 100.0).round_ties_even(),
             _ => 0.0,

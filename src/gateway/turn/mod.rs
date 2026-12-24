@@ -14,7 +14,7 @@ macro_rules! inner {
         $crate::gateway::rules::Rule::flow($name, &[], |call| {
             Box::pin(async move {
                 let $call = &call;
-                $(let $param: $type = $call.get(stringify!($param))?;)*
+                $(let $param: $type = $call.get(stringify!($param).trim_start_matches("r#"))?;)*
                 $crate::gateway::rules::macros::answer($work.await)
             })
         })
@@ -44,9 +44,12 @@ pub(super) mod tools;
 
 use super::rules::Rule;
 
+pub(super) use main::media::wave_length;
+
 pub(super) const RULES: &[&[Rule]] = &[
     agents::bounds::RULES,
     agents::chosen::RULES,
+    agents::count::RULES,
     agents::evict::RULES,
     agents::pins::RULES,
     agents::pressure::RULES,
@@ -84,6 +87,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     plugins::wait::RULES,
     proxy::RULES,
     restart::abort::RULES,
+    restart::again::RULES,
     restart::evidence::RULES,
     restart::helpers::RULES,
     route::RULES,

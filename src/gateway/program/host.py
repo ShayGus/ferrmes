@@ -136,7 +136,7 @@ class Changes:
         module.uncounted_runtime_work_units = with_the_pid_of_the_gateway
 
 
-def main(pipe, lines, *, pid, parent, table, sums, start, channels):
+def main(pipe, *, secret, pid, parent, table, sums, start, channels):
     """`table` has the functions of Rust, `sums` has a check sum for each module of Hermes v1.0.8, and `start` is the
     Python code that runs the `hermes` command. `channels` are the numbers of the connections for `Channel`."""
     os.environ.pop("FERRMES_GATEWAY", None)  # a gateway that this one starts can be ferrmes again
@@ -152,13 +152,12 @@ def main(pipe, lines, *, pid, parent, table, sums, start, channels):
             pipe.sendall(line)
 
     def receive():
-        rules.receive_here()
         with contextlib.suppress(ConnectionError):  # the end of a program that did not read everything
-            for line in lines:
-                rules.receive(json.loads(line))
+            rules.receive_all(pipe)
         os._exit(1)  # ferrmes is dead, and a gateway that dies has no time for more
 
     rules = ferrmes_rules.RULES = ferrmes_rules.Rules(table, send, channels)
+    rules.trust(secret)
     gateway_os = GatewayOs(pid, parent)
     ferrmes_rules.getpid = gateway_os.getpid
     # A child that a `fork` makes has no thread that receives, so it does everything in Python.

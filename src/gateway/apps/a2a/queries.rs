@@ -28,14 +28,14 @@ use crate::gateway::{
 /// An answer for another agent about its tasks.
 macro_rules! rpc {
     ($name:literal, |$ask:ident| $work:expr) => {
-        app!($name, |bot,
-                     req_id: Plain,
-                     params: Plain,
-                     agent: Option<Value>,
-                     peer: String| async {
-            let $ask = &Ask::new(bot, req_id.0, params.0, agent, &peer).await?;
-            $work.await
-        })
+        $crate::gateway::rules::macros::flow!(
+            $name,
+            |call, req_id: Plain, params: Plain, agent: Option<Value>, peer: String| async {
+                let bot = $crate::gateway::rules::live::Live::argument(call, "self");
+                let $ask = &Ask::new(&bot, req_id.0, params.0, agent, &peer).await?;
+                $work.await
+            }
+        )
     };
 }
 
@@ -109,14 +109,23 @@ pub(in crate::gateway) const RULES: &[Rule] = &[
             items: (id, saved, error),
         })
     }),
-    rpc!("_rpc_tasks_get", |ask| async {
-        match ask.task().await? {
-            (_, Some(saved)) => ask.shows(&saved),
-            (id, None) => Ok(Plain(ask.no_task(&id))),
+    rpc!(
+        "plugins.platforms.a2a.adapter:A2AAdapter._rpc_tasks_get",
+        |ask| async {
+            match ask.task().await? {
+                (_, Some(saved)) => ask.shows(&saved),
+                (id, None) => Ok(Plain(ask.no_task(&id))),
+            }
         }
-    }),
-    rpc!("_rpc_tasks_list", |ask| list(ask)),
-    rpc!("_rpc_tasks_cancel", |ask| cancel(ask)),
+    ),
+    rpc!(
+        "plugins.platforms.a2a.adapter:A2AAdapter._rpc_tasks_list",
+        |ask| list(ask)
+    ),
+    rpc!(
+        "plugins.platforms.a2a.adapter:A2AAdapter._rpc_tasks_cancel",
+        |ask| cancel(ask)
+    ),
 ];
 
 /// A question of another agent.

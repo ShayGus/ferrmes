@@ -13,6 +13,8 @@ use serde_json::{Map, Value, json};
 use super::{Result, caught, objects::shown, values::is_true};
 use crate::gateway::rules::{Rule, live::Live, values::Dict};
 
+pub(in crate::gateway) use parts::{caption, without_passwords};
+
 pub(super) const RULES: [&[Rule]; 6] = [
     parts::RULES,
     routes::RULES,

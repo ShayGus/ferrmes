@@ -1,86 +1,27 @@
 //! The chat apps.
 
-mod a2a;
-mod buzz;
+pub(super) mod a2a;
+pub(super) mod bluebubbles;
+pub(super) mod buzz;
+pub(super) mod discord;
 mod documents;
-mod email;
+pub(super) mod email;
+pub(super) mod google_chat;
+pub(super) mod irc;
 pub(super) mod kit;
-mod mattermost;
-mod signal;
-mod whatsapp;
-mod whatsapp_cloud;
-
-use super::rules::Rule;
-
-pub(super) const RULES: &[&[Rule]] = &[
-    a2a::agents::RULES,
-    a2a::client::RULES,
-    a2a::counts::RULES,
-    a2a::logs::RULES,
-    a2a::messages::RULES,
-    a2a::plugin::RULES,
-    a2a::pushes::RULES,
-    a2a::queries::RULES,
-    a2a::run::RULES,
-    a2a::security::RULES,
-    a2a::server::RULES,
-    a2a::signature::RULES,
-    a2a::tasks::RULES,
-    a2a::turns::RULES,
-    a2a::waiting::RULES,
-    buzz::answers::RULES,
-    buzz::channels::RULES,
-    buzz::cursors::RULES,
-    buzz::events::RULES,
-    buzz::files::RULES,
-    buzz::incoming::RULES,
-    buzz::keys::RULES,
-    buzz::links::RULES,
-    buzz::listen::RULES,
-    buzz::names::RULES,
-    buzz::orders::RULES,
-    buzz::outgoing::RULES,
-    buzz::run::RULES,
-    buzz::settings::RULES,
-    buzz::standalone::RULES,
-    email::incoming::RULES,
-    email::mailbox::RULES,
-    email::outgoing::RULES,
-    email::run::RULES,
-    email::sender::RULES,
-    email::servers::RULES,
-    email::standalone::RULES,
-    email::text::RULES,
-    mattermost::files::RULES,
-    mattermost::incoming::RULES,
-    mattermost::listen::RULES,
-    mattermost::outgoing::RULES,
-    mattermost::server::RULES,
-    mattermost::standalone::RULES,
-    signal::files::RULES,
-    signal::incoming::RULES,
-    signal::limits::RULES,
-    signal::listen::RULES,
-    signal::outgoing::RULES,
-    signal::people::RULES,
-    signal::standalone::RULES,
-    signal::text::RULES,
-    whatsapp::bridge::ports::RULES,
-    whatsapp::bridge::process::RULES,
-    whatsapp::bridge::start::RULES,
-    whatsapp::bridge::state::RULES,
-    whatsapp::bridge::token::RULES,
-    whatsapp::format::RULES,
-    whatsapp::gate::RULES,
-    whatsapp::incoming::RULES,
-    whatsapp::outgoing::RULES,
-    whatsapp::standalone::RULES,
-    whatsapp::version::RULES,
-    whatsapp_cloud::incoming::RULES,
-    whatsapp_cloud::media::RULES,
-    whatsapp_cloud::outgoing::RULES,
-    whatsapp_cloud::prompts::RULES,
-    whatsapp_cloud::settings::RULES,
-    whatsapp_cloud::taps::RULES,
-    whatsapp_cloud::webhook::RULES,
-];
+pub(super) mod line;
+pub(super) mod matrix;
+pub(super) mod mattermost;
+pub(super) mod ntfy;
+pub(super) mod photon;
+pub(super) mod raft;
+pub(super) mod signal;
+pub(super) mod simplex;
+pub(super) mod slack;
+pub(super) mod sms;
+pub(super) mod teams;
+pub(super) mod telegram;
+mod text;
+mod things;
+pub(super) mod whatsapp;
+pub(super) mod whatsapp_cloud;

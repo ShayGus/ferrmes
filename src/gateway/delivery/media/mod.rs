@@ -54,14 +54,14 @@ const IN_ADDRESS: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'/');
 
 /// The address of a file on this computer.
-pub(super) fn file_address(path: &str) -> String {
+pub(in crate::gateway) fn file_address(path: &str) -> String {
     format!("file://{}", utf8_percent_encode(path, IN_ADDRESS))
 }
 
 /// The kinds of files that are pictures.
-pub(super) const PICTURES: [&str; 5] = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
+pub(in crate::gateway) const PICTURES: [&str; 5] = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
 /// The kinds of files that are videos.
-pub(super) const VIDEOS: [&str; 6] = [".mp4", ".mov", ".avi", ".mkv", ".webm", ".3gp"];
+pub(in crate::gateway) const VIDEOS: [&str; 6] = [".mp4", ".mov", ".avi", ".mkv", ".webm", ".3gp"];
 /// The kinds of files that are sound.
 pub(super) const AUDIO: [&str; 7] = [".ogg", ".opus", ".mp3", ".m2a", ".wav", ".m4a", ".flac"];
 
@@ -89,7 +89,7 @@ async fn is_file(any: &Live<'_>, path: &str) -> Result<bool> {
 }
 
 /// `os.path.splitext(path)[1].lower()`.
-pub(super) fn ending(path: &str) -> String {
+pub(in crate::gateway) fn ending(path: &str) -> String {
     let name = &path[path.rfind('/').map_or(0, |slash| slash + 1)..];
     let start = name.trim_start_matches('.');
     start

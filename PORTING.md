@@ -16,15 +16,15 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Piece | Hermes files | Lines | Functions | In Rust | A gateway can reach | In Rust |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Delivery and live text | 74 | 23,546 | 1,249 | 1,159 | 1,245 | 1,159 |
-| Queue and turns | 94 | 44,066 | 1,969 | 1,700 | 1,793 | 1,693 |
+| Queue and turns | 94 | 44,066 | 1,969 | 1,704 | 1,793 | 1,697 |
 | Who may write, and which chat | 50 | 18,531 | 1,050 | 900 | 1,038 | 900 |
-| Commands and chat control | 177 | 60,150 | 2,406 | 1,373 | 1,733 | 1,368 |
-| Chat apps | 183 | 62,909 | 3,318 | 690 | 3,318 | 690 |
+| Commands and chat control | 177 | 60,150 | 2,406 | 1,377 | 1,733 | 1,372 |
+| Chat apps | 183 | 62,909 | 3,318 | 2,542 | 3,301 | 2,542 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 808 | 1,308 | 808 |
 | Relay | 20 | 6,970 | 320 | 287 | 310 | 287 |
 | Life of the gateway | 62 | 18,298 | 880 | 720 | 828 | 720 |
-| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 279 | 1,263 | 279 |
-| **All** | 793 | 285,706 | 13,898 | 7,916 | 12,836 | 7,904 |
+| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,142 | 1,263 | 1,142 |
+| **All** | 793 | 285,706 | 13,898 | 10,639 | 12,819 | 10,627 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -244,5 +244,25 @@ The older terminal server of Hermes (`tui_gateway`) can also run as a program of
 **Only tests of Hermes call it.**
 
 - `gateway.runtime_contract`: next_start_action
+
+**Only the command `hermes gateway setup` calls it, and that is no gateway.**
+
+- `plugins.platforms.a2a`: interactive_setup
+- `plugins.platforms.bluebubbles.adapter`: interactive_setup
+- `plugins.platforms.buzz.adapter`: interactive_setup
+- `plugins.platforms.discord.onboarding`: interactive_setup
+- `plugins.platforms.google_chat.adapter`: interactive_setup
+- `plugins.platforms.irc.adapter`: interactive_setup
+- `plugins.platforms.line.adapter`: interactive_setup
+- `plugins.platforms.matrix.adapter`: interactive_setup
+- `plugins.platforms.mattermost.adapter`: interactive_setup
+- `plugins.platforms.raft.adapter`: interactive_setup
+- `plugins.platforms.signal.setup`: interactive_setup
+- `plugins.platforms.simplex.adapter`: interactive_setup
+- `plugins.platforms.slack.adapter`: interactive_setup
+- `plugins.platforms.teams.adapter`: interactive_setup
+- `plugins.platforms.telegram.adapter`: interactive_setup
+- `plugins.platforms.whatsapp.adapter`: interactive_setup
+- `plugins.platforms.whatsapp_cloud.adapter`: _interactive_setup
 
 <!-- end of the list -->

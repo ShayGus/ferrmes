@@ -6,14 +6,16 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::super::{
-    local::storage,
     loose::{is_local, to_text},
     step::{Step, except, reason, refusal},
 };
-use crate::gateway::rules::{
-    HermesError, Rule,
-    live::Live,
-    values::{Tuple, is_true, members},
+use crate::gateway::{
+    busy::storage,
+    rules::{
+        HermesError, Rule,
+        live::Live,
+        values::{Tuple, is_true, members},
+    },
 };
 
 pub(super) const RULES: &[Rule] = &[

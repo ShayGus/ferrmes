@@ -13,6 +13,7 @@ use super::{
     python_text::{len, strip},
     sent::Sent,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     files::make_folder,
     pattern::Pattern,
@@ -181,8 +182,7 @@ pub(super) const RULES: &[Rule] = &[
                 Some(value) if is_true(&value) => json!(Object::argument(name)),
                 _ => or,
             };
-            let dead =
-                json!({"$new": "gateway.delivery:DeadTargetRegistry", "args": [], "named": {}});
+            let dead = json!({(NEW.as_str()): "gateway.delivery:DeadTargetRegistry", "args": [], "named": {}});
             Some(
                 Answer::of(&Value::Null)?
                     .changes("self.config", Object::argument("config"))

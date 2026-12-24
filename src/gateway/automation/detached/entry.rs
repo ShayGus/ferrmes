@@ -6,6 +6,7 @@ use super::{
     KEPT,
     chats::{ROUTE, chat_in},
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::ask::Done,
     busy::made,
@@ -128,7 +129,8 @@ async fn entry_of<'a>(store: &Live<'a>, source: &Live<'a>) -> Done<Live<'a>> {
     let start = if is_true(&start) {
         made("datetime:datetime.fromtimestamp", &[start])
     } else {
-        let second = json!({"$new": "datetime:timedelta", "args": [], "named": {"seconds": 1}});
+        let second =
+            json!({(NEW.as_str()): "datetime:timedelta", "args": [], "named": {"seconds": 1}});
         made("operator:sub", &(&now, second))
     };
     let named = json!({

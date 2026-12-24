@@ -5,6 +5,7 @@ use std::collections::{BTreeSet, HashSet};
 use serde_json::{Value, json};
 
 use super::{Config, Settings, part, part_mut, refuse, surface};
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     busy::{Step, made},
     commands::step::except,
@@ -137,7 +138,7 @@ async fn tools_of(
             } else {
                 json!({})
             };
-            json!({"$new": format!("{TOOLS}resolve_toolset"), "args": [name], "named": named})
+            json!({(NEW.as_str()): format!("{TOOLS}resolve_toolset"), "args": [name], "named": named})
         })
         .collect();
     let lists = made("itertools:chain.from_iterable", &[calls]);

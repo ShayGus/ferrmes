@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::super::tools::{or_log, sleep, tell};
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::ask::{Done, except, is_a, must},
     busy::{NONE, made, partial},
@@ -31,7 +32,7 @@ pub(in crate::gateway::turn) const RULES: &[Rule] = &[
         let homes = known.map_or_else(
             || {
                 let find = "hermes_cli.profiles:profiles_to_serve";
-                json!({"$new": find, "args": [], "named": {"multiplex": true}})
+                json!({(NEW.as_str()): find, "args": [], "named": {"multiplex": true}})
             },
             |homes| json!(homes),
         );

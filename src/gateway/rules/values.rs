@@ -1,6 +1,6 @@
 //! How `wire.py` writes the values of Python that JSON does not have.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::LazyLock};
 
 use base64::{Engine, prelude::BASE64_STANDARD};
 use serde::{
@@ -9,32 +9,70 @@ use serde::{
     ser::{SerializeMap, SerializeSeq},
 };
 use serde_json::{Map, Value};
+use uuid::Uuid;
 
 use crate::gateway::python::{self, is_exact, str_of};
 
+/// The end of the names of [`NEW`] and its like. Nobody outside of this process knows it. So a JSON text from outside
+/// that goes through Rust cannot make Python call a function.
+pub(in crate::gateway) static SECRET: LazyLock<String> =
+    LazyLock::new(|| format!(" {}", Uuid::new_v4().simple()));
+/// `{NEW: "aiohttp.web:Response", "args": [...], "named": {...}}` is what this call gives.
+pub(in crate::gateway) static NEW: LazyLock<String> = LazyLock::new(|| format!("$new{}", *SECRET));
+static ARGUMENT: LazyLock<String> = LazyLock::new(|| format!("$arg{}", *SECRET));
+static NAME: LazyLock<String> = LazyLock::new(|| format!("$name{}", *SECRET));
+static NEED: LazyLock<String> = LazyLock::new(|| format!("$need{}", *SECRET));
+
 /// An object that stays in Python. Rust can call its methods with [`super::Call::python`].
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
-#[serde(untagged, deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(in crate::gateway) enum Object {
     Of {
-        #[serde(rename = "$ref")]
         id: u64,
     },
     /// What the function got as this argument, or a field of it, such as `event.source`.
     Argument {
-        #[serde(rename = "$arg")]
         name: String,
     },
     /// A name of a module, such as `agent.i18n:t`.
     Name {
-        #[serde(rename = "$class")]
         name: String,
     },
     /// Something that the function needs, such as `:_BRIDGE_SESSION_DIRS`.
     Need {
-        #[serde(rename = "$need")]
         name: String,
     },
+}
+
+impl Serialize for Object {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        let mut object = to.serialize_map(Some(1))?;
+        match self {
+            Self::Of { id } => object.serialize_entry("$ref", id),
+            Self::Argument { name } => object.serialize_entry(ARGUMENT.as_str(), name),
+            Self::Name { name } => object.serialize_entry(NAME.as_str(), name),
+            Self::Need { name } => object.serialize_entry(NEED.as_str(), name),
+        }?;
+        object.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for Object {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        let mut parts = Map::deserialize(from)?.into_iter();
+        match (parts.next(), parts.next()) {
+            (Some((mark, Value::Number(id))), None) if mark == "$ref" => {
+                id.as_u64().map(|id| Self::Of { id })
+            }
+            (Some((mark, Value::String(name))), None) => match mark {
+                mark if mark == "$class" || mark == *NAME => Some(Self::Name { name }),
+                mark if mark == *ARGUMENT => Some(Self::Argument { name }),
+                mark if mark == *NEED => Some(Self::Need { name }),
+                _ => None,
+            },
+            _ => None,
+        }
+        .ok_or_else(|| D::Error::custom("this is no object of Python"))
+    }
 }
 
 impl Object {
@@ -315,7 +353,6 @@ impl<'de> Deserialize<'de> for Dict {
 }
 
 /// The members of a list, a tuple or a set.
-#[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
 pub(in crate::gateway) fn members(value: &Value) -> Option<&Vec<Value>> {
     match value {
         Value::Array(items) => Some(items),
@@ -344,7 +381,6 @@ impl<'de> Deserialize<'de> for AnyText {
 
 /// A value that is only a question: does Python take it for true?
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
 pub(in crate::gateway) struct Truth(pub(in crate::gateway) bool);
 
 impl<'de> Deserialize<'de> for Truth {

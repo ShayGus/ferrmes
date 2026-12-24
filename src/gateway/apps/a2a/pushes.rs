@@ -35,23 +35,26 @@ pub(in crate::gateway) const RULES: &[Rule] = &[
             Ok(())
         }
     ),
-    rpc!("_rpc_push_config_create", |ask| async {
-        let id = ask.word("taskId");
-        let part = |name: &str| ask.params.get(name).filter(|part| is_true(part));
-        let config = part("pushNotificationConfig").or_else(|| part("config"));
-        let url = text_of(config.and_then(|config| config.get("url")));
-        if id.is_empty() || url.is_empty() {
-            return Ok(ask.error(
-                ERR_INVALID_PARAMS,
-                "taskId and pushNotificationConfig.url required",
-            ));
+    rpc!(
+        "plugins.platforms.a2a.adapter:A2AAdapter._rpc_push_config_create",
+        |ask| async {
+            let id = ask.word("taskId");
+            let part = |name: &str| ask.params.get(name).filter(|part| is_true(part));
+            let config = part("pushNotificationConfig").or_else(|| part("config"));
+            let url = text_of(config.and_then(|config| config.get("url")));
+            if id.is_empty() || url.is_empty() {
+                return Ok(ask.error(
+                    ERR_INVALID_PARAMS,
+                    "taskId and pushNotificationConfig.url required",
+                ));
+            }
+            let saved = set(ask, &id, &url).await?;
+            Ok(match saved {
+                Value::Null => ask.error(ERR_TASK_NOT_FOUND, &format!("task not found: {id}")),
+                saved => ask.answer(&saved),
+            })
         }
-        let saved = set(ask, &id, &url).await?;
-        Ok(match saved {
-            Value::Null => ask.error(ERR_TASK_NOT_FOUND, &format!("task not found: {id}")),
-            saved => ask.answer(&saved),
-        })
-    }),
+    ),
     app!(
         "_push_config_op",
         |bot, req_id: Plain, params: Plain, agent: Option<Value>, peer: String| async {
@@ -64,24 +67,33 @@ pub(in crate::gateway) const RULES: &[Rule] = &[
             Ok(ask.answer(&shown))
         }
     ),
-    rpc!("_rpc_push_config_get", |ask| async {
-        let found = ask_for(ask, &ask.bot, "tasks.get_push_config").await?;
-        Ok(found.map_or_else(|error| error, |found| ask.answer(&found)))
-    }),
-    rpc!("_rpc_push_config_list", |ask| async {
-        let id = ask.word("taskId");
-        if id.is_empty() {
-            return Ok(ask.error(ERR_INVALID_PARAMS, "taskId required"));
+    rpc!(
+        "plugins.platforms.a2a.adapter:A2AAdapter._rpc_push_config_get",
+        |ask| async {
+            let found = ask_for(ask, &ask.bot, "tasks.get_push_config").await?;
+            Ok(found.map_or_else(|error| error, |found| ask.answer(&found)))
         }
-        let (slug, tenant, owner) = &ask.scope;
-        let args = (id, slug, tenant, owner);
-        let configs: Value = ask.bot.call("tasks.list_push_configs", args).await?;
-        Ok(ask.answer(&json!({"configs": configs, "nextPageToken": ""})))
-    }),
-    rpc!("_rpc_push_config_delete", |ask| async {
-        let found = ask_for(ask, &ask.bot, "tasks.delete_push_config").await?;
-        Ok(found.map_or_else(|error| error, |_| ask.answer(&json!({"deleted": true}))))
-    }),
+    ),
+    rpc!(
+        "plugins.platforms.a2a.adapter:A2AAdapter._rpc_push_config_list",
+        |ask| async {
+            let id = ask.word("taskId");
+            if id.is_empty() {
+                return Ok(ask.error(ERR_INVALID_PARAMS, "taskId required"));
+            }
+            let (slug, tenant, owner) = &ask.scope;
+            let args = (id, slug, tenant, owner);
+            let configs: Value = ask.bot.call("tasks.list_push_configs", args).await?;
+            Ok(ask.answer(&json!({"configs": configs, "nextPageToken": ""})))
+        }
+    ),
+    rpc!(
+        "plugins.platforms.a2a.adapter:A2AAdapter._rpc_push_config_delete",
+        |ask| async {
+            let found = ask_for(ask, &ask.bot, "tasks.delete_push_config").await?;
+            Ok(found.map_or_else(|error| error, |_| ask.answer(&json!({"deleted": true}))))
+        }
+    ),
     app!(
         "_send_push_notification",
         |bot, task_id: String, context_id: String, reply: Option<String>, state: String| async {
