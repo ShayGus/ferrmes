@@ -37,13 +37,7 @@ pub(super) const RULES: &[Rule] = &[
         |call, exc: HermesError, what: String| async {
             let gone: Option<Set<i64>> = call.need(":_PEER_GONE_ERRNOS");
             let error = Live::argument(call, "exc");
-            if !is_gone(
-                &error,
-                &exc,
-                &gone.map(|gone| gone.items).unwrap_or_default(),
-            )
-            .await?
-            {
+            if !is_gone(&error, &exc, &gone.map_or_default(|gone| gone.items)).await? {
                 return Err(exc);
             }
             tracing::debug!("StdioTransport {what} peer gone: {}", exc.text());
