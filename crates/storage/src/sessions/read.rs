@@ -11,7 +11,7 @@ use crate::{
 };
 
 pub(super) fn session(id: &SessionId, row: &Row<'_>) -> rusqlite::Result<Session> {
-    let _span = warn_span!("session").entered();
+    let _span = warn_span!("session", %id).entered();
     Ok(Session {
         id: id.clone(),
         source: columns::id(row, "source")?.unwrap_or_else(Source::unknown),

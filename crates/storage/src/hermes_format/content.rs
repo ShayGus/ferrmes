@@ -44,12 +44,11 @@ pub(crate) fn content_from_text(text: String) -> Content {
     let Some(json) = text.strip_prefix(JSON_PREFIX) else {
         return Content::Text(text);
     };
-    match json::from_str::<serde_json::Value>(json) {
-        Ok(value) => value.into(),
-        Err(_) => {
-            warn!("the stored content is damaged, so it stays as it is");
-            Content::Text(text)
-        }
+    if let Ok(value) = json::from_str::<serde_json::Value>(json) {
+        value.into()
+    } else {
+        warn!("the stored content is damaged, so it stays as it is");
+        Content::Text(text)
     }
 }
 

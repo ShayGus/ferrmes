@@ -123,16 +123,14 @@ These things do not work yet. The first function that needs one of them must add
 
 `store_oracle.py` does the same steps on the storage of Hermes that a Rust test does on `crates/storage`. The steps are in `crates/storage/tests/hermes/steps.json`, and the answers of Hermes in `answers.json` beside it: the errors, the rows in the file and what a read gives. The Rust test needs no Python. It replaces times of the run and random names in the same way as the script.
 
-The recorded steps and answers are the contract for the port. Keep them unchanged when fixing Rust behavior. To check them independently against Hermes, run from the root of the repository with the environment from the [first section](#make-the-test-environment-one-time), writing to a separate directory and comparing with the checked-in files:
+A fix of the Rust code never changes the steps or the answers.
+
+Run it from the root of the repository after a change of the steps, with the environment from the [first section](#make-the-test-environment-one-time):
 
 ```
-oracle_output=$(mktemp -d "$PWD/.store-oracle.XXXXXX")
-mkdir "$oracle_output/home"
-export HERMES_HOME="$oracle_output/home"
-test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes answers crates/storage/tests/hermes/steps.json > "$oracle_output/answers.json"
-diff -u crates/storage/tests/hermes/answers.json "$oracle_output/answers.json"
-test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes schema > "$oracle_output/tables.sql"
-diff -u crates/storage/src/schema/tables.sql "$oracle_output/tables.sql"
+export HERMES_HOME=$(mktemp -d)
+test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes answers crates/storage/tests/hermes/steps.json > crates/storage/tests/hermes/answers.json
+test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes schema > crates/storage/src/schema/tables.sql
 test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes read HOME/state.db CHAT    # what Hermes reads from a file of Rust
 ```
 

@@ -387,10 +387,11 @@ fn the_log_names_a_damaged_column_but_not_its_value() {
     let (home, path) = home_with_session();
     let conn = Connection::open(&path).unwrap();
     conn.execute_batch(
-        "INSERT INTO messages (id, session_id, role, content, timestamp, token_count, tool_calls, tool_call_uids)
-         VALUES (987654321, 's', 'user', 'text', 8.4e252, -918273645, '\"private\"', '{\"private\": 1}')",
+        "INSERT INTO messages (session_id, role, content, timestamp, token_count, tool_calls, tool_call_uids)
+         VALUES ('s', 'user', 'text', 8.4e252, -918273645, '\"private\"', '{\"private\": 1}')",
     )
     .unwrap();
+    let row_id = conn.last_insert_rowid();
     let store = Store::open(&path, None).unwrap();
     let log = log_of(&home, || {
         store.messages(&id("s")).unwrap();
@@ -398,7 +399,8 @@ fn the_log_names_a_damaged_column_but_not_its_value() {
     for column in ["token_count", "timestamp", "tool_calls", "tool_call_uids"] {
         assert!(log.contains(column), "{column} is missing in: {log}");
     }
-    for private in ["private", "8.4", "918273645", "987654321"] {
+    assert!(log.contains(&format!("id={row_id}")), "{log}");
+    for private in ["private", "8.4", "918273645"] {
         assert!(!log.contains(private), "{log}");
     }
 }
@@ -419,16 +421,16 @@ fn log_of(home: &TempDir, work: impl FnOnce()) -> String {
 fn a_damaged_time_is_in_the_log_and_a_missing_one_is_not() {
     let (home, path) = home_with_session();
     let mut store = Store::open(&path, None).unwrap();
-    store.create_session(&session("private-session-marker")).unwrap();
+    store.create_session(&session("damaged")).unwrap();
     let conn = Connection::open(&path).unwrap();
     conn.execute(
         "UPDATE sessions SET started_at = 8.4e252, ended_at = 8.4e252,
-         message_count = -918273645, tool_call_count = -918273645 WHERE id = 'private-session-marker'",
+         message_count = -918273645, tool_call_count = -918273645 WHERE id = 'damaged'",
         [],
     )
     .unwrap();
     let log = log_of(&home, || {
-        for name in ["s", "private-session-marker"] {
+        for name in ["s", "damaged"] {
             assert_eq!(store.session(&id(name)).unwrap().unwrap().ended_at, None);
         }
     });
@@ -437,7 +439,8 @@ fn a_damaged_time_is_in_the_log_and_a_missing_one_is_not() {
         assert!(log.contains(column), "{log}");
     }
     assert!(log.contains("WARN") && log.contains("damaged"), "{log}");
-    for private in ["8.4", "918273645", "private-session-marker"] {
+    assert!(log.contains("id=damaged"), "{log}");
+    for private in ["8.4", "918273645"] {
         assert!(!log.contains(private), "{log}");
     }
 }
@@ -547,7 +550,7 @@ fn scalar_integers_must_fit_sqlite_but_json_integers_need_not() {
             store.append_batch(&id("s"), &group),
             Err(StoreError::ContentIntegerOutOfRange)
         ));
-        assert!(store.messages(&id("s")).unwrap().is_empty());
+        assert_eq!(store.messages(&id("s")).unwrap(), Vec::new());
         assert_eq!(store.session(&id("s")).unwrap().unwrap().message_count, 0);
     }
     let contents = [

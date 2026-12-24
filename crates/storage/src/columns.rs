@@ -1,8 +1,8 @@
 //! Reads the cells of a row.
 //!
 //! `SQLite` can have a value of each type in each cell, and Python takes it as it is. Rust does not, so a damaged cell
-//! counts as empty: it must not hide the rest of a chat. The log names the column but never the value, because a value
-//! can be private.
+//! counts as empty: it must not hide the rest of a chat. The log names the row and the column but never the value
+//! of the cell, because a value can be private.
 
 use ferrmes_types::Timestamp;
 use rusqlite::{Row, types::FromSql};
@@ -30,12 +30,11 @@ pub(crate) fn timestamp(row: &Row<'_>, column: &str) -> rusqlite::Result<Option<
     let Some(seconds) = value::<f64>(row, column)? else {
         return Ok(None);
     };
-    match Timestamp::try_from(seconds) {
-        Ok(time) => Ok(Some(time)),
-        Err(_) => {
-            warn!(column, "a stored time is damaged, so it is not used");
-            Ok(None)
-        }
+    if let Ok(time) = Timestamp::try_from(seconds) {
+        Ok(Some(time))
+    } else {
+        warn!(column, "a stored time is damaged, so it is not used");
+        Ok(None)
     }
 }
 

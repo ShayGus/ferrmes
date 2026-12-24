@@ -15,7 +15,7 @@ use crate::{
 
 pub(super) fn message(row: &Row<'_>) -> rusqlite::Result<StoredMessage> {
     let id = row.get("id")?;
-    let _span = warn_span!("message").entered();
+    let _span = warn_span!("message", id).entered();
     let body = OtherMessage {
         role: columns::value::<String>(row, "role")?
             .unwrap_or_default()
