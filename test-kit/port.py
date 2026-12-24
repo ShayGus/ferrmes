@@ -5,7 +5,11 @@ usage: port.py FOLDER MODULE...
 
 FOLDER is a folder of a package, such as `crates/storage/src/base`. Each module gives one file there, and `mod.rs` has
 the list of all names (`NAMES`). `cargo fmt` runs over them. A function that the script cannot write stops it, with the
-name and the line.
+name and the line. The script leaves out each function that Rust has in another folder, such as a rule. So a function
+that needs other code than Python has gets it there, by hand.
+
+The next steps for a new module: put it into `HELPERS` in `test-kit/snapshot.py` and run that script, give `NAMES` of the
+folder to `World::new`, and compare the functions with Python in `crates/stdlib/tests/python/cases`, see `stdlib.py`.
 
 The Rust code does what the Python code says, step by step: a local name is a `Val`, an operator or a call is a function
 of `crates/stdlib/src/code.rs`, and `try`, `with` and loops are blocks that give a `Flow`. A name of the module goes
@@ -26,6 +30,8 @@ import sys
 import types
 from collections import Counter
 from pathlib import Path
+
+import pieces
 
 KIT = Path(__file__).resolve().parent
 HERMES = (KIT / "hermes").resolve()
@@ -192,8 +198,8 @@ def is_generator(function):
 
 
 class Module:
-    def __init__(self, name):
-        self.name = name
+    def __init__(self, name, done):
+        self.name, self.done = name, done
         self.real = importlib.import_module(name)
         self.path = Path(self.real.__file__)
         self.tree = ast.parse(self.path.read_text())
@@ -207,7 +213,7 @@ class Module:
         for _, _, code in self.functions:
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")
-        lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in self.functions if "<" not in name]
+        lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in self.functions if "<locals>" not in name]
         lines += ["];", ""]
         return "\n".join(lines)
 
@@ -215,17 +221,37 @@ class Module:
         for node in body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 decorators = {ast.unparse(part).rpartition(".")[2] for part in node.decorator_list}
-                if "overload" not in decorators:
-                    end = next((f".{part}" for part in decorators if part in ("setter", "deleter")), "")
-                    self.function(node, f"{self.name}:{owner}{node.name}{end}", klass, None)
+                end = next((f".{part}" for part in decorators if part in ("setter", "deleter")), "")
+                name = f"{self.name}:{owner}{node.name}{end}"
+                if "overload" not in decorators and name not in self.done:
+                    self.function(node, name, klass, None)
+                self.lambdas([*node.decorator_list, node.args], owner, klass)
             elif isinstance(node, ast.ClassDef):
                 self.walk(node.body, f"{owner}{node.name}.", f"{owner}{node.name}")
+                self.lambdas([*node.bases, *node.decorator_list], owner, klass)
             elif isinstance(node, (ast.If, ast.Try)):
                 is_typing = isinstance(node, ast.If) and "TYPE_CHECKING" in ast.unparse(node.test)
                 self.walk([] if is_typing else node.body, owner, klass)
                 self.walk(node.orelse, owner, klass)
                 for handler in getattr(node, "handlers", ()):
                     self.walk(handler.body, owner, klass)
+            else:
+                self.lambdas([node], owner, klass)
+
+    def lambdas(self, nodes, owner, klass):
+        """The functions without a name outside of all functions. They have the names of `snapshot.py`."""
+        for node in nodes:
+            for part in self.outer_lambdas(node):
+                line = [other for other in ast.walk(self.tree) if isinstance(other, ast.Lambda) and other.lineno == part.lineno]
+                place = sorted(line, key=lambda other: other.col_offset).index(part) + 1
+                name = f"{self.name}:{owner}<lambda>:{part.lineno}" + (f":{place}" if place > 1 else "")
+                if name not in self.done:
+                    self.function(part, name, klass, None)
+
+    def outer_lambdas(self, node):
+        if isinstance(node, ast.Lambda):
+            return [node]
+        return [found for part in ast.iter_child_nodes(node) for found in self.outer_lambdas(part)]
 
     def rust_name(self, name):
         """A name for the function that the file does not have yet."""
@@ -1186,10 +1212,10 @@ def main():
     sys.path.insert(0, str(HERMES))
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    files = {}
+    files, done = {}, pieces.in_rust(without=folder.resolve())
     for name in names:
         file = re.sub(r"_+", "_", name.split(".", 1)[-1].replace(".", "_")).strip("_")
-        files[file] = Module(name).write()
+        files[file] = Module(name, done).write()
     for file, code in files.items():
         (folder / f"{file}.rs").write_text(code)
     known = sorted(path.stem for path in folder.glob("*.rs") if path.stem != "mod")
