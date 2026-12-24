@@ -329,7 +329,7 @@ fn collect_working_diff(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?
             {
-                e = error_6.clone().into();
+                e = Val::from(error_6.clone());
                 done_3 = block(async {
                     return Ok(Flow::Return({
                         let new_7 = NewDict::default();
@@ -546,7 +546,7 @@ fn collect_working_diff(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
             } else if takes(world, &error_25, &world.name("builtins:OSError")?).await? {
-                e = error_25.clone().into();
+                e = Val::from(error_25.clone());
                 done_17 = block(async {
                     return Ok(Flow::Return({
                         let new_27 = NewDict::default();

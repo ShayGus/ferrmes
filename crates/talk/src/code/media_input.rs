@@ -1090,7 +1090,7 @@ fn encode_audio(mut locals: Locals) -> BoxFuture<'static, Result> {
                 )
                 .await?
                 {
-                    exc = error_8.clone().into();
+                    exc = Val::from(error_8.clone());
                     done_6 = block(async {
                         return Err(raised_from(
                             world,
@@ -1216,7 +1216,7 @@ fn file_errors(locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_2) = &done_1 {
             let error_2 = error_2.clone();
             if takes(world, &error_2, &world.name("builtins:OSError")?).await? {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     return Err(raised_from(
                         world,
@@ -1676,7 +1676,7 @@ fn check_readable(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_2) = &done_1 {
             let error_2 = error_2.clone();
             if takes(world, &error_2, &world.name("builtins:ValueError")?).await? {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     return Err(raised_from(
                         world,
@@ -1853,7 +1853,7 @@ fn extract_frames(mut locals: Locals) -> BoxFuture<'static, Result> {
                 )
                 .await?
                 {
-                    exc = error_6.clone().into();
+                    exc = Val::from(error_6.clone());
                     done_5 = block(async {
                         return Err(raised_from(
                             world,
@@ -2114,7 +2114,7 @@ fn prepare_video_2(mut locals: Locals) -> BoxFuture<'static, Result> {
                     )
                     .await?
                     {
-                        let exc = error_9.clone().into();
+                        let exc = Val::from(error_9.clone());
                         done_8 = block(async {
                             sound = {
                                 let mut shown_10 = String::new();
@@ -2347,7 +2347,7 @@ fn build_native_media_parts(mut locals: Locals) -> BoxFuture<'static, Result> {
                 )
                 .await?
                 {
-                    exc = error_12.clone().into();
+                    exc = Val::from(error_12.clone());
                     done_11 = block(async {
                         world
                             .call(

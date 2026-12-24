@@ -373,7 +373,7 @@ fn canonical_json(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?
             {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     return Err(raised_from(
                         world,
@@ -3554,7 +3554,7 @@ fn validate_stored(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?
             {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     return Err(raised_from(
                         world,

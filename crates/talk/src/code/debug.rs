@@ -990,7 +990,7 @@ fn upload_to_pastebin(mut locals: Locals) -> BoxFuture<'static, Result> {
             if let Err(error_6) = &done_5 {
                 let error_6 = error_6.clone();
                 if takes(world, &error_6, &world.name("builtins:Exception")?).await? {
-                    exc = error_6.clone().into();
+                    exc = Val::from(error_6.clone());
                     done_5 = block(async {
                         world
                             .call(
@@ -1577,7 +1577,7 @@ fn capture_log_snapshot(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_9) = &done_1 {
             let error_9 = error_9.clone();
             if takes(world, &error_9, &world.name("builtins:Exception")?).await? {
-                let exc = error_9.clone().into();
+                let exc = Val::from(error_9.clone());
                 done_1 = block(async {
                     let error = call(
                         world,
@@ -2185,6 +2185,7 @@ fn build_debug_share(mut locals: Locals) -> BoxFuture<'static, Result> {
         let world = &locals.world();
         let log_lines = locals.take("log_lines");
         let expiry = locals.take("expiry");
+        let mut _redact = locals.take("redact");
         let collect_public_summary = world
             .look_up("hermes_cli.debug_summary:collect_public_summary")
             .await?;
@@ -2627,7 +2628,7 @@ fn run_debug_share(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_8) = &done_7 {
             let error_8 = error_8.clone();
             if takes(world, &error_8, &world.name("builtins:RuntimeError")?).await? {
-                let exc = error_8.clone().into();
+                let exc = Val::from(error_8.clone());
                 done_7 = block(async {
                     call(
                         world,
@@ -3001,7 +3002,7 @@ fn run_debug_share_nous(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_2) = &done_1 {
             let error_2 = error_2.clone();
             if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
 let edge_block = world.look_up("pm.network:edge_block").await?;
 let error = call(world, "hermes_cli.debug:redact_debug_support_text", Args::new([exc.clone()])).await?;
@@ -3153,7 +3154,7 @@ fn run_debug_delete(mut locals: Locals) -> BoxFuture<'static, Result> {
             if let Err(error_6) = &done_3 {
                 let error_6 = error_6.clone();
                 if takes(world, &error_6, &world.name("builtins:ValueError")?).await? {
-                    exc = error_6.clone().into();
+                    exc = Val::from(error_6.clone());
                     done_3 = block(async {
                         call(
                             world,
@@ -3181,7 +3182,7 @@ fn run_debug_delete(mut locals: Locals) -> BoxFuture<'static, Result> {
                     })
                     .await;
                 } else if takes(world, &error_6, &world.name("builtins:Exception")?).await? {
-                    exc = error_6.clone().into();
+                    exc = Val::from(error_6.clone());
                     done_3 = block(async {
                         safe_url = call(
                             world,

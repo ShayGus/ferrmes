@@ -988,7 +988,7 @@ fn durable_turn_lease_refresh_tick(mut locals: Locals) -> BoxFuture<'static, Res
         if let Err(error_2) = &done_1 {
             let error_2 = error_2.clone();
             if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
 if world.is_true(&world.call(&world.get(&this, "stop").await?, "is_set", Args::default()).await?).await? {
 return Ok(Flow::Return(Val::Bool(false)));

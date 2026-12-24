@@ -529,7 +529,7 @@ fn ensure_started_for_tool(locals: Locals) -> BoxFuture<'static, Result> {
             if let Err(error_2) = &done_1 {
                 let error_2 = error_2.clone();
                 if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
-                    exc = error_2.clone().into();
+                    exc = Val::from(error_2.clone());
                     done_1 = block(async {
                         world
                             .call(
@@ -574,7 +574,7 @@ fn ensure_started_for_tool(locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_4) = &done_3 {
             let error_4 = error_4.clone();
             if takes(world, &error_4, &world.name("builtins:Exception")?).await? {
-                exc = error_4.clone().into();
+                exc = Val::from(error_4.clone());
                 done_3 = block(async {
                     world
                         .call(

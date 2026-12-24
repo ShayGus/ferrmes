@@ -890,7 +890,7 @@ fn apply_one(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_2) = &done_1 {
             let error_2 = error_2.clone();
             if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
-                let e = error_2.clone().into();
+                let e = Val::from(error_2.clone());
                 done_1 = block(async {
                     return Ok(Flow::Return(Val::tuple([
                         Val::Bool(false),
@@ -1189,7 +1189,7 @@ fn set_approval(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_6) = &done_4 {
             let error_6 = error_6.clone();
             if takes(world, &error_6, &world.name("builtins:Exception")?).await? {
-                let e = error_6.clone().into();
+                let e = Val::from(error_6.clone());
                 done_4 = block(async {
                     return Ok(Flow::Return({
                         let mut shown_7 = String::new();

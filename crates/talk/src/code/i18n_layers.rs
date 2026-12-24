@@ -948,7 +948,7 @@ fn overlay_layer(mut locals: Locals) -> BoxFuture<'static, Result> {
             if let Err(error_6) = &done_5 {
                 let error_6 = error_6.clone();
                 if takes(world, &error_6, &world.name("builtins:Exception")?).await? {
-                    let exc = error_6.clone().into();
+                    let exc = Val::from(error_6.clone());
                     done_5 = block(async {
                         world
                             .call(

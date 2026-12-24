@@ -922,7 +922,7 @@ fn gate(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?
             {
-                let exc = error_4.clone().into();
+                let exc = Val::from(error_4.clone());
                 done_3 = block(async {
                     let operation = if equal(world, &verb, &text("rm")).await? {
                         text("remove")
@@ -1003,7 +1003,7 @@ fn set_(mut locals: Locals) -> BoxFuture<'static, Result> {
             if let Err(error_2) = &done_1 {
                 let error_2 = error_2.clone();
                 if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
-                    let exc = error_2.clone().into();
+                    let exc = Val::from(error_2.clone());
                     done_1 = block(async {
                         world
                             .call(

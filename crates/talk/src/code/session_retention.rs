@@ -69,7 +69,7 @@ fn finish_prune(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_2) = &done_1 {
             let error_2 = error_2.clone();
             if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     let new_3 = ids.clone();
                     put_item(
@@ -121,7 +121,7 @@ fn prune_with_cleanup(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_2) = &done_1 {
             let error_2 = error_2.clone();
             if takes(world, &error_2, &world.name("builtins:BaseException")?).await? {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
 let mut committed = Val::None;
 if world.is_true(&{ committed = call(world, "builtins:getattr", Args::new([exc.clone(), text("committed_ids"), Val::tuple([])])).await?; committed.clone() }).await? {
@@ -132,7 +132,7 @@ Ok(Flow::Next)
 if let Err(error_4) = &done_3 {
 let error_4 = error_4.clone();
 if takes(world, &error_4, &world.name("builtins:Exception")?).await? {
-let cleanup_error = error_4.clone().into();
+let cleanup_error = Val::from(error_4.clone());
 done_3 = block(async {
 world.call(&world.look_up("session_retention:logger").await?, "warning", Args::new([text("Cleanup after partial session prune failed: %s"), cleanup_error.clone()])).await?;
 Ok(Flow::Next)

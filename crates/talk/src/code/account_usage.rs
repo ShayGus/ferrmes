@@ -2750,7 +2750,7 @@ fn fetch_codex_account_usage_impl(mut locals: Locals) -> BoxFuture<'static, Resu
             )
             .await?
             {
-                let exc = error_7.clone().into();
+                let exc = Val::from(error_7.clone());
                 done_6 = block(async {
                     if !equal(
                         world,
@@ -3573,7 +3573,7 @@ return Ok(Flow::Return(call(world, "agent.account_usage:_unavailable", Args::new
                     )
                     .await?
                     {
-                        exc = error_20.clone().into();
+                        exc = Val::from(error_20.clone());
                         done_12 = block(async {
                             if (!equal(
                                 world,
@@ -3654,7 +3654,7 @@ return Ok(Flow::Return(call(world, "agent.account_usage:_unavailable", Args::new
             )
             .await?
             {
-                exc = error_26.clone().into();
+                exc = Val::from(error_26.clone());
                 done_6 = block(async {
 let code_ = world.get(&exc, "response.status_code").await?;
 if contains(world, &Val::tuple([Val::Int(401), Val::Int(403)]), &code_).await? {
@@ -3671,7 +3671,7 @@ shown_28.push_str(") — try again shortly.");
 Val::from(shown_28) }])).await?));
 }).await;
             } else if takes(world, &error_26, &world.name("builtins:Exception")?).await? {
-                exc = error_26.clone().into();
+                exc = Val::from(error_26.clone());
                 done_6 = block(async {
                     return Ok(Flow::Return(
                         call(
@@ -4105,7 +4105,7 @@ fn fetch_anthropic_account_usage(mut locals: Locals) -> BoxFuture<'static, Resul
             )
             .await?
             {
-                let exc = error_6.clone().into();
+                let exc = Val::from(error_6.clone());
                 done_5 = block(async {
                     if (!equal(
                         world,
@@ -4398,7 +4398,7 @@ fn fetch_openrouter_account_usage(mut locals: Locals) -> BoxFuture<'static, Resu
                 )
                 .await?
                 {
-                    let exc = error_9.clone().into();
+                    let exc = Val::from(error_9.clone());
                     done_8 = block(async {
                         if equal(
                             world,
@@ -5158,7 +5158,7 @@ fn fetch_account_usage(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_4) = &done_3 {
             let error_4 = error_4.clone();
             if takes(world, &error_4, &world.name("builtins:Exception")?).await? {
-                let exc = error_4.clone().into();
+                let exc = Val::from(error_4.clone());
                 done_3 = block(async {
 let limited = call(world, "agent.account_usage:_as_rate_limited", Args::new([exc.clone()])).await?;
 if !limited.is_none() {

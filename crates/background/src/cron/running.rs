@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ferrmes_access::access::ask::{Done, ask, except, must, set_name, things};
 use ferrmes_base::{
-    python,
+    files, python,
     rules::{
         HermesError, Rule,
         live::Live,
@@ -304,6 +304,46 @@ pub async fn release(
             .map(drop)
     })
     .await
+}
+
+/// A run that has the claim of its job, in the table of these runs.
+pub struct Owned<'a, 'b> {
+    key: Key,
+    token: &'b Live<'a>,
+}
+
+impl<'a, 'b> Owned<'a, 'b> {
+    pub async fn enter(near: &Live<'a>, id: &str, owner: &str, token: &'b Live<'a>) -> Done<Self> {
+        let home = home(near).await?;
+        let home = HermesPath {
+            path: files::resolve(&home.path),
+        };
+        let key = key_of(near, id, None).await?;
+        let owner = (!owner.is_empty()).then_some(owner);
+        locked(near, async {
+            let runs = state(near, "_running_fire_owners")
+                .part_of("setdefault", (&key, json!({})))
+                .await?;
+            let items = (owner, home);
+            runs.put("", token, Tuple { items }).await
+        })
+        .await?;
+        Ok(Self { key, token })
+    }
+
+    pub async fn leave(self, near: &Live<'a>) -> Done<()> {
+        locked(near, async {
+            let Some(runs) = entry(near, "_running_fire_owners", &self.key).await? else {
+                return Ok(());
+            };
+            runs.make("pop", (self.token, Value::Null)).await?;
+            if runs.length().await? == 0 {
+                forget(near, "_running_fire_owners", &self.key).await?;
+            }
+            Ok(())
+        })
+        .await
+    }
 }
 
 async fn forget_run(near: &Live<'_>, key: &Key) -> Done<()> {

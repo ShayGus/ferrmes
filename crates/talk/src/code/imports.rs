@@ -59,7 +59,7 @@ fn import_int_or_none(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?
             {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     return Err(raised_from(
                         world,
@@ -255,7 +255,7 @@ fn import_json_object_or_none(mut locals: Locals) -> BoxFuture<'static, Result> 
                 )
                 .await?
                 {
-                    exc = error_3.clone().into();
+                    exc = Val::from(error_3.clone());
                     done_2 = block(async {
                         return Err(raised_from(
                             world,
@@ -366,7 +366,7 @@ fn import_json_object_or_none(mut locals: Locals) -> BoxFuture<'static, Result> 
             )
             .await?
             {
-                exc = error_9.clone().into();
+                exc = Val::from(error_9.clone());
                 done_8 = block(async {
                     return Err(raised_from(
                         world,
@@ -1024,7 +1024,7 @@ fn validate_import_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
             if let Err(error_8) = &done_7 {
                 let error_8 = error_8.clone();
                 if takes(world, &error_8, &world.name("builtins:ValueError")?).await? {
-                    exc = error_8.clone().into();
+                    exc = Val::from(error_8.clone());
                     done_7 = block(async {
                         item_ = {
                             let new_9 = NewDict::default();

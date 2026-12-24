@@ -2462,7 +2462,7 @@ fn render_inline_image(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_5) = &done_1 {
             let error_5 = error_5.clone();
             if takes(world, &error_5, &world.name("builtins:Exception")?).await? {
-                let exc = error_5.clone().into();
+                let exc = Val::from(error_5.clone());
                 done_1 = block(async {
                     world
                         .call(

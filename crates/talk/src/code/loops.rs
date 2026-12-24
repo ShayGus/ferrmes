@@ -42,6 +42,7 @@ fn lambda_4(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
         let world = &locals.world();
         let hb = locals.take("hb");
+        let mut state = Val::None;
         Ok(
             if world
                 .is_true(&{
@@ -69,6 +70,7 @@ fn lambda_5(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
         let world = &locals.world();
         let hb = locals.take("hb");
+        let mut state = Val::None;
         Ok(
             if world
                 .is_true(&{

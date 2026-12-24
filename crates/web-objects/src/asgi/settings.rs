@@ -24,7 +24,7 @@ const LOG: &str = "hermes_cli.web_server_lifecycle";
 /// So many clients can wait for a connection.
 pub(super) const BACKLOG: i32 = 2048;
 /// The largest message of a web socket. The Desktop app sends a whole file in one of them.
-const MOST: usize = 384 << 20;
+pub(super) const MOST: usize = 384 << 20;
 /// The pings when the settings say nothing.
 const PING: Duration = Duration::from_secs(20);
 /// A proxy ends a quiet connection after about this time. A lost client must be found before that.

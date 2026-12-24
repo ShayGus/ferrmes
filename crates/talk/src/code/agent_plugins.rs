@@ -325,7 +325,7 @@ fn server_declarations(mut locals: Locals) -> BoxFuture<'static, Result> {
             if let Err(error_18) = &done_16 {
                 let error_18 = error_18.clone();
                 if takes(world, &error_18, &world.name("builtins:ValueError")?).await? {
-                    exc = error_18.clone().into();
+                    exc = Val::from(error_18.clone());
                     done_16 = block(async {
                         return Err(raised_from(
                             world,
@@ -705,7 +705,7 @@ fn server_costs(mut locals: Locals) -> BoxFuture<'static, Result> {
             if let Err(error_10) = &done_8 {
                 let error_10 = error_10.clone();
                 if takes(world, &error_10, &world.name("builtins:ValueError")?).await? {
-                    exc = error_10.clone().into();
+                    exc = Val::from(error_10.clone());
                     done_8 = block(async {
                         return Err(raised_from(
                             world,
@@ -898,7 +898,7 @@ fn read_json_object(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?
             {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     return Err(raised_from(
                         world,
@@ -1514,7 +1514,7 @@ fn parse_skill_frontmatter(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_2) = &done_1 {
             let error_2 = error_2.clone();
             if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     return Err(raised_from(
                         world,
@@ -1636,7 +1636,7 @@ fn discover_skills(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_2) = &done_1 {
             let error_2 = error_2.clone();
             if takes(world, &error_2, &world.name("builtins:OSError")?).await? {
-                exc = error_2.clone().into();
+                exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     world
                         .call(
@@ -1720,7 +1720,7 @@ fn discover_skills(mut locals: Locals) -> BoxFuture<'static, Result> {
                     )
                     .await?
                     {
-                        exc = error_7.clone().into();
+                        exc = Val::from(error_7.clone());
                         done_6 = block(async {
                             error = {
                                 let mut shown_8 = String::new();
@@ -2041,7 +2041,7 @@ fn resolve_scoped_path(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?
             {
-                let exc = error_8.clone().into();
+                let exc = Val::from(error_8.clone());
                 done_7 = block(async {
                     return Err(raised_from(
                         world,
@@ -2204,7 +2204,7 @@ fn validate_remote_url(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_2) = &done_1 {
             let error_2 = error_2.clone();
             if takes(world, &error_2, &world.name("builtins:ValueError")?).await? {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     return Err(raised_from(
                         world,
@@ -2960,7 +2960,7 @@ fn discover_mcp(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_2) = &done_1 {
             let error_2 = error_2.clone();
             if takes(world, &error_2, &world.name("builtins:ValueError")?).await? {
-                exc = error_2.clone().into();
+                exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     world
                         .call(
@@ -3095,7 +3095,7 @@ fn discover_mcp(mut locals: Locals) -> BoxFuture<'static, Result> {
                 )
                 .await?
                 {
-                    exc = error_9.clone().into();
+                    exc = Val::from(error_9.clone());
                     done_8 = block(async {
                         world
                             .call(

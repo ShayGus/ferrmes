@@ -827,7 +827,7 @@ Ok(Flow::Next)
 if let Err(error_19) = &done_13 {
 let error_19 = error_19.clone();
 if takes(world, &error_19, &enveloperefusederror).await? {
-let exc = error_19.clone().into();
+let exc = Val::from(error_19.clone());
 done_13 = block(async {
 return Ok(Flow::Return(call(world, "json:dumps", Args::new([{ let new_20 = NewDict::default();
 new_20.put(text("error"), call(world, "builtins:str", Args::new([exc.clone()])).await?);
@@ -1534,7 +1534,7 @@ fn admit_live_dm(mut locals: Locals) -> BoxFuture<'static, Result> {
             if let Err(error_2) = &done_1 {
                 let error_2 = error_2.clone();
                 if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
-                    exc = error_2.clone().into();
+                    exc = Val::from(error_2.clone());
                     done_1 = block(async {
                         return Err(raised_from(
                             world,
@@ -1784,7 +1784,7 @@ fn admit_live_dm(mut locals: Locals) -> BoxFuture<'static, Result> {
             if let Err(error_11) = &done_10 {
                 let error_11 = error_11.clone();
                 if takes(world, &error_11, &gatewayrpcerror).await? {
-                    exc = error_11.clone().into();
+                    exc = Val::from(error_11.clone());
                     done_10 = block(async {
                         if (!equal(
                             world,
@@ -1823,7 +1823,7 @@ fn admit_live_dm(mut locals: Locals) -> BoxFuture<'static, Result> {
                     })
                     .await;
                 } else if takes(world, &error_11, &predialerror).await? {
-                    exc = error_11.clone().into();
+                    exc = Val::from(error_11.clone());
                     done_10 = block(async {
                         if !world.is_true(&pinned_now).await? {
                             return Err(error_11.clone());
@@ -2573,7 +2573,7 @@ fn run_delivery(mut locals: Locals) -> BoxFuture<'static, Result> {
                     )
                     .await?
                     {
-                        let exc = error_3.clone().into();
+                        let exc = Val::from(error_3.clone());
                         done_2 = block(async {
                             call(
                                 world,
@@ -2598,7 +2598,7 @@ fn run_delivery(mut locals: Locals) -> BoxFuture<'static, Result> {
                     )
                     .await?
                     {
-                        let exc = error_3.clone().into();
+                        let exc = Val::from(error_3.clone());
                         done_2 = block(async {
                             call(
                                 world,
@@ -2615,7 +2615,7 @@ fn run_delivery(mut locals: Locals) -> BoxFuture<'static, Result> {
                         })
                         .await;
                     } else if takes(world, &error_3, &world.name("builtins:Exception")?).await? {
-                        let exc = error_3.clone().into();
+                        let exc = Val::from(error_3.clone());
                         done_2 = block(async {
                             call(
                                 world,
@@ -2916,7 +2916,7 @@ fn start_delivery(mut locals: Locals) -> BoxFuture<'static, Result> {
                 )
                 .await?
                 {
-                    let exc = error_2.clone().into();
+                    let exc = Val::from(error_2.clone());
                     done_1 = block(async {
                         return Ok(Flow::Return(
                             call(
@@ -2929,7 +2929,7 @@ fn start_delivery(mut locals: Locals) -> BoxFuture<'static, Result> {
                     })
                     .await;
                 } else if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
-                    let exc = error_2.clone().into();
+                    let exc = Val::from(error_2.clone());
                     done_1 = block(async {
                         return Ok(Flow::Return(
                             call(
@@ -3385,7 +3385,7 @@ new_14.done() }])).await?));
         if let Err(error_16) = &done_3 {
             let error_16 = error_16.clone();
             if takes(world, &error_16, &world.name("builtins:Exception")?).await? {
-                let exc = error_16.clone().into();
+                let exc = Val::from(error_16.clone());
                 done_3 = block(async {
                     world
                         .call(
@@ -3632,7 +3632,7 @@ fn persist_reply_when_done_run(mut locals: Locals) -> BoxFuture<'static, Result>
         if let Err(error_4) = &done_2 {
             let error_4 = error_4.clone();
             if takes(world, &error_4, &world.name("builtins:Exception")?).await? {
-                let exc = error_4.clone().into();
+                let exc = Val::from(error_4.clone());
                 done_2 = block(async {
 world.call(&world.look_up("bots.dm_delivery:logger").await?, "warning", Args::new([text("message_agent: could not persist the reply of %s into session %s: %s"), proc_id.get(), session_id.get(), exc.clone()])).await?;
 Ok(Flow::Next)
@@ -3973,7 +3973,7 @@ fn delivery_main(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_8) = &done_5 {
             let error_8 = error_8.clone();
             if takes(world, &error_8, &world.name("builtins:Exception")?).await? {
-                let exc = error_8.clone().into();
+                let exc = Val::from(error_8.clone());
                 done_5 = block(async {
                     let delivery_failure_reason = world
                         .look_up("bots.failure_reasons:delivery_failure_reason")

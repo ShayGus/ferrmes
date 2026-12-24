@@ -932,7 +932,7 @@ fn fetch_portal_state(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_4) = &done_3 {
             let error_4 = error_4.clone();
             if takes(world, &error_4, &world.get(&nb, "BillingAuthError").await?).await? {
-                let exc = error_4.clone().into();
+                let exc = Val::from(error_4.clone());
                 done_3 = block(async {
                     return Ok(Flow::Return(
                         world
@@ -955,7 +955,7 @@ fn fetch_portal_state(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
             } else if takes(world, &error_4, &world.get(&nb, "BillingError").await?).await? {
-                let exc = error_4.clone().into();
+                let exc = Val::from(error_4.clone());
                 done_3 = block(async {
                     world
                         .call(
@@ -995,7 +995,7 @@ fn fetch_portal_state(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
             } else if takes(world, &error_4, &world.name("builtins:Exception")?).await? {
-                let exc = error_4.clone().into();
+                let exc = Val::from(error_4.clone());
                 done_3 = block(async {
                     world
                         .call(

@@ -2,6 +2,7 @@
 
 #![allow(
     unused_assignments,
+    unused_parens,
     reason = "a script writes these files, line by line from Python"
 )]
 
@@ -11,6 +12,7 @@ mod agent_plugins;
 mod audio_container;
 mod automation;
 mod auxiliary_task_config;
+mod banner;
 mod billing_links;
 mod billing_usage;
 mod billing_view;
@@ -110,6 +112,7 @@ pub static NAMES: &[Names] = &[
     audio_container::NAMES,
     automation::NAMES,
     auxiliary_task_config::NAMES,
+    banner::NAMES,
     billing_links::NAMES,
     billing_usage::NAMES,
     billing_view::NAMES,

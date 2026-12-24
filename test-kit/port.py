@@ -205,6 +205,7 @@ class Module:
         self.tree = ast.parse(self.path.read_text())
         self.package = name if self.path.name == "__init__.py" else name.rpartition(".")[0]
         self.functions, self.taken = [], set()
+        self.written = {}  # the Rust names of the functions, a line can ask for one two times
 
     def write(self):
         """The Rust code of all functions, and their names."""
@@ -268,7 +269,9 @@ class Module:
         return name
 
     def function(self, node, name, klass, around):
-        rust = self.rust_name(name)
+        if node in self.written:
+            return self.written[node]
+        rust = self.written[node] = self.rust_name(name)
         place = len(self.functions)
         self.functions.append(None)
         try:
@@ -693,7 +696,7 @@ class Function:
                 self.errors.append(error)
                 if self.places.pop(id(handler), None):
                     self.fresh[handler.name] = Names.of(*handler.body).stores[handler.name] > 0
-                start = self.assign(ast.Name(handler.name, ast.Store()), f"{error}.clone().into()") if handler.name else []
+                start = self.assign(ast.Name(handler.name, ast.Store()), f"Val::from({error}.clone())") if handler.name else []
                 code = "\n".join([*start, f"{done} = block(async {{\n{self.inner_block(handler.body)}\n}}).await;"])
                 self.errors.pop()
                 parts.append((test, code))
@@ -1163,7 +1166,9 @@ class Function:
                 return self.short(node, "next")
             if function.id == "isinstance":
                 return f"Val::Bool({self.is_instance(node)})"
-            if function.id in ("locals", "globals", "eval", "exec", "vars") and not node.args:
+            if function.id == "globals":
+                return f"world.look_up({rust_text(f'{self.module.name}:__dict__')}).await?"
+            if function.id in ("locals", "eval", "exec", "vars") and not node.args:
                 self.fail(node, f"`{function.id}()`")
             return f"call(world, {rust_text(f'builtins:{function.id}')}, {self.args(node)}).await?"
         if isinstance(function, ast.Attribute):

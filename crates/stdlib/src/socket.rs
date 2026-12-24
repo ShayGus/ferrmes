@@ -157,9 +157,15 @@ impl Socket {
     }
 }
 
-/// The socket of a connection on this computer that somebody else reads and writes.
-pub(crate) fn of_connection(file: OwnedFd) -> Val {
-    Val::object(Socket::new(file, libc::AF_UNIX, libc::SOCK_STREAM, 0))
+/// The socket of a server or of a connection that somebody else reads and writes.
+pub(crate) fn of_file(file: OwnedFd) -> Result<Val> {
+    let family = rustix::net::sockopt::socket_domain(&file).here()?.as_raw();
+    Ok(Val::object(Socket::new(
+        file,
+        family.into(),
+        libc::SOCK_STREAM,
+        0,
+    )))
 }
 
 /// Waits until the system can read or write.
@@ -314,7 +320,7 @@ fn shown(address: &SockAddr) -> Val {
         .into()
 }
 
-fn tuple_of(address: SocketAddr) -> Val {
+pub(crate) fn tuple_of(address: SocketAddr) -> Val {
     let port = Val::Int(address.port().into());
     match address {
         SocketAddr::V4(address) => Val::tuple([address.ip().to_string().into(), port]),

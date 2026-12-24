@@ -44,7 +44,7 @@ fn getattr(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?
             {
-                let exc = error_3.clone().into();
+                let exc = Val::from(error_3.clone());
                 done_2 = block(async {
 if (!equal(world, &world.get(&exc, "name").await?, &text("pm.paths")).await?) && !(world.is_true(&world.call(&text("pm.paths"), "startswith", Args::new([{ let mut shown_4 = String::new();
 shown_4 += &shown(world, &world.get(&exc, "name").await?, ' ', "").await?;

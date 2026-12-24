@@ -306,7 +306,7 @@ fn resolve_upload_home(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_2) = &done_1 {
             let error_2 = error_2.clone();
             if takes(world, &error_2, &world.name("builtins:FileNotFoundError")?).await? {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     return Err(raised_from(
                         world,
@@ -366,7 +366,7 @@ fn ensure_profile_subdir(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_2) = &done_1 {
             let error_2 = error_2.clone();
             if takes(world, &error_2, &world.name("builtins:FileNotFoundError")?).await? {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     return Err(raised_from(
                         world,
@@ -384,7 +384,7 @@ fn ensure_profile_subdir(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
             } else if takes(world, &error_2, &world.name("builtins:PermissionError")?).await? {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     return Err(raised_from(
                         world,
@@ -402,7 +402,7 @@ fn ensure_profile_subdir(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
             } else if takes(world, &error_2, &world.name("builtins:OSError")?).await? {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     return Err(raised_from(
                         world,
@@ -594,7 +594,7 @@ fn publish_staged_upload(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_8) = &done_2 {
             let error_8 = error_8.clone();
             if takes(world, &error_8, &world.name("builtins:FileNotFoundError")?).await? {
-                let exc = error_8.clone().into();
+                let exc = Val::from(error_8.clone());
                 done_2 = block(async {
                     return Err(raised_from(
                         world,
@@ -612,7 +612,7 @@ fn publish_staged_upload(mut locals: Locals) -> BoxFuture<'static, Result> {
                 })
                 .await;
             } else if takes(world, &error_8, &world.name("builtins:OSError")?).await? {
-                let exc = error_8.clone().into();
+                let exc = Val::from(error_8.clone());
                 done_2 = block(async {
                     return Err(raised_from(
                         world,

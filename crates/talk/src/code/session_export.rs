@@ -772,6 +772,7 @@ fn append_prompt_records(mut locals: Locals) -> BoxFuture<'static, Result> {
 fn append_session_messages(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
         let world = &locals.world();
+        let mut _lines = locals.take("lines");
         let session = locals.take("session");
         let heading_level = locals.take("heading_level");
         let marker = op(world, Op::Mul, &text("#"), &heading_level).await?;

@@ -33,7 +33,7 @@ fn mailbox_lock(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?
             {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     let cause = {
                         let first_3 = world.get(&exc, "__cause__").await?;
