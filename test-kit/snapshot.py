@@ -106,7 +106,8 @@ class Fresh:
 
     # Other modules put themselves into these while they load.
     STAYS = {("agent.onboarding_record", "_ended_listeners"), ("persistence.sqlite._backend", "_CAPABILITY_OVERRIDES"),
-             ("persistence.sqlite._backend", "_REPOSITORY_FACTORIES"), ("persistence.sqlite._holder", "_token_delta_applier")}
+             ("persistence.sqlite._backend", "_REPOSITORY_FACTORIES"),
+             ("persistence.sqlite._holder", "_token_delta_applier")}
 
     def __init__(self):
         self.modules = {}

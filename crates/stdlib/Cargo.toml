@@ -60,6 +60,7 @@ ferrmes-access.workspace = true
 ferrmes-background.workspace = true
 ferrmes-conversation.workspace = true
 ferrmes-pm.workspace = true
+ferrmes-life.workspace = true
 ferrmes-shared.workspace = true
 ferrmes-talk.workspace = true
 ferrmes-helpers.workspace = true
