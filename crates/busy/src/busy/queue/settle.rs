@@ -315,7 +315,7 @@ async fn full_disk_notice(owner: &Live<'_>, captured: Option<&Live<'_>>) -> Step
     let home: String = owner
         .function("hermes_constants:display_hermes_home", [home])
         .await?;
-    // From Hermes (MIT, see test-kit/HERMES-LICENSE).
+    // From Hermes (MIT, see HERMES-LICENSE).
     Ok(if is_reply_saved(captured).await? {
         format!(
             "The disk holding {home} is full, so Hermes could not record how this turn ended. \

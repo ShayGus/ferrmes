@@ -1,5 +1,6 @@
 //! WhatsApp for companies: the service of Meta on the internet. It is `plugins/platforms/whatsapp_cloud` of Hermes.
 
+mod begin;
 mod incoming;
 mod media;
 mod outgoing;
@@ -11,6 +12,7 @@ mod webhook;
 use crate::rules::Rule;
 
 pub static RULES: &[&[Rule]] = &[
+    begin::RULES,
     incoming::RULES,
     media::RULES,
     outgoing::RULES,

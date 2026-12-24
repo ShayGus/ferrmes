@@ -2,6 +2,7 @@
 //! asks for its result. A turn that perhaps reached the other gateway never starts a second time under another key.
 
 pub(in crate::automation) mod client;
+pub(in crate::automation) mod deadline;
 pub(in crate::automation) mod http;
 pub(in crate::automation) mod poll;
 pub(in crate::automation) mod transport;

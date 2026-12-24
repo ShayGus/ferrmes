@@ -365,6 +365,18 @@ class RulesTest(unittest.TestCase):
 
         self.assertEqual(asyncio.run(read()), ["x", "x"])
 
+    def test_the_values_of_a_generator_can_be_one_list(self):
+        self.rust = lambda message: [{"ok": [{"$tuple": [1, "a"]}, 2], "set": {}}]
+
+        async def read():
+            return [value async for value in self.counter.give_later()]
+
+        self.assertEqual(list(self.counter.give()), [(1, "a"), 2])
+        self.assertEqual(asyncio.run(read()), [(1, "a"), 2])
+        self.rust = lambda message: [{"ok": None, "set": {}}]
+        self.assertEqual(list(self.counter.give()), [])
+        self.assertEqual(asyncio.run(read()), [])
+
     def test_an_exit_of_the_program_goes_to_the_caller_and_not_to_the_event_loop(self):
         async def run():
             with self.assertRaises(SystemExit):
