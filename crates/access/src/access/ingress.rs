@@ -7,17 +7,22 @@
 
 use serde_json::{Value, json};
 
-use super::{adapters::get, source::App};
+use super::{
+    adapters::{get, method},
+    source::App,
+};
 use crate::{
     python::strip,
     rules::{
-        Answer, HermesError, Rule,
+        Answer, Call, HermesError, Rule,
         live::Live,
         values::{Object, Tuple, is_true, to_text},
     },
 };
 
 const PROFILE: &str = ".adapter._shared_listener_profile";
+/// Writes something to the file with the state of the gateway.
+const NOTE: &str = "_write_runtime_status_safe";
 
 pub(super) const RULES: &[Rule] = &[
     Rule::plain(
@@ -70,6 +75,16 @@ pub(super) const RULES: &[Rule] = &[
                 ))
             })
         },
+    ),
+    function!(
+        "gateway.platforms.shared_ingress:bind_listener",
+        &[],
+        |call| listen(&call).await.map(|server| json!(server))
+    ),
+    function!(
+        "gateway.platforms.shared_ingress:dispatch_profile_ingress",
+        &[],
+        |call| pass_on(&call).await.map(|answer| json!(answer))
     ),
     Rule::flow(
         "gateway.platforms.shared_ingress:shared_ingress_apps",
@@ -161,14 +176,130 @@ async fn publish(
              or webhook listener yet; it will be reachable at <listener>{prefix}{path} once one is up"
         );
     }
-    let note = "_write_runtime_status_safe";
-    if let Some(write) = super::adapters::method(Some(adapter), note).await? {
+    if let Some(write) = method(Some(adapter), NOTE).await? {
         let named = json!({"ingress_url": url});
         write
             .make_named("", json!(["shared_ingress"]), named)
             .await?;
     }
     Ok(())
+}
+
+/// Starts the web server of a bot. In a profile without a port of its own, the server of the default profile gets the
+/// web program, and this function gives nothing.
+async fn listen<'a>(call: &'a Call) -> Result<Option<Live<'a>>, HermesError> {
+    let adapter = Live::argument(call, "adapter");
+    let app = adapter.given("app");
+    let mine = |name: &str| adapter.other(&format!("gateway.platforms.shared_ingress:{name}"));
+    let profile: Value = mine("shared_ingress_profile").call("", [&adapter]).await?;
+    if is_true(&profile) {
+        let args = (&adapter, app, adapter.given("ingress_path"));
+        mine("publish_shared_ingress").run("", args).await?;
+        return Ok(None);
+    }
+    let mut named = json!({});
+    let log = adapter.given_or_none("access_log");
+    let usual = adapter.other("builtins:Ellipsis");
+    let is_usual = match &log {
+        Some(log) => log.same(&usual).await?,
+        None => false,
+    };
+    if !is_usual {
+        named["access_log"] = json!(log);
+    }
+    let server = adapter.other("aiohttp.web:AppRunner");
+    let server = server.part_of_named("", [app], named).await?;
+    server.run("setup", ()).await?;
+    let (host, port): (Value, Value) = (
+        call.get("host").unwrap_or_default(),
+        call.get("port").unwrap_or_default(),
+    );
+    let again: Value = call.get("reuse_address").unwrap_or_default();
+    let site = adapter.other("aiohttp.web:TCPSite");
+    let site = site.part_of_named("", (&server, &host, &port), json!({"reuse_address": again}));
+    if let Err(error) = site.await?.run("start", ()).await {
+        server.run("cleanup", ()).await?;
+        return Err(error);
+    }
+    // With the port 0, the system chose one.
+    let places: Vec<Value> = server.field("addresses").await?;
+    let real = places.iter().find_map(|place| place["$tuple"].get(1));
+    let port = real.cloned().unwrap_or(port);
+    let base: Value = mine("listener_base_url").call("", (host, port)).await?;
+    adapter.set("_bound_listener_base", &base).await?;
+    if let Some(write) = method(Some(&adapter), NOTE).await? {
+        let named = json!({"listener_base": base});
+        write.run_named("", ["listener"], named).await?;
+    }
+    Ok(Some(server))
+}
+
+/// Gives a request for `/p/<profile>/<path>` to the bot of this profile that has the path.
+async fn pass_on<'a>(call: &'a Call) -> Result<Option<Live<'a>>, HermesError> {
+    let runner = Live::argument(call, "runner");
+    let request = runner.given("request");
+    let profile: Option<String> = call.get("profile").unwrap_or_default();
+    let find = "gateway.platforms.shared_ingress:shared_ingress_apps";
+    let find = runner.other(find).part_of("", (&runner, &profile));
+    let bots = find.await?.items().await?;
+    let is_paused = runner.other("gateway.run_runtime:profile_parked");
+    if bots.is_empty() && is_paused.says("", (&runner, &profile)).await? {
+        let headers = "gateway.parked_route_refusal:ParkedRouteRefused.headers";
+        let headers = runner.other(headers);
+        let named = json!({"text": "Profile temporarily unavailable; retry", "headers": headers});
+        return refuse(&runner, "HTTPServiceUnavailable", named).await;
+    }
+    let profile = profile.filter(|profile| !profile.is_empty() && !bots.is_empty());
+    let Some(profile) = profile else {
+        let named = json!({"text": "Unknown or unconfigured profile"});
+        return refuse(&runner, "HTTPNotFound", named).await;
+    };
+    let tail: String = runner.given("tail").field("").await?;
+    let path = format!("/{}", tail.trim_start_matches('/'));
+    let url = json!({"keep_query": true, "keep_fragment": true});
+    let url = request.part_of_named("rel_url.with_path", [path], url);
+    let url = url.await?;
+    let asked = request.part_of_named("clone", (), json!({"rel_url": url}));
+    let asked = asked.await?;
+    let mut own = None;
+    for bot in &bots {
+        let Some(app) = bot.item(1).await? else {
+            continue;
+        };
+        let found = app.part_of("router.resolve", [&asked]).await?;
+        // Another bot of the profile can have the path. A wrong method is an answer of this one.
+        let no_path = ["aiohttp.web_urldispatcher:MatchInfoError"];
+        if found.is_one_of(&no_path).await?
+            && found.field::<i64>("http_exception.status").await? == 404
+        {
+            continue;
+        }
+        own = Some(app);
+        break;
+    }
+    let Some(app) = own else {
+        let named = json!({"text": "No adapter serves this path for the profile"});
+        return refuse(&runner, "HTTPNotFound", named).await;
+    };
+    // Each bot has its own limit for the size of a request.
+    let most: Value = app.field("_client_max_size").await?;
+    let named = json!({"rel_url": url, "client_max_size": most});
+    let asked = request.part_of_named("clone", (), named).await?;
+    let answer = async { app.make("_handle", [asked]).await };
+    if call.get("scoped").as_ref().is_some_and(is_true) {
+        return answer.await;
+    }
+    let home = runner.other("hermes_cli.profiles:get_profile_dir");
+    let home = home.part_of("", [profile]).await?;
+    let scope = runner.other("gateway.run:_profile_runtime_scope");
+    scope.within("", [home], answer).await
+}
+
+/// The error of the web library that is the answer to a request.
+async fn refuse<T>(near: &Live<'_>, class: &str, named: Value) -> Result<T, HermesError> {
+    let class = format!("aiohttp.web:{class}");
+    let error = near.other(&class).part_of_named("", (), named).await?;
+    Err(HermesError::made(&class, &error))
 }
 
 /// The bots of a profile that get their requests from the server, each with its web program.

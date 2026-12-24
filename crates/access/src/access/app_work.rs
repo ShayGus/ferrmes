@@ -5,7 +5,7 @@
 use std::fs;
 
 use rustix::rand::{GetRandomFlags, getrandom};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::{
     adapters::{flag, method, text},
@@ -43,6 +43,37 @@ macro_rules! helper {
 }
 
 pub(super) const RULES: &[Rule] = &[
+    Rule::plain(
+        "gateway.platforms.helpers:MessageDeduplicator.__init__",
+        &[],
+        |call| {
+            let done = Answer::from(Value::Null).changes("self._seen", json!({}));
+            let done = done.changes("self._max_size", call.get::<Value>("max_size")?);
+            Some(done.changes("self._ttl", call.get::<Value>("ttl_seconds")?))
+        },
+    ),
+    helper!("ThreadParticipationTracker.__init__", |near, _call| async {
+        let this = near.given("self");
+        this.set("_platform", near.given("platform_name")).await?;
+        this.set("_max_tracked", near.given("max_tracked")).await?;
+        for lock in ["_lock", "_io_lock"] {
+            let new = near.other("threading:Lock").part_of("", ()).await?;
+            this.set(lock, new).await?;
+        }
+        let threads: Vec<String> = this.call("_load", ()).await?;
+        let threads: Map<_, _> = threads.into_iter().map(|id| (id, Value::Null)).collect();
+        this.set("_threads", threads).await
+    }
+    .await),
+    helper!("ChatOrderedWork.__init__", |near, _call| async {
+        let this = near.given("self");
+        this.set("_adapter", near.given("adapter")).await?;
+        this.set("_tails", json!({})).await?;
+        let limit = near.other("asyncio:Semaphore");
+        this.set("_slots", limit.part_of("", [near.given("limit")]).await?)
+            .await
+    }
+    .await),
     helper!("MessageDeduplicator.is_duplicate", |near, call| {
         let id: Value = call.get("msg_id")?;
         Seen::of(&near).is_second(&id).await

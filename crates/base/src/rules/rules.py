@@ -24,7 +24,8 @@ to Python   {"id": 1, "ok": value, "set": {...}}   the answer. `set` has new val
                                           `"leave": number` comes, with the `error` that ends it, or until the
                                           function ends.
             {"id": 1, "call": 7, "yield": value, "set": {...}}   the function is a generator and gives a value to its
-                                          caller. The answer is what the caller sends or throws into it.
+                                          caller. The answer is what the caller sends or throws into it. Without it,
+                                          the answer of the function is a list of all its values.
             {"id": 1, "stop": 7}          Rust does not wait for this call any more, so it is cancelled
             {"id": 1, "cancelled": true}  the end of a call that Python cancelled
 to Rust     {"id": 1, "result": 7, "ok": value, "needs": {...}}   or   "error": {...} in place of "ok"
@@ -120,8 +121,8 @@ class Values(Codec):
         if module == plain_name(self.home) and path.partition(".")[0] in self.home:
             # A test can load a module again, and then its functions are there two times.
             return follow(self.home, path)
-        if name == "ferrmes_rules:RULES.inner":
-            return functools.partial(RULES.inner, self.home)
+        if name in ("ferrmes_rules:RULES.inner", "ferrmes_rules:RULES.scope"):
+            return functools.partial(getattr(RULES, name.rpartition(".")[2]), self.home)
         return super().cls(f"{same_copy(self.home, module)}:{path}" if path else name)
 
     def name(self, cls):
@@ -264,12 +265,13 @@ class Rules:
         """Gives the functions of a module to Rust. Returns each function with its own code and the new one."""
         changed = []
         for name in self.of_modules.get(module, ()):
-            path = name.partition(":")[2]
+            path, setter, _ = name.partition(":")[2].partition(".setter")  # both functions of a property have one name
             if "<locals>" in path:  # a function in a function, see `inner`
                 self.python[name] = None, content
                 continue
             function = handler(content, path[2:]) if path.startswith("_.") else follow(content, path)
-            function = function.fget if isinstance(function, property) else function
+            if isinstance(function, property):
+                function = function.fset if setter else function.fget
             function = function.func if isinstance(function, functools.cached_property) else function
             function = inspect.unwrap(getattr(function, "__func__", function))
             old, new = function.__code__, new_code(self, function, name, self.table[name]["in_step"])
@@ -286,8 +288,13 @@ class Rules:
 
     def inner(self, caller, name, known, parameters):
         """A function of Rust that Rust gives to a function of Python. `caller` has the names that the function around
-        it sees, `known` has the names that it takes from there, and `parameters` has the names of its own arguments."""
+        it sees, `known` has the names that it takes from there, and `parameters` has the names of its own arguments.
+        `*args` as the first of them means that it takes all arguments, as `args` and `kwargs`."""
+        takes_all = parameters[:1] == ["*args"]
+
         def args(given, named):
+            if takes_all:
+                return {**known, "args": given, "kwargs": named}
             return {**known, **dict(zip(parameters, given)), **named}
 
         home = caller if plain_name(caller) == name.partition(":")[0] else self.python[name][1]
@@ -297,9 +304,16 @@ class Rules:
 
         function = wait if self.table[name]["in_step"] else lambda *given, **named: self.ask(name, args(given, named), home)
         # Hermes looks at the names of the arguments before it calls some functions.
-        kind = inspect.Parameter.POSITIONAL_OR_KEYWORD
-        function.__signature__ = inspect.Signature([inspect.Parameter(name, kind) for name in parameters])
+        if not takes_all:
+            kind = inspect.Parameter.POSITIONAL_OR_KEYWORD
+            function.__signature__ = inspect.Signature([inspect.Parameter(name, kind) for name in parameters])
+        function.__name__ = name.rpartition(".")[2]  # discord.py takes an event from the name of the function
         return function
+
+    def scope(self, caller, name, known):
+        """The same for a scope that Rust gives to a function of Python. Rust gets the call when Python enters it."""
+        home = caller if plain_name(caller) == name.partition(":")[0] else self.python[name][1]
+        return contextlib.contextmanager(self.steps)(name, known, home)
 
     def leave(self):
         """From now on, the functions run their own Python code."""
@@ -386,11 +400,12 @@ class Rules:
             return (yield from self.not_in_rust(name, args, home))
         values = Values(args, home)
         with Shared(self) as way:  # it can wait for its caller for a long time, so it takes no connection for itself
-            number = self._start(name, args, values, way)
+            number, gave = self._start(name, args, values, way), False
             while "call" in (message := way.get()):
                 try:
                     if "yield" in message:
                         self._change(name, values, message)
+                        gave = True
                         value = yield values.dec(message["yield"])
                     else:
                         value = self._do(name, values, message, enter)
@@ -402,17 +417,21 @@ class Rules:
                 self._leave(values, {**message, "leave": scope})
         if "python" in message:
             return (yield from self.not_in_rust(name, args, home))
-        return self._end(name, args, values, message)
+        value = self._end(name, args, values, message)
+        if gave or value is None:
+            return value
+        yield from value  # Rust can also answer with a list of all values
 
     async def async_steps(self, name, args, home):
         """The same for an `async` generator. It works in step with the event loop."""
         values = Values(args, home)
         with Shared(self) as way:
-            number = self._start(name, args, values, way)
+            number, gave = self._start(name, args, values, way), False
             while "call" in (message := way.get()):
                 try:
                     if "yield" in message:
                         self._change(name, values, message)
+                        gave = True
                         value = yield values.dec(message["yield"])
                     else:
                         value = self._do(name, values, message, enter_async)
@@ -431,7 +450,10 @@ class Rules:
             async for value in self.not_in_rust(name, args, home):
                 yield value
             return
-        self._end(name, args, values, message)
+        values = self._end(name, args, values, message)
+        if not gave:
+            for value in values or ():
+                yield value
 
     async def ask_async(self, name, args, home):
         """The call of an `async` function. Rust can have more than one Python function at work at the same time."""

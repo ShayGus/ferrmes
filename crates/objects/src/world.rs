@@ -7,14 +7,16 @@ use std::{
     env,
     future::poll_fn,
     pin::pin,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, LazyLock, Mutex, OnceLock},
     task::{Context, Poll, Wake, Waker},
     thread::{self, Thread},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use ferrmes_base::rules::Rule;
 use futures_util::{FutureExt, future::BoxFuture};
-use serde_json::{Map, Value};
+use rand::random;
+use serde_json::Value;
 use tokio::{
     runtime::Runtime,
     sync::mpsc::{UnboundedSender, unbounded_channel},
@@ -22,11 +24,12 @@ use tokio::{
 };
 
 use crate::{
-    Args, Error, Key, Names, Native, Object, Path, Result, Table, Val, builtins,
+    Args, Error, Key, Names, Native, Object, Path, Result, Val, builtins,
     classes::{Class, ClassObject, Instance, member_value},
     error::ErrorObject,
     function::{self, Bound, Function, Method, Remembered},
     hermes::{self, FunctionText},
+    modules::{Library, Module, ModuleObject},
     steps::{Items, Steps},
     task::{self, Here, LOOP_THREAD, Task},
     threads::Place,
@@ -127,80 +130,30 @@ pub struct Record {
     pub fields: Vec<(String, Val)>,
 }
 
-/// A module of Hermes. The store makes a name of it when somebody needs it.
-struct Module {
-    name: String,
-    text: Map<String, Value>,
-    names: Mutex<Table>,
-}
-
-impl Module {
-    fn get(&self, name: &str, world: &World) -> Option<Val> {
-        if let Some(value) = lock(&self.names).get(&Key::from(name)) {
-            return Some(value.clone());
+/// A value that is another one in each start of the program. `place` is where `test-kit/snapshot.py` found it.
+fn at_the_start(place: &str) -> Val {
+    static NONCE: LazyLock<String> = LazyLock::new(|| base16(&random::<[u8; 4]>()));
+    match place.rsplit('/').next().unwrap_or_default() {
+        "_PROCESS_LOG_HASH_SALT" => random::<[u8; 32]>().to_vec().into(),
+        "_REPLAY_EPOCH" => base16(&random::<[u8; 16]>()).into(),
+        "_BACKEND_NONCE" => NONCE.as_str().into(),
+        "_start_time" => {
+            let now = SystemTime::now().duration_since(UNIX_EPOCH);
+            now.unwrap_or_default().as_secs_f64().into()
         }
-        let value = match self.text.get(name)? {
-            // Another module has the same dictionary or function, so the store looks there for it.
-            text if text.get("$changes").is_some() => {
-                world.name(&format!("ferrmes:{}.{name}", self.name)).ok()?
-            }
-            text => world.read(text),
-        };
-        lock(&self.names).insert(name.into(), value.clone());
-        Some(value)
+        _ if place.contains("/_draft_id_counter/") => (random::<u64>() >> 15).into(),
+        // The name of a context variable.
+        _ => place.into(),
     }
 }
 
-/// A module as a value.
-struct ModuleObject(Arc<Module>);
-
-impl Object for ModuleObject {
-    fn class(&self) -> &'static str {
-        "builtins:module"
-    }
-
-    fn set(&self, name: &str, value: Val) -> bool {
-        lock(&self.0.names).insert(name.into(), value);
-        true
-    }
-
-    fn remove(&self, name: &str) -> bool {
-        lock(&self.0.names).shift_remove(&Key::from(name)).is_some()
-    }
-
-    fn look<'a>(
-        self: Arc<Self>,
-        name: &'a str,
-        world: &'a World,
-    ) -> BoxFuture<'a, Result<Option<Val>>> {
-        Box::pin(async move {
-            Ok(match self.0.get(name, world) {
-                None if name == "__name__" => Some(self.0.name.as_str().into()),
-                None if name == "__dict__" => {
-                    let names: Vec<_> = self.0.text.keys().cloned().collect();
-                    let names = names
-                        .into_iter()
-                        .filter_map(|name| Some((name.clone(), self.0.get(&name, world)?)));
-                    Some(names.collect())
-                }
-                value => value,
-            })
-        })
-    }
-
-    fn call<'a>(
-        self: Arc<Self>,
-        name: &'a str,
-        args: Args,
-        world: &'a World,
-    ) -> BoxFuture<'a, Result> {
-        Box::pin(async move {
-            match self.0.get(name, world) {
-                Some(function) => world.call(&function, "__call__", args).await,
-                None => world.common(&Val::Object(self), name, args).await,
-            }
-        })
-    }
+pub(crate) fn base16(bytes: &[u8]) -> String {
+    let digit = |half: u8| char::from_digit(half.into(), 16);
+    bytes
+        .iter()
+        .flat_map(|byte| [digit(byte >> 4), digit(byte & 15)])
+        .flatten()
+        .collect()
 }
 
 impl World {
@@ -304,6 +257,16 @@ impl World {
         task::Coroutine::of(task::at_the_end_of_a_task_stop(work))
     }
 
+    /// The same for work that looks itself at [`World::asked_to_end`] and says what happens then.
+    pub fn later_to_its_end(&self, work: impl Future<Output = Result> + Send + 'static) -> Val {
+        task::Coroutine::of(work)
+    }
+
+    /// Waits until somebody ends the task that runs here.
+    pub async fn asked_to_end(&self) {
+        task::here().cancel.asked().await;
+    }
+
     /// Starts work in the background, as `asyncio.create_task` does. The value is the task.
     pub fn start(&self, work: impl Future<Output = Result> + Send + 'static) -> Val {
         Val::Object(Task::start(self, work))
@@ -331,7 +294,7 @@ impl World {
             let Val::Object(target) = object else {
                 return types::call(object, name, args, self).await;
             };
-            if name == "__call__" || target.has(name) {
+            if name == "__call__" || target.is_outside() || target.has(name) {
                 return Arc::clone(target).call(name, args, self).await;
             }
             if let Some((_, native)) = self.of_class(target.class(), name)
@@ -497,6 +460,11 @@ impl World {
                         self.get(&value, rest).now_or_never().ok_or_else(missing)?
                     };
                 }
+                if path.is_empty() {
+                    let module = Val::object(Library(module.to_owned()));
+                    lock(&self.0.values).insert(name.to_owned(), module.clone());
+                    return Ok(module);
+                }
                 if let Some((owner, field)) = path.rsplit_once('.')
                     && let Ok(owner) = self.name(&format!("{module}:{owner}"))
                     && owner.as_object::<Function>().is_none()
@@ -530,8 +498,10 @@ impl World {
             };
         };
         let (first, rest) = path.split_once('.').unwrap_or((path, ""));
-        let missing = || Error::new("builtins:AttributeError", format!("there is no {name}"));
-        let value = module.get(first, self).ok_or_else(missing)?;
+        let value = match module.get(first, self) {
+            Some(value) => value,
+            None => self.get(&Val::object(ModuleObject(module)), first).await?,
+        };
         self.get(&value, rest).await
     }
 
@@ -560,6 +530,14 @@ impl World {
             .clone()
     }
 
+    pub(crate) fn natives(&self) -> impl Iterator<Item = &&'static str> {
+        self.0.natives.keys()
+    }
+
+    pub(crate) fn python(&self) -> Option<&dyn Outside> {
+        self.0.outside.get().map(AsRef::as_ref)
+    }
+
     pub(crate) fn is_native(&self, name: &str) -> bool {
         self.0.natives.contains_key(name)
     }
@@ -580,7 +558,8 @@ impl World {
             .clone()
     }
 
-    fn class_value(&self, name: &str) -> Val {
+    /// A class as a value, also one of the Python program.
+    pub fn class_value(&self, name: &str) -> Val {
         match self.class(name).filter(|_| !self.is_native(name)) {
             Some(class) => {
                 let key = format!("class {name}");
@@ -658,6 +637,7 @@ impl World {
                 )
             }
             "$type" => Val::object(TypeName(name.to_owned())),
+            "$changes" => at_the_start(name),
             _ => {
                 tracing::error!(tag, "a value of Hermes is not known");
                 Val::None
@@ -827,6 +807,21 @@ impl World {
                 .any(|other| self.comes_from(other, base))
     }
 
+    /// All classes that a class comes from, the nearest first.
+    pub fn all_bases(&self, class: &str) -> Vec<String> {
+        let mut all = self.bases(class);
+        let mut place = 0;
+        while let Some(class) = all.get(place) {
+            for base in self.bases(class) {
+                if !all.contains(&base) {
+                    all.push(base);
+                }
+            }
+            place += 1;
+        }
+        all
+    }
+
     fn bases(&self, class: &str) -> Vec<String> {
         match self.0.natives.get(class) {
             Some(Native::Class { bases, .. } | Native::Error(bases)) => {
@@ -977,11 +972,11 @@ impl World {
 
     /// Runs work as this thread, for a question of the Python program: the thread itself waits for the answer of Python
     /// at this time. The caller polls the work in another place.
-    pub fn on_thread<T>(
+    pub fn on_thread<F: Future>(
         &self,
         number: u64,
-        work: impl Future<Output = T>,
-    ) -> impl Future<Output = T> {
+        work: F,
+    ) -> impl Future<Output = F::Output> + use<F> {
         let here = Here {
             has_loop: number == LOOP_THREAD,
             thread: number,
@@ -999,6 +994,11 @@ impl World {
     /// Does work on the event loop, between the other work there, and waits for its result.
     pub async fn on_loop(&self, work: impl Future<Output = Result> + Send + 'static) -> Result {
         Task::start_on_loop(self, work).wait().await
+    }
+
+    /// Starts work on the event loop, also from another thread. The value is the task.
+    pub fn start_on_loop(&self, work: impl Future<Output = Result> + Send + 'static) -> Val {
+        Val::Object(Task::start_on_loop(self, work))
     }
 
     /// The place of a thread that only the Python program has. Its number is free again when the place goes away.
@@ -1092,6 +1092,10 @@ impl World {
                 .await
                 .map(drop);
         }
+        if self.outside(value).is_some() {
+            let args = Args::new([name.into(), new]);
+            return self.call(value, "__setattr__", args).await.map(drop);
+        }
         match value {
             Val::Object(object) if object.set(name, new) => Ok(()),
             _ => Err(Error::no_field(&self.class_of(value), name)),
@@ -1106,6 +1110,11 @@ impl World {
             }
             if let Some(items) = value.as_object::<Items>() {
                 return Ok(items.rest());
+            }
+            if let Some(outside) = self.outside(value) {
+                let args = Some(Args::new([value.clone()]));
+                let all = outside.ask(None, "builtins:list", args, Form::Value, self);
+                return Ok(types::items(&all.await?).unwrap_or_default());
             }
             if let Some(object) = value.as_object::<Instance>() {
                 if object.class.is_named_tuple() {
@@ -1190,11 +1199,24 @@ impl World {
                 }
             }
         }
+        if let (Val::Object(object), Some(outside)) = (value, self.outside(value)) {
+            let can_be_false = object.has("__bool__") || object.has("__len__");
+            let args = Some(Args::new([value.clone()]));
+            return Ok(!can_be_false
+                || outside
+                    .ask(None, "builtins:bool", args, Form::Value, self)
+                    .await?
+                    .is_true());
+        }
         Ok(value.is_true())
     }
 
     /// `str(value)`.
     pub async fn text(&self, value: &Val) -> Result<String> {
+        if self.outside(value).is_some() {
+            let text = self.call(value, "__str__", Args::default()).await?;
+            return Ok(text.to_text());
+        }
         if let Val::Object(object) = value
             && let Some(class) = self.class(object.class())
         {

@@ -31,6 +31,7 @@ macro_rules! signals {
             )*
             ("signal:SIGCLD", Native::Same("signal:SIGCHLD")),
             ("signal:SIGPOLL", Native::Same("signal:SIGIO")),
+            ("signal:SIGIOT", Native::Same("signal:SIGABRT")),
             ("signal:SIG_DFL", Native::Value(|| handler(0))),
             ("signal:SIG_IGN", Native::Value(|| handler(1))),
             ("signal:Handlers.SIG_DFL", Native::Same("signal:SIG_DFL")),
@@ -136,7 +137,11 @@ fn module() -> Val {
     let signals = KNOWN
         .iter()
         .map(|known| (known.name, Val::Object(Arc::clone(known) as _)));
-    let more = [("SIGCLD", known(17)), ("SIGPOLL", known(29))];
+    let more = [
+        ("SIGCLD", known(17)),
+        ("SIGPOLL", known(29)),
+        ("SIGIOT", known(6)),
+    ];
     let all = signals.chain(more).chain(handlers);
     all.map(|(name, value)| (Val::from(name), value)).collect()
 }

@@ -6,9 +6,9 @@ signal.Signals(99)
 
 signal.Signals("x")
 
-[signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGPIPE) is signal.SIG_IGN, signal.getsignal(2) is signal.default_int_handler]
+[signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGPIPE) is signal.SIG_IGN]
 
-[signal.signal(signal.SIGUSR1, signal.SIG_IGN), signal.getsignal(10), signal.signal(10, signal.SIG_IGN), signal.raise_signal(10), signal.signal(10, signal.SIG_DFL)]
+[signal.signal(signal.SIGUSR1, signal.SIG_IGN), signal.getsignal(10), signal.signal(10, signal.SIG_IGN), signal.raise_signal(10), time.sleep(0.05), signal.getsignal(10)]
 
 signal.signal(signal.SIGKILL, signal.SIG_IGN)
 

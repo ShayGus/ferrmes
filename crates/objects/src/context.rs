@@ -185,6 +185,10 @@ static ALL: Mutex<Vec<Weak<Variable>>> = Mutex::new(Vec::new());
 
 impl Variable {
     pub fn named(name: &str, default: Option<Val>) -> Val {
+        Val::Object(Self::new(name, default))
+    }
+
+    pub fn new(name: &str, default: Option<Val>) -> Arc<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let variable = Arc::new(Self {
             number: NEXT.fetch_add(1, Ordering::Relaxed),
@@ -192,7 +196,7 @@ impl Variable {
             default,
         });
         lock(&ALL).push(Arc::downgrade(&variable));
-        Val::Object(variable)
+        variable
     }
 
     /// The variable with this name, for values that come from the Python program.
@@ -221,6 +225,11 @@ impl Variable {
             old,
             is_used: AtomicBool::new(false),
         })
+    }
+
+    /// Takes the value away, so that only the default is left.
+    pub fn clear(&self) {
+        Context::current().set(self.number, None);
     }
 
     fn reset(self: &Arc<Self>, token: &Val) -> Result<()> {

@@ -18,7 +18,7 @@ macro_rules! command {
 macro_rules! function {
     ($name:expr, |$call:ident| $work:expr) => {
         $crate::rules::Rule::flow($name, &[], |$call| {
-            Box::pin(async move { Some($crate::rules::Answer::result($work)) })
+            Box::pin(async move { $crate::rules::macros::answer($work) })
         })
     };
 }
@@ -55,6 +55,7 @@ mod origin;
 mod persona;
 mod picker;
 mod picks;
+mod projects;
 mod prompts;
 pub mod quoting;
 mod reload;
@@ -142,6 +143,10 @@ pub static RULES: &[&[Rule]] = &[
     picks::OF_MODEL,
     picks::OF_POLICY,
     picks::OF_PROVIDER,
+    projects::OF_PAGING,
+    projects::OF_POLICY,
+    projects::OF_REQUESTS,
+    projects::OF_TREE,
     prompts::OF_ANSWERS,
     prompts::OF_LEDGER,
     prompts::OF_OBSERVERS,
@@ -156,17 +161,23 @@ pub static RULES: &[&[Rule]] = &[
     save::RULES,
     server::OF_BILLING,
     server::OF_BROWSER,
+    server::OF_CONNECTOR_RULES,
     server::OF_CONNECTORS,
     server::OF_FACTS,
+    server::OF_FIRST_RUN,
     server::OF_KEYS,
     server::OF_MANAGE,
     server::OF_MCP,
+    server::OF_NUMBERS,
     server::OF_OAUTH,
+    server::OF_PET_MAKING,
     server::OF_PETS,
     server::OF_PLUGINS,
     server::OF_RECENT,
+    server::OF_SCREEN,
     server::OF_SMALL,
     server::OF_TREES,
+    server::OF_VAULT,
     settings::RULES,
     status::RULES,
     stop::RULES,
@@ -190,6 +201,8 @@ pub static RULES: &[&[Rule]] = &[
     terminal::OF_INVENTORY_POLICY,
     terminal::OF_KEEP,
     terminal::OF_METER,
+    terminal::OF_ONBOARDING,
+    terminal::OF_ONESHOT,
     terminal::OF_PLACE,
     terminal::OF_PLUGINS,
     terminal::OF_PROMPTS,

@@ -11,6 +11,8 @@ tests/contracts/conversation/test_rewind_refusal_text_contract.py  test_a_target
 tests/contracts/conversation/test_rewind_refusal_text_contract.py  test_an_active_set_changed_before_the_write_carries_the_active_transcript_text[sqlite]  The test replaces a function inside the Python store, or a method of its object, in the middle of a transaction. A store program has no such place
 tests/contracts/conversation/test_usage_read_barrier_contract.py  test_reads_on_an_event_loop_never_wait_for_queued_usage[sqlite]  The test replaces a function inside the Python store, or a method of its object, in the middle of a transaction. A store program has no such place
 tests/contracts/gateway/test_routing.py  test_prune_leaves_the_route_of_a_candidate_gone_meanwhile_to_the_sweep[sqlite]  The test replaces a function inside the Python store, or a method of its object, in the middle of a transaction. A store program has no such place
+tests/gateway/outbound/test_send_message_relay_target_authz.py  test_a_broken_gateway_import_inside_the_live_probe_is_a_fault
+tests/gateway/outbound/test_send_message_relay_target_authz.py  test_egress_module_own_import_boundary_fails_closed
 tests/gateway/relay/test_relay_discord_interaction_labels.py  test_slash_between_messages_keeps_one_pinned_prompt[read-unavailable]  The test breaks the database for one Python function, which it finds by its name on the call stack
 tests/gateway/test_agent_cache_pressure.py  test_same_cgroup_child_anon_counts_against_the_budget  The test replaces `Path.read_text` of Python, and Rust does this step itself (it reads `/sys/fs/cgroup`)
 tests/gateway/test_exec_quick_command_tree.py  test_exec_command_cancelled_twice_as_its_shell_starts_still_stops_the_group  The test looks for a child of the Python process, and the shell is a child of Rust. A copy of the file that looks for it in another way passes
@@ -31,6 +33,12 @@ tests/gateway/test_project_plugins_warning.py  test_an_unlistable_plugins_folder
 tests/gateway/test_rpc_scope_off_loop.py  test_subagent_tail_reads_transcript_outside_event_stream_lock  The test replaces `open` of Python, and Rust does this step itself
 tests/gateway/test_run_busy_steer_subagents.py  test_failed_subagent_steer_logs_the_childs_subagent_id  The test reads the arguments of the log line, and Rust gives the finished text
 tests/gateway/test_sessiondb_loop_guard.py  test_cron_run_and_inbound_turn_touch_sessiondb_on_the_loop_only_where_named  The test looks at which Python functions use the database, by their names on the call stack
+tests/hermes_cli/test_profile_id_grammar_owner.py  test_gate_accepts_exactly_what_the_owner_accepts[gateway.session.parse_session_key]
 tests/persistence_sqlite/conversation_store/test_cron_run_sessions.py  test_an_execution_id_admitted_with_a_colon_before_the_upgrade_keeps_its_admission  The test uses a text of its own Python class, which answers a question about its letters in a false way. It is a plain text in Rust
 tests/tui_gateway/test_fanout_send_membership.py  test_publish_encodes_once_for_replay_and_all_viewers[1]  The test counts the calls of `json.dumps` of Python, and Rust writes the text itself
 tests/tui_gateway/test_fanout_send_membership.py  test_publish_encodes_once_for_replay_and_all_viewers[3]  The test counts the calls of `json.dumps` of Python, and Rust writes the text itself
+tests/tui_gateway/test_goal_command.py  test_active_goal_retries_once_without_judging_failed_turn
+tests/tui_gateway/test_goal_command.py  test_iteration_limit_fallback_is_judged_and_can_continue
+tests/tui_gateway/test_goal_command.py  test_merged_queue_cannot_answer_a_later_goal_question
+tests/tui_gateway/test_goal_command.py  test_real_queued_prompt_preempts_goal_compression_retry
+tests/tui_gateway/test_goal_command.py  test_second_consecutive_exhaustion_pauses_goal_instead_of_looping

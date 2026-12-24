@@ -6,7 +6,7 @@ use std::{fs, net::IpAddr};
 use serde_json::{Value, json};
 
 use super::{
-    adapters::text,
+    adapters::{flag, text},
     ask::{Done, ask, classes, make},
     dictionary::Dictionary,
     source::App,
@@ -16,11 +16,15 @@ use crate::{
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
+        macros::inner,
         values::{Object, Truth, Tuple, is_true, members, to_text},
     },
 };
 
 const NOW: &str = "time:time()";
+const HAS_VARIABLES: &str = "gateway.platforms._shared:env_is_connected.<locals>.is_connected";
+const HAS_SETTINGS: &str =
+    "gateway.platforms._shared:config_connected_extra.<locals>.config_connected";
 
 /// All parts of the message are in the chat.
 const DELIVERED: &str = "delivered";
@@ -82,6 +86,43 @@ pub(super) const RULES: &[Rule] = &[
             loaded.map_or(nothing, |loaded| json!(loaded)),
         )
         .await
+    }),
+    flow!("_owner_scope", |call| as_owner(&call)),
+    flow!("env_is_connected", |call| async {
+        let near = Live::argument(&call, "names");
+        let known = json!({"names": near});
+        near.callback(HAS_VARIABLES, known, &["config"])
+            .await
+            .map(|function| json!(function))
+    }),
+    inner!(HAS_VARIABLES, |call, names: Tuple<Vec<Value>>| async {
+        let read = Live::name(call, "hermes_cli.gateway:get_env_value");
+        for name in names.items {
+            let value: Option<String> = read.call("", [name]).await?;
+            if value.is_none_or(|value| strip(&value).is_empty()) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }),
+    flow!("config_connected_extra", |call| async {
+        let near = Live::argument(&call, "keys");
+        let known = json!({"keys": near});
+        near.callback(HAS_SETTINGS, known, &["config"])
+            .await
+            .map(|function| json!(function))
+    }),
+    inner!(HAS_SETTINGS, |call, keys: Tuple<Vec<Value>>| async {
+        let settings = Live::argument(call, "config");
+        if flag(&settings, "token").await? || flag(&settings, "api_key").await? {
+            return Ok(true);
+        }
+        for key in keys.items {
+            if !settings.says("extra.get", [key]).await? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }),
     flow!("refresh_live_gate_extra", |call| refresh(&call)),
     flow!("_reload_live_gate_extra", |call| reload(&call)),
@@ -199,6 +240,28 @@ fn is_same_secret(given: &[u32], expected: &[u32]) -> bool {
         .zip(expected)
         .fold(0, |sum, (one, other)| sum | (one ^ other));
     given.len() == expected.len() && !expected.is_empty() && difference == 0
+}
+
+/// Works for the profile with this home. A task can start while another profile works, and must not use the lists and
+/// the secrets of that one.
+async fn as_owner(call: &Call) -> Done<()> {
+    let near = Live::argument(call, "home");
+    let home: String = near.field("").await?;
+    let key = async |home: Value| {
+        near.function::<Value>("hermes_constants:hermes_home_key", [home])
+            .await
+    };
+    let work = async { call.give::<Value>(Value::Null).await.map(drop) };
+    let other = "agent.secret_scope:current_secret_scope_home";
+    let other: Value = near.function(other, ()).await?;
+    let now = near.made_by("hermes_constants:get_hermes_home", ()).await?;
+    let now: String = near.function("builtins:str", [now]).await?;
+    if now == home && (other.is_null() || key(other).await? == key(home.clone().into()).await?) {
+        return work.await;
+    }
+    let path = near.other("pathlib:Path").part_of("", [home]).await?;
+    let scope = near.other("gateway.run:_profile_runtime_scope");
+    scope.within("", [path], work).await
 }
 
 /// Changes when somebody changes `config.yaml` of a home, or the file of the administrator.

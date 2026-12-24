@@ -20,7 +20,51 @@ static DIGITS: Pattern = Pattern::new(
 /// The chat, the topic in it, and why there is no chat.
 type Place = Tuple<(Value, Value, Option<String>)>;
 
+/// The functions that read a place with a pattern of the chat app.
+const WHOLE: &str = "gateway.platforms.send_targets:regex_stripped_parser.<locals>.<lambda>";
+const GROUPS: &str = "gateway.platforms.send_targets:regex_groups_parser.<locals>.<lambda>";
+
 pub(super) const RULES: &[Rule] = &[
+    flow!(
+        "gateway.platforms.send_targets:regex_stripped_parser",
+        &[],
+        |call| async {
+            let any = Live::argument(call, "regex");
+            any.callback(WHOLE, json!({"regex": any}), &["ref"]).await
+        }
+    ),
+    inner!(WHOLE, &[], |call| async {
+        let (regex, text) = (Live::argument(call, "regex"), Live::argument(call, "ref"));
+        if regex.make("fullmatch", [&text]).await?.is_none() {
+            return Ok(None);
+        }
+        let text: Value = text.call("strip", ()).await?;
+        let items = (text, Value::Null);
+        Ok(Some(Tuple { items }))
+    }),
+    flow!(
+        "gateway.platforms.send_targets:regex_groups_parser",
+        &[],
+        |call, thread_group: Value| async {
+            let any = Live::argument(call, "regex");
+            let known = json!({"regex": any, "thread_group": thread_group});
+            any.callback(GROUPS, known, &["ref"]).await
+        }
+    ),
+    inner!(GROUPS, &[], |call, thread_group: Value| async {
+        let (regex, text) = (Live::argument(call, "regex"), Live::argument(call, "ref"));
+        let Some(found) = regex.make("fullmatch", [text]).await? else {
+            return Ok(None);
+        };
+        let chat: Value = found.call("group", [1]).await?;
+        let topic = if is_true(&thread_group) {
+            found.call("group", [2]).await?
+        } else {
+            Value::Null
+        };
+        let items = (chat, topic);
+        Ok(Some(Tuple { items }))
+    }),
     // The topics of ntfy and the numbers of WeCom can have any form.
     plain!(
         "gateway.platforms.send_targets:parse_nonempty",
