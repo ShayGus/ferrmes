@@ -14,7 +14,6 @@ mod identity;
 mod intake;
 mod network;
 mod pending;
-mod session_command;
 mod sessions;
 mod setup;
 mod state;
@@ -46,7 +45,6 @@ pub(super) const RULES: &[&[Rule]] = &[
     intake::RULES,
     network::RULES,
     pending::RULES,
-    session_command::RULES,
     sessions::RULES,
     setup::RULES,
     state::RULES,

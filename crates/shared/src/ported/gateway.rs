@@ -23756,7 +23756,7 @@ fn cmd_status(mut locals: Locals) -> BoxFuture<'static, Result> {
                     Args::new([world.closure(
                         "hermes_cli.gateway:_cmd_status.<locals>.<lambda>",
                         &[],
-                        cmd_status_lambda_2,
+                        cmd_status_lambda,
                         vec![],
                         &[("_windows_service_installed", &windows_service_installed)],
                     )]),
@@ -24049,7 +24049,7 @@ fn cmd_status(mut locals: Locals) -> BoxFuture<'static, Result> {
 }
 
 /// `hermes_cli.gateway:_cmd_status.<locals>.<lambda>`
-fn cmd_status_lambda_2(mut locals: Locals) -> BoxFuture<'static, Result> {
+fn cmd_status_lambda(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
         let windows_service_installed = locals.shared("_windows_service_installed");
         Ok(windows_service_installed.get())

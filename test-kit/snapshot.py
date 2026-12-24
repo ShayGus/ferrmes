@@ -76,7 +76,7 @@ def helpers():
         path = HERMES / (module.replace(".", "/") + ".py")
         path = path if path.exists() else path.with_suffix("") / "__init__.py"
         names = pieces.functions(Path(importlib.util.find_spec(module).origin) if module in LIBRARY else path)
-        return names and done.issuperset(f"{module}:{name}" for name in names)
+        return done.issuperset(f"{module}:{name}" for name in names)
 
     return frozenset(filter(is_done, [*HELPERS, *LIBRARY]))
 

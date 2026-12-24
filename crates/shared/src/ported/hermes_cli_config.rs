@@ -4822,6 +4822,7 @@ fn write_platform_config_field(mut locals: Locals) -> BoxFuture<'static, Result>
         let platform_key = locals.take("platform_key");
         let field_key = locals.take("field_key");
         let value = locals.take("value");
+        let mut _raw = locals.take("raw");
         if world
             .is_true(&call(world, "hermes_cli.config:is_managed", Args::default()).await?)
             .await?

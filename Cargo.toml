@@ -71,6 +71,7 @@ ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
 ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-storage = { path = "crates/storage" }
+ferrmes-talk = { path = "crates/talk" }
 ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-email = { path = "crates/email" }
 ferrmes-delivery = { path = "crates/delivery" }
@@ -225,6 +226,8 @@ ferrmes-slack.workspace = true
 ferrmes-pm.workspace = true
 ferrmes-web-objects.workspace = true
 ferrmes-stdlib.workspace = true
+ferrmes-storage.workspace = true
+ferrmes-talk.workspace = true
 ferrmes-telegram.workspace = true
 ferrmes-discord.workspace = true
 ferrmes-email.workspace = true

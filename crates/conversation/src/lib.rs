@@ -12,6 +12,7 @@ mod goals;
 mod heartbeat;
 mod held;
 mod hints;
+mod history;
 mod loops;
 mod menus;
 mod people;
@@ -64,4 +65,8 @@ pub static RULES: &[&[Rule]] = &[
     bots::receipts::RULES,
     bots::relay::RULES,
     bots::roster::RULES,
+    history::cleanup::RULES,
+    history::export::RULES,
+    history::owners::RULES,
+    history::times::RULES,
 ];
