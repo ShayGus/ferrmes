@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use ferrmes_base::python::{float_text, quoted};
+use ferrmes_base::python::{float_text, quoted, quoted_bytes};
 use serde_json::{Map, Number, Value};
 
 use crate::{Error, Key, Object, Table};
@@ -376,7 +376,7 @@ impl Val {
             Self::Float(number) if number.is_nan() => "nan".to_owned(),
             Self::Float(number) => if *number > 0.0 { "inf" } else { "-inf" }.to_owned(),
             Self::Text(text) => quoted(text),
-            Self::Bytes(bytes) => bytes_repr(bytes),
+            Self::Bytes(bytes) => quoted_bytes(bytes),
             Self::Tuple(items) if items.len() == 1 => format!("({},)", items[0].repr()),
             Self::Tuple(items) => format!("({})", all(items)),
             Self::List(list) => {
@@ -412,23 +412,4 @@ fn named(object: &Arc<dyn Object>) -> String {
 
 fn same_items(a: &[Val], b: &[Val]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.is_equal(b))
-}
-
-/// `repr` of `bytes`: `"` stays as it is, and a text with `'` but without `"` gets `"` around it.
-fn bytes_repr(bytes: &[u8]) -> String {
-    let around = if bytes.contains(&b'\'') && !bytes.contains(&b'"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut text = format!("b{around}");
-    for byte in bytes {
-        match byte {
-            b'"' => text.push('"'),
-            b'\'' if around == '"' => text.push('\''),
-            byte => text.extend(byte.escape_ascii().map(char::from)),
-        }
-    }
-    text.push(around);
-    text
 }

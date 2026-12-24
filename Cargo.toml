@@ -60,6 +60,8 @@ let_underscore_must_use = "deny"
 ferrmes-base = { path = "crates/base" }
 ferrmes-objects = { path = "crates/objects" }
 ferrmes-net = { path = "crates/net" }
+ferrmes-web-objects = { path = "crates/web-objects" }
+ferrmes-email = { path = "crates/email" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }
@@ -81,7 +83,8 @@ brotli-decompressor = "6.4.2"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 cookie_store = "0.22.1"
-encoding_rs = "0.8.35"
+dns-lookup = "4.0.2"
+encoding_rs = "0.8.44"
 fancy-regex = "0.22.0"
 flate2 = "1.1.11"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
@@ -94,6 +97,7 @@ hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", 
 indexmap = "2.15.0"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
+md-5 = "0.11.0"
 percent-encoding = "2.3.2"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
