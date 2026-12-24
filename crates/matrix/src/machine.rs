@@ -273,16 +273,15 @@ impl Machine {
     }
 
     /// Takes over what an answer of the server says about keys.
-    pub(crate) async fn take(&self, data: &Value) {
+    pub(crate) async fn take(&self, data: Value) {
         let _one = self.taking.lock().await;
         if let Err(error) = self.took(data).await {
             tracing::error!("Failed to run handler: {error}");
         }
     }
 
-    async fn took(&self, data: &Value) -> Result<()> {
+    async fn took(&self, mut data: Value) -> Result<()> {
         let Opened { base, .. } = self.opened()?;
-        let mut data = data.clone();
         if let Some(events) = data
             .pointer_mut("/to_device/events")
             .and_then(Value::as_array_mut)

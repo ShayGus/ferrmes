@@ -33,12 +33,18 @@ class Microsoft(false.Teams):
 
     def answer(self, method, path, given):
         host, _, rest = path.partition("/")
+        if rest == "gone/oauth2/v2.0/token":  # only Rust asks here
+            return 400, {"error": "invalid_request", "error_description": "AADSTS90002: Tenant 'gone' not found.", "error_codes": [90002]}
         if rest.startswith("gone/"):
             return 400, {"error": "invalid_tenant"}
         heads = {name: self.headers[name] for name in ("content-type", "user-agent") if name in self.headers and host == "smba.trafficmanager.net"}
         if "discovery/instance" in rest:  # Python asks which other names the login has
             return 200, {"tenant_discovery_endpoint": f"https://{host}/{self.TENANT}/v2.0/.well-known/openid-configuration", "metadata": []}
-        self.asked.append([method, host, rest, given, heads])
+        # `msal` asks first where a tenant gives keys, and adds a field. `azure_identity` of Microsoft knows the place.
+        if not (host.startswith("login.microsoftonline.") and rest.endswith("openid-configuration")):
+            if rest.endswith("/oauth2/v2.0/token"):
+                rest, given = "TENANT/oauth2/v2.0/token", {name: value for name, value in given.items() if name != "client_info"}
+            self.asked.append([method, host, rest, given, heads])
         if host == "smba.trafficmanager.net":
             for name, status in ERRORS.items():
                 if name in rest:

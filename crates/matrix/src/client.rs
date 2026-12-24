@@ -450,10 +450,10 @@ impl Client {
 
     /// `handle_sync`: gives all events of an answer to the functions of Hermes. The value is the work that the next
     /// question waits for.
-    fn take_all(self: &Arc<Self>, mut data: Value, world: &World) -> Val {
+    fn take_all(self: &Arc<Self>, data: Value, world: &World) -> Val {
         let mut tasks = Vec::new();
         let mut locked = Vec::new();
-        let rooms = data.get_mut("rooms").map_or_default(Value::take);
+        let rooms = &data["rooms"];
         for (place, class) in [
             ("account_data", Class::Account),
             ("ephemeral", Class::Ephemeral),
@@ -499,7 +499,7 @@ impl Client {
         if let Some(machine) = machine {
             let (this, near) = (Arc::clone(self), world.clone());
             tasks.push(world.start(async move {
-                this.unlock(&machine, &data, locked, &near).await;
+                this.unlock(&machine, data, locked, &near).await;
                 Ok(Val::None)
             }));
         }
@@ -567,7 +567,7 @@ impl Client {
     async fn unlock(
         self: &Arc<Self>,
         machine: &Arc<Machine>,
-        data: &Value,
+        data: Value,
         locked: Vec<Arc<Event>>,
         world: &World,
     ) {
