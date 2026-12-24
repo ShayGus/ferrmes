@@ -121,6 +121,8 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `signal-hook` | The signals that stop or restart the gateway |
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
+| `caseless` | `casefold` for the names of secrets |
+| `shlex` | `shlex.split`, to find secrets in a command |
 | `signal-hook` | The signals that stop or restart the gateway |
 | `matrix-sdk`, `matrix-sdk-base`, `matrix-sdk-sqlite` | The connection to Matrix, its encryption, and the store of the keys. Hermes uses mautrix |
 | `html5gum` | Reads HTML for the filter of Matrix messages. Hermes uses `html.parser` |

@@ -227,6 +227,20 @@ fn save_raw(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `cron.suggestions:load_suggestions`
+fn load_suggestions(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        world
+            .call(
+                &call(world, "cron.suggestions:_load_raw", Args::default()).await?,
+                "get",
+                Args::new([text("suggestions"), list(vec![])]),
+            )
+            .await
+    })
+}
+
 /// `cron.suggestions:_pending`
 fn pending(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -250,6 +264,96 @@ fn pending(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
             all_1
         }))
+    })
+}
+
+/// `cron.suggestions:list_pending`
+fn list_pending(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        call(
+            world,
+            "cron.suggestions:_pending",
+            Args::new([call(world, "cron.suggestions:load_suggestions", Args::default()).await?]),
+        )
+        .await
+    })
+}
+
+/// `cron.suggestions:get_suggestion`
+fn get_suggestion(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let ref_ = locals.take("ref");
+        let suggestions = call(world, "cron.suggestions:load_suggestions", Args::default()).await?;
+        let mut s = Val::None;
+        let mut each_1 = Each::of(world, &suggestions).await?;
+        while let Some(thing_2) = each_1.next(world).await? {
+            s = thing_2;
+            if equal(
+                world,
+                &world.call(&s, "get", Args::new([text("id")])).await?,
+                &ref_,
+            )
+            .await?
+            {
+                return Ok(s.clone());
+            }
+        }
+        if world
+            .is_true(&world.call(&ref_, "isdigit", Args::default()).await?)
+            .await?
+        {
+            let pending = call(
+                world,
+                "cron.suggestions:_pending",
+                Args::new([suggestions.clone()]),
+            )
+            .await?;
+            let idx = op(
+                world,
+                Op::Sub,
+                &call(world, "builtins:int", Args::new([ref_.clone()])).await?,
+                &Val::Int(1),
+            )
+            .await?;
+            if 'compare: {
+                let side_5 = Val::Int(0);
+                let side_3 = idx.clone();
+                if !(ordered(world, &side_5, &side_3, std::cmp::Ordering::is_le).await?) {
+                    break 'compare false;
+                }
+                let side_4 = call(world, "builtins:len", Args::new([pending.clone()])).await?;
+                if !(ordered(world, &side_3, &side_4, std::cmp::Ordering::is_lt).await?) {
+                    break 'compare false;
+                }
+                true
+            } {
+                return item(world, &pending, &idx).await;
+            }
+        }
+        let mut each_6 = Each::of(world, &suggestions).await?;
+        while let Some(thing_7) = each_6.next(world).await? {
+            s = thing_7;
+            if equal(
+                world,
+                &world
+                    .call(
+                        &world
+                            .call(&s, "get", Args::new([text("title"), text("")]))
+                            .await?,
+                        "lower",
+                        Args::default(),
+                    )
+                    .await?,
+                &world.call(&ref_, "lower", Args::default()).await?,
+            )
+            .await?
+            {
+                return Ok(s.clone());
+            }
+        }
+        Ok(Val::None)
     })
 }
 
@@ -323,6 +427,9 @@ pub(super) static NAMES: Names = &[
     code!("cron.suggestions:_ensure_dir", ensure_dir),
     code!("cron.suggestions:_load_raw", load_raw),
     code!("cron.suggestions:_save_raw", save_raw),
+    code!("cron.suggestions:load_suggestions", load_suggestions),
     code!("cron.suggestions:_pending", pending),
+    code!("cron.suggestions:list_pending", list_pending),
+    code!("cron.suggestions:get_suggestion", get_suggestion),
     code!("cron.suggestions:_set_status", set_status),
 ];

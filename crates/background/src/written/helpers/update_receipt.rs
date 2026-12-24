@@ -2,6 +2,25 @@
 
 use ferrmes_stdlib::{code, code::*};
 
+/// `hermes_cli.update_receipt:current_correlation_id`
+fn current_correlation_id(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let current = world
+            .call(
+                &world.look_up("hermes_cli.update_receipt:_current").await?,
+                "get",
+                Args::default(),
+            )
+            .await?;
+        Ok(if !current.is_none() {
+            world.get(&current, "correlation_id").await?
+        } else {
+            Val::None
+        })
+    })
+}
+
 /// `hermes_cli.update_receipt:_utc_now_iso`
 fn utc_now_iso(locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -754,7 +773,152 @@ fn update_receipt_finalize(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `hermes_cli.update_receipt:_receipt_dir`
+fn receipt_dir(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let get_default_hermes_root = world
+            .look_up("hermes_constants:get_default_hermes_root")
+            .await?;
+        op(
+            world,
+            Op::Div,
+            &op(
+                world,
+                Op::Div,
+                &world
+                    .call(&get_default_hermes_root, "__call__", Args::default())
+                    .await?,
+                &text("logs"),
+            )
+            .await?,
+            &text("update_receipts"),
+        )
+        .await
+    })
+}
+
+/// `hermes_cli.update_receipt:_record`
+fn record(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let method = locals.take("method");
+        let what = locals.take("what");
+        let args_ = locals.take("args");
+        let kwargs = locals.take("kwargs");
+        let mut done_1 = block(async {
+            let copy = world.look_up("copy").await?;
+            let current = world
+                .call(
+                    &world.look_up("hermes_cli.update_receipt:_current").await?,
+                    "get",
+                    Args::default(),
+                )
+                .await?;
+            if current.is_none() {
+                return Ok(Flow::Return(Val::None));
+            }
+            let clone = world
+                .call(&copy, "copy", Args::new([current.clone()]))
+                .await?;
+            world
+                .set(
+                    &clone,
+                    "data",
+                    world
+                        .call(
+                            &copy,
+                            "deepcopy",
+                            Args::new([world.get(&current, "data").await?]),
+                        )
+                        .await?,
+                )
+                .await?;
+            world
+                .call(
+                    &call(
+                        world,
+                        "builtins:getattr",
+                        Args::new([clone.clone(), method.clone()]),
+                    )
+                    .await?,
+                    "__call__",
+                    Args::default()
+                        .all(&args_, world)
+                        .await?
+                        .all_named(&kwargs, world)
+                        .await?,
+                )
+                .await?;
+            world
+                .call(
+                    &world.look_up("hermes_cli.update_receipt:_current").await?,
+                    "set",
+                    Args::new([clone.clone()]),
+                )
+                .await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        if let Err(error_2) = &done_1 {
+            let error_2 = error_2.clone();
+            if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
+                let exc = Val::from(error_2.clone());
+                done_1 = block(async {
+                    world
+                        .call(
+                            &world.look_up("hermes_cli.update_receipt:logger").await?,
+                            "debug",
+                            Args::new([text("Could not record %s: %s"), what.clone(), exc.clone()]),
+                        )
+                        .await?;
+                    Ok(Flow::Next)
+                })
+                .await;
+            }
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::None)
+    })
+}
+
+/// `hermes_cli.update_receipt:record_step`
+fn record_step(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let name = locals.take("name");
+        let ok_ = locals.take("ok");
+        let detail = locals.take("detail");
+        call(
+            world,
+            "hermes_cli.update_receipt:_record",
+            Args::new([
+                text("step"),
+                {
+                    let mut shown_1 = String::new();
+                    shown_1.push_str("update step ");
+                    shown_1 += &shown(world, &name, ' ', "").await?;
+                    Val::from(shown_1)
+                },
+                name.clone(),
+                ok_.clone(),
+                detail.clone(),
+            ]),
+        )
+        .await?;
+        Ok(Val::None)
+    })
+}
+
 pub(super) static NAMES: Names = &[
+    code!(
+        "hermes_cli.update_receipt:current_correlation_id",
+        current_correlation_id
+    ),
     code!("hermes_cli.update_receipt:_utc_now_iso", utc_now_iso),
     code!("hermes_cli.update_receipt:_code_identity", code_identity),
     code!("hermes_cli.update_receipt:_str_records", str_records),
@@ -794,4 +958,7 @@ pub(super) static NAMES: Names = &[
         "hermes_cli.update_receipt:UpdateReceipt.finalize",
         update_receipt_finalize
     ),
+    code!("hermes_cli.update_receipt:_receipt_dir", receipt_dir),
+    code!("hermes_cli.update_receipt:_record", record),
+    code!("hermes_cli.update_receipt:record_step", record_step),
 ];

@@ -870,6 +870,63 @@ fn lambda_7(locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `agent.monitoring.cron_health:build_cron_health_snapshot`
+fn build_cron_health_snapshot(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let metrics = list(vec![]);
+        let mut each_1 = Each::of(
+            world,
+            &world
+                .look_up("agent.monitoring.cron_health:_METRIC_GROUPS")
+                .await?,
+        )
+        .await?;
+        while let Some(thing_2) = each_1.next(world).await? {
+            let [part_3, part_4] = unpack(world, &thing_2).await?;
+            let build = part_3;
+            let failure_msg = part_4;
+            let mut done_5 = block(async {
+                world
+                    .call(&build, "__call__", Args::new([metrics.clone()]))
+                    .await?;
+                Ok(Flow::Next)
+            })
+            .await;
+            if let Err(error_6) = &done_5 {
+                let error_6 = error_6.clone();
+                if takes(world, &error_6, &world.name("builtins:Exception")?).await? {
+                    done_5 = block(async {
+                        world
+                            .call(
+                                &world.look_up("agent.monitoring.cron_health:logger").await?,
+                                "debug",
+                                Args::new([failure_msg.clone()]).with("exc_info", error_6.clone()),
+                            )
+                            .await?;
+                        Ok(Flow::Next)
+                    })
+                    .await;
+                }
+            }
+            match done_5? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break => break,
+                Flow::Continue => continue,
+            }
+        }
+        call(
+            world,
+            "agent.monitoring.cron_health:CronHealthSnapshot",
+            Args::default()
+                .with("metrics", metrics.clone())
+                .with("events", list(vec![])),
+        )
+        .await
+    })
+}
+
 pub(super) static NAMES: Names = &[
     code!("agent.monitoring.cron_health:<lambda>:49", lambda),
     code!(
@@ -899,4 +956,8 @@ pub(super) static NAMES: Names = &[
     code!("agent.monitoring.cron_health:<lambda>:158", lambda_5),
     code!("agent.monitoring.cron_health:<lambda>:161", lambda_6),
     code!("agent.monitoring.cron_health:<lambda>:162", lambda_7),
+    code!(
+        "agent.monitoring.cron_health:build_cron_health_snapshot",
+        build_cron_health_snapshot
+    ),
 ];

@@ -1993,7 +1993,6 @@ dependencies = [
  "ferrmes-delivery",
  "ferrmes-objects",
  "ferrmes-stdlib",
- "futures-util",
  "jiff 1.1.1",
  "regex",
  "rusqlite",

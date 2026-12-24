@@ -2,6 +2,51 @@
 
 use ferrmes_stdlib::{code, code::*};
 
+/// `hermes_cli.plugins_discovery:suppress_plugin_discovery`
+fn suppress_plugin_discovery(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let token = world
+            .call(
+                &world
+                    .look_up("hermes_cli.plugins_discovery:_discovery_suppressed")
+                    .await?,
+                "set",
+                Args::new([Val::Bool(true)]),
+            )
+            .await?;
+        let done_1 = block(async {
+            locals.give(Val::None).await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        let end_2 = block(async {
+            world
+                .call(
+                    &world
+                        .look_up("hermes_cli.plugins_discovery:_discovery_suppressed")
+                        .await?,
+                    "reset",
+                    Args::new([token.clone()]),
+                )
+                .await?;
+            Ok(Flow::Next)
+        })
+        .await?;
+        match end_2 {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::None)
+    })
+}
+
 /// `hermes_cli.plugins_discovery:_get_disabled_plugins`
 fn get_disabled_plugins(locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -514,6 +559,10 @@ fn collect_directory_manifests_scan(mut locals: Locals) -> BoxFuture<'static, Re
 }
 
 pub(super) static NAMES: Names = &[
+    code!(
+        "hermes_cli.plugins_discovery:suppress_plugin_discovery",
+        suppress_plugin_discovery
+    ),
     code!(
         "hermes_cli.plugins_discovery:_get_disabled_plugins",
         get_disabled_plugins
