@@ -98,6 +98,17 @@ pub(crate) static NAMES: Names = &[
             .call(&class, "__call__", Args::new([text.into()]))
             .await
     }),
+    // Hermes makes it with `uuid4`, and the rule in Rust with the crate.
+    (
+        "session_rules.turns:mint_uid",
+        Native::Function(|_, world| {
+            Box::pin(async move {
+                let make = world.look_up("uuid:uuid4").await?;
+                let id = world.call(&make, "__call__", Args::default()).await?;
+                world.get(&id, "hex").await
+            })
+        }),
+    ),
     fixed!("secrets:token_hex", |_now, args, _world| {
         let size = args.items.first().and_then(Val::int).unwrap_or(32);
         let size = usize::try_from(size).unwrap_or_default();

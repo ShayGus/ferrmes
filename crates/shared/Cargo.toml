@@ -14,6 +14,7 @@ ferrmes-objects.workspace = true
 ferrmes-stdlib.workspace = true
 
 [dev-dependencies]
+tracing-subscriber.workspace = true
 ferrmes-access.workspace = true
 ferrmes-base.workspace = true
 ferrmes-helpers.workspace = true

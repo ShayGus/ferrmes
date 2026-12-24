@@ -31,20 +31,24 @@ the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, one of H
 import argparse
 import asyncio
 import collections
+import concurrent.futures
 import contextlib
 import contextvars
 import copy
 import dataclasses
+import datetime
 import enum
 import functools
 import importlib.machinery
 import importlib.util
 import inspect
+import ipaddress
 import itertools
 import json
 import logging
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -64,6 +68,8 @@ HELPERS = (KIT / "lists/helpers.txt").read_text().split()  # the modules that th
 ASKED = frozenset((KIT / "lists/asked_helpers.txt").read_text().split())
 # Modules of the Python library that `port.py` writes in Rust too, because classes of Hermes come from their classes.
 LIBRARY = ("logging", "logging.handlers")
+# Single objects of Python with a name of their own.
+OF_LIBRARIES = {"dataclasses:MISSING": dataclasses.MISSING, "datetime:timezone.utc": datetime.timezone.utc, "os:environ": os.environ}
 KINDS = {inspect.Parameter.POSITIONAL_ONLY: "/", inspect.Parameter.POSITIONAL_OR_KEYWORD: "", inspect.Parameter.VAR_POSITIONAL: "*",
          inspect.Parameter.KEYWORD_ONLY: "=", inspect.Parameter.VAR_KEYWORD: "**"}
 PLAIN = (type(None), bool, int, float, str)
@@ -231,6 +237,23 @@ class Snapshot:
             return {"make": "contextvars:ContextVar", "args": [value.name], "named": named}
         if kind is object:
             return {"make": "builtins:object", "args": []}
+        if any(value is known for known in OF_LIBRARIES.values()):
+            return {"class": next(name for name, known in OF_LIBRARIES.items() if value is known)}
+        if kind is datetime.datetime:
+            parts = (value.year, value.month, value.day, value.hour, value.minute, value.second, value.microsecond)
+            return {"make": "datetime:datetime", "args": [*parts, self.value(value.tzinfo)]}
+        if kind is datetime.timedelta:
+            return {"make": "datetime:timedelta", "args": [value.days, value.seconds, value.microseconds]}
+        if kind is collections.Counter:
+            return {"make": "collections:Counter", "args": [], "dict": pairs()}
+        if kind is concurrent.futures.ThreadPoolExecutor:
+            return {"make": "concurrent.futures:ThreadPoolExecutor", "args": [value._max_workers, value._thread_name_prefix]}
+        if kind is ipaddress.IPv4Network:
+            return {"make": "ipaddress:IPv4Network", "args": [str(value)]}
+        if kind is struct.Struct:
+            return {"make": "struct:Struct", "args": [value.format]}
+        if kind is json.JSONDecoder:
+            return {"make": "json:JSONDecoder", "args": []}
         if kind is functools.partial:
             return {"make": "functools:partial", "args": [self.value(value.func), *map(self.value, value.args)],
                     "named": {key: self.value(item) for key, item in value.keywords.items()}}

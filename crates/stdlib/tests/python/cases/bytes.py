@@ -20,3 +20,6 @@ b.index(b"x")
 [b.startswith((b"x", b"1")), b.endswith((b"x", b"y")), b.removeprefix(b"12"), b.removesuffix(b" 2"), b.removesuffix(b"x"), 49 in b, b"(a" in b, b"" in b""]
 
 ["a.b.a".find("a", 1), "a.b.a".find("a", 1, 4), "a.b.a".find("a", -1), "a.b.a".rfind("a", 0, 4), "éa.b.a".find("a", -3), "a.b.a".index("b", 0, 3), "abc".find("c", 0, -1)]
+
+d, e = {"b": 1, "a": 2}, {"a": 3}
+[sorted(d.keys() - e.keys()), sorted({"a", "c"} - d.keys()), d.keys() == {"a", "b"}, d.keys() == e.keys(), sorted(d.keys() | {"x"}), sorted(d.keys() & e.keys()), list(d.keys()), "a" in d.keys(), len(d.keys()), sorted(d.keys()), e.keys() <= d.keys(), [k for k in d.keys()], list(d), bool({}.keys())]

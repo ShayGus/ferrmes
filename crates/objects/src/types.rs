@@ -697,8 +697,12 @@ async fn dict_method(
             let keys = dict.items().keys().rev().map(|key| key.0.clone()).collect();
             Items::of(keys)
         }
-        // "keys"
-        _ => dict.items().keys().map(|key| key.0.clone()).collect(),
+        // "keys": `a.keys() - b` and `a.keys() == b` work as with a set.
+        _ => {
+            let items = dict.items();
+            let keys = items.keys().map(|key| (key.clone(), Val::None));
+            Val::Set(Arc::new(Set::new(keys.collect(), true)))
+        }
     })
 }
 

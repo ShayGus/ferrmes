@@ -25,6 +25,9 @@ struct Piece {
 /// Runs the pieces of this folder, or only the ones with the name in `STDLIB_CASES`. `STDLIB_FOLDER` has other pieces, such
 /// as the ones of `test-kit/record_store.py`.
 pub(crate) async fn compare(folder: &Path) {
+    let filter = tracing_subscriber::EnvFilter::from_env("FERRMES_LOG");
+    let log = tracing_subscriber::fmt().with_env_filter(filter);
+    log.with_writer(std::io::stderr).init();
     let other = std::env::var_os("STDLIB_FOLDER").map(PathBuf::from);
     let results = other.as_deref().unwrap_or(folder).join("results.json");
     let pieces: Vec<Piece> = serde_json::from_slice(&fs::read(results).unwrap()).unwrap();

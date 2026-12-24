@@ -416,9 +416,8 @@ fn at(utc: NaiveDateTime, zone: Tz) -> Val {
         None => Place::here().local(utc),
     };
     Val::object(DateTime {
-        clock,
-        zone,
         is_second,
+        ..DateTime::new(clock, zone)
     })
 }
 
@@ -516,6 +515,9 @@ fn offset(time: &DateTime) -> TimeDelta {
 
 fn timestamp(args: &Args) -> Result<f64> {
     let own: Arc<DateTime> = args.me()?;
+    if let Some(seconds) = own.stored {
+        return Ok(seconds);
+    }
     Ok(total_seconds(
         own.clock - offset(&own) - NaiveDateTime::default(),
     ))
@@ -547,9 +549,8 @@ fn replace(args: &Args) -> Result<Val> {
     let time = time_of(times(args, 4, clock.time())?)?;
     let zone = zone_of(args.given(8, "tzinfo"))?.unwrap_or_else(|| own.zone.clone());
     Ok(Val::object(DateTime {
-        clock: date.and_time(time),
-        zone,
         is_second: fold(args, own.is_second)?,
+        ..DateTime::new(date.and_time(time), zone)
     }))
 }
 

@@ -32,6 +32,9 @@ pub struct DateTime {
     pub zone: Option<Arc<dyn Zone>>,
     /// `fold`.
     pub is_second: bool,
+    /// The seconds of a `_StoredInstant` of `persistence.core.conventions`: the number of the database, which has more
+    /// digits than a `datetime`.
+    pub stored: Option<f64>,
 }
 
 impl DateTime {
@@ -40,6 +43,7 @@ impl DateTime {
             clock,
             zone,
             is_second: false,
+            stored: None,
         }
     }
 
@@ -201,7 +205,10 @@ impl Object for DateTime {
         if let Some(zone) = &self.zone {
             parts.push(format!("tzinfo={}", zone.repr().unwrap_or_default()));
         }
-        Some(format!("datetime.datetime({})", parts.join(", ")))
+        let name = self
+            .stored
+            .map_or("datetime.datetime", |_| "_StoredInstant");
+        Some(format!("{name}({})", parts.join(", ")))
     }
 
     /// Two times with a zone are equal when they are the same moment. A time without a zone is never equal to one with

@@ -2,7 +2,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use ferrmes_objects::{Args, Dict, Error, Names, Native, Result, Val};
+use ferrmes_objects::{Args, DateTime, Dict, Error, Names, Native, Result, Val};
 use ferrmes_stdlib::os_error;
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 
@@ -21,6 +21,21 @@ fn rename_noreplace(args: &Args) -> Result<bool> {
             &[from.as_ref(), to.as_ref()],
         )),
     }
+}
+
+/// `persistence.core.conventions:_instant_from_epoch`: Hermes has a class that comes from `datetime` for it.
+fn stored_instant(args: &Args) -> Result<Val> {
+    let seconds = args
+        .need(0, "epoch")?
+        .number()
+        .ok_or_else(|| Error::new("builtins:TypeError", "a time must be a number"))?;
+    let time = DateTime::from_seconds(seconds)
+        .ok_or_else(|| Error::new("builtins:ValueError", "the year is out of range"))?;
+    Ok(Val::object(DateTime {
+        // Never -0.0.
+        stored: Some(if seconds == 0.0 { 0.0 } else { seconds }),
+        ..time
+    }))
 }
 
 /// The connections that must stay open until the process ends.
@@ -49,6 +64,10 @@ pub(crate) static NAMES: Names = &[
     (
         "persistence.core.aio:_repository_protocols",
         Native::Function(|_, _| Box::pin(async { Ok(Val::Dict(Dict::default().into())) })),
+    ),
+    (
+        "persistence.core.conventions:_instant_from_epoch",
+        Native::Function(|args, _| Box::pin(async move { stored_instant(&args) })),
     ),
     (
         "utils.atomic_rename:rename_noreplace",
