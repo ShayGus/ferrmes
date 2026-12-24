@@ -2472,6 +2472,85 @@
   ]
  },
  "a_person_started_the_gateway": true,
+ "a_person_writes_by_sms": {
+  "messages": [
+   {
+    "do": "POST",
+    "path": "2010-04-01/Accounts/AC1/Messages.json",
+    "login": "Basic QUMxOnRva2VuLW9mLXR3aWxpbw==",
+    "From": "+15550000001",
+    "To": "+15550000007",
+    "Body": "📬 No home channel is set for Sms. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+   },
+   {
+    "do": "POST",
+    "path": "2010-04-01/Accounts/AC1/Messages.json",
+    "login": "Basic QUMxOnRva2VuLW9mLXR3aWxpbw==",
+    "From": "+15550000001",
+    "To": "+15550000007",
+    "Body": "Hi there."
+   },
+   {
+    "do": "POST",
+    "path": "2010-04-01/Accounts/AC1/Messages.json",
+    "login": "Basic QUMxOnRva2VuLW9mLXR3aWxpbw==",
+    "From": "+15550000001",
+    "To": "+15550000007",
+    "Body": "⚠️ Hermes wants to run a command that needs your OK\nrm -rf /tmp/hko-nothing && echo it-works-$((40+2))\nWhy it was flagged: delete in root path\n\nReply /approve to run it once, /approve session to allow this pattern for the rest of this session, /approve always to allow it permanently, or /deny to cancel.\nIf you don't answer within 5 minutes it will NOT run."
+   },
+   {
+    "do": "POST",
+    "path": "2010-04-01/Accounts/AC1/Messages.json",
+    "login": "Basic QUMxOnRva2VuLW9mLXR3aWxpbw==",
+    "From": "+15550000001",
+    "To": "+15550000007",
+    "Body": "✅ Command approved. The agent is resuming..."
+   },
+   {
+    "do": "POST",
+    "path": "2010-04-01/Accounts/AC1/Messages.json",
+    "login": "Basic QUMxOnRva2VuLW9mLXR3aWxpbw==",
+    "From": "+15550000001",
+    "To": "+15550000007",
+    "Body": "It is gone."
+   },
+   {
+    "do": "POST",
+    "path": "2010-04-01/Accounts/AC1/Messages.json",
+    "login": "Basic QUMxOnRva2VuLW9mLXR3aWxpbw==",
+    "From": "+15550000001",
+    "To": "+15550000007",
+    "Body": "📊 Hermes Gateway Status\n\nSession ID: <chat>\nTitle: Side answer\nCreated: <time>\nLast Activity: <time>\nModel: fake (custom)\nContext: 103 / 200,000 (0%) (pinned)\nLifetime tokens billed: 336 (not your current context size; use /context)\nAgent Running: No\n\nConnected Platforms: sms"
+   },
+   {
+    "do": "POST",
+    "path": "2010-04-01/Accounts/AC1/Messages.json",
+    "login": "Basic QUMxOnRva2VuLW9mLXR3aWxpbw==",
+    "From": "+15550000001",
+    "To": "+15550000007",
+    "Body": "I remember."
+   }
+  ],
+  "exit code": 0,
+  "questions": [
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it",
+    "Again"
+   ]
+  ]
+ },
  "a_person_writes_in_discord": {
   "messages": [
    {
@@ -2742,6 +2821,698 @@
     }
    ]
   },
+  "exit code": 0,
+  "questions": [
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it",
+    "Again"
+   ]
+  ]
+ },
+ "a_person_writes_in_imessage": {
+  "messages": [
+   {
+    "do": "chat/iMessage;-;+15550000007/read"
+   },
+   {
+    "do": "message/text",
+    "chatGuid": "iMessage;-;+15550000007",
+    "message": "📬 No home channel is set for Bluebubbles. A home channel is where Hermes delivers cron job results and cross-platform messages."
+   },
+   {
+    "do": "message/text",
+    "chatGuid": "iMessage;-;+15550000007",
+    "message": "Type /sethome to make this chat your home channel, or ignore to skip."
+   },
+   {
+    "do": "message/text",
+    "chatGuid": "iMessage;-;+15550000007",
+    "message": "Hi there.",
+    "method": "private-api",
+    "selectedMessageGuid": "ann-1",
+    "partIndex": 0
+   },
+   {
+    "do": "chat/iMessage;-;+15550000007/read"
+   },
+   {
+    "do": "message/text",
+    "chatGuid": "iMessage;-;+15550000007",
+    "message": "⚠️ Hermes wants to run a command that needs your OK\nrm -rf /tmp/hko-nothing && echo it-works-$((40+2))\nWhy it was flagged: delete in root path"
+   },
+   {
+    "do": "message/text",
+    "chatGuid": "iMessage;-;+15550000007",
+    "message": "Reply /approve to run it once, /approve session to allow this pattern for the rest of this session, /approve always to allow it permanently, or /deny to cancel.\nIf you don't answer within 5 minutes it will NOT run."
+   },
+   {
+    "do": "chat/iMessage;-;+15550000007/read"
+   },
+   {
+    "do": "message/text",
+    "chatGuid": "iMessage;-;+15550000007",
+    "message": "✅ Command approved. The agent is resuming...",
+    "method": "private-api",
+    "selectedMessageGuid": "ann-9",
+    "partIndex": 0
+   },
+   {
+    "do": "message/text",
+    "chatGuid": "iMessage;-;+15550000007",
+    "message": "It is gone.",
+    "method": "private-api",
+    "selectedMessageGuid": "ann-6",
+    "partIndex": 0
+   },
+   {
+    "do": "chat/iMessage;-;+15550000007/read"
+   },
+   {
+    "do": "message/text",
+    "chatGuid": "iMessage;-;+15550000007",
+    "message": "📊 Hermes Gateway Status",
+    "method": "private-api",
+    "selectedMessageGuid": "ann-14",
+    "partIndex": 0
+   },
+   {
+    "do": "message/text",
+    "chatGuid": "iMessage;-;+15550000007",
+    "message": "Session ID: <chat>\nTitle: Side answer\nCreated: <time>\nLast Activity: <time>\nModel: fake (custom)\nContext: 103 / 200,000 (0%) (pinned)\nLifetime tokens billed: 336 (not your current context size; use /context)\nAgent Running: No",
+    "method": "private-api",
+    "selectedMessageGuid": "ann-14",
+    "partIndex": 0
+   },
+   {
+    "do": "message/text",
+    "chatGuid": "iMessage;-;+15550000007",
+    "message": "Connected Platforms: bluebubbles",
+    "method": "private-api",
+    "selectedMessageGuid": "ann-14",
+    "partIndex": 0
+   },
+   {
+    "do": "chat/iMessage;-;+15550000007/read"
+   },
+   {
+    "do": "message/text",
+    "chatGuid": "iMessage;-;+15550000007",
+    "message": "I remember.",
+    "method": "private-api",
+    "selectedMessageGuid": "ann-19",
+    "partIndex": 0
+   }
+  ],
+  "exit code": 0,
+  "questions": [
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it",
+    "Again"
+   ]
+  ]
+ },
+ "a_person_writes_in_irc": {
+  "messages": [
+   {
+    "do": "NICK",
+    "text": "hermes"
+   },
+   {
+    "do": "USER",
+    "text": "hermes 0 * :Hermes Agent"
+   },
+   {
+    "do": "JOIN",
+    "text": "#room"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :Hi there."
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :⚠️ Hermes wants to run a command that needs your OK"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :Reply /approve to run it once, /approve session to allow this pattern for the rest of this session, /approve always to allow it permanently, or /deny to cancel."
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :If you don't answer within 5 minutes it will NOT run."
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :Why it was flagged: delete in root path"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :`"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :rm -rf /tmp/hko-nothing && echo it-works-$((40+2))"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :✅ Command approved. The agent is resuming..."
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :`"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :It is gone."
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :📊 Hermes Gateway Status"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :Session ID: <chat>"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :Title: Side answer"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :Created: <time>"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :Last Activity: <time>"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :Model: fake (custom)"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :Context: 103 / 200,000 (0%) (pinned)"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :Lifetime tokens billed: 336 (not your current context size; use /context)"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :Agent Running: No"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :Connected Platforms: irc"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "#room :⚠️ Hermes is shutting down — your current task will be interrupted. When it is back online, send any message and I'll try to pick up where we left off."
+   },
+   {
+    "do": "QUIT",
+    "text": ":Hermes Agent shutting down"
+   },
+   {
+    "do": "NICK",
+    "text": "hermes"
+   },
+   {
+    "do": "USER",
+    "text": "hermes 0 * :Hermes Agent"
+   },
+   {
+    "do": "JOIN",
+    "text": "#room"
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "#room :♻️ Gateway online — Hermes is back and ready."
+   },
+   {
+    "do": "PRIVMSG",
+    "text": "ann :I remember."
+   }
+  ],
+  "exit code": 0,
+  "questions": [
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it",
+    "Again"
+   ]
+  ]
+ },
+ "a_person_writes_in_line": {
+  "messages": [
+   {
+    "do": "message/reply",
+    "replyToken": "r1",
+    "messages": [
+     {
+      "type": "text",
+      "text": "📬 No home channel is set for Line. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     }
+    ]
+   },
+   {
+    "do": "message/push",
+    "to": "Uann",
+    "messages": [
+     {
+      "type": "text",
+      "text": "Hi there."
+     }
+    ]
+   },
+   {
+    "do": "message/reply",
+    "replyToken": "r2",
+    "messages": [
+     {
+      "type": "text",
+      "text": "⚠️ Hermes wants to run a command that needs your OK\n\nReply /approve to run it once, /approve session to allow this pattern for the rest of this session, /approve always to allow it permanently, or /deny to cancel.\nIf you don't answer within 5 minutes it will NOT run.\n\nWhy it was flagged: delete in root path\nrm -rf /tmp/hko-nothing && echo it-works-$((40+2))"
+     }
+    ]
+   },
+   {
+    "do": "message/reply",
+    "replyToken": "r3",
+    "messages": [
+     {
+      "type": "text",
+      "text": "✅ Command approved. The agent is resuming..."
+     }
+    ]
+   },
+   {
+    "do": "message/push",
+    "to": "Uann",
+    "messages": [
+     {
+      "type": "text",
+      "text": "It is gone."
+     }
+    ]
+   },
+   {
+    "do": "message/reply",
+    "replyToken": "r4",
+    "messages": [
+     {
+      "type": "text",
+      "text": "📊 Hermes Gateway Status\n\nSession ID: <chat>\nTitle: Side answer\nCreated: <time>\nLast Activity: <time>\nModel: fake (custom)\nContext: 103 / 200,000 (0%) (pinned)\nLifetime tokens billed: 336 _(not your current context size; use /context)_\nAgent Running: No\n\nConnected Platforms: line"
+     }
+    ]
+   },
+   {
+    "do": "message/reply",
+    "replyToken": "r5",
+    "messages": [
+     {
+      "type": "text",
+      "text": "I remember."
+     }
+    ]
+   }
+  ],
+  "exit code": 0,
+  "questions": [
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it",
+    "Again"
+   ]
+  ]
+ },
+ "a_person_writes_in_matrix": {
+  "messages": [
+   {
+    "do": "m.reaction",
+    "m.relates_to": {
+     "rel_type": "m.annotation",
+     "event_id": "$ann-0",
+     "key": "👀"
+    }
+   },
+   {
+    "do": "m.room.message",
+    "msgtype": "m.text",
+    "body": "📬 No home channel is set for Matrix. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip.",
+    "format": "org.matrix.custom.html",
+    "formatted_body": "<p>📬 No home channel is set for Matrix. A home channel is where Hermes delivers cron job results and cross-platform messages.</p>\n<p>Type /sethome to make this chat your home channel, or ignore to skip.</p>"
+   },
+   {
+    "do": "m.room.message",
+    "msgtype": "m.text",
+    "body": "Hi there.",
+    "m.relates_to": {
+     "m.in_reply_to": {
+      "event_id": "$ann-0"
+     }
+    }
+   },
+   {
+    "do": "m.reaction",
+    "m.relates_to": {
+     "rel_type": "m.annotation",
+     "event_id": "$ann-0",
+     "key": "✅"
+    }
+   },
+   {
+    "do": "m.reaction",
+    "m.relates_to": {
+     "rel_type": "m.annotation",
+     "event_id": "$ann-1",
+     "key": "👀"
+    }
+   },
+   {
+    "do": "m.room.message",
+    "msgtype": "m.text",
+    "body": "⚠️ **Hermes wants to run a command that needs your OK**\n```\nrm -rf /tmp/hko-nothing && echo it-works-$((40+2))\n```\nWhy it was flagged: delete in root path\n\nIf you don't answer within 5 minutes it will NOT run.\n\nReply `!approve session` to approve this pattern for the session, `!approve always` to approve permanently, `!approve` to execute once, or `!deny` to cancel.\n\nYou can also click the reaction to approve:\n✅ = approve once\n🌀 = approve for this session\n♾️ = approve always\n❎ = deny",
+    "format": "org.matrix.custom.html",
+    "formatted_body": "<p>⚠️ <strong>Hermes wants to run a command that needs your OK</strong></p>\n<pre><code>rm -rf /tmp/hko-nothing &amp;&amp; echo it-works-$((40+2))\n</code></pre>\n<p>Why it was flagged: delete in root path</p>\n<p>If you don&#x27;t answer within 5 minutes it will NOT run.</p>\n<p>Reply <code>!approve session</code> to approve this pattern for the session, <code>!approve always</code> to approve permanently, <code>!approve</code> to execute once, or <code>!deny</code> to cancel.</p>\n<p>You can also click the reaction to approve:<br>\n✅ = approve once<br>\n🌀 = approve for this session<br>\n♾️ = approve always<br>\n❎ = deny</p>"
+   },
+   {
+    "do": "m.reaction",
+    "m.relates_to": {
+     "rel_type": "m.annotation",
+     "event_id": "$m.room.message-3",
+     "key": "✅"
+    }
+   },
+   {
+    "do": "m.reaction",
+    "m.relates_to": {
+     "rel_type": "m.annotation",
+     "event_id": "$m.room.message-3",
+     "key": "🌀"
+    }
+   },
+   {
+    "do": "m.reaction",
+    "m.relates_to": {
+     "rel_type": "m.annotation",
+     "event_id": "$m.room.message-3",
+     "key": "♾️"
+    }
+   },
+   {
+    "do": "m.reaction",
+    "m.relates_to": {
+     "rel_type": "m.annotation",
+     "event_id": "$m.room.message-3",
+     "key": "❌"
+    }
+   },
+   {
+    "do": "m.room.message",
+    "msgtype": "m.text",
+    "body": "✅ Command approved. The agent is resuming...",
+    "m.relates_to": {
+     "m.in_reply_to": {
+      "event_id": "$ann-2"
+     }
+    }
+   },
+   {
+    "do": "m.room.message",
+    "msgtype": "m.text",
+    "body": "💻 terminal\n```\nrm -rf /tmp/hko-nothing && echo it-wo...\n```",
+    "format": "org.matrix.custom.html",
+    "formatted_body": "💻 terminal\n<pre><code>rm -rf /tmp/hko-nothing &amp;&amp; echo it-wo...\n</code></pre>"
+   },
+   {
+    "do": "m.room.message",
+    "msgtype": "m.text",
+    "body": "It is gone.",
+    "m.relates_to": {
+     "m.in_reply_to": {
+      "event_id": "$ann-1"
+     }
+    }
+   },
+   {
+    "do": "m.reaction",
+    "m.relates_to": {
+     "rel_type": "m.annotation",
+     "event_id": "$ann-1",
+     "key": "✅"
+    }
+   },
+   {
+    "do": "m.reaction",
+    "m.relates_to": {
+     "rel_type": "m.annotation",
+     "event_id": "$ann-3",
+     "key": "👀"
+    }
+   },
+   {
+    "do": "m.room.message",
+    "msgtype": "m.text",
+    "body": "📊 **Hermes Gateway Status**\n\n**Session ID:** `<chat>`\n**Title:** Side answer\n**Created:** <time>\n**Last Activity:** <time>\n**Model:** `fake` (custom)\n**Context:** 103 / 200,000 (0%) (pinned)\n**Lifetime tokens billed:** 336 _(not your current context size; use `/context`)_\n**Agent Running:** No\n\n**Matrix scope:**\n  room: !room:test\n  room_id: !room:test\n  thread_id: none\n  session_scope: auto\n  session_key: sha256:<job>\n\n**Connected Platforms:** matrix",
+    "format": "org.matrix.custom.html",
+    "formatted_body": "<p>📊 <strong>Hermes Gateway Status</strong></p>\n<p><strong>Session ID:</strong> <code><chat></code><br>\n<strong>Title:</strong> Side answer<br>\n<strong>Created:</strong> <time><br>\n<strong>Last Activity:</strong> <time><br>\n<strong>Model:</strong> <code>fake</code> (custom)<br>\n<strong>Context:</strong> 103 / 200,000 (0%) (pinned)<br>\n<strong>Lifetime tokens billed:</strong> 336 <em>(not your current context size; use <code>/context</code>)</em><br>\n<strong>Agent Running:</strong> No</p>\n<p><strong>Matrix scope:</strong><br>\n  room: !room:test<br>\n  room_id: !room:test<br>\n  thread_id: none<br>\n  session_scope: auto<br>\n  session_key: sha256:<job></p>\n<p><strong>Connected Platforms:</strong> matrix</p>",
+    "m.relates_to": {
+     "m.in_reply_to": {
+      "event_id": "$ann-3"
+     }
+    }
+   },
+   {
+    "do": "m.reaction",
+    "m.relates_to": {
+     "rel_type": "m.annotation",
+     "event_id": "$ann-3",
+     "key": "✅"
+    }
+   },
+   {
+    "do": "redact",
+    "reason": "processing complete"
+   },
+   {
+    "do": "redact",
+    "reason": "processing complete"
+   },
+   {
+    "do": "redact",
+    "reason": "processing complete"
+   },
+   {
+    "do": "m.reaction",
+    "m.relates_to": {
+     "rel_type": "m.annotation",
+     "event_id": "$ann-4",
+     "key": "👀"
+    }
+   },
+   {
+    "do": "m.room.message",
+    "msgtype": "m.text",
+    "body": "I remember.",
+    "m.relates_to": {
+     "m.in_reply_to": {
+      "event_id": "$ann-4"
+     }
+    }
+   },
+   {
+    "do": "m.reaction",
+    "m.relates_to": {
+     "rel_type": "m.annotation",
+     "event_id": "$ann-4",
+     "key": "✅"
+    }
+   }
+  ],
+  "exit code": 0,
+  "questions": [
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it",
+    "Again"
+   ]
+  ]
+ },
+ "a_person_writes_in_ntfy": {
+  "messages": [
+   {
+    "do": "POST",
+    "topic": "ann",
+    "text": "Hi there.",
+    "tags": "hermes-agent"
+   },
+   {
+    "do": "POST",
+    "topic": "ann",
+    "text": "⚠️ **Hermes wants to run a command that needs your OK**\n\nReply `/approve` to run it once, `/approve session` to allow this pattern for the rest of this session, `/approve always` to allow it permanently, or `/deny` to cancel.\nIf you don't answer within 5 minutes it will NOT run.\n\nWhy it was flagged: delete in root path\n```\nrm -rf /tmp/hko-nothing && echo it-works-$((40+2))\n```",
+    "tags": "hermes-agent"
+   },
+   {
+    "do": "POST",
+    "topic": "ann",
+    "text": "✅ Command approved. The agent is resuming...",
+    "tags": "hermes-agent"
+   },
+   {
+    "do": "POST",
+    "topic": "ann",
+    "text": "It is gone.",
+    "tags": "hermes-agent"
+   },
+   {
+    "do": "POST",
+    "topic": "ann",
+    "text": "📊 **Hermes Gateway Status**\n\n**Session ID:** `<chat>`\n**Title:** Side answer\n**Created:** <time>\n**Last Activity:** <time>\n**Model:** `fake` (custom)\n**Context:** 103 / 200,000 (0%) (pinned)\n**Lifetime tokens billed:** 336 _(not your current context size; use `/context`)_\n**Agent Running:** No\n\n**Connected Platforms:** ntfy",
+    "tags": "hermes-agent"
+   },
+   {
+    "do": "POST",
+    "topic": "ann",
+    "text": "⚠️ Hermes is shutting down — your current task will be interrupted. When it is back online, send any message and I'll try to pick up where we left off.",
+    "tags": "hermes-agent"
+   },
+   {
+    "do": "POST",
+    "topic": "ann",
+    "text": "♻️ Gateway online — Hermes is back and ready.",
+    "tags": "hermes-agent"
+   },
+   {
+    "do": "POST",
+    "topic": "ann",
+    "text": "I remember.",
+    "tags": "hermes-agent"
+   }
+  ],
+  "exit code": 0,
+  "questions": [
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it"
+   ],
+   [
+    "Hello bot\n\n[System note: This is the user's very first message ever. If this message is itself a real request or task, DO THE TASK FIRST -- call whatever tools it needs -- and only then, in the closing sentences of that same reply, do what this note asks. Never let this note replace or skip work the user actually asked for. What this note asks: after a one-sentence introduction (mention /help shows commands), OFFER — do not assume — to build a short profile of them so you can be more useful, and explain they can decline or do it later. If and ONLY IF they accept:\n  1. Ask for whatever they're comfortable sharing (name, what they do, how they like you to work). Volunteered facts come first.\n  2. Before ANY external lookup, say what you intend to look up and get explicit consent for that step. Never read their connected accounts (email, calendar, etc.) silently — ask each time.\n  3. With consent, you may use web_search to confirm public details (e.g. employer, public profiles) from the data points they gave.\n  4. Save each confirmed, durable fact with the memory tool using target=\"user\" — keep entries compact and high-signal.\nIf they decline at any point, stop immediately and continue normally. Keep the whole exchange light and conversational, not an interrogation.]",
+    "Delete it",
+    "Again"
+   ]
+  ]
+ },
+ "a_person_writes_in_simplex": {
+  "messages": [
+   {
+    "do": "command",
+    "text": "/contacts"
+   },
+   {
+    "do": "command",
+    "text": "/groups"
+   },
+   {
+    "do": "command",
+    "text": "/_send @7 json [{\"msgContent\": {\"type\": \"text\", \"text\": \"\\ud83d\\udcec No home channel is set for Simplex. A home channel is where Hermes delivers cron job results and cross-platform messages.\\n\\nType /sethome to make this chat your home channel, or ignore to skip.\"}}]"
+   },
+   {
+    "do": "command",
+    "text": "/_send @7 json [{\"msgContent\": {\"type\": \"text\", \"text\": \"Hi there.\"}}]"
+   },
+   {
+    "do": "command",
+    "text": "/_send @7 json [{\"msgContent\": {\"type\": \"text\", \"text\": \"\\u26a0\\ufe0f **Hermes wants to run a command that needs your OK**\\n\\nReply `/approve` to run it once, `/approve session` to allow this pattern for the rest of this session, `/approve always` to allow it permanently, or `/deny` to cancel.\\nIf you don't answer within 5 minutes it will NOT run.\\n\\nWhy it was flagged: delete in root path\\n```\\nrm -rf /tmp/hko-nothing && echo it-works-$((40+2))\\n```\"}}]"
+   },
+   {
+    "do": "command",
+    "text": "/_send @7 json [{\"msgContent\": {\"type\": \"text\", \"text\": \"\\u2705 Command approved. The agent is resuming...\"}}]"
+   },
+   {
+    "do": "command",
+    "text": "/_send @7 json [{\"msgContent\": {\"type\": \"text\", \"text\": \"It is gone.\"}}]"
+   },
+   {
+    "do": "command",
+    "text": "/_send @7 json [{\"msgContent\": {\"type\": \"text\", \"text\": \"\\ud83d\\udcca **Hermes Gateway Status**\\n\\n**Session ID:** `<chat>`\\n**Title:** Side answer\\n**Created:** <time>\\n**Last Activity:** <time>\\n**Model:** `fake` (custom)\\n**Context:** 103 / 200,000 (0%) (pinned)\\n**Lifetime tokens billed:** 336 _(not your current context size; use `/context`)_\\n**Agent Running:** No\\n\\n**Connected Platforms:** simplex\"}}]"
+   },
+   {
+    "do": "command",
+    "text": "/contacts"
+   },
+   {
+    "do": "command",
+    "text": "/groups"
+   },
+   {
+    "do": "command",
+    "text": "/_send @7 json [{\"msgContent\": {\"type\": \"text\", \"text\": \"I remember.\"}}]"
+   }
+  ],
   "exit code": 0,
   "questions": [
    [

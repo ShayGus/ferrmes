@@ -1025,6 +1025,6 @@ mod tests {
     #[test]
     fn only_whole_mentions_count() {
         assert_eq!(mentioned("hi <@12> and <@!34>, <@12>"), ["12", "34"]);
-        assert!(mentioned("<@&12> <@a> <@12").is_empty());
+        assert_eq!(mentioned("<@&12> <@a> <@12"), <[&str; 0]>::default());
     }
 }

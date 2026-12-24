@@ -100,7 +100,7 @@ def main():
         code = path.read_text()
         names |= set(re.findall(r"(?:Rule::\w+|\w+!)\(\s*\"([\w.]+:[\w.]+)\"", code))
         names |= set(re.findall(r"`([\w.]+:[\w.]+)` of Hermes", code))
-        constants = dict(re.findall(r"^const (\w+): &str = \"([\w.]+:[\w.]+)\";", code, re.MULTILINE))
+        constants = dict(re.findall(r"^(?:pub[^;=]*? )?const (\w+): &str =\s+\"([\w.]+:[\w.<>]+)\";", code, re.MULTILINE))
         names |= {constants.get(name, "") for name in re.findall(r"(?:Rule::\w+|\w+!)\(\s*([A-Z_]+),", code)}
         # A macro of the file can write the name of the module, and then the list has only the names of the functions.
         if first := re.search(r"concat!\(\"([\w.]+:[\w.]*)\", \$name\)", code):

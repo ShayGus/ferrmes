@@ -1,5 +1,5 @@
-"""What a false Slack and a false Discord have in common: HTTP requests, one WebSocket for the events, and a list of
-what the bot did. `false_hosts/` sends the gateway here."""
+"""What the false chat apps have in common: HTTP requests, one WebSocket for the events, and a list of what the bot did.
+`false_hosts/` sends the gateway here when Hermes has no setting for the address."""
 import base64
 import contextlib
 import hashlib
@@ -76,8 +76,16 @@ class ChatServer:
                 path = urllib.parse.urlsplit(self.path)
                 given = {**dict(urllib.parse.parse_qsl(path.query)), **self.given()}
                 with server.change:
+                    server.headers = self.headers
                     status, body = server.answer(self.command, path.path.strip("/"), given)
                     server.change.notify_all()
+                if callable(body):  # an answer without an end
+                    self.close_connection = True
+                    self.send_response(status)
+                    self.end_headers()
+                    with contextlib.suppress(OSError):
+                        return body(self.wfile)
+                    return None
                 body = b"" if body is None else json.dumps(body).encode()
                 self.send_response(status)
                 self.send_header("content-type", "application/json")
@@ -95,7 +103,7 @@ class ChatServer:
                     parts = BytesParser(policy=HTTP).parsebytes(f"content-type: {kind}\r\n\r\n".encode() + body)
                     return {part.get_param("name", header="content-disposition"):
                             part.get_filename() or part.get_payload(decode=True).decode() for part in parts.iter_parts()}
-                return dict(urllib.parse.parse_qsl(body.decode()))
+                return {"text": body.decode()} if kind.startswith("text/") else dict(urllib.parse.parse_qsl(body.decode()))
 
             do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_any
 
