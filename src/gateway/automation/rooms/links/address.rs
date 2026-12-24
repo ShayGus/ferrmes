@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 use super::PEER;
 use crate::gateway::{
     access::ask::Done,
+    address::Address,
     automation::tools::fallible,
-    delivery::Address,
     python::strip,
     rules::{
         Rule,

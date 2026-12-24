@@ -134,7 +134,7 @@ fn regroup(
 }
 
 /// The hex digits of `npub1...`. `None` is another text, or one with a wrong letter.
-pub(super) fn to_hex(id: &str) -> Option<String> {
+pub(in crate::gateway) fn to_hex(id: &str) -> Option<String> {
     let id = strip(id).to_lowercase();
     let letters = id.strip_prefix("npub1")?;
     let values: Option<Vec<u32>> = letters
@@ -151,6 +151,69 @@ pub(super) fn to_hex(id: &str) -> Option<String> {
     let bytes = regroup(&data, 5, 8, false)?;
     let hex = bytes.iter().map(|byte| format!("{byte:02x}"));
     (bytes.len() == 32).then(|| hex.collect())
+}
+
+/// The 32 bytes of a key as `npub1...`.
+pub(in crate::gateway) fn to_npub(key: &[u8; 32]) -> Option<String> {
+    let bytes: Vec<_> = key.iter().map(|byte| Ok(u32::from(*byte))).collect();
+    let mut values: Vec<u32> = regroup(&bytes, 8, 5, true)?
+        .into_iter()
+        .map(|value| value.try_into().ok())
+        .collect::<Option<_>>()?;
+    let sum = check_sum(&[expand("npub"), values.clone(), vec![0; 6]].concat()) ^ 1;
+    values.extend((0..6).map(|place| (sum >> (5 * (5 - place))) & 31));
+    let letters = values.into_iter().map(|value| {
+        let at = usize::try_from(value).ok()?;
+        LETTERS[at..].chars().next()
+    });
+    Some(format!("npub1{}", letters.collect::<Option<String>>()?))
+}
+
+/// Why a private key in the form `nsec1...` is wrong.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::gateway) enum WrongKey {
+    MixedCase,
+    Form,
+    Name,
+    Letter,
+    CheckSum,
+    Padding,
+    Length,
+}
+
+/// The private key in `nsec1...`.
+pub(in crate::gateway) fn secret_key(text: &str) -> Result<[u8; 32], WrongKey> {
+    let lower = text.to_lowercase();
+    if lower != text && text.to_uppercase() != text {
+        return Err(WrongKey::MixedCase);
+    }
+    let (name, letters) = lower.rsplit_once('1').ok_or(WrongKey::Form)?;
+    if name.is_empty() || letters.chars().count() < 6 {
+        return Err(WrongKey::Form);
+    }
+    if name != "nsec" {
+        return Err(WrongKey::Name);
+    }
+    let value = |letter| LETTERS.find(letter)?.try_into().ok();
+    let values: Option<Vec<u32>> = letters.chars().map(value).collect();
+    let values = values.ok_or(WrongKey::Letter)?;
+    if check_sum(&[expand(name), values.clone()].concat()) != 1 {
+        return Err(WrongKey::CheckSum);
+    }
+    let (mut held, mut count, mut key) = (0_u32, 0, Vec::new());
+    for value in &values[..values.len() - 6] {
+        held = (held << 5) | value;
+        count += 5;
+        if count >= 8 {
+            count -= 8;
+            key.extend(u8::try_from(held >> count));
+            held &= (1 << count) - 1;
+        }
+    }
+    if held != 0 {
+        return Err(WrongKey::Padding);
+    }
+    key.try_into().map_err(|_| WrongKey::Length)
 }
 
 /// The hex form of each `npub1...` in a list. An entry with a mistake stays as it is, and it never fits an id.
@@ -181,6 +244,10 @@ mod tests {
     fn a_wrong_letter_is_no_id() {
         let mut wrong = NPUB.to_owned();
         wrong.replace_range(20..21, "q");
+        let bytes: [u8; 32] = std::array::from_fn(|at| {
+            u8::from_str_radix(&HEX[2 * at..2 * at + 2], 16).unwrap_or_default()
+        });
+        assert_eq!(to_npub(&bytes).as_deref(), Some(NPUB));
         for id in [wrong.as_str(), "npub1", "npub1b", HEX, ""] {
             assert_eq!(to_hex(id), None, "{id}");
         }

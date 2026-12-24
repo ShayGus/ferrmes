@@ -10,6 +10,8 @@
 #[cfg(test)]
 pub(super) const WHOLE: &[&str] = &[
     "gateway.bot_loop_guard:BotLoopGuard.",
+    "plugins.platforms.a2a.protocol:RateLimiter.",
+    "plugins.platforms.a2a.protocol:TurnTracker.",
     "tui_gateway.git_probe:",
 ];
 
@@ -1125,6 +1127,8 @@ pub(super) const OFTEN: &[&str] = &[
     "gateway.voice_realtime.mixin:GatewayVoiceRealtimeMixin._voice_supervisor_owns_chat",
     "gateway.warning_notifications:diagnostic_metadata",
     "gateway.warning_notifications:diagnostic_wake_muted",
+    "plugins.platforms.buzz.buzz_cursors:BuzzCursorMixin._cursor_mark",
+    "plugins.platforms.buzz.buzz_cursors:BuzzCursorMixin._cursor_payload",
     "plugins.platforms.discord.adapter:DiscordAdapter._collect_attachment_media",
     "plugins.platforms.discord.adapter:DiscordAdapter._discord_allow_all_users",
     "plugins.platforms.discord.adapter:DiscordAdapter._discord_message_admission",
