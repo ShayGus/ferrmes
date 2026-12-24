@@ -43,7 +43,8 @@ log = open(f"{os.environ['RAN_INTO']}/{os.getpid()}", "a", buffering=1)
 
 
 def started(code, _):
-    if code.co_filename.startswith(FOLDERS):
+    # Python has a function with this name for the types of the parameters of each function. `inspect` calls it.
+    if code.co_filename.startswith(FOLDERS) and code.co_name != "__annotate__":
         log.write(f"{code.co_filename}\\t{code.co_firstlineno}\\n")
     return sys.monitoring.DISABLE
 
