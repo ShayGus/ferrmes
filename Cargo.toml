@@ -63,9 +63,9 @@ ferrmes-discord = { path = "crates/discord" }
 ferrmes-slack = { path = "crates/slack" }
 ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
+ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-email = { path = "crates/email" }
-ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-background = { path = "crates/background" }
@@ -80,13 +80,13 @@ ferrmes-helpers = { path = "crates/helpers" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
-ferrmes-google-chat = { path = "crates/google_chat" }
-ferrmes-matrix = { path = "crates/matrix" }
-ferrmes-teams = { path = "crates/teams" }
 ferrmes-apps = { path = "crates/apps" }
 ferrmes-relay = { path = "crates/relay" }
 async-compression = { version = "0.4.54", features = ["tokio", "brotli", "deflate", "gzip", "zlib", "zstd"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+ferrmes-google-chat = { path = "crates/google_chat" }
+ferrmes-matrix = { path = "crates/matrix" }
+ferrmes-teams = { path = "crates/teams" }
 async-channel = "2.5.0"
 async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
 azure_core = { version = "1.1.0", default-features = false, features = ["reqwest", "reqwest_rustls", "tokio"] }
@@ -115,11 +115,13 @@ hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
 hyper-rustls = { version = "0.27.11", default-features = false, features = ["aws-lc-rs", "http2", "rustls-platform-verifier"] }
 hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "tokio"] }
 idna = "1.1.0"
+image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 indexmap = "2.15.0"
 ipnet = "2.12.3"
 itertools = "0.16.0"
-jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
+jpeg-encoder = "0.7.1"
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 libc = "0.2.192"
 matchit = "0.8.4"
@@ -127,8 +129,6 @@ matrix-sdk = { version = "0.21.0", default-features = false, features = ["automa
 matrix-sdk-base = "0.21.0"
 matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
 md-5 = "0.11.0"
-image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
-jpeg-encoder = "0.7.1"
 num-bigint = "0.4.6"
 num-traits = "0.2.19"
 path-clean = "1.0.1"
@@ -143,7 +143,6 @@ percent-encoding = "2.3.2"
 process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
 procfs = { version = "0.18.0", default-features = false }
 rand = "0.10.5"
-procfs = { version = "0.18.0", default-features = false }
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "cookies", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "system", "time"] }

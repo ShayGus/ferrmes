@@ -207,7 +207,7 @@ impl<W: Wire> Client<W> {
         };
         let request = Request {
             address: format!("{}/{endpoint}", self.settings.whole_base()),
-            form: Some(form.encode()),
+            form: Some(form.clone()),
             limits: connection.limits(own, form.has_files()),
         };
         answer::result(&connection.send(&request).await?)

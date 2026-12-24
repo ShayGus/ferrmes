@@ -99,9 +99,9 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 
 ## Own code where a library exists
 
-A library does the work wherever one can. Here it cannot give the same behavior as Hermes, so the code is ours:
+A library does the work wherever one can. Each library here was tried with a small test, and then with a way around the fault. The code is ours only where the way around fails too, or where the library would replace nothing.
 
-| Our code | Library that we looked at | Why it does not fit |
+| App | Library | What the test shows |
 | --- | --- | --- |
 | `crates/telegram` | `teloxide-core` 0.13 | It knows Telegram up to version 9. `sendMessageDraft` and the rich messages, which Hermes uses, are not there |
 | `crates/telegram` | `frankenstein` 0.54 | One unknown kind of update makes it refuse the whole batch, it drops new fields that Hermes reads, and it has one time limit and no spare addresses. Hermes has four limits, two connection pools and spare addresses |
@@ -117,6 +117,20 @@ A library does the work wherever one can. Here it cannot give the same behavior 
 | `crates/helpers/src/helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` | It also takes `${NAME:-other}`, which Hermes leaves as it is |
 | `crates/delivery/src/delivery/voice/alike.rs`: how alike two texts are | `similar`, `difflib` | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
 | `crates/delivery/src/delivery/media/kinds.rs`: file endings for kinds of files | `mime_guess` 2.0 | Hermes has a short list of its own, and the result is the name of a file that people see |
+| All web requests | `reqwest` 0.13 | It fits, with a small addition in `crates/net` for the four time limits of `httpx`. So it does the work |
+| Telegram | `frankenstein` 0.54 | Its types refuse 3 of 41 updates. As plain JSON it gives all of them, but an answer without JSON loses its status, and a file loses its kind (`Content-Type`). There is no way around these two |
+| Telegram | `teloxide-core` 0.13 | As plain JSON it knows new methods too. After each fault of the server it waits 10 seconds, and nothing can switch that off |
+| Telegram | `rust-tg-bot-raw` 1.0 | The nearest one, a port of python-telegram-bot. It drops new fields, and 6 of 11 error texts differ, which Hermes reads. Its license is LGPL 3 |
+| Telegram | `telers-types` 10.5 | Only types. The gateway asks for a field by its name while it runs, and types do not have names then |
+| LINE | `line-bot-sdk-rust` 3.0 | It drops the fields of a message that it does not know, and it takes no plain JSON |
+| Mattermost | `mattermost_api` 0.8 | It drops each message with the word `seq_reply` in it, and each event with a shorter `broadcast`. The function is private |
+| ntfy | `ntfy` 0.9 | It does not give the id of a message that it sent, and Hermes gives this id to the agent |
+| SimpleX | `simploxide-ws-core` 0.4 | It sends no ping, so it does not notice a silent program. It drops an event with an empty `corrId` |
+| SMS | `twilio-openapi` 1.2 | It works. It needs a second and old copy of `reqwest` (0.11) for one request, and that request is one call of `reqwest` |
+| IRC | `irc` 1.1 | It works when we do its login ourselves and give it a list of 1,000 names. The answers to the server are then inside the library, and the Hermes tests check them one by one, so the lines are ours |
+| Kinds of files | `mime_guess` 2.0 | 39 of 154 endings have another kind than in Python, and it knows kinds that Python does not have. Hermes chooses voice, music or file with the kind |
+
+`crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
 
 ## Functions that stay in Python until the whole module is in Rust
 
