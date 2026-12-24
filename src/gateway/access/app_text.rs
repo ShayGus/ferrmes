@@ -588,7 +588,7 @@ async fn as_list(near: &Live<'_>, lines: &[&str]) -> Done<String> {
 }
 
 /// The text with a list in the place of each table. A table in a block of code stays.
-async fn with_lists(near: &Live<'_>, text: &str) -> Done<String> {
+pub(in crate::gateway) async fn with_lists(near: &Live<'_>, text: &str) -> Done<String> {
     static DASHES: Pattern = Pattern::new(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*){1,}\|?\s*$", "");
     if !text.contains('|') || !text.contains('-') {
         return Ok(text.to_owned());

@@ -90,6 +90,11 @@ impl Pattern {
             .flatten()
     }
 
+    /// `pattern.search(text, from)`.
+    pub(super) fn first_from<'t>(&self, text: &'t str, from: usize) -> Option<Captures<'t>> {
+        self.anywhere().captures_from_pos(text, from).ok().flatten()
+    }
+
     /// `pattern.fullmatch(text)`.
     pub(super) fn fits<'t>(&self, text: &'t str) -> Option<Captures<'t>> {
         self.whole
