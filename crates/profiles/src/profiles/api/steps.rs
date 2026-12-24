@@ -72,13 +72,12 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             Live::argument(call, "authority"),
             Live::argument(call, "steps"),
         );
-        let turns = match owner.child(TURNS).await? {
-            Some(turns) => turns,
-            None => {
-                let turns = new(&owner, "asyncio:Lock").await?;
-                owner.set(TURNS, &turns).await?;
-                turns
-            }
+        let turns = if let Some(turns) = owner.child(TURNS).await? {
+            turns
+        } else {
+            let turns = new(&owner, "asyncio:Lock").await?;
+            owner.set(TURNS, &turns).await?;
+            turns
         };
         let write = owner.other("gateway.session_runtime_workers:tracked_write");
         turns
