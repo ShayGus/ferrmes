@@ -148,7 +148,7 @@ class Line(SmallApp):
         super().__init__()
         self.hook = free_port()
         self.env = {"FALSE_LINE": self.url, "LINE_ALLOW_ALL_USERS": "true", "LINE_CHANNEL_ACCESS_TOKEN": "token-1",
-                    "LINE_CHANNEL_SECRET": self.SECRET}
+                    "LINE_CHANNEL_SECRET": self.SECRET, "FERRMES_FALSE_HOSTS": json.dumps({"api.line.me": self.url})}
         self.settings = {"enabled": True, "extra": {"host": "127.0.0.1", "port": self.hook}}
 
     def answer(self, _, path, given):
@@ -177,7 +177,7 @@ class Sms(SmallApp):
         self.address = "https://sms.example.com/webhooks/twilio"
         self.env = {"FALSE_TWILIO": self.url, "TWILIO_ACCOUNT_SID": "AC1", "TWILIO_AUTH_TOKEN": self.TOKEN,
                     "TWILIO_PHONE_NUMBER": "+15550000001", "SMS_WEBHOOK_URL": self.address, "SMS_WEBHOOK_HOST": "127.0.0.1",
-                    "SMS_WEBHOOK_PORT": str(self.hook)}
+                    "SMS_WEBHOOK_PORT": str(self.hook), "FERRMES_FALSE_HOSTS": json.dumps({"api.twilio.com": self.url})}
         self.settings = {"enabled": True}
 
     def answer(self, method, path, given):
