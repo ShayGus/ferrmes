@@ -11,6 +11,7 @@ use ferrmes_conversation as conversation;
 use ferrmes_delivery::delivery;
 use ferrmes_helpers::{helpers, secrets, settings};
 use ferrmes_life::life;
+use ferrmes_pm as pm;
 use ferrmes_profiles::profiles;
 use ferrmes_relay::relay;
 use ferrmes_turn::turn;
@@ -60,6 +61,7 @@ static PIECES: &[&&[&[Rule]]] = &[
 static HELPERS: &[&&[&[Rule]]] = &[
     &conversation::RULES,
     &helpers::RULES,
+    &pm::RULES,
     &secrets::RULES,
     &settings::RULES,
 ];

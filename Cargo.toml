@@ -66,6 +66,7 @@ ferrmes-base = { path = "crates/base" }
 ferrmes-objects = { path = "crates/objects" }
 ferrmes-discord = { path = "crates/discord" }
 ferrmes-slack = { path = "crates/slack" }
+ferrmes-pm = { path = "crates/pm" }
 ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
 ferrmes-stdlib = { path = "crates/stdlib" }
@@ -106,6 +107,7 @@ chrono = { version = "0.4.46", default-features = false, features = ["clock", "s
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 cookie_store = "0.22.1"
 croner = "5.1.2"
+configparser = "3.3.1"
 dns-lookup = "4.0.2"
 encoding_rs = "0.8.44"
 fallible-iterator = "0.3.0"
@@ -151,6 +153,7 @@ oem_cp = "2.1.2"
 path-clean = "1.0.1"
 pathdiff = "0.2.3"
 opus2 = "0.4.0"
+object = { version = "0.41.1", default-features = false, features = ["elf", "read_core", "std"] }
 percent-encoding = "2.3.2"
 procfs = { version = "0.18.0", default-features = false }
 process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
@@ -167,6 +170,7 @@ rustpython-format = { version = "0.4.0", default-features = false, features = ["
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order", "raw_value"] }
 sha1 = "0.11.0"
+shlex = "2.0.1"
 sha2 = "0.11.3"
 # `receive` does not build without `gateway`, which brings the package `dashmap`.
 songbird = { version = "0.6.1", default-features = false, features = ["driver", "gateway", "receive", "rustls", "tungstenite"] }
@@ -219,6 +223,7 @@ ferrmes-automation.workspace = true
 ferrmes-apps.workspace = true
 ferrmes-relay.workspace = true
 ferrmes-slack.workspace = true
+ferrmes-pm.workspace = true
 ferrmes-web-objects.workspace = true
 ferrmes-stdlib.workspace = true
 ferrmes-telegram.workspace = true

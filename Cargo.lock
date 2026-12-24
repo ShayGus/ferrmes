@@ -805,6 +805,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "configparser"
+version = "3.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40f747c3de33d741432bfc02fcdf4ab8f7cf790fac607621c0231a5e00716b61"
+
+[[package]]
 name = "const-oid"
 version = "0.9.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1830,6 +1836,7 @@ dependencies = [
  "ferrmes-life",
  "ferrmes-matrix",
  "ferrmes-objects",
+ "ferrmes-pm",
  "ferrmes-profiles",
  "ferrmes-relay",
  "ferrmes-slack",
@@ -2323,6 +2330,27 @@ dependencies = [
  "tokio-util",
  "tracing",
  "which",
+]
+
+[[package]]
+name = "ferrmes-pm"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "chrono",
+ "configparser",
+ "ferrmes-base",
+ "object",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "shlex",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
 ]
 
 [[package]]
@@ -5211,6 +5239,15 @@ checksum = "234fb5c965bbce983ee5de636a7a51d6a3223da8067ea02f9ab2d2d78ac08be2"
 dependencies = [
  "oauth2",
  "reqwest 0.13.5",
+]
+
+[[package]]
+name = "object"
+version = "0.41.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "61d294bc254b94d6535104c15fed6c315463ff2fd097f2c8ee4786c70431001b"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]

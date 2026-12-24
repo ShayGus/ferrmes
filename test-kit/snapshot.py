@@ -51,6 +51,8 @@ import types
 import weakref
 from pathlib import Path, PurePath
 
+import pieces
+
 KIT = Path(__file__).resolve().parent
 HERMES, PYTHON, TARGET = (KIT / "hermes").resolve(), KIT / "venv/bin/python", KIT.parent / "crates/objects/src/hermes.json"
 FOLDERS = ("gateway", "tui_gateway", "plugins/platforms")
@@ -60,16 +62,30 @@ KINDS = {inspect.Parameter.POSITIONAL_ONLY: "/", inspect.Parameter.POSITIONAL_OR
 PLAIN = (type(None), bool, int, float, str)
 
 
+@functools.cache
+def helpers():
+    """The modules of `HELPERS` that Rust has with all their functions. Until then a module stays in the Python program with
+    its values, because the store would not find its other functions."""
+    done = pieces.in_rust()
+
+    def is_done(module):
+        path = HERMES / (module.replace(".", "/") + ".py")
+        names = pieces.functions(path if path.exists() else path.with_suffix("") / "__init__.py")
+        return names and done.issuperset(f"{module}:{name}" for name in names)
+
+    return frozenset(filter(is_done, HELPERS))
+
+
 def modules():
     for folder in FOLDERS:
         for path in sorted((HERMES / folder).rglob("*.py")):
             yield path.relative_to(HERMES).as_posix().removesuffix(".py").removesuffix("/__init__").replace("/", ".")
-    yield from sorted(HELPERS)
+    yield from sorted(helpers())
 
 
 def is_ours(name):
     return ((name or "").startswith(("gateway.", "tui_gateway.", "plugins.platforms."))
-            or name in ("gateway", "tui_gateway") or name in HELPERS)
+            or name in ("gateway", "tui_gateway") or name in helpers())
 
 
 @functools.cache
