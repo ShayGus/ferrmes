@@ -80,6 +80,8 @@ ferrmes-google-chat = { path = "crates/google_chat" }
 ferrmes-matrix = { path = "crates/matrix" }
 ferrmes-teams = { path = "crates/teams" }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+azure_core = { version = "1.1.0", default-features = false, features = ["reqwest", "reqwest_rustls", "tokio"] }
+azure_identity = { version = "1.0.0", default-features = false }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
 brotli-decompressor = "6.4.2"

@@ -42,7 +42,7 @@ impl Bot {
             .unwrap_or("https://smba.trafficmanager.net/teams");
         let agent = format!("{agent} teams.py[apps]/2.3.0");
         Ok(Self {
-            login: Login::new(id, secret, tenant, cloud),
+            login: Login::new(id, secret, tenant, cloud)?,
             cloud,
             service: service.trim_end_matches('/').to_owned(),
             agent: agent.trim_start().to_owned(),
