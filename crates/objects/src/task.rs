@@ -59,7 +59,7 @@ impl Object for Task {
 }
 
 /// `await value`.
-pub(crate) async fn wait(value: Val) -> Result {
+pub(crate) async fn wait(value: Val, world: &World) -> Result {
     if let Some(work) = value.as_object::<Coroutine>() {
         let work = lock(&work.0).take();
         let twice = || {
@@ -79,6 +79,14 @@ pub(crate) async fn wait(value: Val) -> Result {
             .map_err(ended)?
             .clone()
             .unwrap_or(Ok(Val::None));
+    }
+    if let Val::Object(object) = &value
+        && object.has("__await__")
+    {
+        let work = Arc::clone(object)
+            .call("__await__", Args::default(), world)
+            .await?;
+        return Box::pin(wait(work, world)).await;
     }
     Ok(value)
 }
