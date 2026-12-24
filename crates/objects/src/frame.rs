@@ -128,6 +128,7 @@ impl Work {
 
     pub(crate) async fn run(self) -> Result {
         let frame = self.0;
+        tracing::trace!(name = frame.name, "starts");
         let args = frame.encoded_args()?;
         let needs = frame.look_up_needs().await;
         let cancelled = CancellationToken::new();
@@ -141,7 +142,11 @@ impl Work {
             Ok(done) => frame.end(done).await,
             Err(error) => Err(error),
         };
-        frame.leave_all(result).await
+        let result = frame.leave_all(result).await;
+        if let Err(error) = &result {
+            tracing::debug!(name = frame.name, %error, "ended with an error");
+        }
+        result
     }
 }
 

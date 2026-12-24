@@ -16,10 +16,34 @@ use crate::{
     },
 };
 
+const MIXIN: &str = "gateway.platforms.access_policy_mixin:OwnAccessPolicyMixin";
 const PRIVATE: &str = "_dm_policy";
 const GROUPS: &str = "_group_policy";
 
 pub(super) const RULES: &[Rule] = &[
+    function!(
+        "gateway.platforms.access_policy_mixin:OwnAccessPolicyMixin.__init_subclass__",
+        &[],
+        |call| async {
+            let class = Live::argument(&call, "cls");
+            let mixin = class.other(MIXIN);
+            let above = class.other("builtins:super").part_of("", (mixin, &class));
+            let named: Value = class.given("kwargs").field("").await?;
+            above
+                .await?
+                .run_named("__init_subclass__", (), named)
+                .await?;
+            let start: Value = class.field("ALLOW_ALL_ENV_PREFIX").await?;
+            if is_true(&start) && !strip(&text(&class, &start).await?).is_empty() {
+                return Ok(Value::Null);
+            }
+            let class: String = class.field("__qualname__").await?;
+            let text = "mixes in OwnAccessPolicyMixin but sets no ALLOW_ALL_ENV_PREFIX";
+            let text = format!("{class} {text}");
+            Err(HermesError::new("builtins:TypeError", text))
+        }
+        .await
+    ),
     Rule::plain(
         "gateway.platforms.access_policy_mixin:OwnAccessPolicyMixin.enforces_own_access_policy",
         &[],

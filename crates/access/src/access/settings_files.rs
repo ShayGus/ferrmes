@@ -44,6 +44,13 @@ macro_rules! flow {
 }
 
 pub(super) const RULES: &[Rule] = &[
+    Rule::plain("gateway.config_loader:_presence", &[], |call| {
+        let none = Value::Null;
+        rows(call, |key| json!((key, key, "presence", &none, &none)))
+    }),
+    Rule::plain("gateway.config_loader:_plain", &[], |call| {
+        rows(call, |key| json!((key, Value::Null, Value::Null)))
+    }),
     flow!("load_legacy_gateway_json", |call| old_file(&call)),
     Rule::plain(
         "gateway.config_loader:bridged_allow_all_users",
@@ -387,6 +394,14 @@ pub(super) const RULES: &[Rule] = &[
         Ok::<_, HermesError>(json!(made))
     }),
 ];
+
+/// A table with one row for each key.
+fn rows(call: &Call, row: impl Fn(&Value) -> Value) -> Option<Answer> {
+    let Tuple { items }: Tuple<Vec<Value>> = call.get("keys")?;
+    let rows = items.iter().map(|key| Tuple { items: row(key) });
+    let items: Vec<_> = rows.collect();
+    Answer::of(&Tuple { items })
+}
 
 /// The settings from the time before `config.yaml`.
 async fn old_file(call: &Call) -> Done<Value> {

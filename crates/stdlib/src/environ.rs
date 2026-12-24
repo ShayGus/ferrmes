@@ -4,7 +4,10 @@
 use std::{
     env,
     ffi::OsString,
-    sync::{Arc, LazyLock, Mutex},
+    sync::{
+        Arc, LazyLock, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use ferrmes_objects::{Args, Error, Names, Native, Object, Result, Val};
@@ -21,6 +24,14 @@ static ALL: LazyLock<Mutex<IndexMap<String, String>>> = LazyLock::new(|| {
     )
 });
 
+/// How many times something changed it.
+static CHANGES: AtomicU64 = AtomicU64::new(0);
+
+/// A number that is another one after each change.
+pub fn changes() -> u64 {
+    CHANGES.load(Ordering::Acquire)
+}
+
 /// `os.environ.get(name)`.
 pub fn get(name: &str) -> Option<String> {
     lock(&ALL).get(name).cloned()
@@ -33,6 +44,7 @@ pub fn set(name: &str, value: Option<&str>) {
         Some(value) => drop(all.insert(name.to_owned(), value.to_owned())),
         None => drop(all.shift_remove(name)),
     }
+    CHANGES.fetch_add(1, Ordering::Release);
 }
 
 /// All variables, for a program that starts now.

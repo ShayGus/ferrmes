@@ -10,7 +10,7 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use super::{
@@ -23,6 +23,7 @@ use crate::{
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
+        macros::inner,
         values::{Object, Truth, Tuple, is_true},
     },
 };
@@ -30,6 +31,8 @@ use crate::{
 const MARK: &str = "HERMES_BRIDGED_";
 const GRANT: &str = "GATEWAY_ALLOW_ALL_USERS";
 const SHARED: &str = "gateway.platforms._shared:";
+const LOCK: &str = "gateway.bridged_env:YAML_ENV_LOCK";
+const SET_VARIABLE: &str = "gateway.platforms._shared:yaml_env_setter.<locals>.set_env";
 
 /// A rule that asks Python.
 macro_rules! flow {
@@ -250,6 +253,32 @@ pub(super) const RULES: &[Rule] = &[
         })
         .await
     }),
+    flow!("yaml_env_transaction", |call| async {
+        let near = Live::argument(&call, "");
+        if near.function(&shared("bridge_env_skipped"), ()).await? {
+            return wait(&call).await;
+        }
+        near.other(LOCK).hold("", transaction(&call, &near)).await
+    }),
+    flow!("yaml_env_refresh", |call| async {
+        let near = Live::argument(&call, "");
+        if near.function(&shared("bridge_env_skipped"), ()).await? {
+            return wait(&call).await;
+        }
+        let layer = near.other(LOCK);
+        let layer = layer.hold("", layer_of(&call, &near));
+        let all = near.other(&shared("yaml_env_transaction"));
+        all.within("", (), layer).await
+    }),
+    flow!("yaml_env_setter", |call| async {
+        let near = Live::argument(&call, "fallback");
+        let skip: Value = near.function(&shared("bridge_env_skipped"), ()).await?;
+        let known = json!({"fallback": near, "skip": skip});
+        near.callback(SET_VARIABLE, known, &["name", "value"])
+            .await
+            .map(|function| json!(function))
+    }),
+    inner!(SET_VARIABLE, |call| set_env(call)),
     flow!("record_yaml_env_prior", |call| async {
         let near = Live::argument(&call, "name");
         let name: String = call.get("name").unwrap_or_default();
@@ -360,11 +389,7 @@ fn without_marks(mut env: Dictionary) -> Dictionary {
 
 /// Runs the work while no other thread changes the copied variables.
 async fn locked<T>(near: &Live<'_>, work: impl Future<Output = Done<T>>) -> Done<T> {
-    let lock = near.other("gateway.bridged_env:YAML_ENV_LOCK");
-    lock.call::<Value>("acquire", json!([])).await?;
-    let done = work.await;
-    lock.call::<Value>("release", json!([])).await?;
-    done
+    near.other(LOCK).hold("", work).await
 }
 
 /// Brings the secrets of the first profile up to date with the variables that Hermes copied since the start. A value of
@@ -502,6 +527,112 @@ async fn is_from_owner(name: &Live<'_>) -> Done<bool> {
 /// The reading of the settings that runs now in this thread.
 async fn load_of_now<'a>(near: &Live<'a>) -> Done<Option<Live<'a>>> {
     near.other(&shared("_YAML_ENV_LOAD")).child("current").await
+}
+
+/// The work of the caller in a scope that gives nothing.
+async fn wait(call: &Call) -> Done<()> {
+    call.give::<Value>(Value::Null).await.map(drop)
+}
+
+/// One reading of the settings. When it fails, all variables get their old values back.
+async fn transaction(call: &Call, near: &Live<'_>) -> Done<()> {
+    if load_of_now(near).await?.is_some() {
+        // A reading inside another one never ends the outer one.
+        return wait(call).await;
+    }
+    let now: Dictionary = near
+        .function("builtins:dict", [Object::name("os:environ")])
+        .await?;
+    let mark =
+        |(key, sum): (Value, Value)| Some((key.as_str()?.strip_prefix(MARK)?.to_owned(), sum));
+    let marks = now.0.into_iter().filter_map(mark);
+    let marks: Map<String, Value> = marks.filter(|(name, _)| !name.is_empty()).collect();
+    let load = near.other(&shared("_YamlEnvLoad"));
+    let load = load.part_of_named("", (), json!({"before": marks})).await?;
+    let current = near.other(&shared("_YAML_ENV_LOAD"));
+    current.set("current", &load).await?;
+    let done = async {
+        if let Err(error) = wait(call).await {
+            load.run("restore", ()).await?;
+            return Err(error);
+        }
+        if !is_true(&load.field("committed").await?) {
+            load.run("retract_leftovers", ()).await?;
+        }
+        Ok(())
+    };
+    let done = done.await;
+    current.run("__delattr__", ["current"]).await?;
+    done
+}
+
+/// The part of a reading that takes the settings from `config.yaml`. Only the first one removes old variables.
+async fn layer_of(call: &Call, near: &Live<'_>) -> Done<()> {
+    let load = near
+        .other(&shared("_YAML_ENV_LOAD"))
+        .part("current")
+        .await?;
+    for part in ["in_layer", "committed"] {
+        if is_true(&load.field(part).await?) {
+            return wait(call).await;
+        }
+    }
+    load.set("in_layer", true).await?;
+    let done = async {
+        wait(call).await?;
+        load.run("retract_leftovers", ()).await
+    };
+    let done = done.await;
+    load.set("in_layer", false).await?;
+    done
+}
+
+/// Copies one setting to a variable. The owner's own value in `.env` or in a store for secrets stays.
+async fn set_env(call: &Call) -> Done<()> {
+    let near = Live::argument(call, "value");
+    let name: String = Live::argument(call, "name").field("").await?;
+    let check = near.other(&shared("check_bridged_env"));
+    check.run("", (&name, &near)).await?;
+    let value: Value = near.field("").await?;
+    let is_on = |name| call.get(name).as_ref().is_some_and(is_true);
+    if value.is_null() || is_on("skip") {
+        return Ok(());
+    }
+    locked(&near, async {
+        let load = load_of_now(&near).await?;
+        if let Some(load) = &load {
+            let seen = load.part("seen").await?;
+            // The plugin already chose between the owner and the administrator.
+            if is_on("fallback") && seen.call("__contains__", [&name]).await? {
+                return Ok(());
+            }
+            seen.run("add", [&name]).await?;
+        }
+        let new = written(&near, &value).await?;
+        let marker = format!("{MARK}{name}");
+        let now = variable(&near, &name).await?;
+        if now.as_deref().is_some_and(|now| !strip(now).is_empty()) {
+            let from_owner = shared("_supplied_by_operator");
+            if near.function(&from_owner, [&name]).await? {
+                return Ok(());
+            }
+            let mark = variable(&near, &marker).await?;
+            if !is_ours(&near, &name, mark.as_deref()).await? {
+                if now.as_ref() == Some(&new) {
+                    return Ok(());
+                }
+                tracing::info!(
+                    "config.yaml sets {name}; replacing the inherited environment value"
+                );
+            }
+        }
+        if let Some(load) = &load {
+            note_old_values(&near, &load.part("prior").await?, &name).await?;
+        }
+        set_variable(&near, &name, Some(&new)).await?;
+        set_variable(&near, &marker, Some(&checksum(&new))).await
+    })
+    .await
 }
 
 /// Notes the value and the mark of a variable before the first change, if nobody did it.
