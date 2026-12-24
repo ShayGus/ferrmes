@@ -131,14 +131,14 @@ pub(in crate::gateway) const RULES: &[Rule] = &[
 const HERE: &str = "plugins.platforms.irc.adapter:";
 
 /// One line of the server.
-struct Line {
+pub(super) struct Line {
     from: String,
-    command: String,
-    params: Vec<String>,
+    pub(super) command: String,
+    pub(super) params: Vec<String>,
 }
 
 impl Line {
-    fn of(raw: &str) -> Self {
+    pub(super) fn of(raw: &str) -> Self {
         let (from, rest) = match raw.strip_prefix(':') {
             Some(raw) => raw.split_once(' ').unwrap_or((raw, "")),
             None => ("", raw),
@@ -171,13 +171,13 @@ fn is_channel(chat: &str) -> bool {
 }
 
 /// The bytes that are left for the text. A line of IRC has 512 bytes with its end.
-fn room_for(target: &str) -> i64 {
+pub(super) fn room_for(target: &str) -> i64 {
     let start = i64::try_from("PRIVMSG  :".len() + target.len()).unwrap_or(i64::MAX);
     508_i64.saturating_sub(start)
 }
 
 /// Cuts a line into parts with at most `limit` bytes, when possible at a space.
-fn parts(text: &str, limit: i64) -> Vec<String> {
+pub(super) fn parts(text: &str, limit: i64) -> Vec<String> {
     let limit = usize::try_from(limit).unwrap_or(0);
     let mut parts = Vec::new();
     let mut rest = text;
@@ -201,11 +201,11 @@ fn parts(text: &str, limit: i64) -> Vec<String> {
 }
 
 /// The text without an end of a line. Such an end in a text would start a new command for the server.
-fn in_one_line(text: &str) -> String {
+pub(super) fn in_one_line(text: &str) -> String {
     text.replace(['\r', '\n'], " ").replace('\0', "")
 }
 
-fn without_marks(text: &str) -> String {
+pub(super) fn without_marks(text: &str) -> String {
     static MARKS: [(Pattern, usize); 7] = [
         (Pattern::new(r"\*\*(.+?)\*\*", ""), 1),
         (Pattern::new("__(.+?)__", ""), 1),

@@ -45,6 +45,7 @@ use values::Object;
 pub(super) static PIECES: &[&[&[Rule]]] = &[
     access::RULES,
     apps::a2a::RULES,
+    apps::alone::RULES,
     apps::bluebubbles::RULES,
     apps::buzz::RULES,
     apps::discord::RULES,

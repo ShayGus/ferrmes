@@ -1,4 +1,4 @@
-"""Lets the libraries of Slack and Discord in a gateway talk to `chat_server.py`. Python loads it at its start, because
+"""Lets a gateway with Slack, Discord, LINE or SMS talk to `chat_server.py`. Python loads it at its start, because
 its folder is in `PYTHONPATH`. The code of Hermes does not change."""
 import importlib.util
 import os
@@ -21,11 +21,24 @@ def discord_events(module):
     socket.from_client = classmethod(lambda cls, client, **more: start(cls, client, **{**more, "compress": False}))
 
 
+def line(module):
+    for name in ("LINE_REPLY_URL", "LINE_PUSH_URL", "LINE_LOADING_URL", "LINE_BOT_INFO_URL"):
+        setattr(module, name, getattr(module, name).replace("https://api.line.me", os.environ["FALSE_LINE"]))
+
+
+def twilio(module):
+    module.TWILIO_API_BASE = module.TWILIO_API_BASE.replace("https://api.twilio.com", os.environ["FALSE_TWILIO"])
+
+
 CHANGES = {}
 if "FALSE_SLACK" in os.environ:
     CHANGES["slack_sdk.web.async_base_client"] = slack
 if "FALSE_DISCORD" in os.environ:
     CHANGES |= {"discord.http": discord_requests, "discord.gateway": discord_events}
+if "FALSE_LINE" in os.environ:
+    CHANGES["hermes_plugins.platforms__line.adapter"] = line
+if "FALSE_TWILIO" in os.environ:
+    CHANGES["hermes_plugins.platforms__sms.adapter"] = twilio
 
 
 class Finder:
