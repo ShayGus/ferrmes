@@ -203,7 +203,14 @@ impl<'a> Adapter<'a> {
             .await
     }
 
-    /// The session of an event. An event without a source has none.
+    /// The session that decides which events belong together. An event without a source has none.
+    async fn route(&self, event: &Live<'a>) -> Done<Value> {
+        if event.child("source").await?.is_none() {
+            return Ok(Value::Null);
+        }
+        self.session(event).await
+    }
+
     async fn session(&self, event: &Live<'a>) -> Done<Value> {
         self.it.call("_event_session_key", [event]).await
     }
@@ -221,6 +228,9 @@ impl<'a> Adapter<'a> {
         if is_true(&is_found) && !(again && is_true(&is_without)) {
             return Ok(());
         }
+        if before.is_null() && event.child("source").await?.is_none() {
+            return Ok(());
+        }
         let session = others
             .get("gateway_session_key")
             .filter(|key| is_true(key))
@@ -236,7 +246,7 @@ impl<'a> Adapter<'a> {
     /// Adds an event to the batch with this key, or begins a new one. All events of a batch are for the same session.
     async fn add(&self, events: &Live<'a>, key: String, event: &Live<'a>) -> Done<String> {
         self.find_topic(event, false).await?;
-        let session = self.session(event).await?;
+        let session = self.route(event).await?;
         let other = format!(
             "{key}|{}",
             to_text(&session).unwrap_or_else(|| "None".to_owned())
@@ -244,10 +254,10 @@ impl<'a> Adapter<'a> {
         let first = events.later("get", [&key]).await?;
         let mut is_same = true;
         if let Some(first) = &first {
-            is_same = self.session(first).await? == session;
+            is_same = self.route(first).await? == session;
             if !is_same {
                 self.find_topic(first, true).await?;
-                is_same = self.session(first).await? == session;
+                is_same = self.route(first).await? == session;
             }
         }
         let (key, batch) = match events.later("get", [&other]).await? {
