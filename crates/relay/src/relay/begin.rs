@@ -13,7 +13,7 @@ use crate::{
         HermesError, Rule,
         live::Live,
         macros::{flow, inner, plain},
-        values::{Truth, Tuple},
+        values::{Truth, Tuple, dumped},
     },
 };
 
@@ -259,7 +259,7 @@ pub const RULES: &[Rule] = &[
         |call| async {
             let fields = Live::name(call, "dataclasses:asdict");
             let fields: Value = fields.call("", [Live::argument(call, "self")]).await?;
-            json_dumps_utf8(&sorted(fields))
+            json_dumps_utf8(&sorted(dumped(fields)?))
                 .map_err(|error| HermesError::new("builtins:ValueError", error.to_string()))
         }
     ),

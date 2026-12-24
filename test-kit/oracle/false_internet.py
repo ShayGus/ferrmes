@@ -15,7 +15,7 @@ from pathlib import Path
 from false_small_apps import SmallApp, free_port
 
 HOSTS = ("chat.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com", "accounts.google.com",
-         "login.microsoftonline.com", "login.botframework.com", "smba.trafficmanager.net")
+         "login.microsoftonline.com", "login.botframework.com", "smba.trafficmanager.net", "graph.facebook.com", "localhost")
 
 
 @cache

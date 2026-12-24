@@ -1,0 +1,24 @@
+[package]
+name = "ferrmes-helpers"
+description = "A part of ferrmes. The helpers of Hermes that the gateway needs from its first second: folders, settings, profiles and logs."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+ferrmes-base.workspace = true
+ferrmes-commands.workspace = true
+libyaml-safer.workspace = true
+nix.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

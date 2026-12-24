@@ -259,3 +259,92 @@ impl State {
         Ok(bytes(samples))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use opus2::{Application, Encoder};
+
+    const ANN: Id = Id(7);
+    const BOB: Id = Id(8);
+
+    /// Speaks for so many packets of 20 milliseconds. Returns the moment after them.
+    fn speak(
+        receiver: &Receiver,
+        stream: u32,
+        packets: u32,
+        only: Option<Id>,
+        mut now: Instant,
+    ) -> Instant {
+        let mut encoder = Encoder::new(SAMPLE_RATE, Channels::Stereo, Application::Audio).unwrap();
+        let packet = encoder.encode_vec(&[1000; 1920], 4000).unwrap();
+        for _ in 0..packets {
+            receiver.hear(stream, Some(&packet), || only, now);
+            now += Duration::from_millis(20);
+        }
+        now
+    }
+
+    /// Who spoke, and for how many seconds.
+    fn lengths(speech: Vec<Speech>) -> Vec<(Id, usize)> {
+        let length = |(speaker, sound): Speech| (speaker, sound.len() / BYTES_PER_SECOND);
+        speech.into_iter().map(length).collect()
+    }
+
+    #[test]
+    fn speech_ends_with_silence() {
+        let receiver = Receiver::new(Box::new(|_| true));
+        let start = Instant::now();
+        // Nothing before the start.
+        speak(&receiver, 1, 100, None, start);
+        assert!(receiver.last_packets().is_empty());
+
+        receiver.start(HashMap::from([(1, ANN)]));
+        let end = speak(&receiver, 1, 100, None, start);
+        assert!(receiver.after_silence(end).is_empty());
+        let later = end + SILENCE_THRESHOLD;
+        assert_eq!(lengths(receiver.after_silence(later)), [(ANN, 2)]);
+        assert!(receiver.after_silence(later).is_empty());
+
+        // A short sound is noise, and goes away later.
+        let end = speak(&receiver, 1, 5, None, later);
+        assert!(receiver.after_silence(end + SILENCE_THRESHOLD).is_empty());
+        assert_eq!(receiver.last_packets().len(), 1);
+        assert!(
+            receiver
+                .after_silence(end + SILENCE_THRESHOLD * 2)
+                .is_empty()
+        );
+        assert!(receiver.last_packets().is_empty());
+    }
+
+    #[test]
+    fn the_bot_does_not_hear_itself() {
+        let receiver = Receiver::new(Box::new(|_| true));
+        receiver.start(HashMap::from([(1, ANN)]));
+        receiver.pause();
+        receiver.pause();
+        receiver.resume();
+        assert!(receiver.is_paused());
+        let now = speak(&receiver, 1, 100, None, Instant::now());
+        assert!(receiver.flush().is_empty());
+        receiver.resume();
+        speak(&receiver, 1, 100, None, now);
+        assert_eq!(lengths(receiver.flush()), [(ANN, 2)]);
+    }
+
+    #[test]
+    fn a_speaker_without_a_name_is_the_only_person_there() {
+        let receiver = Receiver::new(Box::new(|_| true));
+        receiver.start(HashMap::new());
+        let now = Instant::now();
+        // Two people could be the first speaker, and only Bob the second one.
+        speak(&receiver, 1, 200, None, now);
+        speak(&receiver, 2, 50, Some(BOB), now);
+        assert_eq!(lengths(receiver.take_all()), [(BOB, 1)]);
+        // Two seconds of the first one still wait for a name.
+        receiver.name_speaker(1, ANN);
+        assert_eq!(lengths(receiver.take_all()), [(ANN, 2)]);
+        assert!(receiver.take_all().is_empty());
+    }
+}

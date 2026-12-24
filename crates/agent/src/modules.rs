@@ -1,15 +1,31 @@
 //! `sys.modules`: the modules that somebody loaded. All modules of the gateway are in the store. The others are in the
 //! Python program, and without the program nobody loaded them.
+//!
+//! Some of them keep something for each thread. A thread that takes the next turn clears that in Python.
 
 use std::sync::Arc;
 
 use ferrmes_objects::{Args, Error, Names, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
 
-/// Looks for a module in the Python program. Without the program, the answer is `None`.
-pub(crate) const FIND: &str = "ferrmes_agent:loaded_module";
+/// Looks for a module in the Python program.
+const FIND: &str = "ferrmes_agent:loaded_module";
 
-pub static NAMES: Names = &[("sys:modules", Native::Value(|| Val::object(Modules)))];
+/// Clears what the agent keeps for the thread that asks.
+const FORGET: &str = "ferrmes_agent:forget_turn";
+
+/// What needs no Python program. Without the program, the answer is `None`.
+pub(crate) const OPTIONAL: [&str; 2] = [FIND, FORGET];
+
+pub static NAMES: Names = &[
+    ("sys:modules", Native::Value(|| Val::object(Modules))),
+    (
+        "gateway.turn_thread_reset:reset_reused_thread_state",
+        Native::Function(|args, world| {
+            Box::pin(async move { world.run(&world.function(FORGET), args).await })
+        }),
+    ),
+];
 
 struct Modules;
 

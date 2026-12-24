@@ -1,6 +1,7 @@
 //! The web address of the gateway: the way in for the terminal, the dashboard and other programs.
 
 mod dashboard;
+mod desktop;
 mod listener;
 mod requests;
 mod turns;
@@ -10,6 +11,7 @@ use super::rules::Rule;
 
 pub static RULES: &[&[Rule]] = &[
     dashboard::RULES,
+    desktop::RULES,
     listener::RULES,
     requests::RULES,
     turns::RULES,

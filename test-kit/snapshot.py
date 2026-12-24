@@ -17,6 +17,13 @@ A value has the format of `wire.py`, and: `{"$obj": 5}` is an object of the list
 `{"$class": name}` a class, `{"$module": name}` a module. In `objects`: `{"make": name, "args": [...]}` is the result of
 this call, and `{"class": name, "fields": {...}}` is an object of a class of Hermes.
 
+A function that another function made has `<locals>` in its name, and many functions can have that name. So its value has
+`cells` too: the values that it keeps of the function around it. The name of a `lambda` ends with its line, such as
+`gateway.config_loader:<lambda>:108`, and the second one of the line has `:2` after it. The name of a setter ends with
+`.setter`. The name of a function that answers a request of the terminal server has the request in it, such as
+`tui_gateway.methods_tools:_.system.battery`. A function of `tui_gateway` has the module of its file: `tui_gateway.server`
+has copies of the functions of the other modules.
+
 The script imports all modules two times, with another home and another environment. What is different then depends on
 the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, one of Hermes itself with `$HERMES`, and for another value the file has
 `{"$changes": place}`: Rust has to make it itself.
@@ -47,6 +54,35 @@ from pathlib import Path, PurePath
 KIT = Path(__file__).resolve().parent
 HERMES, PYTHON, TARGET = KIT / "hermes", KIT / "venv/bin/python", KIT.parent / "crates/objects/src/hermes.json"
 FOLDERS = ("gateway", "tui_gateway", "plugins/platforms")
+# The helpers that the gateway shares with the agent. `crates/helpers` has them in Rust.
+HELPERS = frozenset("""
+    agent.async_utils agent.deadline agent.estop agent.file_safety agent.i18n agent.i18n_languages
+    agent.interrupt_compat agent.monitoring.gateway_health agent.monitoring.gateway_health_export agent.proxy_bypass
+    agent.redact agent.redact_phone_policy agent.retry_utils agent.runtime_cwd agent.runtime_scope
+    agent.safe_worker_policy agent.secret_scope hermes_cli._startup_fast hermes_cli._subprocess_compat
+    hermes_cli.active_sessions hermes_cli.approval_mode hermes_cli.cli_config_load hermes_cli.config
+    hermes_cli.config_backend hermes_cli.config_backend_selection hermes_cli.config_backups
+    hermes_cli.config_credential_values hermes_cli.config_effective hermes_cli.config_env_refs hermes_cli.config_home
+    hermes_cli.config_migrations hermes_cli.config_providers hermes_cli.config_read_errors hermes_cli.config_schema
+    hermes_cli.config_secret_display hermes_cli.config_store hermes_cli.config_strict_read hermes_cli.dotenv_parser
+    hermes_cli.env_loader hermes_cli.gateway hermes_cli.gateway_client hermes_cli.gateway_lock_repair
+    hermes_cli.gateway_migrate hermes_cli.gateway_migrate_guards hermes_cli.gateway_multiplex_mode
+    hermes_cli.gateway_multiplex_served hermes_cli.gateway_runtime hermes_cli.gateway_runtime_attach
+    hermes_cli.gateway_runtime_discovery hermes_cli.gateway_runtime_multiplex hermes_cli.home_data_layout
+    hermes_cli.home_layout hermes_cli.install_identity hermes_cli.isolated_scope hermes_cli.lifecycle
+    hermes_cli.managed_scope hermes_cli.mem_trim hermes_cli.process_identity hermes_cli.profile_channels
+    hermes_cli.profile_env hermes_cli.profiles hermes_cli.profiles_run_elsewhere hermes_cli.reasoning_persistent
+    hermes_cli.resource_limits hermes_cli.runtime_readiness hermes_cli.secret_snapshot hermes_cli.security_advisories
+    hermes_cli.security_audit_startup hermes_cli.status_report hermes_cli.timefmt hermes_cli.update_lock
+    hermes_cli.update_proxy_env hermes_cli.version_info hermes_constants hermes_dir_acl hermes_logging
+    hermes_platform.declaration hermes_platform.host.facts hermes_platform.resolver.core hermes_platform.resolver.git
+    hermes_scope hermes_startup_watchdog hermes_state_loop_guard hermes_time hermes_yaml pm.environments_adopt
+    pm.extras pm.filesystem pm.paths process_identity session_keys storage_errors storage_limits storage_space
+    storage_user_copy terminal_backends.config terminal_backends.credential_files terminal_backends.env_passthrough
+    terminal_backends.hosted_scope terminal_backends.local terminal_backends.local_env_policy
+    terminal_backends.path_utils terminal_backends.terminal_scope utils utils.atomic_rename utils.env utils.files
+    utils.text utils.urls
+""".split())
 KINDS = {inspect.Parameter.POSITIONAL_ONLY: "/", inspect.Parameter.POSITIONAL_OR_KEYWORD: "", inspect.Parameter.VAR_POSITIONAL: "*",
          inspect.Parameter.KEYWORD_ONLY: "=", inspect.Parameter.VAR_KEYWORD: "**"}
 PLAIN = (type(None), bool, int, float, str)
@@ -56,10 +92,12 @@ def modules():
     for folder in FOLDERS:
         for path in sorted((HERMES / folder).rglob("*.py")):
             yield path.relative_to(HERMES).as_posix().removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+    yield from sorted(HELPERS)
 
 
 def is_ours(name):
-    return (name or "").startswith(("gateway.", "tui_gateway.", "plugins.platforms.")) or name in ("gateway", "tui_gateway")
+    return ((name or "").startswith(("gateway.", "tui_gateway.", "plugins.platforms."))
+            or name in ("gateway", "tui_gateway") or name in HELPERS)
 
 
 @functools.cache
@@ -68,10 +106,24 @@ def is_hermes(name):
     return bool(file) and Path(file).is_relative_to(HERMES)
 
 
+@functools.cache
+def lambdas(file):
+    """The code of each `lambda` in the file, from the first one to the last one."""
+    def inside(code):
+        for part in code.co_consts:
+            if isinstance(part, types.CodeType):
+                if part.co_name == "<lambda>":
+                    yield part
+                yield from inside(part)
+
+    return list(inside(compile(Path(file).read_text(), file, "exec", dont_inherit=True)))
+
+
 class Snapshot:
     def __init__(self):
         self.modules, self.classes, self.functions, self.objects = {}, {}, {}, []
         self.numbers, self.kept = {}, []  # the number of each object, and the objects, so that Python does not use an id again
+        self.requests = {}  # a function that answers a request of the terminal server, and the name of the request
         self.unknown = collections.Counter()
 
     @staticmethod
@@ -102,9 +154,14 @@ class Snapshot:
             self.cls(value)
             return {"$class": self.name(value)}
         if isinstance(value, (types.FunctionType, functools._lru_cache_wrapper)):
-            return {"$fn": self.function(value)}
+            return self.function(value)
         if isinstance(value, (types.BuiltinFunctionType, types.MethodDescriptorType, types.WrapperDescriptorType)):
-            return {"$fn": f"{getattr(value, '__module__', None) or 'builtins'}:{value.__qualname__}"}
+            owner = getattr(value, "__self__", None)
+            if owner is None or isinstance(owner, types.ModuleType):
+                return {"$fn": f"{getattr(value, '__module__', None) or 'builtins'}:{value.__qualname__}"}
+            if isinstance(owner, type):
+                return {"$fn": f"{owner.__module__}:{value.__qualname__}"}
+            return {"$method": value.__name__, "of": self.value(owner)}
         if kind is types.MethodType:
             return {"$method": value.__func__.__name__, "of": self.value(value.__self__)}
         if getattr(value, "__module__", None) == "typing" or kind.__module__ == "typing" or isinstance(value, (types.GenericAlias, types.UnionType)):
@@ -181,12 +238,35 @@ class Snapshot:
                     names[slot] = getattr(value, slot)
         return {name: self.value(item) for name, item in names.items()}
 
-    def function(self, function):
-        """The name of a function. A decorator of Hermes gives another function: then `inside` is the one with the name."""
-        inner = inspect.unwrap(function)
-        name = self.name(inner) if hasattr(inner, "__qualname__") else str(inner)
-        if not is_ours(inner.__module__) or name in self.functions or not isinstance(inner, types.FunctionType):
+    def name_of(self, function):
+        """The name of a function in the file, see the text at the top."""
+        name, code = self.name(function), getattr(function, "__code__", None)
+        if not code:
             return name
+        if function.__module__ == "tui_gateway.server" and Path(code.co_filename).is_relative_to(HERMES):
+            file = Path(code.co_filename).relative_to(HERMES).with_suffix("")
+            name = f"{'.'.join(file.parts)}:{function.__qualname__}"
+        if function in self.requests:
+            return f"{name.partition(':')[0]}:_.{self.requests[function]}"
+        if code.co_name == "<lambda>" and is_ours(function.__module__):
+            line = [other for other in lambdas(code.co_filename) if other.co_firstlineno == code.co_firstlineno]
+            place = line.index(code) + 1
+            name += f":{code.co_firstlineno}" + (f":{place}" if place > 1 else "")
+        return name
+
+    def function(self, function, end=""):
+        """A function. A decorator of Hermes gives another function: then `is` has the name of each one around it."""
+        inner = inspect.unwrap(function)
+        name = (self.name_of(inner) if hasattr(inner, "__qualname__") else str(inner)) + end
+        value = {"$fn": name}
+        if not is_ours(inner.__module__) or not isinstance(inner, types.FunctionType):
+            return value
+        cells = {key: cell for key, cell in zip(inner.__code__.co_freevars, inner.__closure__ or ()) if key != "__class__"}
+        if cells and "<locals>" in name:
+            value["cells"] = {key: self.cell(cell) for key, cell in cells.items()}
+            cells = {}
+        if name in self.functions:
+            return value
         entry = self.functions[name] = {}
         kinds = [word for word, test in (("async", inspect.iscoroutinefunction), ("steps", inspect.isgeneratorfunction),
                                          ("async steps", inspect.isasyncgenfunction)) if test(inner)]
@@ -203,9 +283,23 @@ class Snapshot:
         entry["is"] = kinds
         entry["params"] = [[p.name, KINDS[p.kind]] + ([] if p.default is p.empty else [self.value(p.default)])
                            for p in inspect.signature(inner, follow_wrapped=False).parameters.values()]
-        if inner.__closure__:
-            entry["around"] = {name: self.cell(cell) for name, cell in zip(inner.__code__.co_freevars, inner.__closure__) if name != "__class__"}
-        return name
+        if cells:
+            entry["around"] = {key: self.cell(cell) for key, cell in cells.items()}
+        return value
+
+    def find_requests(self):
+        """Most functions that answer a request have the name `_`, so the name of the request tells them apart. A decorator
+        can have made functions around it."""
+        def find(function, request):
+            if function.__name__ in ("_", "body"):
+                self.requests[function] = request
+                return
+            for cell in function.__closure__ or ():
+                if isinstance(cell.cell_contents, types.FunctionType):
+                    find(cell.cell_contents, request)
+
+        for request, function in sys.modules["tui_gateway.server"]._methods.items():
+            find(function, request)
 
     def around(self, function):
         """The function that a decorator of Hermes puts around another one. Its first parameter is the one inside."""
@@ -279,7 +373,11 @@ class Snapshot:
             if isinstance(value, kind):
                 return {"is": word, "fn": self.value(value.__func__)}
         if isinstance(value, property):
-            return {"is": "property", "fn": self.value(value.fget)} | ({"set": self.value(value.fset)} if value.fset else {})
+            entry = {"is": "property", "fn": self.value(value.fget)}
+            if value.fset:
+                end = ".setter" if self.name_of(value.fset) == self.name_of(value.fget) else ""
+                entry["set"] = self.function(value.fset, end)
+            return entry
         if isinstance(value, functools.cached_property):
             return {"is": "cached", "fn": self.value(value.func)}
         if isinstance(value, (types.FunctionType, functools._lru_cache_wrapper)):
@@ -293,6 +391,7 @@ class Snapshot:
                 importlib.import_module(name)
             except (Exception, SystemExit) as error:
                 broken[name] = repr(error)
+        self.find_requests()
         for name in modules():
             if module := sys.modules.get(name):
                 self.modules[name] = {key: self.value(value) for key, value in list(vars(module).items())

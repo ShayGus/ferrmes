@@ -2,20 +2,27 @@
 //! holds for a short time only, because a person can make one there.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     fs,
     path::Path,
     sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
-use serde_json::json;
+use serde::de::IgnoredAny;
+use serde_json::{Value, json};
 
 use super::{
-    super::{loose::Items, step::Step},
+    super::{
+        loose::Items,
+        step::{Step, new},
+    },
     paths::split,
 };
-use crate::rules::{Rule, live::Live};
+use crate::{
+    python::strip,
+    rules::{Rule, live::Live, macros::inner},
+};
 
 pub(super) const RULES: &[Rule] = &[
     function!("tui_gateway.git_probe:run_git", |call| {
@@ -79,12 +86,27 @@ pub(super) const RULES: &[Rule] = &[
         let open: Vec<String> = open.collect();
         Step::Ok(open)
     }),
+    inner!("tui_gateway.git_probe:invalidate", |call| async {
+        // Something changed a repository, for example a new worktree.
+        let known = Live::name(call, "tui_gateway.git_probe:_cache");
+        known.call::<()>("invalidate", ()).await
+    }),
+    inner!("tui_gateway.git_probe:_warm_executor", |call| async {
+        threads(&Live::name(call, POOL)).await
+    }),
+    inner!("tui_gateway.git_probe:warm_roots", |call| async {
+        let any = Live::name(call, "tui_gateway.git_probe:resolve");
+        find_all(&any, &Live::argument(call, "cwds")).await
+    }),
     function!("tui_gateway.git_probe:_RootCache.invalidate", |_call| {
         slots().clear();
         Step::Ok(())
     }),
 ];
 
+const POOL: &str = "tui_gateway.git_probe:_warm_pool";
+/// How many programs of Git run at the same time.
+const MOST: &str = "tui_gateway.git_probe:_WARM_WORKERS";
 const LONGEST_SECONDS: f64 = 1.5;
 
 /// The folder at the top of a repository. It is empty when there is no repository.
@@ -104,6 +126,8 @@ impl Known {
 type Slot = Arc<tokio::sync::Mutex<Option<Known>>>;
 
 /// It is `tui_gateway.git_probe:_RootCache.__init__` of Hermes, once for the process.
+/// Python makes a new one in a copy of the process, see `tui_gateway.git_probe:_reset_after_fork` of Hermes. Rust starts
+/// each program without such a copy.
 static SLOTS: LazyLock<Mutex<HashMap<String, Slot>>> = LazyLock::new(Mutex::default);
 
 fn slots() -> MutexGuard<'static, HashMap<String, Slot>> {
@@ -112,6 +136,57 @@ fn slots() -> MutexGuard<'static, HashMap<String, Slot>> {
 
 fn key_of_main(folder: &str) -> String {
     format!("common:{folder}")
+}
+
+/// The threads that wait for Git. The first call makes them.
+async fn threads<'a>(pool: &Live<'a>) -> Step<Live<'a>> {
+    let find = async {
+        if let Some(threads) = pool.child("").await? {
+            return Ok(threads);
+        }
+        let most: Value = pool.other(MOST).field("").await?;
+        let named = json!({"max_workers": most, "thread_name_prefix": "git-warm"});
+        let make = pool.other("tui_gateway.git_probe:ThreadPoolExecutor");
+        let threads = make.part_of_named("", (), named).await?;
+        let module = new(
+            "importlib:import_module",
+            ["tui_gateway.git_probe"],
+            json!({}),
+        );
+        let set = pool.other("builtins:setattr");
+        set.call::<()>("", (module, "_warm_pool", &threads)).await?;
+        Ok(threads)
+    };
+    let lock = pool.other("tui_gateway.git_probe:_warm_pool_lock");
+    lock.hold("", find).await
+}
+
+/// Asks for the repositories of many folders at the same time. A list of chats has hundreds of folders.
+async fn find_all(resolve: &Live<'_>, folders: &Live<'_>) -> Step<()> {
+    let folders: Vec<Option<String>> = resolve.function("builtins:list", [folders]).await?;
+    let folders = folders.into_iter().flatten();
+    let folders: BTreeSet<_> = folders.map(|folder| strip(&folder).to_owned()).collect();
+    let folders: Vec<_> = folders
+        .into_iter()
+        .filter(|folder| !folder.is_empty())
+        .collect();
+    let known = resolve.other("tui_gateway.git_probe:_cache");
+    let open: Vec<String> = known.call("unsettled", [&folders]).await?;
+    match &open[..] {
+        // The other threads of Python get their turn before the long work with the list.
+        [] if folders.len() > 1 => resolve.function("time:sleep", [0]).await,
+        [] => Ok(()),
+        [folder] => resolve.call::<IgnoredAny>("", [folder]).await.map(drop),
+        _ => {
+            let threads = resolve.other("tui_gateway.git_probe:_warm_executor");
+            let threads = threads.part_of("", ()).await?;
+            let all = threads.part_of("map", (resolve, open)).await?;
+            resolve
+                .function::<IgnoredAny>("builtins:list", [all])
+                .await
+                .map(drop)
+        }
+    }
 }
 
 struct Git<'a> {

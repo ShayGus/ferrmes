@@ -335,3 +335,81 @@ impl Source for Mixer {
         mixed.speech.clear();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tone(sample: i16, samples: usize) -> Vec<u8> {
+        bytes(std::iter::repeat_n(sample, samples))
+    }
+
+    /// The numbers are from `voice_mixer.py` of Hermes, with the same steps.
+    #[test]
+    fn speech_is_above_a_quiet_sound() {
+        const FRAME: usize = FRAME_SIZE / 2;
+        let mixer = Mixer::new(Gains::default(), 80);
+        let hear = |frames: usize| -> Vec<(i16, i16)> {
+            let ends = |frame: Vec<u8>| {
+                assert_eq!(frame.len(), FRAME_SIZE);
+                let frame: Vec<i16> = samples(&frame).collect();
+                (frame[0], frame[FRAME - 1])
+            };
+            (0..frames).map(|_| ends(mixer.read())).collect()
+        };
+        assert_eq!(hear(1), [(0, 0)]);
+
+        // The quiet sound gets louder at its start. Its third frame is only half full.
+        mixer.set_ambient(Some(&tone(10000, FRAME * 5 / 2)), None);
+        let start = [
+            (179, 179),
+            (359, 359),
+            (540, 0),
+            (719, 719),
+            (900, 900),
+            (1080, 0),
+        ];
+        assert_eq!(hear(6), start);
+        let full = [
+            (1260, 1260),
+            (1439, 1439),
+            (1620, 0),
+            (1800, 1800),
+            (1800, 1800),
+            (1800, 0),
+        ];
+        assert_eq!(hear(6), full);
+
+        mixer.play_speech(&tone(-20000, FRAME * 2 + 10), None, 40);
+        mixer.play_speech(&tone(-20000, FRAME * 2), Some(0.9), 0);
+        assert!(mixer.is_speaking());
+        let speech = [(-27400, -27400), (-32768, -32768), (-19400, 0)];
+        assert_eq!(hear(3), speech);
+        let release = [
+            (900, 900),
+            (1200, 1200),
+            (1500, 0),
+            (1800, 1800),
+            (1800, 1800),
+            (1800, 0),
+        ];
+        assert_eq!(hear(6), release);
+        assert!(!mixer.is_speaking());
+
+        // A stream without sound waits for more.
+        let stream = Arc::new(Stream::new("speech", 0.5, 40));
+        mixer.attach(&stream);
+        mixer.attach(&stream);
+        stream.feed(&tone(8000, FRAME + 100));
+        assert_eq!(hear(3), [(2600, 2600), (900, 900), (1200, 0)]);
+        stream.feed(&tone(8000, FRAME));
+        stream.end();
+        assert_eq!(hear(4), [(2600, 2600), (4600, 600), (900, 0), (1200, 1200)]);
+        assert!(stream.is_finished());
+
+        mixer.stop_speech();
+        assert_eq!(hear(1), [(900, 900)]);
+        mixer.cleanup();
+        assert_eq!(hear(1), [(0, 0)]);
+    }
+}

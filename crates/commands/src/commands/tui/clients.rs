@@ -4,13 +4,14 @@ use serde_json::{Value, json};
 
 use super::super::{
     loose::{dict, text},
-    step::Step,
+    step::{Step, except},
 };
 use crate::{
     python::repr,
     rules::{
         Rule,
         live::Live,
+        macros::inner,
         values::{Tuple, is_true},
     },
 };
@@ -73,6 +74,35 @@ pub(super) const RULES: &[Rule] = &[
                 Some(session) => leave(&session, client.as_ref()).await,
                 None => Ok(false),
             }
+        }
+    ),
+    inner!(
+        "tui_gateway.session_transports:_detach_transport_from_sessions",
+        |call| async { leave_all(&Live::argument(call, "transport")).await }
+    ),
+    inner!(
+        "tui_gateway.session_lifecycle:_close_sessions_for_transport",
+        |call, end_reason: Value| async {
+            let closed = close_all(&Live::argument(call, "transport"), &end_reason).await?;
+            Ok(json!(Tuple { items: closed }))
+        }
+    ),
+    inner!(
+        "tui_gateway.session_lifecycle:SessionNotOwned.__init__",
+        |call| async {
+            let (me, refusal) = (
+                Live::argument(call, "self"),
+                Live::argument(call, "refusal"),
+            );
+            let words: String = me.function("builtins:str", [&refusal]).await?;
+            me.function::<()>("builtins:RuntimeError.__init__", (&me, words))
+                .await?;
+            me.set("refusal", &refusal).await?;
+            let why: Option<Value> = refusal.known_field("reason").await?;
+            let why = why
+                .filter(is_true)
+                .unwrap_or_else(|| "SESSION_NOT_OWNED".into());
+            me.set("reason", why).await
         }
     ),
     function!("tui_gateway.session_registry:_sess", |call| {
@@ -215,6 +245,155 @@ async fn leave(session: &Live<'_>, client: Option<&Live<'_>>) -> Step<bool> {
         has_other(session, client).await
     })
     .await
+}
+
+/// The client is gone. The result has the chats that nobody else looks at, with their names.
+async fn leave_all(client: &Live<'_>) -> Step<Value> {
+    let look = async {
+        let all = server(client, "_sessions").part_of("items", ()).await?;
+        let all = client.other("builtins:list").part_of("", [all]).await?;
+        let mut own = Vec::new();
+        for index in 0..all.length().await? {
+            let one = all.part_of("__getitem__", [index]).await?;
+            let Some(session) = one.item(1).await? else {
+                continue;
+            };
+            if is_shown_to(&session, client).await? {
+                own.push((one.value::<Value>(0).await?, session));
+            }
+        }
+        Ok(own)
+    };
+    let own = server(client, "_sessions_lock").hold("", look).await?;
+    let mut free = Vec::new();
+    for (id, session) in own {
+        let leave = server(client, "_detach_session_transport");
+        if !is_true(&leave.call("", (&session, client)).await?) {
+            free.push(Tuple {
+                items: (id, session),
+            });
+        }
+    }
+    Ok(json!(free))
+}
+
+async fn is_shown_to(session: &Live<'_>, client: &Live<'_>) -> Step<bool> {
+    if let Some(known) = session.make("get", ["transport"]).await?
+        && (known.same(client).await?
+            || is_group(&known).await? && is_true(&known.call("contains", [client]).await?))
+    {
+        return Ok(true);
+    }
+    match session.make("get", ["viewers"]).await? {
+        Some(viewers) => viewers.call("__contains__", [client]).await,
+        None => Ok(false),
+    }
+}
+
+/// What happens to a chat when its last client is gone.
+enum Left<'a> {
+    /// Another client has it now, or it is another chat.
+    Open,
+    /// It ends now.
+    Ended(Live<'a>),
+    /// It waits for a client. After some time it ends.
+    Waits,
+}
+
+/// The connection of a client ended. The result has the number of the chats that ended, and of those that wait.
+async fn close_all(client: &Live<'_>, why: &Value) -> Step<(i64, i64)> {
+    let free = server(client, "_detach_transport_from_sessions");
+    let free = free.part_of("", [client]).await?;
+    let (mut ended, mut waiting) = (0, 0);
+    for index in 0..free.length().await? {
+        let one = free.part_of("__getitem__", [index]).await?;
+        let id: Value = one.value(0).await?;
+        let Some(session) = one.item(1).await? else {
+            continue;
+        };
+        // A client that connects again takes a chat only with both locks.
+        let resume = server(client, "_session_resume_lock");
+        let sessions = server(client, "_sessions_lock");
+        let left = resume.hold("", sessions.hold("", left_by(client, &id, &session)));
+        match left.await? {
+            Left::Open => {}
+            Left::Ended(session) => {
+                let end = server(client, "_teardown_popped_session");
+                let named = json!({"end_reason": why});
+                let is_done: Value = end.call_named("", [session], named).await?;
+                ended += i64::from(is_true(&is_done));
+            }
+            Left::Waits => waiting += 1,
+        }
+    }
+    Ok((ended, waiting))
+}
+
+async fn left_by<'a>(client: &Live<'a>, id: &Value, session: &Live<'a>) -> Step<Left<'a>> {
+    let now = server(client, "_sessions").make("get", [id]).await?;
+    if !matches!(&now, Some(now) if now.same(session).await?) {
+        return Ok(Left::Open);
+    }
+    let viewers = session.make("get", ["viewers"]).await?;
+    if let Some(viewers) = &viewers {
+        viewers.call::<Value>("pop", (client, Value::Null)).await?;
+    }
+    // Another client can have the chat since the first look.
+    let is_shown = server(client, "_session_has_live_transport");
+    let named = json!({"excluding": client});
+    let is_shown = is_shown.call_named::<Value>("", [session], named);
+    let is_shown = server(client, "_session_transport_lock")
+        .hold("", is_shown)
+        .await?;
+    if is_true(&is_shown) {
+        return Ok(Left::Open);
+    }
+    if is_true(&session.call("get", ["close_on_disconnect"]).await?) {
+        let take = server(client, "_pop_session_by_id");
+        let taken = take.make("", [id]).await?;
+        return Ok(taken.map_or(Left::Open, Left::Ended));
+    }
+    if let Some(viewers) = &viewers
+        && let Some(viewer) = last_viewer(viewers).await?
+    {
+        // Another window still shows the chat.
+        let bind = server(client, "_rebind_live_transport");
+        bind.call::<Value>("", (id, session, viewer)).await?;
+        return Ok(Left::Open);
+    }
+    let nobody = server(client, "_detached_ws_transport");
+    session.put("", "transport", nobody).await?;
+    for name in [
+        "_client_gone_interrupt_requested",
+        "_client_gone_interrupt_polls",
+    ] {
+        session.call::<Value>("pop", (name, Value::Null)).await?;
+    }
+    // The timer starts with the locks. Else it could end a chat that a client took again.
+    let end = server(client, "_schedule_ws_orphan_reap");
+    except(end.call::<Value>("", [id]).await)?.ok();
+    Ok(Left::Waits)
+}
+
+/// The client that opened the chat last and is still there.
+async fn last_viewer<'a>(viewers: &Live<'a>) -> Step<Option<Live<'a>>> {
+    let all = viewers.part_of("items", ()).await?;
+    let all = viewers.other("builtins:list").part_of("", [all]).await?;
+    let mut order = Vec::new();
+    for index in 0..all.length().await? {
+        let one = all.part_of("__getitem__", [index]).await?;
+        if let Some(viewer) = one.item(0).await? {
+            order.push((one.value::<f64>(1).await?, viewer));
+        }
+    }
+    order.sort_by(|(one, _), (other, _)| one.total_cmp(other));
+    for (_, viewer) in order.into_iter().rev() {
+        let is_gone = server(viewers, "_transport_is_dead");
+        if !is_true(&is_gone.call("", [&viewer]).await?) {
+            return Ok(Some(viewer));
+        }
+    }
+    Ok(None)
 }
 
 /// The chat of a request, and its agent starts if it did not yet. `waits` is for a request that needs the agent.
