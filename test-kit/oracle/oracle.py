@@ -22,6 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import closed  # noqa: E402
 from world import CASES  # noqa: E402
 
 GOLDEN = HERE / "golden.json"
@@ -51,6 +52,7 @@ def main():
     parser.add_argument("-k", default="", help="only the cases with this text in the name")
     parser.add_argument("-j", type=int, default=3)
     args = parser.parse_args()
+    closed.close()
     args.command[0] = str(Path(args.command[0]).absolute())
     golden = json.loads(GOLDEN.read_text()) if GOLDEN.exists() else {}
     chosen = {name: case for name, case in cases().items() if args.k in name and not (args.action == "record" and name in golden)}
