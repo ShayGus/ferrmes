@@ -58,7 +58,10 @@ pub(in crate::gateway) async fn each<'a>(
 }
 
 /// Two or more fields of an object, in one step. Their type is a tuple.
-pub(super) async fn read<T: DeserializeOwned>(thing: &Live<'_>, names: &[&str]) -> Step<T> {
+pub(in crate::gateway) async fn read<T: DeserializeOwned>(
+    thing: &Live<'_>,
+    names: &[&str],
+) -> Step<T> {
     let get = thing
         .other("operator:attrgetter")
         .part_of("", names)

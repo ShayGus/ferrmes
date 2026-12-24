@@ -468,7 +468,7 @@ fn link(label: &str, target: &str) -> String {
 }
 
 /// The phone number for the log: only its first and its last digits.
-fn hidden_phone(phone: &str) -> String {
+pub(in crate::gateway) fn hidden_phone(phone: &str) -> String {
     let size = phone.chars().count();
     let shown = match size {
         0 => return "<none>".to_owned(),

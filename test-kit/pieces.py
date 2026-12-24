@@ -74,6 +74,13 @@ def macros(path):
     return {macro: "".join(re.findall(r"[\w.:]+", parts)) for macro, parts in re.findall(first, path.read_text())} if path.exists() else {}
 
 
+def writers(path):
+    """The macros that write a whole entry of a list, with the first part of the names that they write."""
+    parts = re.findall(r"macro_rules! (\w+) \{(.*?)^\}", path.read_text(), re.DOTALL | re.MULTILINE) if path.exists() else []
+    firsts = {macro: re.search(r"concat!\(\"([\w.]+:[\w.]*)\", \$name\)", body) for macro, body in parts}
+    return {macro: first[1] for macro, first in firsts.items() if first}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--write", action="store_true")
@@ -102,9 +109,12 @@ def main():
         names |= set(re.findall(r"`([\w.]+:[\w.]+)` of Hermes", code))
         constants = dict(re.findall(r"^const (\w+): &str = \"([\w.]+:[\w.]+)\";", code, re.MULTILINE))
         names |= {constants.get(name, "") for name in re.findall(r"(?:Rule::\w+|\w+!)\(\s*([A-Z_]+),", code)}
-        # A macro of the file can write the name of the module, and then the list has only the names of the functions.
-        if first := re.search(r"concat!\(\"([\w.]+:[\w.]*)\", \$name\)", code):
-            names |= {first[1] + name for name in re.findall(r"^    \w+!\(\s*\"([\w.]+)\"", code, re.MULTILINE)}
+        # A macro of the file or of its folder can write the first part of all names, and then the list has only their ends.
+        first = re.search(r"concat!\(\"([\w.]+:[\w.]*)\", \$name\)", code)
+        of_file = writers(path.parent / "mod.rs") | writers(path)
+        for macro, name in re.findall(r"^    (\w+)!\(\s*\"([\w.]+)\"", code, re.MULTILINE):
+            if macro in of_file or first:
+                names.add(of_file.get(macro, first[1] if first else "") + name)
         # A macro of the file or of its folder can also write the first part of one name.
         firsts = macros(path.parent / "mod.rs") | macros(path)
         firsts["concat"] = ""

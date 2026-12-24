@@ -2,7 +2,6 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use serde::Deserialize;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -11,6 +10,8 @@ use crate::gateway::{
     python::strip,
     rules::{Answer, Call, Rule, macros::plain, values::HermesPath},
 };
+
+pub(super) use crate::gateway::rules::values::AnyPath;
 
 /// The home that this gateway started with.
 pub(super) const HOME: &str = "gateway.status:_get_process_hermes_home()";
@@ -127,26 +128,6 @@ pub(super) const STATUS_FILE: &str = "gateway_state.json";
 /// A new gateway writes it before it stops the old one, so that the old one ends as planned.
 pub(super) const TAKEOVER_FILE: &str = ".gateway-takeover.json";
 pub(super) const STOP_FILE: &str = ".gateway-planned-stop.json";
-
-/// A `Path` or its text.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(from = "PathOrText")]
-pub(super) struct AnyPath(pub(super) PathBuf);
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum PathOrText {
-    Path(HermesPath),
-    Text(PathBuf),
-}
-
-impl From<PathOrText> for AnyPath {
-    fn from(path: PathOrText) -> Self {
-        match path {
-            PathOrText::Path(HermesPath { path }) | PathOrText::Text(path) => Self(path),
-        }
-    }
-}
 
 pub(super) fn as_path(path: PathBuf) -> HermesPath {
     HermesPath { path }

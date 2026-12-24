@@ -6,6 +6,7 @@ replaced a function or a constant that the original code uses. Then the original
 import asyncio
 import datetime
 import dis
+import hmac
 import inspect
 import logging
 import os
@@ -127,6 +128,6 @@ def is_from_the_setup(value):
     return value in (sys.stdout, sys.stderr) or path.startswith(SETUP) or path.endswith("/conftest.py")
 
 
-for owner in (asyncio, datetime, logging, os, os.path, pathlib, pathlib.Path, shutil, signal, socket, subprocess, sys,
-              threading, time):
+for owner in (asyncio, datetime, hmac, logging, os, os.path, pathlib, pathlib.Path, shutil, signal, socket, subprocess,
+              sys, threading, time):
     remember(owner)

@@ -550,7 +550,7 @@ impl Wanted {
         };
         let (source, name) = match found {
             Some(found) => found,
-            None => self.from_the_request(chat).await?,
+            None => self.source_of_the_request(chat).await?,
         };
         let target = copy(chat, &source, &name).await;
         if let Source::File(file) = &source {
@@ -610,7 +610,7 @@ impl Wanted {
     }
 
     /// The bytes that came with the request, and a name for them.
-    async fn from_the_request<'a>(&self, chat: &Live<'a>) -> Step<(Source<'a>, String)> {
+    async fn source_of_the_request<'a>(&self, chat: &Live<'a>) -> Step<(Source<'a>, String)> {
         if !is_true(&self.data_url) {
             let text = "file not found on gateway and no data_url provided";
             return Err(HermesError::new("builtins:ValueError", text));

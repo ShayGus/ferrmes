@@ -226,8 +226,7 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
             if !is_true(&task_id) {
                 return Ok(());
             }
-            let (folder, terminal): (String, String) =
-                crate::gateway::busy::fields(&policy, &["cwd", "terminal_json"]).await?;
+            let terminal: String = policy.field("terminal_json").await?;
             let Ok(Value::Object(terminal)) = parse(&terminal) else {
                 return Err(for_python());
             };
@@ -237,6 +236,7 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
                     .call("", [task_id])
                     .await;
             }
+            let folder: String = policy.field("cwd").await?;
             let terminals = |name: &str| policy.other(&format!("{TERMINALS}{name}"));
             let known: Config = terminals("resolve_task_overrides")
                 .call("", [&task_id])

@@ -46,7 +46,8 @@ pub(in crate::gateway::turn) const RULES: &[Rule] = &[
             let _ = call;
             Ok(limit_in(&path.path))
         }
-    ),
+    )
+    .alone(),
     turn!(
         "gateway.agent_cache_pressure:_cgroup_limit_bytes",
         |call| async {

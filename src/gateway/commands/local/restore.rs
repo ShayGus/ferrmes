@@ -3,7 +3,7 @@
 use serde_json::{Map, Value, json};
 
 use super::super::{
-    discard::storage,
+    local::storage,
     loose::{is_local, plain, text, to_text},
     step::{Explain, Step, each, is_a, new, read, reason, refusal},
 };

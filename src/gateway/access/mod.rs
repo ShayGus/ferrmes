@@ -16,7 +16,7 @@ pub(super) mod adapters;
 mod admit;
 mod allowed;
 mod app_list;
-mod app_text;
+pub(super) mod app_text;
 mod app_work;
 mod approvals;
 pub(super) mod ask;
@@ -73,7 +73,7 @@ mod turn_start;
 mod turn_text;
 mod typed_commands;
 mod variables;
-mod whatsapp;
+pub(super) mod whatsapp;
 
 use super::rules::Rule;
 

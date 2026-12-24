@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use serde_json::{Map, Value, json};
 
 use super::super::{
-    discard::storage,
+    local::storage,
     loose::{Items, whole},
     step::{Step, new, refusal},
 };

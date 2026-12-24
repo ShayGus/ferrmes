@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 
 use super::super::{
     command::text,
-    discard::storage,
+    local::storage,
     loose::{is_local, to_text},
     step::{Step, read},
 };

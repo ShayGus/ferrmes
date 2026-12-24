@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::super::{
-    discard::storage,
+    local::storage,
     loose::to_text,
     step::{Explain, Step, is_a, reason, refusal, wrong},
 };

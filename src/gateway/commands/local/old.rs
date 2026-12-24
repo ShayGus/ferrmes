@@ -4,8 +4,8 @@
 use serde_json::{Map, Value, json};
 
 use super::super::{
-    discard::storage,
     history::is_history,
+    local::storage,
     loose::{is_text, text},
     picker::{has, is_native},
     step::{Explain, Step, is_a, new, read, reason, refusal},

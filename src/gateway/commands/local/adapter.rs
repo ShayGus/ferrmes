@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::super::{
-    discard::storage,
+    local::storage,
     loose::{is_local, plain},
     step::{Step, read},
 };
