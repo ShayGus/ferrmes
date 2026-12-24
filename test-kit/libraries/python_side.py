@@ -57,6 +57,10 @@ MAIN.Listener, MAIN.Answers, MAIN.Routes = Listener, Answers, Routes
 sys.modules["script"] = MAIN
 
 
+# Rust has plain texts for these.
+TEXTS = {"yarl:URL", "mautrix.types.event.type:EventType", "mautrix.types.event.message:MessageType", "mautrix.types.event.message:RelationType", "mautrix.types.event.state:Membership"}
+
+
 def shown(value):
     match value:
         case bytes(): return {"bytes": value.decode(errors="replace")}
@@ -64,6 +68,8 @@ def shown(value):
         case list(): return [*map(shown, value)]
         case dict(): return {str(key): shown(item) for key, item in value.items()}
         case None | bool() | int() | float() | str(): return value
+    if name_of(type(value)) in TEXTS:
+        return str(value)
     if hasattr(value, "items"):  # such as the attributes of a message
         return shown(dict(value.items()))
     return {"object": name_of(type(value))}
