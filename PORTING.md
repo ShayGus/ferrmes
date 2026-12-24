@@ -40,6 +40,19 @@ So a small function that Python calls many times for one answer or for the start
 3. **The chat apps are in Rust.** Each one leaves the Python program when its adapter is in Rust. A gateway with only such apps needs Python only while an agent works, and can end it after some quiet time.
 4. **The agent is in Rust.** It is the next part of the port. Then no Python program is left.
 
+## The gateway without the Python gateway
+
+With `FERRMES_LIVE=1`, `ferrmes gateway run` does not start the Python gateway. The Rust gateway runs alone, and it starts the installed Hermes only as a program for the agent. This mode is the goal. The parts are:
+
+- **The store** (`crates/objects`) holds the live objects of the gateway: the instances of its classes, their fields, tasks and locks. The Rust functions are the same ones as in the mixed gateway. There they ask Python for `self.queue`; here they ask the store.
+- **The picture of Hermes** (`crates/objects/src/hermes.json`) has the classes, functions, signatures and constants of the gateway of Hermes, without their code. `test-kit/venv/bin/python test-kit/snapshot.py` writes it. Run it after each merge, and never merge this file by hand. `test-kit/lists/helpers.txt` names the modules outside the gateway that belong to it too.
+- **The libraries** (`crates/stdlib`, `crates/web`, `crates/storage` and the clients of the chat apps) give the names that the code of Hermes takes from Python, such as `asyncio:Lock`. `names()` in `src/gateway/live.rs` joins their lists, and a name may be there one time only.
+- **The line to the agent** (`crates/agent`) starts the Python of Hermes with the agent, and carries its calls in both directions. A function of the gateway that is not in Rust stops with the text "is not in Rust yet". It never runs in Python without a word.
+
+`FERRMES_LOG` chooses what the program writes to stderr, in the form of `RUST_LOG`. `FERRMES_LOG=warn,ferrmes_objects=debug` names each rule that ends with an error.
+
+`FERRMES_LIVE=1 python3 test-kit/oracle/report.py FERRMES LIST.tsv` runs all cases of `test-kit/oracle/` this way, and writes the result and the first fault of each.
+
 ## How a function moves to Rust
 
 The gateway of Hermes stays whole, and Rust takes over one function after the other. `crates/base/src/rules/rules.py` gives each function of the lists a new body that asks Rust. The same code does it in the running gateway and in the original tests of Hermes.
