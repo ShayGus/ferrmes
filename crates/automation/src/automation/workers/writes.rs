@@ -195,7 +195,7 @@ async fn executing(call: &Call) -> Done<()> {
 
 /// Writes in another thread. The write and what follows it are one task: a caller that goes away does not cut them
 /// apart, and a stopping gateway waits for them. Writes with an order keep it.
-async fn tracked<'a>(call: &'a Call, ordered: bool) -> Done<Option<Live<'a>>> {
+async fn tracked(call: &Call, ordered: bool) -> Done<Option<Live<'_>>> {
     let owner = Live::argument(call, "authority");
     let mut order = owner.child("_ordered_writes").await?;
     if ordered && order.is_none() {

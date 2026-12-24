@@ -2410,7 +2410,7 @@ dependencies = [
  "ferrmes-base",
  "ferrmes-busy",
  "ferrmes-turn",
- "percent-encoding",
+ "form_urlencoded",
  "regex",
  "rusqlite",
  "rustix",
