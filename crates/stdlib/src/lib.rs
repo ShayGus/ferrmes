@@ -21,6 +21,7 @@ mod datetime;
 mod descriptors;
 pub mod environ;
 mod errors;
+mod fcntl;
 mod fnmatch;
 mod forms;
 mod functools;
@@ -60,6 +61,7 @@ pub static NAMES: &[Names] = &[
     copy::NAMES,
     datetime::NAMES,
     environ::NAMES,
+    fcntl::NAMES,
     fnmatch::NAMES,
     functools::NAMES,
     io::NAMES,

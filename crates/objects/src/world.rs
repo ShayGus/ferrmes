@@ -55,6 +55,8 @@ struct Inner {
     objects: Mutex<HashMap<usize, Val>>,
     remembered: Remembered,
     outside: OnceLock<Arc<dyn Outside>>,
+    /// The folder of the installed Hermes.
+    root: OnceLock<String>,
     /// The way to the thread with the event loop.
     main: OnceLock<UnboundedSender<BoxFuture<'static, ()>>>,
 }
@@ -139,6 +141,7 @@ fn at_the_start(place: &str) -> Val {
     match place.rsplit('/').next().unwrap_or_default() {
         "_PROCESS_LOG_HASH_SALT" => random::<[u8; 32]>().to_vec().into(),
         "_REPLAY_EPOCH" => base16(&random::<[u8; 16]>()).into(),
+        "_FFMPEG_PATH" => program("ffmpeg"),
         "_BACKEND_NONCE" => NONCE.as_str().into(),
         "_start_time" => {
             let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -148,6 +151,11 @@ fn at_the_start(place: &str) -> Val {
         // The name of a context variable.
         _ => place.into(),
     }
+}
+
+/// `shutil.which`.
+fn program(name: &str) -> Val {
+    which::which(name).map_or(Val::None, |path| path.to_string_lossy().into_owned().into())
 }
 
 pub(crate) fn base16(bytes: &[u8]) -> String {
@@ -187,6 +195,7 @@ impl World {
             objects: Mutex::default(),
             remembered: Mutex::default(),
             outside: OnceLock::new(),
+            root: OnceLock::new(),
             main: OnceLock::new(),
         }))
     }
@@ -548,6 +557,11 @@ impl World {
         self.0.natives.keys()
     }
 
+    /// Says where the installed Hermes is. Some values of its modules are paths in there.
+    pub fn set_root(&self, folder: &str) {
+        self.0.root.set(folder.to_owned()).ok();
+    }
+
     pub(crate) fn python(&self) -> Option<&dyn Outside> {
         self.0.outside.get().map(AsRef::as_ref)
     }
@@ -662,12 +676,15 @@ impl World {
 
     /// A path of the list begins with the name of a variable.
     fn in_home(&self, text: &str) -> String {
-        for name in ["HERMES_HOME", "HOME"] {
+        for name in ["HERMES_HOME", "HERMES", "HOME"] {
             if let Some(rest) = text
                 .strip_prefix('$')
                 .and_then(|text| text.strip_prefix(name))
                 .filter(|rest| rest.is_empty() || rest.starts_with('/'))
             {
+                if name == "HERMES" {
+                    return self.0.root.get().cloned().unwrap_or_default() + rest;
+                }
                 let home = self.variable("HOME").unwrap_or_default();
                 let usual = if name == "HOME" {
                     home
@@ -865,12 +882,21 @@ impl World {
     }
 
     /// Reads `path` of an object, or calls it when there are arguments. The answer has the form that the caller wants.
-    pub(crate) async fn ask(&self, on: &Val, path: &str, args: Option<Args>, form: Form) -> Result {
+    /// `false` with it means that the value can be the work of an `async` function, and nobody waited for it.
+    pub(crate) async fn ask(
+        &self,
+        on: &Val,
+        path: &str,
+        args: Option<Args>,
+        form: Form,
+    ) -> Result<(Val, bool)> {
+        let ready = |value| (value, true);
         let Some(args) = args else {
-            return match self.outside(on) {
+            let value = match self.outside(on) {
                 Some(outside) => outside.ask(Some(on), path, None, form, self).await,
                 None => self.get(on, path).await,
             };
+            return value.map(ready);
         };
         let (owner, method) = path.rsplit_once('.').unwrap_or(("", path));
         let owner = self.get(on, owner).await?;
@@ -882,7 +908,8 @@ impl World {
         if let Some(outside) = self.outside(&owner) {
             return outside
                 .ask(Some(&owner), method, Some(args), form, self)
-                .await;
+                .await
+                .map(ready);
         }
         if method == "__call__"
             && let Some(function) = owner.as_object::<Function>()
@@ -890,14 +917,11 @@ impl World {
         {
             return outside
                 .ask(None, &function.name, Some(args), form, self)
-                .await;
+                .await
+                .map(ready);
         }
         let value = self.call(&owner, method, args).await?;
-        if form == Form::Later {
-            Ok(value)
-        } else {
-            self.wait(value).await
-        }
+        Ok((value, form == Form::Later))
     }
 
     /// The Python program, when the object is there.

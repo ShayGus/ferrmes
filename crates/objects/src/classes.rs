@@ -491,6 +491,11 @@ impl Object for ClassObject {
         true
     }
 
+    fn has(&self, name: &str) -> bool {
+        self.0.is_enumeration()
+            && ["__iter__", "__getitem__", "__contains__", "__len__"].contains(&name)
+    }
+
     fn look<'a>(
         self: Arc<Self>,
         name: &'a str,
