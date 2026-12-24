@@ -2939,13 +2939,13 @@
     {
      "do": "reactions.add",
      "channel": "D1",
-     "name": "eyes",
+     "name": "white_check_mark",
      "timestamp": "<str>"
     },
     {
      "do": "reactions.add",
      "channel": "D1",
-     "name": "white_check_mark",
+     "name": "eyes",
      "timestamp": "<str>"
     },
     {
