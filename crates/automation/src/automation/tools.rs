@@ -2,11 +2,12 @@
 
 use serde_json::{Value, json};
 
+pub(super) use crate::turn::tools::{
+    REFUSAL, bound, refusal, refusal_of, refusal_with, storage, with_all,
+};
 use crate::{
     access::{ask::Done, dictionary::Dictionary},
-    busy::made,
-    python::one_line,
-    rules::{HermesError, live::Live, values::Object},
+    rules::{live::Live, values::Object},
 };
 
 /// A function that needs nothing from Python while it works, and that can fail.
@@ -20,42 +21,6 @@ macro_rules! fallible {
 }
 
 pub(super) use fallible;
-
-/// The class of a [`refusal`].
-pub(super) const REFUSAL: &str = "persistence.core.errors:AuthorityRefusal";
-
-/// The state of Hermes refuses the work. The reason is a short code.
-pub(super) fn refusal(reason: &str) -> HermesError {
-    refusal_of(reason, None)
-}
-
-/// The same with the name of the value that is wrong.
-pub(super) fn refusal_of(reason: &str, field: Option<&str>) -> HermesError {
-    HermesError::new(REFUSAL, reason)
-        .with("reason", reason)
-        .with("field", field)
-        .with("detail", Value::Null)
-}
-
-/// The same with a line about the reason. Hermes keeps the start of it.
-pub(super) fn refusal_with(reason: &str, field: Option<&str>, detail: &str) -> HermesError {
-    let detail = one_line(detail, 160);
-    let detail = Some(detail).filter(|detail| !detail.is_empty());
-    refusal_of(reason, field).with("detail", detail)
-}
-
-/// The storage of the profile that an authority serves.
-pub(super) async fn storage<'a>(owner: &Live<'a>) -> Done<Live<'a>> {
-    let find = "gateway.session_persistence:authority_persistence";
-    owner.other(find).part_of("", [owner]).await
-}
-
-/// `functools.partial(object.method, args)`.
-pub(super) fn bound(object: &Live<'_>, method: &str, args: Vec<Value>) -> Value {
-    let method = crate::turn::tools::inside(object, method);
-    let args: Vec<_> = [method].into_iter().chain(args).collect();
-    made("functools:partial", &args)
-}
 
 /// Writes to the database in another thread. The write also ends when the caller goes away.
 pub(super) async fn tracked_write<'a>(
@@ -89,10 +54,10 @@ pub(super) fn text_of(values: &Dictionary, key: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-/// Both parts of the named arguments. The second one wins.
-pub(super) fn with_all(mut named: Value, more: Value) -> Value {
-    if let (Value::Object(all), Value::Object(more)) = (&mut named, more) {
-        all.extend(more);
+/// The object in a field of the authority. The first one that needs it makes it.
+pub(super) async fn kept<'a>(owner: &Live<'a>, name: &str, empty: Value) -> Done<Live<'a>> {
+    if owner.child(name).await?.is_none() {
+        owner.set(name, empty).await?;
     }
-    named
+    owner.part(name).await
 }

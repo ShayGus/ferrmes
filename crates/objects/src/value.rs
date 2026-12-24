@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use ferrmes_base::python::{float_text, quoted};
+use ferrmes_base::python::{float_text, quoted, quoted_bytes};
 use serde_json::{Map, Number, Value};
 
 use crate::{Error, Key, Object, Table};
@@ -401,7 +401,7 @@ impl Val {
             Self::Float(number) if number.is_nan() => "nan".to_owned(),
             Self::Float(number) => if *number > 0.0 { "inf" } else { "-inf" }.to_owned(),
             Self::Text(text) => quoted(text),
-            Self::Bytes(bytes) => bytes_repr(bytes),
+            Self::Bytes(bytes) => quoted_bytes(bytes),
             Self::Tuple(items) if items.len() == 1 => format!("({},)", items[0].repr()),
             Self::Tuple(items) => format!("({})", all(items)),
             Self::List(list) => {
@@ -427,29 +427,6 @@ impl Val {
             Self::Object(object) => object.repr().unwrap_or_else(|| named(object)),
         }
     }
-}
-
-/// `repr` of bytes: the quote is `"` only when the bytes have a `'` and no `"`.
-fn bytes_repr(bytes: &[u8]) -> String {
-    let quote = if bytes.contains(&b'\'') && !bytes.contains(&b'"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut text = format!("b{quote}");
-    for byte in bytes {
-        match char::from(*byte) {
-            '\\' => text += "\\\\",
-            letter if letter == quote => text.extend(['\\', letter]),
-            '\t' => text += "\\t",
-            '\n' => text += "\\n",
-            '\r' => text += "\\r",
-            letter @ ' '..='~' => text.push(letter),
-            _ => text.extend(byte.escape_ascii().map(char::from)),
-        }
-    }
-    text.push(quote);
-    text
 }
 
 /// The text of an object whose class gives none.

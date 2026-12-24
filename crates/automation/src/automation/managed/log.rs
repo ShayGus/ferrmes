@@ -14,13 +14,16 @@ use serde_json::{Value, json};
 
 use super::KEPT;
 use crate::{
+    access::ask::{Done, is_a},
     automation::bots::door::text_of,
+    busy::{NONE, made},
     rules::{
         HermesError, Rule,
         live::Live,
         macros::{flow, plain},
-        values::HermesPath,
+        values::{Bytes, HermesPath},
     },
+    turn::tools::{given, tell},
 };
 
 const APPEND: &str = "gateway.session_managed_worker_log:_append";
@@ -65,7 +68,71 @@ pub(in crate::automation) const RULES: &[Rule] = &[
         }
     )
     .keeps(KEPT),
+    flow!(
+        "gateway.session_managed_worker_log:_lock_for",
+        |call| async {
+            let guard = Live::name(call, "gateway.session_managed_worker_log:_locks_guard");
+            let locks = guard.other("gateway.session_managed_worker_log:_locks");
+            let path = made("builtins:str", &[given("path")]);
+            let find = locks.part_of("setdefault", (path, made("threading:Lock", &NONE)));
+            guard.hold("", async { find.await }).await
+        }
+    ),
+    flow!(
+        "gateway.session_managed_worker_log:drain_worker_stderr",
+        |call, pid: i64| async {
+            let stream = Live::argument(call, "stream");
+            let done = drain(&stream, pid).await;
+            tell(&stream, "close", ()).await?;
+            done
+        }
+    )
+    .keeps(KEPT),
 ];
+
+/// Reads the errors of a program to their end, and writes them into the file. It also reads on when the file does not
+/// work: a program that cannot write its errors stops.
+async fn drain(stream: &Live<'_>, pid: i64) -> Done<()> {
+    let near = |name: &str| stream.other(&format!("gateway.session_managed_worker_log:{name}"));
+    let longest: usize = near("MAX_LINE_BYTES").field("").await?;
+    let kept: usize = near("KEPT_LINE_CHARS").field("").await?;
+    let (mut skips, mut has_warned) = (false, false);
+    loop {
+        let Bytes(chunk) = stream.call("readline", [longest]).await?;
+        if chunk.is_empty() {
+            return Ok(());
+        }
+        let is_whole = chunk.ends_with(b"\n");
+        let is_rest = std::mem::replace(&mut skips, !is_whole);
+        if is_rest {
+            continue; // the rest of a line that is too long
+        }
+        let write = async {
+            let line = (String::from_utf8_lossy(&chunk), given("scrub"));
+            let mut line: String = near("_redact").call("", line).await?;
+            if !is_whole {
+                line = line.chars().take(kept).collect::<String>() + " [truncated]\n";
+            }
+            let text = format!("[pid {pid}] {line}");
+            tell(&near("_append"), "", (given("path"), text)).await
+        };
+        match write.await {
+            Err(error)
+                if is_a(stream, &error, &["builtins:OSError", "builtins:ValueError"]).await? =>
+            {
+                if !has_warned {
+                    has_warned = true;
+                    let path: String = stream.function("builtins:str", [given("path")]).await?;
+                    let class = error.class_name();
+                    let near = near("logger");
+                    let text = "managed worker log %s not written (%s); dropping its lines";
+                    tell(&near, "warning", (text, path, class)).await?;
+                }
+            }
+            done => done?,
+        }
+    }
+}
 
 /// The lock of a file. More than one program can write into the same file.
 fn lock_of(path: &Path) -> Arc<Mutex<()>> {
