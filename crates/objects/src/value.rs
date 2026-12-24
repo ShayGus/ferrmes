@@ -384,7 +384,10 @@ impl Val {
     pub fn to_text(&self) -> String {
         match self {
             Self::Text(text) => (**text).to_owned(),
-            Self::Object(object) => object.text().unwrap_or_else(|| named(object)),
+            Self::Object(object) => {
+                let text = object.text().or_else(|| object.repr());
+                text.unwrap_or_else(|| named(object))
+            }
             other => other.repr(),
         }
     }

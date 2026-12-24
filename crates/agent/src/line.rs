@@ -157,12 +157,13 @@ impl Line {
         &self,
         output: &mut (impl AsyncWrite + Unpin),
         messages: &mut mpsc::UnboundedReceiver<Message>,
+        world: &World,
     ) -> io::Result<()> {
         let mut all = Vec::new();
         while messages.recv_many(&mut all, 64).await > 0 {
             let gone = self.objects.dropped();
             let (contexts, snapshots) = self.contexts.left();
-            let environ = self.environ.news();
+            let (environ, globals) = (self.environ.news(), self.environ.globals(world));
             if let Some(first) = all.first_mut() {
                 let mut add = |name: &str, value: Value, is_empty: bool| {
                     if !is_empty {
@@ -173,6 +174,7 @@ impl Line {
                 add("leave", json!(contexts), contexts.is_empty());
                 add("drop_snap", json!(snapshots), snapshots.is_empty());
                 add("env", json!(environ), environ.is_empty());
+                add("globals", json!(globals), globals.is_empty());
             }
             let mut text = Vec::new();
             for message in &all {
@@ -320,6 +322,9 @@ impl Line {
             && (all.is_some() || changed.is_some())
         {
             self.environ.take(all, changed.unwrap_or_default());
+        }
+        if let Some(Value::String(folder)) = message.remove("root") {
+            world.set_root(&folder);
         }
         if let Some(Value::Object(classes)) = message.remove("classes") {
             self.objects.learn(classes);

@@ -17,6 +17,9 @@ use crate::{
     value::lock,
 };
 
+/// The first parameter of a function that Rust made, when the function takes all arguments.
+const ALL: &str = "*args";
+
 /// A function or a class with its name: of Hermes, of a library or of Python.
 pub(crate) struct Function {
     pub(crate) name: String,
@@ -29,6 +32,8 @@ pub(crate) struct Function {
     pub(crate) depth: usize,
     /// The names of the arguments, for a function that Rust made.
     pub(crate) parameters: Option<Vec<String>>,
+    /// What such a function is, with the words of [`FunctionText::kinds`].
+    pub(crate) kinds: &'static [&'static str],
     fields: Mutex<Table>,
 }
 
@@ -44,6 +49,7 @@ impl Function {
             known: Vec::new(),
             depth: 0,
             parameters: None,
+            kinds: &[],
             fields: Mutex::default(),
         }
     }
@@ -60,10 +66,12 @@ impl Function {
         home: String,
         known: Vec<(String, Val)>,
         parameters: Vec<String>,
+        kinds: &'static [&'static str],
     ) -> Self {
         Self {
             home,
             known,
+            kinds,
             parameters: Some(parameters),
             ..Self::new(name)
         }
@@ -125,10 +133,9 @@ impl Object for Function {
             }
             if name == "__is_async__" {
                 let text = world.function_text(&self.name);
-                return Ok(Some(
-                    text.is_some_and(|text| text.kinds.iter().any(|kind| kind == "async"))
-                        .into(),
-                ));
+                let is_async = self.kinds.contains(&"async")
+                    || text.is_some_and(|text| text.kinds.iter().any(|kind| kind == "async"));
+                return Ok(Some(is_async.into()));
             }
             if name == "__signature__" {
                 return Ok(signature(&self, world));
@@ -383,8 +390,8 @@ enum Way {
     AsyncScope,
 }
 
-fn way(text: &FunctionText) -> Way {
-    let has = |kind: &str| text.kinds.iter().any(|known| known == kind);
+fn way(kinds: &[&str], text: &FunctionText) -> Way {
+    let has = |kind: &str| kinds.contains(&kind) || text.kinds.iter().any(|known| known == kind);
     match (has("steps"), has("async steps"), has("scope")) {
         (true, _, true) => Way::Scope,
         (true, _, false) => Way::Steps,
@@ -404,8 +411,14 @@ pub(crate) async fn run(
 ) -> Result {
     let mut bound: IndexMap<_, _> = function.known.iter().cloned().collect();
     if let Some(parameters) = &function.parameters {
-        bound.extend(parameters.iter().cloned().zip(args.items));
-        bound.extend(args.named);
+        if parameters.first().is_some_and(|name| name == ALL) {
+            let named = args.named.into_iter().collect::<Val>();
+            bound.insert("args".to_owned(), Val::tuple(args.items));
+            bound.insert("kwargs".to_owned(), named);
+        } else {
+            bound.extend(parameters.iter().cloned().zip(args.items));
+            bound.extend(args.named);
+        }
     } else {
         if bound.is_empty() {
             let around = text.around.iter();
@@ -420,8 +433,10 @@ pub(crate) async fn run(
     {
         return Ok(value);
     }
-    let work = frame::Work::new(world, function, bound)?;
-    let value = match way(text) {
+    let way = way(&function.kinds, text);
+    let is_async = matches!(way, Way::Async | Way::AsyncSteps | Way::AsyncScope);
+    let work = frame::Work::new(world, function, bound, is_async)?;
+    let value = match way {
         Way::Plain => world.at_once(work.run()).await?,
         Way::Async => world.later(async move { work.run().await }),
         Way::Steps => Val::object(Steps::new(work)),
@@ -439,6 +454,12 @@ pub(crate) async fn run(
 /// `inspect.Parameter`, and its default, when it has one.
 fn signature(function: &Function, world: &World) -> Option<Val> {
     if let Some(names) = &function.parameters {
+        if names.first().is_some_and(|name| name == ALL) {
+            return Some(Val::from_iter([
+                Val::tuple(["args".into(), 2_i64.into()]),
+                Val::tuple(["kwargs".into(), 4_i64.into()]),
+            ]));
+        }
         let names = names
             .iter()
             .map(|name| Val::tuple([name.as_str().into(), 1_i64.into()]));

@@ -116,10 +116,10 @@ impl Agent {
         let (line, mut messages) = Line::new();
         // Python reads the first line in another way, so nothing can come after it before Python says something.
         let (begin, has_begun) = oneshot::channel::<()>();
-        let writer = Arc::clone(&line);
+        let (writer, own) = (Arc::clone(&line), world.clone());
         tokio::spawn(async move {
             if has_begun.await.is_ok()
-                && let Err(error) = writer.write(&mut output, &mut messages).await
+                && let Err(error) = writer.write(&mut output, &mut messages, &own).await
             {
                 tracing::debug!(%error, "the agent program does not read any more");
             }

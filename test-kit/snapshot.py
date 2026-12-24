@@ -18,7 +18,7 @@ A value has the format of `wire.py`, and: `{"$obj": 5}` is an object of the list
 this call, and `{"class": name, "fields": {...}}` is an object of a class of Hermes.
 
 The script imports all modules two times, with another home and another environment. What is different then depends on
-the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, and for another value the file has
+the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, one of Hermes itself with `$HERMES`, and for another value the file has
 `{"$changes": place}`: Rust has to make it itself.
 """
 import argparse
@@ -341,7 +341,9 @@ class Snapshot:
 def run(folder, user):
     home = Path(folder) / user
     home.mkdir()
-    environment = {"PATH": f"/usr/bin:/bin:/{user}", "HOME": str(home), "HERMES_HOME": str(home / ".hermes"), "USER": user, "LANG": "C.UTF-8",
+    # The path of a program is another one in each run, so Rust looks for it.
+    programs = {"ada": "/usr/bin:/bin", "bob": "/bin:/usr/bin"}[user]
+    environment = {"PATH": programs, "HOME": str(home), "HERMES_HOME": str(home / ".hermes"), "USER": user, "LANG": "C.UTF-8",
                    "PYTHONHASHSEED": "0", "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(home)}
     code = f"import sys; sys.argv = ['hermes']; sys.path.insert(0, {str(KIT)!r}); import snapshot; snapshot.write()"
     subprocess.run([PYTHON, "-c", code], env=environment, cwd=home, check=True)
@@ -363,6 +365,8 @@ def joined(one, other, path, changes):
         return {key: joined(value, other[key], f"{path}/{key}", changes) for key, value in one.items()}
     if isinstance(one, list) and len(one) == len(other):
         return [joined(a, b, f"{path}/{number}", changes) for number, (a, b) in enumerate(zip(one, other))]
+    if isinstance(one, str) and one == other:
+        return re.sub(rf"^{re.escape(str(HERMES))}(?=/|$)", "$HERMES", one)
     if one != other:
         for folder, word in ((".hermes", "$HERMES_HOME"), ("", "$HOME")):
             if isinstance(one, str) and (text := in_home(one, "ada", folder, word)) == in_home(other, "bob", folder, word):

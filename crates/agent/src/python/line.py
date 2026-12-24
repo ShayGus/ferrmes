@@ -20,6 +20,7 @@ Any message can also have:
     "leave", "drop_snap", "ended"      the same for the contexts and the snapshots of Rust and the threads of Python
     "env": {name: value or null}       changes of the environment of the process. The first message of Python has all of
                                        it as "environ", and the folder of Hermes as "root"
+    "globals": {"module:name": value}  variables of modules that Rust changed
     "classes": {name: {...}}           what the other side must know about a class, before its first object
     "vars": {name: value}              context variables that have another value now
     "out": {place: value}              a list or a dictionary among the arguments that the call changed
@@ -554,6 +555,7 @@ class Line:
         self.variables, self.found = variables, {}  # the found ones are the objects, when their module is loaded
         self.marks, self.names = marks, {}  # `_UNSET` is one of the marks
         self.environ = None  # as Rust knows it
+        self.globals, self.globals_lock = {}, threading.Lock()  # what the next question has to set
         self.logs, self.clean = SimpleQueue(), clean
 
     # Sending and receiving.
@@ -618,6 +620,7 @@ class Line:
                     else:
                         os.environ[name] = value
                         self.environ[os.fsencode(name)] = os.fsencode(value)
+        self.globals.update(message.get("globals", ()))
         if classes := message.get("classes"):
             self.from_rust.learn(classes)
         if "re" in message:
@@ -722,7 +725,17 @@ class Line:
         finally:
             thread.inside = outer
 
+    def take_globals(self):
+        """Sets the variables of modules. This can load a module, so the thread that reads the messages does not do it."""
+        with self.globals_lock:
+            while self.globals:
+                place = next(iter(self.globals))
+                module, _, name = place.partition(":")
+                setattr(module_of(module), name, self.globals.pop(place))
+
     def _do(self, message, thread):
+        if self.globals:
+            self.take_globals()
         values = Values(self)
         context, place, is_own = self.enter(message, thread)
 

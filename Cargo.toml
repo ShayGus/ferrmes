@@ -110,6 +110,7 @@ libyaml-safer = "0.3.0"
 md-5 = "0.11.0"
 nix = { version = "0.32.0", default-features = false, features = ["user"] }
 percent-encoding = "2.3.2"
+process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
 procfs = { version = "0.18.0", default-features = false }
 rand = "0.10.5"
 regex = "1.13.2"

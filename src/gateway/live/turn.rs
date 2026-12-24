@@ -300,6 +300,82 @@ fn the_agent_answers_uses_tools_and_asks() {
     assert!(has_heard("progress", "[Command interrupted]"));
 }
 
+/// The profile that Python works for: its home, a password of it, and whether the process has many profiles.
+const PROFILE: &str = "[str(__import__('hermes_constants').get_hermes_home()), \
+     __import__('agent.secret_scope').secret_scope.get_secret('KEY'), \
+     __import__('agent.secret_scope').secret_scope.is_multiplex_active()]";
+
+#[test]
+#[ignore = "needs the Hermes of test-kit/make_env.sh"]
+fn the_agent_works_for_the_profile_of_the_caller() {
+    let home = Home::new(&json!([]));
+    let world = World::with_rules(names(), pieces::with_helpers(), environ::get);
+    world.connect(Arc::new(home.agent()));
+    let own = world.clone();
+    let work = async move {
+        let run = async |name: &str, args: Args| {
+            let function = own.look_up(name).await?;
+            own.run(&function, args).await
+        };
+        let python = async |code: &str| run("builtins:eval", Args::new([code.into()])).await;
+        let mut seen = vec![python("1 + 1").await?];
+        run(
+            "agent.secret_scope:set_multiplex_active",
+            Args::new([true.into()]),
+        )
+        .await?;
+        let home = run(
+            "hermes_constants:set_hermes_home_override",
+            Args::new(["/one".into()]),
+        )
+        .await?;
+        let secrets = Val::from_json(json!({"KEY": "of one"}));
+        let secrets = run("agent.secret_scope:set_secret_scope", Args::new([secrets])).await?;
+        seen.push(python(PROFILE).await?);
+        // A change in Python on top of the ones of Rust.
+        let change = python("__import__('hermes_scope').push_state(home='/two')").await?;
+        seen.push(python(PROFILE).await?);
+        seen.push(run("hermes_constants:get_hermes_home_override", Args::default()).await?);
+        own.call(&change, "reset", Args::default()).await?;
+        seen.push(run("hermes_constants:get_hermes_home_override", Args::default()).await?);
+        run(
+            "agent.secret_scope:reset_secret_scope",
+            Args::new([secrets]),
+        )
+        .await?;
+        seen.push(python("str(__import__('hermes_constants').get_hermes_home())").await?);
+        run(
+            "hermes_constants:reset_hermes_home_override",
+            Args::new([home]),
+        )
+        .await?;
+        seen.push(run("hermes_constants:get_hermes_home_override", Args::default()).await?);
+        run(
+            "agent.secret_scope:set_multiplex_active",
+            Args::new([false.into()]),
+        )
+        .await?;
+        seen.push(
+            python("__import__('agent.secret_scope').secret_scope.is_multiplex_active()").await?,
+        );
+        Ok(seen.into_iter().collect())
+    };
+    let seen = world.block_on(&Runtime::new().unwrap(), work).unwrap();
+    assert_eq!(
+        seen.to_json().unwrap(),
+        json!([
+            2,
+            ["/one", "of one", true],
+            ["/two", "of one", true],
+            "/two",
+            "/one",
+            "/one",
+            null,
+            false
+        ])
+    );
+}
+
 /// Whether this callback got a value with this text.
 fn has_heard(name: &str, text: &str) -> bool {
     let heard = HEARD.lock().unwrap_or_else(PoisonError::into_inner);

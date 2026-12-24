@@ -104,7 +104,9 @@ impl Cli {
                     .with_default_directive(LevelFilter::WARN.into())
                     .with_env_var("FERRMES_LOG")
                     .from_env_lossy()
-                    .and(dynamic_filter_fn(|_, _| !gateway::is_in_a_call())),
+                    .and(dynamic_filter_fn(|line, _| {
+                        !gateway::is_in_a_call() || line.target().starts_with("ferrmes_objects")
+                    })),
             );
         tracing_subscriber::registry()
             .with(own_lines)
