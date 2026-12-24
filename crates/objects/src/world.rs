@@ -556,7 +556,8 @@ impl World {
         self.0.natives.contains_key(name)
     }
 
-    fn function(&self, name: &str) -> Val {
+    /// The function with this name. The store does not look whether there is one.
+    pub fn function(&self, name: &str) -> Val {
         if self.0.natives.contains_key(name)
             || !hermes::has_module(name.split(':').next().unwrap_or_default())
         {
@@ -716,7 +717,11 @@ impl World {
                 .flatten()
         };
         let made = if let Some(name) = text.get("make").and_then(Value::as_str) {
-            let mut args = Args::new(list("args").map(|item| self.read(item)));
+            // The name of a context variable can have the place of its owner in the memory.
+            let mut args = Args::new(list("args").map(|item| match item.get("$changes") {
+                Some(_) => format!("{name} {number}").into(),
+                None => self.read(item),
+            }));
             for (name, value) in text
                 .get("named")
                 .and_then(Value::as_object)
@@ -863,12 +868,21 @@ impl World {
     }
 
     /// Reads `path` of an object, or calls it when there are arguments. The answer has the form that the caller wants.
-    pub(crate) async fn ask(&self, on: &Val, path: &str, args: Option<Args>, form: Form) -> Result {
+    /// `false` with it means that the value can be the work of an `async` function, and nobody waited for it.
+    pub(crate) async fn ask(
+        &self,
+        on: &Val,
+        path: &str,
+        args: Option<Args>,
+        form: Form,
+    ) -> Result<(Val, bool)> {
+        let ready = |value| (value, true);
         let Some(args) = args else {
-            return match self.outside(on) {
+            let value = match self.outside(on) {
                 Some(outside) => outside.ask(Some(on), path, None, form, self).await,
                 None => self.get(on, path).await,
             };
+            return value.map(ready);
         };
         let (owner, method) = path.rsplit_once('.').unwrap_or(("", path));
         let owner = self.get(on, owner).await?;
@@ -880,7 +894,8 @@ impl World {
         if let Some(outside) = self.outside(&owner) {
             return outside
                 .ask(Some(&owner), method, Some(args), form, self)
-                .await;
+                .await
+                .map(ready);
         }
         if method == "__call__"
             && let Some(function) = owner.as_object::<Function>()
@@ -888,14 +903,11 @@ impl World {
         {
             return outside
                 .ask(None, &function.name, Some(args), form, self)
-                .await;
+                .await
+                .map(ready);
         }
         let value = self.call(&owner, method, args).await?;
-        if form == Form::Later {
-            Ok(value)
-        } else {
-            self.wait(value).await
-        }
+        Ok((value, form == Form::Later))
     }
 
     /// The Python program, when the object is there.

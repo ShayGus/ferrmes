@@ -24,6 +24,7 @@ the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, one of H
 import argparse
 import asyncio
 import collections
+import contextlib
 import contextvars
 import dataclasses
 import enum
@@ -138,10 +139,9 @@ class Snapshot:
         if isinstance(value, logging.Logger):
             return {"make": "logging:getLogger", "args": [value.name]}
         if kind is contextvars.ContextVar:
-            try:
-                named = {"default": self.value(contextvars.Context().run(value.get))}
-            except LookupError:
-                named = {}
+            named = {}
+            with contextlib.suppress(LookupError):  # `get(other)` would not give the default of the variable
+                named["default"] = self.value(contextvars.Context().run(value.get))
             return {"make": "contextvars:ContextVar", "args": [value.name], "named": named}
         if kind is object:
             return {"make": "builtins:object", "args": []}
@@ -266,7 +266,7 @@ class Snapshot:
                        "__abstractmethods__", "_abc_impl", "__dataclass_fields__", "__dataclass_params__", "__match_args__",
                        "__classdictcell__", "__conditional_annotations__"):
                 continue
-            if isinstance(value, enum.Enum) and issubclass(cls, enum.Enum) or issubclass(cls, enum.Enum) and key.startswith(("_", "__")) and not isinstance(value, types.FunctionType):
+            if isinstance(value, enum.Enum) and issubclass(cls, enum.Enum) or issubclass(cls, enum.Enum) and key.startswith("_") and not isinstance(value, (types.FunctionType, classmethod, staticmethod, property)):
                 continue
             if isinstance(value, (types.MemberDescriptorType, types.GetSetDescriptorType)) or type(value).__name__ == "_tuplegetter":
                 continue
