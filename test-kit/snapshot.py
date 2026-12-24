@@ -254,7 +254,7 @@ class Snapshot:
                        "__abstractmethods__", "_abc_impl", "__dataclass_fields__", "__dataclass_params__", "__match_args__",
                        "__classdictcell__", "__conditional_annotations__"):
                 continue
-            if isinstance(value, enum.Enum) and issubclass(cls, enum.Enum) or issubclass(cls, enum.Enum) and key.startswith(("_", "__")) and not isinstance(value, types.FunctionType):
+            if isinstance(value, enum.Enum) and issubclass(cls, enum.Enum) or issubclass(cls, enum.Enum) and key.startswith("_") and not isinstance(value, (types.FunctionType, classmethod, staticmethod, property)):
                 continue
             if isinstance(value, (types.MemberDescriptorType, types.GetSetDescriptorType)) or type(value).__name__ == "_tuplegetter":
                 continue
