@@ -177,10 +177,6 @@ impl Object for Function {
             if name == "__signature__" {
                 return Ok(signature(&self, world));
             }
-            if name == "__get__" {
-                let (of, name) = (Val::Object(self), name.to_owned());
-                return Ok(Some(Val::object(Method { of, name })));
-            }
             if name == "__get__" && !self.is_class {
                 return Ok(Some(Val::object(Method {
                     of: Val::Object(self),
@@ -228,16 +224,6 @@ impl Object for Function {
             if name == "cache_clear" {
                 world.forget(&self.name);
                 return Ok(Val::None);
-            }
-            if name == "__get__" {
-                let function = Val::Object(self);
-                return Ok(match args.get(0, "instance") {
-                    None | Some(Val::None) => function,
-                    Some(of) => Val::object(Bound {
-                        of: of.clone(),
-                        function,
-                    }),
-                });
             }
             if name == "__get__" && !self.is_class {
                 let function = Val::Object(self);

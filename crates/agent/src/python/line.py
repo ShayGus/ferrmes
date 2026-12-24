@@ -392,6 +392,8 @@ class Values(Codec):
             parts["value"] = self.enc(dict(value))
         elif isinstance(value, (list, tuple)):
             parts["value"] = [self.enc(item) for item in value]
+        elif isinstance(value, (set, frozenset)):
+            parts["value"] = {"$set": [self.enc(item) for item in value], "frozen": isinstance(value, frozenset)}
         self.inside.discard(id(value))
         return parts
 

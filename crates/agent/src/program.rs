@@ -9,6 +9,7 @@ use std::{
     process::{self, Stdio},
 };
 
+use ferrmes_objects::World;
 use ferrmes_stdlib::environ;
 use serde_json::{Map, Value, json};
 use tokio::{
@@ -21,6 +22,7 @@ use tokio::{
 };
 
 use crate::{
+    contexts::variable,
     launch::{Launch, LaunchError},
     names,
 };
@@ -61,7 +63,11 @@ pub(crate) struct Program {
 }
 
 /// Starts the Python of the installed Hermes.
-pub(crate) async fn start(launch: Launch, work: Work) -> Result<Program, ProgramError> {
+pub(crate) async fn start(
+    launch: Launch,
+    work: Work,
+    world: &World,
+) -> Result<Program, ProgramError> {
     let Launch { mut command, start } = launch;
     let start = (work == Work::Command).then_some(start);
     let (ours, theirs) = Socket::pair().map_err(ProgramError::Connect)?;
@@ -86,8 +92,10 @@ pub(crate) async fn start(launch: Launch, work: Work) -> Result<Program, Program
         .spawn()
         .map_err(ProgramError::Start)?;
     let (input, mut output) = ours.into_split();
+    // A module that is not in Rust yet has its variables only in Python.
     let variables: Map<_, _> = names::VARIABLES
         .iter()
+        .filter(|(name, _)| variable(name, world).is_some())
         .map(|(name, place)| ((*name).to_owned(), Value::from(*place)))
         .collect();
     let first = json!({
