@@ -105,7 +105,6 @@ bytes = "1.12.2"
 async-trait = "0.1.92"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
-cookie_store = "0.22.1"
 croner = "5.1.2"
 configparser = "3.3.1"
 dns-lookup = "4.0.2"
@@ -113,7 +112,6 @@ encoding_rs = "0.8.44"
 fallible-iterator = "0.3.0"
 fancy-regex = "0.22.0"
 fastrand = "2.5.0"
-flate2 = "1.1.11"
 form_urlencoded = "1.2.2"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 glob = "0.3.4"
@@ -136,7 +134,6 @@ jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-sys
 jpeg-encoder = "0.7.1"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
-matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwarding"] }
 matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
 md-5 = "0.11.0"
 libc = "0.2.192"
@@ -164,7 +161,6 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls", 
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "system", "time"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 rust-netrc = "0.1.2"
-ruma = { version = "0.18.0", features = ["client-api-c"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 rustpython-format = { version = "0.4.0", default-features = false, features = ["num-bigint"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
