@@ -82,6 +82,19 @@ fn remove(args: &Args) -> Result<()> {
         .ok_or_else(|| Error::no_field(own.class, name))
 }
 
+/// `types.new_class(name, bases)`. Hermes makes only an empty class below one other, so that one does the
+/// same.
+fn new_class(args: &Args) -> Result<Val> {
+    let bases = args.given(1, "bases").and_then(crate::record::items_of);
+    match bases.as_deref() {
+        Some([base]) => Ok(base.clone()),
+        _ => Err(Error::new(
+            "builtins:NotImplementedError",
+            "the gateway makes a class only from one other class",
+        )),
+    }
+}
+
 /// A class that Hermes only compares with.
 fn not_made(_: &Args) -> Result<Val> {
     Err(type_error("cannot create such an object"))
@@ -99,6 +112,7 @@ pub(crate) static NAMES: Names = &[
         class!(&[], quickly!(|args: &Args| Ok::<_, Error>(namespace(args)))),
     ),
     ("types:SimpleNamespace.__delattr__", quick!(remove)),
+    ("types:new_class", quick!(new_class)),
     ("types:ModuleType", class!(&[], quickly!(module))),
     (
         "builtins:module",

@@ -1,8 +1,8 @@
 //! `sys`: the values of the program that Hermes looks at. `sys.modules` belongs to the store.
 
-use std::sync::LazyLock;
+use std::{path::PathBuf, sync::LazyLock};
 
-use crate::{io::File, prelude::*, record::Record};
+use crate::{io::File, prelude::*, record::Record, types::Fields};
 
 /// Values that Hermes can change, such as `sys.stdout`.
 struct Changing(LazyLock<Mutex<Val>>);
@@ -63,6 +63,26 @@ fn exit(args: &Args) -> Result<()> {
     Err(Error::with_args("builtins:SystemExit", args).with("code", code.unwrap_or_default()))
 }
 
+/// `importlib.util.find_spec(name)`: whether the Python of Hermes has a module, in the folders of
+/// `sys.path`.
+fn find_spec(args: &Args) -> Result<Val> {
+    let name = args.text(0, "name")?;
+    let places = crate::record::items_of(&PLACES.get()).unwrap_or_default();
+    let places = places.iter().filter_map(text_of).map(PathBuf::from);
+    let found = places
+        .map(|place| place.join(name.replace('.', "/")))
+        .find_map(|place| {
+            let own = [place.join("__init__.py"), place.with_extension("py")];
+            own.into_iter().find(|file| file.is_file())
+        });
+    Ok(found.map_or(Val::None, |file| {
+        let fields = ferrmes_objects::Dict::default();
+        fields.put("name", name);
+        fields.put("origin", file.to_string_lossy().into_owned());
+        Val::object(Fields::new("importlib.machinery:ModuleSpec", fields))
+    }))
+}
+
 fn version() -> Val {
     let items = vec![3.into(), 14.into(), 6.into(), "final".into(), 0.into()];
     let names = &["major", "minor", "micro", "releaselevel", "serial"];
@@ -70,6 +90,7 @@ fn version() -> Val {
 }
 
 pub(crate) static NAMES: Names = &[
+    ("importlib.util:find_spec", slow!(find_spec)),
     ("sys:platform", value!("linux")),
     (
         "sys:byteorder",
@@ -91,6 +112,17 @@ pub(crate) static NAMES: Names = &[
     ("sys:executable", value!(PROGRAM.get())),
     ("sys:path", value!(PLACES.get())),
     ("sys:exit", quick!(exit)),
+    (
+        "sys:_getframe",
+        calls!(async |args: Args, world: &World| {
+            let depth = args
+                .given(0, "depth")
+                .and_then(Val::int)
+                .unwrap_or_default();
+            ferrmes_objects::frame(usize::try_from(depth).unwrap_or_default(), world)
+                .ok_or_else(|| value_error("call stack is not deep enough"))
+        }),
+    ),
     ("sys:getfilesystemencoding", quick!(|_: &Args| Ok("utf-8"))),
     ("sys:getdefaultencoding", quick!(|_: &Args| Ok("utf-8"))),
 ];

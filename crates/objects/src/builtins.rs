@@ -10,7 +10,9 @@ use std::{
 };
 
 use crate::{
-    Args, Error, Names, Native, Object, Result, Val, World, asyncio,
+    Args, Error, Names, Native, Object, Result, Val, World,
+    above::Above,
+    asyncio,
     classes::{ClassObject, Instance, class_name, short},
     codec::Codec,
     error::ErrorObject,
@@ -112,6 +114,14 @@ const OWN: Names = &[
                 _ => Err(Error::no_field("builtins:object", args.text(1, "name")?)),
             }
         }),
+    ),
+    (
+        "builtins:super",
+        class!([], |args, world| Above::of(
+            args.need(0, "type")?,
+            args.need(1, "object")?,
+            world
+        )),
     ),
     (
         "builtins:type",

@@ -24,8 +24,8 @@ use tokio::{
 };
 
 use crate::{
-    Args, Error, Key, Names, Native, Object, Path, Result, Val, builtins,
-    classes::{Class, ClassObject, Instance, member_value},
+    Args, Body, Error, Key, Names, Native, Object, Path, Result, Val, builtins, calls,
+    classes::{Class, ClassObject, Instance},
     error::ErrorObject,
     function::{self, Bound, Function, Method, Remembered},
     hermes::{self, FunctionText},
@@ -44,6 +44,8 @@ pub struct World(Arc<Inner>);
 struct Inner {
     natives: HashMap<&'static str, &'static Native>,
     rules: HashMap<&'static str, &'static Rule>,
+    /// The functions of Hermes whose code works on the values of the store.
+    code: HashMap<&'static str, Body>,
     /// Reads a variable of the environment.
     variable: fn(&str) -> Option<String>,
     /// The values and functions that the store made already, by their name.
@@ -180,13 +182,18 @@ impl World {
         variable: fn(&str) -> Option<String>,
     ) -> Self {
         let all = builtins::NAMES.iter().copied().flatten();
-        let natives = all
-            .chain(names.into_iter().flatten())
-            .map(|(name, native)| (*name, native))
-            .collect();
+        let (mut natives, mut code) = (HashMap::new(), HashMap::new());
+        for (name, native) in all.chain(names.into_iter().flatten()) {
+            if let Native::Code(body) = native {
+                code.insert(*name, *body);
+            } else {
+                natives.insert(*name, native);
+            }
+        }
         Self(Arc::new(Inner {
             natives,
             rules: rules.into_iter().map(|rule| (rule.name, rule)).collect(),
+            code,
             variable,
             values: Mutex::default(),
             classes: Mutex::default(),
@@ -324,8 +331,10 @@ impl World {
 
     pub(crate) async fn call_function(&self, function: &Arc<Function>, mut args: Args) -> Result {
         let name = function.name.as_str();
-        if function.parameters.is_some() {
-            return function::run(function, &FunctionText::default(), args, self).await;
+        if function.is_made() {
+            let text = FunctionText::default();
+            let work = function::run(function, &text, args, self);
+            return calls::run(function, work).await;
         }
         match self.0.natives.get(name) {
             Some(Native::Function(work) | Native::Class { make: work, .. }) => {
@@ -337,7 +346,9 @@ impl World {
             }
             _ => {}
         }
-        if let Some(text) = self.function_text(name) {
+        if let Some(text) = self.function_text(name)
+            && self.outside_function(function).is_none()
+        {
             // A decorator of Hermes: Rust has the function around, with the function in it as the first argument.
             let mut around = text
                 .kinds
@@ -348,7 +359,7 @@ impl World {
                 let around = Arc::new(Function::new(around));
                 return Box::pin(self.call_function(&around, args)).await;
             }
-            return function::run(function, &text, args, self).await;
+            return calls::run(function, function::run(function, &text, args, self)).await;
         }
         let (module, path) = name.split_once(':').unwrap_or(("", name));
         if let Some((class, method)) = path.rsplit_once('.')
@@ -389,12 +400,17 @@ impl World {
         let function = function.as_object::<Function>();
         function.is_some_and(|function| {
             self.0.rules.contains_key(function.name.as_str())
+                || function.body(self).is_some()
                 || self.0.natives.contains_key(function.name.as_str())
         })
     }
 
     pub(crate) fn rule(&self, name: &str) -> Option<&'static Rule> {
         self.0.rules.get(name).copied()
+    }
+
+    pub(crate) fn code(&self, name: &str) -> Option<Body> {
+        self.0.code.get(name).copied()
     }
 
     pub(crate) fn remembered(&self, name: &str, key: &Key) -> Option<Val> {
@@ -467,7 +483,7 @@ impl World {
             Some(Native::Function(_)) => Val::object(Function::new(name)),
             Some(Native::Class { .. } | Native::Error(_)) => Val::object(Function::of_class(name)),
             Some(Native::Same(other)) => self.name(other)?,
-            Some(Native::Field(_)) => return Err(missing()),
+            Some(Native::Field(_) | Native::Code(_)) => return Err(missing()),
             None => {
                 let (module, path) = name.split_once(':').unwrap_or((name, ""));
                 if let Some(module) = self.module(module) {
@@ -562,6 +578,13 @@ impl World {
         self.0.root.set(folder.to_owned()).ok();
     }
 
+    /// The file of a module of Hermes, when it is known where Hermes is.
+    pub(crate) fn file_of(&self, module: &str) -> Option<String> {
+        let place = format!("{}/{}", self.0.root.get()?, module.replace('.', "/"));
+        let is_folder = std::path::Path::new(&place).is_dir();
+        Some(place + if is_folder { "/__init__.py" } else { ".py" })
+    }
+
     pub(crate) fn python(&self) -> Option<&dyn Outside> {
         self.0.outside.get().map(AsRef::as_ref)
     }
@@ -645,13 +668,10 @@ impl World {
                 let Some(class) = self.class(name) else {
                     return own;
                 };
-                let known = class.members(self).iter().find(|(_, member)| {
-                    member_value(member).is_some_and(|other| other.is_equal(&own))
-                });
-                known.map_or_else(
-                    || class.member(&own.to_text(), own.clone()),
-                    |(_, member)| member.clone(),
-                )
+                let members = class.members(self);
+                members
+                    .of_value(&own)
+                    .unwrap_or_else(|| members.add(&class, &own.to_text(), own.clone()))
             }
             "$tuple" => Val::tuple(items()),
             "$path" => Path::of(self.in_home(name)),
@@ -937,7 +957,8 @@ impl World {
             .map_or("", |(module, _)| module);
         let is_here = function.parameters.is_some()
             || self.0.natives.contains_key(function.name.as_str())
-            || hermes::has_module(module);
+            || self.0.rules.contains_key(function.name.as_str())
+            || hermes::is_gateway(module);
         if is_here { None } else { self.0.outside.get() }
     }
 
@@ -976,12 +997,12 @@ impl World {
         let Record {
             kind,
             class: name,
+            is_frozen,
             fields,
-            ..
         } = record;
         let class = self.class(&name).unwrap_or_else(|| {
             let names = fields.iter().map(|(name, _)| name.clone());
-            let made = Arc::new(Class::outside(&name, kind, names.collect()));
+            let made = Arc::new(Class::outside(&name, kind, is_frozen, names.collect()));
             lock(&self.0.classes).insert(name, Some(Arc::clone(&made)));
             made
         });
@@ -989,13 +1010,8 @@ impl World {
             && let [(_, name), (_, value)] = fields.as_slice()
         {
             let members = class.members(self);
-            let known = members
-                .iter()
-                .find(|(known, _)| Some(known.as_str()) == name.text());
-            return known.map_or_else(
-                || class.member(&name.to_text(), value.clone()),
-                |(_, member)| member.clone(),
-            );
+            let known = members.of_name(&name.to_text());
+            return known.unwrap_or_else(|| members.add(&class, &name.to_text(), value.clone()));
         }
         let object = Instance::empty(&class);
         for (name, value) in fields {
@@ -1010,7 +1026,7 @@ impl World {
             return Some(class.0.name.clone());
         }
         let function = value.as_object::<Function>()?;
-        (function.parameters.is_none() && function.known.is_empty()).then(|| function.name.clone())
+        function.is_plain().then(|| function.name.clone())
     }
 
     /// Runs work as this thread, for a question of the Python program: the thread itself waits for the answer of Python
@@ -1141,6 +1157,12 @@ impl World {
                 .call(&function, "__call__", Args::new([value.clone(), new]))
                 .await
                 .map(drop);
+        }
+        if let Some(object) = value.as_object::<Instance>()
+            && let Some(field) = object.class.descriptor(name, "__set__", self)
+        {
+            let args = Args::new([value.clone(), new]);
+            return self.call(&field, "__set__", args).await.map(drop);
         }
         if self.outside(value).is_some() {
             let args = Args::new([name.into(), new]);
