@@ -266,7 +266,7 @@ class Rules:
         changed = []
         for name in self.of_modules.get(module, ()):
             path, setter, _ = name.partition(":")[2].partition(".setter")  # both functions of a property have one name
-            if "<locals>" in path:  # a function in a function, see `inner`
+            if "<locals>" in path or "<lambda>" in path:  # a function in a function or without a name, see `inner`
                 self.python[name] = None, content
                 continue
             function = handler(content, path[2:]) if path.startswith("_.") else follow(content, path)
