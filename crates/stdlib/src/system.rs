@@ -1,12 +1,11 @@
-//! What Hermes asks the system: `errno`, `fcntl`, `platform` and `resource`.
+//! What Hermes asks the system: `errno`, `platform` and `resource`.
 
 use rustix::{
-    fs::FlockOperation,
     io::Errno,
     process::{Resource, Rlimit},
 };
 
-use crate::{descriptors, errors::InPython as _, prelude::*};
+use crate::{errors::InPython as _, prelude::*};
 
 macro_rules! numbers {
     ($($name:ident = $error:ident),* $(,)?) => {
@@ -84,34 +83,6 @@ numbers! {
     ECANCELED = CANCELED,
 }
 
-const SHARED: i64 = 1;
-const EXCLUSIVE: i64 = 2;
-const AT_ONCE: i64 = 4;
-const UNLOCK: i64 = 8;
-
-/// `fcntl.flock(file, operation)`. The file is a number, or it has a `fileno()`.
-async fn flock(args: Args, world: &World) -> Result<()> {
-    let file = args.need(0, "fd")?;
-    let number = match int_of(file) {
-        Some(number) => Some(number),
-        None => int_of(&world.call(file, "fileno", Args::default()).await?),
-    };
-    let number = number.and_then(|number| i32::try_from(number).ok());
-    let number =
-        number.ok_or_else(|| value_error("file descriptor cannot be a negative integer"))?;
-    let how = args.need_whole(1, "operation")?;
-    let how = match (how & !AT_ONCE, how & AT_ONCE != 0) {
-        (SHARED, false) => FlockOperation::LockShared,
-        (SHARED, true) => FlockOperation::NonBlockingLockShared,
-        (EXCLUSIVE, false) => FlockOperation::LockExclusive,
-        (EXCLUSIVE, true) => FlockOperation::NonBlockingLockExclusive,
-        (UNLOCK, _) => FlockOperation::Unlock,
-        _ => return Err(os_error(Errno::INVAL.raw_os_error(), &[])),
-    };
-    let file = descriptors::find(number)?;
-    crate::forms::apart(move || rustix::fs::flock(file, how).here()).await
-}
-
 const LIMITS: [(&str, i64, Resource); 6] = [
     ("resource:RLIMIT_CPU", 0, Resource::Cpu),
     ("resource:RLIMIT_CORE", 4, Resource::Core),
@@ -161,11 +132,6 @@ macro_rules! uname {
 }
 
 pub(crate) static NAMES: Names = &[
-    ("fcntl:LOCK_SH", value!(SHARED)),
-    ("fcntl:LOCK_EX", value!(EXCLUSIVE)),
-    ("fcntl:LOCK_NB", value!(AT_ONCE)),
-    ("fcntl:LOCK_UN", value!(UNLOCK)),
-    ("fcntl:flock", calls!(flock)),
     ("platform:system", uname!(sysname)),
     ("platform:node", uname!(nodename)),
     ("platform:release", uname!(release)),
