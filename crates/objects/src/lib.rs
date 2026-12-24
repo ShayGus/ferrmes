@@ -14,6 +14,7 @@ mod format;
 mod frame;
 mod function;
 mod hermes;
+mod logging;
 pub mod moment;
 mod object;
 mod path;
