@@ -19,13 +19,11 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Queue and turns | 94 | 44,066 | 1,969 | 1,789 | 1,793 | 1,782 |
 | Who may write, and which chat | 50 | 18,531 | 1,030 | 1,020 | 1,018 | 1,017 |
 | Commands and chat control | 177 | 60,150 | 2,401 | 1,668 | 1,728 | 1,662 |
-| Chat apps | 183 | 62,909 | 3,318 | 3,100 | 3,301 | 3,100 |
 | Chat apps | 183 | 62,909 | 3,318 | 3,100 | 3,290 | 3,100 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 1,307 | 1,308 | 1,307 |
 | Relay | 20 | 6,970 | 320 | 304 | 310 | 304 |
 | Life of the gateway | 62 | 18,298 | 880 | 828 | 828 | 828 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,262 | 1,263 | 1,259 |
-| **All** | 793 | 285,706 | 13,873 | 12,523 | 12,794 | 12,504 |
 | **All** | 793 | 285,706 | 13,873 | 12,523 | 12,783 | 12,504 |
 <!-- end of the table -->
 
