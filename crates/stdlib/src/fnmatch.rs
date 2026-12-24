@@ -68,7 +68,7 @@ pub(crate) static NAMES: Names = &[
         "fnmatch:filter",
         calls!(async |args: Args, world: &World| {
             let pattern = Glob::new(args.text(1, "pat")?);
-            let names = crate::any::Generic::items(world, args.need(0, "names")?).await?;
+            let names = world.items(args.need(0, "names")?).await?;
             let good = names
                 .into_iter()
                 .filter(|name| name.text().is_some_and(|name| pattern.fits(name)));

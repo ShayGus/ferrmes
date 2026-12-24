@@ -2,6 +2,7 @@
 
 use std::{
     any::Any,
+    fmt,
     hash::{Hash, Hasher},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
@@ -9,7 +10,7 @@ use std::{
 use ferrmes_base::python::{float_text, quoted};
 use serde_json::{Map, Number, Value};
 
-use crate::{Error, Key, Object, Table};
+use crate::{Error, Key, Object, Table, types};
 
 /// A value. A clone of a list, a dictionary, a set or an object is the same thing, as a second name for it in Python.
 #[derive(Clone, Default)]
@@ -136,18 +137,8 @@ impl Val {
     /// The module and the class, such as `builtins:str`.
     pub fn class(&self) -> &str {
         match self {
-            Self::None => "types:NoneType",
-            Self::Bool(_) => "builtins:bool",
-            Self::Int(_) => "builtins:int",
-            Self::Float(_) => "builtins:float",
-            Self::Text(_) => "builtins:str",
-            Self::Bytes(_) => "builtins:bytes",
-            Self::Tuple(_) => "builtins:tuple",
-            Self::List(_) => "builtins:list",
-            Self::Dict(_) => "builtins:dict",
-            Self::Set(set) if set.is_frozen => "builtins:frozenset",
-            Self::Set(_) => "builtins:set",
             Self::Object(object) => object.class(),
+            other => types::class(other),
         }
     }
 
@@ -195,6 +186,12 @@ impl Val {
             }
             _ => None,
         }
+    }
+}
+
+impl fmt::Debug for Val {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        to.write_str(&self.repr())
     }
 }
 
@@ -422,29 +419,6 @@ impl Val {
     }
 }
 
-/// `repr` of bytes: the quote is `"` only when the bytes have a `'` and no `"`.
-fn bytes_repr(bytes: &[u8]) -> String {
-    let quote = if bytes.contains(&b'\'') && !bytes.contains(&b'"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut text = format!("b{quote}");
-    for byte in bytes {
-        match char::from(*byte) {
-            '\\' => text += "\\\\",
-            letter if letter == quote => text.extend(['\\', letter]),
-            '\t' => text += "\\t",
-            '\n' => text += "\\n",
-            '\r' => text += "\\r",
-            letter @ ' '..='~' => text.push(letter),
-            _ => text.extend(byte.escape_ascii().map(char::from)),
-        }
-    }
-    text.push(quote);
-    text
-}
-
 /// The text of an object whose class gives none.
 fn named(object: &Arc<dyn Object>) -> String {
     let class = object.class().replace(':', ".");
@@ -453,4 +427,23 @@ fn named(object: &Arc<dyn Object>) -> String {
 
 fn same_items(a: &[Val], b: &[Val]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.is_equal(b))
+}
+
+/// `repr` of `bytes`: `"` stays as it is, and a text with `'` but without `"` gets `"` around it.
+fn bytes_repr(bytes: &[u8]) -> String {
+    let around = if bytes.contains(&b'\'') && !bytes.contains(&b'"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut text = format!("b{around}");
+    for byte in bytes {
+        match byte {
+            b'"' => text.push('"'),
+            b'\'' if around == '"' => text.push('\''),
+            byte => text.extend(byte.escape_ascii().map(char::from)),
+        }
+    }
+    text.push(around);
+    text
 }

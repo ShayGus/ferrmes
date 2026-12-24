@@ -6,7 +6,6 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode, percent_encod
 use unicode_normalization::UnicodeNormalization;
 
 use crate::{
-    any::Generic,
     codec::Codec,
     prelude::*,
     record::{Record, items_of},

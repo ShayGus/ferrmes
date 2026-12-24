@@ -3,7 +3,7 @@
 use rand::seq::{IndexedRandom as _, SliceRandom as _};
 use uuid::Uuid;
 
-use crate::{any::Generic, os, prelude::*};
+use crate::{os, prelude::*};
 
 /// The place of the first argument: a method of `random.Random` has its object before it.
 fn shift(args: &Args) -> usize {

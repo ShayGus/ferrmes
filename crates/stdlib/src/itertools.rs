@@ -5,7 +5,6 @@ use futures_util::future::BoxFuture;
 use itertools::Itertools as _;
 
 use crate::{
-    any::Generic,
     iterate::{Any, Source, iterator},
     operator,
     prelude::*,

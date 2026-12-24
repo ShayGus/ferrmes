@@ -10,7 +10,7 @@ use std::{
 use ferrmes_objects::{Args, Error, Names, Native, Object, Result, Val};
 use indexmap::IndexMap;
 
-use crate::{any::Generic as _, prelude::*};
+use crate::prelude::*;
 
 static ALL: LazyLock<Mutex<IndexMap<String, String>>> = LazyLock::new(|| {
     let text = |text: OsString| text.to_string_lossy().into_owned();

@@ -937,7 +937,7 @@ fn next_line(args: &Args) -> Result<Val> {
 }
 
 async fn write_lines(args: Args, world: &World) -> Result<()> {
-    let lines = crate::any::Generic::items(world, args.need(1, "lines")?).await?;
+    let lines = world.items(args.need(1, "lines")?).await?;
     let file = args.me::<File>()?;
     apart(move || lines.iter().try_for_each(|line| file.write(line).map(drop))).await
 }
@@ -993,6 +993,7 @@ fn not_made(_: &Args) -> Result<Val> {
 
 pub(crate) static NAMES: Names = &[
     ("os:fdopen", calls!(open)),
+    ("builtins:open", ferrmes_objects::Native::Same("io:open")),
     ("io:open", calls!(open)),
     (
         "io:StringIO",

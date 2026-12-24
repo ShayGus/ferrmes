@@ -32,7 +32,7 @@ ferrmes needs an installed Hermes v1.0.8. `swap on` and `gateway run` take the f
 
 So the settings, files, tools, skills, plugins, models and chat apps are those of Hermes. An existing home works without a change, and Hermes can take it back at any time.
 
-The same steps run with Hermes and with ferrmes in [`test-kit/oracle/`](test-kit/README.md#the-same-steps-on-both), and each one has the same result: the chats of the `hermes` command, start, stop, restart, sleep and crash, the commands of `hermes gateway`, the control socket, new people with a code, webhooks, timed jobs, two profiles, the HTTP interface, and twelve chat apps with a false server: Telegram, Slack, Discord, Matrix, IRC, ntfy, LINE, SMS, BlueBubbles, SimpleX, Photon and Raft. For the other chat apps, only the tests of Hermes run on the Rust functions.
+The same steps run with Hermes and with ferrmes in [`test-kit/oracle/`](test-kit/README.md#the-same-steps-on-both), and 86 of the 90 cases have the same result. The other four are talks in Discord, IRC, ntfy and Matrix, where a sign on one message carries the number of another one. The cases are the chats of the `hermes` command, start, stop, restart, sleep and crash, the commands of `hermes gateway`, the control socket, new people with a code, webhooks, timed jobs, two profiles, the HTTP interface, and twelve chat apps with a false server: Telegram, Slack, Discord, Matrix, IRC, ntfy, LINE, SMS, BlueBubbles, SimpleX, Photon and Raft. For the other chat apps, only the tests of Hermes run on the Rust functions.
 
 These things do not work:
 
@@ -80,4 +80,4 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 
 ## License
 
-The recorded sessions in the test kit, some messages in `crates/` and the file `tests/gateway/webhook_targets.py` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+Most of the code in `crates/` is a translation of the gateway of Hermes Agent. The recorded sessions in the test kit and the file `tests/gateway/webhook_targets.py` are from Hermes Agent too. Hermes Agent is under the MIT License, copyright 2025 Nous Research. See [HERMES-LICENSE](HERMES-LICENSE). ferrmes itself has no license yet.

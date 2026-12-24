@@ -5,8 +5,6 @@ use futures_util::future::BoxFuture;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-use crate::any::Generic;
-
 /// Where the next thing of an iterator comes from. `None` is the end.
 pub(crate) trait Source: Send + 'static {
     fn next<'a>(&'a mut self, world: &'a World) -> BoxFuture<'a, Result<Option<Val>>>;

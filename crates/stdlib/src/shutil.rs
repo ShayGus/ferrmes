@@ -13,7 +13,6 @@ use rustix::{
 };
 
 use crate::{
-    any::Generic,
     environ,
     errors::{InPython, os_error_as},
     fnmatch::Glob,
@@ -242,7 +241,7 @@ impl Object for Ignore {
                 let text = format!("'function' object has no attribute '{name}'");
                 return Err(Error::new("builtins:AttributeError", text));
             }
-            let names = Generic::items(world, args.need(1, "names")?).await?;
+            let names = world.items(args.need(1, "names")?).await?;
             let globs: Vec<_> = self.0.iter().map(|pattern| Glob::new(pattern)).collect();
             let is_bad = |name: &Val| {
                 name.text()
@@ -281,7 +280,7 @@ impl Tree<'_> {
                     .world
                     .run(ignore, Args::new([text(&from), names]))
                     .await?;
-                Generic::items(self.world, &ignored).await?
+                self.world.items(&ignored).await?
             }
         };
         crate::os::make_all(&to, self.may_exist)?;
@@ -294,9 +293,8 @@ impl Tree<'_> {
             match self.one(&old, &new).await {
                 Err(error) if error.class() == "shutil:Error" => {
                     let more = Val::from(error);
-                    let more = self.world.get(&more, "args")?;
-                    if let Some(Val::List(more)) = Generic::items(self.world, &more).await?.first()
-                    {
+                    let more = self.world.get(&more, "args").await?;
+                    if let Some(Val::List(more)) = self.world.items(&more).await?.first() {
                         problems.extend(more.items().iter().cloned());
                     }
                 }

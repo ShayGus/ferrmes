@@ -6,31 +6,15 @@ use std::{
     sync::{Arc, LazyLock, Mutex},
 };
 
-use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Native, Object, Result, Val, World};
+use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
 use serde_json::Value;
-
-use crate::builtins;
 
 type Later<'a, T = Val> = BoxFuture<'a, Result<T>>;
 
 static WORLD: LazyLock<World> = LazyLock::new(|| {
-    let own = [builtins::NAMES, CONTEXT_NAMES];
-    World::new(own.into_iter().chain(ferrmes_stdlib::NAMES.iter().copied()))
-});
-
-/// The classes that a class comes from.
-static BASES: LazyLock<HashMap<&str, &[&str]>> = LazyLock::new(|| {
-    let own = [builtins::NAMES, CONTEXT_NAMES];
-    let all = own
-        .into_iter()
-        .chain(ferrmes_stdlib::NAMES.iter().copied())
-        .flatten();
-    all.filter_map(|(name, native)| match native {
-        Native::Class { bases, .. } | Native::Error(bases) => Some((*name, *bases)),
-        _ => None,
-    })
-    .collect()
+    let own = [CONTEXT_NAMES].into_iter();
+    World::new(own.chain(ferrmes_stdlib::NAMES.iter().copied()))
 });
 
 /// The names of a piece or of a function in it.
@@ -57,63 +41,23 @@ impl Scope {
     }
 }
 
-/// A module, a class or a function by its name.
-pub(crate) struct Named {
-    pub(crate) name: String,
-    is_module: bool,
-}
+/// A module of Python. The store has only the names in it.
+struct Module(String);
 
-impl Object for Named {
+impl Object for Module {
     fn class(&self) -> &'static str {
-        if self.is_module {
-            "builtins:module"
-        } else {
-            "builtins:function"
-        }
-    }
-
-    fn has(&self, name: &str) -> bool {
-        name == "__call__"
-    }
-
-    fn key(&self) -> Option<Val> {
-        Some(self.name.as_str().into())
-    }
-
-    fn repr(&self) -> Option<String> {
-        let (module, name) = self.name.split_once(':').unwrap_or_default();
-        let module = if module == "builtins" {
-            String::new()
-        } else {
-            format!("{module}.")
-        };
-        let is_class = BASES.contains_key(self.name.as_str());
-        Some(if is_class {
-            format!("<class '{module}{name}'>")
-        } else {
-            format!("<function {name}>")
-        })
-    }
-
-    fn call<'a>(
-        self: Arc<Self>,
-        _: &'a str,
-        args: Args,
-        world: &'a World,
-    ) -> BoxFuture<'a, Result> {
-        Box::pin(async move { world.call(&world.name(&self.name)?, "__call__", args).await })
+        "builtins:module"
     }
 }
 
-fn named(name: String, is_module: bool) -> Val {
-    Val::object(Named { name, is_module })
+fn module(name: &str) -> Val {
+    Val::object(Module(name.to_owned()))
 }
 
 fn is_module(name: &str) -> bool {
     let all = ferrmes_stdlib::NAMES.iter().copied().flatten();
     let mut all = all
         .chain(CONTEXT_NAMES)
-        .chain(builtins::NAMES)
         .map(|(name, _)| name.split_once(':').unwrap_or_default().0);
     all.any(|module| {
         module == name
@@ -124,89 +68,15 @@ fn is_module(name: &str) -> bool {
 }
 
 /// `value.name`: a field, a part of a module, or a method.
-pub(crate) async fn field(value: &Val, name: &str) -> Result {
-    if let Some(own) = value.as_object::<Named>() {
-        if own.is_module {
-            let module = format!("{}.{name}", own.name);
-            if is_module(&module) {
-                return Ok(named(module, true));
-            }
-            let name = format!("{}:{name}", own.name);
-            return module_value(&name);
-        }
-        let mut classes = vec![own.name.clone()];
-        while let Some(class) = classes.pop() {
-            let whole = format!("{class}.{name}");
-            if WORLD.name(&whole).is_ok() {
-                return module_value(&whole);
-            }
-            classes.extend(
-                BASES
-                    .get(class.as_str())
-                    .copied()
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|base| (*base).to_owned()),
-            );
-        }
-        if name == "__name__" {
-            return Ok(own
-                .name
-                .rsplit([':', '.'])
-                .next()
-                .unwrap_or_default()
-                .into());
-        }
+async fn field(value: &Val, name: &str) -> Result {
+    let Some(own) = value.as_object::<Module>() else {
+        return WORLD.get(value, name).await;
+    };
+    let part = format!("{}.{name}", own.0);
+    if is_module(&part) {
+        return Ok(module(&part));
     }
-    match WORLD.get(value, name) {
-        Err(error) if error.class() == "builtins:AttributeError" => {}
-        field => return field,
-    }
-    if name == "__class__" {
-        return Ok(named(value.class().to_owned(), false));
-    }
-    if !WORLD.has(value, name) && value.as_object::<Named>().is_none() {
-        return Err(Error::no_field(value.class(), name));
-    }
-    Ok(Val::object(Method {
-        own: value.clone(),
-        name: name.to_owned(),
-    }))
-}
-
-fn module_value(name: &str) -> Result {
-    let value = WORLD.name(name)?;
-    let is_function = matches!(&value, Val::Object(object) if object.class() == "builtins:function" && object.get("__is_async__").is_none());
-    Ok(if is_function {
-        named(name.to_owned(), false)
-    } else {
-        value
-    })
-}
-
-/// `object.name` for a method.
-struct Method {
-    own: Val,
-    name: String,
-}
-
-impl Object for Method {
-    fn class(&self) -> &'static str {
-        "types:MethodType"
-    }
-
-    fn has(&self, name: &str) -> bool {
-        name == "__call__"
-    }
-
-    fn call<'a>(
-        self: Arc<Self>,
-        _: &'a str,
-        args: Args,
-        world: &'a World,
-    ) -> BoxFuture<'a, Result> {
-        Box::pin(async move { world.call(&self.own, &self.name, args).await })
-    }
+    WORLD.look_up(&format!("{}:{name}", own.0)).await
 }
 
 /// A function or a `lambda` of a piece.
@@ -363,17 +233,17 @@ fn statement<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a, Flow> {
             "Expr" => drop(eval(&tree["value"], scope).await?),
             "Import" => {
                 for name in lines(&tree["names"]) {
-                    let module = name["name"].as_str().unwrap();
-                    let first = module.split('.').next().unwrap();
-                    let (own, module) = name["asname"]
+                    let place = name["name"].as_str().unwrap();
+                    let first = place.split('.').next().unwrap();
+                    let (own, place) = name["asname"]
                         .as_str()
-                        .map_or((first, first), |own| (own, module));
-                    scope.put(own, named(module.to_owned(), true));
+                        .map_or((first, first), |own| (own, place));
+                    scope.put(own, module(place));
                 }
             }
             "ImportFrom" => {
                 for name in lines(&tree["names"]) {
-                    let module = named(tree["module"].as_str().unwrap().to_owned(), true);
+                    let module = module(tree["module"].as_str().unwrap());
                     let thing = name["name"].as_str().unwrap();
                     scope.put(
                         name["asname"].as_str().unwrap_or(thing),
@@ -420,8 +290,8 @@ fn statement<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a, Flow> {
                 }
             }
             "For" => {
-                let all = builtins::iterator(&eval(&tree["iter"], scope).await?, &WORLD).await?;
-                while let Some(item) = builtins::next(&all, &WORLD).await? {
+                let all = function("builtins:iter", [eval(&tree["iter"], scope).await?]).await?;
+                while let Some(item) = next(&all).await? {
                     assign(&tree["target"], item, scope).await?;
                     match block(lines(&tree["body"]), scope).await? {
                         Flow::Break => break,
@@ -446,12 +316,7 @@ fn statement<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a, Flow> {
             "Pass" => {}
             "Raise" => {
                 let error = eval(&tree["exc"], scope).await?;
-                let error = if error.as_object::<Named>().is_some() {
-                    WORLD.call(&error, "__call__", Args::default()).await?
-                } else {
-                    error
-                };
-                return Err(builtins::error_of(&error));
+                return Err(Error::from_value(&error, &WORLD).await?);
             }
             "With" | "AsyncWith" => {
                 let items = lines(&tree["items"]);
@@ -485,11 +350,7 @@ fn with<'a>(items: &'a [Value], tree: &'a Value, scope: &'a Arc<Scope>) -> Later
         let done = with(rest, tree, scope).await;
         let args = match &done {
             Ok(_) => Args::new([Val::None, Val::None, Val::None]),
-            Err(error) => Args::new([
-                named(error.class().to_owned(), false),
-                error.clone().into(),
-                Val::None,
-            ]),
+            Err(error) => Args::new([WORLD.name(error.class())?, error.clone().into(), Val::None]),
         };
         let is_over = WORLD
             .wait(WORLD.call(&own, exit, args).await?)
@@ -511,7 +372,9 @@ async fn try_block(tree: &Value, scope: &Arc<Scope>) -> Result<Flow> {
                 Value::Null => true,
                 class => {
                     let class = eval(class, scope).await?;
-                    builtins::is_instance(&error.clone().into(), &class, &WORLD)
+                    function("builtins:isinstance", [error.clone().into(), class])
+                        .await?
+                        .is_true()
                 }
             };
             if fits {
@@ -536,7 +399,7 @@ fn assign<'a>(target: &'a Value, value: Val, scope: &'a Arc<Scope>) -> Later<'a,
         match target["_"].as_str().unwrap() {
             "Name" => scope.put(target["id"].as_str().unwrap(), value),
             "Tuple" | "List" => {
-                let values = builtins::items(&value, &WORLD).await?;
+                let values = WORLD.items(&value).await?;
                 for (target, value) in lines(&target["elts"]).iter().zip(values) {
                     assign(target, value, scope).await?;
                 }
@@ -549,8 +412,8 @@ fn assign<'a>(target: &'a Value, value: Val, scope: &'a Arc<Scope>) -> Later<'a,
             "Attribute" => {
                 let own = eval(&target["value"], scope).await?;
                 let name = target["attr"].as_str().unwrap();
-                if let Some(module) = own.as_object::<Named>() {
-                    let name = format!("{}.{name}", module.name);
+                if let Some(module) = own.as_object::<Module>() {
+                    let name = format!("{}.{name}", module.0);
                     assert!(
                         name.strip_prefix("sys.")
                             .is_some_and(|name| ferrmes_stdlib::sys::set(name, value)),
@@ -558,12 +421,7 @@ fn assign<'a>(target: &'a Value, value: Val, scope: &'a Arc<Scope>) -> Later<'a,
                     );
                     return Ok(());
                 }
-                if let Val::Object(object) = &own
-                    && !object.set(name, value.clone())
-                {
-                    let given = Args::new([name.into(), value]);
-                    WORLD.call(&own, "__setattr__", given).await?;
-                }
+                WORLD.set(&own, name, value).await?;
             }
             other => panic!("no target {other}"),
         }
@@ -589,6 +447,14 @@ async fn function<const N: usize>(name: &str, args: [Val; N]) -> Result {
         .await
 }
 
+async fn next(all: &Val) -> Result<Option<Val>> {
+    match WORLD.call(all, "__next__", Args::default()).await {
+        Ok(item) => Ok(Some(item)),
+        Err(error) if error.class() == "builtins:StopIteration" => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 async fn binary(operator: &Value, a: Val, b: Val) -> Result {
     let name = match operator["_"].as_str().unwrap() {
         "Add" => "add",
@@ -612,7 +478,7 @@ async fn many(tree: &Value, scope: &Arc<Scope>) -> Result<Vec<Val>> {
     let mut all = Vec::new();
     for item in lines(tree) {
         if item["_"] == "Starred" {
-            all.extend(builtins::items(&eval(&item["value"], scope).await?, &WORLD).await?);
+            all.extend(WORLD.items(&eval(&item["value"], scope).await?).await?);
         } else {
             all.push(eval(item, scope).await?);
         }
@@ -639,7 +505,7 @@ fn comprehend<'a>(
             });
             return Ok(());
         };
-        for item in builtins::items(&eval(&first["iter"], &scope).await?, &WORLD).await? {
+        for item in WORLD.items(&eval(&first["iter"], &scope).await?).await? {
             let scope = Scope::new(Some(Arc::clone(&scope)));
             assign(&first["target"], item, &scope).await?;
             let mut fits = true;
@@ -662,7 +528,7 @@ fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
                 let name = tree["id"].as_str().unwrap();
                 match scope.get(name) {
                     Some(value) => value,
-                    None => module_value(&format!("builtins:{name}"))?,
+                    None => WORLD.look_up(&format!("builtins:{name}")).await?,
                 }
             }
             "Attribute" => {
@@ -743,7 +609,7 @@ fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
                 match tree["_"].as_str().unwrap() {
                     "DictComp" => function("builtins:dict", [all]).await?,
                     "SetComp" => function("builtins:set", [all]).await?,
-                    "GeneratorExp" => builtins::iterator(&all, &WORLD).await?,
+                    "GeneratorExp" => function("builtins:iter", [all]).await?,
                     _ => all,
                 }
             }

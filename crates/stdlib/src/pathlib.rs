@@ -14,7 +14,6 @@ use rustix::{
 };
 
 use crate::{
-    any::Generic,
     arguments::class_name,
     codec::Codec,
     errors::InPython,
@@ -624,7 +623,7 @@ impl Source for Steps {
                 Err(error) if error.class() == "builtins:StopIteration" => return Ok(None),
                 step => step?,
             };
-            let mut parts = Generic::items(world, &step).await?;
+            let mut parts = world.items(&step).await?;
             if let Some(first) = parts.first_mut() {
                 *first = self.own.like(first.to_text());
             }

@@ -7,7 +7,6 @@
 //! A method of an object is a name too: `pathlib:Path.exists` gets the path as its first argument.
 
 #![allow(dead_code)]
-mod any;
 mod arguments;
 pub mod codec;
 mod collections;

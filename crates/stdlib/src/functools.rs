@@ -3,7 +3,7 @@
 use ferrmes_objects::Key;
 use futures_util::future::BoxFuture;
 
-use crate::{any::Generic, prelude::*};
+use crate::prelude::*;
 
 /// `functools.partial`: a function with some of its arguments.
 struct Partial {

@@ -8,7 +8,6 @@
     reason = "this runs the pieces of the test, and a piece with other parts of Python must stop it"
 )]
 
-mod builtins;
 mod run;
 
 use std::{fs, path::Path};

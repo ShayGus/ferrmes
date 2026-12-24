@@ -3,7 +3,7 @@
 The kit runs the original tests of Hermes v1.0.8 (commit `a6a705983d77`) against another gateway or another storage program.
 Python Hermes is the oracle: a test counts only if it passes on Python Hermes. The Hermes checkout is not changed.
 
-The recorded sessions in `sessions/golden/` contain prompts and tool texts from Hermes. The license of Hermes for them is in [HERMES-LICENSE](HERMES-LICENSE).
+The recorded sessions in `sessions/golden/` contain prompts and tool texts from Hermes. The license of Hermes for them is in [HERMES-LICENSE](../HERMES-LICENSE).
 
 ## The three checks
 

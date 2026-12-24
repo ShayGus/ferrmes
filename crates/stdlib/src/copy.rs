@@ -114,7 +114,7 @@ fn deep<'a>(value: &'a Val, done: &'a mut Done, world: &'a World) -> BoxFuture<'
                 }
                 if value.as_object::<Deque>().is_some() {
                     let copy = world.call(value, "copy", Args::default()).await?;
-                    let items = crate::any::Generic::items(world, value).await?;
+                    let items = world.items(value).await?;
                     world.call(&copy, "clear", Args::default()).await?;
                     for item in &items {
                         let item = deep(item, done, world).await?;

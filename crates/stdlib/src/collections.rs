@@ -6,7 +6,6 @@ use ferrmes_objects::{Dict, Key};
 use futures_util::future::BoxFuture;
 
 use crate::{
-    any::Generic,
     arguments::class_name,
     iterate::{Source, iterator, over},
     operator,
@@ -386,7 +385,7 @@ pub(crate) async fn dictionary(args: Args, world: &World) -> Result {
                 let items = given.items().clone();
                 own.items().extend(items);
             }
-            Val::Object(_) if world.has(given, "keys") => {
+            Val::Object(_) if world.has(given, "keys").await => {
                 for key in world
                     .items(&world.call(given, "keys", Args::default()).await?)
                     .await?
