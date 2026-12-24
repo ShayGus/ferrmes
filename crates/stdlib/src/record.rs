@@ -10,6 +10,8 @@ pub(crate) struct Record {
     items: Vec<Val>,
     /// Fields that the class makes from the others.
     more: fn(&Self, &str) -> Option<Val>,
+    /// Fields that are no things of the tuple.
+    also: Vec<(&'static str, Val)>,
 }
 
 impl Record {
@@ -24,7 +26,13 @@ impl Record {
             names,
             items,
             more,
+            also: Vec::new(),
         }
+    }
+
+    pub(crate) fn also(mut self, fields: Vec<(&'static str, Val)>) -> Self {
+        self.also = fields;
+        self
     }
 
     pub(crate) fn with(mut self, more: fn(&Self, &str) -> Option<Val>) -> Self {
@@ -64,6 +72,9 @@ impl Object for Record {
         if name == "_fields" {
             return Some(Val::tuple(self.names.iter().map(|name| (*name).into())));
         }
+        if let Some((_, value)) = self.also.iter().find(|(known, _)| *known == name) {
+            return Some(value.clone());
+        }
         let place = self.names.iter().position(|known| *known == name);
         place.map_or_else(
             || (self.more)(self, name),
@@ -88,7 +99,7 @@ impl Object for Record {
     fn repr(&self) -> Option<String> {
         let class = self.class.rsplit(':').next().unwrap_or_default();
         // The classes of the system have the module in their text.
-        let class = if class.starts_with("struct_") {
+        let class = if class.starts_with("struct_") || self.class.starts_with("datetime:") {
             self.class.replace(':', ".")
         } else {
             class.to_owned()
@@ -142,7 +153,11 @@ impl Object for Record {
                         })?;
                         items[place] = value;
                     }
-                    Val::object(Self { items, ..*self })
+                    Val::object(Self {
+                        items,
+                        also: self.also.clone(),
+                        ..*self
+                    })
                 }
                 "count" => {
                     let thing = first()?;

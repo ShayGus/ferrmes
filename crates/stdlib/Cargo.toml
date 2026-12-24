@@ -19,6 +19,7 @@ fancy-regex.workspace = true
 futures-util.workspace = true
 indexmap.workspace = true
 itertools.workspace = true
+jiff.workspace = true
 percent-encoding.workspace = true
 rand.workspace = true
 regex.workspace = true

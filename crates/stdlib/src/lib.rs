@@ -8,10 +8,12 @@
 
 #![allow(dead_code)]
 mod arguments;
+mod clock;
 pub mod codec;
 mod collections;
 mod contextlib;
 mod copy;
+mod datetime;
 mod descriptors;
 pub mod environ;
 mod errors;
@@ -21,6 +23,7 @@ mod functools;
 mod io;
 mod iterate;
 mod itertools;
+pub mod json;
 mod operator;
 mod os;
 mod os_path;
@@ -28,11 +31,13 @@ mod pathlib;
 mod percent;
 mod prelude;
 mod random;
+mod re;
 mod record;
 mod shutil;
 mod stat;
 pub mod sys;
 mod tempfile;
+mod time;
 mod types;
 mod urllib_parse;
 
@@ -43,20 +48,24 @@ pub static NAMES: &[Names] = &[
     collections::NAMES,
     contextlib::NAMES,
     copy::NAMES,
+    datetime::NAMES,
     environ::NAMES,
     fnmatch::NAMES,
     functools::NAMES,
     io::NAMES,
     itertools::NAMES,
+    json::NAMES,
     operator::NAMES,
     os::NAMES,
     os_path::NAMES,
     pathlib::NAMES,
     random::NAMES,
+    re::NAMES,
     shutil::NAMES,
     stat::NAMES,
     sys::NAMES,
     tempfile::NAMES,
+    time::NAMES,
     types::NAMES,
     urllib_parse::NAMES,
 ];
