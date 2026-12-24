@@ -957,7 +957,7 @@ impl Host for Frame {
         Box::pin(async move {
             let ended = |_| {
                 (
-                    Err(HermesError::new("asyncio:CancelledError", "")),
+                    Err(HermesError::new("asyncio.exceptions:CancelledError", "")),
                     Needs::new(),
                 )
             };

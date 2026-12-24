@@ -135,8 +135,13 @@ pub(crate) fn here() -> Here {
     HERE.try_with(Clone::clone).unwrap_or_default()
 }
 
+/// Whether a task or a thread of the store does the work that runs here.
+pub(crate) fn is_known() -> bool {
+    HERE.try_with(|_| ()).is_ok()
+}
+
 pub(crate) fn cancelled() -> Error {
-    Error::with_args("asyncio:CancelledError", Vec::new())
+    Error::with_args("asyncio.exceptions:CancelledError", Vec::new())
 }
 
 /// Does work that waits for something outside of the store, such as a timer. When somebody ends the task, it stops
@@ -406,7 +411,7 @@ impl Task {
 }
 
 fn is_cancelled(result: &Result) -> bool {
-    matches!(result, Err(error) if error.class() == "asyncio:CancelledError")
+    matches!(result, Err(error) if error.class() == "asyncio.exceptions:CancelledError")
 }
 
 impl Object for Task {

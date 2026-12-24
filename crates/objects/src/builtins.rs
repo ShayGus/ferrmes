@@ -1093,6 +1093,22 @@ pub(crate) fn class_of_number(number: i128) -> &'static str {
 const ERRORS: Names = &[
     ("builtins:BaseException", Native::Error(&[])),
     (
+        "builtins:BaseException.add_note",
+        work!(|args, world| {
+            let error = args.need(0, "self")?;
+            let note = args.need(1, "note")?.clone();
+            let notes = match world.look(error, "__notes__").await? {
+                Some(notes) => notes,
+                None => {
+                    let notes = Val::List(Arc::default());
+                    world.set(error, "__notes__", notes.clone()).await?;
+                    notes
+                }
+            };
+            world.call(&notes, "append", Args::new([note])).await
+        }),
+    ),
+    (
         "builtins:Exception",
         Native::Error(&["builtins:BaseException"]),
     ),
