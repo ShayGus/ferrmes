@@ -539,7 +539,8 @@ pub(crate) fn send_signal(pid: i64, signal: i64) -> Result<()> {
         .checked_neg()
         .filter(|group| *group > 1)
         .and_then(Pid::from_raw);
-    let done = match (Pid::from_raw(pid).filter(|_| pid > 0), group, signal) {
+    let one = Some(pid).filter(|pid| *pid > 0).and_then(Pid::from_raw);
+    let done = match (one, group, signal) {
         (Some(pid), _, Some(signal)) => rustix::process::kill_process(pid, signal),
         (Some(pid), _, None) if number == 0 => rustix::process::test_kill_process(pid),
         (_, Some(group), Some(signal)) => rustix::process::kill_process_group(group, signal),
@@ -564,9 +565,11 @@ fn killpg(args: &Args) -> Result<()> {
 }
 
 fn pid(args: &Args) -> Result<Option<Pid>> {
-    let pid = i32::try_from(args.need_whole(0, "pid")?);
-    pid.map(Pid::from_raw)
-        .map_err(|_| os_error(Errno::SRCH.raw_os_error(), &[]))
+    let pid = i32::try_from(args.need_whole(0, "pid")?).ok();
+    let missing = || os_error(Errno::SRCH.raw_os_error(), &[]);
+    // No program has a number below zero.
+    let pid = pid.filter(|pid| *pid >= 0).ok_or_else(missing)?;
+    Ok(Pid::from_raw(pid))
 }
 
 fn number_of(pid: Pid) -> i32 {
