@@ -13,7 +13,7 @@ use ferrmes_base::{
         HermesError, Rule,
         live::Live,
         macros::{flow, plain},
-        values::{AnyPath, HermesPath, Plain, PlainRef, Truth, Tuple},
+        values::{AnyPath, HermesPath, Plain, PlainRef, Truth, Tuple, dumped},
     },
 };
 use serde_json::{Value, json};
@@ -23,7 +23,7 @@ use super::{
     Job, executions,
     files::{os_at, read_text, remove},
     fire::{field, scheduler},
-    get, log_to, value_error,
+    get, value_error,
 };
 
 const UNKNOWN: &str = "cron.scheduler_authority:CronExecutionUnknown";
@@ -172,7 +172,8 @@ impl<'a> Gateway<'a> {
                     Some(seconds) => json!({"timeout": seconds}),
                     None => json!({}),
                 };
-                done.call_named("result", (), named).await?
+                // The status is a member of an enumeration, as nothing wrote this answer as JSON.
+                Plain(dumped(done.call_named("result", (), named).await?)?)
             }
             Self::Other(client) => {
                 let data = json!(PlainRef(data));
@@ -644,7 +645,8 @@ async fn reconcile_all(near: &Live<'_>, may_connect: bool) -> Done<()> {
         if let Err(error) = except(reconcile(near, &journal, may_connect).await)? {
             let journal = journal.display();
             let text = format!("Cron receipt recovery deferred: {journal}: {error}");
-            log_to(near, LOG, "warning", &text).await?;
+            let log = must(make(near, "logging:getLogger", json!([LOG])).await?)?;
+            log.call::<Value>("warning", [text]).await?;
         }
     }
     Ok(())

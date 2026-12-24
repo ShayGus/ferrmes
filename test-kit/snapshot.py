@@ -47,8 +47,8 @@ import itertools
 import json
 import logging
 import os
+import queue
 import re
-import struct
 import subprocess
 import sys
 import tempfile
@@ -248,20 +248,12 @@ class Snapshot:
             return {"make": "collections:defaultdict", "args": [self.value(value.default_factory)], "dict": pairs()}
         if kind is collections.deque:
             return {"make": "collections:deque", "args": [None, value.maxlen], "list": items()}
-        if kind is collections.Counter:
-            return {"make": "collections:Counter", "args": [self.value(dict(value))]}
         if kind is datetime.timedelta:
             return {"make": "datetime:timedelta", "args": [value.days, value.seconds, value.microseconds]}
         if kind is datetime.datetime:
             return {"make": "datetime:datetime.fromisoformat", "args": [value.isoformat()]}
         if kind is datetime.timezone:
             return {"make": "datetime:timezone", "args": [self.value(value.utcoffset(None))]}
-        if kind is concurrent.futures.ThreadPoolExecutor:
-            return {"make": "concurrent.futures:ThreadPoolExecutor", "args": [value._max_workers, value._thread_name_prefix]}
-        if kind is ipaddress.IPv4Network:
-            return {"make": "ipaddress:IPv4Network", "args": [str(value)]}
-        if kind is struct.Struct:
-            return {"make": "struct:Struct", "args": [value.format]}
         if kind is json.JSONDecoder:
             return {"make": "json:JSONDecoder", "args": []}
         if kind is contextvars.ContextVar:
@@ -274,6 +266,10 @@ class Snapshot:
         if kind is functools.partial:
             return {"make": "functools:partial", "args": [self.value(value.func), *map(self.value, value.args)],
                     "named": {key: self.value(item) for key, item in value.keywords.items()}}
+        if kind in (threading.Semaphore, threading.BoundedSemaphore):
+            return {"make": self.name(kind), "args": [value._value]}
+        if kind is queue.Queue:
+            return {"make": "queue:Queue", "args": [value.maxsize]}
         if kind in (weakref.WeakKeyDictionary, weakref.WeakValueDictionary, weakref.WeakSet):
             return {"make": self.name(kind).replace("_weakrefset", "weakref"), "args": []}
         if isinstance(value, itertools.count):

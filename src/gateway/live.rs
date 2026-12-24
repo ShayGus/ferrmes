@@ -102,9 +102,13 @@ fn is_of_gateway(module: &str) -> bool {
     ["gateway", "tui_gateway", "plugins"].contains(&first)
 }
 
-/// The parts of each module outside of the gateway that has a function in Rust. A module can be in two parts.
+/// Modules that have no function in Rust, but an object that both programs use. Rust has the object.
+const WITH_OBJECTS: [(&str, &str); 1] = [("cron.scheduler_liveness", "jobs")];
+
+/// The parts of each module outside of the gateway that Rust has. A module can be in two parts.
 static PARTS_OF: LazyLock<BTreeMap<&str, BTreeSet<&str>>> = LazyLock::new(|| {
-    let mut all = BTreeMap::<_, BTreeSet<_>>::new();
+    let with_objects = WITH_OBJECTS.map(|(module, part)| (module, BTreeSet::from([part])));
+    let mut all = BTreeMap::from(with_objects);
     for (part, lists) in parts() {
         for (name, native) in lists.into_iter().flatten() {
             if matches!(native, Native::Code(_)) {

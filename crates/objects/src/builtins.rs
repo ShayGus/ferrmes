@@ -1141,13 +1141,12 @@ const ERRORS: Names = &[
         work!(|args, world| {
             let error = args.need(0, "self")?;
             let note = args.need(1, "note")?.clone();
-            let notes = match world.look(error, "__notes__").await? {
-                Some(notes) => notes,
-                None => {
-                    let notes = Val::List(Arc::default());
-                    world.set(error, "__notes__", notes.clone()).await?;
-                    notes
-                }
+            let notes = if let Some(notes) = world.look(error, "__notes__").await? {
+                notes
+            } else {
+                let notes = Val::List(Arc::default());
+                world.set(error, "__notes__", notes.clone()).await?;
+                notes
             };
             world.call(&notes, "append", Args::new([note])).await
         }),

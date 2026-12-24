@@ -73,11 +73,9 @@ static JOBS: LazyLock<Option<HashSet<&str>>> = LazyLock::new(|| {
     let written = written.copied().flatten().map(|(name, _)| *name);
     let by_hand = ferrmes_background::cron::RULES.iter().copied().flatten();
     let names = written.chain(by_hand.map(|rule| rule.name));
-    Some(
-        names
-            .filter_map(|name| Some(name.split_once(':')?.0))
-            .collect(),
-    )
+    let modules = names.filter_map(|name| Some(name.split_once(':')?.0));
+    // It has no function in Rust, but an object that both programs use.
+    Some(modules.chain(["cron.scheduler_liveness"]).collect())
 });
 
 /// The modules beside the gateway that the store always has.
