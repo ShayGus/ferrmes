@@ -94,6 +94,19 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
 | `image`, `jpeg-encoder` | To make pictures smaller for Telegram and SimpleX. Hermes uses Pillow |
 | `sha1` | To check the signature of an SMS |
+| `encoding_rs` | `encode` and `decode` for all texts that are not UTF-8, ASCII or Latin-1 |
+| `form_urlencoded` | `parse_qs` and `parse_qsl` |
+| `glob` | `fnmatch`, and the names in `Path.glob` |
+| `fallible-iterator` | The rows of `sqlite3`, as `rusqlite` gives them |
+| `html-escape` | `html.escape` |
+| `ipnet` | The networks of `ipaddress` |
+| `jiff` | `datetime`, `zoneinfo` and `time`: time zones, `strftime` and `strptime` |
+| `path-clean`, `pathdiff` | `os.path.normpath` and `os.path.relpath` |
+| `process-wrap` | `subprocess`: a program with a session of its own |
+| `procfs` | `psutil`: the running programs, their memory and their connections |
+| `rustpython-format`, `num-bigint` | `text % values` |
+| `sha1`, `sha2`, `md-5` | `hashlib` |
+| `tempfile`, `which`, `uzers` | Files and folders for a short time, `shutil.which`, and the names of users |
 | `signal-hook` | The signals that stop or restart the gateway |
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
