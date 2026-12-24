@@ -59,6 +59,7 @@ let_underscore_must_use = "deny"
 [workspace.dependencies]
 ferrmes-base = { path = "crates/base" }
 ferrmes-objects = { path = "crates/objects" }
+ferrmes-discord = { path = "crates/discord" }
 ferrmes-slack = { path = "crates/slack" }
 ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
@@ -143,7 +144,9 @@ tower-layer = "0.3.3"
 tower-service = "0.3.3"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["env-filter", "fmt", "std"] }
+twilight-gateway = { version = "0.18.0", default-features = false, features = ["zstd"] }
 twilight-http-ratelimiting = "0.18.0"
+twilight-model = "0.18.0"
 unicode-normalization = "0.1.26"
 unicode-width = "0.2.3"
 url = { version = "2.5.9", features = ["serde"] }
@@ -152,6 +155,7 @@ vodozemac = "0.12.0"
 zstd = "0.14.6"
 uzers = { version = "0.12.2", default-features = false }
 which = "8.0.7"
+
 [lints]
 workspace = true
 
@@ -175,6 +179,9 @@ ferrmes-relay.workspace = true
 ferrmes-web-objects.workspace = true
 ferrmes-stdlib.workspace = true
 ferrmes-telegram.workspace = true
+ferrmes-discord.workspace = true
+ferrmes-google-chat.workspace = true
+ferrmes-slack.workspace = true
 clap.workspace = true
 rustix.workspace = true
 serde_json.workspace = true
