@@ -385,8 +385,11 @@ impl Call {
     pub fn get<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
         let value = self.args.get(name)?;
         let read = serde_json::from_str(value.get()).ok();
-        if read.is_none() && halves::has_one(value) {
-            self.is_for_python.store(true, Ordering::Relaxed);
+        if read.is_none() {
+            tracing::debug!(name, "this argument has another type");
+            if halves::has_one(value) {
+                self.is_for_python.store(true, Ordering::Relaxed);
+            }
         }
         read
     }

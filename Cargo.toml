@@ -66,6 +66,7 @@ ferrmes-net = { path = "crates/net" }
 ferrmes-email = { path = "crates/email" }
 ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-web-objects = { path = "crates/web-objects" }
+ferrmes-contracts = { path = "crates/contracts" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-background = { path = "crates/background" }
@@ -209,6 +210,7 @@ ferrmes-apps.workspace = true
 ferrmes-relay.workspace = true
 ferrmes-slack.workspace = true
 ferrmes-web-objects.workspace = true
+ferrmes-contracts.workspace = true
 ferrmes-stdlib.workspace = true
 ferrmes-telegram.workspace = true
 ferrmes-discord.workspace = true

@@ -21,6 +21,7 @@ pub(super) fn world() -> World {
 fn names() -> impl Iterator<Item = Names> {
     [
         CONTEXT_NAMES,
+        ferrmes_contracts::NAMES,
         ferrmes_email::NAMES,
         ferrmes_slack::objects::NAMES,
         ferrmes_telegram::live::NAMES,
