@@ -217,6 +217,7 @@ class Module:
         self.tree = ast.parse(self.path.read_text())
         self.package = name if self.path.name == "__init__.py" else name.rpartition(".")[0]
         self.functions, self.taken = [], set()
+        self.written = {}  # the Rust names of the functions, a line can ask for one two times
 
     def read(self):
         self.walk(self.tree.body, "", None)
@@ -303,7 +304,9 @@ class Module:
         return name
 
     def function(self, node, name, klass, around):
-        rust = self.rust_name(name)
+        if node in self.written:
+            return self.written[node]
+        rust = self.written[node] = self.rust_name(name)
         place = len(self.functions)
         self.functions.append(None)
         try:
@@ -366,7 +369,7 @@ class Function:
             word = self.rust[name]
             if name in self.shared:
                 lines.append(f"let {word} = locals.shared({rust_text(name)});")
-            elif not word.startswith("_"):
+            elif not word.startswith("_") or self.names.stores[name]:
                 mut = "mut " if self.names.stores[name] else ""
                 lines.append(f"let {mut}{word} = locals.take({rust_text(name)});")
         for name in sorted(self.free):

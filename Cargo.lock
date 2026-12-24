@@ -1853,6 +1853,7 @@ dependencies = [
  "ferrmes-slack",
  "ferrmes-stdlib",
  "ferrmes-storage",
+ "ferrmes-talk",
  "ferrmes-teams",
  "ferrmes-telegram",
  "ferrmes-turn",
@@ -2101,6 +2102,7 @@ name = "ferrmes-conversation"
 version = "0.1.0"
 dependencies = [
  "base16ct 1.0.0",
+ "chrono",
  "ferrmes-base",
  "ferrmes-commands",
  "indexmap 2.15.0",
@@ -2514,6 +2516,14 @@ dependencies = [
 
 [[package]]
 name = "ferrmes-storage"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
+name = "ferrmes-talk"
 version = "0.1.0"
 dependencies = [
  "ferrmes-objects",

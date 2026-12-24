@@ -2,7 +2,7 @@
 //! names.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     path::Path,
     sync::{Arc, LazyLock, Mutex},
 };
@@ -17,7 +17,7 @@ mod classes;
 type Later<'a, T = Val> = BoxFuture<'a, Result<T>>;
 
 pub(crate) static WORLD: LazyLock<World> = LazyLock::new(|| {
-    let world = crate::world(names());
+    let world = super::world(names());
     world.set_root(HERMES);
     world
 });
@@ -27,12 +27,12 @@ pub(crate) const HERMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test
 fn names() -> impl Iterator<Item = Names> {
     let own = [CONTEXT_NAMES].into_iter();
     let library = ferrmes_stdlib::NAMES.iter().copied();
-    own.chain(library).chain(crate::names())
+    own.chain(library).chain(super::names())
 }
 
 /// The classes that a class comes from.
 static BASES: LazyLock<HashMap<&str, &[&str]>> = LazyLock::new(|| {
-    names()
+    super::names()
         .flatten()
         .filter_map(|(name, native)| match native {
             Native::Class { bases, .. } | Native::Error(bases) => Some((*name, *bases)),
@@ -144,24 +144,24 @@ fn named(name: String, is_module: bool) -> Val {
     Val::object(Named { name, is_module })
 }
 
+/// The modules that a piece imported.
+static IMPORTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
 fn is_module(name: &str) -> bool {
     let place = Path::new(HERMES).join(name.replace('.', "/"));
     if place.is_dir() || place.with_extension("py").is_file() {
         return true;
     }
+    let is_one = |module: &str| {
+        let rest = module.strip_prefix(name);
+        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    };
     let mut all = names()
         .flatten()
         .map(|(name, _)| name.split_once(':').unwrap_or_default().0);
-    let file = Path::new(HERMES).join(name.replace('.', "/"));
     name == "builtins"
-        || file.is_dir()
-        || file.with_extension("py").is_file()
-        || all.any(|module| {
-            module == name
-                || module
-                    .strip_prefix(name)
-                    .is_some_and(|rest| rest.starts_with('.'))
-        })
+        || IMPORTED.lock().unwrap().iter().any(|module| is_one(module))
+        || all.any(is_one)
 }
 
 /// `value.name`: a field, a part of a module, or a method.
@@ -173,7 +173,7 @@ pub(crate) async fn field(value: &Val, name: &str) -> Result {
                 return Ok(named(module, true));
             }
             let name = format!("{}:{name}", own.name);
-            return WORLD.look_up(&name).await;
+            return module_value(&name).await;
         }
         let mut classes = vec![own.name.clone()];
         while let Some(class) = classes.pop() {
@@ -216,10 +216,7 @@ pub(crate) async fn field(value: &Val, name: &str) -> Result {
 }
 
 async fn module_value(name: &str) -> Result {
-    match WORLD.name(name) {
-        Ok(value) => Ok(value),
-        Err(_) => WORLD.look_up(name).await,
-    }
+    WORLD.look_up(name).await
 }
 
 /// `object.name` for a method.
@@ -456,6 +453,7 @@ fn statement<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a, Flow> {
                 for name in lines(&tree["names"]) {
                     let module = name["name"].as_str().unwrap();
                     let first = module.split('.').next().unwrap();
+                    IMPORTED.lock().unwrap().insert(module.to_owned());
                     let (own, module) = name["asname"]
                         .as_str()
                         .map_or((first, first), |own| (own, module));
@@ -833,7 +831,7 @@ pub(crate) fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
                 let name = tree["id"].as_str().unwrap();
                 match scope.get(name) {
                     Some(value) => value,
-                    None => module_value(&format!("builtins:{name}"))?,
+                    None => module_value(&format!("builtins:{name}")).await?,
                 }
             }
             "Attribute" => {

@@ -13,6 +13,8 @@ mod compare;
 #[path = "../../../stdlib/tests/python/run.rs"]
 mod run;
 
+use std::path::Path;
+
 use ferrmes_base::rules::Rule;
 use ferrmes_objects::{Names, World};
 use ferrmes_stdlib::environ;
@@ -33,4 +35,9 @@ fn world(names: impl Iterator<Item = Names>) -> World {
 /// The names of this package, and a clock that stands still.
 fn names() -> impl Iterator<Item = Names> {
     ferrmes_shared::names().chain([compare::fixed::NAMES])
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_result_is_the_one_of_python() {
+    compare::compare(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python")).await;
 }

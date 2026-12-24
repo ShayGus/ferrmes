@@ -11,6 +11,8 @@ mod compare;
 #[expect(dead_code, reason = "`tests/hermes` uses the other functions")]
 mod run;
 
+use std::path::Path;
+
 use ferrmes_base::rules::Rule;
 use ferrmes_objects::{Names, World};
 
@@ -33,4 +35,9 @@ fn names() -> impl Iterator<Item = Names> {
     ferrmes_storage::names()
         .chain(ferrmes_boards::NAMES.into_iter().flatten().copied())
         .chain([compare::fixed::NAMES])
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_result_is_the_one_of_python() {
+    compare::compare(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python")).await;
 }

@@ -20,13 +20,11 @@ struct Piece {
     tree: Vec<Value>,
 }
 
-/// Runs all pieces, or the ones of the file in `STDLIB_CASES`. `STDLIB_FOLDER` has other pieces, such as the ones of
+/// Runs all pieces of the folder, or the ones of the file in `STDLIB_CASES`. `STDLIB_FOLDER` has other pieces, such as the ones of
 /// `test-kit/record_store.py`.
-#[tokio::test(flavor = "multi_thread")]
-async fn each_result_is_the_one_of_python() {
+pub(crate) async fn compare(own: &Path) {
     let folder = std::env::var("STDLIB_FOLDER").map(PathBuf::from);
-    let folder =
-        folder.unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python"));
+    let folder = folder.unwrap_or_else(|_| own.to_owned());
     let here = folder.join("results.json");
     let pieces: Vec<Piece> = serde_json::from_slice(&fs::read(here).unwrap()).unwrap();
     let only = std::env::var("STDLIB_CASES")
@@ -63,7 +61,7 @@ async fn each_result_is_the_one_of_python() {
             .into_owned();
         std::env::set_current_dir(&place).unwrap();
         fixed::end();
-        let result = crate::run::run(&piece.tree, &place)
+        let result = super::run::run(&piece.tree, &place)
             .await
             .map(|text| text.replace(&place, "$T"));
         std::env::set_current_dir("/").unwrap();
