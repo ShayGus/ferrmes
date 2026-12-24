@@ -131,12 +131,16 @@ async fn on_its_way(call: &Call) -> Done<()> {
     done.map(drop)
 }
 
-/// Puts one of the next two functions around the function for a message with a file.
+/// Puts one of the next two functions around the function for a message with a file. As in Python, the new function says
+/// which one is inside.
 async fn around<'a>(handler: &Live<'a>, name: &str) -> Done<Option<Live<'a>>> {
     let known = json!({"handler": handler});
-    handler
-        .callback(name, known, &["adapter", "update", "context"])
-        .await
+    let parameters = ["adapter", "update", "context"];
+    let Some(outer) = handler.callback(name, known, &parameters).await? else {
+        return Ok(None);
+    };
+    let wraps = handler.other("functools:update_wrapper");
+    wraps.make("", (outer, handler)).await
 }
 
 /// Lets a text that waits for this message with a file go on at the end.
