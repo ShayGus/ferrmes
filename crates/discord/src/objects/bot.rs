@@ -1,6 +1,6 @@
 //! The bot itself, its list of commands, and its connections.
 
-use super::{all, id_of, no_method, not_made, parts::Places, same};
+use super::{all, id_of, no_method, not_made, parts::Places, same, slash::Adder};
 use crate::{
     client::{Core, Happened, Listener, Settings, intents},
     commands::{Command, Tree},
@@ -53,13 +53,6 @@ pub const NAMES: Names = &[
     ),
     (
         "discord.app_commands:CommandTree",
-        Native::Class {
-            bases: &[],
-            make: not_made,
-        },
-    ),
-    (
-        "discord.app_commands:Command",
         Native::Class {
             bases: &[],
             make: not_made,
@@ -224,7 +217,8 @@ impl Object for Core {
     }
 
     fn has(&self, name: &str) -> bool {
-        const METHODS: [&str; 10] = [
+        const METHODS: [&str; 11] = [
+            "event",
             "is_ready",
             "is_closed",
             "close",
@@ -281,6 +275,16 @@ impl Object for Core {
                     self.until_ready().await;
                     Ok(Val::None)
                 }),
+                // `@client.event`: the name of the function is the name of the event.
+                "event" => {
+                    let function = args.need(0, "coro")?.clone();
+                    let name = world.get(&function, "__name__").await?.to_text();
+                    self.listen(
+                        name.strip_prefix("on_").unwrap_or(&name),
+                        listener(function.clone(), world),
+                    );
+                    function
+                }
                 "add_listener" => {
                     let event = args.text(1, "name")?;
                     self.listen(
@@ -573,7 +577,7 @@ impl Object for Tree {
     }
 
     fn has(&self, name: &str) -> bool {
-        ["get_commands", "add_command", "sync"].contains(&name)
+        ["get_commands", "add_command", "command", "sync"].contains(&name)
     }
 
     fn call<'a>(
@@ -585,6 +589,7 @@ impl Object for Tree {
         Box::pin(async move {
             match name {
                 "get_commands" => Ok(all(self.commands())),
+                "command" => Ok(Val::object(Adder { tree: self, args })),
                 "add_command" => {
                     let command = args.need(0, "command")?.as_object::<Command>();
                     self.add(command.ok_or_else(|| {
