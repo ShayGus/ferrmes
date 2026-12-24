@@ -51,6 +51,15 @@ impl SocketRequest {
         self
     }
 
+    /// Changes the request of the handshake, for example its proxy.
+    pub fn with<E>(
+        mut self,
+        change: impl FnOnce(Request) -> Result<Request, E>,
+    ) -> Result<Self, E> {
+        self.request = change(self.request)?;
+        Ok(self)
+    }
+
     pub fn protocols<'a>(mut self, names: impl IntoIterator<Item = &'a str>) -> Self {
         self.protocols = names.into_iter().map(str::to_owned).collect();
         self

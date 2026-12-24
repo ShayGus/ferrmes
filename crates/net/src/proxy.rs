@@ -16,8 +16,23 @@ pub enum Proxies {
     None,
     /// The one of `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` (`trust_env=True`).
     Environment,
+    /// The same, but only for a request with TLS.
+    SecureOnly,
     /// This one for each request.
     Of(Proxy),
+}
+
+impl Proxies {
+    /// The name and the password for the proxy that the caller chose.
+    pub fn with_login(self, user: &str, password: &str) -> Self {
+        match self {
+            Self::Of(proxy) => Self::Of(Proxy {
+                login: Some((user.to_owned(), password.to_owned())),
+                ..proxy
+            }),
+            other => other,
+        }
+    }
 }
 
 /// One proxy.
@@ -97,7 +112,8 @@ impl Proxies {
         match self {
             Self::None => Ok(None),
             Self::Of(proxy) => Ok(Some(proxy.clone())),
-            Self::Environment => {
+            Self::SecureOnly if !matches!(url.scheme(), "https" | "wss") => Ok(None),
+            Self::Environment | Self::SecureOnly => {
                 let found = in_environment(library, url, |name| env::var(name).ok());
                 found.map(|text| Proxy::parse(library, &text)).transpose()
             }
