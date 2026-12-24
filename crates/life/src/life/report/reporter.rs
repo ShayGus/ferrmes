@@ -39,17 +39,16 @@ pub(super) const RULES: &[Rule] = &[
         "gateway.status_report.reporter:StatusReporter._submit",
         |call| async {
             let this = Live::argument(call, "self");
-            let threads = match this.child("_pool").await? {
-                Some(threads) => threads,
-                None => {
-                    let class = own(&this, "concurrent.futures.ThreadPoolExecutor");
-                    let about = json!({"thread_name_prefix": own(&this, "_THREAD_NAME")});
-                    let threads = class
-                        .part_of_named("", [own(&this, "_THREADS")], about)
-                        .await?;
-                    this.set("_pool", &threads).await?;
-                    threads
-                }
+            let threads = if let Some(threads) = this.child("_pool").await? {
+                threads
+            } else {
+                let class = own(&this, "concurrent.futures.ThreadPoolExecutor");
+                let about = json!({"thread_name_prefix": own(&this, "_THREAD_NAME")});
+                let threads = class
+                    .part_of_named("", [own(&this, "_THREADS")], about)
+                    .await?;
+                this.set("_pool", &threads).await?;
+                threads
             };
             let context = own(&this, "contextvars.copy_context")
                 .part_of("", ())
@@ -100,13 +99,12 @@ pub(super) const RULES: &[Rule] = &[
         "gateway.status_report.reporter:StatusReporter._next_report",
         |call, kind: Value| async {
             let this = Live::argument(call, "self");
-            let number = match this.given("seq").child("").await? {
-                Some(number) => number,
-                None => {
-                    this.other("builtins:next")
-                        .part_of("", [this.part("_seqs").await?])
-                        .await?
-                }
+            let number = if let Some(number) = this.given("seq").child("").await? {
+                number
+            } else {
+                this.other("builtins:next")
+                    .part_of("", [this.part("_seqs").await?])
+                    .await?
             };
             let read = this.part("_read_scoped_source").await?;
             let source = this.make("_off_loop", [read]).await?;

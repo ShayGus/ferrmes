@@ -222,13 +222,13 @@ async fn feed(own: &Live<'_>, every: f64) -> Result<(), HermesError> {
     Ok(())
 }
 
+/// The crate `sd-notify` waits for systemd when the socket is full, and the gateway must not.
 fn send(address: &str, message: &str) -> io::Result<()> {
     let address = match address.strip_prefix('@') {
         Some(name) => SocketAddr::from_abstract_name(name)?,
         None => SocketAddr::from_pathname(address)?,
     };
     let socket = UnixDatagram::unbound()?;
-    // systemd can be slow, and the gateway must not wait for it.
     socket.set_nonblocking(true)?;
     socket.send_to_addr(message.as_bytes(), &address)?;
     Ok(())

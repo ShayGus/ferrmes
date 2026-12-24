@@ -178,7 +178,7 @@ async fn fire(now: &Live<'_>, grace: &Value, most: &Value) -> Step<()> {
 }
 
 /// Runs the gateway. When it ends in any way, the end of the program is sure.
-async fn exit_after<'a>(call: &'a Call) -> Step<Option<Live<'a>>> {
+async fn exit_after(call: &Call) -> Step<Option<Live<'_>>> {
     let start = Live::argument(call, "start");
     let mut named = json!({});
     for (name, value) in pairs(&start.given("kwargs")).await? {

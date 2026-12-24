@@ -59,10 +59,10 @@ let_underscore_must_use = "deny"
 [workspace.dependencies]
 ferrmes-base = { path = "crates/base" }
 ferrmes-objects = { path = "crates/objects" }
+ferrmes-slack = { path = "crates/slack" }
 ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
 ferrmes-stdlib = { path = "crates/stdlib" }
-ferrmes-slack = { path = "crates/slack" }
 ferrmes-discord = { path = "crates/discord" }
 ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-delivery = { path = "crates/delivery" }
@@ -81,6 +81,7 @@ ferrmes-relay = { path = "crates/relay" }
 async-compression = { version = "0.4.54", features = ["tokio", "brotli", "deflate", "gzip", "zlib", "zstd"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 ferrmes-google-chat = { path = "crates/google_chat" }
+ferrmes-matrix = { path = "crates/matrix" }
 ferrmes-teams = { path = "crates/teams" }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
@@ -95,6 +96,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["sink
 google-cloud-auth = { version = "1.20.0", features = ["idtoken"] }
 google-cloud-pubsub = "1.9.0"
 hmac = "0.13.0"
+http = "1.6.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
 hyper-rustls = { version = "0.27.11", default-features = false, features = ["http1"] }
@@ -107,11 +109,15 @@ jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-sys
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 matchit = "0.8.4"
+matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwarding"] }
+matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
 md-5 = "0.11.0"
 percent-encoding = "2.3.2"
 rand = "0.10.5"
+procfs = { version = "0.18.0", default-features = false }
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "cookies", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
+ruma = { version = "0.18.0", features = ["client-api-c"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "time"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order", "raw_value"] }
@@ -137,6 +143,7 @@ unicode-normalization = "0.1.26"
 unicode-width = "0.2.3"
 url = { version = "2.5.9", features = ["serde"] }
 uuid = { version = "1.29.3", features = ["v4", "v5"] }
+vodozemac = "0.12.0"
 zstd = "0.14.6"
 uzers = { version = "0.12.2", default-features = false }
 which = "8.0.7"

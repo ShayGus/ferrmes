@@ -9,6 +9,7 @@ use std::{
 };
 
 use chrono::{DateTime, Utc};
+use procfs::{Current, Meminfo};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -81,20 +82,23 @@ pub(super) const KILLS: &[&str] = &[NUMBERS, GROUPS, ledger::HOME];
 
 /// The memory in KiB. The gateway is two processes, so it needs the memory of both.
 fn sample(gateway: i64, python: i64) -> Map<String, Value> {
-    let of = |pid: i64| {
-        let path = format!("/proc/{pid}/status");
-        let [size] = process::numbers(Path::new(&path), ["VmRSS"]);
-        size
-    };
-    let own = match of(python) {
-        Some(size) if gateway != python => Some(size + of(gateway).unwrap_or_default()),
+    let own = match process::memory(python) {
+        Some(size) if gateway != python => {
+            Some(size + process::memory(gateway).unwrap_or_default())
+        }
         size => size,
     };
-    let names = ["MemTotal", "MemAvailable", "SwapTotal", "SwapFree"];
-    let [all, free, swap, free_swap] = process::numbers(Path::new("/proc/meminfo"), names);
-    let swap = swap
-        .zip(free_swap)
-        .map(|(all, free)| all.saturating_sub(free));
+    let computer = Meminfo::current().ok();
+    let [all, free, swap] = [
+        computer.as_ref().map(|computer| computer.mem_total),
+        computer
+            .as_ref()
+            .and_then(|computer| computer.mem_available),
+        computer
+            .as_ref()
+            .map(|computer| computer.swap_total.saturating_sub(computer.swap_free)),
+    ]
+    .map(|bytes| bytes.map(|bytes| bytes / 1024));
     [
         ("rss_kib", own),
         ("mem_total_kib", all),
@@ -106,7 +110,8 @@ fn sample(gateway: i64, python: i64) -> Map<String, Value> {
     .collect()
 }
 
-/// How long programs waited for memory or for the disk, in percent. It is `gateway.lifecycle_ledger:_psi_fields` of Hermes for each file.
+/// How long programs waited for memory or for the disk, in percent. The crate `procfs` cuts these numbers to 32 bits, and
+/// Hermes writes all of their digits, so this reads the files itself. It is `gateway.lifecycle_ledger:_psi_fields` of Hermes for each file.
 fn stalls(folder: &Path) -> Map<String, Value> {
     let read = |name: &str| {
         let text = fs::read_to_string(folder.join(name)).ok()?;

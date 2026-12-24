@@ -1,8 +1,8 @@
 //! The settings and the keys of a profile are read in another thread before a message of the profile needs them. So a
 //! slow service for the keys does not stop all other chats.
 //!
-//! A check of a person never says no because the settings are not there yet: it waits for them. The keys stay in their
-//! objects, and Rust does not read them here.
+//! A check of a person never says no because the settings are not there yet: it waits for them. The keys do not leave
+//! Python. `scopes.rs` has the scopes, such as `authorization_scope`.
 
 use serde_json::{Value, json};
 
