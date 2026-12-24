@@ -7,13 +7,13 @@
 use serde::de::IgnoredAny;
 use serde_json::{Value, json};
 
-use super::{heartbeat::at_least, ledger::process_home, objects::module};
+use super::{heartbeat::at_least, homes::process_home, objects::module};
 use crate::{
     access::settings::as_float,
     commands::step::{Step, except, is_a, log_error},
     python::is_true,
     rules::{
-        Rule,
+        HermesError, Rule,
         live::Live,
         macros::{flow, inner},
         values::Object,
@@ -116,13 +116,10 @@ pub(super) const RULES: &[Rule] = &[
         "gateway.shutdown_watchdog:start_loop_liveness_watchdog",
         |call| async { start(&Live::argument(call, "loop")).await }
     ),
-    inner!(
-        WATCH,
-        |call, probe_timeout: Value, max_strikes: i64| async {
-            let most = as_float(&probe_timeout).unwrap_or_default();
-            watch(&Live::argument(call, "loop"), most, max_strikes).await
-        }
-    ),
+    inner!(WATCH, |call, probe_timeout: Value| async {
+        let most = as_float(&probe_timeout).unwrap_or_default();
+        watch(&Live::argument(call, "loop"), most).await
+    }),
     flow!(
         "gateway.shutdown_watchdog:_run_liveness_forensics",
         |call,
@@ -276,7 +273,7 @@ pub(super) const RULES: &[Rule] = &[
             let near = Live::name(call, "hermes_logging:drain_log_queue");
             let most = json!({"timeout": own(&near, "_LOG_DRAIN_S")});
             except(near.call_named::<IgnoredAny>("", (), most).await)?.ok();
-            Ok::<_, crate::rules::HermesError>(())
+            Ok::<_, HermesError>(())
         }
     ),
     flow!("gateway.shutdown_watchdog:_hard_exit", |call| async {
@@ -319,7 +316,7 @@ pub(super) const RULES: &[Rule] = &[
             }
             let write = near.other("gateway.status:write_runtime_status");
             except(write.call_named::<IgnoredAny>("", (), state).await)?.ok();
-            Ok::<_, crate::rules::HermesError>(())
+            Ok::<_, HermesError>(())
         }
     ),
     flow!(
@@ -464,7 +461,7 @@ async fn start<'a>(events: &Live<'a>) -> Step<Option<Live<'a>>> {
 
 /// Asks the event loop for a sign of life again and again. After some questions without an answer, it ends the program.
 /// Somebody can stop it before each step.
-async fn watch(events: &Live<'_>, most: f64, max_strikes: i64) -> Step<()> {
+async fn watch(events: &Live<'_>, most: f64) -> Step<()> {
     let stop = events.given("stop_event");
     let mut strikes = 0;
     while !waits(&stop, events.given("probe_interval")).await? {
@@ -496,7 +493,8 @@ async fn watch(events: &Live<'_>, most: f64, max_strikes: i64) -> Step<()> {
             return Ok(());
         }
         strikes += 1;
-        if strikes < max_strikes {
+        let has_more = events.given("max_strikes").call("__gt__", [strikes]);
+        if is_true(&has_more.await?) {
             continue;
         }
         if is_set(&stop).await? {

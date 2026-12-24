@@ -2,6 +2,7 @@
 //!
 //! What the steps know is in an object of Python, because the watchdog of Python writes it down when a step hangs.
 
+use serde::de::IgnoredAny;
 use serde_json::{Value, json};
 
 use super::{
@@ -12,7 +13,7 @@ use super::{
 };
 use crate::{
     access::settings::{as_float, float},
-    commands::step::{Step, except},
+    commands::step::{Step, except, is_a},
     python::{is_true, repr},
     rules::{
         HermesError, Rule,
@@ -45,6 +46,43 @@ macro_rules! step {
 }
 
 pub(in crate::life) const RULES: &[Rule] = &[
+    flow!(
+        "gateway.run_shutdown:_active_async_delegation_count",
+        |call| async {
+            let count = Live::name(call, "agent.subagents.background:active_count");
+            Ok::<_, HermesError>(match except(count.call("", ()).await)? {
+                Ok(count) => count,
+                Err(_) => json!(0),
+            })
+        }
+    ),
+    // Does not let an error go on, and writes it into the log.
+    flow!(
+        "gateway.run_shutdown:_log_suppressed",
+        |call, exc_info: Value| async {
+            let text = Live::argument(call, "msg");
+            let Err(error) = call.give::<IgnoredAny>(Value::Null).await else {
+                return Ok(());
+            };
+            if !is_a(&text, &error, &["builtins:Exception"]).await? {
+                return Err(error);
+            }
+            let mut args = vec![json!(text.given("level")), json!(text)];
+            for arg in text.given("args").items().await? {
+                args.push(json!(arg));
+            }
+            let mut about = json!({});
+            if is_true(&exc_info) {
+                about["exc_info"] = json!(error);
+            } else {
+                args.push(json!(error));
+            }
+            let log = text.other("gateway.run_shutdown:logger");
+            log.call_named::<IgnoredAny>("log", args, about)
+                .await
+                .map(drop)
+        }
+    ),
     flow!(
         "gateway.run_shutdown:GatewayShutdownMixin._StopContext.elapsed",
         |call| async {

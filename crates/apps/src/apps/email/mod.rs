@@ -2,6 +2,7 @@
 //!
 //! The libraries of Python keep the connections and read the form of a mail (MIME). The rules around them are here.
 
+mod begin;
 mod incoming;
 mod mailbox;
 mod outgoing;
@@ -47,6 +48,7 @@ macro_rules! file {
 use {app, file};
 
 pub static RULES: &[&[Rule]] = &[
+    begin::RULES,
     incoming::RULES,
     mailbox::RULES,
     outgoing::RULES,

@@ -15,11 +15,37 @@ use serde_json::{Value, json};
 use crate::{
     commands::step::{Step, new},
     python::strip,
-    rules::{Call, HermesError, Rule, live::Live},
+    rules::{Call, HermesError, Rule, live::Live, macros::inner, values::Tuple},
     turn::tools::quiet,
 };
 
-pub(super) const RULES: [&[Rule]; 4] = [listener::RULES, record::RULES, talk::RULES, wake::RULES];
+pub(super) const RULES: [&[Rule]; 5] = [
+    listener::RULES,
+    record::RULES,
+    talk::RULES,
+    wake::RULES,
+    OF_THE_FILES,
+];
+
+const OF_THE_FILES: &[Rule] = &[
+    inner!("tui_gateway.methods_voice:register", |call| async {
+        // The functions for the requests have no name of their own.
+        let skip = Tuple { items: ("_",) };
+        publish(call, "tui_gateway.methods_voice", json!({"skip": skip})).await
+    }),
+    inner!(
+        "tui_gateway.methods_voice_listener:register",
+        |call| async { publish(call, "tui_gateway.methods_voice_listener", json!({})).await }
+    ),
+];
+
+/// Gives all names of a file to the older terminal server.
+async fn publish(call: &Call, file: &str, named: Value) -> Step<()> {
+    let server = Live::argument(call, "server");
+    let names = server.other(&format!("{file}:register.__globals__"));
+    let bind = server.other(&format!("{file}:bind_module"));
+    bind.call_named("", (names, &server), named).await
+}
 
 const BEFORE: &str = "tui_gateway.server";
 /// The lock for the chat that gets the words.

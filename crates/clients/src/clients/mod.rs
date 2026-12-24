@@ -31,6 +31,7 @@ pub static RULES: &[&[Rule]] = &[
     microphone::RULES[1],
     microphone::RULES[2],
     microphone::RULES[3],
+    microphone::RULES[4],
     older::RULES,
     replay::RULES,
     segments::RULES,
