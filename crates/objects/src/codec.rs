@@ -25,6 +25,8 @@ pub enum Codec {
     Utf16Be,
     /// `unicode_escape`, only for writing.
     Escape,
+    /// `raw_unicode_escape`, only for writing.
+    RawEscape,
     Other(&'static Encoding),
 }
 
@@ -42,6 +44,7 @@ impl Codec {
             "utf_16_le" | "utf_16le" => Self::Utf16Le,
             "utf_16_be" | "utf_16be" => Self::Utf16Be,
             "unicode_escape" => Self::Escape,
+            "raw_unicode_escape" => Self::RawEscape,
             known => {
                 let label = match known {
                     "cp932" => "shift_jis",
@@ -71,6 +74,7 @@ impl Codec {
             Self::Utf16Le => "utf-16-le",
             Self::Utf16Be => "utf-16-be",
             Self::Escape => "unicodeescape",
+            Self::RawEscape => "rawunicodeescape",
             Self::Other(encoding) if encoding.is_single_byte() => "charmap",
             Self::Other(encoding) => encoding.name(),
         };
@@ -102,9 +106,9 @@ impl Codec {
             Self::Utf16Le => self.decode_parts(bytes, 0, errors, other(UTF_16LE)),
             Self::Utf16Be => self.decode_parts(bytes, 0, errors, other(UTF_16BE)),
             Self::Other(encoding) => self.decode_parts(bytes, 0, errors, other(encoding)),
-            Self::Escape => Err(Error::new(
+            Self::Escape | Self::RawEscape => Err(Error::new(
                 "builtins:NotImplementedError",
-                "the gateway cannot decode unicode_escape",
+                format!("the gateway cannot decode {}", self.name()),
             )),
         }
     }
@@ -198,6 +202,16 @@ impl Codec {
                 .collect(),
             Self::Utf16Le => wide(u16::to_le_bytes).collect(),
             Self::Utf16Be => wide(u16::to_be_bytes).collect(),
+            Self::RawEscape => {
+                let mut bytes = Vec::with_capacity(text.len());
+                for letter in text.chars() {
+                    match u8::try_from(letter) {
+                        Ok(byte) => bytes.push(byte),
+                        Err(_) => bytes.extend(escaped(letter).bytes()),
+                    }
+                }
+                bytes.into()
+            }
             Self::Escape => {
                 let parts = text.chars().map(|letter| match letter {
                     '\\' | '\n' | '\r' | '\t' => letter.escape_default().to_string(),
