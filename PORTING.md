@@ -17,14 +17,14 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Delivery and live text | 74 | 23,546 | 1,249 | 1,159 | 1,245 | 1,159 |
 | Queue and turns | 94 | 44,066 | 1,969 | 1,704 | 1,793 | 1,697 |
-| Who may write, and which chat | 50 | 18,531 | 1,050 | 900 | 1,038 | 900 |
+| Who may write, and which chat | 50 | 18,531 | 1,050 | 901 | 1,038 | 901 |
 | Commands and chat control | 177 | 60,150 | 2,406 | 1,380 | 1,733 | 1,375 |
 | Chat apps | 183 | 62,909 | 3,318 | 2,581 | 3,301 | 2,581 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 1,018 | 1,308 | 1,018 |
 | Relay | 20 | 6,970 | 320 | 287 | 310 | 287 |
 | Life of the gateway | 62 | 18,298 | 880 | 720 | 828 | 720 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,142 | 1,263 | 1,142 |
-| **All** | 793 | 285,706 | 13,898 | 10,891 | 12,819 | 10,879 |
+| **All** | 793 | 285,706 | 13,898 | 10,892 | 12,819 | 10,880 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -49,6 +49,8 @@ The gateway of Hermes stays whole, and Rust takes over one function after the ot
 3. Add an entry to the `RULES` of the file, and the list of a new file to the `RULES` of the folder. An entry only changes the format of the values, see `src/gateway/rules/values.rs`:
    - `Rule::plain` is for a function that needs nothing from Python while it works. `src/gateway/access/mute.rs` is the example.
    - `Rule::flow` is for a function that waits, or that calls Python, for example the adapter of a chat app. `src/gateway/busy/reply.rs` is the example.
+   - A generator, or a scope that `contextlib.contextmanager` or `asynccontextmanager` makes, is a `flow!` too. `call.give(value).await?` is `yield value`. Its error is the one that ends the scope, or `GeneratorExit` when the caller stops early, so what `finally` does comes before the `?`. `bound` in `src/gateway/commands/step.rs` is the example, and `gateway.session_surface:surface_turn_scope` uses it.
+   - A constructor is a rule for `Class.__init__` that sets the fields of `self`.
    - The second argument names what the function reads besides its parameters: a field of `self`, a name of a module, or the value of a call such as `time:time()`. Many tests of Hermes replace these.
    - `None` means that Rust cannot do it for these arguments. Then Python does it, and the check below counts that.
 4. Run the tests of Hermes that name the module, with Rust and Python mixed as in the running gateway: `python3 test-kit/rules.py gateway.chat_mute`. Each test must end as on Hermes. The list at the end must show the new functions, with no call that Python had to answer.

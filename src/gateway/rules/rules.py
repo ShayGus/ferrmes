@@ -23,6 +23,8 @@ to Python   {"id": 1, "ok": value, "set": {...}}   the answer. `set` has new val
                                           of the object after the word `as` of Python. It ends when the call with
                                           `"leave": number` comes, with the `error` that ends it, or until the
                                           function ends.
+            {"id": 1, "call": 7, "yield": value, "set": {...}}   the function is a generator and gives a value to its
+                                          caller. The answer is what the caller sends or throws into it.
             {"id": 1, "stop": 7}          Rust does not wait for this call any more, so it is cancelled
             {"id": 1, "cancelled": true}  the end of a call that Python cancelled
 to Rust     {"id": 1, "result": 7, "ok": value, "needs": {...}}   or   "error": {...} in place of "ok"
@@ -52,6 +54,7 @@ import re
 import socket
 import sys
 import types
+import warnings
 # Some tests replace functions of the standard library. These names keep the real ones.
 from os import environ, getpid, getpid as here
 from queue import SimpleQueue
@@ -272,7 +275,8 @@ class Rules:
             old, new = function.__code__, new_code(self, function, name, self.table[name]["in_step"])
             self.python[name] = with_names(function, function.__globals__), function.__globals__
             self.copies[content.get("__name__"), name] = self.python[name]
-            function.__code__ = new
+            with warnings.catch_warnings(action="ignore", category=DeprecationWarning):  # for `async_steps_of_rust`
+                function.__code__ = new
             changed.append((function, old, new))
         return changed
 
@@ -299,7 +303,7 @@ class Rules:
 
     def leave(self):
         """From now on, the functions run their own Python code."""
-        self.ask = self.ask_in_step = self.ask_async = self.not_in_rust
+        self.ask = self.ask_in_step = self.ask_async = self.steps = self.async_steps = self.not_in_rust
 
     # The calls.
 
@@ -375,6 +379,59 @@ class Rules:
                     await value
         value = self._end(name, args, values, message)
         return await value if "python" in message else value
+
+    def steps(self, name, args, home):
+        """The call of a generator, also of one that `contextlib.contextmanager` makes a scope of."""
+        if get_ident() == self.receiver:
+            return (yield from self.not_in_rust(name, args, home))
+        values = Values(args, home)
+        with Shared(self) as way:  # it can wait for its caller for a long time, so it takes no connection for itself
+            number = self._start(name, args, values, way)
+            while "call" in (message := way.get()):
+                try:
+                    if "yield" in message:
+                        self._change(name, values, message)
+                        value = yield values.dec(message["yield"])
+                    else:
+                        value = self._do(name, values, message, enter)
+                    answer = {"ok": values.result(message, value)}
+                except BaseException as error:  # Rust ends the function with it, also when the caller stops early
+                    answer = {"error": values.enc_error(error)}
+                self._answer(way, number, name, values, message, answer)
+            for scope in reversed([*values.scopes]):
+                self._leave(values, {**message, "leave": scope})
+        if "python" in message:
+            return (yield from self.not_in_rust(name, args, home))
+        return self._end(name, args, values, message)
+
+    async def async_steps(self, name, args, home):
+        """The same for an `async` generator. It works in step with the event loop."""
+        values = Values(args, home)
+        with Shared(self) as way:
+            number = self._start(name, args, values, way)
+            while "call" in (message := way.get()):
+                try:
+                    if "yield" in message:
+                        self._change(name, values, message)
+                        value = yield values.dec(message["yield"])
+                    else:
+                        value = self._do(name, values, message, enter_async)
+                        value = await value if waits(message, value) else value
+                    answer = {"ok": values.result(message, value)}
+                except BaseException as error:
+                    if sys.is_finalizing():
+                        raise
+                    answer = {"error": values.enc_error(error)}
+                self._answer(way, number, name, values, message, answer)
+            for scope in reversed([*values.scopes]):
+                value = self._leave(values, {**message, "leave": scope})
+                if inspect.isawaitable(value):
+                    await value
+        if "python" in message:
+            async for value in self.not_in_rust(name, args, home):
+                yield value
+            return
+        self._end(name, args, values, message)
 
     async def ask_async(self, name, args, home):
         """The call of an `async` function. Rust can have more than one Python function at work at the same time."""
@@ -625,13 +682,25 @@ async def ask_rust_in_step():
     return await "ferrmes".ask_in_step("name", locals(), globals())
 
 
+def steps_of_rust():
+    return (yield from "ferrmes".steps("name", locals(), globals()))
+
+
+def async_steps_of_rust():  # not an `async` generator itself, because Python has no `yield from` for these
+    return "ferrmes".async_steps("name", locals(), globals())
+
+
 def new_code(rules, function, name, in_step):
-    """The code of a function with the same parameters that only asks Rust. It is one of the three functions above, and
+    """The code of a function with the same parameters that only asks Rust. It is one of the five functions above, and
     a compiler for each of the thousands of functions would make the start of the gateway longer."""
     old = function.__code__
     ask = ask_rust
     if inspect.iscoroutinefunction(function):
         ask = ask_rust_in_step if in_step else ask_rust_async
+    elif inspect.isgeneratorfunction(function):
+        ask = steps_of_rust
+    elif inspect.isasyncgenfunction(function):
+        ask = async_steps_of_rust
     code, parts = ask.__code__, {"ferrmes": rules, "name": name}
     of_parameters = old.co_flags & (inspect.CO_VARARGS | inspect.CO_VARKEYWORDS)
     names = old.co_varnames[:old.co_argcount + old.co_kwonlyargcount + of_parameters.bit_count()]

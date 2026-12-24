@@ -499,6 +499,19 @@ impl Call {
         self.ask(method, message).await
     }
 
+    /// Gives a value to the caller, as `yield value` does, and waits until the caller goes on. The function is a
+    /// generator of Python, or a scope that `contextlib.contextmanager` makes. An error is one that the caller throws
+    /// into it, such as the error that ends a scope, or `GeneratorExit` when the caller stops early. The result is what
+    /// the caller sends, mostly `None`.
+    pub(super) async fn give<T: DeserializeOwned>(
+        &self,
+        value: impl Serialize,
+    ) -> Result<T, HermesError> {
+        let value = serde_json::to_value(value)
+            .map_err(|error| HermesError::new("builtins:TypeError", error.to_string()))?;
+        self.ask("yield", json!({"yield": value})).await.0
+    }
+
     async fn ask<T: DeserializeOwned>(
         &self,
         method: &str,
