@@ -32,54 +32,6 @@ fn anchors(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
-/// `pm.extras:_importable`
-fn importable(mut locals: Locals) -> BoxFuture<'static, Result> {
-    Box::pin(async move {
-        let world = &locals.world();
-        let anchor = locals.take("anchor");
-        let sys = world.look_up("sys").await?;
-        if contains(world, &world.get(&sys, "modules").await?, &anchor).await? {
-            return Ok(Val::Bool(true));
-        }
-        let mut done_1 = block(async {
-            return Ok(Flow::Return(Val::Bool(
-                !call(
-                    world,
-                    "importlib.util:find_spec",
-                    Args::new([anchor.clone()]),
-                )
-                .await?
-                .is_none(),
-            )));
-        })
-        .await;
-        if let Err(error_2) = &done_1 {
-            let error_2 = error_2.clone();
-            if takes(
-                world,
-                &error_2,
-                &Val::tuple([
-                    world.name("builtins:ImportError")?,
-                    world.name("builtins:ValueError")?,
-                ]),
-            )
-            .await?
-            {
-                done_1 = block(async {
-                    return Ok(Flow::Return(Val::Bool(false)));
-                })
-                .await;
-            }
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        Ok(Val::None)
-    })
-}
-
 /// `pm.extras:available`
 fn available(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -2742,7 +2694,6 @@ fn pre_pm_baseline(mut locals: Locals) -> BoxFuture<'static, Result> {
 
 pub(super) static NAMES: Names = &[
     code!("pm.extras:_anchors", anchors),
-    code!("pm.extras:_importable", importable),
     code!("pm.extras:available", available),
     code!("pm.extras:_platform_gates", platform_gates),
     code!("pm.extras:extra_supported", extra_supported),

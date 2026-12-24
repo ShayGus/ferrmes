@@ -29,6 +29,52 @@ fn service_call(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// The Python libraries of the chat apps. Crates do their work in this program, so an app is there without its library.
+const IN_RUST: [&str; 18] = [
+    "Crypto",
+    "aiohttp_socks",
+    "aiosqlite",
+    "asyncpg",
+    "base58",
+    "discord",
+    "google.auth",
+    "google.cloud.pubsub_v1",
+    "google_auth_httplib2",
+    "google_auth_oauthlib.flow",
+    "googleapiclient",
+    "markdown",
+    "mautrix",
+    "microsoft_teams.apps",
+    "olm",
+    "slack_bolt",
+    "telegram",
+    "unpaddedbase64",
+];
+
+/// `pm.extras:_importable`: is this library there?
+fn importable(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let anchor = locals.take("anchor");
+        let name = anchor.to_text();
+        if IN_RUST.contains(&name.as_str()) {
+            return Ok(true.into());
+        }
+        match call(world, "importlib.util:find_spec", Args::new([anchor])).await {
+            Ok(found) => Ok((!matches!(found, Val::None)).into()),
+            Err(error)
+                if matches!(
+                    error.class(),
+                    "builtins:ImportError" | "builtins:ModuleNotFoundError" | "builtins:ValueError"
+                ) =>
+            {
+                Ok(false.into())
+            }
+            Err(error) => Err(error),
+        }
+    })
+}
+
 /// A function that only Windows has. Python fails in it on another computer too, because `ctypes` has no `windll` there.
 fn only_windows(_: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async {
@@ -48,5 +94,6 @@ pub(super) static NAMES: Names = &[
         "hermes_platform.host.facts:_windows_ram_total",
         only_windows
     ),
+    code!("pm.extras:_importable", importable),
     code!("pm.filesystem:_AclApi.standard_user_token", only_windows),
 ];

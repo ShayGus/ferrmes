@@ -3,35 +3,17 @@
 
 use std::{
     collections::HashMap,
+    path::Path,
     sync::{Arc, LazyLock, Mutex},
 };
 
-use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Native, Object, Result, Val, World};
+use ferrmes_objects::{Args, Error, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
 use serde_json::Value;
 
+use crate::{HERMES, WORLD, names};
+
 type Later<'a, T = Val> = BoxFuture<'a, Result<T>>;
-
-static WORLD: LazyLock<World> = LazyLock::new(|| {
-    let world = World::new(names());
-    world.set_root(HERMES);
-    world
-});
-
-const HERMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-kit/hermes");
-
-/// A helper of Hermes that is in a package above this one.
-const HELPERS: Names = &[(
-    "hermes_cli._startup_fast:project_root_str",
-    Native::Function(|_, _| Box::pin(async { Ok(HERMES.into()) })),
-)];
-
-fn names() -> impl Iterator<Item = Names> {
-    let own = [CONTEXT_NAMES, HELPERS].into_iter();
-    let library = ferrmes_stdlib::NAMES.iter().copied();
-    own.chain(library)
-        .chain(ferrmes_storage::NAMES.iter().copied())
-}
 
 /// The classes that a class comes from.
 static BASES: LazyLock<HashMap<&str, &[&str]>> = LazyLock::new(|| {
@@ -124,7 +106,10 @@ fn is_module(name: &str) -> bool {
     let mut all = names()
         .flatten()
         .map(|(name, _)| name.split_once(':').unwrap_or_default().0);
+    let file = Path::new(HERMES).join(name.replace('.', "/"));
     name == "builtins"
+        || file.is_dir()
+        || file.with_extension("py").is_file()
         || all.any(|module| {
             module == name
                 || module
@@ -142,13 +127,13 @@ pub(crate) async fn field(value: &Val, name: &str) -> Result {
                 return Ok(named(module, true));
             }
             let name = format!("{}:{name}", own.name);
-            return module_value(&name);
+            return module_value(&name).await;
         }
         let mut classes = vec![own.name.clone()];
         while let Some(class) = classes.pop() {
             let whole = format!("{class}.{name}");
             if WORLD.name(&whole).is_ok() {
-                return module_value(&whole);
+                return module_value(&whole).await;
             }
             classes.extend(
                 BASES
@@ -184,8 +169,11 @@ pub(crate) async fn field(value: &Val, name: &str) -> Result {
     }))
 }
 
-fn module_value(name: &str) -> Result {
-    WORLD.name(name)
+async fn module_value(name: &str) -> Result {
+    match WORLD.name(name) {
+        Ok(value) => Ok(value),
+        Err(_) => WORLD.look_up(name).await,
+    }
 }
 
 /// `object.name` for a method.

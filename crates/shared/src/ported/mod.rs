@@ -43,6 +43,7 @@ mod hermes_cli_config;
 mod hermes_cli_process_identity;
 mod hermes_constants;
 mod hermes_dir_acl;
+mod hermes_logging;
 mod hermes_startup_watchdog;
 mod hermes_state_loop_guard;
 mod hermes_yaml;
@@ -134,6 +135,7 @@ pub static NAMES: &[Names] = &[
     hermes_cli_process_identity::NAMES,
     hermes_constants::NAMES,
     hermes_dir_acl::NAMES,
+    hermes_logging::NAMES,
     hermes_startup_watchdog::NAMES,
     hermes_state_loop_guard::NAMES,
     hermes_yaml::NAMES,

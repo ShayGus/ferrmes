@@ -2382,8 +2382,16 @@ dependencies = [
 name = "ferrmes-shared"
 version = "0.1.0"
 dependencies = [
+ "ferrmes-access",
+ "ferrmes-base",
+ "ferrmes-helpers",
  "ferrmes-objects",
  "ferrmes-stdlib",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
