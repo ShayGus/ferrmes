@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Records which functions of Hermes run in a real gateway, and writes them into `lists/ran.tsv`.
 
-usage: ran.py [-k NAME] [-j N]
+usage: ran.py [-k NAME] [-j N] [FERRMES]
 
 This runs the cases of `oracle/` and the requests below with the gateway of Hermes. In each program of Hermes the module
 `sys.monitoring` of Python reports the first call of each function of the gateway. The list has one line for each
 function that ran, with the number of the cases in which it ran, so it shows what each gateway needs and what is rare.
 
 A function that is not in the list can still run in a gateway. `not_reached.py` finds those that cannot.
+With a ferrmes program, the cases run with it in the place of the gateway, and `lists/ran_in_python.tsv` gets the
+functions that Python still runs. The others of `lists/ran.tsv` are in Rust, alone or as a part of a larger function.
 `-k` runs only the cases with this text in the name, and prints the list. It does not write it.
 """
 import argparse
@@ -27,6 +29,8 @@ import world as worlds  # noqa: E402
 
 LIST = KIT / "lists" / "ran.tsv"
 HEAD = "# test-kit/ran.py writes this list: the functions that ran in real gateways, and in how many of {} cases.\n"
+LEFT = KIT / "lists" / "ran_in_python.tsv"
+HEAD_OF_LEFT = "# test-kit/ran.py FERRMES writes this list: the functions that Python still ran with ferrmes, and in how many of {} cases.\n"
 FOLDERS = ("gateway", "tui_gateway", "plugins/platforms")
 # Python loads this in each program of Hermes, and then the module with the same name that it hides.
 RECORDER = '''
@@ -118,7 +122,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("-k", default="", help="only the cases with this text in the name")
     parser.add_argument("-j", type=int, default=3)
+    parser.add_argument("ferrmes", nargs="?")
     options = parser.parse_args()
+    command = [str(Path(options.ferrmes).absolute() if options.ferrmes else worlds.HERMES / "hermes")]
     cases = {**oracle.cases(), "what_a_terminal_asks": what_a_terminal_asks}
     cases = {name: case for name, case in cases.items() if options.k in name}
     assert cases, "no case has this name"
@@ -136,7 +142,7 @@ def main():
         def run(name, case):
             now.folder = top / name
             now.folder.mkdir()
-            result = oracle.run(case, [str(worlds.HERMES / "hermes")])
+            result = oracle.run(case, command)
             return result["failed"][-1] if type(result) is dict and "failed" in result else None
 
         start = worlds.World.__init__
@@ -158,11 +164,11 @@ def main():
         if name := modules[path].get(int(line)):
             module = Path(path).relative_to(HERMES.resolve()).with_suffix("").as_posix().removesuffix("/__init__")
             lines.append(f"{module.replace('/', '.')}:{name}\t{count}\n")
-    text = HEAD.format(len(cases)) + "".join(sorted(lines))
+    text = (HEAD_OF_LEFT if options.ferrmes else HEAD).format(len(cases)) + "".join(sorted(lines))
     if options.k:
         print(text, end="")
     else:
-        LIST.write_text(text)
+        (LEFT if options.ferrmes else LIST).write_text(text)
     print(f"{len(lines)} functions ran", file=sys.stderr)
 
 

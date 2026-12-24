@@ -4,12 +4,12 @@ use serde_json::{Map, Value, json};
 
 use super::super::{
     command::text,
-    discard::storage,
     loose::{is_local, to_text},
     step::{Step, read},
 };
 use super::if_known;
 use crate::gateway::{
+    busy::storage,
     python::strip,
     rules::{
         HermesError, Rule,

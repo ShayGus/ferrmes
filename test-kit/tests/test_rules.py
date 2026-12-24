@@ -1,7 +1,9 @@
 """The Python side of the functions that Rust has, with a small Rust side in this file. It needs no Hermes."""
 import asyncio
 import fractions
+import gc
 import importlib.util
+import socket
 import sys
 import types
 import unittest
@@ -259,6 +261,39 @@ class RulesTest(unittest.TestCase):
 
         self.rust = lambda message: [self.call("leave") if "name" in message else {"error": message["error"], "set": {}}]
         self.assertEqual(asyncio.run(run()), "still there")
+
+    def test_the_thread_that_receives_leaves_the_garbage_to_the_others(self):
+        ours, connection = socket.socketpair()
+        ours.sendall('{"id": 1}\n{"id": 2}\n{"id": 3, "ok": "h\N{LATIN SMALL LETTER E WITH ACUTE}"}\n{"id"'.encode())
+        ours.close()
+        seen, collections = [], []
+
+        def note(*_):
+            collections.append(len(seen))
+
+        def receive(message):
+            seen.append(message)
+            message["more"] = [[] for _ in range(20 * gc.get_threshold()[0])]
+
+        self.rules.receive = receive
+        gc.callbacks.append(note)
+        try:
+            self.rules.receive_all(connection)
+            at_the_end = list(collections)
+        finally:
+            gc.callbacks.remove(note)
+            connection.close()
+        self.assertEqual([(message["id"], message.get("ok")) for message in seen], [(1, None), (2, None), (3, "h\xe9")])
+        self.assertEqual(at_the_end, [])
+        self.assertTrue(gc.isenabled())
+
+    def test_a_large_whole_number_keeps_its_value(self):
+        values = rules.Codec()
+        for number in (0, -(2**63), 2**64 - 1):
+            self.assertEqual(values.enc(number), number)
+        for number in (2**64, -(2**63) - 1, 10**400):
+            self.assertEqual(list(values.enc(number)), ["$int"])
+            self.assertEqual(values.dec(values.enc(number)), number)
 
     def test_each_profile_has_its_own_copy_of_a_chat_app(self):
         """Hermes gives the files of a chat app another name in each profile. A rule has the name of the file."""

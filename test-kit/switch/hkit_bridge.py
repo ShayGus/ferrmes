@@ -72,12 +72,11 @@ class Bridge:
         answers = connection.makefile("r", encoding="utf-8")
         self.lines, self.pid = connection.makefile("w", encoding="utf-8"), getpid()
         self.rules.table = loads(answers.readline())["table"]
-        start_new_thread(self._read, (answers,))
+        start_new_thread(self._read, (connection,))
 
-    def _read(self, answers):
+    def _read(self, connection):
         try:
-            for line in answers:
-                self.rules.receive(loads(line))
+            self.rules.receive_all(connection)
         finally:
             self.pid = None  # the next call starts it again
             problem = {"$": "builtins:RuntimeError", "args": ["the Rust program ended"]}

@@ -170,7 +170,7 @@ async fn live_chat<'a>(owner: &Live<'a>, near: &Live<'_>) -> Step<Option<Live<'a
 }
 
 /// The database of the profile that this `SessionAuthority` serves.
-async fn storage<'a>(owner: &Live<'a>) -> Step<Live<'a>> {
+pub(super) async fn storage<'a>(owner: &Live<'a>) -> Step<Live<'a>> {
     let find = "gateway.session_persistence:authority_persistence";
     owner.other(find).part_of("", [owner]).await
 }

@@ -38,6 +38,7 @@ things that the function reads, see `Rule` in `mod.rs`. Rust can write `{"$need"
 """
 import asyncio
 import functools
+import gc
 import importlib
 import inspect
 import itertools
@@ -271,6 +272,25 @@ class Rules:
         """Takes a message from Rust. It can come from any thread."""
         if put := self.calls.get(message["id"]):
             put(message)
+
+    def receive_all(self, connection):
+        """Takes all messages of this connection until it ends. One thread does this for all calls, so it must never wait
+        for a call. Python collects garbage in the thread that makes the next object, and a `weakref.finalize` of
+        Hermes can then call Rust or wait for a lock. So garbage has to wait while this thread makes objects."""
+        receive, is_on, off, on, parts = connection.recv, gc.isenabled, gc.disable, gc.enable, []
+        while data := receive(1 << 16):  # this line makes no object that the garbage collection counts
+            was_on = is_on()
+            off()
+            try:
+                end, line_end, rest = data.rpartition(b"\n")
+                if line_end:
+                    for line in b"".join([*parts, end]).split(b"\n"):
+                        self.receive(json.loads(line.decode()))
+                    parts.clear()
+                parts.append(rest)
+            finally:
+                if was_on:
+                    on()
 
     def way(self):
         """The way for a call that waits with its whole thread."""
