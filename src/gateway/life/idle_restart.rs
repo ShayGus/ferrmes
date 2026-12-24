@@ -5,6 +5,7 @@
 
 use serde_json::{Value, json};
 
+use super::objects::is_on;
 use crate::gateway::{
     commands::step::{Step, except, log_error},
     python::{first_letters, is_true, number, str_of},
@@ -361,13 +362,9 @@ async fn open_work(runner: &Live<'_>) -> Step<String> {
 
 /// Whether nothing is open that the restart must wait for.
 async fn is_idle(runner: &Live<'_>) -> Step<bool> {
-    let count: i64 = runner.call("_awaitable_work_count", ()).await?;
-    Ok(count <= 0 && !is_true(&runner.function(UNITS, [runner]).await?))
-}
-
-async fn is_on(runner: &Live<'_>, name: &str) -> Step<bool> {
-    let value: Option<Value> = runner.known_field(name).await?;
-    Ok(value.is_some_and(|value| is_true(&value)))
+    let count: Value = runner.call("_awaitable_work_count", ()).await?;
+    let is_open = number(&count).is_some_and(|count| count > 0.0);
+    Ok(!is_open && !is_true(&runner.function(UNITS, [runner]).await?))
 }
 
 /// Whether the stop has begun. Then nobody can change the restart any more.

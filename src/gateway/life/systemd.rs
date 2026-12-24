@@ -44,7 +44,8 @@ pub(super) const RULES: &[Rule] = &[
         let message: String = call.get("message").unwrap_or_default();
         let has_both = !address.is_empty() && !message.is_empty();
         Some((has_both && send(&address, &message).is_ok()).into())
-    }),
+    })
+    .alone(),
     flow!(
         "gateway.systemd_notify:extend_start_timeout",
         |call, seconds: Value| async {

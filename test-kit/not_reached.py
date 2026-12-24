@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Finds the functions of the older terminal server (`tui_gateway`) that a running gateway cannot reach.
+"""Finds the functions of the older terminal server (`tui_gateway`) that a running gateway on Linux cannot reach.
 
 usage: not_reached.py [--write] [--way FUNCTION]
 
@@ -30,6 +30,8 @@ calls it, and a rare path, an error or a client of another kind never hides one.
   for the group chats of the older server, and a gateway has its own (`gateway/session_hosted_rpc.py`). `ComputeHost` is
   a helper program for the turns of an open chat of the older server.
 
+The list also has functions of the gateway itself, see `OF_THE_GATEWAY`.
+
 `--write` writes `lists/not_reached.tsv`, which `pieces.py` reads. `--way` prints how a gateway reaches a function.
 """
 import argparse
@@ -40,7 +42,7 @@ import dataclasses
 import json
 import re
 
-from pieces import HERMES, KIT, method
+from pieces import HERMES, KIT, functions as functions_of, method
 
 LIST = KIT / "lists" / "not_reached.tsv"
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -58,13 +60,31 @@ PROGRAMS = {
     "tui_gateway.entry": "It is the program of the older server alone, and Hermes starts it only in tests",
     "tui_gateway.slash_worker": NO_CHAT,
 }
+# Parts of the gateway itself. This does not follow them. A person read the ways to them in Hermes v1.0.8.
+WINDOWS = "It is for Windows only"
+BY_SYSTEMD = "It is a program of its own, and systemd starts it when the gateway ends"
+OF_THE_GATEWAY = {
+    "gateway.cgroup_cleanup": (BY_SYSTEMD, "main reap_cgroup reap_foreground_scopes _live_gateway_among "
+                               "_parent_is_systemd _read_cgroup_pids"),
+    "gateway.control_socket": (WINDOWS, "windows_pipe_name _query_windows_pipe _query_windows_pipe_with_status "
+                               "GatewayControlServer._start_windows _PipeControlProtocol.__init__ "
+                               "_PipeControlProtocol.connection_made _PipeControlProtocol.data_received"),
+    "gateway.restart_launch": (WINDOWS, "spawn_windows_restart_watcher windows_restart_plan"),
+    "gateway.run_shutdown": (WINDOWS, "GatewayShutdownMixin._spawn_windows_restart_watcher"),
+    "gateway.runtime_bootstrap_windows": (WINDOWS, None),
+    "gateway.runtime_contract": ("Only tests of Hermes call it", "next_start_action"),
+    "gateway.status_taskkill": (WINDOWS, None),
+    "gateway.systemd_stop_mark": (BY_SYSTEMD, None),
+    "gateway.windows_proactor_accept": (WINDOWS, "dropped_peer GuardedAccept.__init__ GuardedAccept.__call__ "
+                                        "GuardedAccept._issue_accept"),
+}
 # These answer `session, error`, and the error is always there without an open chat.
 ASK_FOR_CHAT = {"_sess", "_sess_nowait", "_sess_building"}
 # Here `session` is a row of the list of stored chats, and `_sessions` has the logins of tool servers.
 WITH_STORED_CHATS = {"project_tree", "project_tree_paging"}
 OTHER_SESSIONS = {"mcp_oauth_sessions"}
 OPENS_CHAT = "opens a chat"
-HEAD = """# test-kit/not_reached.py writes this list: functions that run only when the older terminal server is its own program.
+HEAD = """# test-kit/not_reached.py writes this list: functions that a gateway on Linux does not run, with the reason.
 """
 
 
@@ -482,6 +502,12 @@ def main():
         else:
             reason = "Only tests of Hermes call it, or a program that is no gateway"
         lines.append(f"{name}\t{reason}.\n")
+    for module, (reason, names) in OF_THE_GATEWAY.items():
+        every = functions_of(HERMES / f"{module.replace('.', '/')}.py")
+        names = names.split() if names else every
+        if gone := set(names) - set(every):
+            raise SystemExit(f"{module} has no {', '.join(sorted(gone))}")
+        lines += [f"{module}:{name}\t{reason}.\n" for name in sorted(names)]
     print(f"{len(lines)} functions")
     if options.write:
         LIST.write_text(HEAD + "".join(lines))

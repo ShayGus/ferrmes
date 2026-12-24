@@ -99,7 +99,8 @@ pub(in crate::gateway::turn) const RULES: &[Rule] = &[
     turn!(
         "gateway.agent_cache_pressure:_cgroup_anon_bytes",
         |call| async { memory_of_group(&Live::name(call, OWN_GROUP)).await }
-    ),
+    )
+    .alone(),
     turn!(
         "gateway.agent_cache_pressure:read_anon_rss_mb",
         |call| async {
