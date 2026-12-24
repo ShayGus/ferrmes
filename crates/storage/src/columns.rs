@@ -1,54 +1,96 @@
 //! Reads the cells of a row.
 //!
-//! `SQLite` can have a value of each type in each cell, and Python takes it as it is. Rust does not, so a damaged cell
-//! counts as empty: it must not hide the rest of a chat. The log names the row and the column but never the value
-//! of the cell, because a value can be private.
+//! `SQLite` can have a value of each type in each column, and Hermes takes it as it is. A Rust field has one type, so a
+//! value of another type goes to the unusual values of the row.
 
-use ferrmes_types::Timestamp;
-use rusqlite::{Row, types::FromSql};
-use serde::de::DeserializeOwned;
-use tracing::warn;
+use ferrmes_types::{EmptyIdError, StoredValue, UnusualValues};
+use rusqlite::{Error, Row, types::ValueRef};
 
-use crate::hermes_format::json;
-
-/// The value of a cell. `None` if it is empty or damaged.
-pub(crate) fn value<T: FromSql>(row: &Row<'_>, column: &str) -> rusqlite::Result<Option<T>> {
-    Option::column_result(row.get_ref(column)?).or_else(|_| {
-        warn!(column, "a stored value is damaged, so it is not used");
-        Ok(None)
-    })
+/// The cells of a row, and the values that have no place in a field.
+pub(crate) struct Cells<'row> {
+    row: &'row Row<'row>,
+    unusual: UnusualValues,
 }
 
-/// An id. `None` also if the text is empty.
-pub(crate) fn id<T: TryFrom<String>>(row: &Row<'_>, column: &str) -> rusqlite::Result<Option<T>> {
-    let text = value::<String>(row, column)?;
-    Ok(text.and_then(|text| T::try_from(text).ok()))
-}
+impl<'row> Cells<'row> {
+    /// Python stops the whole read at a text that is not UTF-8, also in a column that nobody uses.
+    pub(crate) fn new(row: &'row Row<'row>) -> rusqlite::Result<Self> {
+        for place in 0..row.as_ref().column_count() {
+            if let ValueRef::Text(text) = row.get_ref(place)? {
+                str::from_utf8(text).map_err(|error| Error::Utf8Error(place, error))?;
+            }
+        }
+        Ok(Self {
+            row,
+            unusual: UnusualValues::new(),
+        })
+    }
 
-/// A time. `None` also if the number cannot be the time of a chat.
-pub(crate) fn timestamp(row: &Row<'_>, column: &str) -> rusqlite::Result<Option<Timestamp>> {
-    let Some(seconds) = value::<f64>(row, column)? else {
-        return Ok(None);
-    };
-    if let Ok(time) = Timestamp::try_from(seconds) {
-        Ok(Some(time))
-    } else {
-        warn!(column, "a stored time is damaged, so it is not used");
+    pub(crate) fn get(&self, column: &str) -> rusqlite::Result<ValueRef<'row>> {
+        self.row.get_ref(column)
+    }
+
+    pub(crate) fn text(&mut self, column: &'static str) -> rusqlite::Result<Option<String>> {
+        let cell = self.get(column)?;
+        if let Ok(text) = cell.as_str_or_null() {
+            return Ok(text.map(str::to_owned));
+        }
+        self.keep_cell(column, cell);
         Ok(None)
+    }
+
+    pub(crate) fn integer(&mut self, column: &'static str) -> rusqlite::Result<Option<i64>> {
+        let cell = self.get(column)?;
+        if let Ok(number) = cell.as_i64_or_null() {
+            return Ok(number);
+        }
+        self.keep_cell(column, cell);
+        Ok(None)
+    }
+
+    /// A text that has a type of its own, and that type has no empty text.
+    pub(crate) fn id<T>(&mut self, column: &'static str) -> rusqlite::Result<Option<T>>
+    where
+        T: TryFrom<String, Error = EmptyIdError>,
+    {
+        let id = self.text(column)?.map(T::try_from);
+        if let Some(Err(EmptyIdError)) = id {
+            self.keep(column, StoredValue::Text(String::new()));
+        }
+        Ok(id.and_then(Result::ok))
+    }
+
+    /// `bool(cell)`.
+    pub(crate) fn flag(&self, column: &str) -> rusqlite::Result<bool> {
+        self.get(column).map(is_truthy)
+    }
+
+    pub(crate) fn keep(&mut self, column: &'static str, value: StoredValue) {
+        self.unusual.insert(column, value);
+    }
+
+    pub(crate) fn keep_cell(&mut self, column: &'static str, cell: ValueRef<'_>) {
+        let value = match cell {
+            ValueRef::Null => return,
+            ValueRef::Integer(number) => StoredValue::Integer(number),
+            ValueRef::Real(number) => StoredValue::Real(number),
+            ValueRef::Text(text) => StoredValue::Text(String::from_utf8_lossy(text).into_owned()),
+            ValueRef::Blob(bytes) => StoredValue::Bytes(bytes.to_vec()),
+        };
+        self.keep(column, value);
+    }
+
+    pub(crate) fn into_unusual(self) -> UnusualValues {
+        self.unusual
     }
 }
 
-/// The value of a JSON text. An empty or damaged cell gives the default.
-pub(crate) fn json<T: DeserializeOwned + Default>(
-    row: &Row<'_>,
-    column: &str,
-) -> rusqlite::Result<T> {
-    let Some(text) = value::<String>(row, column)? else {
-        return Ok(T::default());
-    };
-    // The error itself can have a part of the text in it.
-    Ok(json::from_str(&text).unwrap_or_else(|_| {
-        warn!(column, "a stored JSON value is damaged, so it is not used");
-        T::default()
-    }))
+/// `bool(cell)`: Python counts zero and an empty text as false.
+pub(crate) fn is_truthy(cell: ValueRef<'_>) -> bool {
+    match cell {
+        ValueRef::Null => false,
+        ValueRef::Integer(number) => number != 0,
+        ValueRef::Real(number) => number != 0.0,
+        ValueRef::Text(bytes) | ValueRef::Blob(bytes) => !bytes.is_empty(),
+    }
 }

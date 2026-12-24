@@ -15,18 +15,24 @@
 //! ```
 
 mod ids;
+mod json;
 mod message;
 mod session;
 mod timestamp;
+mod unusual;
 
 pub use ids::{
     EmptyIdError, MessageId, MessageUid, PlatformMessageId, SessionId, Source, ToolCallId,
     ToolCallUid,
 };
+pub use json::{Json, JsonError, JsonObject};
 pub use message::{
     AssistantMessage, BatchMessage, CallUids, Content, Effect, Message, MessageDetails,
     MessageLinks, NewMessage, OtherMessage, ProviderJson, Reasoning, Role, StoredMessage,
     SystemMessage, ToolCall, ToolCallUids, ToolMessage, UserMessage,
 };
+/// Text that can have half of a surrogate pair, as a text of Python can.
+pub use rustpython_wtf8::{Wtf8, Wtf8Buf};
 pub use session::{ModelConfig, NewSession, Route, Session, SessionDetails};
-pub use timestamp::{InvalidTimestampError, Timestamp};
+pub use timestamp::Timestamp;
+pub use unusual::{StoredValue, UnusualValues};

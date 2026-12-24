@@ -1,6 +1,6 @@
 use std::{io, path::PathBuf};
 
-use ferrmes_types::SessionId;
+use ferrmes_types::{JsonError, SessionId};
 use rusqlite::ErrorCode;
 
 /// Why the database did not do its work. After an error of a write, the file is as it was before.
@@ -20,6 +20,8 @@ pub enum StoreError {
     ClosedByCompression(SessionId),
     #[error("a whole number as content must fit into 64 bits with a sign")]
     ContentIntegerOutOfRange,
+    #[error("an id or a provider text has half of a surrogate pair, and the file cannot keep it")]
+    HalfCharacter,
     #[error("a message needs the name of a role")]
     NoRole,
     #[error(
@@ -28,8 +30,8 @@ pub enum StoreError {
     Locked,
     #[error("state.db does not work")]
     Sqlite(#[source] rusqlite::Error),
-    #[error("cannot write a value as JSON")]
-    Json(#[from] serde_json::Error),
+    #[error("state.db has JSON that Hermes cannot read either")]
+    Json(#[from] JsonError),
 }
 
 impl From<rusqlite::Error> for StoreError {

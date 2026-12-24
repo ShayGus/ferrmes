@@ -10,7 +10,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-serde.workspace = true
+indexmap = "2.15.0"
+# Python texts can have half of a surrogate pair, and a `String` cannot.
+rustpython-wtf8.workspace = true
 # Hermes keeps the order of the names in an object, so the same must hold here.
 serde_json = { workspace = true, features = ["preserve_order"] }
 thiserror.workspace = true

@@ -52,16 +52,19 @@ The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and
 - A second save of a chat fills only the values that are missing. A deleted chat does not come back.
 - Each message and each tool call gets a fixed name, and a tool result gets the name of its call.
 - A group of messages is saved completely or not at all.
-- A damaged value in the file does not hide the rest of the chat.
+- A damaged value in the file comes back as Hermes gives it: bytes in place of a text, a text in place of a number. A text that is not UTF-8 stops the read, as in Python.
+- JSON keeps all that Python can hold: half of a surrogate pair (a broken Unicode character), numbers of any size, `NaN` and thousands of levels.
+- The log gets the same lines as the log of Hermes.
 
-The other functions of the Hermes storage are not ported: titles and lists of chats, search, repair and removal of messages, shorter copies of long chats, routes, tasks and locks. Known differences from Hermes:
+The other functions of the Hermes storage are not ported: titles and lists of chats, search, repair and removal of messages, shorter copies of long chats, routes, tasks and locks. These parts of the functions above are not ported yet either:
 
 - A new file always gets a write-ahead log, a second file for the newest changes. Hermes does not use one on a network disk, or on a Windows disk in WSL, because it can damage the file there. ferrmes does not check the disk yet, and does not read the `database` settings of `config.yaml`.
 - A file of an older Hermes is refused with a clear message. Hermes itself changes such a file to the new form at its next start.
 - Two kinds of user messages are stored without `display_identity`, the check sum that finds copies of a message: a user message that starts like a summary of Hermes and has its full end mark, or has such a start after the delimiter; and a message into a running turn that has its own text for the model. Hermes adds a missing check sum itself.
-- Half of a surrogate pair (a broken Unicode character) in stored JSON is read as U+FFFD. An integer above 64 bits is read as a floating point number. JSON with `NaN`, or with more than 127 levels, counts as damaged.
-- After the last valid second in 2103, further messages of a group get the same time.
-- A cell with a value that makes no sense, such as a text in place of a time or a negative number of tokens, is read as empty. Python gives the wrong value back.
+- Hermes does more when it opens a file. It makes the folder, moves a file aside that is empty or no database, repairs a damaged one, and sees when another program replaces the file. ferrmes needs the folder and refuses a file that it cannot use.
+- Hermes does maintenance while it writes: after each 50 writes it copies the write-ahead log into the file, and after each 1000 writes it joins parts of the search index.
+
+One difference stays: Python stops at JSON with too many levels. The number depends on the size of its stack, and it was about 65,000 in a test. ferrmes reads each number of levels.
 
 ## Contract of the program today
 

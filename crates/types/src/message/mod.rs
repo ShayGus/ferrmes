@@ -7,10 +7,10 @@ mod tool;
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
-
-use crate::{MessageId, MessageUid, PlatformMessageId, Timestamp, ToolCallId, ToolCallUid};
+use crate::{
+    JsonObject, MessageId, MessageUid, PlatformMessageId, Timestamp, ToolCallId, ToolCallUid,
+    UnusualValues,
+};
 
 pub use assistant::{AssistantMessage, ProviderJson, Reasoning, ToolCall};
 pub use content::Content;
@@ -50,7 +50,7 @@ pub struct OtherMessage {
     pub tool_calls: Vec<ToolCall>,
     pub reasoning: Reasoning,
     pub finish_reason: Option<String>,
-    pub token_count: Option<u64>,
+    pub token_count: Option<i64>,
     pub call_id: Option<ToolCallId>,
     pub tool_name: Option<String>,
     pub effect: Option<Effect>,
@@ -153,7 +153,7 @@ impl From<OtherMessage> for Message {
 #[derive(Clone, Debug, PartialEq)]
 pub struct NewMessage {
     pub body: Message,
-    /// `None` takes the time of the write.
+    /// `None` takes the time of the write, and so does a time that is not [trusted](Timestamp::is_trusted).
     pub timestamp: Option<Timestamp>,
     /// `None` gets a new one.
     pub uid: Option<MessageUid>,
@@ -196,11 +196,13 @@ impl<T: Into<NewMessage>> From<T> for BatchMessage {
 pub struct StoredMessage {
     pub id: MessageId,
     pub body: Message,
-    /// `None` if the stored time is damaged.
+    /// `None` if the stored value is no number.
     pub timestamp: Option<Timestamp>,
     pub uid: Option<MessageUid>,
     pub details: MessageDetails,
     pub links: MessageLinks,
+    /// The field of each of these values is empty.
+    pub unusual: UnusualValues,
 }
 
 /// What a message of each role can have besides its content.
@@ -215,7 +217,7 @@ pub struct MessageDetails {
     pub api_content: Option<String>,
     /// How to show the message to a person, for example `steer` or `hidden`. Plugins add their own kinds.
     pub display_kind: Option<String>,
-    pub display_metadata: Map<String, Value>,
+    pub display_metadata: JsonObject,
 }
 
 /// How a message belongs to other messages.
@@ -233,8 +235,7 @@ pub struct MessageLinks {
 pub type ToolCallUids = BTreeMap<ToolCallId, CallUids>;
 
 /// The fixed ids for one id of a provider.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CallUids {
     /// All calls with the id have this one.
     One(ToolCallUid),
@@ -265,7 +266,7 @@ mod tests {
     #[test]
     fn a_value_that_the_role_has_no_place_for_is_kept() {
         let user = OtherMessage {
-            tool_calls: vec![Value::Null.into()],
+            tool_calls: vec![true.into()],
             ..OtherMessage::new(Role::User, "text")
         };
         let tool = OtherMessage {

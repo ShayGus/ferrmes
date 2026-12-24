@@ -121,7 +121,7 @@ These things do not work yet. The first function that needs one of them must add
 
 ## Answers for the database in Rust
 
-`store_oracle.py` does the same steps on the storage of Hermes that a Rust test does on `crates/storage`. The steps are in `crates/storage/tests/hermes/steps.json`, and the answers of Hermes in `answers.json` beside it: the errors, the rows in the file and what a read gives. The Rust test needs no Python. It replaces times of the run and random names in the same way as the script.
+`store_oracle.py` does the same steps on the storage of Hermes that a Rust test does on `crates/storage`. The steps are in `crates/storage/tests/hermes/steps.json`, and the answers of Hermes in `answers.json` beside it: the errors, the rows in the file, what a read gives, and the lines in the log. The Rust test needs no Python. It replaces times of the run and random names in the same way as the script.
 
 A fix of the Rust code never changes the steps or the answers.
 

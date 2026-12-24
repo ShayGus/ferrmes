@@ -2,8 +2,8 @@
 
 mod read;
 
-use ferrmes_types::{NewSession, Session, SessionId, Timestamp};
-use rusqlite::{OptionalExtension, Transaction, named_params};
+use ferrmes_types::{Json, NewSession, Session, SessionId, Timestamp};
+use rusqlite::{Transaction, named_params};
 use sha2::{Digest, Sha256};
 
 use crate::{
@@ -34,8 +34,8 @@ impl Store {
         let profile = profile
             .filter(|name| !is_blank(name))
             .or(own_profile.as_deref());
-        let origin = json::to_string_if_any(&route.origin)?;
-        let model_config = model_config_to_text(session)?;
+        let origin = json::object_if_any(&route.origin);
+        let model_config = model_config_to_json(session);
         self.write(|tx| {
             check_not_retired(tx, &session.id)?;
             let prompt = details.system_prompt.as_deref();
@@ -49,13 +49,13 @@ impl Store {
                 ":chat_type": route.chat_type,
                 ":thread_id": route.thread_id,
                 ":model": details.model,
-                ":model_config": model_config,
+                ":model_config": model_config.as_ref().map(Json::as_str),
                 ":system_prompt_hash": prompt_hash,
                 ":cwd": details.cwd,
                 ":profile_name": profile,
                 ":transport_profile": route.transport_profile,
                 ":git_repo_root": details.git_repo_root,
-                ":origin_json": origin,
+                ":origin_json": origin.as_ref().map(Json::as_str),
                 ":display_name": route.display_name,
                 ":started_at": Timestamp::now().as_secs_f64(),
             })?;
@@ -71,17 +71,21 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// If the file does not work.
+    /// If the file does not work, or if it has a value that Hermes cannot read either: a text that is not UTF-8, or a
+    /// whole number with more than 4300 digits in the settings.
     pub fn session(&self, id: &SessionId) -> Result<Option<Session>, StoreError> {
-        let session = self
-            .conn
+        self.conn
             .prepare_cached(
-                "SELECT s.*, COALESCE(p.prompt, s.system_prompt) AS prompt_text FROM sessions s
-                 LEFT JOIN system_prompts p ON p.hash = s.system_prompt_hash WHERE s.id = ?",
+                // Hermes reads the tool names in the same step, so a damaged text of them stops the read too.
+                "SELECT COALESCE(p.prompt, s.system_prompt) AS system_prompt,
+                     COALESCE(t.prompt, s.tool_names) AS tool_names, s.* FROM sessions s
+                 LEFT JOIN system_prompts p ON p.hash = s.system_prompt_hash
+                 LEFT JOIN system_prompts t ON t.hash = s.tool_names WHERE s.id = ?",
             )?
-            .query_row([id.as_str()], |row| read::session(id, row))
-            .optional()?;
-        Ok(session)
+            .query([id.as_str()])?
+            .next()?
+            .map(|row| read::session(id, row))
+            .transpose()
     }
 }
 
@@ -116,17 +120,17 @@ fn delete_unused_prompts(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// The settings as text. A chat that replaced another one is the chat itself, also if its settings say that another
+/// The settings for their cell. A chat that replaced another one is the chat itself, also if its settings say that another
 /// chat gave it a task: Hermes hides a chat with such a mark from the lists.
-fn model_config_to_text(session: &NewSession) -> serde_json::Result<Option<String>> {
+fn model_config_to_json(session: &NewSession) -> Option<Json> {
     let config = &session.model_config;
     let has = |name| config.get(name).is_some_and(|value| !value.is_null());
     let session_key = session.details.route.session_key.as_deref();
     let has_route = session_key.is_some_and(|key| !key.is_empty());
     if has_route && has(RESET_FROM) && has(DELEGATE_FROM) {
         let mut config = config.clone();
-        config.shift_remove(DELEGATE_FROM);
-        return json::to_string_if_any(&config);
+        config.remove(DELEGATE_FROM);
+        return json::object_if_any(&config);
     }
-    json::to_string_if_any(config)
+    json::object_if_any(config)
 }

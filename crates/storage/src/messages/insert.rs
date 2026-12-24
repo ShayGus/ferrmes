@@ -3,15 +3,15 @@
 use std::borrow::Cow;
 
 use ferrmes_types::{
-    Effect, MessageDetails, MessageId, MessageLinks, MessageUid, PlatformMessageId, ProviderJson,
-    Reasoning, SessionId, Timestamp, ToolCallId, ToolCallUid,
+    Effect, Json, MessageDetails, MessageId, MessageLinks, MessageUid, PlatformMessageId,
+    ProviderJson, Reasoning, SessionId, Timestamp, ToolCall, ToolCallUid,
 };
 use rusqlite::{Transaction, ffi, named_params};
 
 use super::{Fields, identity::display_identity};
 use crate::{
     StoreError,
-    hermes_format::{content_to_cell, json, provider_json_to_text},
+    hermes_format::{StoredLinks, content_to_cell, json, provider_json_to_text},
 };
 
 const INSERT: &str = include_str!("insert.sql");
@@ -41,26 +41,25 @@ impl NewRow<'_> {
             return Err(StoreError::NoRole);
         }
         let content = content_to_cell(fields.content)?;
-        let tool_calls = json::to_string_if_any(fields.tool_calls)?;
-        let identity = display_identity(
-            *fields,
-            details,
-            &content,
-            tool_calls.as_deref(),
-            self.timestamp,
-        );
+        let calls = fields.tool_calls;
+        let tool_calls: Option<Json> =
+            (!calls.is_empty()).then(|| calls.iter().map(ToolCall::as_json).collect());
+        let tool_calls = tool_calls.as_ref().map(Json::as_str);
+        let identity = display_identity(*fields, details, &content, tool_calls, self.timestamp);
         let reasoning = |field: fn(&Reasoning) -> Option<&String>| fields.reasoning.and_then(field);
         let provider_json = |field: fn(&Reasoning) -> Option<&ProviderJson>| {
             let json = fields.reasoning.and_then(field);
             json.map_or(Ok(None), provider_json_to_text)
         };
+        let call_id = fields.call_id.map(|id| id.as_wtf8().as_str());
+        let call_id = call_id.transpose().map_err(|_| StoreError::HalfCharacter)?;
         let id = tx
             .prepare_cached(INSERT)?
             .insert(named_params! {
                 ":session_id": self.session.as_str(),
                 ":role": fields.role.as_str(),
                 ":content": content,
-                ":tool_call_id": fields.call_id.map(ToolCallId::as_str),
+                ":tool_call_id": call_id,
                 ":tool_calls": tool_calls,
                 ":tool_name": fields.tool_name,
                 ":effect_disposition": fields.effect.map(Effect::as_str),
@@ -77,11 +76,11 @@ impl NewRow<'_> {
                 ":compressed_summary": details.compressed_summary,
                 ":api_content": details.api_content,
                 ":display_kind": details.display_kind,
-                ":display_metadata": self.display_metadata()?,
+                ":display_metadata": self.display_metadata().as_ref().map(Json::as_str),
                 ":display_identity": identity,
                 ":message_uid": self.uid.as_str(),
-                ":absorbed_message_uids": json::to_string_if_any(&links.absorbed)?,
-                ":tool_call_uids": json::to_string_if_any(&links.tool_calls)?,
+                ":absorbed_message_uids": links.absorbed.to_json().as_ref().map(Json::as_str),
+                ":tool_call_uids": links.tool_calls.to_json().as_ref().map(Json::as_str),
                 ":tool_call_uid": links.answered_call.as_ref().map(ToolCallUid::as_str),
             })
             .map_err(|error| self.insert_error(error))?;
@@ -98,14 +97,13 @@ impl NewRow<'_> {
         error.into()
     }
 
-    fn display_metadata(&self) -> serde_json::Result<Option<String>> {
+    fn display_metadata(&self) -> Option<Json> {
         let mut metadata = Cow::Borrowed(&self.details.display_metadata);
         if !self.data_use.is_empty() {
-            metadata
-                .to_mut()
-                .insert(DATA_USE.to_owned(), self.data_use.into());
+            let data_use = self.data_use.iter().map(|text| Json::from(text.as_str()));
+            metadata.to_mut().insert(DATA_USE, data_use.collect());
         }
-        json::to_string_if_any(metadata.as_ref())
+        json::object_if_any(&metadata)
     }
 }
 

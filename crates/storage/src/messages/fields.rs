@@ -8,7 +8,7 @@ pub(super) struct Fields<'a> {
     pub(super) tool_calls: &'a [ToolCall],
     pub(super) reasoning: Option<&'a Reasoning>,
     pub(super) finish_reason: Option<&'a str>,
-    pub(super) token_count: Option<u64>,
+    pub(super) token_count: Option<i64>,
     pub(super) call_id: Option<&'a ToolCallId>,
     pub(super) tool_name: Option<&'a str>,
     pub(super) effect: Option<&'a Effect>,

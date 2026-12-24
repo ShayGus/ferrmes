@@ -6,9 +6,15 @@
 
 HERMES is the folder with the source of Hermes. Run it with the Python of the test environment (see README.md) and with
 HERMES_HOME set to an empty folder.
+
+The steps and the answers are JSON that each program can read. Three kinds of values have a form of their own there:
+{"$json": TEXT} is a value that only Python can read from JSON, {"$bytes": HEX} is bytes, and {"error": NAME} stands in
+place of a read that Hermes refuses.
 """
 
 import json
+import logging
+import math
 import os
 import re
 import sqlite3
@@ -61,14 +67,54 @@ def schema(folder):
             print(f"{sql};")
 
 
+class Log(logging.Handler):
+    """Keeps each line that Hermes writes to its log."""
+
+    def __init__(self):
+        super().__init__()
+        self.lines = []
+
+    def emit(self, record):
+        self.lines.append(f"{record.levelname} {record.name}: {record.getMessage()}")
+
+
 def filled(record, names):
-    """The values of a record. In all fields but the content, Rust has one empty value for None, [] and {}."""
+    """The values of a record. A chat without settings always has {}, so that is left out too."""
     values = {name: getattr(record, name) for name in names}
-    return {name: value for name, value in values.items() if value is not None and (name == "content" or value not in ([], {}))}
+    return {name: shown(value) for name, value in values.items() if value is not None and (name, value) != ("model_config", {})}
+
+
+def shown(value):
+    if isinstance(value, bytes):
+        return {"$bytes": value.hex()}
+    return value if is_plain(value) else {"$json": json.dumps(value)}
+
+
+def is_plain(value, level=1):
+    """Other programs read the same value from the JSON of this one."""
+    if isinstance(value, str):
+        return not any("\ud800" <= ch <= "\udfff" for ch in value)
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, int):
+        return -(2**63) <= value < 2**64
+    if isinstance(value, dict):
+        value = [*value, *value.values()]
+    return not isinstance(value, (list, tuple)) or (level < 100 and all(is_plain(item, level + 1) for item in value))
+
+
+def given(value):
+    """The opposite of shown()."""
+    if isinstance(value, dict) and "$json" in value:
+        return json.loads(value["$json"])
+    if isinstance(value, dict) and "$bytes" in value:
+        return bytes.fromhex(value["$bytes"])
+    return value
 
 
 def new(kind, values):
     lists = {field.name for field in fields(kind) if str(field.type).startswith("tuple")}
+    values = {name: given(value) for name, value in values.items()}
     return kind(**{name: tuple(value) if name in lists else value for name, value in values.items()})
 
 
@@ -89,6 +135,8 @@ def do(store, path, step):
 
 
 def answer(scenario):
+    log = Log()
+    logging.basicConfig(handlers=[log], level=logging.NOTSET, force=True)
     with tempfile.TemporaryDirectory() as home:
         store = open_persistence(profile_scope(home=home), eager=True)
         path = Path(home) / "state.db"
@@ -102,6 +150,8 @@ def answer(scenario):
                 errors.append(type(error).__name__)
         answer = {"name": scenario["name"], "errors": errors, "stored": stored(path), "read": read(store, scenario["read"])}
         store.close()
+        if log.lines:
+            answer["log"] = log.lines
         return settled(answer, start, time.time())
 
 
@@ -109,10 +159,11 @@ def stored(path):
     """The rows as they are in the file. A value that is NULL is left out."""
     base = sqlite3.connect(path)
     base.row_factory = sqlite3.Row
+    base.text_factory = lambda text: text.decode(errors="replace")
     try:
         return {
             table: [
-                {name: value.hex() if isinstance(value, bytes) else value for name, value in dict(row).items() if value is not None}
+                {name: value.hex() if isinstance(value, bytes) else shown(value) for name, value in dict(row).items() if value is not None}
                 for row in base.execute(f"SELECT * FROM {table} ORDER BY {order}")
             ]
             for table, order in TABLES.items()
@@ -122,13 +173,20 @@ def stored(path):
 
 
 def read(store, chats):
-    return [
-        {
-            "chat": (chat := store.sessions.get(name)) and filled(chat, SESSION_FIELDS),
-            "messages": [filled(message, MESSAGE_FIELDS) for message in store.messages.read_transcript(name)],
-        }
-        for name in chats
-    ]
+    def chat(name):
+        chat = store.sessions.get(name)
+        return chat and filled(chat, SESSION_FIELDS)
+
+    def messages(name):
+        return [filled(message, MESSAGE_FIELDS) for message in store.messages.read_transcript(name)]
+
+    def or_error(read, name):
+        try:
+            return read(name)
+        except Exception as error:
+            return {"error": type(error).__name__}
+
+    return [{"chat": or_error(chat, name), "messages": or_error(messages, name)} for name in chats]
 
 
 def settled(answer, start, end):

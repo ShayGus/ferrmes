@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 
-use ferrmes_types::{Content, MessageDetails, Role, Timestamp, ToolCallId};
+use ferrmes_types::{Content, MessageDetails, Role, Timestamp, ToolCallId, Wtf8, Wtf8Buf};
 use rusqlite::types::Value as Cell;
 use sha2::{Digest, Sha256};
 
@@ -42,7 +42,7 @@ pub(super) fn display_identity(
         return None;
     }
     let (content, tool_calls) = match call_ids(fields) {
-        Some(ids) => (str_or_none_repr(None), tuple_repr(&ids)),
+        Some(ids) => (str_or_none_repr::<str>(None), tuple_repr(&ids)),
         None => (
             content_repr(fields.content, content),
             str_or_none_repr(tool_calls),
@@ -52,7 +52,7 @@ pub(super) fn display_identity(
         str_repr(fields.role.as_str()),
         content,
         float_repr(timestamp.as_secs_f64()),
-        str_or_none_repr(fields.call_id.map(ToolCallId::as_str)),
+        str_or_none_repr(fields.call_id.map(ToolCallId::as_wtf8)),
         tool_calls,
         str_or_none_repr(fields.tool_name),
     ]);
@@ -67,20 +67,21 @@ fn has_own_rule(details: &MessageDetails, content: &Content) -> bool {
 fn has_summary_request(content: &Content) -> bool {
     let text = match content {
         Content::Text(text) => Cow::Borrowed(text.as_str()),
-        Content::Parts(parts) => Cow::Owned(
-            parts
+        Content::Json(json) => {
+            let parts = json.to_items().unwrap_or_default();
+            let texts = parts
                 .iter()
-                .filter_map(|part| part.as_str().or_else(|| part.get("text")?.as_str()))
+                .filter_map(|part| part.to_text().or_else(|| part.get("text")?.to_text()))
                 .filter(|text| !text.is_empty())
-                .collect::<Vec<_>>()
-                .join("\n"),
-        ),
-        _ => return false,
+                .map(Wtf8Buf::into_string_lossy);
+            Cow::Owned(texts.collect::<Vec<_>>().join("\n"))
+        }
+        Content::Empty | Content::Bytes(_) => return false,
     };
     let starts_handoff = |text: &str| {
         SUMMARY_PREFIXES
             .iter()
-            .any(|prefix| strip(text).starts_with(prefix))
+            .any(|prefix| strip(Wtf8::new(text)).starts_with(prefix))
     };
     (starts_handoff(&text) && text.contains(SUMMARY_END))
         || text
@@ -95,5 +96,5 @@ fn call_ids(fields: Fields<'_>) -> Option<Vec<String>> {
         return None;
     }
     let ids = fields.tool_calls.iter().map(call_id);
-    ids.map(|id| id.map(str_repr)).collect()
+    ids.map(|id| Some(str_repr(&id?))).collect()
 }

@@ -9,15 +9,18 @@ use std::{
 };
 
 use ferrmes_types::{
-    CallUids, MessageLinks, Role, ToolCall, ToolCallId, ToolCallUid, ToolCallUids,
+    CallUids, MessageLinks, Role, ToolCall, ToolCallId, ToolCallUid, ToolCallUids, Wtf8, Wtf8Buf,
 };
 
 use super::Fields;
 use crate::hermes_format::strip;
 
+/// Stands between the two ids of `call_id|response_item_id`.
+const SEPARATOR: &str = "|";
+
 /// The calls in a group of messages that a later message of the group can answer, by each form of their ids.
 #[derive(Default)]
-pub(super) struct OpenCalls(HashMap<String, ToolCallUid>);
+pub(super) struct OpenCalls(HashMap<Wtf8Buf, ToolCallUid>);
 
 impl OpenCalls {
     /// Adds the links that the caller does not know: ids for the tool calls, and the call that a result answers.
@@ -25,7 +28,7 @@ impl OpenCalls {
         let mut seen = HashSet::new();
         links.absorbed.retain(|uid| seen.insert(uid.clone()));
         links.tool_calls.retain(|id, uids| {
-            !id.as_str().is_empty() && !matches!(uids, CallUids::Each(uids) if uids.is_empty())
+            !id.as_wtf8().is_empty() && !matches!(uids, CallUids::Each(uids) if uids.is_empty())
         });
         match fields.role {
             Role::Assistant => {
@@ -50,14 +53,14 @@ impl OpenCalls {
     /// Adds the calls of an answer. An older call with the same id gets no more results.
     fn open(&mut self, calls: &[ToolCall], uids: &ToolCallUids) {
         for form in calls.iter().flat_map(id_forms) {
-            self.0.remove(form);
+            self.0.remove(&form);
         }
-        let mut uses = HashMap::<&str, usize>::new();
+        let mut uses = HashMap::<_, usize>::new();
         for call in calls {
-            let Some(id) = call_id(call) else {
+            let Some(id) = call_id(call).map(ToolCallId::from) else {
                 continue;
             };
-            let uid = match uids.get(&ToolCallId::from(id)) {
+            let uid = match uids.get(&id) {
                 Some(CallUids::One(uid)) => Some(uid),
                 Some(CallUids::Each(uids)) => {
                     let earlier_uses = uses.entry(id).or_default();
@@ -69,44 +72,48 @@ impl OpenCalls {
             };
             if let Some(uid) = uid {
                 self.0
-                    .extend(id_forms(call).map(|form| (form.to_owned(), uid.clone())));
+                    .extend(id_forms(call).map(|form| (form, uid.clone())));
             }
         }
     }
 
     /// The call that a result with this id answers.
     fn find(&self, id: &ToolCallId) -> Option<&ToolCallUid> {
-        with_parts(strip(id.as_str())).find_map(|form| self.0.get(form))
+        with_parts(strip(id.as_wtf8())).find_map(|form| self.0.get(form))
     }
 }
 
 /// The id of a call. The Responses API puts it in `call_id`, the Chat Completions API in `id`. A bridge between the
 /// two can write `call_id|response_item_id`.
-pub(super) fn call_id(call: &ToolCall) -> Option<&str> {
+pub(super) fn call_id(call: &ToolCall) -> Option<Wtf8Buf> {
     let id = ids(call, ["call_id", "id"]).next()?;
-    let first_part = id.split('|').next().map(strip);
-    first_part.filter(|part| !part.is_empty()).or(Some(id))
+    let first_part = id.split(SEPARATOR.into()).next().map(strip);
+    let first_part = first_part.filter(|part| !part.is_empty());
+    Some(first_part.unwrap_or(&id).to_owned())
 }
 
 /// Each text that a result can use for the call.
-fn id_forms(call: &ToolCall) -> impl Iterator<Item = &str> {
-    ids(call, ["call_id", "id", "response_item_id"]).flat_map(with_parts)
+fn id_forms(call: &ToolCall) -> impl Iterator<Item = Wtf8Buf> {
+    let ids = ids(call, ["call_id", "id", "response_item_id"]);
+    ids.flat_map(|id| with_parts(&id).map(Wtf8::to_owned).collect::<Vec<_>>())
 }
 
 /// The ids in these fields that are not empty.
-fn ids<'a, const N: usize>(
-    call: &'a ToolCall,
+fn ids<const N: usize>(
+    call: &ToolCall,
     fields: [&'static str; N],
-) -> impl Iterator<Item = &'a str> {
+) -> impl Iterator<Item = Wtf8Buf> {
+    let call = call.as_json().to_object().unwrap_or_default();
     fields
         .into_iter()
-        .filter_map(|field| call.as_json().get(field)?.as_str())
-        .map(strip)
+        .filter_map(move |field| call.get(field)?.to_text())
+        .map(|id| strip(&id).to_owned())
         .filter(|id| !id.is_empty())
 }
 
 /// The id as it is, and each part of `call_id|response_item_id`.
-fn with_parts(id: &str) -> impl Iterator<Item = &str> {
-    let parts = id.split('|').map(strip).filter(|part| !part.is_empty());
+fn with_parts(id: &Wtf8) -> impl Iterator<Item = &Wtf8> {
+    let parts = id.split(SEPARATOR.into());
+    let parts = parts.map(strip).filter(|part| !part.is_empty());
     iter::once(id).chain(parts)
 }

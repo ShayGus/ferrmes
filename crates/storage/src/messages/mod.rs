@@ -12,16 +12,14 @@ use ferrmes_types::{
     Timestamp,
 };
 use rusqlite::Transaction;
+use tracing::warn;
 
-use crate::{Store, StoreError};
+use crate::{Store, StoreError, hermes_format::repr::float_repr};
 
 use checkpoints::{has_checkpoint, remove_older};
 use fields::Fields;
 use insert::NewRow;
 use links::OpenCalls;
-
-/// The least time between two messages of a group that come without a time, in seconds.
-const STEP: f64 = 1e-6;
 
 /// What the store gave to a message of a group.
 #[derive(Clone, Debug, PartialEq)]
@@ -38,7 +36,7 @@ impl Store {
     /// # Errors
     ///
     /// If the chat is missing, if it ended because Hermes made it shorter, if the message cannot be encoded,
-    /// or if the file does not work. See [`Content::Number`](ferrmes_types::Content::Number) for integer limits.
+    /// or if the file does not work.
     pub fn append(
         &mut self,
         session: &SessionId,
@@ -46,6 +44,7 @@ impl Store {
     ) -> Result<MessageId, StoreError> {
         let fields = Fields::from(&message.body);
         let links = OpenCalls::default().complete(fields, MessageLinks::default());
+        let timestamp = trusted_time(message).unwrap_or_else(Timestamp::now);
         self.write(|tx| {
             check_open(tx, session)?;
             let id = NewRow {
@@ -53,7 +52,7 @@ impl Store {
                 fields,
                 details: &message.details,
                 data_use: &[],
-                timestamp: message.timestamp.unwrap_or_else(Timestamp::now),
+                timestamp,
                 uid: &uid_or_random(message),
                 links: &links,
             }
@@ -72,7 +71,7 @@ impl Store {
     /// # Errors
     ///
     /// If the chat is missing, if it ended because Hermes made it shorter, if a message cannot be encoded,
-    /// or if the file does not work. See [`Content::Number`](ferrmes_types::Content::Number) for integer limits.
+    /// or if the file does not work.
     pub fn append_batch(
         &mut self,
         session: &SessionId,
@@ -105,16 +104,15 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// If the file does not work.
+    /// If the file does not work, or if it has a value that Hermes cannot read either: a text that is not UTF-8, or a
+    /// whole number with more than 4300 digits in JSON.
     pub fn messages(&self, session: &SessionId) -> Result<Vec<StoredMessage>, StoreError> {
-        let messages = self
-            .conn
+        self.conn
             .prepare_cached(
                 "SELECT * FROM messages WHERE session_id = ? AND active = 1 ORDER BY id",
             )?
-            .query_map([session.as_str()], read::message)?
-            .collect::<Result<_, _>>()?;
-        Ok(messages)
+            .query_and_then([session.as_str()], read::message)?
+            .collect()
     }
 }
 
@@ -135,8 +133,8 @@ fn insert_batch(
         let fields = Fields::from(&message.body).in_batch();
         let links = open_calls.complete(fields, links.clone());
         let uid = uid_or_random(message);
-        let timestamp = message.timestamp.unwrap_or(clock);
-        clock = just_after(clock.max(timestamp));
+        let timestamp = trusted_time(message).unwrap_or(clock);
+        clock = clock.max(timestamp).just_after();
         let id = NewRow {
             session,
             fields,
@@ -157,13 +155,19 @@ fn insert_batch(
     Ok(appended)
 }
 
-fn uid_or_random(message: &NewMessage) -> MessageUid {
-    message.uid.clone().unwrap_or_else(MessageUid::random)
+/// The time of the message. Hermes does not save a time that makes no sense.
+fn trusted_time(message: &NewMessage) -> Option<Timestamp> {
+    let time = message.timestamp?;
+    if time.is_trusted() {
+        return Some(time);
+    }
+    let seconds = float_repr(time.as_secs_f64());
+    warn!(target: "hermes_cli.timefmt", "Ignoring corrupt message timestamp {seconds}");
+    None
 }
 
-fn just_after(time: Timestamp) -> Timestamp {
-    // Only the last valid time has none after it.
-    Timestamp::try_from(time.as_secs_f64() + STEP).unwrap_or(time)
+fn uid_or_random(message: &NewMessage) -> MessageUid {
+    message.uid.clone().unwrap_or_else(MessageUid::random)
 }
 
 /// Refuses a chat that goes on under another id.

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
+use rustpython_wtf8::{Wtf8, Wtf8Buf};
 use uuid::Uuid;
 
 /// An id without text points at nothing.
@@ -13,8 +13,7 @@ pub struct EmptyIdError;
 macro_rules! non_empty_ids {
     ($($(#[$doc:meta])* $name:ident,)*) => {$(
         $(#[$doc])*
-        #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-        #[serde(try_from = "String")]
+        #[derive(Clone, Debug, PartialEq, Eq, Hash)]
         pub struct $name(String);
 
         impl $name {
@@ -61,14 +60,6 @@ non_empty_ids! {
     PlatformMessageId,
 }
 
-impl Source {
-    /// Hermes uses this source for a chat when it does not know the real one.
-    #[must_use]
-    pub fn unknown() -> Self {
-        Self("unknown".to_owned())
-    }
-}
-
 impl MessageUid {
     #[must_use]
     pub fn random() -> Self {
@@ -89,17 +80,19 @@ fn random_id() -> String {
 }
 
 /// The id that a model provider gave to a tool call. A provider can use it again for a later call, or leave it empty.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub struct ToolCallId(String);
+///
+/// It comes from JSON, so it can have half of a surrogate pair.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ToolCallId(Wtf8Buf);
 
 impl ToolCallId {
     #[must_use]
-    pub fn as_str(&self) -> &str {
+    pub fn as_wtf8(&self) -> &Wtf8 {
         &self.0
     }
 }
 
-impl<T: Into<String>> From<T> for ToolCallId {
+impl<T: Into<Wtf8Buf>> From<T> for ToolCallId {
     fn from(text: T) -> Self {
         Self(text.into())
     }
@@ -128,11 +121,8 @@ mod tests {
     #[test]
     fn an_id_cannot_be_empty() {
         assert_eq!(SessionId::new(""), Err(EmptyIdError));
-        assert!(serde_json::from_str::<MessageUid>(r#""""#).is_err());
-        assert_eq!(
-            serde_json::from_str::<MessageUid>(r#""a""#).unwrap(),
-            MessageUid::new("a").unwrap()
-        );
+        assert_eq!(MessageUid::try_from(String::new()), Err(EmptyIdError));
+        assert_eq!(MessageUid::new("a").unwrap().as_str(), "a");
     }
 
     #[test]

@@ -21,8 +21,12 @@ use rustix::fs::{AtFlags, CWD, chmodat};
 #[cfg(target_os = "linux")]
 use rustix::fs::{FileType, OFlags, fstat, open};
 use rustix::{fs::Mode, process::geteuid};
+#[cfg(target_os = "linux")]
+use tracing::debug;
 
 use crate::StoreError;
+#[cfg(target_os = "linux")]
+use crate::hermes_format::LOG;
 
 /// Only the owner can read and change the file.
 const OWNER_ONLY: u32 = 0o600;
@@ -91,12 +95,12 @@ fn restrict(path: &Path) -> io::Result<()> {
         Err(rustix::io::Errno::NOENT) => return Ok(()),
         Err(error) => return Err(error.into()),
     };
-    restrict_pinned(&fd)
+    restrict_pinned(&fd, path)
 }
 
 /// Changes rights through the pinned file so a replaced path cannot redirect the change.
 #[cfg(target_os = "linux")]
-fn restrict_pinned(fd: &OwnedFd) -> io::Result<()> {
+fn restrict_pinned(fd: &OwnedFd, path: &Path) -> io::Result<()> {
     match FileType::from_raw_mode(fstat(fd)?.st_mode) {
         FileType::Symlink => Err(io::Error::other("it is a link that this user did not make")),
         FileType::RegularFile => {
@@ -105,7 +109,7 @@ fn restrict_pinned(fd: &OwnedFd) -> io::Result<()> {
                 Permissions::from_mode(OWNER_ONLY),
             ) {
                 Err(error) if error.kind() == ErrorKind::NotFound => {
-                    tracing::debug!("/proc is unavailable, so file permissions stay as they are");
+                    debug!(target: LOG, "state db: /proc unavailable; not tightening {}", path.display());
                     Ok(())
                 }
                 result => result,
@@ -171,7 +175,7 @@ mod tests {
         )?;
         fs::rename(&path, &original)?;
         symlink(&target, &path)?;
-        restrict_pinned(&fd)?;
+        restrict_pinned(&fd, &path)?;
         assert_eq!(
             fs::metadata(&original)?.permissions().mode() & 0o777,
             OWNER_ONLY

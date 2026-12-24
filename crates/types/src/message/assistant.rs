@@ -1,7 +1,5 @@
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
-
 use super::Content;
+use crate::Json;
 
 /// An answer of the model.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -12,7 +10,7 @@ pub struct AssistantMessage {
     pub reasoning: Reasoning,
     /// Why the model stopped, in the words of the provider.
     pub finish_reason: Option<String>,
-    pub token_count: Option<u64>,
+    pub token_count: Option<i64>,
 }
 
 impl AssistantMessage {
@@ -29,19 +27,19 @@ impl AssistantMessage {
 ///
 /// It keeps the JSON of the provider as it came: the next request sends the same call back, and Hermes stores it with
 /// the same names in the same order. Hermes accepts each JSON value here, so a reader must not count on an object.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ToolCall(Value);
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToolCall(Json);
 
 impl ToolCall {
     #[must_use]
-    pub fn as_json(&self) -> &Value {
+    pub fn as_json(&self) -> &Json {
         &self.0
     }
 }
 
-impl From<Value> for ToolCall {
-    fn from(call: Value) -> Self {
-        Self(call)
+impl<T: Into<Json>> From<T> for ToolCall {
+    fn from(call: T) -> Self {
+        Self(call.into())
     }
 }
 
@@ -58,10 +56,11 @@ pub struct Reasoning {
 }
 
 /// JSON that only its provider understands, for example encrypted thinking.
-#[derive(Clone, Debug, PartialEq)]
+///
+/// Hermes stores a value as `json.dumps` writes it, and a text as it is. A read gives a [`Value`](Self::Value) only if
+/// Hermes would write the same text for it. So a message that is read and saved again keeps each character.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProviderJson {
-    /// A JSON value from the provider or parsed from a stored cell.
-    Value(Value),
-    /// Text supplied by a caller is stored unchanged. A read parses valid JSON and keeps damaged text here.
+    Value(Json),
     Text(String),
 }

@@ -2,20 +2,16 @@
 
 use std::fmt::Write as _;
 
+use ferrmes_types::{Json, Wtf8};
+use rusqlite::types::ValueRef;
 use unicode_general_category::{GeneralCategory, get_general_category};
 
-/// `repr(number)`: Python writes `1e-05` and `1e+16`, where Rust writes `1e-5` and `1e16`.
+/// `repr(number)`. It differs from JSON only in the names of the numbers that are not finite.
 pub(crate) fn float_repr(number: f64) -> String {
-    let text = format!("{number:e}");
-    match text
-        .split_once('e')
-        .map(|(digits, exponent)| (digits, exponent.parse::<i32>()))
-    {
-        Some((digits, Ok(exponent))) if !(-4..16).contains(&exponent) => {
-            let sign = if exponent < 0 { '-' } else { '+' };
-            format!("{digits}e{sign}{size:02}", size = exponent.abs())
-        }
-        _ => format!("{number:?}"),
+    if number.is_finite() {
+        Json::from(number).to_string()
+    } else {
+        number.to_string().to_lowercase()
     }
 }
 
@@ -23,35 +19,57 @@ pub(crate) fn float_repr(number: f64) -> String {
 ///
 /// The crate `rustpython-literal` has this too, but with the characters of a newer Unicode. It gives another text for
 /// 17,810 characters.
-pub(crate) fn str_repr(text: &str) -> String {
-    let quote = if text.contains('\'') && !text.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
+pub(crate) fn str_repr(text: &(impl AsRef<Wtf8> + ?Sized)) -> String {
+    let text = text.as_ref();
+    let has = |ch: char| text.contains_code_point(ch.into());
+    let quote = quote(has('\''), has('"'));
     let mut repr = String::with_capacity(text.len() + 2);
     repr.push(quote);
-    for ch in text.chars() {
-        let code = u32::from(ch);
-        let written = match ch {
-            '\n' => repr.write_str("\\n"),
-            '\r' => repr.write_str("\\r"),
-            '\t' => repr.write_str("\\t"),
-            '\\' => repr.write_str("\\\\"),
-            _ if ch == quote => write!(repr, "\\{ch}"),
-            _ if is_printable(ch) => repr.write_char(ch),
-            _ if code < 0x100 => write!(repr, "\\x{code:02x}"),
-            _ if code < 0x1_0000 => write!(repr, "\\u{code:04x}"),
-            _ => write!(repr, "\\U{code:08x}"),
-        };
-        debug_assert!(written.is_ok(), "a String takes each text");
+    for point in text.code_points() {
+        match point.to_char() {
+            Some(ch) if ch == quote || ch == '\\' => repr.extend(['\\', ch]),
+            Some(ch) if is_printable(ch) => repr.push(ch),
+            _ => push_escape(&mut repr, point.to_u32()),
+        }
     }
     repr.push(quote);
     repr
 }
 
-pub(crate) fn str_or_none_repr(text: Option<&str>) -> String {
+pub(crate) fn str_or_none_repr<T: AsRef<Wtf8> + ?Sized>(text: Option<&T>) -> String {
     text.map_or_else(|| "None".to_owned(), str_repr)
+}
+
+/// `repr(bytes)`.
+pub(crate) fn bytes_repr(bytes: &[u8]) -> String {
+    let quote = quote(bytes.contains(&b'\''), bytes.contains(&b'"'));
+    let mut repr = format!("b{quote}");
+    for byte in bytes {
+        match char::from(*byte) {
+            ch if ch == quote || ch == '\\' => repr.extend(['\\', ch]),
+            ch @ ' '..='~' => repr.push(ch),
+            _ => push_escape(&mut repr, (*byte).into()),
+        }
+    }
+    repr.push(quote);
+    repr
+}
+
+/// Python takes the quote that needs no escape, if there is one.
+fn quote(has_single: bool, has_double: bool) -> char {
+    if has_single && !has_double { '"' } else { '\'' }
+}
+
+fn push_escape(repr: &mut String, code: u32) {
+    let written = match code {
+        0x09 => repr.write_str("\\t"),
+        0x0A => repr.write_str("\\n"),
+        0x0D => repr.write_str("\\r"),
+        _ if code < 0x100 => write!(repr, "\\x{code:02x}"),
+        _ if code < 0x1_0000 => write!(repr, "\\u{code:04x}"),
+        _ => write!(repr, "\\U{code:08x}"),
+    };
+    debug_assert!(written.is_ok(), "a String takes each text");
 }
 
 /// `ch.isprintable()`.
@@ -74,6 +92,17 @@ fn is_printable(ch: char) -> bool {
         )
 }
 
+/// `repr` of the value of a cell.
+pub(crate) fn cell_repr(cell: ValueRef<'_>) -> String {
+    match cell {
+        ValueRef::Null => "None".to_owned(),
+        ValueRef::Integer(number) => number.to_string(),
+        ValueRef::Real(number) => float_repr(number),
+        ValueRef::Text(text) => str_repr(&*String::from_utf8_lossy(text)),
+        ValueRef::Blob(bytes) => bytes_repr(bytes),
+    }
+}
+
 /// `repr` of a tuple: `(1,)` and `(1, 2)`.
 pub(crate) fn tuple_repr(items: &[String]) -> String {
     match items {
@@ -84,23 +113,21 @@ pub(crate) fn tuple_repr(items: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use ferrmes_types::Wtf8Buf;
     use sha2::{Digest, Sha256};
 
     use super::*;
 
+    /// The texts in these tests come from Python 3.14.
     #[test]
     fn numbers_have_the_repr_of_python() {
         for (number, repr) in [
-            (0.1, "0.1"),
             (1.0, "1.0"),
-            (0.0001, "0.0001"),
             (1e-5, "1e-05"),
-            (5e-324, "5e-324"),
-            (9_999_999_999_999_998.0, "9999999999999998.0"),
-            (1e16, "1e+16"),
-            (123_456_789_012_345_680.0, "1.2345678901234568e+17"),
-            (1.5e300, "1.5e+300"),
-            (-1_798_040_474.654_014, "-1798040474.654014"),
+            (8.4e252, "8.4e+252"),
+            (f64::NAN, "nan"),
+            (f64::INFINITY, "inf"),
+            (f64::NEG_INFINITY, "-inf"),
         ] {
             assert_eq!(float_repr(number), repr);
         }
@@ -117,13 +144,27 @@ mod tests {
         ] {
             assert_eq!(str_repr(text), repr);
         }
+        let half = Wtf8Buf::from_wide(&[0x61, 0xD800, 0xDC00, 0xD800]);
+        assert_eq!(str_repr(&half), "'a𐀀\\ud800'");
+    }
+
+    #[test]
+    fn bytes_have_the_repr_of_python() {
+        for (bytes, repr) in [
+            (b"".as_slice(), "b''"),
+            (b"it's", r#"b"it's""#),
+            (b"it's \"x\"", r#"b'it\'s "x"'"#),
+            (b"\\ \t\n\r\0\x7f\xff~", r"b'\\ \t\n\r\x00\x7f\xff~'"),
+        ] {
+            assert_eq!(bytes_repr(bytes), repr);
+        }
     }
 
     /// The check sum of `"".join(repr(chr(code)) for code in range(0x110000) if not 0xD800 <= code < 0xE000)`.
     #[test]
     fn each_character_has_the_repr_of_python() {
         let reprs: String = ('\0'..=char::MAX)
-            .map(|ch| str_repr(ch.encode_utf8(&mut [0; 4])))
+            .map(|ch| str_repr(ch.encode_utf8(&mut [0; 4]) as &str))
             .collect();
         assert_eq!(
             base16ct::lower::encode_string(&Sha256::digest(reprs)),

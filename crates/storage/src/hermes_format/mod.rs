@@ -5,10 +5,17 @@
 
 mod content;
 pub(crate) mod json;
+mod links;
+mod number;
 mod provider_json;
 pub(crate) mod repr;
 mod text;
 
 pub(crate) use content::{content_from_text, content_repr, content_to_cell};
-pub(crate) use provider_json::provider_json_to_text;
+pub(crate) use links::StoredLinks;
+pub(crate) use number::cell_to_f64;
+pub(crate) use provider_json::{provider_json_from_text, provider_json_to_text};
 pub(crate) use text::{is_blank, strip};
+
+/// The place of most log lines that Hermes writes about the database.
+pub(crate) const LOG: &str = "hermes_state";

@@ -21,6 +21,7 @@
 mod columns;
 mod error;
 mod hermes_format;
+mod lock_holders;
 mod messages;
 mod private_file;
 mod schema;

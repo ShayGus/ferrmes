@@ -8,7 +8,7 @@ use std::{
 
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
-use crate::{StoreError, private_file::make_private, schema};
+use crate::{StoreError, lock_holders::log_write_lock_holders, private_file::make_private, schema};
 
 /// How long an open and a write wait for another program that writes to the file, as in Hermes.
 const WAIT_TO_OPEN: Duration = Duration::from_secs(20);
@@ -33,6 +33,15 @@ impl Store {
     ///
     /// If the file cannot be used, or if it has the form of an older Hermes.
     pub fn open(path: &Path, profile: Option<&str>) -> Result<Self, StoreError> {
+        let store = Self::open_quietly(path, profile);
+        if let Err(StoreError::Locked) = store {
+            log_write_lock_holders(path, WAIT_TO_OPEN);
+        }
+        store
+    }
+
+    /// Leaves the log to the caller, and so does [`write_quietly`](Self::write_quietly).
+    fn open_quietly(path: &Path, profile: Option<&str>) -> Result<Self, StoreError> {
         make_private(path)?;
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let conn = Connection::open_with_flags(path, flags)?;
@@ -45,7 +54,7 @@ impl Store {
         };
         if !schema::exists(&store.conn)? {
             use_write_ahead_log(&store.conn)?;
-            store.write(|tx| {
+            store.write_quietly(|tx| {
                 // Another program can have made the tables a moment ago.
                 if schema::exists(tx)? {
                     return Ok(());
@@ -60,6 +69,18 @@ impl Store {
 
     /// Does work that changes the file. All of its changes stay, or none of them.
     pub(crate) fn write<T>(
+        &mut self,
+        work: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        let result = self.write_quietly(work);
+        if let Err(StoreError::Locked) = result {
+            let path = self.conn.path().unwrap_or_default();
+            log_write_lock_holders(Path::new(path), WAIT_TO_WRITE);
+        }
+        result
+    }
+
+    fn write_quietly<T>(
         &mut self,
         work: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {

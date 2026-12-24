@@ -7,18 +7,17 @@
 
 use std::{
     collections::{BTreeSet, HashSet},
-    fs::{self, File, Permissions},
+    fs::{self, Permissions},
     os::unix::fs::{MetadataExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
-    sync::Mutex,
     thread,
 };
 
 use ferrmes_storage::{Store, StoreError};
 use ferrmes_types::{
-    AssistantMessage, BatchMessage, Content, Effect, Message, MessageDetails, MessageId,
-    MessageLinks, NewMessage, NewSession, OtherMessage, ProviderJson, Reasoning, Role, SessionId,
-    Source, SystemMessage, Timestamp, ToolCall, ToolMessage, UserMessage,
+    AssistantMessage, BatchMessage, CallUids, Content, Effect, Message, MessageDetails, MessageId,
+    NewMessage, NewSession, OtherMessage, ProviderJson, Reasoning, Role, SessionId, Source,
+    StoredValue, SystemMessage, Timestamp, ToolCall, ToolMessage, UserMessage,
 };
 use rusqlite::Connection;
 use serde_json::json;
@@ -228,7 +227,7 @@ fn many_writers_lose_nothing() {
     let messages = store.messages(&id("s")).unwrap();
     let count = store.session(&id("s")).unwrap().unwrap().message_count;
     assert_eq!(messages.len(), WRITERS * MESSAGES);
-    assert_eq!(usize::try_from(count), Ok(WRITERS * MESSAGES));
+    assert_eq!(count.map(usize::try_from), Some(Ok(WRITERS * MESSAGES)));
     assert_eq!(
         messages
             .iter()
@@ -258,7 +257,8 @@ fn a_group_is_saved_completely_or_not_at_all() {
     ));
     let messages = store.messages(&id("s")).unwrap();
     assert_eq!(messages.len(), 1);
-    assert_eq!(store.session(&id("s")).unwrap().unwrap().message_count, 1);
+    let session = store.session(&id("s")).unwrap().unwrap();
+    assert_eq!(session.message_count, Some(1));
 }
 
 #[test]
@@ -288,10 +288,9 @@ fn the_caller_gets_what_the_store_gave_to_each_message() {
         assert_eq!(appended.links, stored.links);
     }
     assert!(stored.is_sorted_by(|one, next| one.timestamp < next.timestamp));
-    let answered_call = appended[2].links.answered_call.as_ref();
-    assert!(answered_call.is_some());
-    let calls = serde_json::to_value(&appended[1].links.tool_calls).unwrap();
-    assert_eq!(calls, json!({"call_1": answered_call}));
+    let answered_call = appended[2].links.answered_call.clone().unwrap();
+    let calls = [("call_1".into(), CallUids::One(answered_call))];
+    assert_eq!(appended[1].links.tool_calls, calls.into());
 }
 
 /// Hermes adds the check sum to these messages itself. A wrong one would stay.
@@ -322,145 +321,32 @@ fn a_message_with_its_own_rule_gets_no_check_sum() {
     assert!(has_check_sum(AssistantMessage::new("answer").into()));
 }
 
+/// `hermes.rs` compares the values with Hermes. This shows where a program finds them.
 #[test]
-fn a_damaged_value_hides_nothing_else() {
+fn an_unusual_value_comes_beside_the_usual_ones() {
     let (_home, path) = home_with_session();
     let conn = Connection::open(&path).unwrap();
     conn.execute_batch(
-        "INSERT INTO messages (session_id, role, content, timestamp, token_count, finish_reason, tool_name)
-         VALUES ('s', 'assistant', 'text', 'not a time', 'many', x'ff', CAST(x'ff' AS TEXT)),
-                ('s', 'assistant', x'ff', 1.0, 1, 'stop', NULL),
-                ('s', x'ff', 'no role', 1798040474654.0, -1, NULL, NULL);
-         UPDATE messages SET tool_calls = '{', tool_call_uids = '[1]', absorbed_message_uids = '{' WHERE content = 'text';
-         UPDATE sessions SET message_count = 'many', title = x'ff', cwd = x'ff', model = 'm', source = x'ff' WHERE id = 's';",
+        "INSERT INTO messages (session_id, role, content, timestamp, token_count, tool_name)
+         VALUES ('s', 'tool', 'text', 'not a time', 'many', x'ff');
+         UPDATE sessions SET message_count = 1.5, model = 'm' WHERE id = 's';",
     )
     .unwrap();
     let store = Store::open(&path, None).unwrap();
-    let [text, no_text, no_role] = store.messages(&id("s")).unwrap().try_into().unwrap();
-    assert_eq!(text.body, AssistantMessage::new("text").into());
-    assert_eq!(
-        (text.timestamp, text.links),
-        (None, MessageLinks::default())
-    );
-    let expected = AssistantMessage {
-        token_count: Some(1),
-        finish_reason: Some("stop".to_owned()),
-        ..AssistantMessage::default()
-    };
-    assert_eq!(no_text.body, expected.into());
-    assert_eq!(no_text.timestamp, Timestamp::try_from(1.0).ok());
-    let expected = OtherMessage::new(Role::from(""), "no role");
-    assert_eq!(no_role.body, expected.into());
-    assert_eq!(no_role.timestamp, None);
+    let message = store.messages(&id("s")).unwrap().remove(0);
+    assert_eq!(message.body, ToolMessage::new("text").into());
+    assert_eq!(message.timestamp, None);
+    let unusual = [
+        ("timestamp", StoredValue::Text("not a time".to_owned())),
+        ("token_count", StoredValue::Text("many".to_owned())),
+        ("tool_name", StoredValue::Bytes(vec![0xFF])),
+    ];
+    assert_eq!(message.unusual, unusual.into());
     let session = store.session(&id("s")).unwrap().unwrap();
-    assert_eq!((session.message_count, session.details.cwd), (0, None));
     assert_eq!(session.details.model.as_deref(), Some("m"));
-    assert_eq!(session.source, Source::unknown());
-}
-
-#[test]
-fn a_damaged_checkpoint_does_not_stop_a_write() {
-    let (_home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    conn.execute(
-        "INSERT INTO messages (session_id, role, timestamp, codex_reasoning_items)
-         VALUES ('s', 'assistant', 1.0, CAST(x'ff' AS TEXT) || '\"compaction\"')",
-        [],
-    )
-    .unwrap();
-    let checkpoint = json!([{"type": "compaction", "encrypted_content": "new"}]);
-    let answer = AssistantMessage {
-        reasoning: Reasoning {
-            codex_reasoning_items: Some(ProviderJson::Value(checkpoint)),
-            ..Reasoning::default()
-        },
-        ..AssistantMessage::new("answer")
-    };
-    store.append_batch(&id("s"), &[answer.into()]).unwrap();
-    assert_eq!(store.messages(&id("s")).unwrap().len(), 2);
-}
-
-/// A cell can have the text of a chat in it, and the log is not the place for that.
-#[test]
-fn the_log_names_a_damaged_column_but_not_its_value() {
-    let (home, path) = home_with_session();
-    let conn = Connection::open(&path).unwrap();
-    conn.execute_batch(
-        "INSERT INTO messages (session_id, role, content, timestamp, token_count, tool_calls, tool_call_uids)
-         VALUES ('s', 'user', 'text', 8.4e252, -918273645, '\"private\"', '{\"private\": 1}')",
-    )
-    .unwrap();
-    let row_id = conn.last_insert_rowid();
-    let store = Store::open(&path, None).unwrap();
-    let log = log_of(&home, || {
-        store.messages(&id("s")).unwrap();
-    });
-    for column in ["token_count", "timestamp", "tool_calls", "tool_call_uids"] {
-        assert!(log.contains(column), "{column} is missing in: {log}");
-    }
-    assert!(log.contains(&format!("id={row_id}")), "{log}");
-    for private in ["private", "8.4", "918273645"] {
-        assert!(!log.contains(private), "{log}");
-    }
-}
-
-/// Runs the work and returns what it wrote to the log.
-fn log_of(home: &TempDir, work: impl FnOnce()) -> String {
-    let path = home.path().join("log");
-    let subscriber = tracing_subscriber::fmt()
-        .without_time()
-        .with_writer(Mutex::new(File::create(&path).unwrap()))
-        .with_ansi(false)
-        .finish();
-    tracing::subscriber::with_default(subscriber, work);
-    fs::read_to_string(path).unwrap()
-}
-
-#[test]
-fn a_damaged_time_is_in_the_log_and_a_missing_one_is_not() {
-    let (home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
-    store.create_session(&session("damaged")).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    conn.execute(
-        "UPDATE sessions SET started_at = 8.4e252, ended_at = 8.4e252,
-         message_count = -918273645, tool_call_count = -918273645 WHERE id = 'damaged'",
-        [],
-    )
-    .unwrap();
-    let log = log_of(&home, || {
-        for name in ["s", "damaged"] {
-            assert_eq!(store.session(&id(name)).unwrap().unwrap().ended_at, None);
-        }
-    });
-    assert_eq!(log.lines().count(), 4, "{log}");
-    for column in ["started_at", "ended_at", "message_count", "tool_call_count"] {
-        assert!(log.contains(column), "{log}");
-    }
-    assert!(log.contains("WARN") && log.contains("damaged"), "{log}");
-    assert!(log.contains("id=damaged"), "{log}");
-    for private in ["8.4", "918273645"] {
-        assert!(!log.contains(private), "{log}");
-    }
-}
-
-#[test]
-fn a_lone_surrogate_from_hermes_is_readable() {
-    let (_home, path) = home_with_session();
-    let conn = Connection::open(&path).unwrap();
-    conn.execute(
-        "INSERT INTO messages (session_id, role, content, timestamp, tool_calls)
-         VALUES ('s', 'assistant', ?, 1.0, ?)",
-        ("\0json:[\"\\ud800 price\"]", r#"[{"id": "\udc00"}]"#),
-    )
-    .unwrap();
-    let store = Store::open(&path, None).unwrap();
-    let expected = AssistantMessage {
-        tool_calls: vec![json!({"id": "\u{fffd}"}).into()],
-        ..AssistantMessage::new(json!(["\u{fffd} price"]))
-    };
-    assert_eq!(store.messages(&id("s")).unwrap()[0].body, expected.into());
+    assert_eq!(session.message_count, None);
+    let unusual = [("message_count", StoredValue::Real(1.5))];
+    assert_eq!(session.unusual, unusual.into());
 }
 
 #[test]
@@ -551,7 +437,8 @@ fn scalar_integers_must_fit_sqlite_but_json_integers_need_not() {
             Err(StoreError::ContentIntegerOutOfRange)
         ));
         assert_eq!(store.messages(&id("s")).unwrap(), Vec::new());
-        assert_eq!(store.session(&id("s")).unwrap().unwrap().message_count, 0);
+        let session = store.session(&id("s")).unwrap().unwrap();
+        assert_eq!(session.message_count, Some(0));
     }
     let contents = [
         json!(i64::MIN),
@@ -612,7 +499,7 @@ fn provider_values_round_trip_and_damaged_text_survives() {
     let (_home, path) = home_with_session();
     let mut store = Store::open(&path, None).unwrap();
     for provider in [
-        ProviderJson::Value(json!([{"encrypted_content": "x".repeat(120_000)}])),
+        ProviderJson::Value(json!([{"encrypted_content": "x".repeat(120_000)}]).into()),
         ProviderJson::Text("{damaged".to_owned()),
     ] {
         let message = AssistantMessage {
@@ -647,7 +534,7 @@ fn provider_text_is_not_encoded_twice_when_copied() {
         },
         ..AssistantMessage::new("answer")
     };
-    store.append(&id("s"), &message.into()).unwrap();
+    store.append(&id("s"), &message.clone().into()).unwrap();
     let conn = Connection::open(&path).unwrap();
     let columns = [
         "reasoning_details",
@@ -664,29 +551,12 @@ fn provider_text_is_not_encoded_twice_when_copied() {
         })
         .collect();
     assert_eq!(values, vec![text; 3]);
-    let copied = AssistantMessage {
-        reasoning: Reasoning {
-            details: Some(ProviderJson::Text(values[0].clone())),
-            codex_reasoning_items: Some(ProviderJson::Text(values[1].clone())),
-            codex_message_items: Some(ProviderJson::Text(values[2].clone())),
-            ..Reasoning::default()
-        },
-        ..AssistantMessage::new("answer")
-    };
-    store.append(&id("s"), &copied.into()).unwrap();
-    let read = store.messages(&id("s")).unwrap();
-    assert_eq!(read[0].body, read[1].body);
-    let expected = ProviderJson::Value(json!([{"type": "reasoning", "text": "kept"}]));
-    let answer = AssistantMessage {
-        reasoning: Reasoning {
-            details: Some(expected.clone()),
-            codex_reasoning_items: Some(expected.clone()),
-            codex_message_items: Some(expected),
-            ..Reasoning::default()
-        },
-        ..AssistantMessage::new("answer")
-    };
-    assert_eq!(read[1].body, answer.into());
+    // Another program can have written the text, so its spaces are not those of Hermes. They stay.
+    let read = store.messages(&id("s")).unwrap().remove(0);
+    assert_eq!(read.body, message.into());
+    store
+        .append(&id("s"), &NewMessage::from(read.body))
+        .unwrap();
     for column in columns {
         let stored: Vec<String> = conn
             .prepare(&format!("SELECT {column} FROM messages ORDER BY id"))
@@ -706,7 +576,7 @@ fn a_read_checkpoint_still_replaces_older_checkpoints() {
     let message = AssistantMessage {
         reasoning: Reasoning {
             codex_reasoning_items: Some(ProviderJson::Value(
-                json!([{"type": "compaction", "encrypted_content": "checkpoint"}]),
+                json!([{"type": "compaction", "encrypted_content": "checkpoint"}]).into(),
             )),
             ..Reasoning::default()
         },
@@ -734,8 +604,7 @@ fn unknown_blob_columns_do_not_change_the_messages() {
     let messages = store.messages(&id("s")).unwrap();
     assert_eq!(messages.len(), 1);
     assert_eq!(messages[0].body, UserMessage::new("hello").into());
-    assert!(matches!(&messages[0].body, Message::User(message)
-        if serde_json::to_string(&message.content).unwrap() == r#""hello""#));
+    assert!(messages[0].unusual.is_empty());
 }
 
 #[test]
@@ -805,7 +674,7 @@ fn text_only_appends_leave_damaged_tool_counts_unchanged() {
         let messages = if batched { 2 } else { 1 };
         assert_eq!(
             (session.message_count, session.tool_call_count),
-            (messages, 0)
+            (Some(messages), None)
         );
         conn.execute("UPDATE sessions SET tool_call_count = 7 WHERE id = 's'", [])
             .unwrap();
@@ -821,7 +690,7 @@ fn text_only_appends_leave_damaged_tool_counts_unchanged() {
         let session = store.session(&id("s")).unwrap().unwrap();
         assert_eq!(
             (session.message_count, session.tool_call_count),
-            (messages + 1, 9)
+            (Some(messages + 1), Some(9))
         );
     }
 }
@@ -832,7 +701,7 @@ fn saved_identity(
     mut message: NewMessage,
     batched: bool,
 ) -> Option<Vec<u8>> {
-    message.timestamp = Some(Timestamp::try_from(1.0).unwrap());
+    message.timestamp = Some(Timestamp::from_secs_f64(1.0));
     let row = if batched {
         store.append_batch(&id("s"), &[message.into()]).unwrap()[0].id
     } else {
