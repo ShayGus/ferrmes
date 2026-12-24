@@ -12,18 +12,28 @@
 )]
 mod run;
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
+use ferrmes_agent::{Agent, launch};
 use ferrmes_objects::World;
 use tokio::runtime::Runtime;
 
-use super::{Val, names};
+use super::names;
 
-const HERMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/test-kit/hermes");
+const KIT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/test-kit");
 
+/// The store with the Python program behind it. As in a real gateway, Python answers for the helpers that Rust does not
+/// have.
 fn world() -> World {
     let world = super::world();
-    world.set_root(HERMES);
+    world.set_root(&format!("{KIT}/hermes"));
+    world.connect(Arc::new(Agent::new(|| {
+        let hermes = Path::new(KIT).join("venv/bin/hermes");
+        Ok(launch::run_script(
+            &format!("{KIT}/venv/bin/python"),
+            &hermes,
+        ))
+    })));
     world
 }
 
@@ -33,9 +43,9 @@ fn world() -> World {
 #[ignore = "it needs the results of an installed Hermes, and a process of its own"]
 fn each_result_is_the_one_of_hermes() {
     let results = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/gateway/live/results.json");
-    let work = async move {
-        run::compare(&results).await;
-        Ok(Val::None)
-    };
-    world().block_on(&Runtime::new().unwrap(), work).unwrap();
+    let work = async move { Ok(run::compare(&results, true).await.into()) };
+    let runtime = Runtime::new().unwrap();
+    let bad = run::WORLD.block_on(&runtime, work).unwrap();
+    runtime.shutdown_background();
+    assert!(!bad.is_true(), "{}", bad.to_text());
 }

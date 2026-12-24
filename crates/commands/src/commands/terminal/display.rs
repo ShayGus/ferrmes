@@ -12,11 +12,7 @@ use super::{
 };
 use crate::{
     python::{first_letters, strip},
-    rules::{
-        Rule,
-        live::Live,
-        values::is_true,
-    },
+    rules::{Rule, live::Live, values::is_true},
 };
 
 pub(super) const RULES: &[Rule] = &[
