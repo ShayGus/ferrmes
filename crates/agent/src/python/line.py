@@ -198,7 +198,7 @@ class FromRust:
         if make := value.get("make"):  # the real object of a library, for the plugin of a person
             values = Values(self.line)
             return named(make[0])(*map(values.dec, make[1]), **{key: values.dec(item) for key, item in make[2].items()})
-        if name in ("builtins:function", "builtins:method"):
+        if name in ("builtins:builtin_function_or_method", "builtins:function", "builtins:method"):
             return function_of_rust(self.line, number, value)
         if name == "builtins:coroutine":
             return coroutine_of_rust(self.line, number)

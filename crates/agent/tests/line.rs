@@ -71,7 +71,7 @@ const NAMES: Names = &[
 
 /// Runs work on the event loop of a store that has the small agent.
 fn with_agent<W: Future<Output = Result> + Send + 'static>(work: impl FnOnce(World) -> W) -> Val {
-    let world = World::new([CONTEXT_NAMES, ferrmes_agent::NAMES, NAMES]);
+    let world = World::new(ferrmes_agent::NAMES.iter().copied().chain([CONTEXT_NAMES, NAMES]));
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python");
     let agent = Agent::new(move || {
         let mut launch = run_script("python3", &folder);
