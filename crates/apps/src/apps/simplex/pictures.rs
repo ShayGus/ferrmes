@@ -3,13 +3,13 @@
 use std::{io::Cursor, path::Path};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use image::{
-    DynamicImage, ImageError, ImageFormat, Rgb, RgbImage, codecs::jpeg::JpegEncoder,
-    imageops::FilterType,
-};
+use image::{ImageError, ImageFormat, codecs::jpeg::JpegEncoder, imageops::FilterType};
 
 use crate::{
-    apps::kit::ending,
+    apps::{
+        kit::ending,
+        pictures::{on_white, read},
+    },
     rules::{HermesError, Rule, macros::flow, values::Tuple},
 };
 
@@ -29,8 +29,7 @@ const QUALITY: u8 = 70;
 
 /// The path of a picture that the clients can show, and the small picture as an address with the data in it.
 fn ready(path: &str) -> Result<(String, String), ImageError> {
-    let picture = image::ImageReader::open(path)?.with_guessed_format()?;
-    let picture = picture.decode()?;
+    let picture = read(path)?;
     let is_known = [".png", ".jpg", ".jpeg"].contains(&ending(path).to_lowercase().as_str());
     let shown = if is_known {
         path.to_owned()
@@ -50,19 +49,6 @@ fn ready(path: &str) -> Result<(String, String), ImageError> {
     small.write_with_encoder(JpegEncoder::new_with_quality(&mut data, QUALITY))?;
     let data = STANDARD.encode(data.into_inner());
     Ok((shown, format!("data:image/jpg;base64,{data}")))
-}
-
-/// JPEG has no clear parts, so they become white.
-fn on_white(picture: &DynamicImage) -> RgbImage {
-    let points = picture.to_rgba8();
-    RgbImage::from_fn(points.width(), points.height(), |x, y| {
-        let [red, green, blue, alpha] = points.get_pixel(x, y).0.map(u32::from);
-        let mix = |color: u32| {
-            let color = (color * alpha + 255 * (255 - alpha) + 127) / 255;
-            u8::try_from(color).unwrap_or(u8::MAX)
-        };
-        Rgb([mix(red), mix(green), mix(blue)])
-    })
 }
 
 #[cfg(test)]

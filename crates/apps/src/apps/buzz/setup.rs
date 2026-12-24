@@ -80,7 +80,7 @@ async fn fields(me: &Live<'_>) -> Step<Fields> {
     let address = server(me, &extra).await?;
     // The bot loads files only from its server and from the places that a person named.
     let mut origins = Vec::new();
-    let hosts = extra.get("attachment_hosts").map(parts).unwrap_or_default();
+    let hosts = extra.get("attachment_hosts").map_or_default(parts);
     let hosts = hosts.into_iter().filter(Value::is_string);
     for host in hosts.chain([json!(address)]) {
         let origin: Value = own(me, "_attachment_origin").call("", [host]).await?;

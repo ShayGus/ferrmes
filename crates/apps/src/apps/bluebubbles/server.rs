@@ -216,14 +216,14 @@ async fn shown_address(any: &Live<'_>, text: &str) -> Step<String> {
     let query: String = any.call("", [fields.collect::<Vec<_>>()]).await?;
     let mut address = String::new();
     if !scheme.is_empty() {
-        address += &format!("{scheme}:");
+        address.extend([&scheme, ":"]);
     }
     if !place.is_empty() {
-        address += &format!("//{place}");
+        address.extend(["//", &place]);
     }
     address += &path;
     if !query.is_empty() {
-        address += &format!("?{query}");
+        address.extend(["?", &query]);
     }
     Ok(address)
 }

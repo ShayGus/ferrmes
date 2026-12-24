@@ -15,11 +15,11 @@ use ferrmes_net::server::{
         Router,
         body::{Body, BodyDataStream},
         extract::{ConnectInfo, Request as Wire},
-        http::{HeaderValue, Method, Response as Head, Version, header},
+        http::{HeaderValue, Method, Response as Head, StatusCode, Version, header},
         response::Response,
     },
 };
-use ferrmes_objects::{Args, Error, Names, Native, Object, Result, Table, Val, World};
+use ferrmes_objects::{Args, Error, Key, Names, Native, Object, Result, Table, Val, World};
 use futures_util::{StreamExt, future::BoxFuture};
 use tokio::sync::{Mutex as Turn, oneshot};
 use tokio_util::sync::CancellationToken;
@@ -67,7 +67,7 @@ pub(crate) const NAMES: Names = &[
                 // Hermes has its own function for the lines of the log.
                 let line = Args::new(["\"%s\" %s %s".into(), line, code.clone(), "-".into()]);
                 world.call(own, "log_message", line).await?;
-                let args = Args::new(args.items.into_iter().skip(1));
+                let args = Args::new(args.items.iter().skip(1).cloned());
                 world.call(own, "send_response_only", args).await
             })
         }),
@@ -99,15 +99,13 @@ impl Httpd {
         };
         let (Some(host), Some(port)) = (
             place.first().and_then(Val::text),
-            place.get(1).and_then(Val::number),
+            place.get(1).and_then(whole),
         ) else {
             return Err(raise("builtins:TypeError", "an address and a port"));
         };
-        if !(0.0..=f64::from(u16::MAX)).contains(&port) {
-            let text = "bind(): port must be 0-65535.";
-            return Err(raise("builtins:OverflowError", text));
-        }
-        let listener = listen(host, port as u16).map_err(|error| os_error(&error))?;
+        let port = u16::try_from(port)
+            .map_err(|_| raise("builtins:OverflowError", "bind(): port must be 0-65535."))?;
+        let listener = listen(host, port).map_err(|error| os_error(&error))?;
         Ok(Self {
             address: listener.local_addr().map_err(|error| os_error(&error))?,
             handler: args.need(1, "RequestHandlerClass")?.clone(),
@@ -181,7 +179,7 @@ impl Object for Httpd {
             "server_address" => Some(address(self.address)),
             "server_port" => Some(usize::from(self.address.port()).into()),
             "RequestHandlerClass" => Some(self.handler.clone()),
-            name => lock(&self.fields).get(&Val::from(name).into()).cloned(),
+            name => lock(&self.fields).get(&Key::from(Val::from(name))).cloned(),
         }
     }
 
@@ -212,6 +210,13 @@ impl Object for Httpd {
             }
             Ok(Val::None)
         })
+    }
+}
+
+fn whole(value: &Val) -> Option<i128> {
+    match value {
+        Val::Int(number) => Some(*number),
+        _ => None,
     }
 }
 
@@ -354,9 +359,9 @@ impl Handler {
 
     fn header(&self, args: &Args) -> Result<()> {
         let (name, value) = (args.text(0, "keyword")?, args.need(1, "value")?.to_text());
-        let wrong = |_| raise("builtins:ValueError", "a header with a wrong letter");
-        let name = header::HeaderName::from_bytes(name.as_bytes()).map_err(|_| wrong(()))?;
-        let value = HeaderValue::from_bytes(value.as_bytes()).map_err(|_| wrong(()))?;
+        let wrong = || raise("builtins:ValueError", "a header with a wrong letter");
+        let name = header::HeaderName::from_bytes(name.as_bytes()).map_err(|_| wrong())?;
+        let value = HeaderValue::from_bytes(value.as_bytes()).map_err(|_| wrong())?;
         lock(&self.head).headers_mut().append(name, value);
         Ok(())
     }
@@ -393,7 +398,7 @@ impl Object for Handler {
             "server" => self.server.clone(),
             "rfile" => Val::Object(Arc::clone(&self.reader) as _),
             "wfile" => Val::Object(Arc::clone(&self.writer) as _),
-            name => return lock(&self.fields).get(&Val::from(name).into()).cloned(),
+            name => return lock(&self.fields).get(&Key::from(Val::from(name))).cloned(),
         })
     }
 
@@ -410,9 +415,11 @@ impl Object for Handler {
         Box::pin(async move {
             match name {
                 "send_response_only" => {
-                    let code = args.need(0, "code")?.number().unwrap_or_default();
-                    let code = server::axum::http::StatusCode::from_u16(code as u16);
-                    let code = code.map_err(|_| raise("builtins:ValueError", "no HTTP status"))?;
+                    let code =
+                        whole(args.need(0, "code")?).and_then(|code| u16::try_from(code).ok());
+                    let code = code.and_then(|code| StatusCode::from_u16(code).ok());
+                    let code =
+                        code.ok_or_else(|| raise("builtins:ValueError", "no HTTP status"))?;
                     *lock(&self.head).status_mut() = code;
                 }
                 "send_header" => self.header(&args)?,
@@ -477,10 +484,10 @@ impl Object for Reader {
             if name != "read" {
                 return Err(no_field(self.class(), name));
             }
-            let most = args.get(0, "size").and_then(Val::number);
-            let most = most
-                .filter(|most| *most >= 0.0)
-                .map_or(usize::MAX, |most| most as usize);
+            // A number below zero means all bytes.
+            let most = args.get(0, "size").and_then(whole);
+            let most = most.and_then(|most| usize::try_from(most).ok());
+            let most = most.unwrap_or(usize::MAX);
             let mut own = self.0.lock().await;
             let (pieces, waiting) = &mut *own;
             // A client that leaves early only sent less.

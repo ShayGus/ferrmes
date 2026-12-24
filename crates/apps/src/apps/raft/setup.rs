@@ -197,9 +197,9 @@ async fn connect(me: &Live<'_>) -> Step<bool> {
     me.set("_runner", &server).await?;
     server.call::<Value>("setup", ()).await?;
     let host: Value = me.field("_host").await?;
-    let site = me.other(&format!("{HERE}web.TCPSite"));
-    let site = site.part_of("", (&server, &host, port)).await?;
-    site.call::<Value>("start", ()).await?;
+    let listener = me.other(&format!("{HERE}web.TCPSite"));
+    let listener = listener.part_of("", (&server, &host, port)).await?;
+    listener.call::<Value>("start", ()).await?;
     let mut own = port;
     if port == 0 {
         // The computer took a port that is free.
@@ -254,8 +254,8 @@ async fn start(me: &Live<'_>, port: &Value) -> Step<()> {
         .function("terminal_backends.local:hermes_subprocess_env", ())
         .await?;
     around.insert("RAFT_PROFILE".to_owned(), name.clone().into());
-    let word: Value = me.field("_bridge_token").await?;
-    around.insert("RAFT_CHANNEL_TOKEN".to_owned(), word);
+    let token: Value = me.field("_bridge_token").await?;
+    around.insert("RAFT_CHANNEL_TOKEN".to_owned(), token);
     // The login of the program is in the folder of the person.
     let home = around.get("HERMES_REAL_HOME").cloned().unwrap_or_default();
     around.insert("HOME".to_owned(), home);

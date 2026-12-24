@@ -191,7 +191,7 @@ async fn fields(me: &Live<'_>) -> Step<Fields> {
     // The server gets the same text with each request. Only a password of spaces is no password.
     let password = text_of(Some(&password));
     let password = Some(password).filter(|password| !strip(password).is_empty());
-    let word = password.as_deref().map(word_for).unwrap_or_default();
+    let word = password.as_deref().map_or_default(word_for);
     all.set("password", password.unwrap_or_default());
     all.set("_webhook_secret", word);
     let address = setting("webhook_url", "BLUEBUBBLES_WEBHOOK_URL", "").await?;

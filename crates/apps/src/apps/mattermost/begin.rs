@@ -7,7 +7,7 @@ use crate::{
     apps::kit::{begin, fill, plug_in, text_for},
     commands::step::new,
     python::is_true,
-    rules::{HermesError, Rule, live::Live, macros::flow, values::Tuple},
+    rules::{Rule, live::Live, macros::flow, values::Tuple},
 };
 
 const FOLDER: &str = "plugins.platforms.mattermost";
@@ -50,7 +50,7 @@ pub const RULES: &[Rule] = &[
             let settings = Live::argument(call, "mattermost_cfg");
             let apply = own(&settings, "_apply_yaml_bridge");
             let names = own(&settings, "_YAML_BRIDGE");
-            Ok::<_, HermesError>(apply.make("", (settings, names)).await?)
+            apply.make("", (settings, names)).await
         }
     ),
     flow!(

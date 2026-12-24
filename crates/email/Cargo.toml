@@ -1,0 +1,30 @@
+[package]
+name = "ferrmes-email"
+description = "A part of ferrmes. Mails: how they are written and read (MIME), and the servers for them (IMAP and SMTP)."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-base.workspace = true
+ferrmes-net.workspace = true
+ferrmes-objects.workspace = true
+ferrmes-web-objects.workspace = true
+base16ct.workspace = true
+base64.workspace = true
+chrono.workspace = true
+dns-lookup.workspace = true
+encoding_rs.workspace = true
+futures-util.workspace = true
+hmac.workspace = true
+indexmap.workspace = true
+md-5.workspace = true
+regex.workspace = true
+rustix.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true

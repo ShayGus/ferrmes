@@ -269,7 +269,7 @@ async fn own_copy(call: &Call, path: &str) -> Done<Option<String>> {
 }
 
 /// Gives a message of a group to the memory that all people of the group share.
-async fn shared<'a>(call: &'a Call) -> Done<Live<'a>> {
+async fn shared(call: &Call) -> Done<Live<'_>> {
     let [adapter, event] = ["adapter", "event"].map(|name| Live::argument(call, name));
     let is = async |method: &str, args: &[&Live<'_>]| {
         let answer: Value = adapter.call(method, args).await?;

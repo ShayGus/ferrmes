@@ -155,18 +155,18 @@ async fn fields(me: &Live<'_>) -> Step<Fields> {
         .function(&format!("{HERE}coerce_port"), (port, 6697))
         .await?;
     all.set("port", port);
-    let word = settings.variable("IRC_USE_TLS").await?;
+    let told = settings.variable("IRC_USE_TLS").await?;
     let own = |name: &str, usual: Value| settings.extra.get(name).cloned().unwrap_or(usual);
-    let is_secret = match word.as_str().filter(|word| !word.is_empty()) {
-        Some(word) => is_yes(word).into(),
+    let is_secret = match told.as_str().filter(|told| !told.is_empty()) {
+        Some(told) => is_yes(told).into(),
         None => own("use_tls", true.into()),
     };
     all.set("use_tls", is_secret);
     // A name in capital letters is the same person.
     let people = own("allowed_users", json!([]));
-    let names = people.as_array().into_iter().flatten();
-    let names = names.filter_map(|name| Some(name.as_str()?.to_lowercase().into()));
-    all.set("_allowed_users_lower", set_of(names));
+    let lower = people.as_array().into_iter().flatten();
+    let lower = lower.filter_map(|name| Some(name.as_str()?.to_lowercase().into()));
+    all.set("_allowed_users_lower", set_of(lower));
     all.set("allowed_users", people);
     let mut most = own("max_message_length", Value::Null);
     if most.is_null() {
@@ -193,7 +193,7 @@ async fn known(read: &Live<'_>) -> Step<Value> {
     let mut place = [String::new(), String::new()];
     for (value, name) in place.iter_mut().zip(["IRC_SERVER", "IRC_CHANNEL"]) {
         let found: Value = read.call("", (name, "")).await?;
-        *value = strip(&str_of(&found)).to_owned();
+        strip(&str_of(&found)).clone_into(value);
     }
     let [server, channel] = place;
     if server.is_empty() || channel.is_empty() {

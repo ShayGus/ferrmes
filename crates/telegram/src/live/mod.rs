@@ -78,7 +78,14 @@ fn no_method(class: &str, name: &str) -> Error {
 fn value(part: Part, bot: &BotObject) -> Val {
     match part {
         Part::Plain(value) => Val::from_json(value),
-        Part::Date(seconds) => DateTime::utc(seconds as f64),
+        Part::Date(seconds) =>
+        {
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "the seconds of a date are far below the limit"
+            )]
+            DateTime::utc(seconds as f64)
+        }
         Part::Thing(thing) => ThingObject::val(thing, bot),
         Part::List(items) => Val::tuple(items.into_iter().map(|item| value(item, bot))),
     }

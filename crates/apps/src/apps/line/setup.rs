@@ -186,7 +186,7 @@ async fn keys(config: &Live<'_>) -> Step<[String; 2]> {
     let mut found = [String::new(), String::new()];
     for (found, (variable, key)) in found.iter_mut().zip(KEYS) {
         let value = settings.get(variable, key, Value::Null).await?;
-        *found = strip(value.as_str().unwrap_or_default()).to_owned();
+        strip(value.as_str().unwrap_or_default()).clone_into(found);
     }
     Ok(found)
 }

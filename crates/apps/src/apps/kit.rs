@@ -220,10 +220,10 @@ impl From<Fields> for Value {
 pub async fn register(gateway: &Live<'_>, mut named: Value, tables: &[&str]) -> Step<()> {
     for table in tables {
         let table = gateway.other(table);
-        let names: Vec<String> = table.function("builtins:list", [&table]).await?;
-        for name in names {
-            let value = table.make("__getitem__", [&name]).await?;
-            named[name] = json!(value);
+        let keys: Vec<String> = table.function("builtins:list", [&table]).await?;
+        for key in keys {
+            let value = table.make("__getitem__", [&key]).await?;
+            named[key] = json!(value);
         }
     }
     gateway
