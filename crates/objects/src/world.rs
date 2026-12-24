@@ -29,6 +29,7 @@ use crate::{
     hermes::{self, FunctionText},
     steps::{Items, Steps},
     task::{self, Here, LOOP_THREAD, Task},
+    threads::Place,
     types,
     value::{Set, lock},
 };
@@ -108,6 +109,8 @@ pub enum RecordKind {
 pub struct Record {
     pub kind: RecordKind,
     pub class: String,
+    /// Whether nobody can change it.
+    pub is_frozen: bool,
     pub fields: Vec<(String, Val)>,
 }
 
@@ -266,6 +269,7 @@ impl World {
         // Nobody can end a function without `async`.
         let place = Here {
             cancel: Arc::default(),
+            is_in_step: true,
             ..task::here()
         };
         let mut work = pin!(unconstrained(task::within(place, work)));
@@ -294,16 +298,7 @@ impl World {
 
     /// `await value`. A value that is no work of an `async` function comes back as it is.
     pub async fn wait(&self, value: Val) -> Result {
-        if let Val::Object(object) = &value
-            && !task::can_wait(&value)
-            && object.has("__await__")
-        {
-            let work = Arc::clone(object)
-                .call("__await__", Args::default(), self)
-                .await?;
-            return task::wait(work).await;
-        }
-        task::wait(value).await
+        task::wait(value, self).await
     }
 
     /// Calls a function that Hermes gave, for example the one for a new message, and waits for its work.
@@ -907,10 +902,12 @@ impl World {
         } else {
             return None;
         };
+        let is_frozen = class.is_frozen();
         let class = class.name.clone();
         Some(Record {
             kind,
             class,
+            is_frozen,
             fields,
         })
     }
@@ -921,6 +918,7 @@ impl World {
             kind,
             class: name,
             fields,
+            ..
         } = record;
         let class = self.class(&name).unwrap_or_else(|| {
             let names = fields.iter().map(|(name, _)| name.clone());
@@ -945,6 +943,46 @@ impl World {
             object.set(&name, value);
         }
         Val::Object(object)
+    }
+
+    /// The name `module:path` of a class or of a function of a module.
+    pub fn name_of(&self, value: &Val) -> Option<String> {
+        if let Some(class) = value.as_object::<ClassObject>() {
+            return Some(class.0.name.clone());
+        }
+        let function = value.as_object::<Function>()?;
+        (function.parameters.is_none() && function.known.is_empty()).then(|| function.name.clone())
+    }
+
+    /// Runs work as this thread, for a question of the Python program: the thread itself waits for the answer of Python
+    /// at this time. The caller polls the work in another place.
+    pub fn on_thread<T>(
+        &self,
+        number: u64,
+        work: impl Future<Output = T>,
+    ) -> impl Future<Output = T> {
+        let here = Here {
+            has_loop: number == LOOP_THREAD,
+            thread: number,
+            ..Here::default()
+        };
+        task::within(here, work)
+    }
+
+    /// Whether the code runs in a function without `async` on the event loop. Then nothing else can run there, and
+    /// a question of the Python program needs [`World::on_thread`] with the number 1.
+    pub fn is_in_step(&self) -> bool {
+        task::here().is_in_step
+    }
+
+    /// Does work on the event loop, between the other work there, and waits for its result.
+    pub async fn on_loop(&self, work: impl Future<Output = Result> + Send + 'static) -> Result {
+        Task::start_on_loop(self, work).wait().await
+    }
+
+    /// The place of a thread that only the Python program has. Its number is free again when the place goes away.
+    pub fn new_thread(&self) -> Place {
+        Place::outside()
     }
 
     /// The number of the thread that the code runs on. The one of the event loop is 1.

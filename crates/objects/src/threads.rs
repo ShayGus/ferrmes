@@ -32,11 +32,25 @@ use crate::{
 static THREADS: LazyLock<Mutex<HashMap<u64, Arc<Thread>>>> = LazyLock::new(Mutex::default);
 
 /// The number of a thread, free again at its end. A new thread takes the lowest one.
-struct Place {
+#[derive(Debug)]
+pub struct Place {
     number: u64,
 }
 
 impl Place {
+    pub const fn number(&self) -> u64 {
+        self.number
+    }
+
+    /// The place of a thread that the Python program started.
+    pub(crate) fn outside() -> Self {
+        Self::take(|number| {
+            let thread = Thread::new(Some(format!("Python-{number}")), None, true);
+            *lock(&thread.number) = Some(number);
+            Arc::new(thread)
+        })
+    }
+
     fn take(thread: impl FnOnce(u64) -> Arc<Thread>) -> Self {
         let mut threads = lock(&THREADS);
         let number = (2..u64::MAX)

@@ -392,23 +392,17 @@ pub(crate) async fn run(
     args: Args,
     world: &World,
 ) -> Result {
-    let bound = match &function.parameters {
-        Some(parameters) => {
-            let mut bound: IndexMap<_, _> = function.known.iter().cloned().collect();
-            bound.extend(parameters.iter().cloned().zip(args.items));
-            bound.extend(args.named);
-            bound
+    let mut bound: IndexMap<_, _> = function.known.iter().cloned().collect();
+    if let Some(parameters) = &function.parameters {
+        bound.extend(parameters.iter().cloned().zip(args.items));
+        bound.extend(args.named);
+    } else {
+        if bound.is_empty() {
+            let around = text.around.iter();
+            bound.extend(around.map(|(name, value)| (name.clone(), world.read(value))));
         }
-        None => {
-            let mut bound: IndexMap<_, _> = function.known.iter().cloned().collect();
-            if bound.is_empty() {
-                let around = text.around.iter();
-                bound.extend(around.map(|(name, value)| (name.clone(), world.read(value))));
-            }
-            bound.extend(bind(&function.name, &text.params, args, world)?);
-            bound
-        }
-    };
+        bound.extend(bind(&function.name, &text.params, args, world)?);
+    }
     let is_kept = text.kinds.iter().any(|kind| kind == "cache");
     let key = is_kept.then(|| Key(Val::tuple(bound.values().cloned())));
     if let Some(key) = &key

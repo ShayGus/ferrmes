@@ -127,6 +127,8 @@ pub(crate) struct Here {
     pub(crate) has_loop: bool,
     /// The number of the thread, as `threading.get_ident` gives it.
     pub(crate) thread: u64,
+    /// Whether a function without `async` runs on the event loop, so that nothing else can run there.
+    pub(crate) is_in_step: bool,
 }
 
 pub(crate) fn here() -> Here {
@@ -267,6 +269,7 @@ impl Task {
             task: Some(Arc::downgrade(&task)),
             has_loop: true,
             thread,
+            is_in_step: false,
         };
         let (owner, own) = (Arc::clone(&task), world.clone());
         let context = Arc::clone(&task.context);
@@ -531,7 +534,7 @@ pub(crate) fn can_wait(value: &Val) -> bool {
 }
 
 /// `await value`.
-pub(crate) async fn wait(value: Val) -> Result {
+pub(crate) async fn wait(value: Val, world: &World) -> Result {
     if let Some(work) = value.as_object::<Coroutine>() {
         let twice = || {
             Error::new(
@@ -546,6 +549,14 @@ pub(crate) async fn wait(value: Val) -> Result {
         let here = here();
         let result = poll_ends(&here, &task).await;
         return result;
+    }
+    if let Val::Object(object) = &value
+        && object.has("__await__")
+    {
+        let work = Arc::clone(object)
+            .call("__await__", Args::default(), world)
+            .await?;
+        return Box::pin(wait(work, world)).await;
     }
     Ok(value)
 }

@@ -55,6 +55,8 @@ pub(crate) struct ClassText {
 #[derive(Clone, Copy, Deserialize)]
 pub(crate) struct RecordText {
     pub(crate) eq: bool,
+    #[serde(default)]
+    pub(crate) frozen: bool,
 }
 
 #[derive(Deserialize)]

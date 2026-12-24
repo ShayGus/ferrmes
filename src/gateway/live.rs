@@ -6,15 +6,14 @@ use super::pieces;
 
 /// The store with all functions of Rust.
 pub(super) fn world() -> World {
-    World::with_rules([CONTEXT_NAMES], pieces::all(), |name| {
-        std::env::var(name).ok()
-    })
+    let names = [CONTEXT_NAMES]
+        .into_iter()
+        .chain(ferrmes_web_objects::names());
+    World::with_rules(names, pieces::all(), |name| std::env::var(name).ok())
 }
 
 #[cfg(test)]
 mod tests {
-    #![expect(clippy::unwrap_used, reason = "a test may stop here")]
-
     use ferrmes_objects::Args;
     use tokio::runtime::Runtime;
 

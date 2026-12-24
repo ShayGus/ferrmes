@@ -44,7 +44,10 @@ impl Class {
         let mut text = ClassText::default();
         match kind {
             RecordKind::Data => {
-                text.record = Some(RecordText { eq: true });
+                text.record = Some(RecordText {
+                    eq: true,
+                    frozen: false,
+                });
                 text.fields = fields.into_iter().map(FieldText::named).collect();
             }
             RecordKind::Tuple => text.tuple = fields,
@@ -122,6 +125,11 @@ impl Class {
 
     pub(crate) const fn is_named_tuple(&self) -> bool {
         !self.text.tuple.is_empty()
+    }
+
+    /// Whether nobody can change the fields of an object of this class.
+    pub(crate) fn is_frozen(&self) -> bool {
+        self.text.record.is_none_or(|record| record.frozen)
     }
 
     pub(crate) const fn is_record(&self) -> bool {

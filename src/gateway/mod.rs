@@ -6,6 +6,7 @@
 
 #[cfg(test)]
 mod bridge;
+#[cfg(test)]
 mod live;
 mod pieces;
 mod program;

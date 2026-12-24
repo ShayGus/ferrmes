@@ -171,6 +171,7 @@ impl Object for ErrorObject {
         }
         Some(match lock(&self.args).as_slice() {
             [] => String::new(),
+            [key] if self.class == "builtins:KeyError" => key.repr(),
             [text] => text.to_text(),
             args => Val::tuple(args.iter().cloned()).repr(),
         })
