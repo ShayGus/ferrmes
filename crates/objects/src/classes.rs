@@ -50,8 +50,12 @@ impl Class {
         kind: RecordKind,
         is_frozen: bool,
         fields: Vec<String>,
+        bases: Vec<String>,
     ) -> Self {
-        let mut text = ClassText::default();
+        let mut text = ClassText {
+            bases,
+            ..ClassText::default()
+        };
         match kind {
             RecordKind::Data => {
                 text.record = Some(RecordText {
@@ -552,10 +556,22 @@ impl Object for ClassObject {
                         class.text.tuple.iter().map(|name| name.as_str().into()),
                     )),
                     "__base__" => class.bases().first().map(|base| world.class_value(base)),
+                    "__mro__" => {
+                        let object = "builtins:object";
+                        let mut all = world.all_bases(&class.name);
+                        all.retain(|base| base != object);
+                        let own = Val::object(Self(Arc::clone(class)));
+                        let bases = all.iter().map(String::as_str).chain([object]);
+                        let bases = bases.map(|base| world.class_value(base));
+                        Some(Val::tuple([own].into_iter().chain(bases)))
+                    }
                     // The methods of a class of a library or of `object`.
                     _ => {
                         let names = class.bases().iter().map(|base| format!("{base}.{name}"));
-                        let names: Vec<_> = names.collect();
+                        // Each class has the names of `object`, also when it has no other base.
+                        let common = Some(format!("builtins:object.{name}"));
+                        let common = common.filter(|name| world.is_native(name));
+                        let names: Vec<_> = names.chain(common).collect();
                         let field = names.iter().find_map(|name| world.field_of_class(name));
                         match field {
                             Some(read) => Some(read(&Val::object(Self(Arc::clone(class))), world)?),

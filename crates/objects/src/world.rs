@@ -149,6 +149,8 @@ fn at_the_start(place: &str) -> Val {
         "_REPLAY_EPOCH" => base16(&random::<[u8; 16]>()).into(),
         "_FFMPEG_PATH" => program("ffmpeg"),
         "_BACKEND_NONCE" => NONCE.as_str().into(),
+        "_PROCESS_ID" => base16(&random::<[u8; 16]>()).into(),
+        "_RELEASE_FUNCTION" => format!("_hermes_release_{}", base16(&random::<[u8; 8]>())).into(),
         "_start_time" => {
             let now = SystemTime::now().duration_since(UNIX_EPOCH);
             now.unwrap_or_default().as_secs_f64().into()
@@ -392,7 +394,11 @@ impl World {
             // A method of a class of a library, such as `str.strip`. The first argument is the object.
             let object = args.items.remove(0);
             if method != "__init__" {
-                return self.call(&object, method, args).await;
+                // A class of Hermes can have its own method with this name, and this call wants the one of the library.
+                let content = object
+                    .as_object::<Instance>()
+                    .and_then(|instance| instance.content());
+                return self.call(&content.unwrap_or(object), method, args).await;
             }
             if let Some(instance) = object.as_object::<Instance>() {
                 let content = make(args, self).await?;
@@ -705,7 +711,7 @@ impl World {
                 None => self.function(name),
             },
             "$class" => self.class_value(name),
-            "$module" => self.name(name).unwrap_or_default(),
+            "$module" | "$name" => self.name(name).unwrap_or_default(),
             "$method" => Val::object(Method {
                 of: self.read(&fields["of"]),
                 name: name.to_owned(),
@@ -982,6 +988,7 @@ impl World {
         }
         if method == "__call__"
             && let Some(function) = owner.as_object::<Function>()
+            && !self.is_method_of(&function, args.items.first())
             && let Some(outside) = self.outside_function(&function)
         {
             return outside
@@ -1008,6 +1015,17 @@ impl World {
             Native::Function(work) => Some(*work),
             _ => None,
         }
+    }
+
+    /// Whether the function is a method of a class of a library, such as `list.append`, and the first argument
+    /// is an object of this class in the store.
+    fn is_method_of(&self, function: &Function, first: Option<&Val>) -> bool {
+        function.name.rsplit_once('.').is_some_and(|(class, _)| {
+            matches!(
+                self.0.natives.get(class),
+                Some(Native::Class { .. } | Native::Error(_))
+            ) && first.is_some_and(|first| self.outside(first).is_none() && self.is_a(first, class))
+        })
     }
 
     /// The Python program, when it has this function.
@@ -1062,7 +1080,10 @@ impl World {
         } = record;
         let class = self.class(&name).unwrap_or_else(|| {
             let names = fields.iter().map(|(name, _)| name.clone());
-            let made = Arc::new(Class::outside(&name, kind, is_frozen, names.collect()));
+            let outside = self.0.outside.get();
+            let bases = outside.map_or_default(|outside| outside.bases(&name));
+            let made = Class::outside(&name, kind, is_frozen, names.collect(), bases);
+            let made = Arc::new(made);
             lock(&self.0.classes).insert(name, Some(Arc::clone(&made)));
             made
         });
