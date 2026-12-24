@@ -258,6 +258,7 @@ async def serve_dashboard(path):
     import uvicorn
     from hermes_cli.web_server import app
     from hermes_cli.web_server_boundary import _DESKTOP_ATTACHMENT_WS_MAX_BYTES
+    from hermes_cli.web_server_lifecycle import _uvicorn_console_logging
 
     async def for_the_client(scope, receive, send):
         about = [value for name, value in scope["headers"] if name == b"x-ferrmes-scope"]
@@ -267,6 +268,7 @@ async def serve_dashboard(path):
         headers = [header for header in scope["headers"] if header[0] != b"x-ferrmes-scope"]
         await app({**scope, **parts, "headers": headers}, receive, send)
 
+    _uvicorn_console_logging()  # as Hermes: errors of the app go to the console, not to the log files
     # The listener of ferrmes does the pings and the compression, and the gateway starts and ends the app.
     config = uvicorn.Config(for_the_client, uds=path, log_config=None, log_level="warning", access_log=False,
                             proxy_headers=False, lifespan="off", ws_ping_interval=None, ws_per_message_deflate=False,
