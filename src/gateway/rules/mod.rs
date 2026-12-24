@@ -473,8 +473,17 @@ impl Call {
         &self,
         number: u64,
         method: &str,
-        mut message: Value,
+        message: Value,
     ) -> (Result<T, HermesError>, Needs) {
+        let (answer, needs) = self.asked(number, message).await;
+        (answer.and_then(|answer| read(method, &answer)), needs)
+    }
+
+    async fn asked(
+        &self,
+        number: u64,
+        mut message: Value,
+    ) -> (Result<Box<RawValue>, HermesError>, Needs) {
         let (reply, answer) = oneshot::channel();
         lock(&self.rules.waiting).insert(number, reply);
         message["id"] = self.id.into();
@@ -482,26 +491,13 @@ impl Call {
         log::add(&mut message, &log::take());
         let waiting = Waiting { call: self, number };
         (self.rules.send)(&message);
-        let problem = |text: String| HermesError::new("builtins:RuntimeError", text);
         let answer = answer.await;
         drop(waiting);
-        let Ok(PythonAnswer { result, needs }) = answer else {
-            return (
-                Err(problem("the program of the agent ended".to_owned())),
-                Needs::new(),
-            );
-        };
-        let value = result.and_then(|value| {
-            // A step that wants no value takes each one. A test double gives an object where Hermes gives nothing.
-            let value = if size_of::<T>() == 0 {
-                "null"
-            } else {
-                value.get()
-            };
-            halves::read(value)
-                .map_err(|error| problem(format!("{method} gave another kind of value: {error}")))
-        });
-        (value, needs)
+        if let Ok(PythonAnswer { result, needs }) = answer {
+            return (result, needs);
+        }
+        let error = HermesError::new("builtins:RuntimeError", "the program of the agent ended");
+        (Err(error), Needs::new())
     }
 
     /// Waits until Python cancels the call. Only a [`Rule::with_end`] can use it.
@@ -513,6 +509,20 @@ impl Call {
     pub(super) fn is_cancelled(&self) -> bool {
         self.cancelled.is_cancelled()
     }
+}
+
+/// Reads the answer of Python to a call of `method`.
+fn read<T: DeserializeOwned>(method: &str, answer: &RawValue) -> Result<T, HermesError> {
+    // A step that wants no value takes each one. A test double gives an object where Hermes gives nothing.
+    let answer = if size_of::<T>() == 0 {
+        "null"
+    } else {
+        answer.get()
+    };
+    halves::read(answer).map_err(|error| {
+        let text = format!("{method} gave another kind of value: {error}");
+        HermesError::new("builtins:RuntimeError", text)
+    })
 }
 
 fn next_number() -> u64 {
