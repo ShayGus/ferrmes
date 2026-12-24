@@ -230,17 +230,7 @@ pub(in crate::automation) const RULES: &[Rule] = &[
             set_all(&this, &rows).await
         }
     ),
-    flow!(
-        "tui_gateway.hosted_room_peer_transport:FailoverHostedRoomPeerClient._delegate",
-        |call, method: String| async {
-            let near = Live::name(call, CALL);
-            let known = json!({"method": method});
-            let ask = near.callback(CALL, known, &["self", "**kwargs"]).await?;
-            let ask = must(ask)?;
-            ask.set("__name__", method).await?;
-            Ok(ask)
-        }
-    ),
+    // The class makes this function for each of its five requests, and then forgets `_delegate`.
     inner!(CALL, |call, method: String| async {
         let named = all_of(call, "kwargs").await?.into();
         Live::argument(call, "self")
