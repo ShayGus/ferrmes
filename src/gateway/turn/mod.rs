@@ -38,7 +38,7 @@ mod run;
 mod runner;
 mod save;
 mod shorten;
-mod tools;
+pub(super) mod tools;
 
 use super::rules::Rule;
 

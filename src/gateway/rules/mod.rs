@@ -33,7 +33,7 @@ use tokio::{sync::oneshot, task::AbortHandle};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    access, apps, automation, busy, commands, delivery, life, profiles,
+    access, apps, automation, busy, clients, commands, delivery, life, profiles,
     python::{repr, str_of},
     turn,
 };
@@ -46,6 +46,7 @@ pub(super) const PIECES: &[&[&[Rule]]] = &[
     apps::RULES,
     automation::RULES,
     busy::RULES,
+    clients::RULES,
     commands::RULES,
     delivery::RULES,
     life::RULES,

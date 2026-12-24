@@ -4,7 +4,6 @@
 use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
-use tokio::sync::Mutex;
 
 use super::{
     Config, JsonText, POLICY, Path, Policy, REFUSED, Settings,
@@ -147,22 +146,15 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
             let near = owner.given("ref");
             let id: Value = near.field("session_id").await?;
             let refreshes = table(&owner, IN_FLIGHT, "builtins:dict").await?;
-            let task = loop {
-                settle(&owner, &id).await?;
-                let _gate = ONE_START.lock().await;
-                if running(&refreshes, &id).await?.is_some() {
-                    continue;
-                }
-                let work = made(
-                    &format!("{MODULE}_commit_refresh"),
-                    &(&owner, &near, mcp_only, adopt_only),
-                );
-                let track = owner.other("gateway.session_runtime_workers:track_mutation");
-                let task = track.later("", (&owner, work)).await?;
-                let task = task.ok_or_else(for_python)?;
-                refreshes.put("", str_of(&id), &task).await?;
-                break task;
-            };
+            settle(&owner, &id).await?;
+            let work = made(
+                &format!("{MODULE}_commit_refresh"),
+                &(&owner, &near, mcp_only, adopt_only),
+            );
+            let track = owner.other("gateway.session_runtime_workers:track_mutation");
+            let task = track.later("", (&owner, work)).await?;
+            let task = task.ok_or_else(for_python)?;
+            refreshes.put("", str_of(&id), &task).await?;
             let known = json!({"refreshes": refreshes, "session_id": id});
             let forget = owner.callback(FORGET, known, &["done"]).await?;
             task.call::<()>("add_done_callback", [forget]).await?;
@@ -171,7 +163,7 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
     ),
     inner!(FORGET, |call, session_id: Value| async {
         let refreshes = Live::argument(call, "refreshes");
-        if let Some(known) = refreshes.make("get", [&session_id]).await?
+        if let Some(known) = refreshes.later("get", [&session_id]).await?
             && known.same(&refreshes.given("done")).await?
         {
             refreshes
@@ -295,9 +287,6 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
         }
     ),
 ];
-
-/// Only one caller at a time looks for a refresh that runs, and starts one.
-static ONE_START: Mutex<()> = Mutex::const_new(());
 
 /// What the person asks for when the chat opens again.
 struct Wish {
@@ -654,7 +643,8 @@ async fn rebind(
 
 /// The refresh of a chat that runs now.
 async fn running<'a>(refreshes: &Live<'a>, id: &Value) -> Step<Option<Live<'a>>> {
-    let Some(task) = refreshes.make("get", [id]).await? else {
+    // `later` gives the task itself and does not wait for its end.
+    let Some(task) = refreshes.later("get", [id]).await? else {
         return Ok(None);
     };
     Ok((!task.call::<bool>("done", ()).await?).then_some(task))

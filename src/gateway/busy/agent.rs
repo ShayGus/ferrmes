@@ -27,7 +27,10 @@ pub(super) const RULES: &[Rule] = &[
         "gateway.session_execution:GatewaySessionAgentMixin._skip_context_files",
         |call, platform_key: Value| async {
             let turn = Live::argument(call, "self");
-            let known = (turn.part("_runner").await?, turn.part("_ctx.source").await?);
+            let known = (
+                turn.part("_runner").await?,
+                turn.child("_ctx.source").await?,
+            );
             let policy = turn
                 .other("gateway.session_policy:policy_for_source")
                 .make("", known)
@@ -611,11 +614,14 @@ async fn signature<'a>(
         known.insert("user_device.fingerprint".to_owned(), sum);
         parts = json!(known);
     }
-    let source = turn.part("_ctx.source").await?;
+    let of_person = async |field: &str| {
+        let path = format!("_ctx.source.{field}");
+        turn.known_field::<Value>(&path).await
+    };
     let named = json!({
         "cache_keys": parts,
-        "user_id": source.known_field::<Value>("user_id").await?,
-        "user_id_alt": source.known_field::<Value>("user_id_alt").await?,
+        "user_id": of_person("user_id").await?,
+        "user_id_alt": of_person("user_id_alt").await?,
         "skip_context_files": skip,
     });
     let route = turn.given("turn_route");

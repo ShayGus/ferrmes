@@ -21,7 +21,7 @@ use crate::gateway::{
 pub(super) const CANCELLED: &str = "asyncio.exceptions:CancelledError";
 
 /// `getattr(object, name, None)` for each name, with one look at Python.
-pub(super) async fn attributes<const N: usize>(
+pub(in crate::gateway) async fn attributes<const N: usize>(
     of: &Live<'_>,
     names: [&str; N],
 ) -> Done<[Value; N]> {
@@ -44,7 +44,7 @@ pub(super) async fn attributes<const N: usize>(
 }
 
 /// `setattr(object, name, value)` for each row, with one look at Python.
-pub(super) async fn set_all(of: &Live<'_>, rows: &[(&str, Value)]) -> Done<()> {
+pub(in crate::gateway) async fn set_all(of: &Live<'_>, rows: &[(&str, Value)]) -> Done<()> {
     let (fields, values): (Vec<_>, Vec<_>) = rows.iter().cloned().unzip();
     let object = made("itertools:repeat", &[of]);
     let write = (Object::name("builtins:setattr"), object, fields, values);
