@@ -218,7 +218,7 @@ pub(super) const RULES: &[Rule] = &[
     })
     .alone(),
     plain!(backend!("FileBackend.locked"), &[], |call, home: Value, dotted: Value| {
-        home; dotted;
+        drop((home, dotted));
         Value::Null
     }),
     plain!(backend!("FileBackend.supports_file_tooling"), &[], || true),
