@@ -5,7 +5,10 @@ use std::{collections::HashSet, fs, io, path::Path};
 use serde_json::{Value, json};
 
 use super::{
-    super::step::{Step, except, is_a, new, read, read_each},
+    super::{
+        loose::to_text,
+        step::{Step, each, except, is_a, new, read, read_each},
+    },
     paths::{join, normal, relative, split},
 };
 use crate::gateway::{
@@ -30,6 +33,18 @@ pub(super) const RULES: &[Rule] = &[
                 is_local,
             };
             folder.offers(&word).await
+        }
+    ),
+    function!(
+        "tui_gateway.methods_complete:_plugin_reference_items",
+        |call| {
+            let any = Live::name(
+                &call,
+                "agent.context_references:get_context_reference_providers",
+            );
+            let (kind, word): (String, String) = (call.get("pfx")?, call.get("qval")?);
+            let found = except(of_plugin(&any, &kind, &word).await);
+            found.map(Result::unwrap_or_default)
         }
     ),
     function!("tui_gateway.methods_complete:_dir_listing_items", |call| {
@@ -167,6 +182,47 @@ fn item(text: &str, note: &str, display: &str) -> Value {
 }
 
 /// A folder of a chat, on this computer or behind the terminal of another one.
+/// What a plugin offers after its own word, such as `@issue:`. It is `None` if no plugin has this word.
+async fn of_plugin(any: &Live<'_>, kind: &str, word: &str) -> Step<Option<Vec<Value>>> {
+    let all = any.part_of("", ()).await?;
+    let Some(source) = all.make("get", [kind]).await? else {
+        return Ok(None);
+    };
+    let search = source.later_named("autocomplete", [word], json!({"limit": 20}));
+    let search = search.await?;
+    let run = any.other("asyncio:run");
+    let running: Value = any.function("asyncio:_get_running_loop", ()).await?;
+    let found = if running.is_null() {
+        run.part_of("", [search]).await?
+    } else {
+        // A loop runs in this thread, and a second one needs its own thread.
+        let threads = any.other("concurrent.futures:ThreadPoolExecutor");
+        let threads = threads
+            .part_of_named("", (), json!({"max_workers": 1}))
+            .await?;
+        let context = any
+            .other("contextvars:copy_context")
+            .part_of("", ())
+            .await?;
+        let args = (context.part("run").await?, run, search);
+        let done = match threads.later("submit", args).await? {
+            Some(task) => task.part_of("result", ()).await,
+            None => Err(HermesError::new("builtins:RuntimeError", "no thread")),
+        };
+        threads.call::<Value>("shutdown", ()).await?;
+        done?
+    };
+    let fields = any.other("operator:attrgetter");
+    let fields = fields.part_of("", ["text", "display", "meta"]).await?;
+    let found: Vec<Tuple<(Value, Value, Value)>> = each(&fields, found).await?.field("").await?;
+    let rows = found.into_iter().map(|Tuple { items }| {
+        let (text, display, meta) = items;
+        let text = format!("@{kind}:{}", to_text(&text));
+        json!({"text": text, "display": display, "meta": meta})
+    });
+    Ok(Some(rows.collect()))
+}
+
 struct Folder<'a> {
     any: Live<'a>,
     root: String,
