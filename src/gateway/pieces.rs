@@ -9,7 +9,7 @@ use ferrmes_clients::clients;
 use ferrmes_commands::commands;
 use ferrmes_delivery::delivery;
 #[cfg(test)]
-use ferrmes_helpers::helpers;
+use ferrmes_helpers::{helpers, secrets, settings};
 use ferrmes_life::life;
 use ferrmes_profiles::profiles;
 use ferrmes_relay::relay;
@@ -58,7 +58,7 @@ static PIECES: &[&&[&[Rule]]] = &[
 /// The helpers of Hermes that the gateway calls. The agent uses them too, so the Python program keeps its own ones: a way
 /// through Rust would only make them slower there.
 #[cfg(test)]
-static HELPERS: &[&&[&[Rule]]] = &[&helpers::RULES];
+static HELPERS: &[&&[&[Rule]]] = &[&helpers::RULES, &secrets::RULES, &settings::RULES];
 
 /// The functions of the gateway.
 pub(super) fn all() -> impl Iterator<Item = &'static Rule> {
