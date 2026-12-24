@@ -5,7 +5,6 @@ use futures_util::future::BoxFuture;
 
 use crate::{
     arguments::{class_name, number_of},
-    percent::percent,
     prelude::*,
 };
 
@@ -329,9 +328,6 @@ fn zero() -> Error {
 fn known(operator: Operator, a: &Val, b: &Val) -> Result<Option<Val>> {
     let sign = operator.2;
     match (a, b, sign) {
-        (Val::Text(text), values, "%") => {
-            return percent(text, values).map(|text| Some(text.into()));
-        }
         (Val::Text(a), Val::Text(b), "+") => return Ok(Some(format!("{a}{b}").into())),
         (Val::Bytes(a), Val::Bytes(b), "+") => return Ok(Some([&**a, b].concat().into())),
         (Val::Tuple(a), Val::Tuple(b), "+") => return Ok(Some(Val::tuple([&**a, b].concat()))),
@@ -477,6 +473,13 @@ fn plain(value: &Val) -> Option<Val> {
 
 /// `a + b` and the like.
 pub(crate) async fn operate(operator: Operator, a: &Val, b: &Val, world: &World) -> Result {
+    if operator == MODULO
+        && let Some(text) = text_of(a)
+    {
+        return world
+            .call(&text.into(), "__mod__", Args::new([b.clone()]))
+            .await;
+    }
     if let Some(answer) = known(operator, a, b)? {
         return Ok(answer);
     }

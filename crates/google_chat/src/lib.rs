@@ -6,6 +6,7 @@ mod consent;
 mod events;
 mod login;
 mod names;
+mod tunnel;
 mod web;
 
 pub use names::NAMES;

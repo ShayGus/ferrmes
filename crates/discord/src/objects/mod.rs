@@ -2,11 +2,13 @@
 
 mod bot;
 mod errors;
+mod forms;
 mod messages;
 mod parts;
 mod people;
 mod places;
 mod sends;
+mod slash;
 #[cfg(test)]
 mod tests;
 mod used;
@@ -24,10 +26,12 @@ pub use sends::{changes, draft, view_of};
 pub const NAMES: &[Names] = &[
     bot::NAMES,
     errors::NAMES,
+    forms::NAMES,
     messages::NAMES,
     parts::NAMES,
     people::NAMES,
     places::NAMES,
+    slash::NAMES,
     used::NAMES,
 ];
 

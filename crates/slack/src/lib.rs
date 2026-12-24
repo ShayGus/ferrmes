@@ -8,9 +8,9 @@
 //! - [`objects`]: the classes of both libraries, for the store of the gateway.
 //! - [`app`]: which function of the bot gets a message, a command or a click, and the answer that Slack waits for.
 //!
-//! `slack-morphism` 2.35.0 cannot do this work. Its live connection takes no proxy, drops each field of a message that it
-//! does not know (Hermes needs `user_team` to see a person of another company), and writes the secret address into the
-//! log. Its web client gives no headers, and Hermes reads `x-oauth-scopes` and `Retry-After`.
+//! `slack-morphism` 2.35.0 cannot do this work. Its live connection reads nothing while a function thinks about its
+//! answer, goes past the proxy, and writes the secret address into the log when Slack refuses it. Its web client gives no
+//! headers, and Hermes reads `x-oauth-scopes`.
 //!
 //! This package knows nothing of the gateway. Texts of errors are those of the Python libraries, because the bot and the log
 //! show them.

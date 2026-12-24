@@ -8,8 +8,7 @@ use google_cloud_pubsub::{
     subscriber::{MessageStream, handler::Handler},
 };
 
-use crate::login::Login;
-use crate::web::Problem;
+use crate::{login::Login, tunnel::Door, web::Problem};
 
 /// What Pub/Sub says about a problem.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +25,9 @@ pub enum Trouble {
 pub struct Events {
     login: Credentials,
     subscriber: Subscriber,
+    /// Another place than the usual one.
+    address: Option<String>,
+    _door: Option<Door>,
 }
 
 /// One message from the list. Pub/Sub sends it again when nobody confirms it.
@@ -54,19 +56,31 @@ impl Events {
             Some(_) => anonymous::Builder::new().build(),
             None => login.for_library()?,
         };
+        let door = match test {
+            Some(_) => None,
+            None => Door::open()
+                .await
+                .map_err(|error| Problem::Connection(error.to_string()))?,
+        };
+        let address = test.or_else(|| door.as_ref().map(|door| door.address.clone()));
         let mut builder = Subscriber::builder().with_credentials(login.clone());
-        if let Some(address) = test {
+        if let Some(address) = &address {
             builder = builder.with_endpoint(address);
         }
         let subscriber = builder.build().await;
         let subscriber = subscriber.map_err(|error| Problem::Connection(error.to_string()))?;
-        Ok(Self { login, subscriber })
+        Ok(Self {
+            login,
+            subscriber,
+            address,
+            _door: door,
+        })
     }
 
     /// Whether the list exists and the login may see it.
     pub async fn check(&self, list: &str) -> Result<(), Trouble> {
         let mut builder = SubscriptionAdmin::builder().with_credentials(self.login.clone());
-        if let Some(address) = test_server() {
+        if let Some(address) = &self.address {
             builder = builder.with_endpoint(address);
         }
         let admin = builder.build().await;

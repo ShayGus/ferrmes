@@ -15,6 +15,7 @@ pub mod matrix;
 pub mod mattermost;
 pub mod ntfy;
 pub mod photon;
+pub mod pictures;
 pub mod raft;
 pub mod signal;
 pub mod simplex;

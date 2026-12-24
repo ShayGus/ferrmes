@@ -10,12 +10,7 @@ use super::own;
 use crate::{
     busy::Step,
     delivery::objects::in_thread,
-    rules::{
-        Rule,
-        live::Live,
-        macros::flow,
-        values::{Dict, Items},
-    },
+    rules::{Rule, live::Live, macros::flow, values::Dict},
 };
 
 pub(in crate::busy) const RULES: &[Rule] = &[
@@ -62,8 +57,11 @@ pub(in crate::busy) const RULES: &[Rule] = &[
     .keeps(&["scope", "paths"]),
     flow!(
         "gateway.session_ingress_media:hold_unadmitted_media",
-        |call, paths: Items<Value>| async {
+        |call| async {
             let near = Live::name(call, "gateway.session_ingress_media:_holds");
+            // The caller can give the paths one after the other.
+            let paths = [near.given("paths")];
+            let paths: Vec<Value> = near.function("builtins:list", paths).await?;
             let now = now(&near, call.get("now").flatten()).await?;
             let end = now + most_age(&near).await?;
             let work = async {
@@ -75,7 +73,7 @@ pub(in crate::busy) const RULES: &[Rule] = &[
                 {
                     near.call::<()>("__delitem__", [name]).await?;
                 }
-                for path in &paths.0 {
+                for path in &paths {
                     let path = name_of(path);
                     let old = until(&path).filter(|end| *end > now).unwrap_or_default();
                     near.put("", &path, old.max(end)).await?;

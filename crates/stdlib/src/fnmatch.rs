@@ -1,60 +1,41 @@
 //! `fnmatch`: names with `*`, `?` and `[a-z]`.
 
-use regex::Regex;
+use glob::Pattern;
 
 use crate::prelude::*;
 
-/// A pattern as an expression of the crate `regex`, as `fnmatch.translate` makes it for `re`.
-pub(crate) struct Glob(Option<Regex>);
+/// A pattern of the crate `glob`. That crate refuses two things that Python allows: a `[` without its
+/// `]`, which is a letter, and `**`, which is the same as `*`.
+pub(crate) struct Glob(Option<Pattern>);
 
 impl Glob {
     pub(crate) fn new(pattern: &str) -> Self {
-        let (mut text, mut rest) = ("(?s)^".to_owned(), pattern);
+        let (mut text, mut rest) = (String::new(), pattern);
         while let Some(letter) = rest.chars().next() {
-            rest = &rest[letter.len_utf8()..];
-            match letter {
-                '*' => text += ".*",
-                '?' => text.push('.'),
-                '[' => match set(rest) {
-                    Some((set, after)) => {
-                        text += &set;
-                        rest = after;
-                    }
-                    None => text += r"\[",
-                },
-                letter => text += &regex::escape(letter.encode_utf8(&mut [0; 4])),
+            let length = match letter {
+                '[' => set_length(rest),
+                letter => Some(letter.len_utf8()),
+            };
+            match length {
+                None => text += "[[]",
+                Some(_) if letter == '*' && text.ends_with('*') => {}
+                Some(length) => text += &rest[..length],
             }
+            rest = &rest[length.unwrap_or(1)..];
         }
-        text.push('$');
-        // A set such as `[b-a]` has no letter, and fits nothing.
-        Self(Regex::new(&text).ok())
+        Self(Pattern::new(&text).ok())
     }
 
     pub(crate) fn fits(&self, name: &str) -> bool {
-        self.0
-            .as_ref()
-            .is_some_and(|pattern| pattern.is_match(name))
+        self.0.as_ref().is_some_and(|pattern| pattern.matches(name))
     }
 }
 
-/// The set after a `[`, and the text behind it. `None` means that no `]` closes it.
-fn set(text: &str) -> Option<(String, &str)> {
-    let (is_other, text) = text
-        .strip_prefix('!')
-        .map_or((false, text), |text| (true, text));
-    // A `]` at the start belongs to the set.
-    let first = text.chars().next()?.len_utf8();
-    let end = first + text[first..].find(']')?;
-    let letters: Vec<_> = text[..end].chars().collect();
-    let mut set = if is_other { "[^" } else { "[" }.to_owned();
-    for (place, letter) in letters.iter().enumerate() {
-        let is_range = *letter == '-' && place > 0 && place + 1 < letters.len();
-        if !is_range && !letter.is_alphanumeric() {
-            set.push('\\');
-        }
-        set.push(*letter);
-    }
-    Some((set + "]", &text[end + 1..]))
+/// The length of a set such as `[!a-z]`. A `]` at its start is a letter of the set.
+fn set_length(text: &str) -> Option<usize> {
+    let first = if text[1..].starts_with('!') { 2 } else { 1 };
+    let next = first + text[first..].chars().next()?.len_utf8();
+    Some(next + text[next..].find(']')? + 1)
 }
 
 fn fits(args: &Args) -> Result<bool> {
