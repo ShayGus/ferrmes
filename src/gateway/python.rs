@@ -387,8 +387,10 @@ pub(super) fn repr(value: &Value) -> String {
                 [one] => format!("({},)", repr(one)),
                 items => format!("({})", list(items.iter().map(repr).collect())),
             },
-            // Not a number, or without end. JSON has no such numbers.
-            Some((tag, Value::String(number))) if tag == "$float" => number.clone(),
+            // Not a number, without end, or longer than 64 bits. JSON in Rust has no such numbers.
+            Some((tag, Value::String(number))) if tag == "$float" || tag == "$int" => {
+                number.clone()
+            }
             _ => {
                 let pairs = map
                     .iter()
@@ -406,7 +408,7 @@ pub(super) fn known_repr(value: &Value) -> Option<String> {
             Value::Array(items) => items.iter().all(is_known),
             Value::Object(map) => {
                 map.keys().all(|name| {
-                    !name.starts_with('$') || matches!(name.as_str(), "$tuple" | "$float")
+                    !name.starts_with('$') || matches!(name.as_str(), "$tuple" | "$float" | "$int")
                 }) && map.values().all(is_known)
             }
             _ => true,
@@ -507,6 +509,7 @@ pub(super) fn class_name(value: &Value) -> &str {
         Value::Array(_) => "list",
         Value::Object(content) => match content.keys().next().map(String::as_str) {
             Some("$float") => "float",
+            Some("$int") => "int",
             Some("$tuple") => "tuple",
             Some("$set") => "set",
             Some("$time") => "datetime",

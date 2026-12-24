@@ -19,6 +19,7 @@ Values are plain JSON. What JSON cannot hold has a "$" tag:
   {"$": "NewSession", "f": {...}}   a record (Python dataclass or named tuple) with its fields
   {"$enum": "RowVisibility", "v": "active"}   {"$tuple": [...]}   {"$set": [...]}   {"$bytes": "<base64>"}   {"$path": "/x"}
   {"$time": "2026-01-01T00:00:00+00:00"}   {"$float": "nan"}   {"$map": [[key, value], ...]}
+  {"$int": "18446744073709551616"}   a whole number that does not fit in 64 bits
   {"$codes": [55357, 56832]}   text with half characters (surrogates). A Rust String cannot hold them.   {"$ref": 7, "kind": "iterator"}
 """
 import base64
@@ -106,7 +107,7 @@ class Codec:
                 return {"$codes": [ord(ch) for ch in v]}
             return str(v) if t is not str else v
         if isinstance(v, int):
-            return int(v)
+            return int(v) if -(1 << 63) <= v < 1 << 64 else {"$int": str(int(v))}
         if isinstance(v, float):
             return float(v) if math.isfinite(v) else {"$float": repr(float(v))}
         if isinstance(v, (bytes, bytearray, memoryview)):
@@ -171,6 +172,8 @@ class Codec:
             return datetime.datetime.fromisoformat(v["$time"])
         if "$float" in v:
             return float(v["$float"])
+        if "$int" in v:
+            return int(v["$int"])
         if "$map" in v:
             return {self.dec(k): self.dec(x) for k, x in v["$map"]}
         if "$class" in v:

@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 import threading
-from _thread import start_new_thread  # Hermes tests count the threads, and this one does not count
+from _thread import get_ident, start_new_thread  # Hermes tests count the threads, and this one does not count
 # Some tests replace functions of the standard library. These names keep the real ones.
 from io import open
 from json import dumps, load, loads
@@ -75,6 +75,7 @@ class Bridge:
         start_new_thread(self._read, (answers,))
 
     def _read(self, answers):
+        self.rules.receiver = get_ident()
         try:
             for line in answers:
                 self.rules.receive(loads(line))

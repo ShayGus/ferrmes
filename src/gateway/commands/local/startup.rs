@@ -451,7 +451,8 @@ async fn recover(authority: &Live<'_>, starts: bool, is_first: bool) -> Step<()>
             );
         }
         if delay > 0.0 {
-            let sleep = authority.function::<Value>("asyncio:sleep", [delay]);
+            let sleep =
+                authority.function::<Value>("gateway.session_local_startup:asyncio.sleep", [delay]);
             sleep.await?;
         }
     }

@@ -51,6 +51,7 @@ import types
 # Some tests replace functions of the standard library. These names keep the real ones.
 from os import environ, getpid, getpid as here
 from queue import SimpleQueue
+from threading import get_ident
 
 from ferrmes_wire import Codec, module as module_of
 
@@ -182,6 +183,7 @@ class Rules:
         self.table, self.send, self.free = table, send, []
         self.free += [Channel(self.free, number) for number in channels]
         self.calls, self.numbers = {}, itertools.count(1)
+        self.receiver = None  # the thread that calls `receive`
         self.python = {}  # the functions with their own code
 
     # The functions get a new body.
@@ -247,6 +249,10 @@ class Rules:
 
     def ask(self, name, args, home):
         """The call of a plain function. `home` has the names that it sees."""
+        if get_ident() == self.receiver:
+            # Python collects garbage in any thread, and `weakref.finalize` can then call a function of Rust. This
+            # thread cannot wait for the answer, because it is the one that takes the answers.
+            return Rules.not_in_rust(self, name, args, home)
         values = Values(args, home)
         with self.way() as way:
             number = self._start(name, args, values, way)

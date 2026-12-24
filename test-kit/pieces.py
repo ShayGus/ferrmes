@@ -108,11 +108,11 @@ def main():
         # A macro of the file or of its folder can also write the first part of one name.
         firsts = macros(path.parent / "mod.rs") | macros(path)
         firsts["concat"] = ""
-        for macro, parts in re.findall(r"Rule::\w+\(\s*(\w+)!\(([\s\w.:\",]+)\)", code):
+        for macro, parts in re.findall(r"(?:Rule::\w+|\w+!)\(\s*(\w+)!\(([\s\w.:\",]+)\)", code):
             names.add(firsts.get(macro, "") + "".join(re.findall(r"[\w.:]+", parts)))
         # A name that the file needs more than once is a constant.
         for name, macro, text in re.findall(r"const (\w+): &str =\s*(?:(\w+)!\()?\s*\"([\w.:]+)\"", code):
-            if re.search(rf"Rule::\w+\(\s*{name}\b", code):
+            if re.search(rf"(?:Rule::\w+|\w+!)\(\s*{name}\b", code):
                 names.add(firsts.get(macro, "") + text)
     whole = set((KIT / "lists" / "whole_modules.txt").read_text().split())
     rust = collections.defaultdict(set)

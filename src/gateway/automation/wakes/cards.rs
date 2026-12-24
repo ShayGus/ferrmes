@@ -41,7 +41,7 @@ pub(in crate::gateway::automation) const RULES: &[Rule] = &[
 ];
 
 /// A warning has its own word, because a chat can switch warnings off. The normal case has no word, as in old rows.
-pub(super) fn category(data: &Dictionary) -> Done<Dictionary> {
+pub(in crate::gateway::automation) fn category(data: &Dictionary) -> Done<Dictionary> {
     const KEY: &str = "notification_category";
     let mut row = Dictionary::default();
     match data.named(KEY).map(Value::as_str) {

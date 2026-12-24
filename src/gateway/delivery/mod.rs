@@ -89,6 +89,7 @@ use super::{
     rules::{Answer, HermesError, Rule},
 };
 
+pub(super) use media::Address;
 #[cfg(test)]
 pub(super) use secrets::prepare;
 

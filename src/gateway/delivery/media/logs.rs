@@ -135,15 +135,15 @@ fn fit(text: &str, most: i64) -> String {
 }
 
 /// The parts of a web address, as `urllib.parse.urlsplit` finds them.
-pub(in crate::gateway::delivery) struct Address {
-    pub(in crate::gateway::delivery) scheme: String,
-    pub(in crate::gateway::delivery) place: String,
-    pub(in crate::gateway::delivery) path: String,
+pub(in crate::gateway) struct Address {
+    pub(in crate::gateway) scheme: String,
+    pub(in crate::gateway) place: String,
+    pub(in crate::gateway) path: String,
 }
 
 impl Address {
     /// `None` when the address cannot be right.
-    pub(in crate::gateway::delivery) fn parse(url: &str) -> Option<Self> {
+    pub(in crate::gateway) fn parse(url: &str) -> Option<Self> {
         let url = url.trim_start_matches(|letter: char| letter <= ' ');
         let url = url.replace(['\t', '\r', '\n'], "");
         let (mut scheme, mut rest) = (String::new(), url.as_str());
@@ -179,7 +179,7 @@ impl Address {
     }
 
     /// The name of the computer, in small letters.
-    pub(in crate::gateway::delivery) fn host(&self) -> Option<String> {
+    pub(in crate::gateway) fn host(&self) -> Option<String> {
         let (host, _) = host_and_port(self.after_user());
         if host.is_empty() {
             return None;
@@ -190,7 +190,7 @@ impl Address {
     }
 
     /// The error is a port that is no number or too big.
-    fn port(&self) -> Result<Option<u16>, ()> {
+    pub(in crate::gateway) fn port(&self) -> Result<Option<u16>, ()> {
         let (_, port) = host_and_port(self.after_user());
         if port.is_empty() {
             return Ok(None);

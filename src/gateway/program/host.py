@@ -152,6 +152,7 @@ def main(pipe, lines, *, pid, parent, table, sums, start, channels):
             pipe.sendall(line)
 
     def receive():
+        rules.receiver = threading.get_ident()
         with contextlib.suppress(ConnectionError):  # the end of a program that did not read everything
             for line in lines:
                 rules.receive(json.loads(line))
