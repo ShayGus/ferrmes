@@ -7,13 +7,7 @@ use std::sync::Arc;
 
 impl From<Error> for objects::Error {
     fn from(error: Error) -> Self {
-        let class = error
-            .kind
-            .classes()
-            .first()
-            .copied()
-            .unwrap_or("builtins:Exception");
-        let mut made = Self::new(class, error.message.as_str());
+        let mut made = Self::new(error.kind.class(), error.message.as_str());
         if let Some(code) = error.code() {
             made = made.with("code", code);
         }

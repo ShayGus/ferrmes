@@ -377,21 +377,19 @@ impl Link {
         Some(Event { name, data })
     }
 
-    async fn after_close(&self, code: Option<u16>, reason: &str) -> End {
-        // Without a code the connection broke. `aiohttp` calls the end of the data code 1000, and
-        // `discord.py` opens a new connection after both.
+    async fn after_close(&self, code: u16, reason: &str) -> End {
+        // `aiohttp` calls a close without a code 1000, and `discord.py` opens a new connection after it.
         let own = *lock(&self.closed_with);
         self.socket.close(RESUMABLE).await;
-        let last = own.or(code);
-        let again = (own.is_none() && matches!(code, None | Some(1000)))
-            || !matches!(last, Some(1000 | 4004 | 4010 | 4011 | 4012 | 4013 | 4014));
-        let shown = last.map_or_else(|| "None".to_owned(), |code| code.to_string());
+        let last = own.unwrap_or(code);
+        let again = (own.is_none() && code == 1000)
+            || !matches!(last, 1000 | 4004 | 4010 | 4011 | 4012 | 4013 | 4014);
         if again {
-            tracing::debug!("Websocket closed with {shown} ({reason}), attempting a reconnect.");
+            tracing::debug!("Websocket closed with {last} ({reason}), attempting a reconnect.");
             return End::Again { resume: true };
         }
-        tracing::debug!("Websocket closed with {shown} ({reason}), cannot reconnect.");
-        End::Failed(Error::connection_closed(last))
+        tracing::debug!("Websocket closed with {last} ({reason}), cannot reconnect.");
+        End::Failed(Error::connection_closed(Some(last)))
     }
 
     fn beat(&self) -> Value {

@@ -66,7 +66,7 @@ impl Attachment {
 
 /// The client of an old object is gone.
 pub(crate) fn closed() -> Error {
-    Error::new(Kind::Connection, "Session is closed")
+    Error::new(Kind::Runtime, "Session is closed")
 }
 
 /// The message to which another one answers.

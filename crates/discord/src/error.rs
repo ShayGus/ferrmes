@@ -23,40 +23,37 @@ pub enum Kind {
     GatewayNotFound,
     Value,
     Type,
+    Runtime,
     Timeout,
+    /// A web socket that is not open any more.
     Connection,
+    /// A web request without an answer, with its class in `aiohttp`.
+    Web(&'static str),
 }
 
 impl Kind {
-    /// The name of the class and the names of its base classes, the nearest first.
-    pub const fn classes(self) -> &'static [&'static str] {
-        const HTTP: &str = "discord.errors:HTTPException";
-        const CLIENT: &str = "discord.errors:ClientException";
-        const ALL: &str = "discord.errors:DiscordException";
+    /// The module and the class.
+    pub const fn class(self) -> &'static str {
         match self {
-            Self::Http => &[HTTP, ALL],
-            Self::Forbidden => &["discord.errors:Forbidden", HTTP, ALL],
-            Self::NotFound => &["discord.errors:NotFound", HTTP, ALL],
-            Self::Server => &["discord.errors:DiscordServerError", HTTP, ALL],
-            Self::RateLimited => &["discord.errors:RateLimited", ALL],
-            Self::Client => &[CLIENT, ALL],
-            Self::InvalidData => &["discord.errors:InvalidData", CLIENT, ALL],
-            Self::LoginFailure => &["discord.errors:LoginFailure", CLIENT, ALL],
-            Self::ConnectionClosed => &["discord.errors:ConnectionClosed", CLIENT, ALL],
-            Self::PrivilegedIntents => &["discord.errors:PrivilegedIntentsRequired", CLIENT, ALL],
-            Self::InteractionResponded => &["discord.errors:InteractionResponded", CLIENT, ALL],
-            Self::MissingApplicationId => &["discord.errors:MissingApplicationID", CLIENT, ALL],
-            Self::GatewayNotFound => &["discord.errors:GatewayNotFound", ALL],
-            Self::Value => &["builtins:ValueError"],
-            Self::Type => &["builtins:TypeError"],
-            Self::Timeout => &["builtins:TimeoutError", "builtins:OSError"],
-            Self::Connection => &[
-                "aiohttp.client_exceptions:ClientConnectorError",
-                "aiohttp.client_exceptions:ClientOSError",
-                "aiohttp.client_exceptions:ClientConnectionError",
-                "aiohttp.client_exceptions:ClientError",
-                "builtins:OSError",
-            ],
+            Self::Http => "discord.errors:HTTPException",
+            Self::Forbidden => "discord.errors:Forbidden",
+            Self::NotFound => "discord.errors:NotFound",
+            Self::Server => "discord.errors:DiscordServerError",
+            Self::RateLimited => "discord.errors:RateLimited",
+            Self::Client => "discord.errors:ClientException",
+            Self::InvalidData => "discord.errors:InvalidData",
+            Self::LoginFailure => "discord.errors:LoginFailure",
+            Self::ConnectionClosed => "discord.errors:ConnectionClosed",
+            Self::PrivilegedIntents => "discord.errors:PrivilegedIntentsRequired",
+            Self::InteractionResponded => "discord.errors:InteractionResponded",
+            Self::MissingApplicationId => "discord.errors:MissingApplicationID",
+            Self::GatewayNotFound => "discord.errors:GatewayNotFound",
+            Self::Value => "builtins:ValueError",
+            Self::Type => "builtins:TypeError",
+            Self::Runtime => "builtins:RuntimeError",
+            Self::Timeout => "builtins:TimeoutError",
+            Self::Connection => "aiohttp:ClientConnectionResetError",
+            Self::Web(class) => class,
         }
     }
 }

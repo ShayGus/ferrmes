@@ -85,8 +85,9 @@ impl Server {
                             reply
                         };
                         let mut head = format!(
-                            "HTTP/1.1 {} X\r\nContent-Length: {}\r\n",
+                            "HTTP/1.1 {} {}\r\nContent-Length: {}\r\n",
                             reply.status,
+                            reason(reply.status),
                             reply.body.len()
                         );
                         for (name, value) in &reply.headers {
@@ -105,6 +106,14 @@ impl Server {
 
     pub fn seen(&self) -> Vec<Seen> {
         self.seen.lock().unwrap().clone()
+    }
+}
+
+fn reason(status: u16) -> &'static str {
+    match status {
+        404 => "Not Found",
+        429 => "Too Many Requests",
+        _ => "X",
     }
 }
 

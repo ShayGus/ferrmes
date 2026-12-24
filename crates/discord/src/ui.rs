@@ -597,7 +597,7 @@ impl View {
                     };
                     match expiry {
                         Some(expiry) if Instant::now() < expiry => {
-                            tokio::time::sleep_until(expiry).await
+                            tokio::time::sleep_until(expiry).await;
                         }
                         Some(_) => break,
                         None => return,
@@ -817,7 +817,7 @@ impl Store {
             match (rules.on_submit)(interaction).await {
                 Ok(()) => form.stop(),
                 Err(error) => {
-                    tracing::error!("Ignoring exception in modal {:?}: {error}", rules.title)
+                    tracing::error!("Ignoring exception in modal {:?}: {error}", rules.title);
                 }
             }
         });

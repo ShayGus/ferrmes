@@ -584,11 +584,11 @@ impl Core {
             "GUILD_DELETE" => self.take_lost_guild(data),
             "GUILD_MEMBERS_CHUNK" => self.take_members(data),
             "GUILD_MEMBER_ADD" | "GUILD_MEMBER_UPDATE" | "GUILD_MEMBER_REMOVE" => {
-                self.take_member(&event.name, data)
+                self.take_member(&event.name, data);
             }
             "GUILD_ROLE_CREATE" | "GUILD_ROLE_UPDATE" | "GUILD_ROLE_DELETE" => self.take_role(data),
             "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "CHANNEL_DELETE" => {
-                self.take_channel(&event.name, data)
+                self.take_channel(&event.name, data);
             }
             "THREAD_CREATE" => self.take_thread(data),
             "THREAD_UPDATE" => self.take_changed_thread(data),
@@ -596,7 +596,7 @@ impl Core {
             "THREAD_LIST_SYNC" => self.take_threads(data),
             "VOICE_STATE_UPDATE" => self.take_voice(data),
             "VOICE_SERVER_UPDATE" => {
-                self.tell_voice(id_in(data, "guild_id"), VoiceNews::Server(data.clone()))
+                self.tell_voice(id_in(data, "guild_id"), VoiceNews::Server(data.clone()));
             }
             "USER_UPDATE" => {
                 if let Some(user) = self.own_user() {
@@ -869,7 +869,7 @@ impl Core {
                 guild.member_count = guild
                     .member_count
                     .map(|count| count.saturating_add_signed(more));
-            })
+            });
         };
         match (event, guild.member(id)) {
             ("GUILD_MEMBER_REMOVE", known) => {
