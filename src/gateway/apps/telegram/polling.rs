@@ -13,6 +13,7 @@ use super::{
     received::change,
     tasks::{cancel_in, is_running, keep, start, start_named, with_limit},
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::ask::is_a,
     delivery::caught,
@@ -490,7 +491,7 @@ impl<'a> Adapter<'a> {
 /// Closes the connections of the library, if its start has no end.
 pub(super) fn closes(app: &Live<'_>) -> Value {
     let close = Object::name(&format!("{ADAPTER}:_shutdown_abandoned_app"));
-    json!({"$new": "functools:partial", "args": [close, app], "named": {}})
+    json!({(NEW.as_str()): "functools:partial", "args": [close, app], "named": {}})
 }
 
 pub(super) const RULES: &[Rule] = &[

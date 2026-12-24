@@ -31,6 +31,7 @@ use super::{
     objects::{self, shown},
     values::is_true,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::rules::{Call, HermesError, Rule, live::Live, values::Object};
 
 pub(super) const RULES: &[&[Rule]] = &[
@@ -106,7 +107,7 @@ fn is_cancelled(error: &HermesError) -> bool {
 /// `SendResult(success=False, error=...)`.
 fn refused(problem: &str) -> Value {
     json!({
-        "$new": "gateway.platforms.base:SendResult", "args": [], "named": {"success": false, "error": problem},
+        (NEW.as_str()): "gateway.platforms.base:SendResult", "args": [], "named": {"success": false, "error": problem},
     })
 }
 

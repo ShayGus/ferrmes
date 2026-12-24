@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::{Result, ending};
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     delivery::{caught, objects::in_thread, python_text::strip},
     files::resolve,
@@ -655,7 +656,7 @@ async fn keep(
     };
     let media = |path: Value, mime: Value, kind: &str| {
         let args = json!([path, mime, kind, shown]);
-        json!({"$new": "gateway.platforms.base:CachedMedia", "args": args, "named": {}})
+        json!({(NEW.as_str()): "gateway.platforms.base:CachedMedia", "args": args, "named": {}})
     };
     for (kind, table, default, keep, keeps_mime) in [
         (

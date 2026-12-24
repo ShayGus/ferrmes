@@ -71,7 +71,9 @@ class Bridge:
         connection.settimeout(None)
         answers = connection.makefile("r", encoding="utf-8")
         self.connection, self.pid = connection, getpid()
-        self.rules.table = loads(answers.readline())["table"]
+        first = loads(answers.readline())
+        self.rules.table = first["table"]
+        self.rules.trust(first["secret"])
         start_new_thread(self._read, (connection,))
 
     def _read(self, connection):

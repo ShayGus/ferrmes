@@ -9,6 +9,7 @@ use super::{
     log::{CHECK, actor_id, hash, room_id},
     storage::Verb,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{ask::Done, dictionary::Dictionary},
     busy::made,
@@ -348,7 +349,7 @@ fn epoch_of(claims: &Dictionary) -> Done<i64> {
 }
 
 fn made_of(grant: &Dictionary) -> Value {
-    json!({"$new": CLAIMS, "args": [], "named": grant})
+    json!({(NEW.as_str()): CLAIMS, "args": [], "named": grant})
 }
 
 /// The words of a grant that keep a room for one member.

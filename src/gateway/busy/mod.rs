@@ -37,6 +37,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::rules::{HermesError, Rule, live::Live, values::Tuple};
+use crate::gateway::rules::values::NEW;
 
 pub(super) const RULES: &[&[Rule]] = &[
     ack::RULES,
@@ -156,7 +157,7 @@ pub(super) const NONE: [Value; 0] = [];
 
 /// The result of a function that Python calls when it gets this value. `args` is a list, and [`NONE`] is an empty one.
 pub(super) fn made(function: &str, args: &impl Serialize) -> Value {
-    json!({"$new": function, "args": args, "named": {}})
+    json!({(NEW.as_str()): function, "args": args, "named": {}})
 }
 
 /// The id of the chat in a `SessionRef`.

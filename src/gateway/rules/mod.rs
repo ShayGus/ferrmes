@@ -143,7 +143,6 @@ impl Rule {
 
     /// The function goes on when Python cancels it, for example to send a last edit. It must wait for
     /// [`Call::cancelled`] at the same time as for its work. A second cancel ends it at once.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) const fn with_end(mut self) -> Self {
         self.has_end = true;
         self
@@ -195,7 +194,6 @@ impl Answer {
 
     /// Gives an object of Python a new value. `self.count` is a field, and `event` is the content of the
     /// dictionary or of the list with this name.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn changes(mut self, what: &str, value: impl Into<Value>) -> Self {
         self.changes.insert(what.to_owned(), value.into());
         self
@@ -305,14 +303,12 @@ impl HermesError {
     }
 
     /// The name of the class without its module.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn class_name(&self) -> &str {
         let (_, name) = self.0.class.rsplit_once([':', '.']).unwrap_or_default();
         name
     }
 
     /// A field of the error object.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn field(&self, name: &str) -> &Value {
         self.0.attrs.get(name).unwrap_or(&Value::Null)
     }
@@ -328,7 +324,6 @@ impl HermesError {
     }
 
     /// `str(error)` of Python.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn text(&self) -> String {
         if let Some(text) = &self.0.text {
             return text.clone();
@@ -353,7 +348,6 @@ impl HermesError {
     }
 
     /// The error of Python for a file or a connection, with its number.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn os(error: &io::Error) -> Self {
         let class = match error.kind() {
             io::ErrorKind::NotFound => "builtins:FileNotFoundError",
@@ -443,7 +437,6 @@ impl Call {
 
     /// The same for something that Python does not always have. Then it is `None`, as in `getattr(object, name, None)`.
     /// An error means that it has another type.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn maybe<T: DeserializeOwned>(&self, name: &str) -> serde_json::Result<Option<T>> {
         self.check(name);
         let value = self.needs.get(name);
@@ -453,7 +446,6 @@ impl Call {
     }
 
     /// A field of an object, or a field of a field such as `config.extra`. `None` means that there is no such field.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) async fn field<T: DeserializeOwned>(
         &self,
         of: &Object,
@@ -489,7 +481,6 @@ impl Call {
 
     /// The same as [`Self::python`]. Before the call, Python gets the new values of `set`, as with
     /// [`Answer::changes`]. After it, Rust gets each thing of the needs that changed.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) async fn python_with<T: DeserializeOwned>(
         &self,
         set: Map<String, Value>,
@@ -542,7 +533,6 @@ impl Call {
     }
 
     /// Waits until Python cancels the call. Only a [`Rule::with_end`] can use it.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) async fn cancelled(&self) {
         self.cancelled.cancelled().await;
     }

@@ -32,9 +32,10 @@ to Rust     {"id": 1, "result": 7, "ok": value, "needs": {...}}   or   "error": 
 The values have the format of `wire.py`, but a text with half of a surrogate pair is plain JSON in the arguments, so Rust
 cannot read them and Python does the work. An object that is no plain value is `{"$ref": number}`, and also such a text in
 the answer to a call. Rust can write `{"$arg": "event.source"}` for a field of an argument,
-`{"$class": "agent.i18n:t"}` for a name of a module, and
+`{"$name": "agent.i18n:t"}` for a name of a module, and
 `{"$new": "aiohttp.web:Response", "args": [...], "named": {...}}` for the result of a call. `needs` has the other
-things that the function reads, see `Rule` in `mod.rs`. Rust can write `{"$need": name}` for the object itself.
+things that the function reads, see `Rule` in `mod.rs`. Rust can write `{"$need": name}` for the object itself. The three
+names `$arg`, `$name`, `$need` and `$new` end with a secret of the process, see `Rules.trust`.
 """
 import asyncio
 import contextlib
@@ -63,6 +64,7 @@ RULES = None  # the `Rules` of this process
 
 class Values(Codec):
     """The values of one call."""
+    arg, name_of, need, new = "$arg", "$name", "$need", "$new"
 
     def __init__(self, args, home):
         """`home` has the names that the function sees."""
@@ -128,13 +130,15 @@ class Values(Codec):
 
     def dec(self, value):
         if type(value) is dict:
-            if "$arg" in value:
-                return follow(self.args, value["$arg"])
-            if "$need" in value:
-                return self.found[value["$need"]]
-            if "$new" in value:
+            if self.arg in value:
+                return follow(self.args, value[self.arg])
+            if self.name_of in value:
+                return self.cls(value[self.name_of])
+            if self.need in value:
+                return self.found[value[self.need]]
+            if self.new in value:
                 named = {key: self.dec(item) for key, item in value["named"].items()}
-                return self.cls(value["$new"])(*map(self.dec, value["args"]), **named)
+                return self.cls(value[self.new])(*map(self.dec, value["args"]), **named)
         return super().dec(value)
 
 
@@ -229,6 +233,13 @@ class Rules:
         self.python = {}  # the functions with their own code
         self.receiver = None  # the thread that is in `receive_all`
         self.copies = {}  # the same, for each copy of a module
+
+    @staticmethod
+    def trust(secret):
+        """Rust ends each name of a value that makes Python do something with this text. It is new in each process, so
+        nobody can write such a value into a JSON text that goes through Rust, such as a message of a chat app."""
+        for part, tag in ("arg", "$arg"), ("name_of", "$name"), ("need", "$need"), ("new", "$new"):
+            setattr(Values, part, tag + secret)
 
     # The functions get a new body.
 

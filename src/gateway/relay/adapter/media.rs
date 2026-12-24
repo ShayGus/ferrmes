@@ -9,6 +9,7 @@ use super::{
     drafts::{has_line, note_refusal},
     slack::prepare,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     apps::kit::{failed, sent},
     commands::step::{Step, except, log_error, read},
@@ -104,7 +105,7 @@ pub(in crate::gateway) const RULES: &[Rule] = &[
                 Outcome::Done(result) => result,
                 Outcome::NoWay => Value::Null,
                 Outcome::Lost(why) => json!({
-                    "$new": "gateway.relay.adapter:_MediaNotDelivered", "args": [why], "named": {},
+                    (NEW.as_str()): "gateway.relay.adapter:_MediaNotDelivered", "args": [why], "named": {},
                 }),
             })
         }

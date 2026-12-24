@@ -20,6 +20,7 @@ use super::{
     routes::Place,
     send::telegram_form,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     delivery::caught,
     python::{first_letters, integer, repr, str_of, strip, whole_number},
@@ -381,7 +382,7 @@ impl<'a> Adapter<'a> {
             .unwrap_or_default();
         if is_open(&open) {
             // One step of Python reads it and closes the question, so that only one of two presses counts.
-            let on = |function: &str, last: Value| json!({"$new": function, "args": [near, "_update_prompt_id", last], "named": {}});
+            let on = |function: &str, last: Value| json!({(NEW.as_str()): function, "args": [near, "_update_prompt_id", last], "named": {}});
             let steps = [
                 on("builtins:getattr", Value::Null),
                 on("builtins:setattr", "".into()),
@@ -722,7 +723,7 @@ impl Answer<'_, '_> {
             self.adapter.say(self.tap, "prompt.invalid_choice").await?;
             return Ok(true);
         }
-        let empty = json!({"$new": "builtins:set", "args": [], "named": {}});
+        let empty = json!({(NEW.as_str()): "builtins:set", "args": [], "named": {}});
         let ticks = near
             .part_of("_clarify_multi.setdefault", (self.id, empty))
             .await?;
@@ -868,7 +869,7 @@ impl Mail {
                 "stdin": Object::name("asyncio.subprocess:DEVNULL"), "stdout": pipe, "stderr": pipe,
                 // The agent can write these scripts, so they do not get the logins of Hermes.
                 "env": {
-                    "$new": "terminal_backends.local:build_subprocess_env", "args": [],
+                    (NEW.as_str()): "terminal_backends.local:build_subprocess_env", "args": [],
                     "named": {"strip_launch_profile": true},
                 },
             });

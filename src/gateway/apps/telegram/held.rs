@@ -16,6 +16,7 @@ use super::{
     stop::{BATCH_TASKS, BATCHES, HELD, HELD_TASK},
     tasks::{is_running, is_this_task, start, with_limit},
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     delivery::caught,
     python::whole_number,
@@ -331,8 +332,8 @@ impl<'a> Adapter<'a> {
             near.set(HELD, &held).await?;
             held
         };
-        let is_it = json!({"$new": "functools:partial", "args": [Object::name("operator:is_"), event], "named": {}});
-        let is_it = json!({"$new": "builtins:map", "args": [is_it, held], "named": {}});
+        let is_it = json!({(NEW.as_str()): "functools:partial", "args": [Object::name("operator:is_"), event], "named": {}});
+        let is_it = json!({(NEW.as_str()): "builtins:map", "args": [is_it, held], "named": {}});
         if near.function::<bool>("builtins:any", [is_it]).await? {
             return Ok(());
         }
@@ -558,7 +559,7 @@ pub(super) const RULES: &[Rule] = &[
             event
                 .set(
                     PLACE,
-                    json!({"$new": "builtins:next", "args": [all], "named": {}}),
+                    json!({(NEW.as_str()): "builtins:next", "args": [all], "named": {}}),
                 )
                 .await
         }
@@ -572,7 +573,7 @@ pub(super) const RULES: &[Rule] = &[
                 .chain(&BATCHES[..2])
                 .chain(&["_committed_flush_tasks", HELD]);
             let fields: Vec<Value> = fields
-                .map(|name| json!({"$new": "builtins:getattr", "args": [near, name, null], "named": {}}))
+                .map(|name| json!({(NEW.as_str()): "builtins:getattr", "args": [near, name, null], "named": {}}))
                 .collect();
             near.function::<bool>("builtins:any", [fields]).await
         }

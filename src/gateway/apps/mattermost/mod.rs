@@ -9,6 +9,7 @@ mod standalone;
 
 use serde_json::{Value, json};
 
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{apps::kit::text_of, commands::step::Step, rules::live::Live};
 
 /// A function of the chat app.
@@ -44,7 +45,7 @@ fn own<'a>(any: &Live<'a>, name: &str) -> Live<'a> {
 
 /// A limit of the time for one request.
 fn seconds(count: u16) -> Value {
-    json!({"$new": "aiohttp:ClientTimeout", "args": [], "named": {"total": count}})
+    json!({(NEW.as_str()): "aiohttp:ClientTimeout", "args": [], "named": {"total": count}})
 }
 
 /// The address and the token of the server, from the settings of the app or of the profile.

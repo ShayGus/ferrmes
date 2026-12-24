@@ -6,6 +6,7 @@ use sha2::Sha256;
 use subtle::ConstantTimeEq;
 
 use super::MODULE;
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     apps::kit::{is_set, text_of, word_of},
     commands::step::{Step, except, log_error},
@@ -54,7 +55,7 @@ pub(in crate::gateway) const RULES: &[Rule] = &[
             "rejected_signature": field("_rejected_signature_count").await?,
         });
         let new = "plugins.platforms.whatsapp_cloud.adapter:web.json_response";
-        Ok(json!({"$new": new, "args": [state], "named": {}}))
+        Ok(json!({(NEW.as_str()): new, "args": [state], "named": {}}))
     }),
     app!("_handle_verify", |bot| check_address(bot)),
     app!("_handle_webhook", |bot| take(bot)),
@@ -139,7 +140,7 @@ fn response(status: u16, text: Option<&str>) -> Value {
         named["text"] = json!(text);
     }
     let new = "plugins.platforms.whatsapp_cloud.adapter:web.Response";
-    json!({"$new": new, "args": [], "named": named})
+    json!({(NEW.as_str()): new, "args": [], "named": named})
 }
 
 /// Meta asks one time whether this address wants its messages. It must know the word that the person chose.
@@ -164,7 +165,7 @@ async fn check_address(bot: &Live<'_>) -> Step<Value> {
     }
     let new = "plugins.platforms.whatsapp_cloud.adapter:web.Response";
     let named = json!({"text": question, "content_type": "text/plain"});
-    Ok(json!({"$new": new, "args": [], "named": named}))
+    Ok(json!({(NEW.as_str()): new, "args": [], "named": named}))
 }
 
 /// Whether the request has the sign of Meta. Only Meta and this gateway know the secret.

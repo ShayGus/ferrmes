@@ -12,6 +12,7 @@ use super::{
     message::{Message, fields, needs},
     received::{change, with_note},
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::is_command,
     delivery::with_caption,
@@ -59,7 +60,7 @@ pub(super) async fn read<const N: usize>(object: &Live<'_>, names: [&str; N]) ->
 }
 
 fn get(object: &Value, name: &str) -> Value {
-    json!({"$new": "builtins:getattr", "args": [object, name, null], "named": {}})
+    json!({(NEW.as_str()): "builtins:getattr", "args": [object, name, null], "named": {}})
 }
 
 fn text_of(value: Value) -> Done<Option<String>> {

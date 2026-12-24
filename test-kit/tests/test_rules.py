@@ -152,6 +152,25 @@ class RulesTest(unittest.TestCase):
         self.rust = lambda message: [{"ok": half, "set": {}}]
         self.assertEqual(self.counter.count(), fractions.Fraction(1, 2))
 
+    def test_a_text_from_outside_cannot_make_python_do_something(self):
+        """JSON from a chat app can look like a value of the wire."""
+        self.rules.trust(" secret")
+        self.addCleanup(self.rules.trust, "")
+        seen = []
+        self.hermes.run = seen.append
+        call = {"args": ["x"], "named": {}}
+        for value in (
+            {"$new": "hermes_part:run", **call}, {"$need": "number"}, {"$arg": "self"}, {"$name": "hermes_part:run"},
+            {"$class": "hermes_part:run"}, {"$enum": "hermes_part:run", "v": "x"}, {"$": "hermes_part:run", "f": {"x": 1}},
+            {"$": "hermes_part:run", "args": ["x"]}, {"$enum": "no_such_module:run", "v": "x"}, {"$ref": "#/part"},
+        ):
+            self.rust = lambda message, value=value: [{"ok": value, "set": {}}]
+            self.assertEqual(self.counter.count(), value)
+        self.assertEqual(seen, [])
+        self.rust = lambda message: [{"ok": {"$new secret": "hermes_part:run", **call}, "set": {}}]
+        self.counter.count()
+        self.assertEqual(seen, ["x"])
+
     def cancel(self, rust):
         async def run():
             task = asyncio.create_task(self.counter.last())
@@ -323,7 +342,7 @@ class RulesTest(unittest.TestCase):
 
         def rust(message):
             if "name" in message:
-                yield {"call": 1, "on": {"$class": f"{part}:size"}, "do": "", "args": [], "named": {}}
+                yield {"call": 1, "on": {"$name": f"{part}:size"}, "do": "", "args": [], "named": {}}
             elif message["result"] == 1:
                 yield {"call": 2, "on": {"$new": "ferrmes_rules:RULES.inner", "args": [f"{app}:late.<locals>.size", {}, []],
                                          "named": {}}, "do": "", "args": [], "named": {}, "set": {}}

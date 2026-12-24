@@ -8,6 +8,7 @@ use super::{
     chat::Chat,
     receipt::{self, Receipt, is_active_for},
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{
         ask::{Done, except, is_a, must},
@@ -249,13 +250,13 @@ impl<'a> Rooms<'a> {
         receipt: &Receipt,
     ) -> Done<()> {
         let of_binding = async |name: &str| binding.field::<Value>(name).await;
-        let lease = json!({"$new": LEASE, "args": [], "named": {
+        let lease = json!({(NEW.as_str()): LEASE, "args": [], "named": {
             "room_id": of_binding("room_id").await?, "gateway_id": task.value("run_gateway_id"),
             "authority_epoch": of_binding("authority_epoch").await?,
             "process_generation": task.value("run_process_generation"),
             "lease_generation": task.value("run_lease_generation"), "expires_at": 0.0,
         }});
-        let attempt = json!({"$new": ATTEMPT, "args": [], "named": {
+        let attempt = json!({(NEW.as_str()): ATTEMPT, "args": [], "named": {
             "identity": task.lazy("identity"), "lease": lease,
             "execution_generation": task.value("execution_generation"),
             "cancel_generation": task.value("cancel_generation"),

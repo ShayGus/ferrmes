@@ -6,6 +6,7 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     commands::step::Step,
     python::repr,
@@ -35,7 +36,7 @@ pub(in crate::gateway) fn is_set(map: &Map<String, Value>, key: &str) -> bool {
 
 /// `SendResult(...)`: what happened to a message.
 pub(in crate::gateway) fn sent(fields: &Value) -> Value {
-    json!({"$new": "gateway.platforms.base:SendResult", "args": [], "named": fields})
+    json!({(NEW.as_str()): "gateway.platforms.base:SendResult", "args": [], "named": fields})
 }
 
 /// `SendResult(success=False, error=...)`.

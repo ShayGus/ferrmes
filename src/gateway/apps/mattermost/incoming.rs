@@ -3,6 +3,7 @@
 use serde_json::{Map, Value, json};
 
 use super::{app, outgoing::kind_of, own};
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     apps::kit::quote,
     commands::step::{Step, is_a},
@@ -312,7 +313,7 @@ async fn hand_over(bot: &Live<'_>, data: &Value, post: Post) -> Step<()> {
     let extra = bot.child("config.extra").await?;
     let prompt: Value = prompt.call("", (extra, &post.channel, Value::Null)).await?;
     let event = json!({
-        "$new": "plugins.platforms.mattermost.adapter:MessageEvent", "args": [], "named": {
+        (NEW.as_str()): "plugins.platforms.mattermost.adapter:MessageEvent", "args": [], "named": {
             "text": post.text,
             "message_type": Object::name(kind),
             "source": source,

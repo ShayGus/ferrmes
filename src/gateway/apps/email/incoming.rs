@@ -7,6 +7,7 @@ use super::{
     sender::{self, NO_NOTE, NOTE, WRONG_SERVER},
     text,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     apps::kit::text_of,
     commands::step::Step,
@@ -302,7 +303,7 @@ async fn hand_over(bot: &Live<'_>, mail: &Map<String, Value>) -> Step<()> {
     });
     let source = bot.part_of_named("build_source", (), source).await?;
     let event = json!({
-        "$new": "plugins.platforms.email.adapter:MessageEvent", "args": [], "named": {
+        (NEW.as_str()): "plugins.platforms.email.adapter:MessageEvent", "args": [], "named": {
             "text": text,
             "message_id": id,
             "message_type": Object::name(kind),

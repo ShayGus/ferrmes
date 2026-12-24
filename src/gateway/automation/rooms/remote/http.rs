@@ -4,6 +4,7 @@
 use rustix::io::Errno;
 use serde_json::{Value, json};
 
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{
         ask::{Done, except, is_a},
@@ -235,7 +236,7 @@ impl Request {
             "headers": headers,
         });
         let address = format!("{}{}", text(address), self.path);
-        Ok(json!({"$new": "urllib.request:Request", "args": [address], "named": named}))
+        Ok(json!({(NEW.as_str()): "urllib.request:Request", "args": [address], "named": named}))
     }
 
     /// The dictionary in the answer.

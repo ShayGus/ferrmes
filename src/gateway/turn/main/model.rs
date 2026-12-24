@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use super::super::tools::{quiet, some};
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{
         ask::{Done, except},
@@ -317,7 +318,7 @@ async fn size(near: &Live<'_>, model: Value, route: Dictionary) -> Done<Value> {
         "detected"
     };
     Ok(json!({
-        "$new": "gateway.run:_GatewayModelContext",
+        (NEW.as_str()): "gateway.run:_GatewayModelContext",
         "args": [],
         "named": {
             "model": model,

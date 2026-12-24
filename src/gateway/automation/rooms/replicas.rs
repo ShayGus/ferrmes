@@ -9,6 +9,7 @@ use super::{
     log::{actor_id, members, room_id, room_name},
     storage::Verb,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{ask::Done, dictionary::Dictionary},
     busy::made,
@@ -46,7 +47,7 @@ pub(in crate::gateway::automation) const RULES: &[Rule] = &[
             let (_, text) = self::members(&verb.store, given).await?;
             let (gateway, epoch) = owner_of(&page)?;
             let last = page["latest_seq"].as_i64();
-            let page = json!({"$new": PAGE, "args": [], "named": {
+            let page = json!({(NEW.as_str()): PAGE, "args": [], "named": {
                 "authority_gateway_id": gateway, "authority_epoch": epoch,
                 "events": made("builtins:tuple", &[events()]), "latest_seq": last,
             }});

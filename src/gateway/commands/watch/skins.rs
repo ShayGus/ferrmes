@@ -10,6 +10,7 @@ use super::{
     files::{or_nothing, served},
     hermes, home, list_of, put, resolved, runner, server, text,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     commands::step::{Step, new, read},
     files::resolve,
@@ -49,7 +50,7 @@ pub(super) const RULES: &[Rule] = &[
         "tui_gateway.change_watcher:resolve_skin_with_etag",
         |call| {
             let any = Live::name(&call, "tui_gateway.server:resolve_skin_snapshot");
-            let first = json!({"$new": "builtins:slice", "args": [2], "named": {}});
+            let first = json!({(NEW.as_str()): "builtins:slice", "args": [2], "named": {}});
             match any.part_of("", ()).await {
                 Ok(found) => found.make("__getitem__", [first]).await,
                 Err(error) => Err(error),

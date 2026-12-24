@@ -13,6 +13,7 @@ use super::{
     receipt::{Receipt, receipt_of},
     says, text_of, whole,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{
         ask::{Done, is_a},
@@ -126,7 +127,7 @@ impl<'a> Rooms<'a> {
             return Err(HermesError::new(NO_FILES, text));
         }
         // Another turn can hold the profile longer than a lease lasts, so the lease stays alive during the wait too.
-        let renew = json!({"$new": "functools:partial", "named": {"force": true},
+        let renew = json!({(NEW.as_str()): "functools:partial", "named": {"force": true},
             "args": [inside(&self.0, "_renew_lease_if_needed")]});
         let interval = self.seconds("lease_ttl_seconds").await? / 3.0;
         let keeper = self.0.other("tui_gateway.hosted_room_driver:LeaseKeeper");
@@ -163,7 +164,7 @@ impl<'a> Rooms<'a> {
         // From here an error says nothing about the member: it can have the words already.
         is_sent.store(true, Ordering::Relaxed);
         let deadline = monotonic(&self.0).await? + self.seconds("turn_timeout_seconds").await?;
-        let on_terminal = json!({"$new": "functools:partial", "named": {},
+        let on_terminal = json!({(NEW.as_str()): "functools:partial", "named": {},
             "args": [inside(&self.0, "_on_terminal"), binding, attempt]});
         let more = json!({
             "prompt": task.row.part("payload").value("prompt"),

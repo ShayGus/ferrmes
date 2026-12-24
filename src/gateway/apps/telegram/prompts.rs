@@ -17,6 +17,7 @@ use super::{
     send::{Target, telegram_form, value},
     sent::{failed, sent},
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     delivery::caught,
     python::is_true,
@@ -418,7 +419,8 @@ pub(super) const RULES: &[Rule] = &[
             let keep = |message: &Live<'_>, _: &Value| {
                 let bind =
                     "plugins.platforms.telegram.telegram_clarify_binding:ClarifyPrompt.from_sent";
-                let bound = json!({"$new": bind, "args": [session_key, message], "named": {}});
+                let bound =
+                    json!({(NEW.as_str()): bind, "args": [session_key, message], "named": {}});
                 vec![("_clarify_state", json!(clarify_id), bound)]
             };
             adapter
