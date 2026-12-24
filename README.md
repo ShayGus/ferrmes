@@ -47,14 +47,14 @@ The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and
 
 ## The database today
 
-`crates/storage` reads and writes `state.db`, the database of Hermes v1.0.8. Python Hermes can use a file that Rust made, and Rust can use a file of Hermes. The library makes a new file, saves a chat, adds messages to it one by one or as a group, and reads all of it back. It follows the rules of Hermes for this, such as:
+`crates/storage` reads and writes `state.db`, the database of Hermes v1.0.8. Python Hermes can use a file that Rust made, and Rust can use a file of Hermes. The library makes a new file, saves a chat, adds messages to it one by one or as a group, and reads back the chat and its active messages in order of row ID.
 
-- A second save of a chat fills only the values that are missing. A deleted chat does not come back.
-- Each message and each tool call gets a fixed name, and a tool result gets the name of its call.
+- Saving a chat again fills missing details and can replace an unknown source. A deleted chat does not come back.
+- Messages and assistant tool calls with a provider ID get stable IDs. Within a batch, the store links tool results to matching earlier calls since the last user message. It does not look up calls from earlier writes.
 - In the one batch mode ferrmes supports, a group is saved completely or not at all.
-- A damaged value in the file comes back as Hermes gives it: bytes in place of a text, a text in place of a number. A text that is not UTF-8 stops the read, as in Python.
-- JSON keeps all that Python can hold: half of a surrogate pair (a broken Unicode character), numbers of any size, `NaN` and thousands of levels.
-- The log gets the same lines as the log of Hermes.
+- When a value returned by Hermes does not fit its Rust field, look under the column name in the chat or message's `unusual` map. Invalid UTF-8 in a SQLite text column stops the read.
+- JSON supports lone surrogate halves, `NaN` and thousands of nested levels. An integer with more than 4,300 digits stops the read when decoding JSON in model settings, message content, tool calls or display metadata. An integer used as the entire message content must fit in a signed 64-bit SQLite integer.
+- The [storage comparison](test-kit/README.md#answers-for-the-database-in-rust) checks log messages, levels and logger names against Hermes.
 
 The other functions of the Hermes storage are not ported: titles and lists of chats, search, repair and removal of messages, shorter copies of long chats, routes, tasks and locks. These parts of the functions above are not ported yet either:
 
@@ -129,7 +129,7 @@ hermes gateway stop
 
 ## Development commands
 
-`rust-toolchain.toml` pins the Rust version. Install it with `rustup toolchain install`. The build also needs a C compiler, because the TLS library has C code in it.
+`rust-toolchain.toml` pins the Rust version. Install it with `rustup toolchain install`. The build also needs a C compiler for the TLS library and the bundled copy of SQLite.
 
 | Goal | Command |
 | --- | --- |

@@ -1,6 +1,6 @@
 //! JSON, as the `json` module of Python has it.
 //!
-//! `state.db` has JSON from Python, and Python holds more than `serde_json::Value`: numbers of any size, `NaN`, strings
+//! `state.db` has JSON from Python, and Python holds more than `serde_json::Value`: large integers, `NaN`, strings
 //! with half of a surrogate pair, and thousands of levels. `serde_json`, `jiter`, `justjson` and `hifijson` refuse or
 //! change at least one of these. So a [`Json`] is a text: exactly the one that `json.dumps` writes for the value.
 

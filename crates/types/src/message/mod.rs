@@ -153,7 +153,9 @@ impl From<OtherMessage> for Message {
 #[derive(Clone, Debug, PartialEq)]
 pub struct NewMessage {
     pub body: Message,
-    /// `None` takes the time of the write, and so does a time that is not [trusted](Timestamp::is_trusted).
+    /// A missing time or one that fails [the trust check](Timestamp::is_trusted) uses the write clock.
+    /// After each message in a batch, the clock advances one microsecond past the later of its
+    /// current value and the saved timestamp.
     pub timestamp: Option<Timestamp>,
     /// `None` gets a new one.
     pub uid: Option<MessageUid>,
