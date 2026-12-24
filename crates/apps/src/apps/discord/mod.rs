@@ -1,4 +1,5 @@
-//! The chat app Discord. The classes of `discord.py` stay in Python, and Rust decides what the bot does with them.
+//! The chat app Discord. `crates/discord` has the classes of `discord.py`, and this part decides
+//! what the bot does with them.
 
 mod access;
 mod alerts;

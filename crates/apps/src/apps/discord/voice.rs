@@ -1,4 +1,4 @@
-//! The settings for calls in Discord, and how long the bot waits while a sound plays. The sound itself stays in Python.
+//! The settings for calls in Discord, and how long the bot waits while a sound plays.
 
 use serde_json::{Map, Value, json};
 
