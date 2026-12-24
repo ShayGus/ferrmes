@@ -28,7 +28,7 @@ use crate::{
     classes::{Class, ClassObject, Instance},
     error::ErrorObject,
     function::{self, Bound, Function, Method, Remembered},
-    hermes::{self, FunctionText},
+    hermes::{self, FunctionText, Kind},
     modules::{Library, Module, ModuleObject},
     steps::{Items, Steps},
     task::{self, Here, LOOP_THREAD, Task},
@@ -48,7 +48,7 @@ struct Inner {
     code: HashMap<&'static str, Body>,
     /// Reads a variable of the environment.
     variable: fn(&str) -> Option<String>,
-    /// The modules of Hermes that stay in the Python program with their functions and values.
+    /// The names of modules and functions of Hermes that stay in the Python program.
     is_left_out: fn(&str) -> bool,
     /// The values and functions that the store made already, by their name.
     values: Mutex<HashMap<String, Val>>,
@@ -177,6 +177,17 @@ pub(crate) fn base16(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// The methods with such a name that Hermes takes from a class of a library, such as `dict.__setitem__(self, ...)`.
+const OF_A_CLASS: &[&str] = &[
+    "__contains__",
+    "__delitem__",
+    "__getitem__",
+    "__init__",
+    "__iter__",
+    "__len__",
+    "__setitem__",
+];
+
 impl World {
     /// A store with the names of these packages, and without the functions of Hermes.
     pub fn new(names: impl IntoIterator<Item = Names>) -> Self {
@@ -189,19 +200,21 @@ impl World {
         rules: impl IntoIterator<Item = &'static Rule>,
         variable: fn(&str) -> Option<String>,
     ) -> Self {
-        Self::without(|_| false, names, rules, variable)
+        Self::without(|_| false, names.into_iter().flatten(), rules, variable)
     }
 
-    /// The same, but the modules that are left out stay in the Python program with their functions and values.
+    /// The same, but the modules and functions that are left out stay in the Python program. The store still makes the
+    /// plain data and the errors of such a module itself, so their methods must not be left out, see
+    /// [`is_method_of_data`](crate::is_method_of_data).
     pub fn without(
         is_left_out: fn(&str) -> bool,
-        names: impl IntoIterator<Item = Names>,
+        names: impl IntoIterator<Item = &'static (&'static str, Native)>,
         rules: impl IntoIterator<Item = &'static Rule>,
         variable: fn(&str) -> Option<String>,
     ) -> Self {
         let all = builtins::NAMES.iter().copied().flatten();
         let (mut natives, mut code) = (HashMap::new(), HashMap::new());
-        for (name, native) in all.chain(names.into_iter().flatten()) {
+        for (name, native) in all.chain(names) {
             if let Native::Code(body) = native {
                 code.insert(*name, *body);
             } else {
@@ -325,7 +338,16 @@ impl World {
     }
 
     /// Calls a function that Hermes gave, for example the one for a new message, and waits for its work.
+    /// The event loop does it when the caller is a task of a library of Rust, which the store does not know.
     pub async fn run(&self, function: &Val, args: Args) -> Result {
+        if !task::is_known() {
+            let (own, function) = (self.clone(), function.clone());
+            return self
+                .on_loop(
+                    async move { own.wait(own.call(&function, "__call__", args).await?).await },
+                )
+                .await;
+        }
         self.wait(self.call(function, "__call__", args).await?)
             .await
     }
@@ -347,7 +369,9 @@ impl World {
                 args.items.insert(0, object.clone());
                 return work(args, self).await;
             }
-            if name == "__call__" || target.is_outside() || target.has(name) {
+            let instance = object.as_object::<Instance>();
+            let is_own = instance.is_some_and(|object| object.class.has(name, self));
+            if name == "__call__" || target.is_outside() || target.has(name) || is_own {
                 return Arc::clone(target).call(name, args, self).await;
             }
             if let Some((_, native)) = self.of_class(target.class(), name)
@@ -407,13 +431,20 @@ impl World {
             // A method of a class of a library, such as `str.strip`. The first argument is the object.
             let object = args.items.remove(0);
             if method != "__init__" {
+                let Some(instance) = object.as_object::<Instance>() else {
+                    return self.call(&object, method, args).await;
+                };
+                // A class with values of `str` or `int` has the methods of `Enum` itself.
+                if module == "enum" && method == "__format__" {
+                    let text = self.text(&object).await?.into();
+                    return self.call(&text, method, args).await;
+                }
+                if module == "enum" || class == "object" {
+                    return self.common(&object, method, args).await;
+                }
                 // `__str__ = str.__str__` in a class that comes from `str` is about the text in the object.
-                let content = object
-                    .as_object::<Instance>()
-                    .filter(|_| class != "object" && module != "enum")
-                    .and_then(|instance| instance.content());
-                let object = content.unwrap_or(object);
-                return self.call(&object, method, args).await;
+                let content = instance.content();
+                return self.call(&content.unwrap_or(object), method, args).await;
             }
             if let Some(instance) = object.as_object::<Instance>() {
                 let content = make(args, self).await?;
@@ -429,7 +460,16 @@ impl World {
             return Ok(Val::None);
         }
         if let Some(outside) = self.outside_function(function) {
-            return outside.ask(None, name, Some(args), Form::Later, self).await;
+            let is_of_class = path.rsplit_once('.').is_some_and(|(class, method)| {
+                let class = self.class(&format!("{module}:{class}"));
+                class.is_some_and(|class| {
+                    matches!(class.method(method, self), Some((Kind::Class, _)))
+                })
+            });
+            // Python would add the class to the arguments, and it is there already.
+            let whole = format!("{name}.__func__");
+            let path = if is_of_class { &whole } else { name };
+            return outside.ask(None, path, Some(args), Form::Later, self).await;
         }
         tracing::error!(name, "this function is not in Rust yet");
         Err(Error::new(
@@ -497,7 +537,10 @@ impl World {
         let mut functions = lock(&self.0.functions);
         functions
             .entry(name.to_owned())
-            .or_insert_with(|| self.text_of(name, hermes::function).map(Arc::new))
+            .or_insert_with(|| {
+                let text = hermes::function(name).filter(|_| !self.is_left_out(name));
+                text.map(Arc::new)
+            })
             .clone()
     }
 
@@ -557,7 +600,7 @@ impl World {
                 if let Some((class, method)) = path.rsplit_once('.')
                     && let Some(Native::Class { .. } | Native::Error(_)) =
                         self.0.natives.get(format!("{module}:{class}").as_str())
-                    && (!method.starts_with("__") || method == "__init__")
+                    && (!method.starts_with("__") || OF_A_CLASS.contains(&method))
                 {
                     return Ok(Val::object(Function::new(name)));
                 }
@@ -609,7 +652,10 @@ impl World {
     pub(crate) fn class(&self, name: &str) -> Option<Arc<Class>> {
         lock(&self.0.classes)
             .entry(name.to_owned())
-            .or_insert_with(|| Some(Class::read(name, self.text_of(name, hermes::class)?)))
+            .or_insert_with(|| {
+                let is_here = |class: &Arc<Class>| class.is_data() || !self.is_left_out(name);
+                Class::read(name).filter(is_here)
+            })
             .clone()
     }
 
@@ -639,12 +685,11 @@ impl World {
 
     /// Whether the store has this module of Hermes.
     pub(crate) fn has_module(&self, name: &str) -> bool {
-        hermes::has_module(name) && !(self.0.is_left_out)(name)
+        hermes::has_module(name) && !self.is_left_out(name)
     }
 
-    /// What the list of Hermes says about the name, when the store has its module.
-    fn text_of<T>(&self, name: &str, read: fn(&str) -> Option<T>) -> Option<T> {
-        read(name).filter(|_| !(self.0.is_left_out)(module_of(name)))
+    fn is_left_out(&self, name: &str) -> bool {
+        (self.0.is_left_out)(name)
     }
 
     /// The Python program, for a function that the gateway shares with the agent.
@@ -1032,7 +1077,7 @@ impl World {
     }
 
     /// The Python program, when the object is there.
-    fn outside(&self, value: &Val) -> Option<&Arc<dyn Outside>> {
+    pub(crate) fn outside(&self, value: &Val) -> Option<&Arc<dyn Outside>> {
         matches!(value, Val::Object(object) if object.is_outside()).then(|| self.0.outside.get())?
     }
 
@@ -1516,6 +1561,20 @@ impl Object for TypeName {
 
     fn repr(&self) -> Option<String> {
         Some(self.text.clone())
+    }
+
+    fn has(&self, name: &str) -> bool {
+        name == "__call__"
+    }
+
+    /// `NewType("SessionId", str)` gives back what it gets.
+    fn call<'a>(
+        self: Arc<Self>,
+        _name: &'a str,
+        mut args: Args,
+        _world: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move { Ok(args.items.pop().unwrap_or_default()) })
     }
 }
 

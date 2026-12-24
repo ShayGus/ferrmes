@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use crate::{
     access::ask::{Done, make},
     busy::{NONE, made},
-    profiles::regex,
+    profiles::{http::Reply, regex},
     python::{str_of, strip},
     rules::{
         Answer, HermesError, Rule,
@@ -26,6 +26,14 @@ macro_rules! webhook {
         concat!("gateway.platforms.webhook:", $name)
     };
 }
+
+/// The Python program does this itself.
+pub(in crate::profiles) const REFUSAL: &[Rule] = &[flow!(
+    webhook!("_json_error"),
+    |call, message: String, status: u16| async {
+        Ok(json!(Reply::error(status, message).response()))
+    }
+)];
 
 pub(in crate::profiles) const RULES: &[Rule] = &[
     plain!(webhook!("_is_loopback_host"), &[], |call,

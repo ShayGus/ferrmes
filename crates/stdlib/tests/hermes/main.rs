@@ -101,7 +101,7 @@ impl Files {
             return Arc::clone(scope);
         }
         let scope = Scope::new(None);
-        scope.put("__file__", format!("{}/{file}", run::HERMES).into());
+        scope.put("__file__", format!("{}/{file}", *run::HERMES).into());
         scope.put(
             "__name__",
             file.trim_end_matches(".py").replace('/', ".").into(),
@@ -255,7 +255,7 @@ async fn the_tests_of_hermes_pass() {
         ] {
             environ::set(name, Some(value));
         }
-        env::set_current_dir(run::HERMES).unwrap();
+        env::set_current_dir(&*run::HERMES).unwrap();
         let patch = Arc::new(pytest::MonkeyPatch::default());
         let output = pytest::Output::start(&WORLD).await;
         let path = WORLD.look_up("pathlib:Path").await.unwrap();

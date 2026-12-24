@@ -90,9 +90,10 @@ class ChatServer:
                     with contextlib.suppress(OSError):
                         return body(self.wfile)
                     return None
-                body = b"" if body is None else json.dumps(body).encode()
+                kind, body = body if type(body) is tuple else (  # a file has its own type
+                    "application/json", b"" if body is None else json.dumps(body).encode())
                 self.send_response(status)
-                self.send_header("content-type", "application/json")
+                self.send_header("content-type", kind)
                 self.send_header("content-length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
@@ -115,6 +116,11 @@ class ChatServer:
         self.http.daemon_threads = True
         self.port = self.http.server_port
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
+
+    def more_hosts(self, *names):
+        """The gateway gets the files of these hosts here too."""
+        hosts = json.loads(self.env["FERRMES_FALSE_HOSTS"])
+        self.env["FERRMES_FALSE_HOSTS"] = json.dumps(hosts | dict.fromkeys(names, f"http://127.0.0.1:{self.port}"))
 
     def note(self, do, **what):
         """Remembers what the bot did. A name that this server made is its place in the list of these names."""

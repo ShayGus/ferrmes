@@ -17,8 +17,9 @@ use tokio::{
 };
 
 use crate::{
-    Args, Error, Names, Native, Object, Result, Val, World,
+    Args, Error, Form, Names, Native, Object, Result, Val, World,
     builtins::{class, work},
+    classes::Instance,
     task::{self, Cancel, Coroutine, Here, Task, at_the_end_of_a_task_stop, cancelled},
     threads,
     value::{Set, lock},
@@ -420,13 +421,21 @@ impl Object for Loop {
                         .await?
                 }
                 "add_signal_handler" => {
-                    add_signal_handler(args, world)?;
+                    add_signal_handler(args, world).await?;
                     Val::None
                 }
                 "remove_signal_handler" => {
                     let number = signal_number(&args)?;
-                    lock(&HANDLERS).retain(|(known, _)| *known != number);
-                    true.into()
+                    let was_there = forget_signal(number);
+                    if was_there {
+                        let usual = if number == SIGINT {
+                            "signal:default_int_handler"
+                        } else {
+                            "signal:SIG_DFL"
+                        };
+                        set_signal(number, usual, world).await?;
+                    }
+                    was_there.into()
                 }
                 "shutdown_asyncgens" | "shutdown_default_executor" => {
                     world.later(async { Ok(Val::None) })
@@ -435,6 +444,25 @@ impl Object for Loop {
             })
         })
     }
+}
+
+const SIGINT: i128 = 2;
+
+/// What `signal.signal` runs for a signal that the event loop has.
+const NO_WORK: &str = "asyncio.unix_events:_sighandler_noop";
+
+/// The signals that a task of the event loop waits for.
+static KNOWN: Mutex<Vec<i128>> = Mutex::new(Vec::new());
+
+/// `signal.signal(number, handler)`. The event loop and this function share one place for each signal, and the last one
+/// wins.
+async fn set_signal(number: i128, handler: &str, world: &World) -> Result<()> {
+    if !world.is_native("signal:signal") {
+        return Ok(());
+    }
+    let args = Args::new([number.into(), world.name(handler)?]);
+    let set = world.name("signal:signal")?;
+    world.call(&set, "__call__", args).await.map(drop)
 }
 
 /// The number of a signal. `signal.SIGTERM` is a member of an enumeration of whole numbers.
@@ -449,18 +477,27 @@ fn signal_number(args: &Args) -> Result<i128> {
 /// The function for each signal.
 static HANDLERS: Mutex<Vec<(i128, (Val, Args))>> = Mutex::new(Vec::new());
 
-fn add_signal_handler(mut args: Args, world: &World) -> Result<()> {
+/// Takes the function for the signal away. Returns whether there was one.
+fn forget_signal(number: i128) -> bool {
+    let mut handlers = lock(&HANDLERS);
+    let before = handlers.len();
+    handlers.retain(|(known, _)| *known != number);
+    handlers.len() < before
+}
+
+async fn add_signal_handler(mut args: Args, world: &World) -> Result<()> {
     let number = signal_number(&args)?;
     let function = args.need(1, "callback")?.clone();
     args.items.drain(..2);
-    let mut handlers = lock(&HANDLERS);
-    let is_known = handlers.iter().any(|(known, _)| *known == number);
-    handlers.retain(|(known, _)| *known != number);
-    handlers.push((number, (function, args)));
-    drop(handlers);
-    if is_known {
+    set_signal(number, NO_WORK, world).await?;
+    forget_signal(number);
+    lock(&HANDLERS).push((number, (function, args)));
+    let mut known = lock(&KNOWN);
+    if known.contains(&number) {
         return Ok(());
     }
+    known.push(number);
+    drop(known);
     let kind = SignalKind::from_raw(i32::try_from(number).unwrap_or_default());
     let mut signals =
         signal(kind).map_err(|error| Error::new("builtins:RuntimeError", error.to_string()))?;
@@ -490,10 +527,21 @@ fn create_task(args: &Args, world: &World) -> Result {
     Ok(Val::Object(task))
 }
 
-/// A future of the event loop for one of a thread.
+/// A future of the event loop for one of a thread. A thread of the Python program gives a future of Python, and the
+/// event loop there waits for it.
 fn wrap(future: &Val, world: &World) -> Arc<Task> {
     let Some(source) = future.as_object::<Task>() else {
-        return task_of(future.clone(), world);
+        let (future, owner) = (future.clone(), world.clone());
+        let work = world.later(async move {
+            let Some(outside) = owner.outside(&future) else {
+                return owner.wait(future).await;
+            };
+            let args = Some(Args::new([future]));
+            outside
+                .ask(None, "asyncio:wrap_future", args, Form::Object, &owner)
+                .await
+        });
+        return task_of(work, world);
     };
     let new = Task::empty();
     let (own, owner) = (Arc::downgrade(&new), world.clone());
@@ -724,6 +772,18 @@ struct Queue {
 }
 
 impl Queue {
+    fn of(args: &Args) -> Self {
+        let limit = count(args, "maxsize", 0);
+        Self {
+            items: Mutex::default(),
+            ready: Semaphore::new(0),
+            free: (limit > 0).then(|| Semaphore::new(limit)),
+            limit,
+            open: Mutex::default(),
+            done: Notify::new(),
+        }
+    }
+
     fn push(&self, value: Val) {
         lock(&self.items).push_back(value);
         *lock(&self.open) += 1;
@@ -986,17 +1046,16 @@ pub(crate) const NAMES: Names = &[
     ),
     (
         "asyncio:Queue",
-        class!([], |args, _| {
-            let limit = count(&args, "maxsize", 0);
-            let free = (limit > 0).then(|| Semaphore::new(limit));
-            Ok(Val::object(Queue {
-                items: Mutex::default(),
-                ready: Semaphore::new(0),
-                free,
-                limit,
-                open: Mutex::default(),
-                done: Notify::new(),
-            }))
+        class!([], |args, _| Ok(Val::object(Queue::of(&args)))),
+    ),
+    (
+        "asyncio:Queue.__init__",
+        work!(|mut args, _| {
+            let object = args.items.remove(0);
+            if let Some(object) = object.as_object::<Instance>() {
+                *lock(&object.content) = Some(Val::object(Queue::of(&args)));
+            }
+            Ok(Val::None)
         }),
     ),
     (
@@ -1013,6 +1072,7 @@ pub(crate) const NAMES: Names = &[
         Native::Same("asyncio:to_thread"),
     ),
     ("asyncio.locks:Lock", Native::Same("asyncio:Lock")),
+    (NO_WORK, work!(|_, _| Ok(Val::None))),
     ("_asyncio:Future", Native::Same("asyncio:Future")),
     (
         "asyncio:sleep",

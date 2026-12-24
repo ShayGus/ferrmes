@@ -293,25 +293,25 @@ def write(target, pieces):
 
 
 def stable(target, pieces):
-    """The pieces that have the same result two times, and soon, and that ask no server."""
+    """The pieces that have the same result each time, also one day later, and soon, and that ask no server."""
     write(target, pieces)
-    seen = [collections.defaultdict(list) for _ in range(2)]
-    for results in seen:
-        done = subprocess.run([sys.executable, "-c", CHECK, str(KIT), str(target)], stdout=subprocess.PIPE, text=True, check=True)
+    seen = [collections.defaultdict(list) for _ in range(4)]
+    for results, later in zip(seen, (0, 0, 0, 24 * 60 * 60)):
+        done = subprocess.run([sys.executable, "-c", CHECK, str(KIT), str(target), str(later)], stdout=subprocess.PIPE, text=True, check=True)
         for line in done.stdout.splitlines():
             if line.startswith('["piece", '):
                 _, piece, result, seconds = json.loads(line)
                 if seconds < 1 and " at 0x" not in (result or ""):
                     results[piece].append(result)
-    return [piece for piece in pieces if seen[0][piece] and seen[0][piece] == seen[1][piece]]
+    return [piece for piece in pieces if seen[0][piece] and all(results[piece] == seen[0][piece] for results in seen)]
 
 
 CHECK = """
 import json, os, pathlib, socket, sys, time
-kit, target = sys.argv[1:]
+kit, target, later = sys.argv[1:]
 environment = {"HOME": "/home/somebody", "LANG": "C.UTF-8", "PATH": "/usr/bin:/bin", "TZ": "UTC"}
 if dict(os.environ) != environment:
-    os.execve(sys.executable, [sys.executable, "-c", open("/proc/self/cmdline").read().split("\\0")[2], kit, target], environment)
+    os.execve(sys.executable, [sys.executable, "-c", open("/proc/self/cmdline").read().split("\\0")[2], kit, target, later], environment)
 sys.path.insert(0, kit)
 import stdlib
 asked = []
@@ -320,9 +320,12 @@ def refuse(*_, **__):
     raise OSError("a piece asks no server")
 socket.socket.connect = socket.socket.connect_ex = socket.getaddrinfo = refuse
 out = os.fdopen(os.dup(1), "w")
+clock = time.time
+time.time = lambda: clock() + int(later)
 before = time.monotonic()
 for result in stdlib.results_of(pathlib.Path(target)):
     now = time.monotonic()
+    result = json.loads(result)
     if not asked:
         print(json.dumps(["piece", result["piece"], result["result"], now - before]), file=out, flush=True)
     asked.clear()

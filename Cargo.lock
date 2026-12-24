@@ -2381,6 +2381,7 @@ name = "ferrmes-objects"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "bstr",
  "chrono",
  "encoding_rs",
  "ferrmes-base",
@@ -2560,6 +2561,43 @@ dependencies = [
 
 [[package]]
 name = "ferrmes-storage"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+ "ferrmes-storage-authority",
+ "ferrmes-storage-base",
+ "ferrmes-storage-chats",
+ "ferrmes-storage-rooms",
+ "rustix",
+]
+
+[[package]]
+name = "ferrmes-storage-authority"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
+name = "ferrmes-storage-base"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
+name = "ferrmes-storage-chats"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
+name = "ferrmes-storage-rooms"
 version = "0.1.0"
 dependencies = [
  "ferrmes-objects",

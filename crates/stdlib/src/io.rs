@@ -956,7 +956,14 @@ fn next_line(args: &Args) -> Result<Val> {
 
 async fn write_lines(args: Args, world: &World) -> Result<()> {
     let lines = world.items(args.need(1, "lines")?).await?;
-    let file = args.me::<File>()?;
+    let Some(file) = file_of(&args)? else {
+        for line in lines {
+            world
+                .call(&args.items[0], "write", Args::new([line]))
+                .await?;
+        }
+        return Ok(());
+    };
     apart(move || lines.iter().try_for_each(|line| file.write(line).map(drop))).await
 }
 
@@ -975,6 +982,33 @@ fn file_of(args: &Args) -> Result<Option<Arc<File>>> {
         Err(_) if matches!(args.items.first(), Some(Val::Object(_))) => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+/// The field of an object without a file, see [`file_of`], that says whether it is closed.
+const CLOSED: &str = "__IOBase_closed";
+
+async fn close(args: Args, world: &World) -> Result<()> {
+    if let Some(file) = file_of(&args)? {
+        return apart(move || file.close()).await;
+    }
+    let own = &args.items[0];
+    if !is_closed(own, world)?.is_true() {
+        world.call(own, "flush", Args::default()).await?;
+        world.set(own, CLOSED, true.into()).await?;
+    }
+    Ok(())
+}
+
+fn is_closed(own: &Val, _: &World) -> Result<Val> {
+    let Val::Object(own) = own else {
+        return Ok(false.into());
+    };
+    Ok(own.get(CLOSED).unwrap_or_else(|| false.into()))
+}
+
+/// A field that `io.TextIOBase` has without a value.
+fn no_value(_: &Val, _: &World) -> Result<Val> {
+    Ok(Val::None)
 }
 
 /// `io.StringIO(initial_value, newline)`.
@@ -1025,6 +1059,13 @@ pub(crate) static NAMES: Names = &[
     ("os:fdopen", calls!(open)),
     ("io:open", calls!(open)),
     ("builtins:open", Native::Same("io:open")),
+    (
+        "io:text_encoding",
+        quick!(|args: &Args| {
+            let given = args.given(0, "encoding").filter(|given| !given.is_none());
+            Ok::<_, Error>(given.cloned().unwrap_or_else(|| "locale".into()))
+        }),
+    ),
     (
         "io:StringIO",
         class!(&["io:TextIOBase"], quickly!(string_io)),
@@ -1105,10 +1146,11 @@ pub(crate) static NAMES: Names = &[
         "io:IOBase.flush",
         slow!(|args: &Args| file_of(args)?.map_or(Ok(()), |file| file.flush())),
     ),
-    (
-        "io:IOBase.close",
-        slow!(|args: &Args| file_of(args)?.map_or(Ok(()), |file| file.close())),
-    ),
+    ("io:IOBase.close", calls!(close)),
+    ("io:IOBase.closed", Native::Field(is_closed)),
+    ("io:TextIOBase.encoding", Native::Field(no_value)),
+    ("io:TextIOBase.errors", Native::Field(no_value)),
+    ("io:TextIOBase.newlines", Native::Field(no_value)),
     (
         "io:IOBase.seek",
         quick!(|args: &Args| {
@@ -1186,8 +1228,5 @@ pub(crate) static NAMES: Names = &[
     ),
     ("io:IOBase.reconfigure", quick!(|_: &Args| Ok(()))),
     ("io:IOBase.__enter__", quick!(enter)),
-    (
-        "io:IOBase.__exit__",
-        slow!(|args: &Args| file_of(args)?.map_or(Ok(()), |file| file.close())),
-    ),
+    ("io:IOBase.__exit__", calls!(close)),
 ];

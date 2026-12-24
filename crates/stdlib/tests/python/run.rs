@@ -18,11 +18,19 @@ type Later<'a, T = Val> = BoxFuture<'a, Result<T>>;
 
 pub(crate) static WORLD: LazyLock<World> = LazyLock::new(|| {
     let world = super::world(names());
-    world.set_root(HERMES);
+    world.set_root(&HERMES);
     world
 });
 
-pub(crate) const HERMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-kit/hermes");
+/// The folder of the unpacked Hermes. The package of the test is in the repository or in its folder `crates`.
+pub(crate) static HERMES: LazyLock<String> = LazyLock::new(|| {
+    let mut folders = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors();
+    let mut places = folders
+        .by_ref()
+        .map(|folder| folder.join("test-kit/hermes"));
+    let place = places.find(|place| place.is_dir()).unwrap();
+    place.to_string_lossy().into_owned()
+});
 
 fn names() -> impl Iterator<Item = Names> {
     let own = [CONTEXT_NAMES].into_iter();
@@ -148,7 +156,7 @@ fn named(name: String, is_module: bool) -> Val {
 static IMPORTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
 fn is_module(name: &str) -> bool {
-    let place = Path::new(HERMES).join(name.replace('.', "/"));
+    let place = Path::new(&*HERMES).join(name.replace('.', "/"));
     if place.is_dir() || place.with_extension("py").is_file() {
         return true;
     }
@@ -660,8 +668,7 @@ async fn check(tree: &Value, scope: &Arc<Scope>) -> Result<()> {
     let sides = [&test["left"], &test["comparators"][0]];
     if test["_"] == "Compare" {
         for side in sides {
-            text.push_str("\n    ");
-            text.push_str(&eval(side, scope).await?.repr());
+            text.push_str(&format!("\n    {}", eval(side, scope).await?.repr()));
         }
     }
     Err(Error::new("builtins:AssertionError", text))
@@ -990,11 +997,10 @@ pub(crate) fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
             "JoinedStr" => {
                 let mut text = String::new();
                 for part in lines(&tree["values"]) {
-                    let part = match part["_"].as_str().unwrap() {
+                    text.push_str(&match part["_"].as_str().unwrap() {
                         "Constant" => constant(part).to_text(),
                         _ => shown(part, scope).await?,
-                    };
-                    text.push_str(&part);
+                    });
                 }
                 text.into()
             }

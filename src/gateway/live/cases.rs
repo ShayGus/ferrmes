@@ -5,6 +5,10 @@
 
 #[path = "../../../crates/stdlib/tests/python/compare.rs"]
 #[expect(
+    dead_code,
+    reason = "the store of the gateway has the real time, and other packages use the fixed one"
+)]
+#[expect(
     clippy::unwrap_used,
     reason = "this runs the pieces of the test, and a piece that does not work must stop it"
 )]
@@ -26,7 +30,8 @@ use std::{path::Path, sync::Arc};
 
 use ferrmes_agent::{Agent, launch};
 use ferrmes_objects::{Names, World};
-use tokio::runtime::Runtime;
+use ferrmes_stdlib::sys;
+use tokio::runtime::Builder;
 
 use super::Val;
 
@@ -36,13 +41,11 @@ const KIT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/test-kit");
 /// the helpers that Rust does not have.
 fn world(_: impl Iterator<Item = Names>) -> World {
     let world = super::store([compare::fixed::NAMES]);
-    world.set_root(&format!("{KIT}/hermes"));
-    world.connect(Arc::new(Agent::new(|| {
+    let python = format!("{KIT}/venv/bin/python");
+    sys::set("executable", python.as_str().into());
+    world.connect(Arc::new(Agent::new(move || {
         let hermes = Path::new(KIT).join("venv/bin/hermes");
-        Ok(launch::run_script(
-            &format!("{KIT}/venv/bin/python"),
-            &hermes,
-        ))
+        Ok(launch::run_script(&python, &hermes))
     })));
     world
 }
@@ -57,11 +60,18 @@ fn names() -> impl Iterator<Item = Names> {
 #[ignore = "it needs the results of an installed Hermes, and a process of its own"]
 fn each_result_is_the_one_of_hermes() {
     let results = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/gateway/live");
+    // The Python program stays in this folder, as the one of `test-kit/stdlib.py`.
+    std::env::set_current_dir("/").unwrap();
     let work = async move {
         compare::compare(&results).await;
         Ok(Val::None)
     };
-    let runtime = Runtime::new().unwrap();
+    // The stack of the threads is as large as in `src/main.rs`.
+    let runtime = Builder::new_multi_thread()
+        .enable_all()
+        .thread_stack_size(64 * 1024 * 1024)
+        .build()
+        .unwrap();
     run::WORLD.block_on(&runtime, work).unwrap();
     runtime.shutdown_background();
 }

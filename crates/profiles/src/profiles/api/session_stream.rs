@@ -2,11 +2,12 @@
 
 use serde::Serialize;
 use serde_json::{Map, Value, json, value::RawValue};
+use uuid::Uuid;
 
 use super::{
     bot_chat::{Given, given_away, is_pending},
     events::{Events, Named, PAUSE},
-    results::{fields, new_id},
+    results::fields,
     run_state::status_of,
     run_table::forget,
     run_work::{turn_end, unless_cancelled},
@@ -223,6 +224,11 @@ struct Started<'a> {
     queue: Live<'a>,
 }
 
+/// The id of a run or of a message. It is longer than the ids of `/v1/responses`.
+fn new_id(start: &str) -> String {
+    format!("{start}_{}", Uuid::new_v4().simple())
+}
+
 async fn begin<'a>(
     call: &'a Call,
     ctx: &Live<'a>,
@@ -240,7 +246,7 @@ async fn begin<'a>(
     let runtime: Value = own
         .call_named("_sanitize_runtime_metadata", (), named)
         .await?;
-    let (message, id) = (new_id("msg_"), new_id("run_"));
+    let (message, id) = (new_id("msg"), new_id("run"));
     let chat = get("session_id");
     let events = Live::name(call, "gateway.platforms.api_server:_SessionEventQueue");
     let events = events.part_of("", json!([chat, id])).await?;
@@ -507,7 +513,7 @@ async fn stream_of_owner(call: &Call) -> Result<Value, Halt> {
         call,
         events: &events,
         chat,
-        run: new_id("run_"),
+        run: new_id("run"),
         count: 0,
     };
     match tell_owner(stream, admitted, get("user_message")).await {
@@ -544,7 +550,7 @@ async fn tell_owner(
         .ok_or_else(|| missing("delivery_id"))?;
     let status = record.get("status").ok_or_else(|| missing("status"))?;
     if status == "settled" {
-        let message = new_id("msg_");
+        let message = new_id("msg");
         let start = json!({"message": {"id": message, "role": "assistant"}});
         stream.send("message.started", start).await?;
         let answer = json!({

@@ -50,7 +50,11 @@ OWN_WORDS = {"world", "locals", "args", "text", "call", "item", "slice", "list",
 OPERATORS = {ast.Add: "Add", ast.Sub: "Sub", ast.Mult: "Mul", ast.Div: "Div", ast.FloorDiv: "Floor", ast.Mod: "Mod",
              ast.Pow: "Pow", ast.BitOr: "Or", ast.BitAnd: "And", ast.BitXor: "Xor", ast.LShift: "Left", ast.RShift: "Right"}
 ORDERS = {ast.Lt: "is_lt", ast.LtE: "is_le", ast.Gt: "is_gt", ast.GtE: "is_ge"}
-ALLOWED = ["unused_assignments", "unused_parens", "unused_variables"]
+ALLOWED = ["non_snake_case", "unused_assignments", "unused_parens", "unused_variables", *(f"clippy::{name}" for name in (
+    "blocks_in_conditions", "collapsible_else_if", "collapsible_if", "doc_markdown", "if_not_else", "if_same_then_else",
+    "match_same_arms", "needless_continue", "needless_question_mark", "needless_return", "never_loop", "nonminimal_bool",
+    "redundant_else", "similar_names", "single_char_add_str", "too_many_lines", "unreadable_literal",
+    "used_underscore_binding", "wildcard_imports"))]
 # They use names of `ctypes` that only Windows has, and the store runs on Linux.
 ONLY_WINDOWS = {"persistence.sqlite._state.holders:_rm_ctypes"}
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)

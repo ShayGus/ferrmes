@@ -101,8 +101,9 @@ class Fresh:
     """The helpers keep what they found out, such as the version of the program. The store must begin without it, as a new
     process does. So this remembers the names of each helper module just after it loaded, and puts them back."""
 
-    # Another module puts itself into this list while it loads.
-    STAYS = {("agent.onboarding_record", "_ended_listeners")}
+    # Other modules put themselves into these while they load.
+    STAYS = {("agent.onboarding_record", "_ended_listeners"), ("persistence.sqlite._backend", "_CAPABILITY_OVERRIDES"),
+             ("persistence.sqlite._backend", "_REPOSITORY_FACTORIES")}
 
     def __init__(self):
         self.modules = {}
@@ -317,6 +318,9 @@ class Snapshot:
             name = f"{'.'.join(file.parts)}:{function.__qualname__}"
         if function in self.requests:
             return f"{name.partition(':')[0]}:_.{self.requests[function]}"
+        if code.co_qualname == "late.<locals>._proxy":  # `hermes_cli.web_deps.late`: the function of another module
+            cells = dict(zip(code.co_freevars, function.__closure__))
+            return f"{cells['module'].cell_contents}:{cells['name'].cell_contents}"
         if code.co_name == "<lambda>" and is_ours(function.__module__):
             line = [other for other in lambdas(code.co_filename) if other.co_firstlineno == code.co_firstlineno]
             place = line.index(code) + 1
@@ -463,6 +467,12 @@ class Snapshot:
                 importlib.import_module(name)
             except (Exception, SystemExit) as error:
                 broken[name] = repr(error)
+        # `persistence.sqlite` makes its names, and loads all parts of the storage, when somebody asks for one of them.
+        for name in modules():
+            module = sys.modules.get(name)
+            if hasattr(module, "__getattr__"):
+                for word in getattr(module, "__all__", ()):
+                    getattr(module, word)
         self.find_requests()
         fresh.put_back()
         # The log as a new process has it.

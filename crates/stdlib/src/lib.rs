@@ -23,6 +23,7 @@ mod decimal;
 mod descriptors;
 pub mod environ;
 mod errors;
+pub use errors::os_error;
 mod faulthandler;
 mod fcntl;
 mod fnmatch;

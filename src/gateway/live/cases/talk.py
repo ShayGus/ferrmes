@@ -268,22 +268,7 @@ import agent.account_usage, datetime
 agent.account_usage._render_usage_window_lines(agent.account_usage.AccountUsageSnapshot(provider='nous', source='portal-account', fetched_at=datetime.datetime(2026, 12, 24, 13, 37, 43, 100974, tzinfo=datetime.timezone.utc), title='Nous credits', plan=None, windows=(agent.account_usage.AccountUsageWindow(label='Today', used_percent=42.0, reset_at=None, detail=None, scope='account'), agent.account_usage.AccountUsageWindow(label='This week', used_percent=10.0, reset_at=None, detail=None, scope='account')), details=('Top up via /billing topup',), unavailable_reason=None, identity=None, raw=None, usage_window=True, model_shares=()))
 
 import agent.account_usage, datetime
-agent.account_usage._reset_phrase(datetime.datetime(2027, 1, 18, 8, 0, tzinfo=datetime.timezone.utc))
-
-import agent.account_usage, datetime
-agent.account_usage._reset_phrase(datetime.datetime(2027, 1, 15, 14, 0, tzinfo=datetime.timezone.utc))
-
-import agent.account_usage, datetime
-agent.account_usage._reset_phrase(datetime.datetime(2027, 1, 13, 13, 37, 43, 53000, tzinfo=datetime.timezone.utc))
-
-import agent.account_usage, datetime
-agent.account_usage._reset_phrase(datetime.datetime(2026, 12, 27, 13, 37, 43, 53000, tzinfo=datetime.timezone.utc))
-
-import agent.account_usage, datetime
 agent.account_usage._reset_phrase(datetime.datetime(2026, 12, 24, 13, 37, 43, 146000, tzinfo=datetime.timezone.utc))
-
-import agent.account_usage, datetime
-agent.account_usage._reset_phrase(datetime.datetime(2026, 12, 24, 19, 37, 43, 254000, tzinfo=datetime.timezone.utc))
 
 import agent.account_usage
 agent.account_usage._resolve_codex_usage_credentials(None, None, force_refresh=True)
@@ -3106,9 +3091,6 @@ import agent.media_input
 agent.media_input.decide_media_input_mode('audio', 'custom', 'audio-model', {'model': {'provider': 'custom', 'default': 'custom/audio-model', 'supports_audio': True, 'base_url': 'http://127.0.0.1:9/v1'}}, requested_provider='', api_mode='chat_completions')
 
 import agent.media_input
-agent.media_input.lookup_supports_audio('openai-codex', 'gpt-6.3-astra', {'model': {'default': 'gpt-6.3-astra', 'provider': 'openai-codex', 'supports_audio': True}}, requested_provider='')
-
-import agent.media_input
 agent.media_input.lookup_supports_audio('openrouter', 'anthropic/claude-sonnet-4', {'model': {'default': 'gpt-6.3-astra', 'provider': 'openai-codex', 'supports_audio': True}}, requested_provider='')
 
 import agent.media_input
@@ -3694,12 +3676,6 @@ import agent.plan_limits
 agent.plan_limits._fits_context('m', None, '')
 
 import agent.plan_limits
-agent.plan_limits._fits_context('m', 95000, '')
-
-import agent.plan_limits
-agent.plan_limits._fits_context('m', 90000, '')
-
-import agent.plan_limits
 agent.plan_limits._fits_context('example/model-free:free', None, 'https://inference-api.nousresearch.com/v1')
 
 import agent.plan_limits
@@ -3737,9 +3713,6 @@ agent.plan_limits.cached_pricing('https://inference-api.nousresearch.com/v1')
 
 import agent.plan_limits
 agent.plan_limits.chat_refusal_wording('Limit · /billing topup to add credits', None)
-
-import agent.plan_limits
-agent.plan_limits.chat_refusal_wording("You've hit your daily limit · resets 15:21 · /billing topup to add credits", 1798125719.0844395)
 
 import agent.plan_limits
 agent.plan_limits.credits_action(None, 0)
@@ -6439,9 +6412,6 @@ import bots.dm_delivery
 bots.dm_delivery._resolve_local_name('spark', ['default', 'coder', 'researcher'], None)
 
 import bots.dm_delivery
-bots.dm_delivery.cleanup_bot_dm_cache(1, now=None)
-
-import bots.dm_delivery
 bots.dm_delivery.cleanup_bot_dm_cache(24, now=None)
 
 import bots.dm_delivery
@@ -6563,9 +6533,6 @@ bots.relay._target_ids({'profile': 'ops', 'handle': 'ops', 'connection_id': 'min
 
 import bots.relay
 bots.relay._target_ids({'profile': 'scout', 'handle': 'scout', 'connection_id': 'cloud-1', 'desktop': '', 'connection_label': '', 'title': '', 'description': ''})
-
-import bots.relay
-bots.relay._target_ids({'profile': 'default', 'handle': 'hermes', 'connection_id': 'mini', 'desktop': '', 'connection_label': 'Mini', 'title': '', 'description': ''})
 
 import bots.relay
 bots.relay._target_ids({'profile': 'researcher', 'handle': 'researcher', 'connection_id': 'box', 'desktop': '', 'connection_label': 'box', 'title': '', 'description': ''})
@@ -7288,9 +7255,6 @@ import hermes_cli.banner
 hermes_cli.banner.load_banner_snapshot(['file'])
 
 import hermes_cli.banner
-hermes_cli.banner.load_banner_snapshot(['hermes-core'])
-
-import hermes_cli.banner
 hermes_cli.banner.prefetch_update_check()
 
 import hermes_cli.banner
@@ -7481,9 +7445,6 @@ hermes_cli.commands.is_gateway_known_command('new')
 
 import hermes_cli.commands
 hermes_cli.commands.is_gateway_known_command('loop')
-
-import hermes_cli.commands
-hermes_cli.commands.is_gateway_known_command('topic')
 
 import hermes_cli.commands
 hermes_cli.commands.is_gateway_known_command('status')
@@ -8989,16 +8950,10 @@ import hermes_cli.inventory
 hermes_cli.inventory._append_unconfigured_rows([], hermes_cli.inventory.ConfigContext(current_provider='', current_model='', current_base_url='', user_providers={}, custom_providers=[], excluded_providers=None, session_route=None), current_only=False)
 
 import hermes_cli.inventory
-hermes_cli.inventory._apply_capabilities([{'slug': 'nous', 'models': ['z-ai/glm-5.3']}], metadata_config=None)
-
-import hermes_cli.inventory
 hermes_cli.inventory._apply_capabilities([{'slug': 'nous', 'models': ['mystery/model']}], metadata_config=None)
 
 import hermes_cli.inventory
 hermes_cli.inventory._apply_capabilities([{'slug': 'openai-api', 'models': ['gpt-5.6']}], metadata_config=None)
-
-import hermes_cli.inventory
-hermes_cli.inventory._apply_capabilities([{'slug': 'openrouter', 'models': ['x-ai/grok-5']}], metadata_config=None)
 
 import hermes_cli.inventory
 hermes_cli.inventory._apply_featured([{'slug': 'anthropic', 'name': 'Anthropic', 'is_current': False, 'is_user_defined': False, 'models': ['claude-opus-5', 'claude-sonnet-5'], 'total_models': 2}], metadata_config=None)
@@ -9041,9 +8996,6 @@ hermes_cli.inventory._apply_pricing([], force_fresh_nous_tier=False, cached_only
 
 import hermes_cli.inventory
 hermes_cli.inventory._apply_pricing([], force_fresh_nous_tier=False, cached_only=False, allow_nous_plan=True)
-
-import hermes_cli.inventory
-hermes_cli.inventory._apply_pricing([{'slug': 'nous', 'models': ['a/eq']}], force_fresh_nous_tier=False, cached_only=False, allow_nous_plan=True)
 
 import hermes_cli.inventory
 hermes_cli.inventory._apply_row_aliases([])
@@ -9376,9 +9328,6 @@ import hermes_cli.inventory
 hermes_cli.inventory._without_slug([], 'llamacpp')
 
 import hermes_cli.inventory
-hermes_cli.inventory.build_aux_picker_rows(current_provider='', current_model='', current_base_url='', max_models=None)
-
-import hermes_cli.inventory
 hermes_cli.inventory.build_model_options_payload(hermes_cli.inventory.ConfigContext(current_provider='', current_model='', current_base_url='', user_providers={}, custom_providers=[], excluded_providers=[], session_route=None), explicit_only=False, include_unconfigured=False, refresh=False, picker_usage=True)
 
 import hermes_cli.inventory
@@ -9389,9 +9338,6 @@ hermes_cli.inventory.build_model_options_payload(hermes_cli.inventory.ConfigCont
 
 import hermes_cli.inventory
 hermes_cli.inventory.build_model_options_payload(hermes_cli.inventory.ConfigContext(current_provider='', current_model='z-ai/glm-5.3', current_base_url='', user_providers={}, custom_providers=[], excluded_providers=[], session_route=None), explicit_only=False, include_unconfigured=False, refresh=False, picker_usage=False)
-
-import hermes_cli.inventory
-hermes_cli.inventory.build_model_options_payload(hermes_cli.inventory.ConfigContext(current_provider='openrouter', current_model='openai/gpt-4o', current_base_url='', user_providers={}, custom_providers=[], excluded_providers=None, session_route=None), explicit_only=True, include_unconfigured=False, refresh=False, picker_usage=False)
 
 import hermes_cli.inventory
 hermes_cli.inventory.build_model_options_payload(hermes_cli.inventory.ConfigContext(current_provider='openrouter', current_model='vendor/model', current_base_url='', user_providers={}, custom_providers=[], excluded_providers=None, session_route=None), explicit_only=False, include_unconfigured=False, refresh=False, picker_usage=False)
@@ -10492,9 +10438,6 @@ import hermes_cli.timefmt
 hermes_cli.timefmt.relative_time(None, session_id='bad-text')
 
 import hermes_cli.timefmt
-hermes_cli.timefmt.relative_time(1798114900.291583, session_id='good')
-
-import hermes_cli.timefmt
 hermes_cli.timefmt.relative_time(None, session_id='bad-huge')
 
 import hermes_cli.tips
@@ -11389,9 +11332,6 @@ import session_rules.recovery
 session_rules.recovery.immediate_results([{'role': 'user', 'content': 'do it'}, {'role': 'assistant', 'content': 'second', 'tool_calls': [{'id': 'call_A', 'type': 'function', 'function': {'name': 'f', 'arguments': '{}'}}, {'id': 'call_B', 'type': 'function', 'function': {'name': 'f', 'arguments': '{}'}}]}, {'role': 'tool', 'tool_call_id': 'call_B', 'content': 'out'}, {'role': 'user', 'content': 'meanwhile'}], 2)
 
 import session_rules.recovery
-session_rules.recovery.immediate_results([{'role': 'user', 'content': 'task'}, {'role': 'assistant', 'content': '', 'tool_calls': [{'id': 'fc_1', 'call_id': 'call_1', 'type': 'function', 'function': {'name': 'f', 'arguments': '{}'}}, {'id': 'fc_2', 'call_id': 'call_2', 'type': 'function', 'function': {'name': 'g', 'arguments': '{}'}}]}, {'role': 'tool', 'tool_call_id': 'call_1', 'content': 'r1'}, {'role': 'tool', 'tool_call_id': 'fc_2', 'content': 'r2'}], 2)
-
-import session_rules.recovery
 session_rules.recovery.project_partial_batches([{'role': 'user', 'content': 'first'}, {'role': 'user', 'content': 'second'}])
 
 import session_rules.recovery
@@ -11561,9 +11501,6 @@ session_rules.state_compat.declared_features({})
 
 import session_rules.state_compat
 session_rules.state_compat.declared_features({'state_compat.feature.v1.worker_receipt': '{}'})
-
-import session_rules.state_compat
-session_rules.state_compat.declared_features({'state_compat.feature.v1.worker_receipt': '{}', 'state_compat.feature.v1.detached_worker_hold': '{}'})
 
 import session_rules.state_compat
 session_rules.state_compat.declared_features({'admissions_seq': 1})
