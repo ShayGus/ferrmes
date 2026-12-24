@@ -54,7 +54,7 @@ mod texts;
 mod time;
 mod traceback;
 mod types;
-mod urllib_parse;
+pub mod urllib_parse;
 mod weakref;
 
 use ferrmes_objects::Names;

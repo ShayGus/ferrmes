@@ -28,9 +28,7 @@ use tokio_util::task::TaskTracker;
 use tracing::error;
 
 use super::{
-    LOG, functions,
-    http::Http,
-    own_headers, scope_of,
+    LOG, functions, http, scope_of,
     settings::{BACKLOG, Config},
     socket::{self as line, Line},
 };
@@ -165,7 +163,7 @@ struct Door {
 impl Door {
     async fn answer(&self, ends: &Ends, request: Request) -> Response {
         let scope = scope_of(&request, ends, false);
-        let (request, answer) = Http::open(request.into_body(), own_headers());
+        let (request, answer) = http::open(request.into_body());
         let functions = functions(&request);
         self.start(scope, functions, async move |is_failed| {
             request.end(is_failed).await;
