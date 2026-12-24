@@ -19,7 +19,7 @@ Any message can also have:
     "drop": [[number, count], ...]     the other side does not have these objects any more
     "leave", "drop_snap", "ended"      the same for the contexts and the snapshots of Rust and the threads of Python
     "env": {name: value or null}       changes of the environment of the process. The first message of Python has all of
-                                       it as "environ"
+                                       it as "environ", and the folder of Hermes as "root"
     "classes": {name: {...}}           what the other side must know about a class, before its first object
     "vars": {name: value}              context variables that have another value now
     "out": {place: value}              a list or a dictionary among the arguments that the call changed
@@ -543,6 +543,7 @@ class Line:
             if self.environ is None:
                 self.environ = os.environ._data.copy()
                 message["environ"] = {name: value for name, value in os.environ.items() if is_whole(name + value)}
+                message["root"] = os.path.dirname(sys.modules["hermes_bootstrap"].__file__)
             elif os.environ._data != self.environ:
                 old, self.environ = self.environ, os.environ._data.copy()
                 changed = [name for name in {**old, **self.environ} if old.get(name) != self.environ.get(name)]
