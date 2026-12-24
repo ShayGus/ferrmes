@@ -13,6 +13,8 @@ workspace = true
 ferrmes-base.workspace = true
 ferrmes-access.workspace = true
 ferrmes-delivery.workspace = true
+ferrmes-objects.workspace = true
+ferrmes-stdlib.workspace = true
 chrono.workspace = true
 croner.workspace = true
 fastrand.workspace = true
@@ -28,3 +30,6 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+futures-util.workspace = true

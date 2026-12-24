@@ -44,9 +44,8 @@ pub(super) const RULES: &[Rule] = &[
         is_test(&Live::name(call, LOG)).await
     }),
     flow!(rules!("get_managed_dir"), |call| async {
-        folder(&Live::name(call, LOG))
-            .await
-            .map(|folder| folder.map(sent))
+        let folder = given_folder(&Live::name(call, LOG)).await?;
+        Ok::<_, HermesError>(folder.filter(|path| path.is_dir()).map(sent))
     })
     .alone(),
     flow!(rules!("_raise_if_managed_dir_unreadable"), |call| async {
@@ -157,7 +156,8 @@ async fn given_folder(near: &Live<'_>) -> Step<Option<PathBuf>> {
 }
 
 pub(crate) async fn folder(near: &Live<'_>) -> Step<Option<PathBuf>> {
-    Ok(given_folder(near).await?.filter(|path| path.is_dir()))
+    let folder: Option<AnyPath> = near.other(rules!("get_managed_dir")).call("", ()).await?;
+    Ok(folder.map(|path| path.0))
 }
 
 async fn check_folder(near: &Live<'_>) -> Step<()> {

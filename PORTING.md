@@ -101,6 +101,8 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `nix` | The rights and the owner of files |
 | `procfs` | What Linux says about a program: its start, its parent, its memory and its connections (`psutil`) |
 | `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
+| `image`, `jpeg-encoder` | To make pictures smaller for Telegram and SimpleX. Hermes uses Pillow |
+| `sha1` | To check the signature of an SMS |
 | `encoding_rs` | `encode` and `decode` for all texts that are not UTF-8, ASCII or Latin-1 |
 | `form_urlencoded` | `parse_qs` and `parse_qsl` |
 | `glob` | `fnmatch`, and the names in `Path.glob` |
@@ -110,8 +112,9 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `jiff` | `datetime`, `zoneinfo` and `time`: time zones, `strftime` and `strptime` |
 | `path-clean`, `pathdiff` | `os.path.normpath` and `os.path.relpath` |
 | `process-wrap` | `subprocess`: a program with a session of its own |
+| `procfs` | `psutil`: the running programs, their memory and their connections |
 | `rustpython-format`, `num-bigint` | `text % values` |
-| `sha1`, `sha2`, `md-5` | `hashlib`, and the signature of an SMS |
+| `sha1`, `sha2`, `md-5` | `hashlib` |
 | `tempfile`, `which`, `uzers` | Files and folders for a short time, `shutil.which`, and the names of users |
 | `image`, `jpeg-encoder` | To make pictures smaller for Telegram and SimpleX. Hermes uses Pillow |
 | `signal-hook` | The signals that stop or restart the gateway |
@@ -157,6 +160,7 @@ A library does the work wherever one can. Each library here was tried with a sma
 | SimpleX | `simploxide-client` 0.14 | Its own rules for a new connection |
 | ntfy | `ntfy` 0.9 | Its own rules for a new connection |
 | `crates/helpers/src/yaml`: what a text such as `yes`, `010` or `1:30` means | the crates for YAML | They follow version 1.2 of YAML, and Hermes version 1.1, where these texts have another meaning. `libyaml-safer` reads the file |
+| `crates/helpers/src/start/memory.rs`: `malloc_trim` | none found | No crate calls it, and `unsafe` is forbidden here. So the call stays a name of Python |
 | `crates/helpers/src/helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` | It also takes `${NAME:-other}`, which Hermes leaves as it is |
 | `crates/delivery/src/delivery/voice/alike.rs`: how alike two texts are | `similar`, `difflib` | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
 | `crates/delivery/src/delivery/media/kinds.rs`: file endings for kinds of files | `mime_guess` 2.0 | Hermes has a short list of its own, and the result is the name of a file that people see |

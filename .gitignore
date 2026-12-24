@@ -8,3 +8,4 @@ target/
 /test-kit/venv*/
 /test-kit/tools/
 __pycache__/
+src/gateway/live/results.json

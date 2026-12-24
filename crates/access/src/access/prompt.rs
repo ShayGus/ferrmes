@@ -10,7 +10,6 @@ use sha2::{Digest, Sha256};
 
 use super::{
     entry::{Home, homes},
-    keys::Sharing,
     source::{App, Source, source_needs},
 };
 use crate::{
@@ -103,16 +102,6 @@ pub(super) const RULES: &[Rule] = &[
                 Some(Answer::result(context.prompt(&call).await))
             })
         },
-    ),
-    Rule::flow(
-        "gateway.session:build_session_context",
-        source_needs!(
-            ".source",
-            ".config.group_sessions_per_user",
-            ".config.thread_sessions_per_user",
-            ".event.user_id",
-        ),
-        |call| Box::pin(async move { build(&call).await }),
     ),
 ];
 
@@ -505,55 +494,6 @@ impl Source {
             None => text,
         }
     }
-}
-
-/// Collects what the text needs. The objects stay the same ones in Python.
-async fn build(call: &Call) -> Option<Answer> {
-    let source = Source::of(call, ".source")?;
-    let setting = |name, normal| {
-        let value: Option<Truth> = call.maybe(name).ok()?;
-        Some(value.map_or(normal, |Truth(is_on)| is_on))
-    };
-    let sharing = Sharing {
-        by_person_in_groups: setting(".config.group_sessions_per_user", true)?,
-        by_person_in_threads: setting(".config.thread_sessions_per_user", false)?,
-    };
-    let known = |name: &str| Some(!call.get::<Value>(name)?.is_null());
-    let actor = if call
-        .need::<Value>(".event.user_id")
-        .is_some_and(|id| !id.is_null())
-    {
-        "event"
-    } else {
-        "source"
-    };
-    let config = Live::argument(call, "config");
-    let answer = async {
-        let apps: Vec<Value> = config.call("get_connected_platforms", json!([])).await?;
-        let mut homes = Vec::new();
-        for app in &apps {
-            let home = config.make("get_home_channel", json!([app]));
-            if let Some(home) = home.await? {
-                homes.push(json!([app, home]));
-            }
-        }
-        let actor = Live::argument(call, actor);
-        let id = actor.known_field::<Value>("user_id").await?;
-        let name = actor.known_field::<Value>("user_name").await?;
-        let mut fields = json!({
-            "source": Object::argument("source"), "connected_platforms": apps, "home_channels": {"$map": homes},
-            "actor_user_id": id, "actor_user_name": name, "turn_event": Object::argument("event"),
-            "shared_multi_user_session": sharing.is_shared(&source), "session_key": "", "session_id": "",
-            "created_at": null, "updated_at": null,
-        });
-        if known("session_entry").unwrap_or(false) {
-            for field in ["session_key", "session_id", "created_at", "updated_at"] {
-                fields[field] = json!(Object::argument(&format!("session_entry.{field}")));
-            }
-        }
-        Ok(json!({"$": "gateway.session:SessionContext", "f": fields}))
-    };
-    Some(Answer::result(answer.await))
 }
 
 #[cfg(test)]

@@ -11,10 +11,7 @@ use super::super::{
     loose::{is_text, plain, text},
     step::{Step, except, is_a, new, reason},
 };
-use super::{
-    ledger::{Asked, CHECK, Given, List, OPEN, RELEASE, RESTORED, Record, TAKEN, end_old},
-    observers::opened,
-};
+use super::ledger::{Asked, CHECK, Given, List, OPEN, RELEASE, RESTORED, Record, TAKEN, end_old};
 use crate::{
     python::strip,
     rules::{
@@ -23,6 +20,9 @@ use crate::{
         values::{Tuple, is_true, members},
     },
 };
+
+/// Tells the plugins that the clients see a question.
+const OPENED: &str = "gateway.session_prompt_hooks:control_opened";
 
 pub(super) const RULES: &[Rule] = &[
     function!("gateway.session_prompt_restore:open_approval", |call| {
@@ -255,7 +255,8 @@ async fn show_approval(authority: &Live<'_>, chat: &Value, limits: Value) -> Ste
     let show = controls.call_named("register", (chat, route, turn, data), limits);
     let shown: Value = show.await?;
     let id: Value = authority.given("prompt_id").field("").await?;
-    opened(authority, chat, &controls, &id).await?;
+    let known = (authority, chat, &controls, &id);
+    authority.function::<()>(OPENED, known).await?;
     Ok(shown)
 }
 
@@ -338,7 +339,8 @@ async fn show_clarify(authority: &Live<'_>, chat: &Value, limits: Value) -> Step
     let shown = controls
         .call_named("register_clarify", args, limits)
         .await?;
-    opened(authority, chat, &controls, &id).await?;
+    let known = (authority, chat, &controls, &id);
+    authority.function::<()>(OPENED, known).await?;
     Ok(shown)
 }
 

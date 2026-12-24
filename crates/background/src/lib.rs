@@ -2,3 +2,6 @@
 
 pub mod cron;
 pub mod sqlite;
+mod written;
+
+pub use written::NAMES;

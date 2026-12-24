@@ -106,6 +106,12 @@ pub fn is_deleted(home: &Path) -> bool {
 
 /// The path without links, `.` and `..`. The last parts do not have to exist.
 pub fn resolve(path: &Path) -> PathBuf {
+    // Linux gives up after as many links.
+    const MOST_LINKS: usize = 40;
+    resolve_with(path, MOST_LINKS)
+}
+
+fn resolve_with(path: &Path, links: usize) -> PathBuf {
     let mut real = PathBuf::new();
     for part in path.components() {
         match part {
@@ -117,6 +123,12 @@ pub fn resolve(path: &Path) -> PathBuf {
                 real.push(part);
                 if let Ok(target) = fs::canonicalize(&real) {
                     real = target;
+                } else if links > 0
+                    && let Ok(target) = fs::read_link(&real)
+                {
+                    // The link leads to a file that does not exist yet.
+                    real.pop();
+                    real = resolve_with(&real.join(target), links - 1);
                 }
             }
         }

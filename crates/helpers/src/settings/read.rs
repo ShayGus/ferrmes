@@ -175,7 +175,7 @@ pub(super) const RULES: &[Rule] = &[
 ];
 
 /// Settings for a caller: an object that others have too, or new ones.
-pub(super) enum Settings<'a> {
+pub(crate) enum Settings<'a> {
     Kept(Live<'a>),
     New(Value),
 }
@@ -595,7 +595,7 @@ async fn make<'a>(
     }
     if ask.path.is_none() {
         let secrets = config.part("security").value("redact_secrets");
-        note_policy(near, "agent.redact:note_config_policy", &secrets).await?;
+        note_policy(near, "note_config_policy", &secrets).await?;
     }
     let done = if has_user || ignored {
         Settings::New(json!(config))
@@ -631,12 +631,18 @@ async fn make<'a>(
 }
 
 /// Tells the part that hides secrets what the settings say.
-pub(super) async fn note_policy(near: &Live<'_>, function: &str, value: &Value) -> Step<()> {
+pub(super) async fn note_policy(near: &Live<'_>, setter: &str, value: &Value) -> Step<()> {
+    let modules = near.other("sys:modules");
+    let Some(redact) = modules.make("get", ["agent.redact"]).await? else {
+        return Ok(());
+    };
     let home = key(near, &active(near).await?).await?;
-    near.other(function)
-        .call::<Value>("", (home, value))
-        .await
-        .map(drop)
+    let none = Value::Null;
+    let args = (&redact, setter, none);
+    let Some(note) = near.other("builtins:getattr").make("", args).await? else {
+        return Ok(());
+    };
+    note.call::<Value>("", (home, value)).await.map(drop)
 }
 
 /// The last settings of the user that Hermes could read. They are empty when there are none.

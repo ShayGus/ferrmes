@@ -4,12 +4,13 @@ use super::rules::Rule;
 use ferrmes_access::access;
 use ferrmes_apps::apps;
 use ferrmes_automation::automation;
+use ferrmes_background::cron;
 use ferrmes_busy::busy;
 use ferrmes_clients::clients;
 use ferrmes_commands::commands;
 use ferrmes_conversation as conversation;
 use ferrmes_delivery::delivery;
-use ferrmes_helpers::{helpers, secrets, settings};
+use ferrmes_helpers::{helpers, redact, secrets, settings, start};
 use ferrmes_life::life;
 use ferrmes_pm as pm;
 use ferrmes_profiles::profiles;
@@ -59,11 +60,14 @@ static PIECES: &[&&[&[Rule]]] = &[
 /// The helpers of Hermes outside of the gateway. The Python program does not ask Rust for them, because its agent has
 /// them beside it. The store does, and also the test kit with `rules.py --helpers`.
 static HELPERS: &[&&[&[Rule]]] = &[
+    &cron::RULES,
     &conversation::RULES,
     &helpers::RULES,
     &pm::RULES,
+    &redact::RULES,
     &secrets::RULES,
     &settings::RULES,
+    &start::RULES,
 ];
 
 /// The functions of the gateway. The Python program can ask for these.

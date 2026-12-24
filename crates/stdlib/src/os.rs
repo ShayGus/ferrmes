@@ -1040,6 +1040,7 @@ pub(crate) static NAMES: Names = &[
     ),
     ("os:kill", quick!(kill)),
     ("os:killpg", quick!(killpg)),
+    ("os:waitpid", quick!(crate::subprocess::waitpid)),
     ("os:_exit", quick!(exit)),
     ("os:sysconf", quick!(sysconf)),
     (

@@ -341,7 +341,10 @@ impl World {
                 args.items.insert(0, object.clone());
                 return work(args, self).await;
             }
-            if COMMON.contains(&name) && object.as_object::<Instance>().is_none() {
+            // An object or an error of a class of Hermes can have its own `__str__`.
+            let has_own = object.as_object::<Instance>().is_some()
+                || object.as_object::<ErrorObject>().is_some();
+            if COMMON.contains(&name) && !has_own {
                 return self.common(object, name, args).await;
             }
             Arc::clone(target).call(name, args, self).await
@@ -499,6 +502,7 @@ impl World {
         let missing = || Error::new("builtins:AttributeError", format!("there is no {name}"));
         let value = match self.0.natives.get(name) {
             Some(Native::Value(make)) => make(),
+            Some(Native::Changing(read)) => return Ok(read()),
             Some(Native::Function(_)) => Val::object(Function::new(name)),
             Some(Native::Class { .. } | Native::Error(_)) => Val::object(Function::of_class(name)),
             Some(Native::Same(other)) => self.name(other)?,
@@ -1223,6 +1227,13 @@ impl World {
         if self.outside(value).is_some() {
             let args = Args::new([name.into(), new]);
             return self.call(value, "__setattr__", args).await.map(drop);
+        }
+        if let Some(module) = value.as_object::<Library>() {
+            let whole = format!("{}:{name}", module.0);
+            if self.0.natives.contains_key(whole.as_str()) || self.python().is_none() {
+                lock(&self.0.values).insert(whole, new);
+                return Ok(());
+            }
         }
         match value {
             Val::Object(object) if object.set(name, new) => Ok(()),
