@@ -102,6 +102,7 @@ http = "1.6.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "tokio"] }
+idna = "1.1.0"
 indexmap = "2.15.0"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 itertools = "0.16.0"
@@ -111,6 +112,7 @@ matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwar
 matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
 md-5 = "0.11.0"
 matchit = "0.8.4"
+ipnet = "2.12.3"
 percent-encoding = "2.3.2"
 rand = "0.10.5"
 regex = "1.13.2"
