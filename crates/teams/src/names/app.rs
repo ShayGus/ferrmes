@@ -20,7 +20,6 @@ use crate::{
 
 const APP: &str = "microsoft_teams.apps:App";
 const OPTIONS: &str = "microsoft_teams.common.http.client:ClientOptions";
-const SENDER: &str = "microsoft_teams.apps.activity_sender:ActivitySender";
 const SERVER: &str = "microsoft_teams.apps.http.http_server:HttpServer";
 
 pub(super) const NAMES: Names = &[
@@ -49,29 +48,11 @@ pub(super) const NAMES: Names = &[
     // `httpx2` answers of this kind reach the adapter as plain tables.
     ("microsoft_teams.apps.http.adapter:HttpRequest", TABLE),
     ("microsoft_teams.apps.http.adapter:HttpResponse", TABLE),
-    (
-        "microsoft_teams.apps.activity_send:send_or_update_activity",
-        Native::Function(|args, world| {
-            Box::pin(async move {
-                let app = args.need(0, "api")?.as_object::<App>();
-                let app = app.ok_or_else(|| wrong("this is no API of a bot"))?;
-                let args = Args::new([
-                    args.need(1, "activity")?.clone(),
-                    args.need(2, "ref")?.clone(),
-                ]);
-                Ok(world.later(async move { app.sends_to(&args).await }))
-            })
-        }),
-    ),
 ];
 
 /// A `TypedDict` is a table with the arguments.
 const TABLE: Native =
     Native::Function(|args, _| Box::pin(async move { Ok(args.named.into_iter().collect()) }));
-
-fn wrong(text: &str) -> Error {
-    Error::new("builtins:TypeError", text)
-}
 
 /// The name of the program that uses the bot.
 struct Options(String);
@@ -91,8 +72,19 @@ struct Inner {
     /// No check of the sender, for a bot on the computer of its developer.
     is_open: bool,
     is_ready: Mutex<bool>,
+    /// The web server that brings the requests.
+    routes: Val,
+    guard: Mutex<Option<Guard>>,
     /// The kind of thing that each function wants, and the function.
     listeners: Mutex<Vec<(Listens, Val)>>,
+}
+
+/// What Hermes does after the check of a sender. A sender with too many new keys has to try again after some seconds, and
+/// `refused` gets them.
+#[derive(Clone)]
+struct Guard {
+    checked: Val,
+    refused: Val,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -131,8 +123,28 @@ impl App {
             callers,
             is_open: ["1", "true", "yes", "on"].contains(&open.trim().to_lowercase().as_str()),
             is_ready: Mutex::default(),
+            routes: args
+                .named("http_server_adapter")
+                .cloned()
+                .unwrap_or_default(),
+            guard: Mutex::default(),
             listeners: Mutex::default(),
         }))))
+    }
+
+    /// Asks the web server for the requests of Teams.
+    async fn begins(&self, world: &World) -> Result {
+        let is_new = {
+            let is_ready = self.0.is_ready.lock();
+            !std::mem::replace(&mut *is_ready.unwrap_or_else(PoisonError::into_inner), true)
+        };
+        if is_new {
+            let server = Val::object(Server(self.clone()));
+            let work = world.get(&server, "handle_request").await?;
+            let args = Args::new(["POST".into(), "/api/messages".into(), work]);
+            world.call(&self.0.routes, "register_route", args).await?;
+        }
+        Ok(Val::None)
     }
 
     /// Sends a message to a chat on its server, and gives it with its number.
@@ -172,34 +184,16 @@ impl App {
         self.sends(&bot.service, chat, under, &message).await
     }
 
-    /// `send(message, reference)`: to a chat where a person wrote before.
-    async fn sends_to(&self, args: &Args) -> Result {
-        let message = models::message(args.need(0, "activity")?)?;
-        let to = args.need(1, "ref")?.as_object::<Model>();
-        let to = to.ok_or_else(|| wrong("this is no reference to a chat"))?;
-        message.put("from_", to.field("bot").unwrap_or_default());
-        let chat = to.field("conversation").unwrap_or_default();
-        message.put("conversation", chat.clone());
-        let chat = chat.as_object::<Model>().and_then(|chat| chat.field("id"));
-        let chat = chat.as_ref().and_then(Val::text).unwrap_or_default();
-        let service = to.field("service_url");
-        let service = service.as_ref().and_then(Val::text).unwrap_or_default();
-        self.sends(service, chat, None, &message).await
-    }
-
-    /// Whether the head of a request can come from Microsoft. Hermes asks this before it reads the body.
+    /// The token in the head of a request, when it can come from Microsoft. Hermes asks this before it reads the body.
     fn looks(&self, heads: &Val) -> Val {
-        let token = token(heads);
-        match (&self.0.callers, token) {
-            _ if self.0.is_open => true.into(),
-            (Some(callers), Some(token)) => callers.look(&token).is_ok().into(),
-            _ => false.into(),
-        }
+        let callers = self.0.callers.as_ref();
+        let token =
+            token(heads).filter(|token| callers.is_some_and(|callers| callers.look(token).is_ok()));
+        token.map_or(Val::None, Val::from)
     }
 
-    /// One request from Teams. The answer has `status` and `body`, and `retry_after` when the sender must try again.
-    /// `checked` runs when the sender is known, before the work for the message.
-    async fn answers(&self, request: &Val, checked: Option<&Val>, world: &World) -> Result {
+    /// One request from Teams. The answer has `status` and `body`.
+    async fn answers(&self, request: &Val, world: &World) -> Result {
         let field = |name: &str| match request {
             Val::Dict(fields) => fields.get(name),
             _ => None,
@@ -221,17 +215,20 @@ impl App {
                 return refused(401, "Unauthorized");
             };
             let service = body.get("serviceUrl").and_then(Value::as_str);
-            if let Err(refusal) = callers.check(&token, service).await {
+            let guard = self.0.guard.lock();
+            let guard = guard.unwrap_or_else(PoisonError::into_inner).clone();
+            let checked = callers.check(&token, service).await;
+            if let Err(refusal) = checked {
                 tracing::warn!("JWT token validation failed: {refusal}");
-                let answer = response(401, Some(json!({"error": "Unauthorized"})));
-                if let (Refusal::Later(seconds), Val::Dict(answer)) = (refusal, &answer) {
-                    answer.put("retry_after", Val::Int(seconds.into()));
+                if let (Refusal::Later(seconds), Some(guard)) = (refusal, guard) {
+                    let seconds = Val::Int(seconds.into());
+                    world.run(&guard.refused, Args::new([seconds])).await?;
                 }
-                return Ok(answer);
+                return refused(401, "Unauthorized");
             }
-        }
-        if let Some(checked) = checked {
-            world.run(checked, Args::default()).await?;
+            if let Some(guard) = guard {
+                world.run(&guard.checked, Args::default()).await?;
+            }
         }
         match self.handles(body, world).await {
             Ok((status, body)) => Ok(response(status, body)),
@@ -319,9 +316,7 @@ impl Object for App {
                     .as_ref()
                     .map_or(Val::None, |bot| bot.login.id.as_str().into()),
             ),
-            "api" => Some(Val::object(self.clone())),
-            "activity_sender" => Some(Val::object(Part(self.clone(), SENDER))),
-            "server" => Some(Val::object(Part(self.clone(), SERVER))),
+            "server" => Some(Val::object(Server(self.clone()))),
             _ => None,
         }
     }
@@ -361,13 +356,10 @@ impl Object for App {
                     listeners.push((kind, listener.clone()));
                     Ok(listener)
                 }
-                "initialize" => Ok(world.later(async move {
-                    *app.0
-                        .is_ready
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner) = true;
-                    Ok(Val::None)
-                })),
+                "initialize" => {
+                    let near = world.clone();
+                    Ok(world.later(async move { app.begins(&near).await }))
+                }
                 "send" => Ok(world.later(async move {
                     let chat = args.text(0, "conversation_id")?;
                     app.sends_new(chat, None, args.need(1, "activity")?).await
@@ -392,19 +384,20 @@ impl Object for App {
     }
 }
 
-/// A part of the app that Hermes calls by its own name.
-struct Part(App, &'static str);
+/// The part of the app that gets the requests.
+struct Server(App);
 
-impl Object for Part {
+impl Object for Server {
     fn class(&self) -> &str {
-        self.1
+        SERVER
+    }
+
+    fn get(&self, name: &str) -> Option<Val> {
+        (name == "is_open").then(|| self.0.0.is_open.into())
     }
 
     fn has(&self, name: &str) -> bool {
-        match self.1 {
-            SENDER => name == "send",
-            _ => ["look", "handle_request"].contains(&name),
-        }
+        ["look", "guard", "handle_request"].contains(&name)
     }
 
     fn call<'a>(
@@ -415,18 +408,22 @@ impl Object for Part {
     ) -> BoxFuture<'a, Result> {
         Box::pin(async move {
             let app = self.0.clone();
-            match (self.1, name) {
-                (SENDER, "send") => Ok(world.later(async move { app.sends_to(&args).await })),
-                (SERVER, "look") => Ok(app.looks(args.need(0, "headers")?)),
-                (SERVER, "handle_request") => {
-                    let world_of_work = world.clone();
-                    Ok(world.later(async move {
-                        let request = args.need(0, "request")?;
-                        app.answers(request, args.named("checked"), &world_of_work)
-                            .await
-                    }))
+            match name {
+                "look" => Ok(app.looks(args.need(0, "headers")?)),
+                "guard" => {
+                    let guard = Guard {
+                        checked: args.need(0, "checked")?.clone(),
+                        refused: args.need(1, "refused")?.clone(),
+                    };
+                    *app.0.guard.lock().unwrap_or_else(PoisonError::into_inner) = Some(guard);
+                    Ok(Val::None)
                 }
-                _ => Err(Error::no_field(self.1, name)),
+                "handle_request" => {
+                    let near = world.clone();
+                    Ok(world
+                        .later(async move { app.answers(args.need(0, "request")?, &near).await }))
+                }
+                _ => Err(Error::no_field(SERVER, name)),
             }
         })
     }

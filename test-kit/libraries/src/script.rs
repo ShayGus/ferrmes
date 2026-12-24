@@ -198,7 +198,7 @@ pub const NAMES: Names = &[
     ),
     (
         "script:Routes",
-        Native::Function(|_, _| Box::pin(async { Ok(Val::None) })),
+        Native::Function(|_, _| Box::pin(async { Ok(Val::object(Routes)) })),
     ),
     (
         "io:BytesIO",
@@ -208,6 +208,24 @@ pub const NAMES: Names = &[
         },
     ),
 ];
+
+/// A web server for the bot of Teams that serves nothing.
+struct Routes;
+
+impl Object for Routes {
+    fn class(&self) -> &'static str {
+        "script:Routes"
+    }
+
+    fn call<'a>(self: Arc<Self>, name: &'a str, _: Args, _: &'a World) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            match name {
+                "register_route" => Ok(Val::None),
+                _ => Err(Error::no_field(self.class(), name)),
+            }
+        })
+    }
+}
 
 /// A function that remembers what it gets, and then calls these methods of its first argument.
 struct Listener {
