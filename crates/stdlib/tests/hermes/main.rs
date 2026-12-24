@@ -69,11 +69,13 @@ fn world(names: impl Iterator<Item = Names>) -> World {
 /// `FERRMES_PARTS=jobs`.
 static JOBS: LazyLock<Option<HashSet<&str>>> = LazyLock::new(|| {
     env::var_os("HERMES_ONLY_JOBS")?;
-    let jobs = ferrmes_background::NAMES.iter().copied().flatten();
-    let names = jobs.copied().flatten();
+    let written = ferrmes_background::NAMES.iter().copied().flatten();
+    let written = written.copied().flatten().map(|(name, _)| *name);
+    let by_hand = ferrmes_background::cron::RULES.iter().copied().flatten();
+    let names = written.chain(by_hand.map(|rule| rule.name));
     Some(
         names
-            .filter_map(|(name, _)| Some(name.split_once(':')?.0))
+            .filter_map(|name| Some(name.split_once(':')?.0))
             .collect(),
     )
 });
