@@ -429,7 +429,7 @@ impl<'a> Seen<'a> {
                 rest.drain(..rest.len() - most);
             }
             let rest = self.this.made_by("builtins:dict", (rest,)).await?;
-            self.this.set("_seen", &json!(rest)).await?;
+            self.this.set("_seen", json!(rest)).await?;
         }
         Ok(false)
     }
@@ -636,7 +636,7 @@ impl<'a> Threads<'a> {
             list.drain(..list.len() - most);
             let names = self.this.other("builtins:dict");
             let names = names.make("fromkeys", (&list,)).await?;
-            self.this.set("_threads", &json!(names)).await?;
+            self.this.set("_threads", json!(names)).await?;
         }
         Ok(list)
     }
@@ -665,7 +665,7 @@ async fn send_parts<'a>(near: &Live<'a>, send: &Live<'a>, parts: &[Value]) -> Do
                 "partial_overflow": true, "delivered_chunks": sent, "total_chunks": parts.len(),
             });
             raw.call_named::<()>("update", (), named).await?;
-            result.set("raw_response", &json!(raw)).await?;
+            result.set("raw_response", json!(raw)).await?;
         }
         break;
     }

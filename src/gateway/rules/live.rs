@@ -325,7 +325,9 @@ impl<'a> Live<'a> {
     }
 
     fn request(&self, method: &str, args: Request, named: Value, form: Option<&str>) -> Request {
-        let mut request = json!({"on": self.object, "do": method, "args": args?, "named": named});
+        let mut request = json!({"on": self.object, "do": method});
+        request["args"] = args?;
+        request["named"] = named;
         if let Some(form) = form {
             request["as"] = form.into();
         }

@@ -141,7 +141,7 @@ pub(super) const RULES: &[Rule] = &[
                 && is_local(&live).await?
             {
                 if local != owner {
-                    live.set("source", &json!(source)).await?;
+                    live.set("source", json!(source)).await?;
                     live.set("route", &route).await?;
                     let release = "gateway.session_route_recovery:release_if_not_local";
                     let args = (&all.authority, &local, &source);

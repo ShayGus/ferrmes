@@ -40,7 +40,6 @@ pub(super) const OFTEN: &[&str] = &[
     "gateway.authz_mixin:_principal_matches_allowlist",
     "gateway.authz_mixin:_registry_entry",
     "gateway.authz_mixin:authz_field",
-    "gateway.bot_loop_guard:BotLoopGuard.",
     "gateway.bot_loop_guard:load_settings",
     "gateway.bot_peer_notices:automatic_notices_allowed",
     "gateway.bridged_env:follow_bridged_env",
