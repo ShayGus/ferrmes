@@ -56,12 +56,14 @@ def files_of(names):
     return files
 
 
-def run(names, strict):
+def run(names, strict, helpers):
     with tempfile.TemporaryDirectory(prefix="hkr.", ignore_cleanup_errors=True) as folder:
         for part in ("home", "t"):
             os.mkdir(os.path.join(folder, part), 0o700)
         env = {"PATH": f"{VENV}/bin:/usr/local/bin:/usr/bin:/bin", "HOME": f"{folder}/home", "TMPDIR": f"{folder}/t",
                "TZ": "UTC", "LANG": "C.UTF-8", "PYTHONHASHSEED": "0", "HKIT_MIXED": "0" if strict else "1"}
+        if helpers:
+            env["HKIT_HELPERS"] = "1"
         command = [VENV / "bin" / "python", "-m", "pytest", *names, "-q", "--tb=short", "-m", "", "-p", "no:cacheprovider",
                    "-p", "hkit_pytest", "-p", "hkit_record", f"--basetemp={folder}/p"]
         try:
@@ -75,6 +77,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("names", nargs="+")
     parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--helpers", action="store_true", help="also the helpers that the agent uses too (crates/helpers)")
     parser.add_argument("-j", type=int, default=4)
     options = parser.parse_args()
     results = make_environment()
@@ -87,7 +90,7 @@ def main():
         hermes = json.load(file)
     try:
         with concurrent.futures.ThreadPoolExecutor(options.j) as pool:
-            outputs = dict(zip(files, pool.map(lambda names: run(names, options.strict), files.values())))
+            outputs = dict(zip(files, pool.map(lambda names: run(names, options.strict, options.helpers), files.values())))
     finally:
         (HERMES / CHANGED).unlink(missing_ok=True)
     rows = {row["id"]: row for row in map(json.loads, results.read_text().splitlines())}

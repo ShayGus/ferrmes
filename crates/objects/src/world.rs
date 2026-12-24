@@ -25,7 +25,7 @@ use tokio::{
 
 use crate::{
     Args, Error, Key, Names, Native, Object, Path, Result, Val, builtins,
-    classes::{Class, ClassObject, Instance, member_value},
+    classes::{Class, ClassObject, Instance},
     error::ErrorObject,
     function::{self, Bound, Function, Method, Remembered},
     hermes::{self, FunctionText},
@@ -109,6 +109,9 @@ pub trait Outside: Send + Sync {
 
     /// Writes a line into the log of Hermes.
     fn log(&self, logger: &str, level: &str, text: &str);
+
+    /// A thread of the store has ended. A new one can have the same number.
+    fn end_thread(&self, number: u64);
 }
 
 /// The kinds of plain data with fields.
@@ -642,13 +645,10 @@ impl World {
                 let Some(class) = self.class(name) else {
                     return own;
                 };
-                let known = class.members(self).iter().find(|(_, member)| {
-                    member_value(member).is_some_and(|other| other.is_equal(&own))
-                });
-                known.map_or_else(
-                    || class.member(&own.to_text(), own.clone()),
-                    |(_, member)| member.clone(),
-                )
+                let members = class.members(self);
+                members
+                    .of_value(&own)
+                    .unwrap_or_else(|| members.add(&class, &own.to_text(), own.clone()))
             }
             "$tuple" => Val::tuple(items()),
             "$path" => Path::of(self.in_home(name)),
@@ -973,12 +973,12 @@ impl World {
         let Record {
             kind,
             class: name,
+            is_frozen,
             fields,
-            ..
         } = record;
         let class = self.class(&name).unwrap_or_else(|| {
             let names = fields.iter().map(|(name, _)| name.clone());
-            let made = Arc::new(Class::outside(&name, kind, names.collect()));
+            let made = Arc::new(Class::outside(&name, kind, is_frozen, names.collect()));
             lock(&self.0.classes).insert(name, Some(Arc::clone(&made)));
             made
         });
@@ -986,13 +986,8 @@ impl World {
             && let [(_, name), (_, value)] = fields.as_slice()
         {
             let members = class.members(self);
-            let known = members
-                .iter()
-                .find(|(known, _)| Some(known.as_str()) == name.text());
-            return known.map_or_else(
-                || class.member(&name.to_text(), value.clone()),
-                |(_, member)| member.clone(),
-            );
+            let known = members.of_name(&name.to_text());
+            return known.unwrap_or_else(|| members.add(&class, &name.to_text(), value.clone()));
         }
         let object = Instance::empty(&class);
         for (name, value) in fields {
@@ -1043,7 +1038,14 @@ impl World {
 
     /// The place of a thread that only the Python program has. Its number is free again when the place goes away.
     pub fn new_thread(&self) -> Place {
-        Place::outside()
+        Place::outside(self)
+    }
+
+    /// Tells the Python program that a thread has ended.
+    pub(crate) fn end_thread(&self, number: u64) {
+        if let Some(outside) = self.0.outside.get() {
+            outside.end_thread(number);
+        }
     }
 
     /// The number of the thread that the code runs on. The one of the event loop is 1.

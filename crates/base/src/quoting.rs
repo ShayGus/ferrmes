@@ -2,14 +2,14 @@
 
 /// Why a command cannot be split. The texts are those of Python, because the person sees them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub(super) enum Problem {
+pub enum Problem {
     #[error("No closing quotation")]
     OpenQuote,
     #[error("No escaped character")]
     NothingAfterEscape,
 }
 
-pub(super) fn split(text: &str) -> Result<Vec<String>, Problem> {
+pub fn split(text: &str) -> Result<Vec<String>, Problem> {
     let mut words = Vec::new();
     // `Some` also for an empty word in quotes.
     let mut word: Option<String> = None;
