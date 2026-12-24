@@ -81,10 +81,14 @@ hermes_cli.config_backend
 hermes_cli.config_backend_selection
 hermes_cli.config_backups
 hermes_cli.config_credential_values
+hermes_cli.config_defaults
 hermes_cli.config_effective
 hermes_cli.config_env_refs
 hermes_cli.config_home
+hermes_cli.config_issues
 hermes_cli.config_migrations
+hermes_cli.config_model_section
+hermes_cli.config_provider_env
 hermes_cli.config_providers
 hermes_cli.config_read_errors
 hermes_cli.config_schema
@@ -94,6 +98,7 @@ hermes_cli.config_strict_read
 hermes_cli.debug
 hermes_cli.debug_redaction
 hermes_cli.debug_summary
+hermes_cli.default_soul
 hermes_cli.dotenv_parser
 hermes_cli.env_loader
 hermes_cli.focus_view
@@ -122,6 +127,7 @@ hermes_cli.lifecycle
 hermes_cli.loops
 hermes_cli.managed_scope
 hermes_cli.mem_trim
+hermes_cli.moa_config
 hermes_cli.onboarding_run
 hermes_cli.partial_compress
 hermes_cli.personality
@@ -144,6 +150,7 @@ hermes_cli.skin_engine
 hermes_cli.slash_exec
 hermes_cli.staged_uploads
 hermes_cli.status_report
+hermes_cli.terminal_env
 hermes_cli.timefmt
 hermes_cli.tips
 hermes_cli.update_lock

@@ -128,6 +128,8 @@ matchit = "0.8.4"
 matrix-sdk = { version = "0.21.0", default-features = false, features = ["automatic-room-key-forwarding", "e2e-encryption", "rustls-aws-lc-rs", "socks"] }
 matrix-sdk-base = "0.21.0"
 matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
+blake2 = "0.11.0"
+libyaml-safer = "0.3.0"
 md-5 = "0.11.0"
 num-bigint = "0.4.6"
 num-traits = "0.2.19"
@@ -136,12 +138,11 @@ pathdiff = "0.2.3"
 lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs", "builder", "hostname", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
 mail-parser = { version = "1.0.6", features = ["full_encoding"] }
 oem_cp = "2.1.2"
-libyaml-safer = "0.3.0"
 nix = { version = "0.32.0", default-features = false, features = ["user"] }
 matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwarding"] }
 percent-encoding = "2.3.2"
-process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
 procfs = { version = "0.18.0", default-features = false }
+process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
 rand = "0.10.5"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "cookies", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
