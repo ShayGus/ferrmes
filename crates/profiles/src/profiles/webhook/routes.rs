@@ -220,7 +220,9 @@ type Check = fn(&str, &Map<String, Value>) -> Result<(), String>;
 
 fn check_with(call: &Call, check: Check) -> Option<Answer> {
     let name: String = call.get("route_name")?;
-    let Plain(Value::Object(route)) = call.get("route")? else {
+    // A number such as `.inf` of a settings file is no JSON.
+    let plain = call.get::<Plain>("route").map(|Plain(route)| route);
+    let Value::Object(route) = plain.or_else(|| call.get("route"))? else {
         return None;
     };
     let result = check(&name, &route).map(|()| Value::Null);

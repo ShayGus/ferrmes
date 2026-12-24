@@ -13,9 +13,10 @@ use rustix::{
     io::Errno,
 };
 
+use ferrmes_objects::codec::Codec;
+
 use crate::{
     arguments::class_name,
-    codec::Codec,
     descriptors::{self, Descriptor},
     errors::InPython,
     forms::apart,

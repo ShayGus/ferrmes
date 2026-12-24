@@ -1,13 +1,21 @@
-//! The chat app iMessage, with a `BlueBubbles` server. The web server, the calls that hold the password and the entry of
-//! the bot at the server stay in Python, and Rust decides what the bot does with the messages.
+//! The chat app iMessage, with a `BlueBubbles` server.
 
 mod inbound;
 mod send;
+mod server;
+mod setup;
 mod words;
 
 use crate::rules::Rule;
+use send::{in_words, quote};
 
-pub static RULES: &[&[Rule]] = &[inbound::RULES, send::RULES, words::RULES];
+pub static RULES: &[&[Rule]] = &[
+    inbound::RULES,
+    send::RULES,
+    server::RULES,
+    setup::RULES,
+    words::RULES,
+];
 
 /// The module with the adapter. In a running gateway it has another name, see `rules/rules.py`.
 const HERE: &str = "plugins.platforms.bluebubbles.adapter:";

@@ -8,7 +8,7 @@ use super::{here, line};
 use crate::{
     apps::kit::{begin, fill},
     commands::step::{Step, named, new},
-    python::{is_true, json_dumps_utf8, sorted, str_of},
+    python::{is_true, str_of},
     rules::{
         HermesError, Rule,
         live::Live,
@@ -257,10 +257,11 @@ pub const RULES: &[Rule] = &[
     flow!(
         "gateway.relay.descriptor:CapabilityDescriptor.to_json",
         |call| async {
-            let fields = Live::name(call, "dataclasses:asdict");
-            let fields: Value = fields.call("", [Live::argument(call, "self")]).await?;
-            json_dumps_utf8(&sorted(fields))
-                .map_err(|error| HermesError::new("builtins:ValueError", error.to_string()))
+            let own = Live::argument(call, "self");
+            let fields = own.other("dataclasses:asdict").part_of("", [&own]).await?;
+            let layout = json!({"sort_keys": true, "ensure_ascii": false});
+            let dump = own.other("json:dumps");
+            dump.call_named::<String>("", [fields], layout).await
         }
     ),
     plain!(

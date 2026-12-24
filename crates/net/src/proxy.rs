@@ -2,8 +2,7 @@
 
 use std::{net::IpAddr, str::FromStr};
 
-use base64::{Engine as _, engine::general_purpose::STANDARD};
-use percent_encoding::percent_decode_str;
+use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use url::Url;
 
 use super::{
@@ -92,13 +91,26 @@ impl Proxy {
         })
     }
 
-    /// The value of `Proxy-Authorization`.
-    pub(super) fn authorization(&self) -> Option<String> {
-        let (user, password) = self.login.as_ref()?;
-        Some(format!(
-            "Basic {}",
-            STANDARD.encode(format!("{user}:{password}"))
-        ))
+    /// The proxy finds the address of the server.
+    pub(super) fn for_reqwest(&self) -> reqwest::Result<reqwest::Proxy> {
+        let scheme = match self.kind {
+            Kind::Http => "http",
+            Kind::Https => "https",
+            Kind::Socks4 => "socks4a",
+            Kind::Socks5 => "socks5h",
+        };
+        let login = self
+            .login
+            .as_ref()
+            .map_or_else(String::new, |(user, password)| {
+                let safe = |text| utf8_percent_encode(text, NON_ALPHANUMERIC);
+                format!("{}:{}@", safe(user), safe(password))
+            });
+        reqwest::Proxy::all(format!("{scheme}://{login}{}:{}", self.host, self.port))
+    }
+
+    pub(super) fn login(&self) -> Option<&(String, String)> {
+        self.login.as_ref()
     }
 
     pub(super) fn is_socks(&self) -> bool {
@@ -132,7 +144,7 @@ impl Proxies {
 }
 
 /// `urllib.request.getproxies` and the rules of each library for it.
-fn in_environment(
+pub(super) fn in_environment(
     library: Library,
     url: &Url,
     read: impl Fn(&str) -> Option<String>,

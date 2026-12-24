@@ -25,7 +25,7 @@ def run(environment, more, words):
     for part in ("home", "t"):
         (FOLDER / part).mkdir(0o700, parents=True)
     env = {"PATH": f"{environment}/bin:/usr/local/bin:/usr/bin:/bin", "HOME": f"{FOLDER}/home", "TMPDIR": f"{FOLDER}/t", "TZ": "UTC",
-           "LANG": "C.UTF-8", "PYTHONHASHSEED": "0", "HKIT_MIXED": "1", "PM_COMPARE": f"{FOLDER}/out"}
+           "LANG": "C.UTF-8", "PYTHONHASHSEED": "0", "HKIT_MIXED": "1", "HKIT_HELPERS": "1", "PM_COMPARE": f"{FOLDER}/out"}
     subprocess.run([environment / "bin" / "python", "-m", "pytest", PLACE, "-q", "--tb=short", "-m", "", "-p", "no:cacheprovider",
                     *more, *words, f"--basetemp={FOLDER}/p"], cwd=rules.HERMES, env=env, timeout=300, check=True)
     rows = map(json.loads, Path(FOLDER, "out").read_text().splitlines())

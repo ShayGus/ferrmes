@@ -337,3 +337,7 @@ with tempfile.NamedTemporaryFile(dir=T) as f:
 r + [os.path.exists(f.name), tempfile.gettempdir()]
 
 tempfile.mkdtemp(dir=T + "/nope") if False else os.path.basename(tempfile.mktemp(dir=T))[:3]
+
+[fnmatch.fnmatchcase(n, p) for n, p in (("a", "**"), ("a[", "a["), ("a[b", "a[*"), ("a]b", "a[]x]b"), ("a!", "a[!]]"), ("ab", "[!"), ("b", "[a-c]"), ("-", "[a-]"), ("é", "?"), ("a/b/c", "a*c"), ("", "*"), ("", "?"), ("\\", "\\"), ("b", "[c-a]"))]
+
+[os.path.normpath(p) for p in ("//a/../b", "///a", "a/..", "../../a/./b//", "", "/..", "//", "a/b/../../..")] + [os.path.relpath(a, b) for a, b in (("/a/b", "/a"), ("/a", "/a/b/c"), ("/a", "/a"), ("x", "x/y"), ("/", "/a"))]
