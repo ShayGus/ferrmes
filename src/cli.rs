@@ -13,7 +13,10 @@ use clap::{Args, Parser, Subcommand};
 use tokio::runtime::Runtime;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::{
-    Layer, filter::dynamic_filter_fn, layer::SubscriberExt, util::SubscriberInitExt,
+    EnvFilter, Layer,
+    filter::{FilterExt, dynamic_filter_fn},
+    layer::SubscriberExt,
+    util::SubscriberInitExt,
 };
 
 use crate::gateway::{self, GatewayError, Swap, SwapError};
@@ -96,9 +99,13 @@ impl Cli {
         let own_lines = tracing_subscriber::fmt::layer()
             .with_writer(io::stderr)
             .with_ansi(false)
-            .with_filter(dynamic_filter_fn(|line, _| {
-                *line.level() <= LevelFilter::WARN && !gateway::is_in_a_call()
-            }));
+            .with_filter(
+                EnvFilter::builder()
+                    .with_default_directive(LevelFilter::WARN.into())
+                    .with_env_var("FERRMES_LOG")
+                    .from_env_lossy()
+                    .and(dynamic_filter_fn(|_, _| !gateway::is_in_a_call())),
+            );
         tracing_subscriber::registry()
             .with(own_lines)
             .with(gateway::lines_for_hermes())

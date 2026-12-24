@@ -30,6 +30,8 @@ pub(crate) const NAMES: &[Names] = &[
     asyncio::NAMES,
     threads::NAMES,
     records::NAMES,
+    crate::logging::NAMES,
+    crate::modules::NAMES,
     crate::CONTEXT_NAMES,
 ];
 
