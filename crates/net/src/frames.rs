@@ -418,8 +418,18 @@ impl Decoder for Frames {
             raw.clear();
             return Ok(None);
         }
-        let read = self.read(raw);
-        self.is_over = read.is_err() && !self.is_aiohttp;
+        let mut read = self.read(raw);
+        if !self.is_aiohttp {
+            // Python reads all that came in one piece before somebody looks at the text.
+            while read.as_ref().is_err_and(is_in_text) {
+                match self.read(raw) {
+                    Ok(None) => break,
+                    Err(later) if !is_in_text(&later) => read = Err(later),
+                    _ => {}
+                }
+            }
+            self.is_over = read.is_err();
+        }
         Ok(read.transpose())
     }
 
@@ -427,4 +437,9 @@ impl Decoder for Frames {
     fn decode_eof(&mut self, raw: &mut BytesMut) -> io::Result<Option<io::Result<Bytes>>> {
         self.decode(raw)
     }
+}
+
+fn is_in_text(error: &io::Error) -> bool {
+    let fault = error.get_ref().and_then(|error| error.downcast_ref());
+    fault.is_some_and(|fault: &Fault| fault.is_in_text)
 }

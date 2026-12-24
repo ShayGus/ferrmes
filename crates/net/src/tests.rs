@@ -449,7 +449,7 @@ async fn a_web_socket_gives_each_frame_and_says_how_it_ended() {
 #[tokio::test]
 async fn a_wrong_goodbye_or_text_ends_as_with_the_python_libraries() {
     let bad_text = (Some("Invalid UTF-8 text message"), 1007);
-    let cases: [(&'static [u8], _, _); 11] = [
+    let cases: [(&'static [u8], _, _); 12] = [
         (
             b"\x88\x02\x03\xec",
             "sent 1002 (protocol error) invalid status code; no close frame received",
@@ -486,6 +486,12 @@ async fn a_wrong_goodbye_or_text_ends_as_with_the_python_libraries() {
         (
             b"\x01\x02a\xc3\x80\x03\xa9(\xff",
             "sent 1007 (invalid frame payload data) invalid start byte at position 4; no close frame received",
+            bad_text,
+        ),
+        // `websockets` reads the goodbye before it looks at the text.
+        (
+            b"\x81\x01\xff\x88\x02\x03\xe8",
+            "received 1000 (OK); then sent 1000 (OK)",
             bad_text,
         ),
         // The goodbye comes before the end of a message.
