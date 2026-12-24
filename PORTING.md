@@ -19,12 +19,12 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Queue and turns | 94 | 44,066 | 1,969 | 1,700 | 1,793 | 1,693 |
 | Who may write, and which chat | 50 | 18,531 | 1,050 | 900 | 1,038 | 900 |
 | Commands and chat control | 177 | 60,150 | 2,406 | 1,373 | 1,733 | 1,368 |
-| Chat apps | 183 | 62,909 | 3,318 | 372 | 3,318 | 372 |
+| Chat apps | 183 | 62,909 | 3,318 | 1,781 | 3,318 | 1,781 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 808 | 1,308 | 808 |
 | Relay | 20 | 6,970 | 320 | 0 | 310 | 0 |
 | Life of the gateway | 62 | 18,298 | 880 | 720 | 828 | 720 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 279 | 1,263 | 279 |
-| **All** | 793 | 285,706 | 13,898 | 7,311 | 12,836 | 7,299 |
+| **All** | 793 | 285,706 | 13,898 | 8,720 | 12,836 | 8,708 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
