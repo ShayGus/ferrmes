@@ -1,5 +1,6 @@
 """The smaller chat apps: a person writes, permits a command, uses a command of Hermes, and goes on after a restart."""
 from cases_chat_apps import case, seen
+from false_internet import GoogleChat, Teams
 from false_small_apps import BlueBubbles, Irc, Line, Matrix, Ntfy, Photon, Raft, SimpleX, Sms
 
 
@@ -55,6 +56,16 @@ def a_person_writes_in_simplex(app, chat):
 
 @case("matrix", Matrix)
 def a_person_writes_in_matrix(app, chat):
+    return talk(app, chat)
+
+
+@case("google_chat", GoogleChat)
+def a_person_writes_in_google_chat(app, chat):
+    return talk(app, chat)
+
+
+@case("teams", Teams)
+def a_person_writes_in_teams(app, chat):
     return talk(app, chat)
 
 
