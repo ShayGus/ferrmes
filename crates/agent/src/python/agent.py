@@ -16,6 +16,7 @@ import functools
 import importlib.machinery
 import inspect
 import json
+import logging
 import os
 import pathlib
 import sys
@@ -203,6 +204,14 @@ class GatewayRun(types.ModuleType):
         return getattr(real, name)
 
 
+def own_plugins():
+    """The plugins that a person added. They can have hooks, commands and chat apps for the gateway."""
+    from hermes_cli.plugins import discover_plugins, get_plugin_manager
+    discover_plugins()
+    return [name for name, plugin in get_plugin_manager()._plugins.items()
+            if plugin.enabled and plugin.manifest.source != "bundled"]
+
+
 def end_program(code):
     """Does what `_exit_after_graceful_shutdown` of Hermes does outside of the gateway. Rust does the other steps."""
     def stop_shell_hooks():
@@ -231,6 +240,12 @@ def end_program(code):
 def loaded_module(name):
     """`sys.modules.get(name)`, for the gateway."""
     return sys.modules.get(name)
+
+
+def forget_turn():
+    """Clears what the agent keeps for the running thread. A thread of Rust that takes the next turn asks for it."""
+    from gateway.turn_thread_reset import reset_reused_thread_state
+    reset_reused_thread_state()
 
 
 async def serve_dashboard(path):
@@ -269,7 +284,7 @@ def main(connection, *, pid, parent, ask, state, variables, marks, start=None):
     nothing = os.open(os.devnull, os.O_RDONLY)
     os.dup2(nothing, 0)
     os.close(nothing)
-    line = Line(connection, variables, marks)
+    line = Line(connection, variables, marks, forget_turn)
 
     def receive():
         line.receive_all()
@@ -277,7 +292,13 @@ def main(connection, *, pid, parent, ask, state, variables, marks, start=None):
 
     async def start_gateway(*args, **named):
         line.begin(asyncio.get_running_loop())
-        return await line.call_async("gateway.run_bootstrap:start_gateway", args, named)
+        start = "gateway.run_bootstrap:start_gateway"
+        if plugins := own_plugins():
+            logging.getLogger("ferrmes").info("Python starts together with the gateway, because of these plugins: %s", ", ".join(plugins))
+            return await line.call_async(start, args, named)
+        from hermes_logging import drain_log_queue
+        drain_log_queue()
+        await line.call_async(start, args, named, alone=True)  # ferrmes ends this program now
 
     async def serve():
         line.begin(asyncio.get_running_loop())

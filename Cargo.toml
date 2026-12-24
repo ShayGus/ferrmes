@@ -73,6 +73,7 @@ ferrmes-turn = { path = "crates/turn" }
 ferrmes-profiles = { path = "crates/profiles" }
 ferrmes-web = { path = "crates/web" }
 ferrmes-life = { path = "crates/life" }
+ferrmes-helpers = { path = "crates/helpers" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
@@ -117,10 +118,12 @@ oem_cp = "2.1.2"
 matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwarding"] }
 matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
 ipnet = "2.12.3"
+libyaml-safer = "0.3.0"
+nix = { version = "0.32.0", default-features = false, features = ["user"] }
 percent-encoding = "2.3.2"
 process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
-rand = "0.10.5"
 procfs = { version = "0.18.0", default-features = false }
+rand = "0.10.5"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
 ruma = { version = "0.18.0", features = ["client-api-c"] }
@@ -168,6 +171,7 @@ ferrmes-turn.workspace = true
 ferrmes-profiles.workspace = true
 ferrmes-web.workspace = true
 ferrmes-life.workspace = true
+ferrmes-helpers.workspace = true
 ferrmes-clients.workspace = true
 ferrmes-automation.workspace = true
 ferrmes-apps.workspace = true

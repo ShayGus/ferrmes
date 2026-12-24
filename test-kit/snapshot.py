@@ -54,6 +54,35 @@ from pathlib import Path, PurePath
 KIT = Path(__file__).resolve().parent
 HERMES, PYTHON, TARGET = (KIT / "hermes").resolve(), KIT / "venv/bin/python", KIT.parent / "crates/objects/src/hermes.json"
 FOLDERS = ("gateway", "tui_gateway", "plugins/platforms")
+# The helpers that the gateway shares with the agent. `crates/helpers` has them in Rust.
+HELPERS = frozenset("""
+    agent.async_utils agent.deadline agent.estop agent.file_safety agent.i18n agent.i18n_languages
+    agent.interrupt_compat agent.monitoring.gateway_health agent.monitoring.gateway_health_export agent.proxy_bypass
+    agent.redact agent.redact_phone_policy agent.retry_utils agent.runtime_cwd agent.runtime_scope
+    agent.safe_worker_policy agent.secret_scope hermes_cli._startup_fast hermes_cli._subprocess_compat
+    hermes_cli.active_sessions hermes_cli.approval_mode hermes_cli.cli_config_load hermes_cli.config
+    hermes_cli.config_backend hermes_cli.config_backend_selection hermes_cli.config_backups
+    hermes_cli.config_credential_values hermes_cli.config_effective hermes_cli.config_env_refs hermes_cli.config_home
+    hermes_cli.config_migrations hermes_cli.config_providers hermes_cli.config_read_errors hermes_cli.config_schema
+    hermes_cli.config_secret_display hermes_cli.config_store hermes_cli.config_strict_read hermes_cli.dotenv_parser
+    hermes_cli.env_loader hermes_cli.gateway hermes_cli.gateway_client hermes_cli.gateway_lock_repair
+    hermes_cli.gateway_migrate hermes_cli.gateway_migrate_guards hermes_cli.gateway_multiplex_mode
+    hermes_cli.gateway_multiplex_served hermes_cli.gateway_runtime hermes_cli.gateway_runtime_attach
+    hermes_cli.gateway_runtime_discovery hermes_cli.gateway_runtime_multiplex hermes_cli.home_data_layout
+    hermes_cli.home_layout hermes_cli.install_identity hermes_cli.isolated_scope hermes_cli.lifecycle
+    hermes_cli.managed_scope hermes_cli.mem_trim hermes_cli.process_identity hermes_cli.profile_channels
+    hermes_cli.profile_env hermes_cli.profiles hermes_cli.profiles_run_elsewhere hermes_cli.reasoning_persistent
+    hermes_cli.resource_limits hermes_cli.runtime_readiness hermes_cli.secret_snapshot hermes_cli.security_advisories
+    hermes_cli.security_audit_startup hermes_cli.status_report hermes_cli.timefmt hermes_cli.update_lock
+    hermes_cli.update_proxy_env hermes_cli.version_info hermes_constants hermes_dir_acl hermes_logging
+    hermes_platform.declaration hermes_platform.host.facts hermes_platform.resolver.core hermes_platform.resolver.git
+    hermes_scope hermes_startup_watchdog hermes_state_loop_guard hermes_time hermes_yaml pm.environments_adopt
+    pm.extras pm.filesystem pm.paths process_identity session_keys storage_errors storage_limits storage_space
+    storage_user_copy terminal_backends.config terminal_backends.credential_files terminal_backends.env_passthrough
+    terminal_backends.hosted_scope terminal_backends.local terminal_backends.local_env_policy
+    terminal_backends.path_utils terminal_backends.terminal_scope utils utils.atomic_rename utils.env utils.files
+    utils.text utils.urls
+""".split())
 KINDS = {inspect.Parameter.POSITIONAL_ONLY: "/", inspect.Parameter.POSITIONAL_OR_KEYWORD: "", inspect.Parameter.VAR_POSITIONAL: "*",
          inspect.Parameter.KEYWORD_ONLY: "=", inspect.Parameter.VAR_KEYWORD: "**"}
 PLAIN = (type(None), bool, int, float, str)
@@ -63,10 +92,12 @@ def modules():
     for folder in FOLDERS:
         for path in sorted((HERMES / folder).rglob("*.py")):
             yield path.relative_to(HERMES).as_posix().removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+    yield from sorted(HELPERS)
 
 
 def is_ours(name):
-    return (name or "").startswith(("gateway.", "tui_gateway.", "plugins.platforms.")) or name in ("gateway", "tui_gateway")
+    return ((name or "").startswith(("gateway.", "tui_gateway.", "plugins.platforms."))
+            or name in ("gateway", "tui_gateway") or name in HELPERS)
 
 
 @functools.cache
@@ -125,7 +156,12 @@ class Snapshot:
         if isinstance(value, (types.FunctionType, functools._lru_cache_wrapper)):
             return self.function(value)
         if isinstance(value, (types.BuiltinFunctionType, types.MethodDescriptorType, types.WrapperDescriptorType)):
-            return {"$fn": f"{getattr(value, '__module__', None) or 'builtins'}:{value.__qualname__}"}
+            owner = getattr(value, "__self__", None)
+            if owner is None or isinstance(owner, types.ModuleType):
+                return {"$fn": f"{getattr(value, '__module__', None) or 'builtins'}:{value.__qualname__}"}
+            if isinstance(owner, type):
+                return {"$fn": f"{owner.__module__}:{value.__qualname__}"}
+            return {"$method": value.__name__, "of": self.value(owner)}
         if kind is types.MethodType:
             return {"$method": value.__func__.__name__, "of": self.value(value.__self__)}
         if getattr(value, "__module__", None) == "typing" or kind.__module__ == "typing" or isinstance(value, (types.GenericAlias, types.UnionType)):

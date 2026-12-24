@@ -8,11 +8,18 @@ use std::{
 
 use ferrmes_agent::{Agent, launch::run_script};
 use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Native, Result, Val, World};
+use serde_json::json;
 use tokio::runtime::Runtime;
 
 static HEARD: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 const NAMES: Names = &[
+    (
+        "ferrmes.test:keep",
+        Native::Function(|args, world| {
+            Box::pin(async move { ask(world, "keep", args.items).await })
+        }),
+    ),
     (
         "ferrmes.test:hear",
         Native::Function(|args, _| {
@@ -57,7 +64,7 @@ const NAMES: Names = &[
 
 /// Runs work on the event loop of a store that has the small agent.
 fn with_agent<W: Future<Output = Result> + Send + 'static>(work: impl FnOnce(World) -> W) -> Val {
-    let world = World::new([CONTEXT_NAMES, NAMES]);
+    let world = World::new([CONTEXT_NAMES, ferrmes_agent::NAMES, NAMES]);
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python");
     let agent = Agent::new(move || {
         let mut launch = run_script("python3", &folder);
@@ -219,4 +226,44 @@ fn an_object_of_python_works_like_one_of_the_store() {
         Ok(world.items(&basket).await?.into_iter().collect())
     });
     assert_eq!(result.repr(), "['pear', 'plum']");
+}
+
+#[test]
+fn a_question_goes_back_to_the_same_thread_of_python() {
+    let kept = with_agent(|world| async move {
+        let keep = world.name("ferrmes.test:keep")?;
+        ask(&world, "keep_in_a_thread", [keep]).await
+    });
+    assert_eq!(kept.to_json(), Some(json!([true, "before"])));
+}
+
+#[test]
+fn a_thread_forgets_a_turn() {
+    let result = with_agent(|world| async move {
+        let keep = |value: &'static str| {
+            let world = world.clone();
+            async move { ask(&world, "keep", [value.into()]).await }
+        };
+        let first = world.new_thread();
+        let number = first.number();
+        let mut kept = Vec::new();
+        for value in ["one", "two"] {
+            kept.push(world.on_thread(number, keep(value)).await?);
+        }
+        let forget = world.name("gateway.turn_thread_reset:reset_reused_thread_state")?;
+        world
+            .on_thread(number, world.run(&forget, Args::default()))
+            .await?;
+        kept.push(world.on_thread(number, keep("three")).await?);
+        drop(first);
+        // The next thread gets the same thread of Python.
+        let threads: Vec<_> = kept.iter().map(|answer| answer.to_json()).collect();
+        let next = world.new_thread();
+        kept.push(world.on_thread(next.number(), keep("four")).await?);
+        assert_eq!(kept.last().unwrap().to_json().unwrap()[0], threads[0].as_ref().unwrap()[0]);
+        Ok(kept.into_iter().collect())
+    });
+    let kept = result.to_json().unwrap();
+    let before: Vec<_> = kept.as_array().unwrap().iter().map(|answer| &answer[1]).collect();
+    assert_eq!(before, [&json!(null), &json!("one"), &json!(null), &json!(null)]);
 }

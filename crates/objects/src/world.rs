@@ -109,6 +109,9 @@ pub trait Outside: Send + Sync {
 
     /// Writes a line into the log of Hermes.
     fn log(&self, logger: &str, level: &str, text: &str);
+
+    /// A thread of the store has ended. A new one can have the same number.
+    fn end_thread(&self, number: u64);
 }
 
 /// The kinds of plain data with fields.
@@ -1043,7 +1046,14 @@ impl World {
 
     /// The place of a thread that only the Python program has. Its number is free again when the place goes away.
     pub fn new_thread(&self) -> Place {
-        Place::outside()
+        Place::outside(self)
+    }
+
+    /// Tells the Python program that a thread has ended.
+    pub(crate) fn end_thread(&self, number: u64) {
+        if let Some(outside) = self.0.outside.get() {
+            outside.end_thread(number);
+        }
     }
 
     /// The number of the thread that the code runs on. The one of the event loop is 1.
