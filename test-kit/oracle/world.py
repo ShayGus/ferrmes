@@ -23,6 +23,8 @@ from fake_llm import FakeLLM, text  # noqa: E402, F401
 
 PATIENCE = 90
 HERMES = Path(__file__).resolve().parent.parent / "venv/bin"  # the installed Hermes
+# With this variable, ferrmes also uses the functions that it leaves to Python for speed.
+ALL_FUNCTIONS = {name: os.environ[name] for name in ("FERRMES_ALL_FUNCTIONS",) if name in os.environ}
 CASES, LOCK = {}, threading.Lock()
 
 
@@ -213,7 +215,7 @@ class World:
 
     def env(self):
         return {"PATH": f"{self.bin}:{os.environ['PATH']}", "HOME": self.top.name, "HERMES_HOME": str(self.home), "TZ": "UTC",
-                "LANG": "C.UTF-8", "TMPDIR": self.top.name, "HERMES_DISABLE_LAZY_INSTALLS": "1", **self.more_env}
+                "LANG": "C.UTF-8", "TMPDIR": self.top.name, "HERMES_DISABLE_LAZY_INSTALLS": "1", **ALL_FUNCTIONS, **self.more_env}
 
     def run_again(self):
         """Starts one more gateway for this home."""
