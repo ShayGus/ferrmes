@@ -47,11 +47,14 @@ With `FERRMES_LIVE=1`, `ferrmes gateway run` does not start the Python gateway. 
 - **The store** (`crates/objects`) holds the live objects of the gateway: the instances of its classes, their fields, tasks and locks. The Rust functions are the same ones as in the mixed gateway. There they ask Python for `self.queue`; here they ask the store.
 - **The picture of Hermes** (`crates/objects/src/hermes.json`) has the classes, functions, signatures and constants of the gateway of Hermes, without their code. `test-kit/venv/bin/python test-kit/snapshot.py` writes it. Run it after each merge, and never merge this file by hand. `test-kit/lists/helpers.txt` names the modules outside the gateway that belong to it too.
 - **The libraries** (`crates/stdlib`, `crates/web`, `crates/storage` and the clients of the chat apps) give the names that the code of Hermes takes from Python, such as `asyncio:Lock`. `names()` in `src/gateway/live.rs` joins their lists, and a name may be there one time only.
+- **The parts that the gateway shares with the agent** (`crates/storage*`, `crates/boards`, `crates/background`, `crates/shared`, `crates/talk`) are functions of Hermes outside the gateway. The store runs a part when `READY` in `src/gateway/live.rs` names it, and else the Python of the agent does. `FERRMES_PARTS=storage,boards`, or `all`, chooses other parts for one run. The store always runs the methods of plain data and errors, and functions that another function made, because Python cannot do these for it.
 - **The line to the agent** (`crates/agent`) starts the Python of Hermes with the agent, and carries its calls in both directions. A function of the gateway that is not in Rust stops with the text "is not in Rust yet". It never runs in Python without a word.
 
 `FERRMES_LOG` chooses what the program writes to stderr, in the form of `RUST_LOG`. `FERRMES_LOG=warn,ferrmes_objects=debug` names each rule that ends with an error.
 
 `FERRMES_LIVE=1 python3 test-kit/oracle/report.py FERRMES LIST.tsv` runs all cases of `test-kit/oracle/` this way, and writes the result and the first fault of each.
+
+The Hermes tests that start a real gateway run this way too: `cd test-kit; FERRMES_LIVE=1 ./make_env.sh venv FOLDER hermes FERRMES`, then `./full.sh FOLDER hermes gateway`.
 
 ## How a function moves to Rust
 
