@@ -26,6 +26,7 @@ regex.workspace = true
 rustix = { workspace = true, features = ["pipe", "stdio", "system", "termios"] }
 tempfile.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 unicode-normalization.workspace = true
 uuid.workspace = true
 uzers.workspace = true

@@ -12,6 +12,7 @@
 )]
 
 mod arguments;
+pub mod atexit;
 mod clock;
 pub mod codec;
 mod collections;
@@ -34,6 +35,7 @@ mod os_path;
 mod pathlib;
 mod percent;
 mod prelude;
+mod queue;
 mod random;
 mod re;
 mod record;
@@ -44,11 +46,13 @@ mod tempfile;
 mod time;
 mod types;
 mod urllib_parse;
+mod weakref;
 
 use ferrmes_objects::Names;
 
 /// All lists of names, for [`ferrmes_objects::World::new`].
 pub static NAMES: &[Names] = &[
+    atexit::NAMES,
     collections::NAMES,
     contextlib::NAMES,
     copy::NAMES,
@@ -63,6 +67,7 @@ pub static NAMES: &[Names] = &[
     os::NAMES,
     os_path::NAMES,
     pathlib::NAMES,
+    queue::NAMES,
     random::NAMES,
     re::NAMES,
     shutil::NAMES,
@@ -72,4 +77,5 @@ pub static NAMES: &[Names] = &[
     time::NAMES,
     types::NAMES,
     urllib_parse::NAMES,
+    weakref::NAMES,
 ];
