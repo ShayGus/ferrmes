@@ -159,7 +159,7 @@ class RulesTest(unittest.TestCase):
                 yield {"stop": 1}
                 yield self.call("show", 2)
             elif message["result"] == 2:
-                yield {"ok": message["ok"], "set": {}}
+                yield {"ok": message["ok"], "set": {}, "told": True}
 
         self.assertEqual(self.cancel(rust), "seen 3")
         self.assertTrue(self.counter.stopped)
@@ -175,6 +175,24 @@ class RulesTest(unittest.TestCase):
         with self.assertRaises(asyncio.CancelledError):
             self.cancel(rust)
         self.assertTrue(self.counter.tidied)
+
+    def test_a_cancel_that_comes_too_late_stops_the_next_wait(self):
+        async def run():
+            async def work():
+                done.append(await self.counter.last())
+                await asyncio.sleep(60)
+
+            task = asyncio.create_task(work())
+            await asyncio.sleep(0.01)
+            task.cancel()
+            await task
+
+        done = []
+        # Rust had its answer on the way when the cancel came.
+        self.rust = lambda message: [{"ok": "ready", "set": {}}] if "cancel" in message else []
+        with self.assertRaises(asyncio.CancelledError):
+            asyncio.run(run())
+        self.assertEqual(done, ["ready"])
 
     def test_a_cancel_goes_on_to_the_caller(self):
         def rust(message):

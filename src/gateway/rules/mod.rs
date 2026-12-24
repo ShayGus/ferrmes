@@ -695,10 +695,15 @@ impl Rules {
     async fn answer(&self, name: &str, call: Call) -> Value {
         let id = call.id;
         let rule = self.table.get(name);
-        if rule.is_some_and(|rule| rule.has_end) {
-            return self.finish(name, call).await;
-        }
         let cancelled = call.cancelled.clone();
+        if rule.is_some_and(|rule| rule.has_end) {
+            let mut message = self.finish(name, call).await;
+            if cancelled.is_cancelled() {
+                // The function knew it. Without this, a cancel came too late for the function.
+                message["told"] = json!(true);
+            }
+            return message;
+        }
         tokio::select! {
             answer = self.finish(name, call) => answer,
             () = cancelled.cancelled() => json!({"id": id, "cancelled": true}),
@@ -899,7 +904,7 @@ mod tests {
         let last = python.next().await;
         assert_eq!(last["do"], "last");
         python.send(&json!({"id": 1, "result": last["call"], "ok": "bye"}));
-        let answer = json!({"id": 1, "ok": "bye", "set": {}});
+        let answer = json!({"id": 1, "ok": "bye", "set": {}, "told": true});
         assert_eq!(python.next().await, answer);
     }
 

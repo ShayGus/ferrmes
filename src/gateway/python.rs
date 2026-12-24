@@ -318,6 +318,16 @@ pub(super) fn first_letters(text: &str, count: usize) -> &str {
     end.map_or(text, |(end, _)| &text[..end])
 }
 
+/// A text as one line of a log or of an answer: one space between the words, no hidden signs, and not longer than the
+/// limit.
+pub(super) fn one_line(text: &str, limit: usize) -> String {
+    let line = words(text).collect::<Vec<_>>().join(" ");
+    line.chars()
+        .filter(|letter| is_printable(*letter))
+        .take(limit)
+        .collect()
+}
+
 /// `str.title()`: each word begins with a big letter.
 pub(super) fn title(text: &str) -> String {
     let mut is_inside = false;

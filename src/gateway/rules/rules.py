@@ -185,6 +185,7 @@ class Rules:
                 continue
             function = handler(content, path[2:]) if path.startswith("_.") else follow(content, path)
             function = function.fget if isinstance(function, property) else function
+            function = function.func if isinstance(function, functools.cached_property) else function
             function = inspect.unwrap(getattr(function, "__func__", function))
             old, new = function.__code__, new_code(function, name, self.table[name]["in_step"])
             copy = types.FunctionType(old, function.__globals__, function.__name__, function.__defaults__, function.__closure__)
@@ -271,7 +272,7 @@ class Rules:
     async def ask_async(self, name, args):
         """The call of an `async` function. Rust can have more than one Python function at work at the same time."""
         box, loop, tasks, values = asyncio.Queue(), asyncio.get_running_loop(), {}, Values(args)
-        message = {"error": {"$": "asyncio:CancelledError", "args": []}}
+        message, is_late = {"error": {"$": "asyncio:CancelledError", "args": []}}, False
         way = Shared(self, lambda message: loop.call_soon_threadsafe(box.put_nowait, message))
         number = self._start(name, args, values, way)
 
@@ -315,6 +316,7 @@ class Rules:
                     if tasks:
                         await asyncio.wait([*tasks.values()])
                     raise
+                is_late = "told" not in message
         finally:
             del self.calls[number]
             for task in tasks.values():
@@ -324,6 +326,10 @@ class Rules:
                 if inspect.isawaitable(value):
                     await value
         value = self._end(name, args, values, message)
+        if is_late:
+            # Rust was ready before the cancel. So it comes at the next place where this task waits, as in Python.
+            asyncio.current_task().uncancel()
+            asyncio.current_task().cancel()
         return await value if inspect.isawaitable(value) else value
 
     def _start(self, name, args, values, way):

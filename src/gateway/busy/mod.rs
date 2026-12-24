@@ -1,11 +1,13 @@
 //! What happens to a message while the chat has a turn.
 
 mod ack;
+mod agent;
 mod answer;
 mod carry;
 mod chats;
 mod closes;
 mod cold_review;
+mod command;
 mod confirm;
 mod controls;
 mod dispatch;
@@ -18,6 +20,7 @@ mod idle;
 mod ingress;
 mod lease;
 mod owner;
+mod policy;
 mod queue;
 mod reply;
 mod resume;
@@ -37,11 +40,13 @@ use super::rules::{HermesError, Rule, live::Live, values::Tuple};
 
 pub(super) const RULES: &[&[Rule]] = &[
     ack::RULES,
+    agent::RULES,
     answer::RULES,
     carry::RULES,
     chats::RULES,
     closes::RULES,
     cold_review::RULES,
+    command::RULES,
     confirm::RULES,
     controls::RULES,
     dispatch::RULES,
@@ -74,6 +79,15 @@ pub(super) const RULES: &[&[Rule]] = &[
     owner::start::RULES,
     owner::state::RULES,
     owner::stop::RULES,
+    policy::create::RULES,
+    policy::keys::RULES,
+    policy::read::RULES,
+    policy::refresh::RULES,
+    policy::restore::RULES,
+    policy::route::RULES,
+    policy::secrets::RULES,
+    policy::tools::RULES,
+    policy::turn::RULES,
     queue::batch::RULES,
     queue::complete::RULES,
     queue::hold::RULES,
