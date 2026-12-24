@@ -489,6 +489,9 @@ def main():
     options = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         one, other = run(folder, "ada"), run(folder, "bob")
+    if len(one["objects"]) != len(other["objects"]):
+        modules = [name for name in one["modules"] if len(str(one["modules"][name])) != len(str(other["modules"].get(name)))]
+        sys.exit(f"The two runs have different objects. Begin to look here: {modules[:5]}, {one['broken']}, {other['broken']}")
     changes = []
     content = joined(one, other, "", changes)
     for name, error in content.pop("broken").items():
