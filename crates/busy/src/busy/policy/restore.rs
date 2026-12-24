@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::{Config, POLICY, create::works_here, is_stored_as_local, own, refusal, surface};
 use crate::{
     busy::Step,
-    python::{parse, str_of, strip},
+    python::{NoValue, parse, str_of, strip},
     rules::{
         Answer, HermesError, Rule,
         live::Live,
@@ -206,6 +206,16 @@ pub(super) fn is_full_anywhere(folder: &str) -> bool {
     folder.starts_with('/') || start.starts_with(r"\\") || start.chars().skip(1).eq(r":\".chars())
 }
 
+/// The value of a text in the database. `None` if it is no JSON.
+fn stored_json(text: &str) -> Step<Option<Value>> {
+    match parse(text) {
+        Ok(value) => Ok(Some(value)),
+        Err(NoValue::Broken) => Ok(None),
+        // Python also reads some texts that are not JSON, for example `NaN`.
+        Err(NoValue::OnlyPython) => Err(for_python()),
+    }
+}
+
 /// The names of the environment of a client, or the rules for them.
 fn is_environment(value: &Value, is_rules: bool) -> Step<bool> {
     let text = match value {
@@ -213,7 +223,7 @@ fn is_environment(value: &Value, is_rules: bool) -> Step<bool> {
         Value::String(text) => text,
         _ => return Ok(false),
     };
-    let Value::Object(map) = parse(text).map_err(|_| for_python())? else {
+    let Some(Value::Object(map)) = stored_json(text)? else {
         return Ok(false);
     };
     let is_good = |value: &Value| match value {
@@ -231,7 +241,9 @@ fn is_forwarded(policy: &Config) -> Step<bool> {
     let Some(text) = policy["request_json"].as_str() else {
         return Ok(false);
     };
-    let request = parse(text).map_err(|_| for_python())?;
+    let Some(request) = stored_json(text)? else {
+        return Ok(false);
+    };
     let is_peer = |peer: &Vec<Value>| peer.len() == 4 && peer.iter().all(Value::is_string);
     Ok(request["source"] == "a2a" && request["a2a_identity"].as_array().is_some_and(is_peer))
 }
@@ -346,9 +358,8 @@ fn checked(mut policy: Config) -> Step<Config> {
         let Some(text) = policy[name].as_str() else {
             return fail(name, "the stored policy object is not valid JSON");
         };
-        let Ok(value) = parse(text) else {
-            // Python also reads some texts that are not JSON, for example `NaN`.
-            return Err(for_python());
+        let Some(value) = stored_json(text)? else {
+            return fail(name, "the stored policy object is not valid JSON");
         };
         let Value::Object(value) = value else {
             return fail(name, "the stored policy object is not a JSON object");
