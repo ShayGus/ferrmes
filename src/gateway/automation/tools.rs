@@ -25,12 +25,12 @@ pub(super) use fallible;
 pub(super) const REFUSAL: &str = "persistence.core.errors:AuthorityRefusal";
 
 /// The state of Hermes refuses the work. The reason is a short code.
-pub(super) fn refusal(reason: &str) -> HermesError {
+pub(in crate::gateway) fn refusal(reason: &str) -> HermesError {
     refusal_of(reason, None)
 }
 
 /// The same with the name of the value that is wrong.
-pub(super) fn refusal_of(reason: &str, field: Option<&str>) -> HermesError {
+pub(in crate::gateway) fn refusal_of(reason: &str, field: Option<&str>) -> HermesError {
     HermesError::new(REFUSAL, reason)
         .with("reason", reason)
         .with("field", field)
@@ -38,20 +38,20 @@ pub(super) fn refusal_of(reason: &str, field: Option<&str>) -> HermesError {
 }
 
 /// The same with a line about the reason. Hermes keeps the start of it.
-pub(super) fn refusal_with(reason: &str, field: Option<&str>, detail: &str) -> HermesError {
+pub(in crate::gateway) fn refusal_with(reason: &str, field: Option<&str>, detail: &str) -> HermesError {
     let detail = one_line(detail, 160);
     let detail = Some(detail).filter(|detail| !detail.is_empty());
     refusal_of(reason, field).with("detail", detail)
 }
 
 /// The storage of the profile that an authority serves.
-pub(super) async fn storage<'a>(owner: &Live<'a>) -> Done<Live<'a>> {
+pub(in crate::gateway) async fn storage<'a>(owner: &Live<'a>) -> Done<Live<'a>> {
     let find = "gateway.session_persistence:authority_persistence";
     owner.other(find).part_of("", [owner]).await
 }
 
 /// `functools.partial(object.method, args)`.
-pub(super) fn bound(object: &Live<'_>, method: &str, args: Vec<Value>) -> Value {
+pub(in crate::gateway) fn bound(object: &Live<'_>, method: &str, args: Vec<Value>) -> Value {
     let method = crate::gateway::turn::tools::inside(object, method);
     let args: Vec<_> = [method].into_iter().chain(args).collect();
     made("functools:partial", &args)

@@ -10,7 +10,7 @@ mod groups;
 mod host;
 mod managed;
 mod rooms;
-mod tools;
+pub(super) mod tools;
 mod wake;
 mod wakes;
 mod workers;

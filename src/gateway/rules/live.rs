@@ -212,7 +212,8 @@ impl<'a> Live<'a> {
 
     /// A function of Rust that Python can call, for example at the end of a commit. `name` is the name of the function
     /// in a function of Hermes, such as `gateway.session_mutations:write_mutation.<locals>.commit`. `known` has the
-    /// arguments that Rust gives it now, and `parameters` has the names of those that Python gives it.
+    /// arguments that Rust gives it now, and `parameters` has the names of those that Python gives it. With `*args` there,
+    /// the function takes any arguments and gets them as `args` and `kwargs`.
     pub(in crate::gateway) fn callback(
         &self,
         name: &str,

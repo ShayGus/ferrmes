@@ -3,7 +3,9 @@
 mod api;
 mod authorities;
 mod bots;
+mod devices;
 mod graph;
+mod graph_adapter;
 mod headers;
 mod host;
 mod http;
@@ -20,6 +22,7 @@ mod webhook;
 use super::rules::Rule;
 
 pub(super) const RULES: &[&[Rule]] = &[
+    api::adapter::RULES,
     api::admission::RULES,
     api::agent_setup::RULES,
     api::agent_turn::RULES,
@@ -34,14 +37,18 @@ pub(super) const RULES: &[&[Rule]] = &[
     api::completions::RULES,
     api::content::RULES,
     api::door::RULES,
+    api::drain::RULES,
     api::events::RULES,
     api::health::RULES,
     api::identity::RULES,
     api::images::RULES,
     api::jobs::RULES,
+    api::known::RULES,
     api::listener::RULES,
     api::media::RULES,
+    api::memories::RULES,
     api::messages::RULES,
+    api::opened::RULES,
     api::options::RULES,
     api::platform_events::RULES,
     api::prefix::RULES,
@@ -57,7 +64,9 @@ pub(super) const RULES: &[&[Rule]] = &[
     api::run_events::RULES,
     api::run_keys::RULES,
     api::run_state::RULES,
+    api::run_stream::RULES,
     api::run_table::RULES,
+    api::run_threads::RULES,
     api::run_work::RULES,
     api::runs::RULES,
     api::session_stream::RULES,
@@ -78,7 +87,9 @@ pub(super) const RULES: &[&[Rule]] = &[
     bots::triggers::RULES,
     bots::turns::RULES,
     bots::verb::RULES,
+    devices::RULES,
     graph::RULES,
+    graph_adapter::RULES,
     host::decide::RULES,
     host::files::RULES,
     host::lock::RULES,
@@ -117,8 +128,11 @@ pub(super) const RULES: &[&[Rule]] = &[
     served::tasks::RULES,
     served::unserve::RULES,
     served::verbs::RULES,
+    webhook::adapter::RULES,
     webhook::batch::RULES,
+    webhook::batcher::RULES,
     webhook::coalesce::RULES,
+    webhook::coalescer::RULES,
     webhook::delivery::RULES,
     webhook::filters::RULES,
     webhook::identity::RULES,

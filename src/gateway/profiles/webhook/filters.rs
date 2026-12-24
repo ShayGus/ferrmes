@@ -307,7 +307,7 @@ fn contains(value: &Value, part: &Value) -> bool {
 
 /// The text that a regular expression sees.
 /// `gateway.platforms.webhook_filters:_stringify_filter_value` of Hermes.
-fn text_of(value: &Value) -> String {
+pub(super) fn text_of(value: &Value) -> String {
     match value {
         // To write a value of JSON as text cannot fail.
         Value::Array(_) | Value::Object(_) => {

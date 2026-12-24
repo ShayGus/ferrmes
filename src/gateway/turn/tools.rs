@@ -11,7 +11,7 @@ use crate::gateway::{
     busy::{NONE, made},
     python::{str_of, strip},
     rules::{
-        Call, HermesError,
+        Answer, Call, HermesError,
         live::Live,
         values::{Object, Tuple, is_true, to_text},
     },
@@ -73,6 +73,39 @@ pub(in crate::gateway) async fn set_in(
     of.function::<Vec<Value>>("builtins:list", [all])
         .await
         .map(drop)
+}
+
+/// An argument of the function, as the same object that Python gave.
+pub(in crate::gateway) fn given(name: &str) -> Value {
+    json!(Object::argument(name))
+}
+
+/// The same as [`made`] for a function whose arguments have names.
+pub(in crate::gateway) fn made_with(function: &str, args: &impl Serialize, named: Value) -> Value {
+    let mut made = made(function, args);
+    made["named"] = named;
+    made
+}
+
+/// `object.method(args)`, which Python runs when it gets this value.
+pub(in crate::gateway) fn run_in(of: &Live<'_>, method: &str, args: Vec<Value>) -> Value {
+    let all: Vec<_> = [inside(of, method)].into_iter().chain(args).collect();
+    made("operator:call", &all)
+}
+
+/// The constructor of the class behind the class of `this`.
+pub(in crate::gateway) async fn start_as(this: &Live<'_>, class: &str, args: Vec<Value>) -> Done<()> {
+    let all: Vec<_> = [json!(this)].into_iter().chain(args).collect();
+    this.function::<()>(&format!("{class}.__init__"), all).await
+}
+
+/// The end of a constructor: `self.field = value` for each row.
+pub(in crate::gateway) fn fields(rows: &[(&str, Value)]) -> Option<Answer> {
+    let done = Answer::from(Value::Null);
+    let set = |done: Answer, (field, value): &(&str, Value)| {
+        done.changes(&format!("self.{field}"), value.clone())
+    };
+    Some(rows.iter().fold(done, set))
 }
 
 /// Calls a method, or with an empty name the object itself, for what it does and not for its value.

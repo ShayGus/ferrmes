@@ -282,8 +282,13 @@ class Rules:
 
     def inner(self, caller, name, known, parameters):
         """A function of Rust that Rust gives to a function of Python. `caller` has the names that the function around
-        it sees, `known` has the names that it takes from there, and `parameters` has the names of its own arguments."""
+        it sees, `known` has the names that it takes from there, and `parameters` has the names of its own arguments.
+        `*args` as the first of them means that it takes all arguments, as `args` and `kwargs`."""
+        takes_all = parameters[:1] == ["*args"]
+
         def args(given, named):
+            if takes_all:
+                return {**known, "args": given, "kwargs": named}
             return {**known, **dict(zip(parameters, given)), **named}
 
         home = caller if plain_name(caller) == name.partition(":")[0] else self.python[name][1]
@@ -293,8 +298,9 @@ class Rules:
 
         function = wait if self.table[name]["in_step"] else lambda *given, **named: self.ask(name, args(given, named), home)
         # Hermes looks at the names of the arguments before it calls some functions.
-        kind = inspect.Parameter.POSITIONAL_OR_KEYWORD
-        function.__signature__ = inspect.Signature([inspect.Parameter(name, kind) for name in parameters])
+        if not takes_all:
+            kind = inspect.Parameter.POSITIONAL_OR_KEYWORD
+            function.__signature__ = inspect.Signature([inspect.Parameter(name, kind) for name in parameters])
         return function
 
     def leave(self):
