@@ -1,0 +1,14 @@
+[package]
+name = "ferrmes-storage"
+description = "A part of ferrmes. The storage of Hermes: chats, messages, routes and work in one SQLite file."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-objects.workspace = true
+ferrmes-stdlib.workspace = true

@@ -1,5 +1,6 @@
 //! The command `/setup-files`: a person gives the bot a login, and the bot can then send files.
 
+use serde::de::IgnoredAny;
 use serde_json::{Value, json};
 
 use super::{
@@ -14,26 +15,46 @@ use crate::{
         step::{Step, except},
     },
     python::{is_space, strip},
-    rules::{HermesError, Rule, live::Live},
+    rules::{HermesError, Rule, live::Live, macros::flow},
 };
 
-pub(super) const RULES: &[Rule] = &[function!(
-    "plugins.platforms.google_chat.setup_files:handle_setup_files_command",
-    |call| {
-        let (text, address): (String, Option<String>) =
-            (call.get("raw_text")?, call.get("sender_email")?);
-        let address = address.filter(|address| !address.is_empty());
-        let setup = Setup {
-            me: Live::argument(&call, "adapter"),
-            person: address.map(|address| strip(&address).to_lowercase()),
-        };
-        let text = strip(&text);
-        let what = text
-            .split_once(is_space)
-            .map_or("", |(_, what)| strip_start(what));
-        setup.run(what).await.map(|()| true)
-    }
-)];
+pub(super) const RULES: &[Rule] = &[
+    function!(
+        "plugins.platforms.google_chat.setup_files:handle_setup_files_command",
+        |call| {
+            let (text, address): (String, Option<String>) =
+                (call.get("raw_text")?, call.get("sender_email")?);
+            let address = address.filter(|address| !address.is_empty());
+            let setup = Setup {
+                me: Live::argument(&call, "adapter"),
+                person: address.map(|address| strip(&address).to_lowercase()),
+            };
+            let text = strip(&text);
+            let what = text
+                .split_once(is_space)
+                .map_or("", |(_, what)| strip_start(what));
+            setup.run(what).await.map(|()| true)
+        }
+    ),
+    flow!(
+        "plugins.platforms.google_chat.setup_files:_run_captured",
+        |call| async { printed(&Live::argument(call, "fn")).await }
+    ),
+];
+
+/// Runs a helper of the login in a thread of its own, and gives what it prints.
+async fn printed(helper: &Live<'_>) -> Step<Value> {
+    let own =
+        |name: &str| helper.other(&format!("plugins.platforms.google_chat.setup_files:{name}"));
+    let paper = own("io.StringIO").part_of("", ()).await?;
+    let mut args = vec![json!(helper)];
+    args.extend(helper.given("args").field::<Vec<Value>>("").await?);
+    let work = async { own("asyncio.to_thread").call::<IgnoredAny>("", args).await };
+    own("contextlib.redirect_stdout")
+        .within("", [&paper], work)
+        .await?;
+    paper.call("getvalue", ()).await
+}
 
 struct Setup<'a> {
     me: Live<'a>,

@@ -24,7 +24,7 @@ use tokio::{
 };
 
 use crate::{
-    Args, Error, Key, Names, Native, Object, Path, Result, Val, builtins,
+    Args, Body, Error, Key, Names, Native, Object, Path, Result, Val, builtins, calls,
     classes::{Class, ClassObject, Instance},
     error::ErrorObject,
     function::{self, Bound, Function, Method, Remembered},
@@ -44,6 +44,8 @@ pub struct World(Arc<Inner>);
 struct Inner {
     natives: HashMap<&'static str, &'static Native>,
     rules: HashMap<&'static str, &'static Rule>,
+    /// The functions of Hermes whose code works on the values of the store.
+    code: HashMap<&'static str, Body>,
     /// Reads a variable of the environment.
     variable: fn(&str) -> Option<String>,
     /// The values and functions that the store made already, by their name.
@@ -118,16 +120,6 @@ fn module_of(name: &str) -> &str {
     name.split_once(':').map_or("", |(module, _)| module)
 }
 
-/// Whether the function is one that the gateway shares with the agent. While Rust does not have it, Python does its
-/// work. All others belong to the gateway, and there is no gateway in Python.
-fn is_helper(name: &str) -> bool {
-    let module = module_of(name);
-    let package = module.split('.').next().unwrap_or_default();
-    hermes::has_module(module)
-        && !["gateway", "tui_gateway"].contains(&package)
-        && !module.starts_with("plugins.platforms.")
-}
-
 /// The kinds of plain data with fields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecordKind {
@@ -194,13 +186,18 @@ impl World {
         variable: fn(&str) -> Option<String>,
     ) -> Self {
         let all = builtins::NAMES.iter().copied().flatten();
-        let natives = all
-            .chain(names.into_iter().flatten())
-            .map(|(name, native)| (*name, native))
-            .collect();
+        let (mut natives, mut code) = (HashMap::new(), HashMap::new());
+        for (name, native) in all.chain(names.into_iter().flatten()) {
+            if let Native::Code(body) = native {
+                code.insert(*name, *body);
+            } else {
+                natives.insert(*name, native);
+            }
+        }
         Self(Arc::new(Inner {
             natives,
             rules: rules.into_iter().map(|rule| (rule.name, rule)).collect(),
+            code,
             variable,
             values: Mutex::default(),
             classes: Mutex::default(),
@@ -344,8 +341,10 @@ impl World {
 
     pub(crate) async fn call_function(&self, function: &Arc<Function>, mut args: Args) -> Result {
         let name = function.name.as_str();
-        if function.parameters.is_some() {
-            return function::run(function, &FunctionText::default(), args, self).await;
+        if function.is_made() {
+            let text = FunctionText::default();
+            let work = function::run(function, &text, args, self);
+            return calls::run(function, work).await;
         }
         match self.0.natives.get(name) {
             Some(Native::Function(work) | Native::Class { make: work, .. }) => {
@@ -357,13 +356,9 @@ impl World {
             }
             _ => {}
         }
-        if self.rule(name).is_none()
-            && is_helper(name)
-            && let Some(outside) = self.0.outside.get()
+        if let Some(text) = self.function_text(name)
+            && self.outside_function(function).is_none()
         {
-            return outside.ask(None, name, Some(args), Form::Later, self).await;
-        }
-        if let Some(text) = self.function_text(name) {
             // A decorator of Hermes: Rust has the function around, with the function in it as the first argument.
             let mut around = text
                 .kinds
@@ -374,7 +369,7 @@ impl World {
                 let around = Arc::new(Function::new(around));
                 return Box::pin(self.call_function(&around, args)).await;
             }
-            return function::run(function, &text, args, self).await;
+            return calls::run(function, function::run(function, &text, args, self)).await;
         }
         let (module, path) = name.split_once(':').unwrap_or(("", name));
         if let Some((class, method)) = path.rsplit_once('.')
@@ -415,12 +410,17 @@ impl World {
         let function = function.as_object::<Function>();
         function.is_some_and(|function| {
             self.0.rules.contains_key(function.name.as_str())
+                || function.body(self).is_some()
                 || self.0.natives.contains_key(function.name.as_str())
         })
     }
 
     pub(crate) fn rule(&self, name: &str) -> Option<&'static Rule> {
         self.0.rules.get(name).copied()
+    }
+
+    pub(crate) fn code(&self, name: &str) -> Option<Body> {
+        self.0.code.get(name).copied()
     }
 
     pub(crate) fn remembered(&self, name: &str, key: &Key) -> Option<Val> {
@@ -493,7 +493,7 @@ impl World {
             Some(Native::Function(_)) => Val::object(Function::new(name)),
             Some(Native::Class { .. } | Native::Error(_)) => Val::object(Function::of_class(name)),
             Some(Native::Same(other)) => self.name(other)?,
-            Some(Native::Field(_)) => return Err(missing()),
+            Some(Native::Field(_) | Native::Code(_)) => return Err(missing()),
             None => {
                 let (module, path) = name.split_once(':').unwrap_or((name, ""));
                 if let Some(module) = self.module(module) {
@@ -586,6 +586,13 @@ impl World {
     /// Says where the installed Hermes is. Some values of its modules are paths in there.
     pub fn set_root(&self, folder: &str) {
         self.0.root.set(folder.to_owned()).ok();
+    }
+
+    /// The file of a module of Hermes, when it is known where Hermes is.
+    pub(crate) fn file_of(&self, module: &str) -> Option<String> {
+        let place = format!("{}/{}", self.0.root.get()?, module.replace('.', "/"));
+        let is_folder = std::path::Path::new(&place).is_dir();
+        Some(place + if is_folder { "/__init__.py" } else { ".py" })
     }
 
     pub(crate) fn python(&self) -> Option<&dyn Outside> {
@@ -972,8 +979,8 @@ impl World {
         // A module without a text has rules only for some of its functions, and its values are in Python.
         let is_here = function.parameters.is_some()
             || self.0.natives.contains_key(name)
-            || (self.rule(name).is_some() && self.function_text(name).is_some())
-            || (hermes::has_module(module_of(name)) && !is_helper(name));
+            || (self.0.rules.contains_key(name) && self.function_text(name).is_some())
+            || hermes::is_gateway(module_of(name));
         if is_here { None } else { self.0.outside.get() }
     }
 
@@ -1041,7 +1048,7 @@ impl World {
             return Some(class.0.name.clone());
         }
         let function = value.as_object::<Function>()?;
-        (function.parameters.is_none() && function.known.is_empty()).then(|| function.name.clone())
+        function.is_plain().then(|| function.name.clone())
     }
 
     /// Runs work as this thread, for a question of the Python program: the thread itself waits for the answer of Python

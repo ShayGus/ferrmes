@@ -112,6 +112,17 @@ pub(crate) static NAMES: Names = &[
     ("sys:executable", value!(PROGRAM.get())),
     ("sys:path", value!(PLACES.get())),
     ("sys:exit", quick!(exit)),
+    (
+        "sys:_getframe",
+        calls!(async |args: Args, world: &World| {
+            let depth = args
+                .given(0, "depth")
+                .and_then(Val::int)
+                .unwrap_or_default();
+            ferrmes_objects::frame(usize::try_from(depth).unwrap_or_default(), world)
+                .ok_or_else(|| value_error("call stack is not deep enough"))
+        }),
+    ),
     ("sys:getfilesystemencoding", quick!(|_: &Args| Ok("utf-8"))),
     ("sys:getdefaultencoding", quick!(|_: &Args| Ok("utf-8"))),
 ];

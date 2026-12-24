@@ -10,6 +10,7 @@ mod arguments;
 pub mod atexit;
 mod base64;
 mod clock;
+pub mod code;
 mod collections;
 mod contextlib;
 mod copy;
@@ -100,6 +101,9 @@ pub static NAMES: &[Names] = &[
     sqlite3::ALL[1],
     socket::CONSTANTS,
     socket::NAMES,
+    socket::CONSTANTS,
+    socket::NAMES,
+    signal::NAMES,
     sqlite3::ALL[0],
     sqlite3::ALL[1],
     stat::NAMES,

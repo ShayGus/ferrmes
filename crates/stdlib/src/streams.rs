@@ -518,19 +518,6 @@ pub(crate) static NAMES: Names = &[
     ("asyncio:StreamReader", Native::Same(READER)),
     ("asyncio:StreamWriter", Native::Same(WRITER)),
     (
-        "asyncio:IncompleteReadError",
-        Native::Same("asyncio.exceptions:IncompleteReadError"),
-    ),
-    (
-        "asyncio.exceptions:IncompleteReadError",
-        Native::Error(&["builtins:EOFError"]),
-    ),
-    (
-        "asyncio:LimitOverrunError",
-        Native::Same("asyncio.exceptions:LimitOverrunError"),
-    ),
-    ("asyncio.exceptions:LimitOverrunError", Native::Error(&[])),
-    (
         "asyncio.streams:StreamReader.readline",
         later!(|args: Args, _| async move { args.me::<Reader>()?.read_line().await }),
     ),
