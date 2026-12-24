@@ -219,6 +219,9 @@ impl Object for Bound {
             if let Some(value) = self.get(name) {
                 return Ok(Some(value));
             }
+            if name == "__call__" {
+                return Ok(None); // the one of the method, not the one of the function
+            }
             let value = world.look(&self.function, name).await?;
             // The object is the first argument, and the caller does not give it.
             Ok(match (name, value) {

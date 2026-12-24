@@ -187,6 +187,13 @@ pub(crate) fn has_module(name: &str) -> bool {
     FILE.modules.contains_key(name)
 }
 
+/// Whether the module is a part of the gateway. All of its functions must be in Rust, those of another module can be in
+/// the Python program.
+pub(crate) fn is_gateway(module: &str) -> bool {
+    let folder = module.split('.').next().unwrap_or_default();
+    ["gateway", "tui_gateway"].contains(&folder) || module.starts_with("plugins.platforms.")
+}
+
 pub(crate) fn class(name: &str) -> Option<ClassText> {
     read(name, FILE.classes.get(name)?)
 }
