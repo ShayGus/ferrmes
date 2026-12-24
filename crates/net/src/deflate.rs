@@ -1,8 +1,8 @@
 //! The compression of web sockets, `permessage-deflate` (RFC 7692). `tungstenite` has none: it sends a frame that is
-//! ready, but it refuses a compressed one. So a [`Codec`] between `tungstenite` and the connection opens these frames,
-//! and `flate2` does the compression.
+//! ready, but it refuses a compressed one. So [`super::frames`] opens these frames before `tungstenite` sees them, and
+//! `flate2` does the compression.
 
-use std::io::{self, Cursor, Write as _};
+use std::io::{self, Write as _};
 
 use flate2::{Compress, Compression, Decompress, FlushDecompress, Status, write::ZlibEncoder};
 use hyper::{
@@ -17,13 +17,8 @@ use tokio_tungstenite::tungstenite::{
         coding::{Data, OpCode},
     },
 };
-use tokio_util::{
-    bytes::{Buf as _, BytesMut},
-    codec::{Decoder, FramedRead},
-    io::StreamReader,
-};
 
-use super::socket::BoxedWire;
+use super::frames::Fault;
 
 const NAME: &str = "permessage-deflate";
 /// What a client asks for.
@@ -278,26 +273,6 @@ fn is_of_word(letter: char) -> bool {
     letter.is_ascii_alphanumeric() || "-!#$%&'*+.^_`|~".contains(letter)
 }
 
-/// What is wrong with a compressed frame.
-#[derive(Debug, thiserror::Error)]
-pub(super) enum Fault {
-    #[error("decompression failed")]
-    Broken,
-    #[error("frame {}exceeds limit of {most} bytes", after(*.known))]
-    TooLarge {
-        /// The bytes of the message before this frame.
-        known: usize,
-        most: usize,
-    },
-}
-
-fn after(known: usize) -> String {
-    match known {
-        0 => String::new(),
-        known => format!("after reading {known} bytes "),
-    }
-}
-
 /// Compresses the messages of this side.
 pub(super) struct Zip {
     way: Way,
@@ -343,40 +318,51 @@ impl Zip {
     }
 }
 
-/// Opens the compressed frames of the other side. All others go on as they are, also wrong ones: `tungstenite` finds what
-/// is wrong.
-struct Unzip {
+/// Opens the compressed messages of the other side.
+pub(super) struct Unzip {
     way: Way,
     /// The most bytes of a message.
     most: usize,
     decoder: Decompress,
-    /// The message has more frames, and they are compressed too.
-    goes_on: bool,
     /// The bytes of the message before this frame.
     known: usize,
-    /// So many of the next bytes go on as they are.
-    passes: u64,
-}
-
-/// The connection for `tungstenite`.
-pub(super) fn open(wire: BoxedWire, deflate: Deflate, most: Option<usize>) -> BoxedWire {
-    let unzip = Unzip {
-        way: deflate.other,
-        most: most.unwrap_or(usize::MAX),
-        decoder: Unzip::decoder(deflate.other),
-        goes_on: false,
-        known: 0,
-        passes: 0,
-    };
-    let (from, to) = tokio::io::split(wire);
-    let from = StreamReader::new(FramedRead::new(from, unzip));
-    Box::new(tokio::io::join(from, to))
 }
 
 impl Unzip {
+    pub(super) fn new(deflate: Deflate, most: usize) -> Self {
+        Self {
+            way: deflate.other,
+            most,
+            decoder: Self::decoder(deflate.other),
+            known: 0,
+        }
+    }
+
     fn decoder(way: Way) -> Decompress {
         // The library has no window of 8 bits. A larger one reads it too.
         Decompress::new_with_window_bits(false, way.window.max(9))
+    }
+
+    /// The content of a frame.
+    pub(super) fn open(
+        &mut self,
+        bytes: &[u8],
+        is_first: bool,
+        is_final: bool,
+    ) -> Result<Vec<u8>, Fault> {
+        if is_first {
+            self.known = 0;
+            if self.way.forgets {
+                self.decoder = Self::decoder(self.way);
+            }
+        }
+        let mut opened = Vec::new();
+        self.unzip(bytes, &mut opened)?;
+        if is_final {
+            self.unzip(&END, &mut opened)?;
+        }
+        self.known += opened.len();
+        Ok(opened)
     }
 
     fn unzip(&mut self, mut bytes: &[u8], into: &mut Vec<u8>) -> Result<(), Fault> {
@@ -400,84 +386,5 @@ impl Unzip {
                 return Err(Fault::Broken);
             }
         }
-    }
-}
-
-impl Decoder for Unzip {
-    type Item = Bytes;
-    type Error = io::Error;
-
-    fn decode(&mut self, raw: &mut BytesMut) -> io::Result<Option<Bytes>> {
-        if raw.is_empty() {
-            return Ok(None);
-        }
-        if self.passes == 0 {
-            let mut cursor = Cursor::new(&raw[..]);
-            let (mut header, length) = match FrameHeader::parse(&mut cursor) {
-                Ok(Some(found)) => found,
-                Ok(None) => return Ok(None),
-                Err(_) => (FrameHeader::default(), u64::MAX),
-            };
-            let start = cursor.position();
-            let (is_first, is_zipped) = match header.opcode {
-                OpCode::Data(Data::Text | Data::Binary) => (true, header.rsv1),
-                OpCode::Data(Data::Continue) => (false, self.goes_on),
-                _ => (false, false),
-            };
-            let all = usize::try_from(start.saturating_add(length)).unwrap_or(usize::MAX);
-            // A frame that is too large even like this goes on, and `tungstenite` says so.
-            let is_small = length <= self.most as u64;
-            if is_zipped && is_small {
-                if raw.len() < all {
-                    return Ok(None);
-                }
-                let mut bytes = raw.split_to(all);
-                bytes.advance(all - usize::try_from(length).unwrap_or(all));
-                if let Some(mask) = &mut header.mask {
-                    for (byte, key) in bytes.iter_mut().zip(mask.iter().cycle()) {
-                        *byte ^= key;
-                    }
-                    *mask = [0; 4];
-                }
-                if is_first {
-                    self.known = 0;
-                    if self.way.forgets {
-                        self.decoder = Self::decoder(self.way);
-                    }
-                }
-                let mut opened = Vec::new();
-                self.unzip(&bytes, &mut opened)
-                    .and_then(|()| {
-                        let end: &[u8] = if header.is_final { &END } else { &[] };
-                        self.unzip(end, &mut opened)
-                    })
-                    .map_err(io::Error::other)?;
-                self.known += opened.len();
-                self.goes_on = !header.is_final;
-                header.rsv1 = false;
-                let mut frame = Vec::with_capacity(opened.len() + 14);
-                let length = opened.len() as u64;
-                header
-                    .format(length, &mut frame)
-                    .map_err(io::Error::other)?;
-                frame.append(&mut opened);
-                return Ok(Some(frame.into()));
-            }
-            self.goes_on &= !is_first;
-            if is_zipped {
-                // Without this bit, `tungstenite` looks at the length.
-                raw[0] &= !0x40;
-            }
-            self.passes = start.saturating_add(length);
-        }
-        let length = usize::try_from(self.passes).unwrap_or(usize::MAX);
-        let piece = raw.split_to(length.min(raw.len()));
-        self.passes -= piece.len() as u64;
-        Ok(Some(piece.freeze()))
-    }
-
-    /// The connection can end within a frame.
-    fn decode_eof(&mut self, raw: &mut BytesMut) -> io::Result<Option<Bytes>> {
-        self.decode(raw)
     }
 }

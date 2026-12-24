@@ -440,9 +440,81 @@ async fn a_web_socket_gives_each_frame_and_says_how_it_ended() {
     );
     assert_eq!(
         closed.to_string(),
-        "received 4004 (private use) bad; then sent 4004 (private use) bad"
+        "received 4004 (private use) bad; then sent 1000 (OK)"
     );
     assert_eq!(socket.send_text("late").await, Err(closed));
+}
+
+/// `websockets` 15.0.1 and `aiohttp` 3.14.5 said this about the same bytes: how it ended, and the error with the code.
+#[tokio::test]
+async fn a_wrong_goodbye_or_text_ends_as_with_the_python_libraries() {
+    let bad_text = (Some("Invalid UTF-8 text message"), 1007);
+    let cases: [(&'static [u8], _, _); 9] = [
+        (
+            b"\x88\x02\x03\xec",
+            "sent 1002 (protocol error) invalid status code; no close frame received",
+            (Some("Invalid close code: 1004"), 1002),
+        ),
+        (
+            b"\x88\x03\x03\xe8\xff",
+            "sent 1007 (invalid frame payload data) invalid start byte at position 0; no close frame received",
+            bad_text,
+        ),
+        // Two things are wrong, and each library sees another one first.
+        (
+            b"\x88\x03\x03\xec\xc3",
+            "sent 1007 (invalid frame payload data) unexpected end of data at position 0; no close frame received",
+            (Some("Invalid close code: 1004"), 1002),
+        ),
+        (
+            b"\x88\x01'",
+            "sent 1002 (protocol error) close frame too short; no close frame received",
+            (Some("Invalid close frame: False 8 b\"'\""), 1002),
+        ),
+        // `tungstenite` does not know this code.
+        (
+            b"\x88\x04\x03\xf6ok",
+            "received 1014 (bad gateway) ok; then sent 1014 (bad gateway) ok",
+            (None, 1014),
+        ),
+        (
+            b"\x88\x00",
+            "received 1005 (no status received [internal]); then sent 1005 (no status received [internal])",
+            (None, 1006),
+        ),
+        // The two parts of a letter are in two frames, and then comes a wrong byte.
+        (
+            b"\x01\x02a\xc3\x80\x03\xa9(\xff",
+            "sent 1007 (invalid frame payload data) invalid start byte at position 4; no close frame received",
+            bad_text,
+        ),
+        (
+            b"\x81\x03\xc3(a",
+            "sent 1007 (invalid frame payload data) invalid continuation byte at position 0; no close frame received",
+            bad_text,
+        ),
+        (
+            b"\x01\x01a\x81\x01\xff",
+            "sent 1002 (protocol error) expected a continuation frame; no close frame received",
+            (
+                Some("The opcode in non-fin frame is expected to be zero, got 1"),
+                1002,
+            ),
+        ),
+    ];
+    for (bytes, of_websockets, of_aiohttp) in cases {
+        let end = async |library| {
+            // The server goes, because `websockets` waits for that after a right goodbye.
+            let url = socket_server(bytes, library == Library::Websockets).await;
+            let request = plain(library).build().socket(&url);
+            let mut socket = request.open().await.unwrap();
+            while socket.next().await.is_some() {}
+            socket.closed().await
+        };
+        assert_eq!(end(Library::Websockets).await.to_string(), of_websockets);
+        let closed = end(Library::Aiohttp).await;
+        assert_eq!((closed.error.as_deref(), closed.aiohttp_code()), of_aiohttp);
+    }
 }
 
 #[tokio::test]

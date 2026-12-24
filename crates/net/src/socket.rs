@@ -23,8 +23,9 @@ use tokio_tungstenite::{
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use super::{
-    deflate::{self, Deflate, Fault, Zip},
+    deflate::{Deflate, Zip},
     error::Library,
+    frames::{self, Fault, Goodbye},
 };
 
 pub(super) trait Wire: AsyncRead + AsyncWrite + Send + Unpin {}
@@ -119,10 +120,12 @@ impl Closed {
         self.received.as_ref().map_or(1006, |(code, _)| *code)
     }
 
-    /// `close_code` of `aiohttp`: also the own code after a wrong frame, and 1000 when the other side gave no code.
+    /// `close_code` of `aiohttp`: also the own code after a wrong frame. When the other side gave no code, it is 1006 or,
+    /// after an own goodbye, 0.
     pub fn aiohttp_code(&self) -> u16 {
         match (&self.received, &self.sent) {
-            (Some((1005, _)), _) => 1000,
+            (Some((1005, _)), _) if self.by_other => 1006,
+            (Some((1005, _)), _) => 0,
             (Some((code, _)), _) => *code,
             (None, Some((code, _))) if self.error.is_some() => *code,
             (None, _) => 1006,
@@ -234,10 +237,7 @@ impl Socket {
             .read_buffer_size(16 * 1024)
             // Each message goes out at once.
             .write_buffer_size(0);
-        let wire = match deflate {
-            Some(deflate) => deflate::open(wire, deflate, options.max_message),
-            None => wire,
-        };
+        let wire = frames::open(wire, role, options.library, deflate, options.max_message);
         let stream = WebSocketStream::from_raw_socket(wire, role, Some(limits)).await;
         let (to_reader, frames) = mpsc::channel(WAITING);
         let (orders, of_senders) = mpsc::channel(1);
@@ -419,11 +419,8 @@ impl Worker {
                     }
                 }
                 next = self.stream.next(), if held.is_none() || is_closing => {
-                    let message = match next {
-                        Some(Ok(message)) => message,
-                        Some(Err(error)) => return self.breaks(error).await,
-                        None => break,
-                    };
+                    let Some(next) = next else { break };
+                    let Some(message) = self.message_of(next).await else { return };
                     if pings_when_quiet || matches!(message, Message::Pong(_)) {
                         pong_by = None;
                         lost_pings = 0;
@@ -438,7 +435,7 @@ impl Worker {
                         Message::Pong(bytes) => Frame::Pong(bytes),
                         Message::Close(end) => {
                             let end = end.map(|end| (u16::from(end.code), end.reason.as_str().to_owned()));
-                            let wait = self.hear_goodbye(end.clone()).await;
+                            let wait = self.hear_goodbye(end.clone());
                             end_by.get_or_insert(Instant::now() + wait);
                             Frame::Close(end)
                         }
@@ -491,8 +488,31 @@ impl Worker {
         }
     }
 
+    /// Answers a goodbye that `tungstenite` cannot answer. After each other error the connection is at its end.
+    async fn message_of(&mut self, next: Result<Message, Error>) -> Option<Message> {
+        let error = match next {
+            Ok(message) => return Some(message),
+            Err(error) => error,
+        };
+        let Some(Goodbye(end)) = goodbye_of(&error).cloned() else {
+            self.breaks(error).await;
+            return None;
+        };
+        self.closed.by_other = self.closed.sent.is_none();
+        match &end {
+            Some((code, reason)) if self.options.library != Library::Aiohttp => {
+                self.say_goodbye(*code, reason).await;
+            }
+            _ => self.say_goodbye(1000, "").await,
+        }
+        Some(Message::Close(end.map(|(code, reason)| CloseFrame {
+            code: code.into(),
+            reason: reason.into(),
+        })))
+    }
+
     /// The other side says goodbye. The result is the time that it has to go.
-    async fn hear_goodbye(&mut self, end: Option<(u16, String)>) -> Duration {
+    fn hear_goodbye(&mut self, end: Option<(u16, String)>) -> Duration {
         let known = end.unwrap_or((1005, String::new()));
         if self.closed.sent.is_none() {
             // The library sends the same code back.
@@ -501,10 +521,7 @@ impl Worker {
         }
         self.closed.received = Some(known);
         if self.options.library == Library::Aiohttp {
-            // `aiohttp` answers, and does not wait for the server to go.
-            timeout(self.options.close_wait, self.stream.flush())
-                .await
-                .ok();
+            // `aiohttp` does not wait for the server to go.
             Duration::ZERO
         } else {
             self.options.close_wait
@@ -533,12 +550,20 @@ impl Worker {
         };
         if let Err(error) = result {
             // What the other side said before it went away tells more than this error.
-            while let Ok(Some(Ok(message))) =
-                timeout(Duration::from_millis(100), self.stream.next()).await
+            while let Ok(Some(next)) = timeout(Duration::from_millis(100), self.stream.next()).await
             {
-                if let Message::Close(Some(end)) = message {
-                    self.closed.received =
-                        Some((u16::from(end.code), end.reason.as_str().to_owned()));
+                match next {
+                    Ok(Message::Close(Some(end))) => {
+                        self.closed.received =
+                            Some((u16::from(end.code), end.reason.as_str().to_owned()));
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        if let Some(Goodbye(Some(end))) = goodbye_of(&error) {
+                            self.closed.received = Some(end.clone());
+                        }
+                        break;
+                    }
                 }
             }
             self.closed.error.get_or_insert(error.to_string());
@@ -566,10 +591,19 @@ impl Worker {
     /// The connection cannot go on.
     async fn breaks(&mut self, error: Error) {
         let is_aiohttp = self.options.library == Library::Aiohttp;
+        if is_aiohttp && self.closed.sent.is_some() {
+            return;
+        }
         let (code, why) = match error {
             Error::Io(ref error) if let Some(fault) = fault_of(error) => match fault {
-                Fault::Broken => (1002, fault.to_string()),
+                Fault::Broken | Fault::WrongGoodbye(_) => (1002, fault.to_string()),
                 Fault::TooLarge { .. } => (1009, fault.to_string()),
+                Fault::NoText { is_goodbye, .. }
+                    if !is_goodbye && !self.options.explains_bad_text =>
+                {
+                    (1007, String::new())
+                }
+                Fault::NoText { .. } => (1007, fault.to_string()),
             },
             // The other side is gone, or both sides closed.
             Error::ConnectionClosed
@@ -584,9 +618,6 @@ impl Worker {
                 1009,
                 format!("frame with {size} bytes exceeds limit of {max_size} bytes"),
             ),
-            Error::Utf8(_) if !self.options.explains_bad_text => (1007, String::new()),
-            Error::Utf8(_) if is_aiohttp => (1007, "Invalid UTF-8 text message".to_owned()),
-            Error::Utf8(why) => (1007, why),
             Error::Protocol(ProtocolError::InvalidOpcode(code)) if is_aiohttp => {
                 (1002, format!("Unexpected opcode={code}"))
             }
@@ -597,7 +628,9 @@ impl Worker {
             Error::Protocol(error) => (1002, wrong_frame(&error, is_aiohttp)),
             error => (1002, error.to_string()),
         };
-        self.say_goodbye(code, &why).await;
+        // `aiohttp` does not tell the other side what is wrong.
+        self.say_goodbye(code, if is_aiohttp { "" } else { &why })
+            .await;
         self.closed.error = Some(why);
     }
 }
@@ -626,15 +659,21 @@ fn wrong_frame(error: &ProtocolError, is_aiohttp: bool) -> String {
             let code = u8::from(OpCode::Data(*kind));
             return format!("The opcode in non-fin frame is expected to be zero, got {code}");
         }
-        ProtocolError::InvalidCloseSequence if !is_aiohttp => ["close frame too short"; 2],
         error => return error.to_string(),
     };
     if is_aiohttp { aiohttp } else { websockets }.to_owned()
 }
 
-/// What was wrong with a compressed frame.
+/// What was wrong with a frame.
 fn fault_of(error: &io::Error) -> Option<&Fault> {
     error.get_ref()?.downcast_ref()
+}
+
+fn goodbye_of(error: &Error) -> Option<&Goodbye> {
+    match error {
+        Error::Io(error) => error.get_ref()?.downcast_ref(),
+        _ => None,
+    }
 }
 
 async fn until(at: Option<Instant>) {

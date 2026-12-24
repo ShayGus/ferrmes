@@ -33,6 +33,7 @@ pub mod connect;
 mod deflate;
 pub mod environment;
 pub mod error;
+mod frames;
 mod plain;
 pub mod proxy;
 pub mod reply;
