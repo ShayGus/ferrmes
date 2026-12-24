@@ -233,6 +233,13 @@ class Shared:
         self.calls.pop(self.number, None)
 
 
+def part_of(owner, name):
+    """The field of an object. A class has two `__setattr__`: its own one, and the one of its objects."""
+    if name == "__setattr__" and isinstance(owner, type):
+        return functools.partial(type(owner).__setattr__, owner)
+    return getattr(owner, name)
+
+
 class Rules:
     def __init__(self, table, send, channels=()):
         """`table` has the functions of Rust, each with its `needs`, `in_step` and `kept`, see `Rule` in `mod.rs`. `send`

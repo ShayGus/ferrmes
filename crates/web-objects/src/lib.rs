@@ -4,6 +4,8 @@
 //! libraries have in Python.
 
 mod aiohttp;
+mod asgi;
+mod boundary;
 mod common;
 mod errors;
 mod headers;
@@ -12,6 +14,7 @@ mod reader;
 mod record;
 mod short;
 pub mod ssl;
+mod starlette;
 #[cfg(test)]
 mod tests;
 mod url_safety;
@@ -28,9 +31,12 @@ pub fn names() -> impl Iterator<Item = Names> {
     environment::read_with(environ::get);
     [
         aiohttp::NAMES,
+        asgi::NAMES,
+        boundary::NAMES,
         httpx::NAMES,
         short::NAMES,
         ssl::NAMES,
+        starlette::NAMES,
         url_safety::NAMES,
         urllib::NAMES,
         web::NAMES,

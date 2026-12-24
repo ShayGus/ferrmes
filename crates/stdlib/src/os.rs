@@ -38,10 +38,6 @@ pub(crate) fn seconds(whole: i64, nanos: i64) -> f64 {
 }
 
 impl Status {
-    pub(crate) fn mode(&self) -> u32 {
-        self.0.st_mode
-    }
-
     fn times(&self) -> [(i64, i64); 3] {
         let nanos = |nanos: u64| i64::try_from(nanos).unwrap_or_default();
         let stat = &self.0;

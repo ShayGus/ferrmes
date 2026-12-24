@@ -10,6 +10,7 @@ from gateway.session_context import _SESSION_KEY, _UNSET
 
 OWN = contextvars.ContextVar("own", default="none")
 steps = []
+KEPT = threading.local()
 
 
 class Mood(enum.Enum):
@@ -112,6 +113,12 @@ def set_key(value):
     _SESSION_KEY.set(value)
 
 
+def keep(value=None):
+    """Keeps a value for this thread, and returns the one before. The first element is the thread."""
+    before, KEPT.value = getattr(KEPT, "value", None), value
+    return [threading.get_ident(), before]
+
+
 def in_a_thread(function):
     answers = []
     thread = threading.Thread(target=lambda: answers.append(function("from a thread")))
@@ -132,3 +139,16 @@ def call_and_catch(function):
         function()
     except KeyError as error:
         return f"caught {error}"
+
+
+def keep_in_a_thread(function):
+    def work():
+        keep("before")
+        thread, before = function("after")
+        answers.extend([thread == threading.get_ident(), before])
+
+    answers = []
+    thread = threading.Thread(target=work)
+    thread.start()
+    thread.join()
+    return answers

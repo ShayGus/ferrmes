@@ -7,7 +7,9 @@ use ferrmes_base::python::float_text;
 use ferrmes_objects::{Dict, Key};
 use futures_util::future::BoxFuture;
 
-use crate::{arguments::class_name, codec::Codec, prelude::*};
+use ferrmes_objects::codec::Codec;
+
+use crate::{arguments::class_name, prelude::*};
 
 const NO_VALUE: &str = "Expecting value";
 

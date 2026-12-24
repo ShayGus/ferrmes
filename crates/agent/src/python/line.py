@@ -20,6 +20,7 @@ Any message can also have:
     "leave", "drop_snap", "ended"      the same for the contexts and the snapshots of Rust and the threads of Python
     "env": {name: value or null}       changes of the environment of the process. The first message of Python has all of
                                        it as "environ", and the folder of Hermes as "root"
+    "globals": {"module:name": value}  variables of modules that Rust changed
     "classes": {name: {...}}           what the other side must know about a class, before its first object
     "vars": {name: value}              context variables that have another value now
     "out": {place: value}              a list or a dictionary among the arguments that the call changed
@@ -335,6 +336,11 @@ class Values(Codec):
             return self.enc_error(value)
         if isinstance(value, enum.Enum):
             return {**super().enc(value), "n": value.name} if can_find(kind) else self.keep(value)
+        if kind is getattr(sys.modules.get("hermes_scope"), "_Node", None):
+            token = value.change.token
+            if type(token) is NodeOfRust:
+                return self.enc(token.node)
+            return {"$py": self.line.to_rust.number(value), "class": self.name(kind), "state": self.enc(value.state)}
         if is_named_tuple(kind):
             return {**super().enc(value), "tuple": True} if can_find(kind) else self.keep(value)
         if dataclasses.is_dataclass(kind):
@@ -387,7 +393,8 @@ class Values(Codec):
         if kind is not dict:
             return value
         if "$rs" in value:
-            return self.line.from_rust.get(value)
+            thing = self.line.from_rust.get(value)
+            return node_of(thing, self.dec(value["state"])) if "state" in value else thing
         if "$name" in value:
             return named(value["$name"])
         if "$loop" in value:
@@ -410,6 +417,25 @@ class Values(Codec):
         if value.get("cause") and error.__cause__ is None:
             error.__cause__ = self.dec_error(value["cause"])
         return error
+
+
+class NodeOfRust:
+    """A node of `hermes_scope` that is in Rust. Its change has this one as its token, so nothing here removes it."""
+    __slots__ = ("node",)
+
+    def __init__(self, node):
+        self.node = node
+
+    def __call__(self):
+        return self
+
+
+def node_of(thing, state):
+    """The node with this state for Python. Each program has its own chain of changes, see `scope.rs`."""
+    import hermes_scope
+    change = hermes_scope._Change({field.name: getattr(state, field.name) for field in dataclasses.fields(state)}, None)
+    change.token = NodeOfRust(thing)
+    return hermes_scope._Node(state, change, None)
 
 
 def can_find(cls):
@@ -511,9 +537,10 @@ class ContextOfRust:
 
 class Line:
     """This side of the line. `connection` is a socket. `variables` has the module and the name of each context variable
-    that both sides have, and `marks` has the names of the objects that Hermes compares with `is`."""
+    that both sides have, and `marks` has the names of the objects that Hermes compares with `is`. A thread calls
+    `clean` before it works for another thread of Rust."""
 
-    def __init__(self, connection, variables, marks):
+    def __init__(self, connection, variables, marks, clean):
         self.connection, self.lock = connection, threading.RLock()
         self.loop, self.on_loop = None, Thread(1)
         self.is_loop_ready = False
@@ -528,7 +555,8 @@ class Line:
         self.variables, self.found = variables, {}  # the found ones are the objects, when their module is loaded
         self.marks, self.names = marks, {}  # `_UNSET` is one of the marks
         self.environ = None  # as Rust knows it
-        self.logs = SimpleQueue()
+        self.globals, self.globals_lock = {}, threading.Lock()  # what the next question has to set
+        self.logs, self.clean = SimpleQueue(), clean
 
     # Sending and receiving.
 
@@ -592,6 +620,7 @@ class Line:
                     else:
                         os.environ[name] = value
                         self.environ[os.fsencode(name)] = os.fsencode(value)
+        self.globals.update(message.get("globals", ()))
         if classes := message.get("classes"):
             self.from_rust.learn(classes)
         if "re" in message:
@@ -659,6 +688,11 @@ class Line:
         self.local.thread = worker
         while (message := worker.box.get()) is not None:
             if "end" in message:
+                try:
+                    self.clean()
+                except Exception:
+                    logging.getLogger(__name__).warning("a thread is not clean, so it ends", exc_info=True)
+                    return
                 self.idle.append(worker)
                 continue
             worker.number = message["thread"]
@@ -691,7 +725,17 @@ class Line:
         finally:
             thread.inside = outer
 
+    def take_globals(self):
+        """Sets the variables of modules. This can load a module, so the thread that reads the messages does not do it."""
+        with self.globals_lock:
+            while self.globals:
+                place = next(iter(self.globals))
+                module, _, name = place.partition(":")
+                setattr(module_of(module), name, self.globals.pop(place))
+
     def _do(self, message, thread):
+        if self.globals:
+            self.take_globals()
         values = Values(self)
         context, place, is_own = self.enter(message, thread)
 
@@ -980,8 +1024,8 @@ class Line:
         """Calls a function of the gateway."""
         return self.ask(on={"$name": name}, do="", args=args, named=more)
 
-    def call_async(self, name, args, more):
-        return self.ask_async(on={"$name": name}, do="", args=args, named=more)
+    def call_async(self, name, args, more, **parts):
+        return self.ask_async(on={"$name": name}, do="", args=args, named=more, **parts)
 
     def object(self, name):
         """An object of a module of the gateway."""
