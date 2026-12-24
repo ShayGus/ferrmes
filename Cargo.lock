@@ -1664,6 +1664,7 @@ dependencies = [
  "ferrmes-base",
  "ferrmes-commands",
  "indexmap 2.15.0",
+ "nix",
  "procfs",
  "regex",
  "rustix",
