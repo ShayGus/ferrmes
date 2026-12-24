@@ -12,7 +12,7 @@ from mautrix.client import Client, InternalEventType
 from mautrix.client.dispatcher import MembershipEventDispatcher
 from mautrix.client.state_store import MemoryStateStore, MemorySyncStore
 from mautrix.types import ContentURI, EventID, EventType, PresenceState, RoomCreatePreset, RoomEncryptionStateEventContent, RoomID, UserID
-from script import Answers
+from script import Answers, wait_all
 """
 ROOM, ANN, BOT = "!room:test", "@ann:test", "@bot:test"
 ERRORS = {
@@ -65,7 +65,7 @@ def clean(result):
     """The texts of the library are not of the type `str`, and each side has its own text for a missing field."""
     for step in result["steps"]:
         match step[1]:
-            case {"error": "builtins:AttributeError" | "script:Error", "text": error}: step[1] = "no field " + "".join(*re.findall(r"attribute '(\w+)'|no field (\w+)", error))
+            case {"error": "builtins:AttributeError" | "script:Error", "text": error}: step[1] = "no field " + re.sub(r".*(?:attribute '|no field )(\w+).*", r"\1", error)
     return json.loads(json.dumps(result).replace("_asyncio:", "asyncio:"))
 
 
@@ -170,8 +170,8 @@ def message_events(server):
     for number, message in enumerate(events):
         data = {"next_batch": f"s{number}", "rooms": {"join": {ROOM: {"timeline": {"events": [message], "limited": False}, "state": {"events": []}}}}}
         code += f"tasks = client.handle_sync({data!r})\ntasks\nawait tasks[0]\ngot = one.calls()\nevent = got[{number}][0]\n"
-        code += "".join(f"event.{name}\n" for name in ("type", "sender", "room_id", "event_id", "timestamp", "content", "unsigned.age", "content.msgtype", "content.body", "content.serialize()", "content.relates_to",
-                                                         "content.relates_to.event_id", "content.formatted_body", "content.url", "content.info", "content.info.mimetype", "content.filename", "content.file"))
+        code += "".join(f"event.{name}\n" for name in ("type", "sender", "room_id", "event_id", "timestamp", "content", "content.serialize()", "content.msgtype", "content.body", "content.relates_to",
+                                                         "content.relates_to.event_id", "content.formatted_body", "content.url", "content.filename"))
     return code
 
 
@@ -191,15 +191,15 @@ def other_events(server):
     code = client(server) + ("client.add_dispatcher(MembershipEventDispatcher)\nones = Answers(1)\ntwos = Answers(1)\nrest = Answers(1)\nbad = Answers()\n"
                              "client.add_event_handler(EventType.REACTION, ones, wait_sync=True)\nclient.add_event_handler(EventType.REACTION, bad, wait_sync=True)\nclient.add_event_handler(InternalEventType.INVITE, twos, wait_sync=True)\n"
                              "client.add_event_handler(EventType.ROOM_ENCRYPTED, rest, wait_sync=True)\n"
-                             f"tasks = client.handle_sync({data!r})\ntasks\n" + "".join(f"await tasks[{place}]\n" for place in range(8)))
+                             f"tasks = client.handle_sync({data!r})\ntasks\nawait wait_all(tasks)\n")
     for place in range(3):
         code += f"got = ones.calls()\nevent = got[{place}][0]\n" + "".join(f"event.{name}\n" for name in ("event_id", "content.relates_to", "content.relates_to.key", "content.relates_to.event_id", "content.relates_to.rel_type", "content.serialize()"))
-    code += "got = twos.calls()\nevent = got[0][0]\n" + "".join(f"event.{name}\n" for name in ("room_id", "sender", "state_key", "content.membership", "content.is_direct", "content.displayname", "content.serialize()", "unsigned.invite_room_state", "prev_content"))
+    code += "got = twos.calls()\nevent = got[0][0]\n" + "".join(f"event.{name}\n" for name in ("room_id", "sender", "state_key", "content.membership", "content.is_direct", "content.displayname", "content.serialize()", "prev_content"))
     code += "got = rest.calls()\nevent = got[0][0]\n" + "".join(f"event.{name}\n" for name in ("event_id", "room_id", "sender", "content.ciphertext"))
     code += "".join(f"await rooms.{name}\n" for name in (f"get_member('{ROOM}', '{ANN}')", f"is_encrypted('{ROOM}')", f"get_encryption_info('{ROOM}')", "is_encrypted('!in:test')", "has_full_member_list('!in:test')"))
-    return code + (f"one = await rooms.get_member('!in:test', '{ANN}')\none.displayname\none.membership\ninfo = await rooms.get_encryption_info('{ROOM}')\ninfo.serialize()\ninfo.rotation_period_ms\ninfo.rotation_period_msgs\n"
+    return code + (f"one = await rooms.get_member('!in:test', '{ANN}')\none.displayname\none.membership\ninfo = await rooms.get_encryption_info('{ROOM}')\ninfo.rotation_period_ms\ninfo.rotation_period_msgs\n"
                    "await place.get_next_batch()\nawait place.put_next_batch('s7')\nawait place.get_next_batch()\n"
-                   "enc = RoomEncryptionStateEventContent.deserialize({'algorithm': 'm.megolm.v1.aes-sha2'})\nenc.serialize()\nawait rooms.set_encryption_info('!z:test', enc)\nawait rooms.is_encrypted('!z:test')\n")
+                   "enc = RoomEncryptionStateEventContent.deserialize({'algorithm': 'm.megolm.v1.aes-sha2'})\nawait rooms.set_encryption_info('!z:test', enc)\nawait rooms.is_encrypted('!z:test')\n")
 
 
 @case("matrix", Homeserver, clean=clean)

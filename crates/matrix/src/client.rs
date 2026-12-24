@@ -6,7 +6,7 @@ use std::{
 };
 
 use ferrmes_objects::{Args, Error, Names, Native, Object, Result, Val, World};
-use futures_util::future::{BoxFuture, join_all};
+use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use tokio::time::sleep;
 
@@ -75,25 +75,6 @@ struct Listener {
     function: Val,
     /// The next question to the server waits for it.
     is_awaited: bool,
-}
-
-/// The functions that an event starts.
-#[derive(Default)]
-struct Started {
-    awaited: Vec<BoxFuture<'static, ()>>,
-    others: Vec<BoxFuture<'static, ()>>,
-}
-
-impl Started {
-    /// Starts the other functions, and gives the work that the caller waits for.
-    fn run(self) -> impl Future<Output = ()> + Send + 'static {
-        if !self.others.is_empty() {
-            tokio::spawn(join_all(self.others));
-        }
-        async {
-            join_all(self.awaited).await;
-        }
-    }
 }
 
 impl Client {
@@ -485,7 +466,7 @@ impl Client {
     /// `handle_sync`: gives all events of an answer to the functions of Hermes. The value is the work that the next
     /// question waits for.
     fn take_all(self: &Arc<Self>, mut data: Value, world: &World) -> Val {
-        let mut started = Started::default();
+        let mut tasks = Vec::new();
         let mut locked = Vec::new();
         let rooms = data.get_mut("rooms").map_or_default(Value::take);
         for (place, class) in [
@@ -495,7 +476,7 @@ impl Client {
         ] {
             for event in events(&data[place]) {
                 let event = Arc::new(Event::new(event.clone(), class));
-                self.give(&event, world, &mut started);
+                self.give(&event, world, &mut tasks);
             }
         }
         for (room, data) in fields(&rooms["join"]) {
@@ -515,22 +496,21 @@ impl Client {
                     if class == Class::Message && event.event() == "m.room.encrypted" {
                         locked.push(Arc::clone(&event));
                     }
-                    self.give(&event, world, &mut started);
+                    self.give(&event, world, &mut tasks);
                 }
             }
         }
         for (room, data) in fields(&rooms["invite"]) {
-            self.take_invitation(room, events(&data["invite_state"]), world, &mut started);
+            self.take_invitation(room, events(&data["invite_state"]), world, &mut tasks);
         }
         for (room, data) in fields(&rooms["leave"]) {
             let states = events(&data["timeline"]).iter();
             for event in states.filter(|event| event.get("state_key").is_some()) {
                 let event = Arc::new(Event::new(within(event, room), Class::State));
-                self.give(&event, world, &mut started);
+                self.give(&event, world, &mut tasks);
             }
         }
         let machine = self.lock().machine.clone();
-        let mut tasks = Vec::new();
         if let Some(machine) = machine {
             let (this, near) = (Arc::clone(self), world.clone());
             tasks.push(world.start(async move {
@@ -538,11 +518,6 @@ impl Client {
                 Ok(Val::None)
             }));
         }
-        let work = started.run();
-        tasks.push(world.start(async {
-            work.await;
-            Ok(Val::None)
-        }));
         tasks.into_iter().collect()
     }
 
@@ -551,7 +526,7 @@ impl Client {
         room: &str,
         events: &[Value],
         world: &World,
-        started: &mut Started,
+        tasks: &mut Vec<Val>,
     ) {
         let person = self.person();
         let is_own = |event: &&Value| {
@@ -568,15 +543,11 @@ impl Client {
                 .entry("origin_server_ts")
                 .or_insert_with(|| now().into());
         }
-        let event = Event::new(event, Class::State);
-        let others = events.iter().filter(|event| *event != own);
-        let others = others.map(|event| Val::object(Event::new(within(event, room), Class::State)));
-        event.invite_state.get_or_init(|| others.collect());
-        self.give(&Arc::new(event), world, started);
+        self.give(&Arc::new(Event::new(event, Class::State)), world, tasks);
     }
 
     /// Finds the functions for an event.
-    fn give(self: &Arc<Self>, event: &Arc<Event>, world: &World, started: &mut Started) {
+    fn give(self: &Arc<Self>, event: &Arc<Event>, world: &World, tasks: &mut Vec<Val>) {
         if event.is_state() {
             self.rooms.update(event);
         }
@@ -591,11 +562,9 @@ impl Client {
         if Class::of(event.event()) == event.class {
             for listener in found(event.event()) {
                 let is_awaited = listener.is_awaited;
-                let work = Box::pin(runs(listener, Arc::clone(event), world.clone()));
+                let task = world.start(runs(listener, Arc::clone(event), world.clone()));
                 if is_awaited {
-                    started.awaited.push(work);
-                } else {
-                    started.others.push(work);
+                    tasks.push(task);
                 }
             }
         }
@@ -604,8 +573,7 @@ impl Client {
             && event.content.raw("membership") == "invite";
         if has_invitations && is_invitation {
             for listener in found(INVITE) {
-                let work = Box::pin(runs(listener, Arc::clone(event), world.clone()));
-                started.others.push(work);
+                world.start(runs(listener, Arc::clone(event), world.clone()));
             }
         }
     }
@@ -619,18 +587,20 @@ impl Client {
         world: &World,
     ) {
         machine.take(data, world).await;
-        let mut started = Started::default();
+        let mut tasks = Vec::new();
         for event in locked {
             match machine.decrypt(&event).await {
-                Ok(event) => self.give(&Arc::new(event), world, &mut started),
+                Ok(event) => self.give(&Arc::new(event), world, &mut tasks),
                 Err(error) => {
                     tracing::warn!("Failed to decrypt {}: {error}", event.text("event_id"));
                 }
             }
         }
-        tokio::spawn(started.run());
         let (machine, near) = (Arc::clone(machine), world.clone());
-        tokio::spawn(async move { machine.send_waiting(&near).await });
+        world.start(async move {
+            machine.send_waiting(&near).await;
+            Ok(Val::None)
+        });
     }
 }
 
@@ -672,11 +642,12 @@ fn new_room(args: &Args) -> Value {
     body
 }
 
-async fn runs(listener: Listener, event: Arc<Event>, world: World) {
+async fn runs(listener: Listener, event: Arc<Event>, world: World) -> Result {
     let args = Args::new([Val::Object(event)]);
     if let Err(error) = world.run(&listener.function, args).await {
         tracing::error!("Failed to run handler: {error}");
     }
+    Ok(Val::None)
 }
 
 fn now() -> u64 {

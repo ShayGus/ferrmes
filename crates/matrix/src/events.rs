@@ -1,6 +1,6 @@
 //! An event of a room, as the functions of Hermes get it.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use ferrmes_objects::{Object, Val};
 use serde_json::Value;
@@ -40,8 +40,6 @@ pub(crate) struct Event {
     pub(crate) content: Arc<Content>,
     /// It has all fields that the class of the library needs.
     is_whole: bool,
-    /// `unsigned.invite_room_state`
-    pub(crate) invite_state: OnceLock<Val>,
 }
 
 impl Event {
@@ -65,15 +63,16 @@ impl Event {
         let content = match (is_whole, class, event) {
             (true, Class::Message, "m.room.message" | "m.sticker") => Content::message(content),
             (true, Class::Message, "m.reaction") => Content::reaction(content),
-            (true, Class::State, event) => Content::state(event, content),
-            _ => Content::free(content),
+            (true, Class::State, event) => Ok(Content::state(event, content)),
+            _ => Ok(Content::free(content)),
         };
+        let is_whole = is_whole && content.is_ok();
+        let (Ok(content) | Err(content)) = content;
         Self {
             raw,
             class,
             content: Arc::new(content),
             is_whole,
-            invite_state: OnceLock::new(),
         }
     }
 
@@ -121,13 +120,6 @@ impl Object for Event {
         let wire = match name {
             "content" => return Some(Val::Object(Arc::clone(&self.content) as Arc<dyn Object>)),
             "prev_content" if self.is_state() => return Some(Val::object(self.before())),
-            "unsigned" => {
-                let unsigned = self.raw["unsigned"].clone();
-                return Some(match self.invite_state.get() {
-                    Some(state) => [("invite_room_state", state.clone())].into_iter().collect(),
-                    None => Val::object(Content::free(unsigned)),
-                });
-            }
             "timestamp" if self.is_whole => "origin_server_ts",
             "room_id" | "event_id" | "sender" | "type" => name,
             "state_key" if self.class == Class::State || !self.is_whole => name,

@@ -175,24 +175,20 @@ impl Content {
         }
     }
 
-    pub(crate) fn reaction(value: Value) -> Self {
-        let Value::Object(mut fields) = value else {
-            return Self::free(value);
-        };
-        if !has_good_relation(&fields) {
-            return Self::free(fields.into());
+    pub(crate) fn reaction(value: Value) -> std::result::Result<Self, Self> {
+        match value {
+            Value::Object(fields) if has_good_relation(&fields) => Ok(Self::of(&REACTION, fields)),
+            value => Err(Self::free(value)),
         }
-        drop_empty_relation(&mut fields);
-        Self::of(&REACTION, fields)
     }
 
     /// A message. An edit has the fields of its new text, and a reply loses its quote of the older message.
-    pub(crate) fn message(value: Value) -> Self {
+    pub(crate) fn message(value: Value) -> std::result::Result<Self, Self> {
         let Value::Object(mut fields) = value else {
-            return Self::free(value);
+            return Err(Self::free(value));
         };
         if !has_good_relation(&fields) {
-            return Self::free(fields.into());
+            return Err(Self::free(fields.into()));
         }
         let relation = fields.get("m.relates_to").cloned().unwrap_or_default();
         if relation["rel_type"] == "m.replace"
@@ -205,18 +201,17 @@ impl Content {
             Some("m.text" | "m.notice" | "m.emote") => &TEXT,
             Some("m.image" | "m.sticker" | "m.video" | "m.audio" | "m.file") => &MEDIA,
             Some("m.location") => &PLACE,
-            _ => return Self::free(fields.into()),
+            _ => return Ok(Self::free(fields.into())),
         };
         if kind.class == MEDIA.class && !has_good_file(&mut fields) {
-            return Self::free(fields.into());
+            return Err(Self::free(fields.into()));
         }
-        drop_empty_relation(&mut fields);
         let mut message = Self::of(kind, fields);
         if kind.class != PLACE.class {
             message.trim_quote();
         }
         message.fields.entry("body").or_insert_with(|| "".into());
-        message
+        Ok(message)
     }
 
     /// Without the text of the older message that some programs put above a reply.
@@ -252,6 +247,14 @@ impl Content {
     /// `serialize()`
     pub(crate) fn wire(&self) -> Value {
         let mut fields = self.fields.clone();
+        if self
+            .kind
+            .fields
+            .iter()
+            .any(|(name, _)| *name == "relates_to")
+        {
+            drop_empty_relation(&mut fields);
+        }
         let relation = fields.get("m.relates_to").unwrap_or(&Value::Null);
         let is_message = [TEXT.class, MEDIA.class, PLACE.class].contains(&self.kind.class);
         let is_edit = relation["rel_type"] == "m.replace"
