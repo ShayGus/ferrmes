@@ -574,7 +574,8 @@ impl World {
         self.0.natives.contains_key(name)
     }
 
-    fn function(&self, name: &str) -> Val {
+    /// The function with this name. The store does not look whether there is one.
+    pub fn function(&self, name: &str) -> Val {
         if self.0.natives.contains_key(name)
             || !hermes::has_module(name.split(':').next().unwrap_or_default())
         {
@@ -730,7 +731,11 @@ impl World {
                 .flatten()
         };
         let made = if let Some(name) = text.get("make").and_then(Value::as_str) {
-            let mut args = Args::new(list("args").map(|item| self.read(item)));
+            // The name of a context variable can have the place of its owner in the memory.
+            let mut args = Args::new(list("args").map(|item| match item.get("$changes") {
+                Some(_) => format!("{name} {number}").into(),
+                None => self.read(item),
+            }));
             for (name, value) in text
                 .get("named")
                 .and_then(Value::as_object)
