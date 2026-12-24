@@ -177,7 +177,15 @@ pub struct Socket {
 
 impl Socket {
     pub async fn send_text(&self, text: String) -> Result<()> {
-        let sent = self.sender.send(socket::Frame::Text(text)).await;
+        self.send(socket::Frame::Text(text)).await
+    }
+
+    pub async fn send_binary(&self, data: Bytes) -> Result<()> {
+        self.send(socket::Frame::Binary(data)).await
+    }
+
+    async fn send(&self, frame: socket::Frame) -> Result<()> {
+        let sent = self.sender.send(frame).await;
         sent.map_err(|_| Error::new(Kind::Connection, "Cannot write to closing transport"))
     }
 

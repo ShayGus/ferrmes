@@ -554,11 +554,15 @@ impl Core {
         self.ready.send_replace(false);
     }
 
-    /// The voice connection of a server wants to know what Discord says about it.
-    pub fn watch_voice(&self, guild: Id) -> mpsc::UnboundedReceiver<VoiceNews> {
+    /// The voice connection of a server wants to know what Discord says about it. `None` when there is one already.
+    pub fn watch_voice(&self, guild: Id) -> Option<mpsc::UnboundedReceiver<VoiceNews>> {
         let (news, heard) = mpsc::unbounded_channel();
-        lock(&self.voice).insert(guild, news);
-        heard
+        let mut voice = lock(&self.voice);
+        if voice.contains_key(&guild) {
+            return None;
+        }
+        voice.insert(guild, news);
+        Some(heard)
     }
 
     pub fn forget_voice(&self, guild: Id) {

@@ -12,6 +12,7 @@ mod slash;
 #[cfg(test)]
 mod tests;
 mod used;
+mod voice;
 
 use crate::model::Id;
 use chrono::Utc;
@@ -33,6 +34,7 @@ pub const NAMES: &[Names] = &[
     places::NAMES,
     slash::NAMES,
     used::NAMES,
+    voice::NAMES,
 ];
 
 /// The error of Python for a method that an object does not have.
