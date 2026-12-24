@@ -59,6 +59,7 @@ let_underscore_must_use = "deny"
 [workspace.dependencies]
 ferrmes-base = { path = "crates/base" }
 ferrmes-objects = { path = "crates/objects" }
+ferrmes-slack = { path = "crates/slack" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }
@@ -82,6 +83,7 @@ indexmap = "2.15.0"
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 percent-encoding = "2.3.2"
 regex = "1.13.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "gzip", "brotli", "deflate", "zstd", "stream"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "time"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order", "raw_value"] }
@@ -92,6 +94,7 @@ subtle = "2.6.1"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time", "fs"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }

@@ -1,0 +1,26 @@
+//! The connection to Slack.
+//!
+//! Hermes uses two Python libraries for it, `slack_sdk` 3.51.0 and `slack_bolt` 1.31.1. This package does what the
+//! Slack app of Hermes needs of them, in the same way:
+//!
+//! - [`client`]: the calls to the web address of Slack (`chat.postMessage` and others), and files.
+//! - [`socket`]: the live connection ("Socket Mode") that brings the messages of people to the bot.
+//! - [`app`]: which function of the bot gets a message, a command or a click, and the answer that Slack waits for.
+//!
+//! It knows nothing of the gateway. Texts of errors are those of the Python libraries, because the bot and the log
+//! show them.
+
+pub mod app;
+mod body;
+pub mod client;
+mod error;
+mod json;
+mod methods;
+mod net;
+pub mod socket;
+#[cfg(test)]
+mod tests;
+mod upload;
+
+pub use error::{Error, Kind};
+pub use upload::{File, Place, Source};
