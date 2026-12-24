@@ -57,12 +57,16 @@ enum Sent {
 }
 
 pub(super) fn stream(args: &Args) -> Result {
-    Answer::make("aiohttp.web:StreamResponse", args, Content::Stream)
+    Answer::make("aiohttp.web_response:StreamResponse", args, Content::Stream)
 }
 
 pub(super) fn file(args: &Args) -> Result {
     let path = PathBuf::from(text_of(args.need(0, "path")?));
-    Answer::make("aiohttp.web:FileResponse", args, Content::File(path))
+    Answer::make(
+        "aiohttp.web_fileresponse:FileResponse",
+        args,
+        Content::File(path),
+    )
 }
 
 pub(super) fn whole(args: &Args) -> Result {
@@ -106,7 +110,7 @@ pub(super) fn whole(args: &Args) -> Result {
         (None, Some(other)) => return wrong(&format!("Unsupported body type {}", other.repr())),
     };
     let answer = Answer::new(
-        "aiohttp.web:Response",
+        "aiohttp.web_response:Response",
         args,
         Content::Whole(bytes.map(Bytes::from)),
     )?;
@@ -184,7 +188,8 @@ impl Answer {
             Val::Bytes(bytes) => Some(Bytes::from(bytes.to_vec())),
             _ => None,
         };
-        let mut answer = Self::new("aiohttp.web:Response", &args, Content::Whole(body)).ok()?;
+        let mut answer =
+            Self::new("aiohttp.web_response:Response", &args, Content::Whole(body)).ok()?;
         answer.headers = headers;
         Some(Arc::new(answer))
     }
@@ -268,7 +273,7 @@ impl Answer {
         let size = bytes.len() as u64;
         writer.write(bytes).await.map_err(|_| {
             let text = "Cannot write to closing transport";
-            raise("aiohttp:ClientConnectionResetError", text)
+            raise("aiohttp.client_exceptions:ClientConnectionResetError", text)
         })?;
         lock(&self.state).size += size;
         Ok(())

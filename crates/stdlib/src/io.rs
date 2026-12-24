@@ -2,7 +2,6 @@
 
 use std::{
     fs,
-    io::Write,
     os::fd::OwnedFd,
     path::{Path as FilePath, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
@@ -13,9 +12,10 @@ use rustix::{
     io::Errno,
 };
 
+use ferrmes_objects::codec::Codec;
+
 use crate::{
     arguments::class_name,
-    codec::Codec,
     descriptors::{self, Descriptor},
     errors::InPython,
     forms::apart,
@@ -1167,8 +1167,3 @@ pub(crate) static NAMES: Names = &[
         slow!(|args: &Args| args.me::<File>()?.close()),
     ),
 ];
-
-/// Writes a line to the error output, also when it is closed.
-pub(crate) fn complain(text: &str) {
-    writeln!(std::io::stderr(), "{text}").ok();
-}

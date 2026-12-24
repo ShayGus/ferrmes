@@ -2,7 +2,7 @@
 
 use ferrmes_net::trust::Trust;
 use ferrmes_objects::{Error, Names, Native, Result, Val};
-use ferrmes_stdlib::codec::Codec;
+use ferrmes_objects::codec::Codec;
 use ferrmes_web_objects::ssl::trust_of;
 use futures_util::future::BoxFuture;
 

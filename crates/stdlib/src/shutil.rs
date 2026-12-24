@@ -13,13 +13,7 @@ use rustix::{
 };
 
 use crate::{
-    environ,
-    errors::{InPython, os_error_as},
-    fnmatch::Glob,
-    forms::apart,
-    os_path,
-    prelude::*,
-    record::Record,
+    environ, errors::InPython, fnmatch::Glob, forms::apart, os_path, prelude::*, record::Record,
 };
 
 const DEFAULT_PATH: &str = "/bin:/usr/bin";
@@ -463,18 +457,6 @@ async fn copyfileobj(args: Args, world: &World) -> Result<()> {
         }
         world.call(to, "write", Args::new([part])).await?;
     }
-}
-
-/// The error of a program that `subprocess` cannot find.
-pub(crate) fn no_program(name: &str) -> Error {
-    let number = Errno::NOENT.raw_os_error();
-    let text = crate::errors::message(number);
-    os_error_as(
-        "builtins:FileNotFoundError",
-        number,
-        text,
-        &[FilePath::new(name)],
-    )
 }
 
 pub(crate) static NAMES: Names = &[

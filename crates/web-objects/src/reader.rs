@@ -87,7 +87,12 @@ impl Reader {
             }
             Some(Source::Request(body)) => {
                 let next = body.next().await.transpose();
-                next.map_err(|_| raise("aiohttp:ClientConnectionResetError", "Connection lost"))
+                next.map_err(|_| {
+                    raise(
+                        "aiohttp.client_exceptions:ClientConnectionResetError",
+                        "Connection lost",
+                    )
+                })
             }
         };
         if !matches!(next, Ok(Some(_))) {
@@ -177,7 +182,7 @@ pub(crate) struct Content(pub(crate) Arc<Reader>);
 
 impl Object for Content {
     fn class(&self) -> &'static str {
-        "aiohttp:StreamReader"
+        "aiohttp.streams:StreamReader"
     }
 
     fn has(&self, name: &str) -> bool {
