@@ -84,12 +84,17 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 
 | Library | For what |
 | --- | --- |
+| `axum`, `tower-http` | The web server: the webhooks of the chat apps and the API of the gateway |
 | `base64`, `percent-encoding` | Files, signatures and web addresses as text |
+| `brotli-decompressor`, `flate2`, `zstd`, `encoding_rs` | To unpack the answer of a server, and to read its letters |
+| `cookie_store` | The cookies of a web session |
 | `fancy-regex`, `regex` | The search patterns of Hermes. `fancy-regex` also knows those that look ahead or back |
 | `hmac`, `subtle` | To check the signature of a webhook, and to compare secrets without a hint about their letters |
+| `hyper`, `hyper-util`, `tokio-rustls`, `socket2`, `url` | The web client (`crates/net`) with the rules of `aiohttp`, `httpx` and `websockets`. `reqwest` stands on the same libraries. It is not used, because it has no connect limit for a single request and no limit for a blocked write, and after a time limit it does not say if the request went out. Hermes sends a message again only if it did not go out |
 | `k256` | The login of Buzz. The server wants a Schnorr signature (BIP 340) from the key of the bot. Hermes has its own code for that. This library is the usual one in Rust, from the makers of `sha2` |
 | `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
 | `signal-hook` | The signals that stop or restart the gateway |
+| `tokio-tungstenite` | Web sockets, for the client and for the server |
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
 ## Functions that stay in Python until the whole module is in Rust

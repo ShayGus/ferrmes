@@ -1,0 +1,361 @@
+//! The HTTP server, for the messages that chat apps send and for the API of the gateway. It is [`axum`] with the rules
+//! that Hermes knows from the server of `aiohttp`: which ports it opens, the texts for a wrong address or a body that
+//! is too large, work that goes on when the client leaves, and an end that waits for the last answers.
+//!
+//! ```no_run
+//! # async fn example() -> std::io::Result<()> {
+//! use axum::{Router, body::Body, extract::Path, response::{IntoResponse, Response}, routing::{get, post}};
+//! use ferrmes_net::server;
+//!
+//! let app = Router::new()
+//!     .route("/health", get(async || server::json(200, &serde_json::json!({"ok": true}))))
+//!     .route("/hooks/{name}", post(async |Path(name): Path<String>, body: Body| -> Result<Response, Response> {
+//!         let body = server::read(body, 1 << 20).await?;
+//!         Ok(format!("{} bytes for {name}", body.len()).into_response())
+//!     }));
+//! let server = server::start(app, Some("127.0.0.1"), 8644).await?;
+//! println!("{:?}", server.addresses());
+//! server.stop().await;
+//! # Ok(())
+//! # }
+//! ```
+
+use std::{
+    io,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener},
+    time::Duration,
+};
+
+pub use axum;
+use axum::{
+    Router,
+    body::{Body, Bytes},
+    extract::Request,
+    http::{HeaderValue, Method, StatusCode, header},
+    middleware::{Next, from_fn},
+    response::{IntoResponse, Response},
+    serve::ListenerExt as _,
+};
+use futures_util::{StreamExt, future::BoxFuture, stream};
+use hyper::upgrade::OnUpgrade;
+use hyper_util::rt::TokioIo;
+use serde::Serialize;
+use socket2::{Domain, Socket as RawSocket, Type};
+use tokio::{sync::mpsc, time::timeout};
+use tokio_tungstenite::tungstenite::{handshake::derive_accept_key, protocol::Role};
+use tokio_util::{
+    sync::{CancellationToken, DropGuard},
+    task::TaskTracker,
+};
+use tower_http::set_header::SetResponseHeaderLayer;
+use tracing::error;
+
+use super::socket::{Socket, SocketOptions};
+
+/// The name of the server in each answer.
+const NAME: HeaderValue = HeaderValue::from_static("Python/3.14 aiohttp/3.14.5");
+/// So long the server reads the rest of a body that is too large. Otherwise the client could miss the answer.
+const REST: Duration = Duration::from_secs(10);
+/// So many clients can wait for a connection.
+const WAITING: i32 = 128;
+
+/// Listens on this address, see [`listen`]. The peer is there as `ConnectInfo<SocketAddr>`.
+pub async fn start(app: Router, host: Option<&str>, port: u16) -> io::Result<Server> {
+    serve(app, listen(host, port, true).await?)
+}
+
+/// The same for ports that are open already.
+pub fn serve(app: Router, listeners: Vec<TcpListener>) -> io::Result<Server> {
+    let (quiet, end, tasks) = (
+        CancellationToken::new(),
+        CancellationToken::new(),
+        TaskTracker::new(),
+    );
+    let (work, stop) = (tasks.clone(), end.clone());
+    // The work goes on when the client leaves, as in `aiohttp`.
+    let detached = from_fn(move |request: Request, next: Next| {
+        let accept = request.headers().get(header::ACCEPT).cloned();
+        let answer = work.spawn(stop.clone().run_until_cancelled_owned(next.run(request)));
+        async move {
+            answer.await.ok().flatten().unwrap_or_else(|| {
+                error!("a request to the web server got no answer");
+                problem(accept.as_ref())
+            })
+        }
+    });
+    let app = app
+        .layer(detached)
+        .layer(SetResponseHeaderLayer::if_not_present(header::SERVER, NAME))
+        .into_make_service_with_connect_info::<SocketAddr>();
+    let mut addresses = Vec::new();
+    for listener in listeners {
+        listener.set_nonblocking(true)?;
+        addresses.push(listener.local_addr()?);
+        let listener = tokio::net::TcpListener::from_std(listener)?.tap_io(|wire| {
+            wire.set_nodelay(true).ok();
+        });
+        let quiet = quiet.clone().cancelled_owned();
+        let server = axum::serve(listener, app.clone()).with_graceful_shutdown(quiet);
+        tasks.spawn(end.clone().run_until_cancelled_owned(server.into_future()));
+    }
+    let guards = [quiet.clone().drop_guard(), end.clone().drop_guard()];
+    Ok(Server {
+        addresses,
+        quiet,
+        end,
+        tasks,
+        _guards: guards,
+    })
+}
+
+/// A server that runs. It stops when nobody has it any more.
+#[derive(Debug)]
+pub struct Server {
+    addresses: Vec<SocketAddr>,
+    /// No new connection, and no new request on the old ones.
+    quiet: CancellationToken,
+    /// The end of the work that is not ready.
+    end: CancellationToken,
+    tasks: TaskTracker,
+    _guards: [DropGuard; 2],
+}
+
+impl Server {
+    pub fn addresses(&self) -> &[SocketAddr] {
+        &self.addresses
+    }
+
+    /// The port of the first address, for a server that asked for any port.
+    pub fn port(&self) -> u16 {
+        self.addresses.first().map_or(0, SocketAddr::port)
+    }
+
+    /// Takes no new request, and waits up to a minute for the answers that are not ready.
+    pub async fn stop(&self) {
+        self.stop_within(Duration::from_mins(1)).await;
+    }
+
+    pub async fn stop_within(&self, limit: Duration) {
+        self.quiet.cancel();
+        self.tasks.close();
+        if timeout(limit, self.tasks.wait()).await.is_err() {
+            self.end.cancel();
+            self.tasks.wait().await;
+        }
+    }
+}
+
+/// Opens the port. No host means each address of this computer, with IPv4 and IPv6. `reuse` takes a port over that an
+/// earlier program left a moment ago.
+pub async fn listen(host: Option<&str>, port: u16, reuse: bool) -> io::Result<Vec<TcpListener>> {
+    let mut addresses: Vec<SocketAddr> = match host.filter(|host| !host.is_empty()) {
+        None => vec![
+            (Ipv4Addr::UNSPECIFIED, port).into(),
+            (Ipv6Addr::UNSPECIFIED, port).into(),
+        ],
+        Some(host) => tokio::net::lookup_host((host.trim_matches(['[', ']']), port))
+            .await?
+            .collect(),
+    };
+    addresses.sort_unstable();
+    addresses.dedup();
+    let mut listeners = Vec::new();
+    for address in &addresses {
+        match bind(*address, reuse) {
+            Ok(listener) => listeners.extend(listener),
+            Err(problem) if problem.kind() == io::ErrorKind::AddrNotAvailable => {}
+            Err(problem) => return Err(problem),
+        }
+    }
+    if listeners.is_empty() {
+        let shown: Vec<_> = addresses.iter().map(shown).collect();
+        let text = format!(
+            "could not bind on any address out of [{}]",
+            shown.join(", ")
+        );
+        return Err(io::Error::new(io::ErrorKind::AddrNotAvailable, text));
+    }
+    Ok(listeners)
+}
+
+/// An address as Python shows it.
+pub fn shown(address: &SocketAddr) -> String {
+    match address.ip() {
+        IpAddr::V4(ip) => format!("('{ip}', {})", address.port()),
+        IpAddr::V6(ip) => format!("('{ip}', {}, 0, 0)", address.port()),
+    }
+}
+
+/// `None` is a computer without IPv6, or without IPv4.
+fn bind(address: SocketAddr, reuse: bool) -> io::Result<Option<TcpListener>> {
+    let Ok(socket) = RawSocket::new(Domain::for_address(address), Type::STREAM, None) else {
+        return Ok(None);
+    };
+    // On Windows this would take the port from a program that still runs.
+    if reuse && !cfg!(windows) {
+        socket.set_reuse_address(true)?;
+    }
+    if address.is_ipv6() {
+        socket.set_only_v6(true)?;
+    }
+    socket.bind(&address.into())?;
+    socket.listen(WAITING)?;
+    Ok(Some(socket.into()))
+}
+
+/// The whole body. The error is the answer for a body with more than `most` bytes (413), or for one that broke.
+pub async fn read(body: Body, most: usize) -> Result<Bytes, Response> {
+    let mut pieces = body.into_data_stream();
+    let mut all = Vec::new();
+    while let Some(piece) = pieces.next().await {
+        all.extend_from_slice(&piece.map_err(|problem| text(400, problem.to_string()))?);
+        if all.len() > most {
+            tokio::spawn(timeout(REST, async move {
+                while let Some(Ok(_)) = pieces.next().await {}
+            }));
+            return Err(text(
+                413,
+                format!("Maximum request body size {most} exceeded."),
+            ));
+        }
+    }
+    Ok(all.into())
+}
+
+pub fn text(status: u16, text: String) -> Response {
+    (status_of(status), text).into_response()
+}
+
+fn status_of(status: u16) -> StatusCode {
+    StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+/// The text of the answer is the one of `json.dumps`.
+pub fn json(status: u16, value: &impl Serialize) -> Response {
+    let kind = [(header::CONTENT_TYPE, "application/json; charset=utf-8")];
+    match ferrmes_base::python::json_dumps(value) {
+        Ok(text) => (status_of(status), kind, text).into_response(),
+        Err(why) => {
+            error!("an answer is no JSON: {why}");
+            problem(None)
+        }
+    }
+}
+
+/// The status with its usual text, as `404: Not Found`. A [`Router`] gives it with
+/// `.fallback(async || server::plain(404)).method_not_allowed_fallback(async || server::plain(405))`.
+pub fn plain(status: u16) -> Response {
+    let reason = status_of(status).canonical_reason().unwrap_or_default();
+    text(status, format!("{status}: {reason}"))
+}
+
+/// The answer after a fault of this program. `accept` is the header of the request.
+pub fn problem(accept: Option<&HeaderValue>) -> Response {
+    let title = "500 Internal Server Error";
+    let why = "Server got itself in trouble";
+    let (kind, text) = if accept.is_some_and(|accept| {
+        accept
+            .to_str()
+            .is_ok_and(|accept| accept.contains("text/html"))
+    }) {
+        let page = format!(
+            "<html><head><title>{title}</title></head><body>\n<h1>{title}</h1>\n{why}\n</body></html>\n"
+        );
+        ("text/html; charset=utf-8", page)
+    } else {
+        ("text/plain; charset=utf-8", format!("{title}\n\n{why}"))
+    };
+    let headers = [(header::CONTENT_TYPE, kind), (header::CONNECTION, "close")];
+    (StatusCode::INTERNAL_SERVER_ERROR, headers, text).into_response()
+}
+
+/// Writes a body piece by piece. The body ends when nobody has the writer any more.
+#[derive(Clone, Debug)]
+pub struct Writer(mpsc::Sender<Bytes>);
+
+/// The client went away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Gone;
+
+impl Writer {
+    /// A body whose bytes come later, such as events (`text/event-stream`).
+    pub fn new() -> (Self, Body) {
+        let (writer, written) = mpsc::channel(1);
+        let pieces = stream::unfold(written, async |mut written: mpsc::Receiver<Bytes>| {
+            Some((Ok::<_, io::Error>(written.recv().await?), written))
+        });
+        (Self(writer), Body::from_stream(pieces))
+    }
+
+    /// Waits as long as the client is slow.
+    pub async fn write(&self, bytes: impl Into<Bytes>) -> Result<(), Gone> {
+        self.0.send(bytes.into()).await.map_err(|_| Gone)
+    }
+
+    /// Ends when the client goes away.
+    pub async fn gone(&self) {
+        self.0.closed().await;
+    }
+}
+
+fn has(request: &Request, name: header::HeaderName, wanted: &str) -> bool {
+    let value = request
+        .headers()
+        .get(name)
+        .and_then(|value| value.to_str().ok());
+    value.is_some_and(|value| {
+        value
+            .split(',')
+            .any(|word| word.trim().eq_ignore_ascii_case(wanted))
+    })
+}
+
+pub fn wants_socket(request: &Request) -> bool {
+    request.method() == Method::GET
+        && has(request, header::CONNECTION, "upgrade")
+        && has(request, header::UPGRADE, "websocket")
+}
+
+/// Switches to a web socket. The handler gives the answer back, and the socket opens after that, so the work with it must
+/// be in an own task. Without a request for a web socket the error is the answer.
+pub fn socket(
+    request: &mut Request,
+    protocol: Option<&str>,
+    options: SocketOptions,
+) -> Result<(Response, BoxFuture<'static, io::Result<Socket>>), Response> {
+    let key = request
+        .headers()
+        .get(header::SEC_WEBSOCKET_KEY)
+        .filter(|_| wants_socket(request));
+    let accept = key.map(|key| derive_accept_key(key.as_bytes()));
+    let (Some(accept), Some(upgrade)) = (accept, request.extensions_mut().remove::<OnUpgrade>())
+    else {
+        return Err(text(
+            400,
+            "No WebSocket UPGRADE hdr: None\n Can \"Upgrade\" only to \"WebSocket\".".to_owned(),
+        ));
+    };
+    let headers = [
+        (header::UPGRADE, "websocket"),
+        (header::CONNECTION, "Upgrade"),
+        (header::SEC_WEBSOCKET_ACCEPT, &accept),
+    ];
+    let mut answer = (StatusCode::SWITCHING_PROTOCOLS, headers).into_response();
+    if let Some(protocol) = protocol.and_then(|protocol| HeaderValue::from_str(protocol).ok()) {
+        answer
+            .headers_mut()
+            .insert(header::SEC_WEBSOCKET_PROTOCOL, protocol);
+    }
+    let protocol = protocol.map(str::to_owned);
+    let socket = async move {
+        let wire = upgrade.await.map_err(io::Error::other)?;
+        Ok(Socket::open(
+            Box::new(TokioIo::new(wire)),
+            Role::Server,
+            protocol,
+            options,
+        )
+        .await)
+    };
+    Ok((answer, Box::pin(socket)))
+}

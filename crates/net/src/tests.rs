@@ -504,3 +504,208 @@ async fn a_refused_web_socket_has_the_status() {
         "server rejected WebSocket connection: HTTP 403"
     );
 }
+
+mod server {
+    use std::{sync::Arc, time::Duration};
+
+    use axum::{
+        Router,
+        body::Body,
+        extract::{Path, Request},
+        response::{IntoResponse, Response},
+        routing::{any, get, post},
+    };
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpStream,
+        sync::Notify,
+        time::{sleep, timeout},
+    };
+
+    use crate::{
+        client::Options,
+        error::Library,
+        server::{self, Writer},
+        socket::{Frame, SocketOptions},
+    };
+
+    async fn echo(mut request: Request) -> Response {
+        let opened = server::socket(
+            &mut request,
+            Some("b"),
+            SocketOptions::new(Library::Websockets),
+        );
+        let (answer, socket) = match opened {
+            Ok(opened) => opened,
+            Err(answer) => return answer,
+        };
+        tokio::spawn(async move {
+            let mut socket = socket.await.unwrap();
+            while let Some(frame @ (Frame::Text(_) | Frame::Binary(_))) = socket.next().await {
+                socket.send(frame).await.unwrap();
+            }
+        });
+        answer
+    }
+
+    fn app(left: Arc<Notify>) -> Router {
+        Router::new()
+            .route(
+                "/health",
+                get(async || server::json(200, &serde_json::json!({"ok": "é"}))),
+            )
+            .route(
+                "/hooks/{name}",
+                post(
+                    async |Path(name): Path<String>, body: Body| -> Result<Response, Response> {
+                        let body = server::read(body, 1000).await?;
+                        Ok(format!("{name} {}", body.len()).into_response())
+                    },
+                ),
+            )
+            .route(
+                "/slow",
+                get(async move || {
+                    sleep(Duration::from_millis(100)).await;
+                    left.notify_one();
+                }),
+            )
+            .route("/fault", get(async || -> &str { panic!("a fault") }))
+            .route(
+                "/events",
+                get(async || {
+                    let (writer, body) = Writer::new();
+                    tokio::spawn(async move {
+                        for number in 0..3 {
+                            writer.write(format!("data: {number}\n\n")).await.unwrap();
+                        }
+                    });
+                    body
+                }),
+            )
+            .route("/echo", any(echo))
+            .fallback(async || server::plain(404))
+            .method_not_allowed_fallback(async || server::plain(405))
+    }
+
+    async fn ask(port: u16, request: &str) -> String {
+        let mut wire = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        wire.write_all(request.as_bytes()).await.unwrap();
+        let mut answer = String::new();
+        wire.read_to_string(&mut answer).await.unwrap();
+        answer
+    }
+
+    async fn get_path(port: u16, path: &str) -> String {
+        ask(
+            port,
+            &format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"),
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn answers_as_aiohttp_does() {
+        let server = server::start(app(Arc::default()), Some("127.0.0.1"), 0)
+            .await
+            .unwrap();
+        let port = server.port();
+        let health = get_path(port, "/health").await;
+        assert!(health.starts_with("HTTP/1.1 200 OK\r\n"), "{health}");
+        assert!(
+            health.contains("\r\nserver: Python/3.14 aiohttp/"),
+            "{health}"
+        );
+        assert!(
+            health.ends_with("\r\n\r\n{\"ok\": \"\\u00e9\"}"),
+            "{health}"
+        );
+        let missing = get_path(port, "/none").await;
+        assert!(
+            missing.starts_with("HTTP/1.1 404 ") && missing.ends_with("404: Not Found"),
+            "{missing}"
+        );
+        let wrong = get_path(port, "/hooks/a").await;
+        assert!(
+            wrong.contains("\r\nallow: POST\r\n") && wrong.ends_with("405: Method Not Allowed"),
+            "{wrong}"
+        );
+        let fault = get_path(port, "/fault").await;
+        assert!(
+            fault.ends_with("500 Internal Server Error\n\nServer got itself in trouble"),
+            "{fault}"
+        );
+        let events = get_path(port, "/events").await;
+        assert!(
+            events.contains("data: 0\n\n") && events.contains("data: 2\n\n"),
+            "{events}"
+        );
+        let hook = "POST /hooks/a%20b HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: 3\r\n\r\nabc";
+        assert!(ask(port, hook).await.ends_with("a b 3"));
+    }
+
+    #[tokio::test]
+    async fn a_large_body_gets_its_answer() {
+        let server = server::start(app(Arc::default()), Some("127.0.0.1"), 0)
+            .await
+            .unwrap();
+        let client = Options::new(Library::Httpx).build();
+        let request = client.post(&format!("http://127.0.0.1:{}/hooks/a", server.port()));
+        let mut reply = request
+            .body(crate::body::Body::Bytes(vec![b'x'; 8 << 20].into()))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(reply.status(), 413);
+        assert_eq!(
+            reply.text().await.unwrap(),
+            "Maximum request body size 1000 exceeded."
+        );
+    }
+
+    #[tokio::test]
+    async fn the_work_goes_on_without_the_client_and_the_end_waits_for_it() {
+        let left = Arc::new(Notify::new());
+        let server = server::start(app(Arc::clone(&left)), None, 0)
+            .await
+            .unwrap();
+        let mut wire = TcpStream::connect(("127.0.0.1", server.port()))
+            .await
+            .unwrap();
+        wire.write_all(b"GET /slow HTTP/1.1\r\nHost: x\r\n\r\n")
+            .await
+            .unwrap();
+        sleep(Duration::from_millis(30)).await;
+        drop(wire);
+        timeout(Duration::from_secs(5), server.stop())
+            .await
+            .unwrap();
+        timeout(Duration::from_millis(10), left.notified())
+            .await
+            .unwrap();
+        assert!(
+            TcpStream::connect(("127.0.0.1", server.port()))
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_web_socket_goes_both_ways() {
+        let server = server::start(app(Arc::default()), Some("127.0.0.1"), 0)
+            .await
+            .unwrap();
+        let client = Options::new(Library::Websockets).build();
+        let request = client.socket(&format!("ws://127.0.0.1:{}/echo", server.port()));
+        let mut socket = request.protocols(["a", "b"]).open().await.unwrap();
+        assert_eq!(socket.protocol(), Some("b"));
+        socket.send_text("hi").await.unwrap();
+        assert_eq!(socket.next().await, Some(Frame::Text("hi".to_owned())));
+        assert_eq!(socket.close(1000, "").await.code(), 1000);
+        assert!(
+            get_path(server.port(), "/echo")
+                .await
+                .starts_with("HTTP/1.1 400 ")
+        );
+    }
+}

@@ -43,6 +43,9 @@ pub(super) trait Wire: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> Wire for T {}
 pub(super) type BoxedWire = Box<dyn Wire>;
 
+/// Why a client may not go to an address.
+pub type Refusal = Box<dyn std::error::Error + Send + Sync>;
+
 /// Which addresses a client may use for a server. It can refuse, for example to protect the private network.
 pub trait Guard: Send + Sync {
     /// The addresses for this connection. An error is the reason of the refusal.
@@ -51,7 +54,7 @@ pub trait Guard: Send + Sync {
         scheme: &'a str,
         host: &'a str,
         port: u16,
-    ) -> BoxFuture<'a, Result<Vec<IpAddr>, String>>;
+    ) -> BoxFuture<'a, Result<Vec<IpAddr>, Refusal>>;
 }
 
 /// How a client finds the address of a server.
@@ -264,8 +267,10 @@ impl Dial {
                 .collect(),
             Lookup::Guarded(guard) => {
                 let allowed = guard.addresses(target.scheme(), name, port).await;
-                let allowed =
-                    allowed.map_err(|why| self.no_connection(target, ErrorKind::Blocked, &why))?;
+                let allowed = allowed.map_err(|why| {
+                    self.no_connection(target, ErrorKind::Blocked, &why.to_string())
+                        .because(why)
+                })?;
                 allowed
                     .into_iter()
                     .map(|ip| SocketAddr::new(ip, port))

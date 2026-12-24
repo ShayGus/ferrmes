@@ -315,6 +315,11 @@ impl Sender {
         self.end.borrow().is_some()
     }
 
+    /// How the connection ended, if it did.
+    pub fn end(&self) -> Option<Closed> {
+        self.end.borrow().clone()
+    }
+
     /// Waits for the end of the connection.
     pub async fn closed(&self) -> Closed {
         let mut end = self.end.clone();
