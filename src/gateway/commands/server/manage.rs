@@ -52,11 +52,7 @@ pub(super) fn unknown(request: &Request<'_>, what: &str) -> Value {
 
 async fn skills(request: &Request<'_>) -> Step<Value> {
     let any = &request.any;
-    let query = request
-        .params
-        .get("query")
-        .cloned()
-        .unwrap_or_else(|| "".into());
+    let query = request.given("query").unwrap_or_else(|| "".into());
     let hub = |name: &str| any.other(&format!("hermes_cli.skills_hub:{name}"));
     match action(request).as_str() {
         Some("list") => {
@@ -182,11 +178,7 @@ async fn browse(request: &Request<'_>, query: &Value) -> Step<Value> {
 
 /// Switches tools on or off.
 async fn tools(request: &Request<'_>) -> Step<Value> {
-    let id = request
-        .params
-        .get("session_id")
-        .cloned()
-        .unwrap_or_else(|| "".into());
+    let id = request.given("session_id").unwrap_or_else(|| "".into());
     let mut chat = None;
     if is_true(&id) {
         // A gateway has its chats in another place, so the answer there is that this server does not know the chat.

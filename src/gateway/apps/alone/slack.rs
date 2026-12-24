@@ -5,7 +5,7 @@ use std::path::Path;
 use serde::de::IgnoredAny;
 use serde_json::{Map, Value, json};
 
-use super::{App, filled};
+use super::{App, NO_AIOHTTP, aiohttp, filled};
 use crate::gateway::{
     commands::step::{Step, except, is_a},
     python::{is_true, str_of, strip},
@@ -110,29 +110,45 @@ struct Send {
     thread: Value,
 }
 
+/// One key for each company. Nothing says which one is right, so the bot tries each.
+async fn keys_of<'a>(app: &App<'a>) -> Step<Live<'a>> {
+    let mut key = app.field("token").await?;
+    if key.is_none() {
+        let read = app.own("get_secret");
+        key = filled(read.make("", ("SLACK_BOT_TOKEN", "")).await?).await?;
+    }
+    let key = match key {
+        Some(key) => {
+            let text = app.settings.other("builtins:str");
+            json!(text.part_of("", [key]).await?)
+        }
+        None => "".into(),
+    };
+    let load = app.own("_load_slack_bot_tokens");
+    load.part_of_named("", [key], json!({"quiet": true})).await
+}
+
+/// The chat with a person, and the key that can open it.
+async fn chat_and_key<'a>(
+    app: &App<'a>,
+    keys: &Live<'a>,
+    person: &str,
+) -> Step<Option<(String, Live<'a>)>> {
+    for place in 0..keys.length().await? {
+        let key = keys.part_of("__getitem__", [place]).await?;
+        let find = app.own("_resolve_slack_user_dm");
+        let chat: Option<String> = find.call("", (&key, person)).await?;
+        if let Some(chat) = chat {
+            return Ok(Some((chat, key)));
+        }
+    }
+    Ok(None)
+}
+
 impl Send {
     async fn go(self, app: App<'_>, mut chat: String) -> Step<Value> {
         let near = &app.settings;
-        let key = match app.field("token").await? {
-            Some(key) => Some(key),
-            None => {
-                filled(
-                    app.own("get_secret")
-                        .make("", ("SLACK_BOT_TOKEN", ""))
-                        .await?,
-                )
-                .await?
-            }
-        };
-        let key = match key {
-            Some(key) => json!(near.other("builtins:str").part_of("", [key]).await?),
-            None => "".into(),
-        };
-        // One key for each company. Nothing says which one is right, so the bot tries each.
-        let load = app.own("_load_slack_bot_tokens");
-        let keys = load
-            .part_of_named("", [key], json!({"quiet": true}))
-            .await?;
+        let keys = keys_of(&app).await?;
         let count = keys.length().await?;
         if count == 0 {
             let text = "Slack send failed: SLACK_BOT_TOKEN not configured";
@@ -141,24 +157,12 @@ impl Send {
         let mut first = keys.part_of("__getitem__", [0]).await?;
         // Slack takes no person as a place for a message, so the bot opens the chat with the person first.
         if chat.starts_with(['U', 'W']) {
-            let mut found = None;
-            for place in 0..count {
-                let key = keys.part_of("__getitem__", [place]).await?;
-                found = app
-                    .own("_resolve_slack_user_dm")
-                    .call("", (&key, &chat))
-                    .await?;
-                if found.is_some() {
-                    first = key;
-                    break;
-                }
-            }
-            let Some(found) = found else {
+            let Some(found) = chat_and_key(&app, &keys, &chat).await? else {
                 return Ok(json!({"error": format!(
                     "Slack user ID resolution failed for {chat} (conversations.open — check the bot's im:write scope)"
                 )}));
             };
-            chat = found;
+            (chat, first) = found;
         }
         let form = async |text: Option<String>| match text {
             Some(text) if !text.is_empty() => {
@@ -182,14 +186,8 @@ impl Send {
             tracing::debug!("[Slack] _standalone_send: skipping empty/whitespace message");
             return Ok(json!({"success": true, "platform": "slack", "skipped": "empty_text"}));
         };
-        let load = near.other("importlib:import_module");
-        let library = match load.part_of("", ["aiohttp"]).await {
-            Ok(library) => library,
-            Err(error) if is_a(near, &error, &["builtins:ImportError"]).await? => {
-                let text = "aiohttp not installed. Run: pip install aiohttp";
-                return app.problem(text).await;
-            }
-            Err(error) => return Err(error),
+        let Some(library) = aiohttp(&app).await? else {
+            return app.problem(NO_AIOHTTP).await;
         };
         let work = async {
             let (all, one) = settings(near).await?;
@@ -314,6 +312,43 @@ async fn chat_with(key: &Live<'_>, person: &str) -> Step<Value> {
     }
 }
 
+/// The client of the library of Slack and its proxy, or nothing when the library is not there.
+async fn client_with<'a>(key: &Live<'a>) -> Step<Option<(Live<'a>, Value)>> {
+    let load = key.other("importlib:import_module");
+    let library = match load.part_of("", ["slack_sdk.web.async_client"]).await {
+        Ok(library) => library,
+        Err(error) if is_a(key, &error, &["builtins:ImportError"]).await? => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let client = library
+        .part_of_named("AsyncWebClient", (), json!({"token": key}))
+        .await?;
+    let proxy: Value = own(key, "resolve_proxy_url").call("", ()).await?;
+    own(key, "_apply_slack_proxy")
+        .call::<IgnoredAny>("", (&client, &proxy))
+        .await?;
+    Ok(Some((client, proxy)))
+}
+
+/// Sends one file. The result is the problem or the id of the message.
+async fn upload(
+    client: &Live<'_>,
+    chat: &str,
+    file: &str,
+    text: &str,
+    thread: &Live<'_>,
+) -> Step<Result<Value, Value>> {
+    let named = json!({"initial_comment": text, "thread_id": thread});
+    let give = own(client, "_standalone_upload_file");
+    // The answer has also the object of the library.
+    let given = give.part_of_named("", (client, chat, file), named).await?;
+    let problem: Value = given.call("get", ["error"]).await?;
+    if is_true(&problem) {
+        return Ok(Err(problem));
+    }
+    given.call("get", ["message_id"]).await.map(Ok)
+}
+
 /// Sends the text and each file. The text goes with the first file when Slack can do that.
 async fn with_files(
     key: Live<'_>,
@@ -323,24 +358,12 @@ async fn with_files(
     caption: Option<String>,
     previews: Map<String, Value>,
 ) -> Step<Value> {
-    let load = key.other("importlib:import_module");
-    let library = match load.part_of("", ["slack_sdk.web.async_client"]).await {
-        Ok(library) => library,
-        Err(error) if is_a(&key, &error, &["builtins:ImportError"]).await? => {
-            return Ok(json!({"error": concat!(
-                "slack_sdk not installed. Run: pip install 'slack-sdk' ",
-                "(required for Slack MEDIA delivery via send_message)"
-            )}));
-        }
-        Err(error) => return Err(error),
+    let Some((client, proxy)) = client_with(&key).await? else {
+        return Ok(json!({"error": concat!(
+            "slack_sdk not installed. Run: pip install 'slack-sdk' ",
+            "(required for Slack MEDIA delivery via send_message)"
+        )}));
     };
-    let client = library
-        .part_of_named("AsyncWebClient", (), json!({"token": key}))
-        .await?;
-    let proxy: Value = own(&key, "resolve_proxy_url").call("", ()).await?;
-    own(&key, "_apply_slack_proxy")
-        .call::<IgnoredAny>("", (&client, &proxy))
-        .await?;
     let thread = key.given("thread_id");
     let caption = caption.filter(|caption| !caption.is_empty());
     let post = async |text: &str| {
@@ -361,7 +384,7 @@ async fn with_files(
     if let Some(text) = alone {
         match post(text).await? {
             Ok(answer) if is_ok(&answer, true) => {
-                last = answer.get("ts").cloned().unwrap_or_default()
+                last = answer.get("ts").cloned().unwrap_or_default();
             }
             Ok(answer) => {
                 let text = format!("Slack API error: {}", error_in(&answer));
@@ -402,21 +425,12 @@ async fn with_files(
             }
             continue;
         }
-        let named =
-            json!({"initial_comment": waits.map_or("", String::as_str), "thread_id": thread});
-        let give = own(&key, "_standalone_upload_file");
-        let given = give.part_of_named("", (&client, &chat, &file), named).await;
-        let read = async {
-            let given = given?;
-            // The answer has also the object of the library.
-            let problem: Value = given.call("get", ["error"]).await?;
-            Ok((problem, given.call::<Value>("get", ["message_id"]).await?))
-        };
-        match except(read.await)? {
-            Ok((problem, _)) if is_true(&problem) => {
+        let words = waits.map_or("", String::as_str);
+        match except(upload(&client, &chat, &file, words, &thread).await)? {
+            Ok(Err(problem)) => {
                 warnings.push(format!("Failed to send media {file}: {}", str_of(&problem)));
             }
-            Ok((_, id)) => {
+            Ok(Ok(id)) => {
                 has_file = true;
                 waits = None;
                 keep(Some(&id));

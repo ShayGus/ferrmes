@@ -755,7 +755,7 @@ async fn context(place: &Place<'_>) -> Step<String> {
     }
     let mark = mark(gateway, memory.as_ref()).await?;
     let percent = share(used, total);
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "it is between 0 and 24"

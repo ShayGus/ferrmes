@@ -17,7 +17,7 @@ use crate::gateway::{
     rules::{
         Answer, Rule,
         live::Live,
-        values::{Member, Tuple, is_true},
+        values::{Member, Plain, Tuple, is_true},
     },
 };
 
@@ -346,7 +346,7 @@ impl<'a> Target<'a> {
             "parent_session_id": chat.field::<Value>("session_id").await?,
             "lineage_kind": gateway.other(kind), "user_id": self.from.user_id,
             "session_key": self.key, "chat_id": self.from.chat_id, "chat_type": self.from.chat_type,
-            "thread_id": self.from.thread_id, "origin": origin,
+            "thread_id": self.from.thread_id, "origin": Plain(origin),
             "display_name": chat.field::<Value>("display_name").await?,
             "system_prompt": Some(prompt).filter(is_true),
         }))

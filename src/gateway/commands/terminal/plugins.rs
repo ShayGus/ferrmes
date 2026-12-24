@@ -17,7 +17,7 @@ use super::{
 use crate::gateway::rules::{
     Rule,
     live::Live,
-    values::{Tuple, is_true},
+    values::{Plain, Tuple, is_true},
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -140,7 +140,7 @@ async fn run(client: &Live<'_>, method: Value, params: Params) -> Step<Value> {
         let named = json!({"allow_nan": false});
         let dump = client.other("json:dumps");
         let found: String = dump.call_named("", [found], named).await?;
-        parse(&found)
+        parse(&found).map(|found| Plain(found).into())
     };
     let error = match except(work.await)? {
         Ok(found) => return Ok(found),
