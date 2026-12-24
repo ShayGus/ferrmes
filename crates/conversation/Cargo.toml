@@ -11,9 +11,11 @@ workspace = true
 
 [dependencies]
 base16ct.workspace = true
+chrono.workspace = true
 ferrmes-base.workspace = true
 ferrmes-commands.workspace = true
 indexmap.workspace = true
+nix.workspace = true
 procfs.workspace = true
 regex.workspace = true
 rustix.workspace = true

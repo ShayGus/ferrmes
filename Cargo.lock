@@ -1817,7 +1817,6 @@ dependencies = [
  "ferrmes-agent",
  "ferrmes-apps",
  "ferrmes-automation",
- "ferrmes-background",
  "ferrmes-base",
  "ferrmes-busy",
  "ferrmes-clients",
@@ -1836,6 +1835,7 @@ dependencies = [
  "ferrmes-slack",
  "ferrmes-stdlib",
  "ferrmes-storage",
+ "ferrmes-talk",
  "ferrmes-teams",
  "ferrmes-telegram",
  "ferrmes-turn",
@@ -1966,9 +1966,6 @@ dependencies = [
  "ferrmes-access",
  "ferrmes-base",
  "ferrmes-delivery",
- "ferrmes-objects",
- "ferrmes-stdlib",
- "futures-util",
  "jiff 1.1.1",
  "regex",
  "rusqlite",
@@ -2074,9 +2071,11 @@ name = "ferrmes-conversation"
 version = "0.1.0"
 dependencies = [
  "base16ct 1.0.0",
+ "chrono",
  "ferrmes-base",
  "ferrmes-commands",
  "indexmap 2.15.0",
+ "nix",
  "procfs",
  "regex",
  "rustix",
@@ -2442,6 +2441,14 @@ dependencies = [
 
 [[package]]
 name = "ferrmes-storage"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
+name = "ferrmes-talk"
 version = "0.1.0"
 dependencies = [
  "ferrmes-objects",

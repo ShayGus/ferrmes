@@ -30,6 +30,8 @@ fn names() -> impl Iterator<Item = Names> {
     .chain(ferrmes_background::NAMES.iter().copied().flatten().copied())
     .chain(ferrmes_storage::NAMES.iter().copied())
     .chain(ferrmes_stdlib::NAMES.iter().copied())
+    .chain(ferrmes_storage::NAMES.iter().copied())
+    .chain(ferrmes_talk::NAMES.iter().copied())
     .chain(ferrmes_web_objects::names())
     .chain(ferrmes_discord::objects::NAMES.iter().copied())
     .chain(ferrmes_google_chat::NAMES.iter().copied())
@@ -101,6 +103,8 @@ fn run_gateway(runtime: &Runtime, arguments: Vec<OsString>, wanted: Wanted) -> R
     world.block_on(runtime, work).map(drop)
 }
 
+#[cfg(test)]
+mod cases;
 #[cfg(test)]
 mod plugin;
 #[cfg(test)]

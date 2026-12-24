@@ -73,7 +73,7 @@ def helpers():
     def is_done(module):
         path = HERMES / (module.replace(".", "/") + ".py")
         names = pieces.functions(path if path.exists() else path.with_suffix("") / "__init__.py")
-        return names and done.issuperset(f"{module}:{name}" for name in names)
+        return done.issuperset(f"{module}:{name}" for name in names)
 
     return ASKED.union(filter(is_done, HELPERS))
 
