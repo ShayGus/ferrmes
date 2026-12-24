@@ -1,0 +1,203 @@
+//! A small agent in Python (`python/small_agent.py`), and a store that uses it.
+
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use ferrmes_agent::{Agent, launch::run_script};
+use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Native, Result, Val, World};
+use tokio::runtime::Runtime;
+
+static HEARD: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+const NAMES: Names = &[
+    (
+        "ferrmes.test:hear",
+        Native::Function(|args, _| {
+            Box::pin(async move {
+                HEARD.lock().unwrap().push(args.text(0, "word")?.to_owned());
+                Ok("heard".into())
+            })
+        }),
+    ),
+    (
+        "ferrmes.test:answer_later",
+        Native::Function(|args, world| {
+            let question = args.items[0].to_text();
+            Box::pin(async move {
+                Ok(world.later(async move {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                    Ok(format!("{question} yes").into())
+                }))
+            })
+        }),
+    ),
+    (
+        "ferrmes.test:down",
+        Native::Function(|args, world| {
+            Box::pin(async move {
+                let depth = args.items[0].int().unwrap_or_default();
+                if depth == 0 {
+                    return Ok(0.into());
+                }
+                let own = world.name("ferrmes.test:down")?;
+                let next = Args::new([(depth - 1).into(), own]);
+                let below = world.call(&args.items[1], "__call__", next).await?;
+                Ok((below.int().unwrap_or_default() + 1).into())
+            })
+        }),
+    ),
+    (
+        "ferrmes.test:lose",
+        Native::Function(|_, _| Box::pin(async { Err(Error::new("builtins:KeyError", "lost")) })),
+    ),
+];
+
+/// Runs work on the event loop of a store that has the small agent.
+fn with_agent<W: Future<Output = Result> + Send + 'static>(work: impl FnOnce(World) -> W) -> Val {
+    let world = World::new([CONTEXT_NAMES, NAMES]);
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python");
+    let agent = Agent::new(move || {
+        let mut launch = run_script("python3", &folder);
+        launch.command.env("PYTHONPATH", &folder);
+        Ok(launch)
+    });
+    world.connect(Arc::new(agent));
+    let work = work(world.clone());
+    let work = async move {
+        tokio::time::timeout(Duration::from_secs(20), work)
+            .await
+            .unwrap_or_else(|_| Err(Error::new("test:TooLate", "the line does not answer")))
+    };
+    world.block_on(&Runtime::new().unwrap(), work).unwrap()
+}
+
+async fn ask(world: &World, name: &str, args: impl IntoIterator<Item = Val>) -> Result {
+    let function = world.look_up(&format!("small_agent:{name}")).await?;
+    world.run(&function, Args::new(args)).await
+}
+
+#[test]
+fn an_agent_answers_and_streams() {
+    let result = with_agent(|world| async move {
+        let hear = world.name("ferrmes.test:hear")?;
+        let agent = ask(&world, "Agent", ["Ada".into(), hear]).await?;
+        assert_eq!(world.get(&agent, "name").await?.to_text(), "Ada");
+        assert!(ask(&world, "is_agent", [agent.clone()]).await?.is_true());
+        world
+            .call(&agent, "talk", Args::new(["one two".into()]))
+            .await
+    });
+    // Another test of this file can say something at the same time.
+    let heard = HEARD.lock().unwrap().clone();
+    let heard: Vec<_> = heard.iter().filter(|word| !word.contains(' ')).collect();
+    assert_eq!(heard, ["one", "two"]);
+    let Val::Object(answer) = result else {
+        panic!()
+    };
+    assert_eq!(answer.class(), "small_agent:Answer");
+    assert_eq!(answer.get("text").unwrap().to_text(), "ONE TWO");
+}
+
+#[test]
+fn both_sides_call_each_other_in_a_call() {
+    let result = with_agent(|world| async move {
+        let down = world.name("ferrmes.test:down")?;
+        ask(&world, "nested", [6.into(), down]).await
+    });
+    assert_eq!(result.repr(), "6");
+}
+
+#[test]
+fn an_async_function_waits_and_ends_early() {
+    let steps = with_agent(|world| async move {
+        let agent = ask(&world, "Agent", ["Ada".into()]).await?;
+        let later = world.name("ferrmes.test:answer_later")?;
+        let work = world.call(&agent, "ask", Args::new([later])).await?;
+        assert_eq!(world.wait(work).await?.to_text(), "may I? yes");
+        let work = world.call(&agent, "think", Args::new([60.into()])).await?;
+        let wait_for = world.name("asyncio:wait_for")?;
+        let ended = world.run(&wait_for, Args::new([work, 0.2.into()])).await;
+        assert_eq!(ended.unwrap_err().class(), "builtins:TimeoutError");
+        world.look_up("small_agent:steps").await
+    });
+    assert_eq!(steps.repr(), "['begin', 'cancelled']");
+}
+
+#[test]
+fn an_error_stays_the_same_one() {
+    let result = with_agent(|world| async move {
+        let agent = ask(&world, "Agent", ["Ada".into()]).await?;
+        let error = world
+            .call(&agent, "refuse", Args::default())
+            .await
+            .unwrap_err();
+        assert_eq!(error.class(), "small_agent:Refused");
+        assert_eq!(error.text(), "refused: no");
+        assert!(world.is_a(&error.clone().into(), "builtins:Exception"));
+        let reason = ask(&world, "raise_again", [error.into()]).await?;
+        assert_eq!(reason.to_text(), "no");
+        ask(&world, "call_and_catch", [world.name("ferrmes.test:lose")?]).await
+    });
+    assert_eq!(result.to_text(), "caught 'lost'");
+}
+
+#[test]
+fn a_function_changes_a_list_of_the_caller() {
+    let items = with_agent(|world| async move {
+        let items: Val = [1, 2, 3].into_iter().collect();
+        let parts: Val = [("old", 1)].into_iter().collect();
+        let count = ask(&world, "add_to", [items.clone(), parts.clone()]).await?;
+        assert_eq!(count.repr(), "4");
+        Ok(Val::tuple([items, parts]))
+    });
+    assert_eq!(items.repr(), "([1, 2, 3, 4], {'old': 1, 'new': [1]})");
+}
+
+#[test]
+fn a_scope_sets_a_variable_until_its_end() {
+    let steps = with_agent(|world| async move {
+        let scope = ask(&world, "scope", ["a".into()]).await?;
+        world.call(&scope, "__enter__", Args::default()).await?;
+        assert_eq!(ask(&world, "own", []).await?.to_text(), "a");
+        // A new task has a copy of the variables.
+        let own = world.clone();
+        let task = world.start(async move { ask(&own, "own", []).await });
+        assert_eq!(world.wait(task).await?.to_text(), "a");
+        let args = Args::new([Val::None, Val::None, Val::None]);
+        world.call(&scope, "__exit__", args).await?;
+        assert_eq!(ask(&world, "own", []).await?.to_text(), "none");
+        world.look_up("small_agent:steps").await
+    });
+    assert_eq!(steps.repr(), "['enter a True', 'exit a']");
+}
+
+#[test]
+fn both_sides_have_the_variables_of_a_chat() {
+    let key = with_agent(|world| async move {
+        assert_eq!(ask(&world, "key", []).await?.to_text(), "unset");
+        let variable = world
+            .look_up("gateway.session_context:_SESSION_KEY")
+            .await?;
+        let token = world
+            .call(&variable, "set", Args::new(["chat 1".into()]))
+            .await?;
+        assert_eq!(ask(&world, "key", []).await?.to_text(), "chat 1");
+        world.call(&variable, "reset", Args::new([token])).await?;
+        assert_eq!(ask(&world, "key", []).await?.to_text(), "unset");
+        ask(&world, "set_key", ["chat 2".into()]).await?;
+        world.call(&variable, "get", Args::default()).await
+    });
+    assert_eq!(key.to_text(), "chat 2");
+}
+
+#[test]
+fn a_thread_of_python_calls_rust() {
+    let answers = with_agent(|world| async move {
+        let hear = world.name("ferrmes.test:hear")?;
+        ask(&world, "in_a_thread", [hear]).await
+    });
+    assert_eq!(answers.repr(), "['heard']");
+}

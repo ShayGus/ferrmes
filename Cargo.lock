@@ -704,6 +704,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "ferrmes-access",
+ "ferrmes-agent",
  "ferrmes-apps",
  "ferrmes-automation",
  "ferrmes-base",
@@ -711,6 +712,7 @@ dependencies = [
  "ferrmes-clients",
  "ferrmes-commands",
  "ferrmes-delivery",
+ "ferrmes-discord",
  "ferrmes-life",
  "ferrmes-objects",
  "ferrmes-profiles",
@@ -751,6 +753,23 @@ dependencies = [
  "tokio",
  "tracing",
  "unicode-width",
+]
+
+[[package]]
+name = "ferrmes-agent"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ferrmes-base",
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+ "futures-util",
+ "rustix",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
