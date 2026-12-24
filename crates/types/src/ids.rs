@@ -11,22 +11,22 @@ use uuid::Uuid;
 pub struct EmptyIdError;
 
 macro_rules! non_empty_ids {
-    ($($(#[$doc:meta])* $name:ident,)*) => {$(
+    ($storage:ty, $view:ty, $access:ident; $($(#[$doc:meta])* $name:ident,)*) => {$(
         $(#[$doc])*
         #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-        pub struct $name(String);
+        pub struct $name($storage);
 
         impl $name {
             /// # Errors
             ///
             /// If the text is empty.
-            pub fn new(text: impl Into<String>) -> Result<Self, EmptyIdError> {
+            pub fn new(text: impl Into<$storage>) -> Result<Self, EmptyIdError> {
                 let text = text.into();
                 if text.is_empty() { Err(EmptyIdError) } else { Ok(Self(text)) }
             }
 
             #[must_use]
-            pub fn as_str(&self) -> &str {
+            pub fn $access(&self) -> &$view {
                 &self.0
             }
         }
@@ -39,44 +39,41 @@ macro_rules! non_empty_ids {
             }
         }
 
+        non_empty_ids!(@extra $name, $access);
+    )*};
+    (@extra $name:ident, as_str) => {
         impl fmt::Display for $name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 f.write_str(&self.0)
             }
         }
-    )*};
+    };
+    (@extra $name:ident, as_wtf8) => {
+        impl $name {
+            #[must_use]
+            pub fn random() -> Self {
+                Self(Uuid::new_v4().simple().to_string().into())
+            }
+        }
+    };
 }
 
 non_empty_ids! {
+    String, str, as_str;
     /// A chat. Hermes calls a chat a session.
     SessionId,
     /// Where a chat comes from, for example `cli` or `telegram`.
     Source,
-    /// The id of a message that stays the same when Hermes copies the message to another row.
-    MessageUid,
-    /// The id of a tool call that stays the same. Two calls never share one, unlike a [`ToolCallId`].
-    ToolCallUid,
     /// The id that a chat app gave to a message.
     PlatformMessageId,
 }
 
-impl MessageUid {
-    #[must_use]
-    pub fn random() -> Self {
-        Self(random_id())
-    }
-}
-
-impl ToolCallUid {
-    #[must_use]
-    pub fn random() -> Self {
-        Self(random_id())
-    }
-}
-
-/// 32 hexadecimal digits that nobody can guess.
-fn random_id() -> String {
-    Uuid::new_v4().simple().to_string()
+non_empty_ids! {
+    Wtf8Buf, Wtf8, as_wtf8;
+    /// The id of a message that stays the same when Hermes copies the message to another row.
+    MessageUid,
+    /// The id of a tool call that stays the same. Two calls never share one, unlike a [`ToolCallId`].
+    ToolCallUid,
 }
 
 /// The id that a model provider gave to a tool call. A provider can use it again for a later call, or leave it empty.
@@ -122,13 +119,13 @@ mod tests {
     fn an_id_cannot_be_empty() {
         assert_eq!(SessionId::new(""), Err(EmptyIdError));
         assert_eq!(MessageUid::try_from(String::new()), Err(EmptyIdError));
-        assert_eq!(MessageUid::new("a").unwrap().as_str(), "a");
+        assert_eq!(MessageUid::new("a").unwrap().as_wtf8(), Wtf8::new("a"));
     }
 
     #[test]
     fn random_ids_differ() {
         let ids = [MessageUid::random(), MessageUid::random()];
         assert_ne!(ids[0], ids[1]);
-        assert!(ids.iter().all(|id| id.as_str().len() == 32));
+        assert!(ids.iter().all(|id| id.as_wtf8().len() == 32));
     }
 }

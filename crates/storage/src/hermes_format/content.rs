@@ -63,7 +63,7 @@ pub(crate) fn content_from_text(
         return Ok(Content::Text(text));
     };
     let json = json::or_warn(Json::parse(json), || {
-        warnings.push("Failed to decode JSON-encoded message content; returning raw string")
+        warnings.push("Failed to decode JSON-encoded message content; returning raw string");
     })?;
     Ok(json.map_or(Content::Text(text), Content::from))
 }

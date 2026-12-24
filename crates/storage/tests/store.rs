@@ -16,8 +16,9 @@ use std::{
 use ferrmes_storage::{Store, StoreError};
 use ferrmes_types::{
     AssistantMessage, BatchMessage, CallUids, Content, Effect, Message, MessageDetails, MessageId,
-    NewMessage, NewSession, OtherMessage, ProviderJson, Reasoning, Role, SessionId, Source,
-    StoredValue, SystemMessage, Timestamp, ToolCall, ToolMessage, UserMessage,
+    MessageUid, NewMessage, NewSession, OtherMessage, ProviderJson, Reasoning, Role, SessionId,
+    Source, StoredValue, SystemMessage, Timestamp, ToolCall, ToolCallUid, ToolMessage, UserMessage,
+    Wtf8Buf,
 };
 use rusqlite::Connection;
 use serde_json::json;
@@ -296,6 +297,36 @@ fn the_caller_gets_what_the_store_gave_to_each_message() {
     assert_eq!(appended[1].links.tool_calls, calls.into());
 }
 
+#[test]
+fn surrogate_halves_in_json_return_as_typed_links() {
+    let (_home, path) = home_with_session();
+    let mut store = Store::open(&path, None).unwrap();
+    let half = Wtf8Buf::from_wide(&[0xd800]);
+    let mut item = BatchMessage::from(AssistantMessage {
+        tool_calls: vec![ToolCall::from(json!({"id": "z"}))],
+        ..AssistantMessage::default()
+    });
+    item.links.absorbed = vec![
+        MessageUid::new(half.clone()).unwrap(),
+        MessageUid::new("b").unwrap(),
+    ];
+    let uid = ToolCallUid::new(half).unwrap();
+    item.links.tool_calls = [
+        (
+            "y".into(),
+            CallUids::Each(vec![uid.clone(), ToolCallUid::new("k").unwrap()]),
+        ),
+        ("z".into(), CallUids::One(uid)),
+    ]
+    .into();
+    store
+        .append_batch(&id("s"), std::slice::from_ref(&item))
+        .unwrap();
+    let read = store.messages(&id("s")).unwrap().remove(0);
+    assert_eq!(read.links, item.links);
+    assert!(read.unusual.is_empty());
+}
+
 /// Hermes adds the check sum to these messages itself. A wrong one would stay.
 #[test]
 fn a_message_with_its_own_rule_gets_no_check_sum() {
@@ -498,27 +529,39 @@ fn scalar_floats_use_the_sqlite_librarys_text_spelling() {
 }
 
 #[test]
-fn provider_values_round_trip_and_damaged_text_survives() {
+fn provider_values_and_damaged_text_are_read_as_text() {
     let (_home, path) = home_with_session();
     let mut store = Store::open(&path, None).unwrap();
-    for provider in [
-        ProviderJson::Value(json!([{"encrypted_content": "x".repeat(120_000)}]).into()),
-        ProviderJson::Text("{damaged".to_owned()),
+    let payload = "x".repeat(120_000);
+    for (provider, expected) in [
+        (
+            ProviderJson::Value(json!([{"encrypted_content": payload}]).into()),
+            format!(r#"[{{"encrypted_content": "{payload}"}}]"#),
+        ),
+        (
+            ProviderJson::Text("{damaged".to_owned()),
+            "{damaged".to_owned(),
+        ),
     ] {
-        let message = AssistantMessage {
-            reasoning: Reasoning {
-                details: Some(provider.clone()),
-                codex_reasoning_items: Some(provider.clone()),
-                codex_message_items: Some(provider),
-                ..Reasoning::default()
-            },
-            ..AssistantMessage::new("answer")
-        };
-        store.append(&id("s"), &message.clone().into()).unwrap();
+        store
+            .append(&id("s"), &with_provider(provider).into())
+            .unwrap();
         assert_eq!(
             store.messages(&id("s")).unwrap().last().unwrap().body,
-            message.into()
+            with_provider(ProviderJson::Text(expected)).into()
         );
+    }
+}
+
+fn with_provider(provider: ProviderJson) -> AssistantMessage {
+    AssistantMessage {
+        reasoning: Reasoning {
+            details: Some(provider.clone()),
+            codex_reasoning_items: Some(provider.clone()),
+            codex_message_items: Some(provider),
+            ..Reasoning::default()
+        },
+        ..AssistantMessage::new("answer")
     }
 }
 
@@ -527,16 +570,7 @@ fn provider_text_is_not_encoded_twice_when_copied() {
     let (_home, path) = home_with_session();
     let mut store = Store::open(&path, None).unwrap();
     let text = "[{ \"type\": \"reasoning\", \"text\": \"kept\" }]";
-    let provider = ProviderJson::Text(text.to_owned());
-    let message = AssistantMessage {
-        reasoning: Reasoning {
-            details: Some(provider.clone()),
-            codex_reasoning_items: Some(provider.clone()),
-            codex_message_items: Some(provider),
-            ..Reasoning::default()
-        },
-        ..AssistantMessage::new("answer")
-    };
+    let message = with_provider(ProviderJson::Text(text.to_owned()));
     store.append(&id("s"), &message.clone().into()).unwrap();
     let conn = Connection::open(&path).unwrap();
     let columns = [
@@ -573,28 +607,30 @@ fn provider_text_is_not_encoded_twice_when_copied() {
 }
 
 #[test]
-fn a_read_checkpoint_still_replaces_older_checkpoints() {
+fn copying_a_read_checkpoint_keeps_both_checkpoints() {
     let (_home, path) = home_with_session();
     let mut store = Store::open(&path, None).unwrap();
-    let message = AssistantMessage {
+    let text = r#"[{"type": "compaction", "encrypted_content": "checkpoint"}]"#;
+    let message = |items| AssistantMessage {
         reasoning: Reasoning {
-            codex_reasoning_items: Some(ProviderJson::Value(
-                json!([{"type": "compaction", "encrypted_content": "checkpoint"}]).into(),
-            )),
+            codex_reasoning_items: Some(items),
             ..Reasoning::default()
         },
         ..AssistantMessage::new("answer")
     };
+    let items = ProviderJson::Value(ferrmes_types::Json::parse(text).unwrap());
     store
-        .append_batch(&id("s"), &[message.clone().into()])
+        .append_batch(&id("s"), &[message(items).into()])
         .unwrap();
     let read = store.messages(&id("s")).unwrap().remove(0);
     store
         .append_batch(&id("s"), &[NewMessage::from(read.body).into()])
         .unwrap();
     let messages = store.messages(&id("s")).unwrap();
-    assert_eq!(messages[0].body, AssistantMessage::new("answer").into());
-    assert_eq!(messages[1].body, message.into());
+    let expected = Message::from(message(ProviderJson::Text(text.to_owned())));
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0].body, expected);
+    assert_eq!(messages[1].body, expected);
 }
 
 #[test]

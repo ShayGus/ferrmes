@@ -22,17 +22,6 @@ pub(crate) fn provider_json_to_text(
     Ok(Some(text).filter(|text| !text.is_empty()))
 }
 
-/// Reads a cell. A value must give the same text again, because Hermes gives the text of the cell to a reader.
-pub(crate) fn provider_json_from_text(text: String) -> ProviderJson {
-    if let Ok(json) = Json::parse(&text) {
-        let value = ProviderJson::Value(json);
-        if matches!(provider_json_to_text(&value), Ok(Some(again)) if again == text) {
-            return value;
-        }
-    }
-    ProviderJson::Text(text)
-}
-
 /// `not value`: Python counts zero and `False` as empty too.
 fn is_falsy(value: &Json) -> bool {
     matches!(

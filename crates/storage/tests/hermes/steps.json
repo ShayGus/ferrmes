@@ -638,5 +638,12 @@
   {"sql": "INSERT INTO messages (session_id, role, timestamp, tool_calls) VALUES ('f', 'assistant', 1.0, replace(hex(zeroblob(2150)), '00', '11') || 'e+')"},
   {"append_batch": {"chat": "e", "messages": [{"role": "assistant", "content": "new", "timestamp": 9.0, "codex_reasoning_items": [{"type": "compaction", "encrypted_content": "new"}]}]}},
   {"sql": "UPDATE sessions SET model_config = '{\"x\":' || replace(hex(zeroblob(2150)), '00', '11') || '1.}' WHERE id = 'g'"}
+ ]},
+ {"name": "fixed ids keep surrogate halves only in JSON", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append_batch": {"chat": "s", "messages": [{"role": "assistant", "content": "calls", "tool_calls": [{"id": "z"}], "absorbed_message_uids": {"$json": "[\"\\ud800\", \"b\"]"}, "tool_call_uids": {"$json": "{\"y\": [\"\\ud800\", \"k\"], \"z\": \"\\ud800\"}"}}]}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "bad id", "message_uid": {"$json": "\"\\ud800\""}}}},
+  {"append_batch": {"chat": "s", "messages": [{"role": "tool", "content": "bad reply", "tool_call_uid": {"$json": "\"\\ud800\""}}]}},
+  {"append_batch": {"chat": "s", "messages": [{"role": "assistant", "content": "call", "tool_calls": [{"id": "z"}], "tool_call_uids": {"$json": "{\"z\": \"\\ud800\"}"}}, {"role": "tool", "tool_call_id": "z", "content": "paired reply"}]}}
  ]}
 ]

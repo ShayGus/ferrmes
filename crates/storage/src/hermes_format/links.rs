@@ -1,6 +1,6 @@
 //! The fixed ids of messages and of tool calls in their cells.
 
-use ferrmes_types::{CallUids, Json, JsonObject, MessageUid, ToolCallUid, ToolCallUids, Wtf8Buf};
+use ferrmes_types::{CallUids, Json, JsonObject, MessageUid, ToolCallUid, ToolCallUids};
 
 /// Ids that one cell keeps as JSON.
 pub(crate) trait StoredLinks: Default {
@@ -13,14 +13,14 @@ pub(crate) trait StoredLinks: Default {
 /// The messages that Hermes joined into one.
 impl StoredLinks for Vec<MessageUid> {
     fn to_json(&self) -> Option<Json> {
-        let uids = self.iter().map(|uid| Json::from(uid.as_str()));
+        let uids = self.iter().map(|uid| Json::from(uid.as_wtf8()));
         (!self.is_empty()).then(|| uids.collect())
     }
 
     fn from_json(json: &Json) -> Option<Self> {
         let uids = json.to_items()?;
         uids.iter()
-            .map(|uid| MessageUid::new(text(uid)?).ok())
+            .map(|uid| MessageUid::new(uid.to_text()?).ok())
             .collect()
     }
 }
@@ -30,8 +30,8 @@ impl StoredLinks for ToolCallUids {
     fn to_json(&self) -> Option<Json> {
         let uids = self.iter().map(|(id, uids)| {
             let uids = match uids {
-                CallUids::One(uid) => uid.as_str().into(),
-                CallUids::Each(uids) => uids.iter().map(|uid| Json::from(uid.as_str())).collect(),
+                CallUids::One(uid) => uid.as_wtf8().into(),
+                CallUids::Each(uids) => uids.iter().map(|uid| Json::from(uid.as_wtf8())).collect(),
             };
             (id.as_wtf8().to_owned(), uids)
         });
@@ -39,7 +39,7 @@ impl StoredLinks for ToolCallUids {
     }
 
     fn from_json(json: &Json) -> Option<Self> {
-        let uid = |json: &Json| ToolCallUid::new(text(json)?).ok();
+        let uid = |json: &Json| ToolCallUid::new(json.to_text()?).ok();
         let uids = json.to_object()?;
         uids.iter()
             .map(|(id, uids)| {
@@ -51,8 +51,4 @@ impl StoredLinks for ToolCallUids {
             })
             .collect()
     }
-}
-
-fn text(json: &Json) -> Option<String> {
-    json.to_text().map(Wtf8Buf::into_string)?.ok()
 }

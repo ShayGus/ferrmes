@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use ferrmes_types::{
     Effect, Json, MessageDetails, MessageId, MessageLinks, MessageUid, PlatformMessageId,
-    ProviderJson, Reasoning, SessionId, Timestamp, ToolCall, ToolCallUid,
+    ProviderJson, Reasoning, SessionId, Timestamp, ToolCall, Wtf8,
 };
 use rusqlite::{Transaction, ffi, named_params};
 
@@ -48,15 +48,13 @@ impl NewRow<'_> {
             let json = fields.reasoning.and_then(field);
             json.map_or(Ok(None), provider_json_to_text)
         };
-        let call_id = fields.call_id.map(|id| id.as_wtf8().as_str());
-        let call_id = call_id.transpose().map_err(|_| StoreError::HalfCharacter)?;
         let id = tx
             .prepare_cached(INSERT)?
             .insert(named_params! {
                 ":session_id": self.session.as_str(),
                 ":role": fields.role.as_str(),
                 ":content": content,
-                ":tool_call_id": call_id,
+                ":tool_call_id": fields.call_id.map(|id| sql_text(id.as_wtf8())).transpose()?,
                 ":tool_calls": tool_calls,
                 ":tool_name": fields.tool_name,
                 ":effect_disposition": fields.effect.map(Effect::as_str),
@@ -75,10 +73,10 @@ impl NewRow<'_> {
                 ":display_kind": details.display_kind,
                 ":display_metadata": self.display_metadata().as_ref().map(Json::as_str),
                 ":display_identity": identity,
-                ":message_uid": self.uid.as_str(),
+                ":message_uid": sql_text(self.uid.as_wtf8())?,
                 ":absorbed_message_uids": links.absorbed.to_json().as_ref().map(Json::as_str),
                 ":tool_call_uids": links.tool_calls.to_json().as_ref().map(Json::as_str),
-                ":tool_call_uid": links.answered_call.as_ref().map(ToolCallUid::as_str),
+                ":tool_call_uid": links.answered_call.as_ref().map(|uid| sql_text(uid.as_wtf8())).transpose()?,
             })
             .map_err(|error| self.insert_error(error))?;
         take_own_place(tx, id)?;
@@ -111,4 +109,8 @@ fn take_own_place(tx: &Transaction<'_>, id: i64) -> rusqlite::Result<()> {
     )?
     .execute([id])?;
     Ok(())
+}
+
+fn sql_text(text: &Wtf8) -> Result<&str, StoreError> {
+    text.as_str().map_err(|_| StoreError::HalfCharacter)
 }

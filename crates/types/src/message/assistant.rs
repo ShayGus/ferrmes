@@ -57,8 +57,8 @@ pub struct Reasoning {
 
 /// JSON that only its provider understands, for example encrypted thinking.
 ///
-/// Hermes stores a value as `json.dumps` writes it, and a text as it is. A read gives a [`Value`](Self::Value) only if
-/// Hermes would write the same text for it. So a message that is read and saved again keeps each character.
+/// Hermes stores a value as `json.dumps` writes it and text as it is. A transcript read always returns
+/// [`Text`](Self::Text), even for a stored list of checkpoints.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProviderJson {
     Value(Json),

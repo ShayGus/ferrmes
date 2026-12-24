@@ -173,13 +173,12 @@ struct MessageStep {
     api_content: Option<String>,
     display_kind: Option<String>,
     display_metadata: Option<Given>,
-    message_uid: Option<String>,
+    message_uid: Option<Given>,
     #[serde(default)]
     data_use: Vec<String>,
-    #[serde(default)]
-    absorbed_message_uids: Vec<String>,
+    absorbed_message_uids: Option<Given>,
     tool_call_uids: Option<Given>,
-    tool_call_uid: Option<String>,
+    tool_call_uid: Option<Given>,
 }
 
 /// Hermes takes an empty id as a missing one. The types of Rust have no empty id, so it becomes `None` here.
@@ -212,7 +211,9 @@ impl MessageStep {
             message: NewMessage {
                 body: message.into_role_type(),
                 timestamp: self.timestamp.map(Timestamp::from_secs_f64),
-                uid: self.message_uid.and_then(|uid| MessageUid::new(uid).ok()),
+                uid: self
+                    .message_uid
+                    .and_then(|uid| MessageUid::new(uid.json().to_text()?).ok()),
                 details: MessageDetails {
                     platform_message_id: self
                         .platform_message_id
@@ -227,8 +228,10 @@ impl MessageStep {
             links: MessageLinks {
                 absorbed: self
                     .absorbed_message_uids
+                    .and_then(|uids| uids.json().to_items())
+                    .unwrap_or_default()
                     .into_iter()
-                    .filter_map(|uid| MessageUid::new(uid).ok())
+                    .filter_map(|uid| MessageUid::new(uid.to_text()?).ok())
                     .collect(),
                 tool_calls: tool_call_uids
                     .iter()
@@ -236,7 +239,7 @@ impl MessageStep {
                     .collect(),
                 answered_call: self
                     .tool_call_uid
-                    .and_then(|uid| ToolCallUid::new(uid).ok()),
+                    .and_then(|uid| ToolCallUid::new(uid.json().to_text()?).ok()),
             },
             data_use: self.data_use,
         }
@@ -244,7 +247,7 @@ impl MessageStep {
 }
 
 fn call_uids(uids: &Json) -> Option<CallUids> {
-    let uid = |json: &Json| ToolCallUid::new(json.to_text()?.into_string().ok()?).ok();
+    let uid = |json: &Json| ToolCallUid::new(json.to_text()?).ok();
     match uids.to_items() {
         Some(uids) => uids
             .iter()
@@ -503,10 +506,10 @@ fn shown_message(stored: &StoredMessage) -> Value {
         "api_content": details.api_content,
         "display_kind": details.display_kind,
         "display_metadata": shown_object(&details.display_metadata),
-        "message_uid": stored.uid.as_ref().map(MessageUid::as_str),
+        "message_uid": stored.uid.as_ref().map(|uid| uid.as_wtf8().as_str().unwrap()),
         "absorbed_message_uids": absorbed_text(&links.absorbed),
         "tool_call_uids": call_uids_text(&links.tool_calls),
-        "tool_call_uid": links.answered_call.as_ref().map(ToolCallUid::as_str),
+        "tool_call_uid": links.answered_call.as_ref().map(|uid| uid.as_wtf8().as_str().unwrap()),
     });
     let body = match stored.body.clone() {
         Message::System(message) => OtherMessage::new(Role::System, message.content),
@@ -530,7 +533,7 @@ fn shown_message(stored: &StoredMessage) -> Value {
     let provider_json = |json: Option<ProviderJson>| {
         json.map(|json| match json {
             ProviderJson::Text(text) => text,
-            ProviderJson::Value(json) => json.to_string(),
+            ProviderJson::Value(_) => panic!("a transcript returns provider text"),
         })
     };
     let of_role = json!({
@@ -562,12 +565,12 @@ fn shown_message(stored: &StoredMessage) -> Value {
 
 /// Hermes gives the text of the cell to a reader.
 fn absorbed_text(uids: &[MessageUid]) -> Option<String> {
-    let json: Json = uids.iter().map(|uid| Json::from(uid.as_str())).collect();
+    let json: Json = uids.iter().map(|uid| Json::from(uid.as_wtf8())).collect();
     (!uids.is_empty()).then(|| json.to_string())
 }
 
 fn call_uids_text(uids: &ToolCallUids) -> Option<String> {
-    let uid = |uid: &ToolCallUid| Json::from(uid.as_str());
+    let uid = |uid: &ToolCallUid| Json::from(uid.as_wtf8());
     let object: JsonObject = uids
         .iter()
         .map(|(id, uids)| {

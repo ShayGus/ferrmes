@@ -9,7 +9,7 @@ use rusqlite::types::ValueRef;
 use crate::{
     StoreError,
     columns::{Cells, is_truthy},
-    hermes_format::{StoredLinks, content_from_text, json, provider_json_from_text},
+    hermes_format::{StoredLinks, content_from_text, json},
 };
 
 pub(super) fn message(
@@ -80,7 +80,7 @@ fn tool_calls(
         return Ok(Vec::new());
     }
     let json = json::or_warn(json::from_cell(cell), || {
-        warnings.push("Failed to deserialize tool_calls in get_messages, falling back to []")
+        warnings.push("Failed to deserialize tool_calls in get_messages, falling back to []");
     })?;
     let json = json.unwrap_or_else(|| Json::from_iter::<[Json; 0]>([]));
     let items = json.to_items().unwrap_or_default();
@@ -94,7 +94,7 @@ fn provider_json(
     cells: &mut Cells<'_>,
     column: &'static str,
 ) -> rusqlite::Result<Option<ProviderJson>> {
-    Ok(cells.text(column)?.map(provider_json_from_text))
+    Ok(cells.text(column)?.map(ProviderJson::Text))
 }
 
 fn timestamp(cells: &mut Cells<'_>) -> rusqlite::Result<Option<Timestamp>> {
