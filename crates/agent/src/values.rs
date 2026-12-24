@@ -14,6 +14,13 @@ use crate::{
     scope,
 };
 
+/// The classes of functions.
+const FUNCTIONS: [&str; 3] = [
+    "builtins:builtin_function_or_method",
+    "builtins:function",
+    "builtins:method",
+];
+
 /// The methods with two underscores that a stand-in in Python can have.
 const SPECIAL: [&str; 27] = [
     "__aenter__",
@@ -170,7 +177,9 @@ impl<'a> Writer<'a> {
             }
             _ => {}
         }
-        if let Some(name) = self.world.name_of(value) {
+        // The module of a chat app is not in Python, so its classes and functions stay here.
+        let name = self.world.name_of(value);
+        if let Some(name) = name.filter(|name| !name.starts_with("plugins.platforms.")) {
             if self.world.class_of(value) == "builtins:type" {
                 return json!({"$class": name});
             }
@@ -194,7 +203,7 @@ impl<'a> Writer<'a> {
     fn keep(&mut self, object: &Arc<dyn Object>, value: &Val) -> Value {
         let class = object.class();
         let mut parts = json!({"$rs": self.objects.give(object), "class": class});
-        if ["builtins:function", "builtins:method"].contains(&class) {
+        if FUNCTIONS.contains(&class) {
             for (part, field) in [("name", "__qualname__"), ("async", "__is_async__")] {
                 if let Some(found) = self.now(value, field).filter(Val::is_true) {
                     parts[part] = self.value(&found);
@@ -212,8 +221,11 @@ impl<'a> Writer<'a> {
             let (items, named) = self.args(&args);
             parts["make"] = json!([make, items, named]);
         } else if self.objects.is_new_class(class) {
+            let is_type = class == "builtins:type";
             let has = |name: &&str| {
-                object.has(name) || self.now(value, name).is_some() && !name.ends_with("r__")
+                is_type && **name == *"__call__"
+                    || object.has(name)
+                    || self.now(value, name).is_some() && !name.ends_with("r__")
             };
             let special: Vec<_> = SPECIAL.iter().copied().filter(has).collect();
             self.classes.insert(

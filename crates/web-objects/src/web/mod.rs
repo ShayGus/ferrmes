@@ -8,10 +8,10 @@ mod router;
 mod tests;
 
 use ferrmes_net::server;
-use ferrmes_objects::{Args, Error, Names, Native, Val};
+use ferrmes_objects::{Args, Error, Names, Native, Object, Val};
 
 use crate::{
-    common::{given, pairs, text_of},
+    common::{given, pairs, raise, text_of},
     headers::Headers,
 };
 
@@ -21,6 +21,14 @@ pub(crate) const NAMES: Names = &[
         Native::Class {
             bases: &[],
             make: |args, _| Box::pin(async move { Ok(app::application(&args)) }),
+        },
+    ),
+    // Only the parent of `AppRunner`.
+    (
+        "aiohttp.web_runner:BaseRunner",
+        Native::Class {
+            bases: &[],
+            make: |_, _| Box::pin(async { Err(raise("builtins:TypeError", "abstract class")) }),
         },
     ),
     (
@@ -43,6 +51,17 @@ pub(crate) const NAMES: Names = &[
         Native::Function(|args, _| {
             Box::pin(async move { Ok(args.get(0, "f").cloned().unwrap_or_default()) })
         }),
+    ),
+    (
+        "aiohttp.helpers:RequestKey",
+        Native::Class {
+            bases: &[],
+            make: |args, _| {
+                Box::pin(
+                    async move { Ok(Val::object(RequestKey(args.text(0, "name")?.to_owned()))) },
+                )
+            },
+        },
     ),
     (
         "aiohttp.web_request:Request",
@@ -171,4 +190,17 @@ fn refused(status: u16, args: &Args) -> Error {
 fn too_large(most: &Val) -> Error {
     let text = format!("Maximum request body size {} exceeded.", most.to_text());
     refused(413, &Args::default().with("text", text))
+}
+
+/// `RequestKey`: a key of `request[key]` that is only equal to itself.
+struct RequestKey(String);
+
+impl Object for RequestKey {
+    fn class(&self) -> &'static str {
+        "aiohttp.helpers:RequestKey"
+    }
+
+    fn repr(&self) -> Option<String> {
+        Some(format!("<RequestKey({})>", self.0))
+    }
 }

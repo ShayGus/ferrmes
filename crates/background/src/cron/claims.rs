@@ -129,6 +129,11 @@ pub async fn is_running_here(near: &Live<'_>, id: &str) -> Done<bool> {
     }
 }
 
+/// The name of the lock that belongs to one job of one store.
+pub fn fence_key(store: &Store<'_>, id: &str) -> String {
+    format!("{}::{id}", files::resolve(&store.paths.folder).display())
+}
+
 /// `with _fire_job_lock(id) as acquired`: only one program works on the claim of this job. The work gets whether the
 /// lock is there.
 pub async fn with_fence<T>(
@@ -137,8 +142,7 @@ pub async fn with_fence<T>(
     work: impl AsyncFnOnce(bool) -> Done<T>,
 ) -> Done<T> {
     let near = &store.near;
-    let folder = files::resolve(&store.paths.folder);
-    let key = format!("{}::{id}", folder.display());
+    let key = fence_key(store, id);
     let new = super::store::made(near, "threading:RLock").await?;
     let threads = near
         .other("cron.jobs:_fire_fence_locks")

@@ -424,7 +424,7 @@ impl Object for Loop {
                     Val::None
                 }
                 "remove_signal_handler" => {
-                    let number = args.need(0, "sig")?.int().unwrap_or_default();
+                    let number = signal_number(&args)?;
                     lock(&HANDLERS).retain(|(known, _)| *known != number);
                     true.into()
                 }
@@ -440,8 +440,17 @@ impl Object for Loop {
 /// The function for each signal.
 static HANDLERS: Mutex<Vec<(i128, (Val, Args))>> = Mutex::new(Vec::new());
 
+/// The number of a signal. `signal.SIGTERM` is a member of an enumeration of whole numbers.
+fn signal_number(args: &Args) -> Result<i128> {
+    let number = match args.need(0, "sig")? {
+        Val::Object(member) => member.key().and_then(|value| value.int()),
+        number => number.int(),
+    };
+    number.ok_or_else(|| Error::new("builtins:TypeError", "sig must be an int"))
+}
+
 fn add_signal_handler(mut args: Args, world: &World) -> Result<()> {
-    let number = args.need(0, "sig")?.int().unwrap_or_default();
+    let number = signal_number(&args)?;
     let function = args.need(1, "callback")?.clone();
     args.items.drain(..2);
     let mut handlers = lock(&HANDLERS);

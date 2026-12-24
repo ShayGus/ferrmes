@@ -4,21 +4,16 @@
 //! picks its own certificates, so it connects to a [`bridge`] in this program, and our web client goes on to Discord
 //! from there. Each [`Link`] is one connection. Which end opens a new one is as in `Client.connect` of `discord.py`.
 
+use crate::bridge::{self, BROKEN};
 use crate::error::{Error, Kind, Result};
-use crate::net::{Frame, Net, Socket};
-use futures_util::{SinkExt, StreamExt};
+use crate::net::Net;
+use futures_util::StreamExt;
 use serde_json::Value;
-use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
-use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
 use tokio::time::Instant;
-use tokio_tungstenite::tungstenite::{
-    Error as Broken, Message,
-    protocol::{CloseFrame, WebSocketConfig},
-};
 use twilight_gateway::{
     CloseFrame as Goodbye, Command, ConfigBuilder, Intents, Message as Heard, MessageSender, Shard,
     ShardId, ShardState, queue::InMemoryQueue,
@@ -36,8 +31,6 @@ pub const GATEWAY: &str = "wss://gateway.discord.gg/";
 const LONGEST_SILENCE: Duration = Duration::from_mins(1);
 /// The most members of a server with which Discord sends all of them at the start.
 const LARGE: u64 = 250;
-/// The code of a connection that broke without a close.
-const BROKEN: u16 = 1006;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -128,7 +121,7 @@ impl Link {
                 std::env::consts::OS,
             ))
             .large_threshold(LARGE)
-            .proxy_url(bridge(socket, is_there.clone()).await?)
+            .proxy_url(bridge::to(socket, is_there.clone()).await?)
             .queue(queue);
         if let Session {
             id: Some(id),
@@ -340,68 +333,6 @@ fn after_close(own: Option<u16>, code: u16, reason: &str) -> End {
     }
     tracing::debug!("Websocket closed with {last} ({reason}), cannot reconnect.");
     End::Failed(Error::connection_closed(Some(last)))
-}
-
-/// The address in this program that leads to `far`, for one connection. Only this computer can reach it.
-/// `is_there` ends with the connection.
-async fn bridge(far: Socket, mut is_there: watch::Receiver<()>) -> Result<String> {
-    let wrong = |error: std::io::Error| Error::new(Kind::Connection, error.to_string());
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-        .await
-        .map_err(wrong)?;
-    let address = listener.local_addr().map_err(wrong)?;
-    tokio::spawn(async move {
-        let passed = tokio::select! {
-            near = listener.accept() => match near {
-                Ok((near, _)) => join(near, &far).await,
-                Err(error) => Err(error.into()),
-            },
-            _ = is_there.changed() => Err(Broken::ConnectionClosed),
-        };
-        if let Err(error) = passed {
-            tracing::debug!("The live connection to Discord ended: {error}");
-            far.abort();
-        }
-    });
-    Ok(format!("ws://{address}"))
-}
-
-/// Passes the frames on in both directions. An error is an end without a close.
-async fn join(near: TcpStream, far: &Socket) -> std::result::Result<(), Broken> {
-    let limits = WebSocketConfig::default()
-        .max_message_size(None)
-        .max_frame_size(None);
-    let mut near = tokio_tungstenite::accept_async_with_config(near, Some(limits)).await?;
-    loop {
-        tokio::select! {
-            frame = far.next() => match frame {
-                Frame::Text(text) => near.send(Message::text(text)).await?,
-                Frame::Binary(data) => near.send(Message::binary(data)).await?,
-                Frame::Closed { code: BROKEN, .. } => return Err(Broken::ConnectionClosed),
-                Frame::Closed { code, reason } => {
-                    let frame = CloseFrame { code: code.into(), reason: reason.into() };
-                    near.close(Some(frame)).await?;
-                    // The answer to the close.
-                    while near.next().await.is_some_and(|frame| frame.is_ok()) {}
-                    return Ok(());
-                }
-            },
-            frame = near.next() => match frame.ok_or(Broken::ConnectionClosed)?? {
-                Message::Text(text) => {
-                    if far.send_text(text.to_string()).await.is_err() {
-                        tracing::debug!("The live connection to Discord ended.");
-                    }
-                }
-                Message::Close(frame) => {
-                    far.close(frame.map_or(1000, |frame| frame.code.into())).await;
-                    // Reading sends the answer to the close.
-                    while near.next().await.is_some_and(|frame| frame.is_ok()) {}
-                    return Ok(());
-                }
-                _ => {}
-            },
-        }
-    }
 }
 
 /// The pause before a new try after an error: random, and each time up to twice as long.
@@ -620,7 +551,7 @@ mod tests {
         assert_eq!(said(&mut gateway).await["op"], 6);
         assert_eq!(
             gateway.line(),
-            "GET ws://later.invalid/?v=10&encoding=json&compress=zstd-stream"
+            "GET http://later.invalid/?v=10&encoding=json&compress=zstd-stream"
         );
         gateway.send_packed(&json!({"op": 0, "t": "RESUMED", "s": 10, "d": {}}));
         assert_eq!(link.next().await.unwrap().name, "RESUMED");

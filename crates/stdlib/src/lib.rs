@@ -6,15 +6,11 @@
 //!
 //! A method of an object is a name too: `pathlib:Path.exists` gets the path as its first argument.
 
-#![expect(
-    dead_code,
-    reason = "the parts for processes, JSON and patterns use them"
-)]
-
 mod arguments;
 pub mod atexit;
 mod base64;
 mod clock;
+pub mod code;
 mod collections;
 mod contextlib;
 mod copy;
@@ -22,6 +18,7 @@ mod datetime;
 mod descriptors;
 pub mod environ;
 mod errors;
+mod faulthandler;
 mod fcntl;
 mod fnmatch;
 mod forms;
@@ -39,15 +36,17 @@ mod os;
 mod os_path;
 mod pathlib;
 mod prelude;
+mod psutil;
 mod queue;
 mod random;
 mod re;
 mod record;
 mod shutil;
 mod signal;
-mod socket;
+pub mod socket;
 mod sqlite3;
 mod stat;
+mod streams;
 mod subprocess;
 pub mod sys;
 mod system;
@@ -56,7 +55,7 @@ mod texts;
 mod time;
 mod traceback;
 mod types;
-mod urllib_parse;
+pub mod urllib_parse;
 mod weakref;
 
 use ferrmes_objects::Names;
@@ -70,6 +69,7 @@ pub static NAMES: &[Names] = &[
     copy::NAMES,
     datetime::NAMES,
     environ::NAMES,
+    faulthandler::NAMES,
     fcntl::NAMES,
     fnmatch::NAMES,
     functools::NAMES,
@@ -83,6 +83,8 @@ pub static NAMES: &[Names] = &[
     os::NAMES,
     os_path::NAMES,
     pathlib::NAMES,
+    psutil::NAMES,
+    psutil::WORDS,
     queue::NAMES,
     random::NAMES,
     re::NAMES,
@@ -92,7 +94,20 @@ pub static NAMES: &[Names] = &[
     sqlite3::ALL[1],
     socket::CONSTANTS,
     socket::NAMES,
+    socket::CONSTANTS,
+    socket::NAMES,
+    signal::NAMES,
+    sqlite3::ALL[0],
+    sqlite3::ALL[1],
+    socket::CONSTANTS,
+    socket::NAMES,
+    socket::CONSTANTS,
+    socket::NAMES,
+    signal::NAMES,
+    sqlite3::ALL[0],
+    sqlite3::ALL[1],
     stat::NAMES,
+    streams::NAMES,
     subprocess::NAMES,
     sys::NAMES,
     system::ERRNO,
@@ -105,3 +120,16 @@ pub static NAMES: &[Names] = &[
     urllib_parse::NAMES,
     weakref::NAMES,
 ];
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    #[test]
+    fn no_name_is_there_twice() {
+        let mut names = HashSet::new();
+        for (name, _) in super::NAMES.iter().copied().flatten() {
+            assert!(names.insert(*name), "{name}");
+        }
+    }
+}

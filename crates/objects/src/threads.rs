@@ -19,12 +19,11 @@ use tokio::{
 };
 
 use crate::{
-    Args, Context, Error, Names, Native, Object, Result, Table, Val, World,
+    Args, Context, Dict, Error, Names, Native, Object, Result, Val, World,
     asyncio::seconds,
     builtins::{class, work},
     classes::Instance,
     steps::Items,
-    table::of_name,
     task::{self, Here, Task},
     value::lock,
 };
@@ -617,9 +616,16 @@ impl Object for Condition {
     }
 }
 
-/// `threading.local`.
+/// `threading.local`: each thread has its own `__dict__`.
 #[derive(Default)]
-struct Local(Mutex<HashMap<u64, Table>>);
+struct Local(Mutex<HashMap<u64, Arc<Dict>>>);
+
+impl Local {
+    fn own(&self) -> Arc<Dict> {
+        let mut all = lock(&self.0);
+        Arc::clone(all.entry(task::here().thread).or_default())
+    }
+}
 
 impl Object for Local {
     fn class(&self) -> &'static str {
@@ -627,31 +633,21 @@ impl Object for Local {
     }
 
     fn get(&self, name: &str) -> Option<Val> {
-        let all = lock(&self.0);
-        let own = all.get(&task::here().thread);
+        let own = self.own();
         if name == "__dict__" {
-            let own = own
-                .into_iter()
-                .flatten()
-                .map(|(name, value)| (name.0.clone(), value.clone()));
-            return Some(own.collect());
+            return Some(Val::Dict(own));
         }
-        of_name(own?, name).cloned()
+        own.get(name)
     }
 
     fn set(&self, name: &str, value: Val) -> bool {
-        lock(&self.0)
-            .entry(task::here().thread)
-            .or_default()
-            .insert(name.into(), value);
+        self.own().put(name, value);
         true
     }
 
     fn remove(&self, name: &str) -> bool {
         let key = crate::Key::from(name);
-        lock(&self.0)
-            .get_mut(&task::here().thread)
-            .is_some_and(|own| own.shift_remove(&key).is_some())
+        self.own().items().shift_remove(&key).is_some()
     }
 }
 
@@ -884,6 +880,8 @@ pub(crate) const NAMES: Names = &[
             count(&args, 1)
         ))),
     ),
+    // The class of `threading.Lock` says this name of itself.
+    ("_thread:lock", Native::Same("threading:Lock")),
     (
         "threading:RLock",
         class!([], |_, _| Ok(Val::object(OwnGate::default()))),
