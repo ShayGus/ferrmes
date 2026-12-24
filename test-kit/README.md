@@ -68,7 +68,7 @@ python3 oracle/oracle.py record venv/bin/hermes                     # run new ca
 ```
 
 `record` runs each case two times and saves it only if both results are the same. It never changes a saved result. To record a case again, first remove it from the file.
-`check` makes a second Hermes with the packages of `venv`, and runs `ferrmes swap on` for it. So it tests what a person gets, and it needs the setup from above. `telegram.py`, `false_slack.py` and `false_discord.py` are false servers for the cases with chat apps, and `false_hosts/` lets the libraries of Slack and Discord find them. `cargo test --locked --test oracle -- --ignored` runs all cases too. A plain `cargo test` shows this test as ignored, because it needs the setup and about 10 minutes.
+`check` makes a second Hermes with the packages of `venv`, and runs `ferrmes swap on` for it. So it tests what a person gets, and it needs the setup from above. `telegram.py`, `false_slack.py` and `false_discord.py` are false servers for the cases with chat apps, and `false_hosts/` lets the libraries of Slack and Discord find them. `false_phone_apps.py` and `false_team_apps.py` have WhatsApp, WhatsApp Cloud, Signal, Email, Mattermost, Buzz and A2A. Two of them need more programs: WhatsApp needs the Node.js of Hermes in `tools`, and the mail server `false_mail.py` needs `uv`, which gets the packages `aiosmtpd` and `pymap` for it. `cargo test --locked --test oracle -- --ignored` runs all cases too. A plain `cargo test` shows this test as ignored, because it needs the setup and about 10 minutes.
 
 ## The library of Slack
 
