@@ -4,30 +4,15 @@
 //! the gateway. Behind it, the Python program of the installed Hermes runs the whole original gateway ([`program`]),
 //! and asks Rust for each function that Rust has ([`rules`]). PORTING.md says what is Rust and what is still Python.
 
-mod access;
-mod address;
-mod apps;
-mod automation;
 #[cfg(test)]
 mod bridge;
-mod busy;
-mod clients;
-mod commands;
-mod delivery;
-mod files;
-mod life;
-mod pattern;
-mod profiles;
+mod pieces;
 mod program;
-mod python;
-mod relay;
-mod rules;
 mod swap;
-mod text;
-mod time;
-mod turn;
-mod web;
 
+use ferrmes_base::{files, rules};
+#[cfg(test)]
+use ferrmes_delivery::delivery;
 use std::{ffi::OsString, process::ExitStatus};
 
 pub(crate) use rules::log::{is_in_a_call, layer as lines_for_hermes};

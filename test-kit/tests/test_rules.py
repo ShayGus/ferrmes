@@ -10,7 +10,7 @@ import types
 import unittest
 from pathlib import Path
 
-SOURCE = Path(__file__).resolve().parents[2] / "src" / "gateway" / "rules"
+SOURCE = Path(__file__).resolve().parents[2] / "crates/base/src/rules"
 
 
 def load(name):
@@ -25,6 +25,7 @@ rules = load("rules")
 
 HERMES = '''
 import asyncio
+import contextlib
 import logging
 
 logger = logging.getLogger("hermes_part")
@@ -36,6 +37,16 @@ class Counter:
     async def last(self): ...
     async def dotted(self, event): ...
     async def steps(self): ...
+
+    def give(self):
+        yield
+
+    @contextlib.contextmanager
+    def lent(self):
+        yield
+
+    async def give_later(self):
+        yield
 
     def show(self):
         self.number += 1
@@ -81,7 +92,8 @@ class RulesTest(unittest.TestCase):
         self.hermes = types.ModuleType("hermes_part")
         exec(HERMES, vars(self.hermes))
         self.sent = []
-        needs = {"count": ["number"], "last": [], "dotted": [".event.internal", ".event.missing"], "steps": []}
+        needs = {"count": ["number"], "last": [], "dotted": [".event.internal", ".event.missing"], "steps": [],
+                 "give": [], "lent": [], "give_later": []}
         table = {f"hermes_part:Counter.{name}": {"needs": needs[name], "in_step": name == "steps", "alone": False, "kept": []} for name in needs}
         rules.RULES = self.rules = rules.Rules(table, self.take)
         self.rules.install("hermes_part", vars(self.hermes))
@@ -302,6 +314,56 @@ class RulesTest(unittest.TestCase):
             with self.subTest(name), self.assertRaises(ValueError):
                 asyncio.run(getattr(self.counter, name)())
             self.assertEqual(self.counter.number, "bad")
+
+    def test_a_generator_gives_values_and_hears_what_its_caller_does(self):
+        def rust(message):
+            if "name" in message or message.get("ok") == "more":
+                yield {"call": len(self.sent), "yield": {"$tuple": [1, "a"]}, "set": {"self.number": len(self.sent)}}
+            elif "error" in message:
+                yield {"error": message["error"], "set": {"self.number": "closed"}}
+            else:
+                yield {"ok": "end", "set": {}}
+
+        self.rust = rust
+        steps = self.counter.give()
+        self.assertEqual(self.sent, [])  # as in Python, nothing runs before the first step
+        self.assertEqual(next(steps), (1, "a"))
+        self.assertEqual(self.counter.number, 1)
+        self.assertEqual(steps.send("more"), (1, "a"))
+        with self.assertRaises(StopIteration) as end:
+            next(steps)
+        self.assertEqual(end.exception.value, "end")
+        steps = self.counter.give()
+        next(steps)
+        steps.close()
+        self.assertEqual(self.counter.number, "closed")
+
+    def test_a_scope_of_rust_gets_the_error_of_its_body(self):
+        def rust(message):
+            if "name" in message:
+                yield {"call": 1, "yield": "it"}
+            elif "error" in message:
+                yield {"ok": None, "set": {"self.number": message["error"]["args"][0]}}
+
+        self.rust = rust
+        with self.counter.lent() as thing:
+            self.assertEqual(thing, "it")
+            raise OSError("gone")
+        self.assertEqual(self.counter.number, "gone")
+
+    def test_an_async_generator_gives_values(self):
+        def rust(message):
+            if message.get("result") != 2:
+                yield {"call": message.get("result", 0) + 1, "yield": "x"}
+            else:
+                yield {"ok": None, "set": {}}
+
+        self.rust = rust
+
+        async def read():
+            return [value async for value in self.counter.give_later()]
+
+        self.assertEqual(asyncio.run(read()), ["x", "x"])
 
     def test_an_exit_of_the_program_goes_to_the_caller_and_not_to_the_event_loop(self):
         async def run():

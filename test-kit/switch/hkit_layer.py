@@ -117,6 +117,12 @@ class TestRules(Rules):
     async def ask_in_step(self, name, args, home):
         return await (self.not_in_rust(name, args, home) if self.is_replaced(name) else super().ask_in_step(name, args, home))
 
+    def steps(self, name, args, home):
+        return self.not_in_rust(name, args, home) if self.is_replaced(name) else super().steps(name, args, home)
+
+    def async_steps(self, name, args, home):
+        return self.not_in_rust(name, args, home) if self.is_replaced(name) else super().async_steps(name, args, home)
+
     def is_replaced(self, name):
         """Whether the test put something else in the place of a part of this function. Rust does not see that."""
         if not self.table[name]["alone"]:

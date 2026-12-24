@@ -1,0 +1,23 @@
+[package]
+name = "ferrmes-clients"
+description = "A part of ferrmes. The clients of the gateway that are no chat app."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-base.workspace = true
+ferrmes-access.workspace = true
+ferrmes-commands.workspace = true
+ferrmes-busy.workspace = true
+ferrmes-turn.workspace = true
+base64.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tracing.workspace = true
