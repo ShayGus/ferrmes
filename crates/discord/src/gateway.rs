@@ -473,7 +473,7 @@ impl Backoff {
         }
         self.last = now;
         self.step = (self.step + 1).min(10);
-        crate::limits::seconds(random * 2_f64.powi(self.step))
+        crate::seconds(random * 2_f64.powi(self.step))
     }
 }
 

@@ -299,6 +299,7 @@ class Rules:
         # Hermes looks at the names of the arguments before it calls some functions.
         kind = inspect.Parameter.POSITIONAL_OR_KEYWORD
         function.__signature__ = inspect.Signature([inspect.Parameter(name, kind) for name in parameters])
+        function.__name__ = name.rpartition(".")[2]  # discord.py takes an event from the name of the function
         return function
 
     def leave(self):

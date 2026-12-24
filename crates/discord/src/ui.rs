@@ -518,7 +518,7 @@ impl View {
     fn renew(&self) {
         *lock(&self.expiry) = self
             .timeout()
-            .map(|time| Instant::now() + crate::limits::seconds(time));
+            .map(|time| Instant::now() + crate::seconds(time));
     }
 
     pub fn is_finished(&self) -> bool {

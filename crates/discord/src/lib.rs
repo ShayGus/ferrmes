@@ -11,7 +11,6 @@ pub mod error;
 pub mod gateway;
 pub mod http;
 pub mod interaction;
-pub mod limits;
 pub mod message;
 pub mod model;
 pub mod net;
@@ -27,4 +26,9 @@ const EPOCH: i64 = 1_420_070_400_000;
 /// When a thing with this id was made, in milliseconds since 1970.
 pub fn snowflake_millis(id: u64) -> i64 {
     i64::try_from(id >> 22).unwrap_or(i64::MAX - EPOCH) + EPOCH
+}
+
+/// A time that Discord gives in seconds. A wrong one is no time.
+fn seconds(value: f64) -> std::time::Duration {
+    std::time::Duration::try_from_secs_f64(value).unwrap_or_default()
 }

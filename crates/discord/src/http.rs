@@ -1,22 +1,21 @@
 //! The web requests to Discord, with its rate limits, the repeats and the errors of `discord.py`.
 
 use crate::error::{Answer, Error, Kind, Refusal, Result};
-use crate::limits::{Limit, seconds};
 use crate::net::{Body, Net, Part, Request};
+use crate::seconds;
 use bytes::Bytes;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
-use std::time::Duration;
-use tokio::sync::watch;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
+use std::time::{Duration, Instant};
+use tokio::sync::{oneshot, watch};
+use twilight_http_ratelimiting::{Endpoint, Method, Permit, RateLimitHeaders, RateLimiter};
 
 pub const API: &str = "https://discord.com/api/v10";
 
 const TRIES: u32 = 5;
-/// From this number of limits on, the unused ones are forgotten.
-const MANY_LIMITS: usize = 256;
 const DAY: i64 = 86_400_000;
 
 /// What `urllib.parse.quote` with nothing safe writes with a percent sign.
@@ -35,9 +34,9 @@ pub struct Route {
     path: &'static str,
     /// The path with its values.
     address: String,
-    major: String,
+    /// The path with the values that have limits of their own.
+    limited: String,
     webhook: (String, String),
-    metadata: Option<&'static str>,
 }
 
 impl Route {
@@ -55,26 +54,34 @@ impl Route {
                 .find(|(key, _)| *key == name)
                 .map(|(_, value)| *value)
         };
-        let major: Vec<_> = ["channel_id", "guild_id", "webhook_id", "webhook_token"]
-            .into_iter()
-            .filter_map(value)
-            .collect();
+        let mut limited = path.trim_start_matches('/').to_owned();
+        for name in ["channel_id", "guild_id"] {
+            if let Some(value) = value(name) {
+                limited = limited.replace(&format!("{{{name}}}"), value);
+            }
+        }
         let webhook = |name| value(name).unwrap_or_default().to_owned();
         Self {
             method,
             path,
             address,
-            major: major.join("+"),
+            limited,
             webhook: (webhook("webhook_id"), webhook("webhook_token")),
-            metadata: None,
         }
     }
 
-    fn key(&self) -> String {
-        let end = self
-            .metadata
-            .map_or_default(|metadata| format!(":{metadata}"));
-        format!("{} {}{end}", self.method, self.path)
+    /// All messages of a channel share the limits, so their numbers stay out.
+    fn endpoint(&self) -> Endpoint {
+        Endpoint {
+            method: match self.method {
+                "DELETE" => Method::Delete,
+                "PATCH" => Method::Patch,
+                "POST" => Method::Post,
+                "PUT" => Method::Put,
+                _ => Method::Get,
+            },
+            path: self.limited.clone(),
+        }
     }
 }
 
@@ -159,13 +166,6 @@ impl Default for Options {
     }
 }
 
-#[derive(Default)]
-struct Limits {
-    /// The name that Discord has for the limit of a route.
-    names: HashMap<String, String>,
-    limits: HashMap<String, Arc<Limit>>,
-}
-
 /// A webhook gets one request after the other. This is its lock, by its id and its token.
 type Webhooks = HashMap<(String, String), Weak<tokio::sync::Mutex<()>>>;
 
@@ -173,7 +173,8 @@ pub struct Http {
     net: Net,
     api: String,
     token: Mutex<Option<String>>,
-    limits: Mutex<Limits>,
+    /// The first request makes it, because it has a task of its own.
+    limits: OnceLock<RateLimiter>,
     longest_wait: Mutex<Option<f64>>,
     /// Whether Discord takes requests at all now.
     open: watch::Sender<bool>,
@@ -212,6 +213,18 @@ fn last_refusal(answer: &Answer) -> Error {
     )
 }
 
+/// What the headers of an answer say about the limit of the request.
+fn limit_in(answer: &Answer) -> Option<RateLimitHeaders> {
+    let number = |name| answer.header(name)?.parse().ok();
+    let after: f64 = answer.header("X-Ratelimit-Reset-After")?.parse().ok()?;
+    Some(RateLimitHeaders {
+        bucket: answer.header("X-Ratelimit-Bucket")?.into(),
+        limit: number("X-Ratelimit-Limit")?,
+        remaining: number("X-Ratelimit-Remaining")?,
+        reset_at: Instant::now() + seconds(after),
+    })
+}
+
 fn pause(tries: u32) -> Duration {
     Duration::from_secs(u64::from(1 + tries * 2))
 }
@@ -230,7 +243,7 @@ impl Http {
             net: Net::new(options.proxy.as_deref())?,
             api: options.api.clone(),
             token: Mutex::default(),
-            limits: Mutex::default(),
+            limits: OnceLock::new(),
             longest_wait: Mutex::new(options.longest_wait),
             open: watch::channel(true).0,
             webhooks: Mutex::default(),
@@ -277,48 +290,27 @@ impl Http {
             .await
     }
 
-    fn limit(&self, key: &str) -> Arc<Limit> {
-        let longest_wait = self.longest_wait();
-        let mut limits = lock(&self.limits);
-        if let Some(limit) = limits.limits.get(key) {
-            return Arc::clone(limit);
-        }
-        let limit = Limit::new(longest_wait);
-        limits.limits.insert(key.to_owned(), Arc::clone(&limit));
-        if limits.limits.len() >= MANY_LIMITS {
-            limits
-                .limits
-                .retain(|other, limit| other == key || !limit.is_unused());
-        }
-        limit
-    }
-
-    /// Keeps the name that Discord gives to the limit of this route.
-    fn learn_limit(
-        &self,
-        route: &Route,
-        known: Option<&str>,
-        key: &str,
-        limit: &Arc<Limit>,
-        answer: &Answer,
-    ) {
-        let Some(name) = answer.header("X-Ratelimit-Bucket") else {
-            return;
+    /// Waits until Discord takes another request of this kind.
+    async fn permit(&self, route: &Route) -> Result<Permit> {
+        let limits = self.limits.get_or_init(RateLimiter::default);
+        let longest = self.longest_wait().filter(|longest| *longest != 0.0);
+        let Some(longest) = longest else {
+            return Ok(limits.acquire(route.endpoint()).await);
         };
-        if known == Some(name) {
-            return;
-        }
-        let mut limits = lock(&self.limits);
-        if known.is_none() && limits.names.contains_key(&route.key()) {
-            return;
-        }
-        limits.names.insert(route.key(), name.to_owned());
-        limits
-            .limits
-            .insert(format!("{name}:{}", route.major), Arc::clone(limit));
-        if known.is_some() {
-            limits.limits.remove(key);
-        }
+        let (tell, mut too_long) = oneshot::channel();
+        let permit = limits.acquire_if(route.endpoint(), move |bucket| {
+            let wait = bucket
+                .filter(|bucket| bucket.remaining == 0)
+                .map_or(Duration::ZERO, |bucket| {
+                    bucket.reset_at.saturating_duration_since(Instant::now())
+                })
+                .as_secs_f64();
+            // Nobody listens any more when the request ended.
+            wait <= longest || tell.send(wait).is_err()
+        });
+        permit
+            .await
+            .ok_or_else(|| Error::rate_limited(too_long.try_recv().unwrap_or(longest)))
     }
 
     /// Sends a request of the bot. `query` starts with a question mark, or it is empty.
@@ -329,13 +321,6 @@ impl Http {
         query: &str,
         reason: Option<&str>,
     ) -> Result<Value> {
-        let known = lock(&self.limits).names.get(&route.key()).cloned();
-        let key = format!(
-            "{}:{}",
-            known.clone().unwrap_or_else(|| route.key()),
-            route.major
-        );
-        let limit = self.limit(&key);
         let mut headers = Vec::new();
         if let Some(token) = self.token() {
             headers.push(("Authorization", format!("Bot {token}")));
@@ -349,13 +334,30 @@ impl Http {
         let url = format!("{}{}{query}", self.api, route.address);
         // The sender lives as long as this client, so the wait cannot fail.
         drop(self.open.subscribe().wait_for(|open| *open).await);
-        let place = limit.place().await?;
+        let permit = self.permit(route).await?;
+        let mut limit = None;
+        let done = self
+            .try_to_send(route, &url, &headers, body, &mut limit)
+            .await;
+        permit.complete(limit);
+        done
+    }
+
+    /// Sends a request up to five times. `limit` gets what the last answer says about the limit.
+    async fn try_to_send(
+        &self,
+        route: &Route,
+        url: &str,
+        headers: &[(&'static str, String)],
+        body: &Body,
+        limit: &mut Option<RateLimitHeaders>,
+    ) -> Result<Value> {
         let mut last = None;
         for tries in 0..TRIES {
             let request = Request {
                 method: route.method,
-                url: &url,
-                headers: headers.clone(),
+                url,
+                headers: headers.to_vec(),
                 body,
             };
             let answer = match self.net.send(&request).await {
@@ -364,10 +366,7 @@ impl Http {
                     tokio::time::sleep(pause(tries)).await;
                     continue;
                 }
-                Err(error) => {
-                    place.free().await;
-                    return Err(error);
-                }
+                Err(error) => return Err(error),
             };
             tracing::debug!(
                 "{} {} has returned {}",
@@ -375,21 +374,17 @@ impl Http {
                 route.path,
                 answer.status
             );
-            self.learn_limit(route, known.as_deref(), &key, &limit, &answer);
-            if answer.header("X-Ratelimit-Remaining").is_some() && answer.status != 429 {
-                limit.update(&answer);
+            if answer.status != 429 {
+                *limit = limit_in(&answer).or_else(|| limit.take());
             }
             if (200..300).contains(&answer.status) {
-                place.free().await;
                 return Ok(answer.body);
             }
             if let Next::End(error) = self.after_refusal(route, &answer, tries).await {
-                place.free().await;
                 return Err(error);
             }
             last = Some(answer);
         }
-        place.free().await;
         Err(last.as_ref().map_or_else(
             || Error::new(Kind::Connection, "Server disconnected"),
             last_refusal,
@@ -547,10 +542,10 @@ impl Http {
             &values,
         );
         let sent = message.parse().map_or(0, crate::snowflake_millis);
-        route.metadata = match chrono::Utc::now().timestamp_millis() - sent {
-            ..=10_000 => Some("sub-10-seconds"),
-            age if age >= 14 * DAY => Some("older-than-two-weeks"),
-            _ => None,
+        route.limited += match chrono::Utc::now().timestamp_millis() - sent {
+            ..=10_000 => ":sub-10-seconds",
+            age if age >= 14 * DAY => ":older-than-two-weeks",
+            _ => "",
         };
         self.request(&route, &Body::Empty, "", reason).await
     }
@@ -584,7 +579,6 @@ impl Refusal {
 mod tests {
     use super::*;
     use crate::testing::{Reply, Server};
-    use std::time::Instant;
 
     fn http(server: &Server) -> Http {
         Http::new(&Options {
@@ -706,30 +700,34 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_same_limit_counts_for_routes_with_the_same_name_of_it() {
+    async fn a_full_limit_holds_the_next_request_of_its_kind() {
         let server = Server::start(|_, _| {
             let reply = Reply::json(200, &json!({})).header("X-Ratelimit-Bucket", "abc");
             reply
-                .header("X-Ratelimit-Limit", "2")
-                .header("X-Ratelimit-Remaining", "1")
+                .header("X-Ratelimit-Limit", "1")
+                .header("X-Ratelimit-Remaining", "0")
                 .header("X-Ratelimit-Reset-After", "0.3")
         })
         .await;
-        let http = http(&server);
-        let other = Route::new(
-            "PATCH",
-            "/channels/{channel_id}/messages/{message_id}",
-            &[("channel_id", "7"), ("message_id", "1")],
-        );
-        for route in [&message_route(), &other] {
-            http.request(route, &Body::Empty, "", None).await.unwrap();
-        }
-        let limits = lock(&http.limits);
-        assert_eq!(
-            limits.names.get("POST /channels/{channel_id}/messages"),
-            Some(&"abc".to_owned())
-        );
-        assert!(limits.limits.contains_key("abc:7"));
+        let (http, start) = (http(&server), Instant::now());
+        let edit = |message| {
+            let values = [("channel_id", "7"), ("message_id", message)];
+            Route::new(
+                "PATCH",
+                "/channels/{channel_id}/messages/{message_id}",
+                &values,
+            )
+        };
+        let send = async |message| http.request(&edit(message), &Body::Empty, "", None).await;
+        send("1").await.unwrap();
+        // A sync of the commands takes an error and no long wait.
+        http.set_longest_wait(Some(0.1));
+        let error = send("2").await.unwrap_err();
+        assert_eq!(error.kind, Kind::RateLimited);
+        http.set_longest_wait(None);
+        assert!(start.elapsed() < Duration::from_millis(300));
+        send("2").await.unwrap();
+        assert!(start.elapsed() >= Duration::from_millis(300));
     }
 
     #[tokio::test]
