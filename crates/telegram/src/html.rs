@@ -1,7 +1,7 @@
 //! `Message.text_html`: the text of a message with its marks, such as bold words, as HTML.
 //!
-//! `teloxide` can do this too, but it needs its own message types and does not know all the marks that the Python library
-//! writes.
+//! `teloxide` 0.17 can do this too, but it writes other tags than the Python library for a spoiler and for a program with
+//! the name of its language, and it leaves quotes as they are.
 
 use html_escape::encode_quoted_attribute;
 use serde_json::{Map, Value};
@@ -45,7 +45,9 @@ impl<'a> Mark<'a> {
         let around = |tag: &str| format!("<{tag}>{text}</{tag}>");
         match self.kind {
             "text_link" => format!(r#"<a href="{}">{text}</a>"#, own("url")),
-            "text_mention" if let Some(id) = self.data.get("user").and_then(|user| user.get("id")) => {
+            "text_mention"
+                if let Some(id) = self.data.get("user").and_then(|user| user.get("id")) =>
+            {
                 format!(r#"<a href="tg://user?id={id}">{text}</a>"#)
             }
             "blockquote" => around("blockquote"),
@@ -69,7 +71,10 @@ impl<'a> Mark<'a> {
                     "" => String::new(),
                     form => format!(r#" format="{form}""#),
                 };
-                format!(r#"<tg-time unix="{}"{form}>{text}</tg-time>"#, own("unix_time"))
+                format!(
+                    r#"<tg-time unix="{}"{form}>{text}</tg-time>"#,
+                    own("unix_time")
+                )
             }
             _ => text.to_owned(),
         }

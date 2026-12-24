@@ -55,6 +55,7 @@ class Discord(ChatServer):
                 "attachments": [], "embeds": [], "components": [], "pinned": False, "type": 0, "channel_type": 1, **more}
 
     def answer(self, method, path, given):
+        path = path.removeprefix("api/v10/")  # the library of Python gets the address of this server without it
         match [method, *path.split("/")]:
             case ["GET", "users", "@me"]:
                 return 200, BOT

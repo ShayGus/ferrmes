@@ -18,7 +18,7 @@ use md5::Md5;
 use tokio::sync::Mutex as Turn;
 
 use crate::{
-    draft::{Draft, Mail},
+    draft::{Draft, Ready},
     names::{Made, no_method, only_ascii, trust, wrong_type},
     wire::{Place, cause},
 };
@@ -136,7 +136,7 @@ impl Sender {
 
     /// The steps of `smtp.send`, but each of them has its own error in Python.
     async fn send(&self, smtp: &mut AsyncSmtpConnection, mail: &Draft) -> Result {
-        let Mail {
+        let Ready {
             envelope: people,
             text,
         } = mail.message()?;

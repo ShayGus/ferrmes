@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One chat app without the rest of the gateway: a person writes, and the bot answers with fixed words.
 
-usage: alone.py PROGRAM [NAME...] [--log FOLDER]
+usage: alone.py PROGRAM [NAME...] [-j N] [--log FOLDER]
 
 Each app runs with the code of Hermes and with Rust, against the same false server, and the results must be the same.
 PROGRAM is the test program of ferrmes (`cargo test --lib --no-run`). `src/gateway/live/alone.rs` is the part in Rust.
@@ -12,6 +12,8 @@ import concurrent.futures as cf
 import difflib
 import json
 import os
+import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -103,9 +105,10 @@ def run(name, make, command, log):
             try:
                 process.wait(10)
             except subprocess.TimeoutExpired:
-                process.kill()
+                os.killpg(process.pid, signal.SIGKILL)
                 steps.append("it did not end")
             result = json.dumps({"steps": steps, "sent": server.sent}).replace(top, "<home>").replace(str(server.port), "<port>")
+            result = re.sub(r"(?<=<hermes-)[0-9a-f]{12}(?=@)", "<id>", result)
             server.close()
     return json.loads(result)
 

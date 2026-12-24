@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{Result, are_same, caught, change, is_true, shown, tag};
 use crate::{
-    delivery::chunks::{Measure, messages},
+    delivery::chunks::{COUNTS, Measure, messages},
     python::{title, whole_number},
     rules::{
         Answer, HermesError, Rule,
@@ -13,7 +13,6 @@ use crate::{
     },
 };
 
-const COUNTS: &[&str] = &["builtins:len", "gateway.platforms.base:utf16_len"];
 const LONGEST: &str = "MAX_MESSAGE_LENGTH";
 /// The most letters of a message when the adapter does not say it.
 const DEFAULT_LONGEST: i64 = 4096;

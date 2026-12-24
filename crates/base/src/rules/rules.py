@@ -586,6 +586,8 @@ class Rules:
         if method:  # such as `asyncio:get_running_loop().time()`
             return getattr(Rules._look_up(values, f"{need}()"), method.removesuffix("()"))()
         module, colon, path = need.removesuffix("()").rpartition(":")
+        if module.startswith(APPS) and module not in sys.modules and values.home.get("__name__", "").startswith("gateway."):
+            raise AttributeError(need)  # the gateway does not load a chat app that nobody uses
         if module == "$env":
             return os.environ[path]
         if not colon:

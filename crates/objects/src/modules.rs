@@ -101,6 +101,13 @@ impl Object for ModuleNames {
         Box::pin(async move {
             let module = self.0.clone();
             let own = Val::Object(self);
+            if let ("update", Some(Val::Dict(new))) = (name, args.items.first()) {
+                let new = new.items().clone();
+                for (key, value) in new {
+                    world.set(&module, &key.0.to_text(), value).await?;
+                }
+                return Ok(Val::None);
+            }
             let all = world.common(&own, name, args.clone());
             let Some(key) = args.items.first().and_then(Val::text) else {
                 return all.await;

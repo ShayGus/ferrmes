@@ -2516,6 +2516,7 @@ dependencies = [
  "ferrmes-net",
  "ferrmes-objects",
  "futures-util",
+ "html-escape",
  "percent-encoding",
  "serde_json",
  "subtle",

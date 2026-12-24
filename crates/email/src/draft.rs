@@ -39,7 +39,7 @@ struct Inside {
 }
 
 /// A mail as it goes to the server.
-pub struct Mail {
+pub struct Ready {
     pub envelope: Envelope,
     pub text: Vec<u8>,
 }
@@ -66,7 +66,7 @@ impl Draft {
     }
 
     /// The whole mail, and who sends it to whom.
-    pub fn message(&self) -> Result<Mail> {
+    pub fn message(&self) -> Result<Ready> {
         let inside = self.lock();
         let people = |names: &[&str]| -> Result<Vec<Address>> {
             let is_one = |name: &str| names.iter().any(|one| name.eq_ignore_ascii_case(one));
@@ -95,7 +95,7 @@ impl Draft {
         for part in parts {
             mail = mail.singlepart(part.part()?);
         }
-        Ok(Mail {
+        Ok(Ready {
             envelope,
             text: mail.formatted(),
         })
@@ -111,7 +111,8 @@ impl Draft {
         match &inside.content {
             // As bytes, because `lettre` changes the line breaks of a text and Python does not.
             Content::Text(text, form) => {
-                Ok(kind(&format!("text/{form}; charset=\"utf-8\""))?.body(text.clone().into_bytes()))
+                Ok(kind(&format!("text/{form}; charset=\"utf-8\""))?
+                    .body(text.clone().into_bytes()))
             }
             Content::File(bytes, form) => {
                 let name = inside
@@ -261,12 +262,7 @@ mod tests {
         let parts = parts.map(Arc::new).to_vec();
         let draft = draft(Content::Parts(parts), &headers);
         let mail = draft.message()?;
-        let to: Vec<_> = mail
-            .envelope
-            .to()
-            .iter()
-            .map(ToString::to_string)
-            .collect();
+        let to: Vec<_> = mail.envelope.to().iter().map(ToString::to_string).collect();
         assert_eq!(to, ["me@example.com"]);
         let mail = MessageParser::default()
             .parse(&mail.text)

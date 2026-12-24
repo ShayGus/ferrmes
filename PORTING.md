@@ -124,6 +124,7 @@ A library does the work wherever one can. Each library here was tried with a sma
 | Telegram | `teloxide-core` 0.13 | As plain JSON it knows new methods too. After each fault of the server it waits 10 seconds, and nothing can switch that off |
 | Telegram | `rust-tg-bot-raw` 1.0 | The nearest one, a port of python-telegram-bot. It drops new fields, and 6 of 11 error texts differ, which Hermes reads. Its license is LGPL 3 |
 | Telegram | `telers-types` 10.5 | Only types. The gateway asks for a field by its name while it runs, and types do not have names then |
+| Marks of a Telegram text as HTML | `teloxide` 0.17 | It writes other tags for a spoiler and for a program with the name of its language, and it leaves quotes as they are |
 | LINE | `line-bot-sdk-rust` 3.0 | It drops the fields of a message that it does not know, and it takes no plain JSON |
 | Mattermost | `mattermost_api` 0.8 | It drops each message with the word `seq_reply` in it, and each event with a shorter `broadcast`. The function is private |
 | ntfy | `ntfy` 0.9 | It does not give the id of a message that it sent, and Hermes gives this id to the agent |

@@ -22,10 +22,13 @@ pub(super) struct Class {
 impl Class {
     /// The library writes the fields of a class by name, then those of the class above it, then the unknown ones.
     fn place<'a>(&self, name: &'a str) -> (u8, &'a str) {
-        let is_known = self.fields.contains(&name) || self.fixed.iter().any(|(own, _)| *own == name);
+        let is_known =
+            self.fields.contains(&name) || self.fixed.iter().any(|(own, _)| *own == name);
         let is_from_above = match self.name {
             "telegram:InlineQueryResultArticle" => matches!(name, "id" | "type"),
-            "telegram:InputMediaPhoto" => !matches!(name, "has_spoiler" | "show_caption_above_media"),
+            "telegram:InputMediaPhoto" => {
+                !matches!(name, "has_spoiler" | "show_caption_above_media")
+            }
             _ => false,
         };
         match (is_known, is_from_above) {

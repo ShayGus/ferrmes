@@ -66,6 +66,7 @@ macro_rules! state {
             "builtins:str",
             "gateway.platforms.base:BasePlatformAdapter",
             "gateway.platforms.base:utf16_len",
+            "plugins.platforms.matrix.adapter:_utf8_len",
             "gateway.stream_consumer:asyncio",
             "gateway.stream_consumer:time",
             "gateway.stream_consumer:_DONE",
