@@ -12,10 +12,11 @@ workspace = true
 [dependencies]
 ferrmes-base.workspace = true
 ferrmes-net.workspace = true
+ferrmes-objects.workspace = true
+fastrand.workspace = true
 futures-util.workspace = true
 hyper.workspace = true
 regex.workspace = true
-rustix.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

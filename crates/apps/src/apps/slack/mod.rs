@@ -1,20 +1,23 @@
 //! Slack.
 //!
-//! The objects of `slack_bolt` and `slack_sdk` stay in Python: the connection, the clients and their answers. So does
-//! what holds a token of the bot, and what starts and stops the connection.
+//! The package `ferrmes-slack` has what the libraries `slack_bolt` and `slack_sdk` do for Hermes: the calls to Slack and
+//! the live connection.
 
 mod addresses;
 mod assistant;
 mod blocks;
 mod cards;
 mod connection;
+mod downloads;
 mod event;
 mod files;
 mod forwards;
 mod inbound;
 mod kit;
+mod lanes;
 mod message;
 mod people;
+mod plugin;
 mod send;
 mod settings;
 mod slash;
@@ -25,6 +28,7 @@ mod threads;
 mod typing;
 mod uploads;
 mod values;
+mod vault;
 
 use serde_json::{Value, json};
 
@@ -39,13 +43,16 @@ pub static RULES: &[&[Rule]] = &[
     blocks::RULES,
     cards::RULES,
     connection::RULES,
+    downloads::RULES,
     event::RULES,
     files::RULES,
     forwards::RULES,
     inbound::RULES,
     kit::RULES,
+    lanes::RULES,
     message::RULES,
     people::RULES,
+    plugin::RULES,
     send::RULES,
     settings::RULES,
     slash::RULES,
@@ -56,6 +63,7 @@ pub static RULES: &[&[Rule]] = &[
     typing::RULES,
     uploads::RULES,
     values::RULES,
+    vault::RULES,
 ];
 
 /// The file of Hermes that has most of the code for Slack. A test of Hermes can replace a name in it.

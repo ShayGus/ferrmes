@@ -1,6 +1,10 @@
 //! Gives each message of Slack to the function that wants it, as `AsyncApp` of `slack_bolt` does.
 
-use std::{fmt, sync::Arc, time::Duration};
+use std::{
+    fmt,
+    sync::{Arc, PoisonError, RwLock},
+    time::Duration,
+};
 
 use ferrmes_base::python::repr;
 use futures_util::{FutureExt, future::BoxFuture};
@@ -115,17 +119,14 @@ struct Listener {
 /// The listeners of a bot.
 pub struct App {
     client: Client,
-    listeners: Vec<Listener>,
+    listeners: RwLock<Vec<Arc<Listener>>>,
     who: OnceCell<Who>,
 }
 
 impl fmt::Debug for App {
     fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let names: Vec<_> = self
-            .listeners
-            .iter()
-            .map(|listener| &listener.name)
-            .collect();
+        let listeners = self.listeners();
+        let names: Vec<_> = listeners.iter().map(|listener| &listener.name).collect();
         to.debug_struct("App")
             .field("listeners", &names)
             .finish_non_exhaustive()
@@ -199,25 +200,36 @@ impl App {
     pub const fn new(client: Client) -> Self {
         Self {
             client,
-            listeners: Vec::new(),
+            listeners: RwLock::new(Vec::new()),
             who: OnceCell::const_new(),
         }
     }
 
+    /// The listeners at this moment. A plugin can add one while the bot runs.
+    fn listeners(&self) -> Vec<Arc<Listener>> {
+        let listeners = self.listeners.read();
+        listeners.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
     /// Adds a listener. A message goes to the first one that wants it.
     pub fn listen<F>(
-        &mut self,
+        &self,
         name: &str,
         wants: Wants,
         listen: impl Fn(Message) -> F + Send + Sync + 'static,
     ) where
         F: Future<Output = Result<(), Problem>> + Send + 'static,
     {
-        self.listeners.push(Listener {
+        let listener = Arc::new(Listener {
             name: name.to_owned(),
             wants,
             listen: Box::new(move |message| listen(message).boxed()),
         });
+        let mut listeners = self
+            .listeners
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        listeners.push(listener);
     }
 
     /// Asks Slack who the bot is, for the first message. The error is the answer for this message.
@@ -254,7 +266,7 @@ impl App {
     }
 
     async fn find(&self, body: Arc<Value>) -> Done {
-        for listener in &self.listeners {
+        for listener in self.listeners() {
             let is_event = match &listener.wants {
                 Wants::Event(name) => {
                     let event = body::event(&body).and_then(body::kind);

@@ -12,7 +12,7 @@ fn text<'a>(body: &'a Value, name: &str) -> Option<&'a str> {
 }
 
 /// The text itself, or the `id` of the thing.
-fn id(value: &Value) -> Option<&str> {
+pub(crate) fn id(value: &Value) -> Option<&str> {
     match value {
         Value::String(id) => Some(id),
         value => text(value, "id"),

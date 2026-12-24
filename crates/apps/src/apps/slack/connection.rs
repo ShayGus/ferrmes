@@ -185,17 +185,13 @@ pub(super) const RULES: &[Rule] = &[
     ),
     function!(LISTENER, |call| {
         let is_gone: Option<bool> = call.get("removed")?;
-        let (handler, event) = (
-            Live::argument(&call, "handler"),
-            Live::argument(&call, "event"),
-        );
+        let event = Live::argument(&call, "event");
         match (Live::optional(&call, "method"), is_gone) {
             (None, _) => Ok(()),
             (Some(method), None) => method.run("", (event, method.given("body"))).await,
             (Some(method), is_gone) => {
-                method
-                    .run_named("", [event], json!({"removed": is_gone}))
-                    .await
+                let named = json!({"removed": is_gone});
+                method.run_named("", [event], named).await
             }
         }
     })
@@ -569,15 +565,14 @@ async fn watch_ended(me: &Live<'_>) -> Step<()> {
     if !is_own || task.says("cancelled", ()).await? || !is_running(me).await? {
         return Ok(());
     }
-    match task.make("exception", ()).await {
-        Ok(Some(error)) => {
-            let text = format!(
-                "[Slack] Socket Mode watchdog exited with error; restarting: {}",
-                error.function::<String>("builtins:str", [&error]).await?
-            );
-            log(me, "warning", &text, &error).await?;
-        }
-        _ => tracing::warn!("[Slack] Socket Mode watchdog exited; restarting"),
+    if let Ok(Some(error)) = task.make("exception", ()).await {
+        let text = format!(
+            "[Slack] Socket Mode watchdog exited with error; restarting: {}",
+            error.function::<String>("builtins:str", [&error]).await?
+        );
+        log(me, "warning", &text, &error).await?;
+    } else {
+        tracing::warn!("[Slack] Socket Mode watchdog exited; restarting");
     }
     me.set("_socket_watchdog_task", Value::Null).await?;
     me.run("_ensure_socket_watchdog", ()).await
@@ -631,8 +626,8 @@ async fn listen(me: &Live<'_>) -> Step<()> {
     let app = me.part("_app").await?;
     for (event, act) in EVENTS {
         let known = match act {
-            Act::Nothing => json!({}),
-            Act::Method(name) => json!({"method": me.part(name).await?}),
+            Act::Nothing => json!({"method": null, "removed": null}),
+            Act::Method(name) => json!({"method": me.part(name).await?, "removed": null}),
             Act::Reaction { is_gone } => {
                 json!({"method": me.part("_handle_slack_reaction").await?, "removed": is_gone})
             }
@@ -885,16 +880,12 @@ async fn connect(me: &Live<'_>) -> Step<bool> {
 async fn failed(me: &Live<'_>, proxy: Option<&String>, error: &HermesError) -> Step<()> {
     let describe = format!("{HERE}describe_proxy_error");
     let of_proxy: Option<String> = me.function(&describe, (error, proxy)).await?;
-    match of_proxy.filter(|text| !text.is_empty()) {
-        Some(text) => {
-            tracing::error!("[Slack] Connection failed: {text}");
-            Ok(())
-        }
-        None => {
-            let text = format!("[Slack] Connection failed: {}", error.text());
-            log_error(me, MODULE, "error", &text, error).await
-        }
+    if let Some(text) = of_proxy.filter(|text| !text.is_empty()) {
+        tracing::error!("[Slack] Connection failed: {text}");
+        return Ok(());
     }
+    let text = format!("[Slack] Connection failed: {}", error.text());
+    log_error(me, MODULE, "error", &text, error).await
 }
 
 /// Ends what an earlier connection left, and starts a new one.

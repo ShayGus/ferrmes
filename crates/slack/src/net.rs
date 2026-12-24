@@ -17,7 +17,8 @@ use crate::error::Error;
 /// Where `aiohttp` stops to look for a server. The library of Slack does not change it for the live connection.
 const TIME_TO_CONNECT: Duration = Duration::from_secs(30);
 
-/// An HTTP client. It takes a proxy only from its owner, and never from the environment.
+/// An HTTP client. It takes a proxy only from its owner, and never from the environment. A copy is the same client.
+#[derive(Clone)]
 pub(crate) struct Net(client::Client);
 
 /// An answer of a server.

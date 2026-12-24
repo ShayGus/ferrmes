@@ -54,6 +54,20 @@ impl World {
         }
     }
 
+    /// The names of the parameters of a function, without `self` of a method. `None` means that this is no function.
+    pub fn parameters(&self, function: &Val) -> Option<Vec<String>> {
+        let Val::Object(function) = function else {
+            return None;
+        };
+        match function.get("__parameters__")? {
+            Val::Tuple(names) => names
+                .iter()
+                .map(|name| Some(name.text()?.to_owned()))
+                .collect(),
+            _ => None,
+        }
+    }
+
     /// The value of a name of a module, such as `gateway.config:Platform.SLACK`.
     pub fn name(&self, name: &str) -> Result {
         match self.0.natives.get(name) {

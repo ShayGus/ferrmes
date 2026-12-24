@@ -5,6 +5,7 @@
 //!
 //! - [`client`]: the calls to the web address of Slack (`chat.postMessage` and others), and files.
 //! - [`socket`]: the live connection ("Socket Mode") that brings the messages of people to the bot.
+//! - [`objects`]: the classes of both libraries, for the store of the gateway.
 //! - [`app`]: which function of the bot gets a message, a command or a click, and the answer that Slack waits for.
 //!
 //! It knows nothing of the gateway. Texts of errors are those of the Python libraries, because the bot and the log
@@ -17,6 +18,7 @@ mod error;
 mod json;
 mod methods;
 mod net;
+pub mod objects;
 pub mod socket;
 #[cfg(test)]
 mod tests;

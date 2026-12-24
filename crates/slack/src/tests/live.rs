@@ -70,30 +70,30 @@ async fn a_refused_connection_gets_a_new_address() {
 }
 
 #[derive(Default)]
-struct Seen {
+pub(super) struct Seen {
     calls: Vec<Value>,
-    connections: Vec<Connection>,
+    pub(super) connections: Vec<Connection>,
     heard: Vec<Value>,
 }
 
-struct Connection {
+pub(super) struct Connection {
     ticket: String,
-    frames: Vec<Value>,
+    pub(super) frames: Vec<Value>,
     pings: u32,
-    orders: mpsc::UnboundedSender<Order>,
+    pub(super) orders: mpsc::UnboundedSender<Order>,
 }
 
-enum Order {
+pub(super) enum Order {
     Send(String),
     Close,
     Drop,
     Mute,
 }
 
-struct Server {
-    host: String,
+pub(super) struct Server {
+    pub(super) host: String,
     script: Mutex<Value>,
-    seen: Mutex<Seen>,
+    pub(super) seen: Mutex<Seen>,
     changed: Notify,
 }
 
@@ -101,9 +101,9 @@ async fn play(case: &Value) -> Value {
     let server = Server::start(json!({"open": case["open"], "auth": case["auth"]})).await;
     let token = case["token"].as_str().unwrap_or("xoxb-1");
     let client = client(&server, token);
-    let mut app = App::new(client.clone());
+    let app = App::new(client.clone());
     for listener in case["listeners"].as_array().unwrap() {
-        listen(&mut app, listener, &server);
+        listen(&app, listener, &server);
     }
     let socket = Socket::start(client, "xapp-1", Arc::new(app), INTERVAL);
     let mut connected = Vec::new();
@@ -169,7 +169,7 @@ fn client(server: &Server, token: &str) -> Client {
     .unwrap()
 }
 
-fn listen(app: &mut App, listener: &Value, server: &Arc<Server>) {
+fn listen(app: &App, listener: &Value, server: &Arc<Server>) {
     let name = match listener["is"].as_str() {
         Some(name) => Name::Is(name.to_owned()),
         None => Name::Has(listener["has"].as_str().unwrap().parse().unwrap()),
@@ -228,7 +228,7 @@ async fn act(does: String, mut heard: Heard) -> Result<(), Problem> {
 }
 
 impl Server {
-    async fn start(script: Value) -> Arc<Self> {
+    pub(super) async fn start(script: Value) -> Arc<Self> {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let server = Arc::new(Self {
             host: listener.local_addr().unwrap().to_string(),
@@ -254,7 +254,7 @@ impl Server {
         done
     }
 
-    async fn until(&self, is_ready: impl Fn(&Seen) -> bool) {
+    pub(super) async fn until(&self, is_ready: impl Fn(&Seen) -> bool) {
         let wait = async {
             loop {
                 let changed = self.changed.notified();

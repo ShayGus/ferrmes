@@ -301,7 +301,7 @@ impl Line {
                     Ok(socket) => return socket,
                     Err(error) => {
                         // An address is good for one connection. When Slack refused it, it does so the next time too.
-                        if error.kind() != ErrorKind::Handshake {
+                        if !matches!(error.kind, Kind::Net(ErrorKind::Handshake, _)) {
                             address = Some(ready);
                         }
                         error.to_string()

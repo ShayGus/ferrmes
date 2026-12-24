@@ -71,6 +71,12 @@ const METHODS: &[(&str, &str, How)] = &[
 /// Slack takes these lists as one text with commas.
 const LISTS: [&str; 3] = ["file_ids", "types", "users"];
 
+/// Whether the Python client has a method with this name.
+pub(crate) fn is_known(name: &str) -> bool {
+    ["apps_connections_open", "files_upload_v2"].contains(&name)
+        || METHODS.iter().any(|(python, ..)| *python == name)
+}
+
 pub(crate) async fn call(client: &Client, name: &str, mut named: Named) -> Result<Answer, Error> {
     match name {
         "apps_connections_open" => {

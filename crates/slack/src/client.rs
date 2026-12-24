@@ -1,9 +1,13 @@
 //! The calls to the web address of Slack, as `AsyncWebClient` of `slack_sdk` makes them.
 
-use std::{fmt, sync::Arc, time::Duration};
+use std::{
+    fmt,
+    sync::{Arc, PoisonError, RwLock},
+    time::Duration,
+};
 
 use ferrmes_base::python::{class_name, repr};
-use ferrmes_net::{error::WebError, socket::Socket};
+use ferrmes_net::socket::Socket;
 use futures_util::FutureExt;
 use hyper::{Method, StatusCode, header::CONTENT_TYPE};
 use serde_json::{Map, Value};
@@ -32,7 +36,9 @@ struct Inner {
     token: String,
     base: Url,
     agent: String,
-    net: Net,
+    limit: Duration,
+    /// The proxy can change. A wrong one makes each call fail.
+    net: RwLock<Result<Net, Error>>,
 }
 
 /// It does not show the token.
@@ -112,8 +118,20 @@ impl Client {
             token: settings.token.trim().to_owned(),
             base,
             agent,
-            net: Net::new(settings.proxy, settings.limit)?,
+            limit: settings.limit,
+            net: RwLock::new(Net::new(settings.proxy, settings.limit)),
         })))
+    }
+
+    /// Sets the way to Slack for all copies of this client. A connection that is open keeps its way.
+    pub fn set_proxy(&self, proxy: Option<&str>) {
+        let net = Net::new(proxy, self.0.limit);
+        *self.0.net.write().unwrap_or_else(PoisonError::into_inner) = net;
+    }
+
+    fn net(&self) -> Result<Net, Error> {
+        let net = self.0.net.read();
+        net.unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     #[must_use]
@@ -185,8 +203,8 @@ impl Client {
         self.send(Method::POST, &address, headers, file).await
     }
 
-    pub(crate) async fn open_socket(&self, address: &str) -> Result<Socket, WebError> {
-        self.0.net.socket(address).await
+    pub(crate) async fn open_socket(&self, address: &str) -> Result<Socket, Error> {
+        Ok(self.net()?.socket(address).await?)
     }
 
     /// Sends a request, and one more time after a problem with the connection.
@@ -204,32 +222,25 @@ impl Client {
             headers: &headers,
             body,
         };
-        let first = self.0.net.send(request(body.clone())).await;
+        let net = self.net()?;
+        let first = net.send(request(body.clone())).await;
         let reply = match first {
             Err(Error {
                 kind: Kind::Net(kind, _),
                 ..
             }) if is_worth_another_try(kind) => {
                 const PAUSE: f64 = 0.5;
-                tokio::time::sleep(Duration::from_secs_f64(PAUSE + chance())).await;
+                // Many bots that lost their connection at the same time must not come back at the same time.
+                tokio::time::sleep(Duration::from_secs_f64(PAUSE + fastrand::f64())).await;
                 tracing::info!(
                     "Going to retry the same request: {method} {}",
                     without_query(address)
                 );
-                self.0.net.send(request(body)).await?
+                net.send(request(body)).await?
             }
             first => first?,
         };
         Answer::read(address, &reply)
-    }
-}
-
-/// A number from 0 to 1. Many bots that lost their connection at the same time must not come back at the same time.
-fn chance() -> f64 {
-    let mut bytes = [0; 4];
-    match rustix::rand::getrandom(&mut bytes, rustix::rand::GetRandomFlags::empty()) {
-        Ok(_) => f64::from(u32::from_le_bytes(bytes)) / f64::from(u32::MAX),
-        Err(_) => 0.5,
     }
 }
 

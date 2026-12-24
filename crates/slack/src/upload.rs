@@ -139,7 +139,8 @@ impl Client {
         self.upload_with(files, place, Named::new()).await
     }
 
-    async fn upload_with(
+    /// `more` goes to Slack as it is.
+    pub(crate) async fn upload_with(
         &self,
         files: Vec<File>,
         place: Place,
@@ -221,8 +222,7 @@ fn filled(value: Value) -> Named {
     }
 }
 
-/// `files_upload_v2` with the arguments of Python. `file` is a path. Bytes cannot be in JSON, so [`Client::upload`]
-/// takes them.
+/// `files_upload_v2` with the arguments of Python as JSON. `file` is a path. JSON has no bytes.
 pub(crate) async fn files(client: &Client, mut named: Named) -> Result<Answer, Error> {
     let mut take = |name: &str| match named.shift_remove(name) {
         Some(Value::String(text)) => Some(text),
@@ -235,7 +235,7 @@ pub(crate) async fn files(client: &Client, mut named: Named) -> Result<Answer, E
     };
     let files = if let Some(Value::Array(files)) = named.shift_remove("file_uploads") {
         let files = files.into_iter().map(|file| match file {
-            Value::Object(file) => file_of(file),
+            Value::Object(file) => file_of(|name| part(&file, name)),
             _ => Err(nothing_to_send()),
         });
         files.collect::<Result<_, _>>()?
@@ -253,7 +253,8 @@ pub(crate) async fn files(client: &Client, mut named: Named) -> Result<Answer, E
         let file = file
             .into_iter()
             .filter_map(|(name, value)| Some((name, value?)));
-        vec![file_of(file.collect())?]
+        let file: Named = file.collect();
+        vec![file_of(|name| part(&file, name))?]
     };
     client.upload_with(files, place, named).await
 }
@@ -263,26 +264,39 @@ fn nothing_to_send() -> Error {
     Error::new(Kind::Request, text)
 }
 
-fn file_of(mut named: Named) -> Result<File, Error> {
-    let mut take = |name: &str| match named.shift_remove(name) {
-        Some(Value::String(text)) => Some(text),
-        _ => None,
+/// An argument of a file.
+pub(crate) enum Part {
+    Text(String),
+    Bytes(Vec<u8>),
+}
+
+fn part(named: &Named, name: &str) -> Option<Part> {
+    let text = named.get(name)?.as_str()?;
+    Some(Part::Text(text.to_owned()))
+}
+
+/// The file with these arguments. `file` is a path or the bytes, and `content` is a text or the bytes.
+pub(crate) fn file_of(get: impl Fn(&str) -> Option<Part>) -> Result<File, Error> {
+    let text = |name: &str| match get(name)? {
+        Part::Text(text) => Some(text),
+        Part::Bytes(_) => None,
     };
-    let source = match (take("file"), take("content")) {
+    let source = match (get("file"), get("content")) {
         (Some(_), Some(_)) => {
             let text = "You cannot specify both the file and the content argument.";
             return Err(Error::new(Kind::Request, text));
         }
-        (Some(path), None) => Source::Path(path),
-        (None, Some(content)) => Source::Bytes(content.into_bytes()),
+        (Some(Part::Text(path)), None) => Source::Path(path),
+        (None, Some(Part::Text(content))) => Source::Bytes(content.into_bytes()),
+        (Some(Part::Bytes(bytes)), None) | (None, Some(Part::Bytes(bytes))) => Source::Bytes(bytes),
         (None, None) => return Err(nothing_to_send()),
     };
     Ok(File {
         source,
-        name: take("filename"),
-        title: take("title"),
-        alt_text: take("alt_txt"),
-        snippet_type: take("snippet_type"),
-        highlight_type: take("highlight_type"),
+        name: text("filename"),
+        title: text("title"),
+        alt_text: text("alt_txt"),
+        snippet_type: text("snippet_type"),
+        highlight_type: text("highlight_type"),
     })
 }
