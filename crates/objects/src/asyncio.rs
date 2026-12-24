@@ -420,13 +420,21 @@ impl Object for Loop {
                         .await?
                 }
                 "add_signal_handler" => {
-                    add_signal_handler(args, world)?;
+                    add_signal_handler(args, world).await?;
                     Val::None
                 }
                 "remove_signal_handler" => {
                     let number = signal_number(&args)?;
-                    lock(&HANDLERS).retain(|(known, _)| *known != number);
-                    true.into()
+                    let was_there = forget_signal(number);
+                    if was_there {
+                        let usual = if number == SIGINT {
+                            "signal:default_int_handler"
+                        } else {
+                            "signal:SIG_DFL"
+                        };
+                        set_signal(number, usual, world).await?;
+                    }
+                    was_there.into()
                 }
                 "shutdown_asyncgens" | "shutdown_default_executor" => {
                     world.later(async { Ok(Val::None) })
@@ -435,6 +443,25 @@ impl Object for Loop {
             })
         })
     }
+}
+
+const SIGINT: i128 = 2;
+
+/// What `signal.signal` runs for a signal that the event loop has.
+const NO_WORK: &str = "asyncio.unix_events:_sighandler_noop";
+
+/// The signals that a task of the event loop waits for.
+static KNOWN: Mutex<Vec<i128>> = Mutex::new(Vec::new());
+
+/// `signal.signal(number, handler)`. The event loop and this function share one place for each signal, and the last one
+/// wins.
+async fn set_signal(number: i128, handler: &str, world: &World) -> Result<()> {
+    if !world.is_native("signal:signal") {
+        return Ok(());
+    }
+    let args = Args::new([number.into(), world.name(handler)?]);
+    let set = world.name("signal:signal")?;
+    world.call(&set, "__call__", args).await.map(drop)
 }
 
 /// The number of a signal. `signal.SIGTERM` is a member of an enumeration of whole numbers.
@@ -449,18 +476,27 @@ fn signal_number(args: &Args) -> Result<i128> {
 /// The function for each signal.
 static HANDLERS: Mutex<Vec<(i128, (Val, Args))>> = Mutex::new(Vec::new());
 
-fn add_signal_handler(mut args: Args, world: &World) -> Result<()> {
+/// Takes the function for the signal away. Returns whether there was one.
+fn forget_signal(number: i128) -> bool {
+    let mut handlers = lock(&HANDLERS);
+    let before = handlers.len();
+    handlers.retain(|(known, _)| *known != number);
+    handlers.len() < before
+}
+
+async fn add_signal_handler(mut args: Args, world: &World) -> Result<()> {
     let number = signal_number(&args)?;
     let function = args.need(1, "callback")?.clone();
     args.items.drain(..2);
-    let mut handlers = lock(&HANDLERS);
-    let is_known = handlers.iter().any(|(known, _)| *known == number);
-    handlers.retain(|(known, _)| *known != number);
-    handlers.push((number, (function, args)));
-    drop(handlers);
-    if is_known {
+    set_signal(number, NO_WORK, world).await?;
+    forget_signal(number);
+    lock(&HANDLERS).push((number, (function, args)));
+    let mut known = lock(&KNOWN);
+    if known.contains(&number) {
         return Ok(());
     }
+    known.push(number);
+    drop(known);
     let kind = SignalKind::from_raw(i32::try_from(number).unwrap_or_default());
     let mut signals =
         signal(kind).map_err(|error| Error::new("builtins:RuntimeError", error.to_string()))?;
@@ -1013,6 +1049,7 @@ pub(crate) const NAMES: Names = &[
         Native::Same("asyncio:to_thread"),
     ),
     ("asyncio.locks:Lock", Native::Same("asyncio:Lock")),
+    (NO_WORK, work!(|_, _| Ok(Val::None))),
     ("_asyncio:Future", Native::Same("asyncio:Future")),
     (
         "asyncio:sleep",

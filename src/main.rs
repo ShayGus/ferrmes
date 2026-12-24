@@ -9,6 +9,7 @@ use signal_hook::low_level::emulate_default_handler;
 
 /// The parts of Hermes that a script translated call each other in many steps, and each step needs a place on the stack.
 const STACK: usize = 64 * 1024 * 1024;
+const MOST_THREADS: usize = 16 * 1024;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -28,6 +29,8 @@ fn main() -> ExitCode {
         eprintln!("ferrmes: Hermes does not see this gateway in the list of processes: {error}");
     }
     let mut runtime = tokio::runtime::Builder::new_multi_thread();
+    // Each thread of Hermes is one of these. Python has no limit, and too few of them could wait for each other.
+    runtime.max_blocking_threads(MOST_THREADS);
     let runtime = match runtime.enable_all().thread_stack_size(STACK).build() {
         Ok(runtime) => runtime,
         Err(error) => {

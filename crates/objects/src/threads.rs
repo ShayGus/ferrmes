@@ -1,6 +1,6 @@
 //! `threading` and `concurrent.futures`.
 //!
-//! A thread of Hermes is a task on the threads of tokio. Its functions wait without holding a real thread.
+//! A thread of Hermes is a task on a thread of the system, one of those that tokio has for work that blocks.
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -14,6 +14,7 @@ use std::{
 
 use futures_util::future::BoxFuture;
 use tokio::{
+    runtime::Handle,
     sync::{Notify, Semaphore},
     time::{sleep, timeout},
 };
@@ -149,12 +150,19 @@ pub(crate) fn start(
     };
     let (owner, own) = (world.clone(), Arc::clone(&task));
     let context = mem::take(&mut *lock(&thread.context));
-    tokio::spawn(context.scope(task::within(here, async move {
+    on_a_thread(context.scope(task::within(here, async move {
         let result = work(owner.clone()).await;
         drop(place);
         own.finish(result, &owner);
     })));
     task
+}
+
+/// Does work on a thread of the system that does nothing else meanwhile. A function of Hermes can wait there for a file
+/// or for another program. On a thread that has other tasks too, this can stop the clock and the network of all.
+pub fn on_a_thread(work: impl Future<Output = ()> + Send + 'static) {
+    let runtime = Handle::current();
+    tokio::task::spawn_blocking(move || runtime.block_on(work));
 }
 
 /// Runs a function on a thread of the event loop, with these values of context variables.
