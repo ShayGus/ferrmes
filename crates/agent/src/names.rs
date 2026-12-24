@@ -12,7 +12,6 @@ pub(crate) const ASK: &[&str] = &[
     "gateway.runtime_ownership:exclusive_maintenance",
     "gateway.runtime_ownership:held_by_this_process",
     "gateway.runtime_ownership:live_runtime_owner",
-    "gateway.runtime_ownership:process_ownership",
     "gateway.session_cron:deliver_to_local_chat",
     "gateway.session_cron:operation",
     "gateway.session_cron:owner_for_home",
@@ -26,7 +25,10 @@ pub(crate) const ASK: &[&str] = &[
 ];
 
 /// Objects of modules. In Python they are stand-ins for the ones of Rust.
-pub(crate) const STATE: &[&str] = &["gateway.platform_registry:platform_registry"];
+pub(crate) const STATE: &[&str] = &[
+    "gateway.platform_registry:platform_registry",
+    "gateway.runtime_ownership:process_ownership",
+];
 
 /// Objects that Hermes compares with `is`.
 pub(crate) const MARKS: &[&str] = &[

@@ -219,10 +219,9 @@ async fn due(any: &Live<'_>, is_fresh: bool) -> Step<Value> {
         .map(|home| new("builtins:str", [home], json!({})));
     let ask = any.other("hermes_cli.welcome_trial:inference_available");
     let ask = ask.call_named::<Value>("", (), json!({"assume_fresh": is_fresh}));
+    let folder = json!({"profile_home": home});
     let scope = any.other("tui_gateway.server:_session_profile_runtime_scope");
-    let can_answer = scope
-        .within("", [json!({"profile_home": home})], async { ask.await })
-        .await?;
+    let can_answer = scope.within("", [folder], ask).await?;
     Ok(json!({"run": should_run(any, is_fresh).await?, "eligible": can_answer}))
 }
 
@@ -265,7 +264,8 @@ async fn begin_boot(any: &Live<'_>) -> Step<()> {
     let lock = any.other("tui_gateway.server:_local_desktop_boot_lock");
     let is_first = lock.hold("", async {
         let is_started: bool = started.field("").await?;
-        started.set("", true).await?;
+        let names = any.other("tui_gateway.server:__dict__");
+        names.put("", "_local_desktop_boot_started", true).await?;
         Ok(!is_started)
     });
     let is_first = is_first.await?;

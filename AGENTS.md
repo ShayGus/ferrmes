@@ -1,5 +1,7 @@
 # Working in this Rust repository
 
+**DO NOT REINVENT THE WHEEL.** Before you write any code, look for a ready crate, library, connector or tool that already does the job. If one exists, use it. Write your own code only when nothing ready can do the job, and give the reason in one line.
+
 ## The Hermes port
 
 - ferrmes is a port of Hermes Agent v1.0.8. The behavior of Python Hermes is the contract: command output, exit codes, wire formats, `state.db` tables and files.

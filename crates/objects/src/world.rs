@@ -16,7 +16,7 @@ use std::{
 use ferrmes_base::rules::Rule;
 use futures_util::{FutureExt, future::BoxFuture};
 use rand::random;
-use serde_json::{Map, Value};
+use serde_json::Value;
 use tokio::{
     runtime::Runtime,
     sync::mpsc::{UnboundedSender, unbounded_channel},
@@ -24,11 +24,12 @@ use tokio::{
 };
 
 use crate::{
-    Args, Error, Key, Names, Native, Object, Path, Result, Table, Val, builtins,
+    Args, Error, Key, Names, Native, Object, Path, Result, Val, builtins,
     classes::{Class, ClassObject, Instance, member_value},
     error::ErrorObject,
     function::{self, Bound, Function, Method, Remembered},
     hermes::{self, FunctionText},
+    modules::{Library, Module, ModuleObject},
     steps::{Items, Steps},
     task::{self, Here, LOOP_THREAD, Task},
     threads::Place,
@@ -127,191 +128,6 @@ pub struct Record {
     /// Whether nobody can change it.
     pub is_frozen: bool,
     pub fields: Vec<(String, Val)>,
-}
-
-/// A module of Hermes. The store makes a name of it when somebody needs it.
-struct Module {
-    name: String,
-    text: Map<String, Value>,
-    names: Mutex<Table>,
-}
-
-impl Module {
-    fn get(&self, name: &str, world: &World) -> Option<Val> {
-        if let Some(value) = lock(&self.names).get(&Key::from(name)) {
-            return Some(value.clone());
-        }
-        let value = world.read(self.text.get(name)?);
-        lock(&self.names).insert(name.into(), value.clone());
-        Some(value)
-    }
-}
-
-/// A module as a value.
-struct ModuleObject(Arc<Module>);
-
-impl Object for ModuleObject {
-    fn class(&self) -> &'static str {
-        "builtins:module"
-    }
-
-    fn set(&self, name: &str, value: Val) -> bool {
-        lock(&self.0.names).insert(name.into(), value);
-        true
-    }
-
-    fn remove(&self, name: &str) -> bool {
-        lock(&self.0.names).shift_remove(&Key::from(name)).is_some()
-    }
-
-    fn look<'a>(
-        self: Arc<Self>,
-        name: &'a str,
-        world: &'a World,
-    ) -> BoxFuture<'a, Result<Option<Val>>> {
-        Box::pin(async move {
-            Ok(match self.0.get(name, world) {
-                None if name == "__name__" => Some(self.0.name.as_str().into()),
-                None if name == "__dict__" => Some(Val::object(ModuleNames(Val::Object(self)))),
-                None if name == "__file__" => {
-                    let name = format!("{}:__file__", self.0.name);
-                    match world.0.outside.get() {
-                        Some(outside) => {
-                            Some(outside.ask(None, &name, None, Form::Value, world).await?)
-                        }
-                        None => None,
-                    }
-                }
-                value => value,
-            })
-        })
-    }
-
-    fn call<'a>(
-        self: Arc<Self>,
-        name: &'a str,
-        args: Args,
-        world: &'a World,
-    ) -> BoxFuture<'a, Result> {
-        Box::pin(async move {
-            match self.0.get(name, world) {
-                Some(function) => world.call(&function, "__call__", args).await,
-                None => world.common(&Val::Object(self), name, args).await,
-            }
-        })
-    }
-}
-
-/// The dictionary with the names of a module (`globals()`, `vars(module)`).
-struct ModuleNames(Val);
-
-impl Object for ModuleNames {
-    fn class(&self) -> &'static str {
-        "builtins:dict"
-    }
-
-    fn call<'a>(
-        self: Arc<Self>,
-        name: &'a str,
-        args: Args,
-        world: &'a World,
-    ) -> BoxFuture<'a, Result> {
-        Box::pin(async move {
-            let module = self.0.clone();
-            let own = Val::Object(self);
-            let all = world.common(&own, name, args.clone());
-            let Some(key) = args.items.first().and_then(Val::text) else {
-                return all.await;
-            };
-            let value = async {
-                if world.has(&module, key).await {
-                    world.get(&module, key).await.map(Some)
-                } else {
-                    Ok(None)
-                }
-            };
-            match name {
-                "__getitem__" => value
-                    .await?
-                    .ok_or_else(|| Error::with_args("builtins:KeyError", vec![key.into()])),
-                "get" => Ok(value
-                    .await?
-                    .or_else(|| args.items.get(1).cloned())
-                    .unwrap_or_default()),
-                "__contains__" => Ok(world.has(&module, key).await.into()),
-                "__setitem__" => {
-                    let value = args.items.get(1).cloned().unwrap_or_default();
-                    world.set(&module, key, value).await?;
-                    Ok(Val::None)
-                }
-                _ => all.await,
-            }
-        })
-    }
-}
-
-/// A module of a library, or of a part of Hermes that is not the gateway.
-struct Library(String);
-
-impl Library {
-    async fn find(&self, name: &str, world: &World) -> Result<Option<Val>> {
-        let whole = format!("{}:{name}", self.0);
-        if let Ok(value) = world.name(&whole) {
-            return Ok(Some(value));
-        }
-        let part = format!("{}.{name}", self.0);
-        let is_of_part = |known: &&&str| {
-            let rest = known.strip_prefix(part.as_str());
-            rest.is_some_and(|rest| rest.starts_with(['.', ':']))
-        };
-        if hermes::has_module(&part) || world.0.natives.keys().any(|known| is_of_part(&known)) {
-            return world.name(&part).map(Some);
-        }
-        match world.0.outside.get() {
-            Some(outside) => match outside.ask(None, &whole, None, Form::Value, world).await {
-                Err(error) if error.class() == "builtins:AttributeError" => Ok(None),
-                value => value.map(Some),
-            },
-            None => Ok(None),
-        }
-    }
-}
-
-impl Object for Library {
-    fn class(&self) -> &'static str {
-        "builtins:module"
-    }
-
-    fn get(&self, name: &str) -> Option<Val> {
-        (name == "__name__").then(|| self.0.as_str().into())
-    }
-
-    fn look<'a>(
-        self: Arc<Self>,
-        name: &'a str,
-        world: &'a World,
-    ) -> BoxFuture<'a, Result<Option<Val>>> {
-        Box::pin(async move {
-            match self.get(name) {
-                Some(value) => Ok(Some(value)),
-                None => self.find(name, world).await,
-            }
-        })
-    }
-
-    fn call<'a>(
-        self: Arc<Self>,
-        name: &'a str,
-        args: Args,
-        world: &'a World,
-    ) -> BoxFuture<'a, Result> {
-        Box::pin(async move {
-            match self.find(name, world).await? {
-                Some(function) => world.call(&function, "__call__", args).await,
-                None => world.common(&Val::Object(self), name, args).await,
-            }
-        })
-    }
 }
 
 /// A value that is another one in each start of the program. `place` is where `test-kit/snapshot.py` found it.
@@ -712,6 +528,14 @@ impl World {
             .entry(name.to_owned())
             .or_insert_with(|| Class::read(name))
             .clone()
+    }
+
+    pub(crate) fn natives(&self) -> impl Iterator<Item = &&'static str> {
+        self.0.natives.keys()
+    }
+
+    pub(crate) fn python(&self) -> Option<&dyn Outside> {
+        self.0.outside.get().map(AsRef::as_ref)
     }
 
     pub(crate) fn is_native(&self, name: &str) -> bool {

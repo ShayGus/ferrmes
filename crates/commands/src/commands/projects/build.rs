@@ -242,8 +242,8 @@ async fn chats(any: &Live<'_>, store: &Live<'_>, wanted: &Wanted) -> Step<Vec<Ar
     let window = new(&sessions("SessionWindow"), (), window);
     let named = json!({"compact_rows": true, "include_preview": !wanted.is_paged});
     let rows = store.part_of_named("sessions.list_sessions", (query, window), named);
-    let names = FIELDS.map(|(_, name, _)| name);
-    let rows: Vec<Tuple<Vec<Value>>> = read_each(&rows.await?, &names).await?;
+    let fields = FIELDS.map(|(_, name, _)| name);
+    let rows: Vec<Tuple<Vec<Value>>> = read_each(&rows.await?, &fields).await?;
     let rows = rows.into_iter().map(|values| {
         let mut row = Map::new();
         for ((name, _, form), value) in FIELDS.iter().zip(values.items) {
@@ -292,6 +292,9 @@ impl Form {
     }
 }
 
+/// A folder, the number of its chats, and the time of the last one.
+type Used = (Option<String>, Option<i64>, Option<f64>);
+
 /// The repositories of the chats, and those that a search found (with `cache`). The one that was used last is first.
 /// `writes` puts the repository of each chat into the store. It is
 /// `tui_gateway.methods_projects:_discover_repos_payload` of Hermes.
@@ -305,8 +308,7 @@ pub(super) async fn repositories(
     if let Some(store) = store {
         let mut roots = Map::new();
         let rows = store.part_of("sessions.distinct_session_cwds", ()).await?;
-        let rows: Vec<Tuple<(Option<String>, Option<i64>, Option<f64>)>> =
-            read_each(&rows, &["cwd", "sessions", "last_active"]).await?;
+        let rows: Vec<Tuple<Used>> = read_each(&rows, &["cwd", "sessions", "last_active"]).await?;
         let folders: Vec<_> = rows
             .iter()
             .filter_map(|row| row.items.0.as_deref())
@@ -484,7 +486,7 @@ pub(super) async fn shared(
     }
     let answer = build.await;
     drop(place);
-    let shown = answer.as_ref().map(Clone::clone).map_err(HermesError::text);
+    let shown = answer.as_ref().cloned().map_err(HermesError::text);
     sender.send_replace(Some(Arc::new(shown)));
     let mut all = builds();
     if let Some(slot) = all.get_mut(&key) {

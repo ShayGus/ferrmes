@@ -10,6 +10,7 @@ pub(super) mod route;
 pub(super) mod settings;
 pub(super) mod watch;
 pub(super) mod words;
+pub(super) mod worker;
 
 use serde_json::Value;
 

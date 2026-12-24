@@ -31,6 +31,7 @@ pub(crate) const NAMES: &[Names] = &[
     threads::NAMES,
     records::NAMES,
     crate::logging::NAMES,
+    crate::modules::NAMES,
     crate::CONTEXT_NAMES,
 ];
 

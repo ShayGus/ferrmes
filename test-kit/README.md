@@ -21,6 +21,7 @@ git clone --depth 1 --branch v1.0.8 https://github.com/NousResearch/hermes-agent
 uv venv -p 3.14 venv && cd hermes
 VIRTUAL_ENV=$PWD/../venv uv pip install -e '.[messaging,slack,matrix,acp,anthropic,uvloop]'
 VIRTUAL_ENV=$PWD/../venv uv pip install --group dev --group test
+VIRTUAL_ENV=$PWD/../venv uv pip install -e '.[matrix-e2ee,google-chat,teams]' google-auth-oauthlib==1.5.0 PySocks
 cd .. && ./make_env.sh venv venv-rust hermes GATEWAY_PROGRAM [STORE_PROGRAM ARGS...]
 ```
 
@@ -67,6 +68,15 @@ python3 oracle/oracle.py record venv/bin/hermes                     # run new ca
 
 `record` runs each case two times and saves it only if both results are the same. It never changes a saved result. To record a case again, first remove it from the file.
 `check` makes a second Hermes with the packages of `venv`, and runs `ferrmes swap on` for it. So it tests what a person gets, and it needs the setup from above. `telegram.py`, `false_slack.py` and `false_discord.py` are false servers for the cases with chat apps, and `false_hosts/` lets the libraries of Slack and Discord find them. `cargo test --locked --test oracle -- --ignored` runs all cases too. A plain `cargo test` shows this test as ignored, because it needs the setup and about 10 minutes.
+
+## The library of Slack
+
+`crates/slack` does the work of `slack_sdk` and `slack_bolt`. `slack/client.py` and `slack/live.py` run these Python libraries against a small server and save what the server, the bot and the caller saw in `slack/client.json` and `slack/live.json`. `cargo test -p ferrmes-slack` does the same steps with Rust and compares.
+
+```
+venv/bin/python slack/client.py    # record the calls and the files again
+venv/bin/python slack/live.py      # record the live connection again
+```
 
 ## Memory and speed
 

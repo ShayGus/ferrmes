@@ -78,6 +78,15 @@ pub fn json_dumps(value: &impl Serialize) -> serde_json::Result<String> {
     dumps(value, ONE_LINE)
 }
 
+/// The text of `json.dumps(value, ensure_ascii=False)`.
+pub fn json_dumps_utf8(value: &impl Serialize) -> serde_json::Result<String> {
+    let layout = OneLine {
+        is_ascii: false,
+        ..ONE_LINE
+    };
+    dumps(value, layout)
+}
+
 /// The text of `json.dumps(value, separators=(",", ":"))`.
 pub fn json_dumps_compact(value: &impl Serialize) -> serde_json::Result<String> {
     let layout = OneLine {
@@ -453,6 +462,30 @@ pub fn quoted(text: &str) -> String {
     written
 }
 
+/// `repr(bytes)`.
+pub fn quoted_bytes(bytes: &[u8]) -> String {
+    let quote = if bytes.contains(&b'\'') && !bytes.contains(&b'"') {
+        b'"'
+    } else {
+        b'\''
+    };
+    let mut text = format!("b{}", char::from(quote));
+    for byte in bytes {
+        match byte {
+            b'\n' => text.push_str("\\n"),
+            b'\r' => text.push_str("\\r"),
+            b'\t' => text.push_str("\\t"),
+            b'\\' => text.push_str("\\\\"),
+            _ if *byte == quote => text.extend(['\\', char::from(quote)]),
+            b' '..=b'~' => text.push(char::from(*byte)),
+            // To write into a `String` cannot fail.
+            _ => write!(text, "\\x{byte:02x}").unwrap_or_default(),
+        }
+    }
+    text.push(char::from(quote));
+    text
+}
+
 /// `letter.isprintable()`.
 pub fn is_printable(letter: char) -> bool {
     static OTHERS: LazyLock<Regex> = LazyLock::new(|| pattern(r"[\p{C}\p{Z}&&[^ ]]"));
@@ -551,6 +584,13 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn bytes_are_shown_like_in_python() {
+        assert_eq!(quoted_bytes(b"a\n\xe9"), r"b'a\n\xe9'");
+        assert_eq!(quoted_bytes(b"don't"), "b\"don't\"");
+        assert_eq!(quoted_bytes(b"'\""), r#"b'\'"'"#);
+    }
 
     /// The results come from `re.search` with the same patterns.
     #[test]
