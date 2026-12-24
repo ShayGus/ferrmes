@@ -13,6 +13,7 @@ use crate::{
     function::{Bound, Function},
     hermes::{self, ClassText, FieldText, Kind, NameText, RecordText},
     mixins,
+    records::fields_of,
     steps::Items,
     table::of_name,
     value::lock,
@@ -551,6 +552,9 @@ impl Object for ClassObject {
                     "_fields" => Some(Val::tuple(
                         class.text.tuple.iter().map(|name| name.as_str().into()),
                     )),
+                    "__dataclass_fields__" if class.is_record() => {
+                        Some(fields_of(class, world).into_iter().collect())
+                    }
                     "__base__" => class.bases().first().map(|base| world.class_value(base)),
                     // The methods of a class of a library or of `object`.
                     _ => class

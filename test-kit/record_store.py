@@ -45,6 +45,9 @@ def rows(*names):
             c = sqlite3.connect(T + "/" + name + "/state.db")
             for (table,) in c.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '%fts%' ORDER BY name").fetchall():
                 found = c.execute("SELECT * FROM " + table).fetchall()
+                if table == "state_meta":
+                    # Hermes writes some of its lines in the order of a set.
+                    found.sort()
                 if found:
                     all.append([name, table, found])
             c.close()

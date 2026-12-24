@@ -273,7 +273,8 @@ pub(crate) fn order(a: &Val, b: &Val) -> Option<Ordering> {
         (Val::Bytes(a), Val::Bytes(b)) => Some(a.cmp(b)),
         (Val::Tuple(a), Val::Tuple(b)) => all(a, b),
         (Val::List(a), Val::List(b)) => {
-            let (a, b) = (a.items().clone(), b.items().clone());
+            let a = a.items().clone();
+            let b = b.items().clone();
             all(&a, &b)
         }
         (Val::Object(a), b) if !matches!(b, Val::Object(_)) => order(&a.key().filter(is_plain)?, b),

@@ -9,10 +9,15 @@
 
 mod run;
 
-use std::path::Path;
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+};
 
 use ferrmes_base::rules::Rule;
 use ferrmes_objects::{CONTEXT_NAMES, Names, World};
+use regex::Regex;
 
 const HERMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-kit/hermes");
 
@@ -48,8 +53,53 @@ fn world() -> World {
     world
 }
 
+/// The storage has all functions of Hermes, and all names in it are known.
+#[tokio::test]
+async fn the_storage_is_complete() {
+    let (world, mut missing) = (world(), Vec::new());
+    let folders = ["authority", "base", "chats", "rooms"];
+    let pattern = Regex::new(r#""([A-Za-z_][\w.]*:[A-Za-z_][\w.]*)""#).unwrap();
+    let mut names = BTreeSet::new();
+    for folder in folders {
+        let mut open = vec![PathBuf::from(format!(
+            "{}/../storage-{folder}/src",
+            env!("CARGO_MANIFEST_DIR")
+        ))];
+        while let Some(path) = open.pop() {
+            if path.is_dir() {
+                open.extend(
+                    fs::read_dir(path)
+                        .unwrap()
+                        .map(|entry| entry.unwrap().path()),
+                );
+                continue;
+            }
+            let text = fs::read_to_string(path).unwrap();
+            names.extend(
+                pattern
+                    .captures_iter(&text)
+                    .map(|found| found[1].to_owned()),
+            );
+        }
+    }
+    for name in names {
+        if let Err(error) = world.look_up(&name).await {
+            missing.push(format!("{name}: {error}"));
+        }
+    }
+    let functions = world.missing("");
+    missing.extend(functions.iter().map(|name| format!("{name}: no work")));
+    assert!(
+        missing.is_empty(),
+        "{} missing\n{}",
+        missing.len(),
+        missing.join("\n")
+    );
+}
+
 /// Runs all pieces.
 #[tokio::test(flavor = "multi_thread")]
 async fn each_result_is_the_one_of_python() {
+    ferrmes_conversation::NEW_UID.get_or_init(|| run::fixed::uuid);
     run::compare(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python")).await;
 }

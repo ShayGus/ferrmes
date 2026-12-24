@@ -414,6 +414,16 @@ impl World {
         ))
     }
 
+    /// The functions of Hermes whose module starts with `start` and that are not in Rust.
+    pub fn missing(&self, start: &str) -> Vec<&'static str> {
+        let functions = hermes::functions().filter(|name| name.starts_with(start));
+        let mut missing: Vec<_> = functions
+            .filter(|name| !self.has_code(&Val::object(Function::new(name))))
+            .collect();
+        missing.sort_unstable();
+        missing
+    }
+
     /// Whether the store can run this function, for a constructor that only some classes have.
     pub(crate) fn has_code(&self, function: &Val) -> bool {
         let function = function.as_object::<Function>();

@@ -2428,6 +2428,7 @@ dependencies = [
  "ferrmes-objects",
  "ferrmes-stdlib",
  "futures-util",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",
