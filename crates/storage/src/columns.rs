@@ -15,15 +15,24 @@ pub(crate) struct Cells<'row> {
 impl<'row> Cells<'row> {
     /// Python stops the whole read at a text that is not UTF-8, also in a column that nobody uses.
     pub(crate) fn new(row: &'row Row<'row>) -> rusqlite::Result<Self> {
+        Self::validate_text(row)?;
+        Ok(Self {
+            row,
+            unusual: UnusualValues::new(),
+        })
+    }
+
+    pub(crate) fn validate_text(row: &Row<'_>) -> rusqlite::Result<()> {
         for place in 0..row.as_ref().column_count() {
             if let ValueRef::Text(text) = row.get_ref(place)? {
                 str::from_utf8(text).map_err(|error| Error::Utf8Error(place, error))?;
             }
         }
-        Ok(Self {
-            row,
-            unusual: UnusualValues::new(),
-        })
+        Ok(())
+    }
+
+    pub(crate) fn row_id(&self) -> rusqlite::Result<i64> {
+        self.row.get("id")
     }
 
     pub(crate) fn get(&self, column: &str) -> rusqlite::Result<ValueRef<'row>> {

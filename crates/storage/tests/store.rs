@@ -155,7 +155,10 @@ fn a_new_file_has_the_number_that_hermes_gives() {
         .query_one("PRAGMA application_id", [], |row| row.get(0))
         .unwrap();
     let start = i64::from_str_radix(&generation[..8], 16).unwrap();
-    assert_eq!((generation.len(), number), (32, start % 0x8000_0000));
+    assert_eq!(
+        (generation.len(), number),
+        (32, (start % 0x8000_0000).max(1))
+    );
 }
 
 #[test]

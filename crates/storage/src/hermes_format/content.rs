@@ -55,14 +55,16 @@ fn marked(json: &Json) -> Cell {
 }
 
 /// Text that is marked as JSON but damaged stays as it is.
-pub(crate) fn content_from_text(text: String) -> Result<Content, JsonError> {
+pub(crate) fn content_from_text(
+    text: String,
+    warnings: &mut Vec<&'static str>,
+) -> Result<Content, JsonError> {
     let Some(json) = text.strip_prefix(JSON_PREFIX) else {
         return Ok(Content::Text(text));
     };
-    let json = json::or_warn(
-        Json::parse(json),
-        "Failed to decode JSON-encoded message content; returning raw string",
-    )?;
+    let json = json::or_warn(Json::parse(json), || {
+        warnings.push("Failed to decode JSON-encoded message content; returning raw string")
+    })?;
     Ok(json.map_or(Content::Text(text), Content::from))
 }
 

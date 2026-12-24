@@ -2,9 +2,6 @@
 
 use ferrmes_types::{Json, JsonError, JsonObject};
 use rusqlite::types::ValueRef;
-use tracing::warn;
-
-use super::LOG;
 
 /// `json.loads(cell)`. A value that is no text and no bytes is no JSON.
 pub(crate) fn from_cell(cell: ValueRef<'_>) -> Result<Json, JsonError> {
@@ -18,11 +15,11 @@ pub(crate) fn from_cell(cell: ValueRef<'_>) -> Result<Json, JsonError> {
 /// Hermes writes a line to its log if a text is not JSON, and goes on. The other errors of Python stop its work.
 pub(crate) fn or_warn(
     json: Result<Json, JsonError>,
-    warning: &'static str,
+    warn: impl FnOnce(),
 ) -> Result<Option<Json>, JsonError> {
     match json {
         Err(JsonError::Syntax) => {
-            warn!(target: LOG, "{warning}");
+            warn();
             Ok(None)
         }
         json => json.map(Some),

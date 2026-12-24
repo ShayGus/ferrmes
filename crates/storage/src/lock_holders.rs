@@ -6,6 +6,8 @@ use tracing::warn;
 
 /// Writes the line that Hermes writes in this case.
 pub(crate) fn log_write_lock_holders(path: &Path, waited: Duration) {
+    let resolved = path.canonicalize();
+    let path = resolved.as_deref().unwrap_or(path);
     let holders = holders::of(path);
     let seconds = waited.as_secs();
     let name = path.file_name().unwrap_or_default().display();
@@ -169,7 +171,7 @@ mod holders {
 
     #[cfg(test)]
     mod tests {
-        use std::{env, error::Error, process};
+        use std::{env, error::Error, os::unix::fs::symlink, process, sync::Mutex, time::Duration};
 
         use rusqlite::Connection;
 
@@ -192,7 +194,20 @@ mod holders {
                 "PID {} ({line}) holds WAL write lock on state.db-shm",
                 process::id()
             );
-            assert_eq!(of(&path), [expected]);
+            assert_eq!(of(&path), [expected.as_str()]);
+            let alias = home.path().join("alias.db");
+            symlink(&path, &alias)?;
+            let log_path = home.path().join("log");
+            let log = tracing_subscriber::fmt()
+                .without_time()
+                .with_ansi(false)
+                .with_writer(Mutex::new(fs::File::create(&log_path)?))
+                .finish();
+            tracing::subscriber::with_default(log, || {
+                super::super::log_write_lock_holders(&alias, Duration::from_secs(20));
+            });
+            let log = fs::read_to_string(log_path)?;
+            assert!(log.contains(&format!("(state.db): {expected}")), "{log}");
             Ok(())
         }
 

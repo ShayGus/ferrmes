@@ -1,5 +1,6 @@
 //! The chats. Hermes calls them sessions.
 
+mod compression;
 mod read;
 
 use ferrmes_types::{Json, NewSession, Session, SessionId, Timestamp};
@@ -8,6 +9,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     Store, StoreError,
+    columns::Cells,
     hermes_format::{is_blank, json},
 };
 
@@ -63,6 +65,7 @@ impl Store {
                 // The chat can have kept another prompt, and then nobody uses the new one.
                 delete_unused_prompts(tx)?;
             }
+            compression::stamp_ancestors(tx, &session.id)?;
             Ok(())
         })
     }
@@ -72,7 +75,7 @@ impl Store {
     /// # Errors
     ///
     /// If the file does not work, or if it has a value that Hermes cannot read either: a text that is not UTF-8, or a
-    /// whole number with more than 4300 digits in the settings.
+    /// whole number with more than 4300 digits in the settings, or an invalid session counter.
     pub fn session(&self, id: &SessionId) -> Result<Option<Session>, StoreError> {
         self.conn
             .prepare_cached(
@@ -91,12 +94,18 @@ impl Store {
 
 /// A deleted chat does not come back. A chat that is there counts, also if an older one with its id was deleted.
 fn check_not_retired(tx: &Transaction<'_>, id: &SessionId) -> Result<(), StoreError> {
-    let is_retired = tx
-        .prepare_cached(
-            "SELECT 1 FROM state_meta WHERE key = ? AND NOT EXISTS (SELECT 1 FROM sessions WHERE id = ?)",
-        )?
-        .exists([&format!("{RETIRED_PREFIX}{id}"), id.as_str()])?;
-    if is_retired {
+    if let Some(row) = tx
+        .prepare_cached("SELECT parent_session_id FROM sessions WHERE id = ?")?
+        .query([id.as_str()])?
+        .next()?
+    {
+        Cells::validate_text(row)?;
+        return Ok(());
+    }
+    if tx
+        .prepare_cached("SELECT 1 FROM state_meta WHERE key = ?")?
+        .exists([format!("{RETIRED_PREFIX}{id}")])?
+    {
         return Err(StoreError::Retired(id.clone()));
     }
     Ok(())

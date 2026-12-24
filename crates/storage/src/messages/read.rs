@@ -4,21 +4,22 @@ use ferrmes_types::{
     Content, Effect, Json, JsonObject, MessageDetails, MessageId, MessageLinks, OtherMessage,
     ProviderJson, Reasoning, StoredMessage, StoredValue, Timestamp, ToolCall, ToolCallId,
 };
-use rusqlite::{Row, types::ValueRef};
-use tracing::warn;
+use rusqlite::types::ValueRef;
 
 use crate::{
     StoreError,
     columns::{Cells, is_truthy},
-    hermes_format::{LOG, StoredLinks, content_from_text, json, provider_json_from_text},
+    hermes_format::{StoredLinks, content_from_text, json, provider_json_from_text},
 };
 
-pub(super) fn message(row: &Row<'_>) -> Result<StoredMessage, StoreError> {
-    let mut cells = Cells::new(row)?;
+pub(super) fn message(
+    mut cells: Cells<'_>,
+    warnings: &mut Vec<&'static str>,
+) -> Result<StoredMessage, StoreError> {
     let body = OtherMessage {
         role: cells.text("role")?.unwrap_or_default().into(),
-        content: content(&cells)?,
-        tool_calls: tool_calls(&mut cells)?,
+        content: content(&cells, warnings)?,
+        tool_calls: tool_calls(&mut cells, warnings)?,
         reasoning: Reasoning {
             text: cells.text("reasoning")?,
             content: cells.text("reasoning_content")?,
@@ -33,7 +34,7 @@ pub(super) fn message(row: &Row<'_>) -> Result<StoredMessage, StoreError> {
         effect: cells.text("effect_disposition")?.map(Effect::from),
     };
     Ok(StoredMessage {
-        id: MessageId::new(row.get("id")?),
+        id: MessageId::new(cells.row_id()?),
         body: body.into_role_type(),
         timestamp: timestamp(&mut cells)?,
         uid: cells.id("message_uid")?,
@@ -43,7 +44,7 @@ pub(super) fn message(row: &Row<'_>) -> Result<StoredMessage, StoreError> {
             compressed_summary: cells.flag("_compressed_summary")?,
             api_content: cells.text("api_content")?,
             display_kind: cells.text("display_kind")?,
-            display_metadata: display_metadata(&mut cells)?,
+            display_metadata: display_metadata(&mut cells, warnings)?,
         },
         links: MessageLinks {
             absorbed: links(&mut cells, "absorbed_message_uids")?,
@@ -54,29 +55,33 @@ pub(super) fn message(row: &Row<'_>) -> Result<StoredMessage, StoreError> {
     })
 }
 
-fn content(cells: &Cells<'_>) -> Result<Content, StoreError> {
+fn content(cells: &Cells<'_>, warnings: &mut Vec<&'static str>) -> Result<Content, StoreError> {
     Ok(match cells.get("content")? {
         ValueRef::Null => Content::Empty,
         ValueRef::Integer(number) => Json::from(number).into(),
         ValueRef::Real(number) => Json::from(number).into(),
-        ValueRef::Text(text) => content_from_text(String::from_utf8_lossy(text).into_owned())?,
+        ValueRef::Text(text) => {
+            content_from_text(String::from_utf8_lossy(text).into_owned(), warnings)?
+        }
         ValueRef::Blob(bytes) => Content::Bytes(bytes.to_vec()),
     })
 }
 
 /// The calls, if the cell has a list with some. Hermes gives each other JSON as it is, and an empty list for text that
 /// is no JSON.
-fn tool_calls(cells: &mut Cells<'_>) -> Result<Vec<ToolCall>, StoreError> {
+fn tool_calls(
+    cells: &mut Cells<'_>,
+    warnings: &mut Vec<&'static str>,
+) -> Result<Vec<ToolCall>, StoreError> {
     let column = "tool_calls";
     let cell = cells.get(column)?;
     if !is_truthy(cell) {
         cells.keep_cell(column, cell);
         return Ok(Vec::new());
     }
-    let json = json::or_warn(
-        json::from_cell(cell),
-        "Failed to deserialize tool_calls in get_messages, falling back to []",
-    )?;
+    let json = json::or_warn(json::from_cell(cell), || {
+        warnings.push("Failed to deserialize tool_calls in get_messages, falling back to []")
+    })?;
     let json = json.unwrap_or_else(|| Json::from_iter::<[Json; 0]>([]));
     let items = json.to_items().unwrap_or_default();
     if items.is_empty() && !json.is_null() {
@@ -116,7 +121,10 @@ fn links<T: StoredLinks>(cells: &mut Cells<'_>, column: &'static str) -> rusqlit
     Ok(T::default())
 }
 
-fn display_metadata(cells: &mut Cells<'_>) -> Result<JsonObject, StoreError> {
+fn display_metadata(
+    cells: &mut Cells<'_>,
+    warnings: &mut Vec<&'static str>,
+) -> Result<JsonObject, StoreError> {
     const INVALID: &str = "Ignoring invalid display metadata on message row";
 
     let column = "display_metadata";
@@ -124,22 +132,25 @@ fn display_metadata(cells: &mut Cells<'_>) -> Result<JsonObject, StoreError> {
     let metadata = match cell {
         ValueRef::Null => return Ok(JsonObject::default()),
         ValueRef::Text(_) => {
-            let Some(metadata) = json::or_warn(json::from_cell(cell), INVALID)? else {
+            let Some(metadata) = json::or_warn(json::from_cell(cell), || warnings.push(INVALID))?
+            else {
                 return Ok(JsonObject::default());
             };
             // An older Hermes put the JSON into a JSON text one time too often.
             match metadata.to_text() {
-                Some(text) => match json::or_warn(Json::parse_wtf8(&text), INVALID)? {
-                    Some(metadata) => metadata.to_object(),
-                    None => return Ok(JsonObject::default()),
-                },
+                Some(text) => {
+                    match json::or_warn(Json::parse_wtf8(&text), || warnings.push(INVALID))? {
+                        Some(metadata) => metadata.to_object(),
+                        None => return Ok(JsonObject::default()),
+                    }
+                }
                 None => metadata.to_object(),
             }
         }
         _ => None,
     };
     let Some(metadata) = metadata else {
-        warn!(target: LOG, "Ignoring non-object display metadata on message row");
+        warnings.push("Ignoring non-object display metadata on message row");
         return Ok(JsonObject::default());
     };
     if metadata.is_empty() {

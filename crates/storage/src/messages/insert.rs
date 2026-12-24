@@ -37,9 +37,6 @@ impl NewRow<'_> {
             links,
             ..
         } = self;
-        if fields.role.as_str().is_empty() {
-            return Err(StoreError::NoRole);
-        }
         let content = content_to_cell(fields.content)?;
         let calls = fields.tool_calls;
         let tool_calls: Option<Json> =

@@ -347,9 +347,11 @@ fn name_in_hermes(error: &StoreError) -> &'static str {
         StoreError::NoSession(_) => "SessionRowMissing",
         StoreError::Retired(_) => "RetiredSessionError",
         StoreError::ClosedByCompression(_) => "CompressionClosed",
-        StoreError::ContentIntegerOutOfRange => "OverflowError",
+        StoreError::ContentIntegerOutOfRange | StoreError::InfiniteInteger => "OverflowError",
         StoreError::HalfCharacter => "UnicodeEncodeError",
-        StoreError::Json(JsonError::TooManyDigits) => "ValueError",
+        StoreError::NoRole
+        | StoreError::InvalidInteger
+        | StoreError::Json(JsonError::TooManyDigits) => "ValueError",
         StoreError::Json(JsonError::NotText) => "UnicodeDecodeError",
         StoreError::Sqlite(SqliteError::Utf8Error(..)) => "PermanentStoreError",
         error => panic!("{error:?}"),

@@ -11,10 +11,10 @@ use ferrmes_types::{
     BatchMessage, MessageId, MessageLinks, MessageUid, NewMessage, SessionId, StoredMessage,
     Timestamp,
 };
-use rusqlite::Transaction;
+use rusqlite::{Transaction, types::ValueRef};
 use tracing::warn;
 
-use crate::{Store, StoreError, hermes_format::repr::float_repr};
+use crate::{Store, StoreError, columns::Cells, hermes_format::repr::float_repr};
 
 use checkpoints::{has_checkpoint, remove_older};
 use fields::Fields;
@@ -42,7 +42,7 @@ impl Store {
         session: &SessionId,
         message: &NewMessage,
     ) -> Result<MessageId, StoreError> {
-        let fields = Fields::from(&message.body);
+        let fields = checked_fields(message)?;
         let links = OpenCalls::default().complete(fields, MessageLinks::default());
         let timestamp = trusted_time(message).unwrap_or_else(Timestamp::now);
         self.write(|tx| {
@@ -80,6 +80,9 @@ impl Store {
         if messages.is_empty() {
             return Ok(Vec::new());
         }
+        for item in messages {
+            checked_fields(&item.message)?;
+        }
         self.write(|tx| {
             check_open(tx, session)?;
             let appended = insert_batch(tx, session, messages)?;
@@ -107,13 +110,32 @@ impl Store {
     /// If the file does not work, or if it has a value that Hermes cannot read either: a text that is not UTF-8, or a
     /// whole number with more than 4300 digits in JSON.
     pub fn messages(&self, session: &SessionId) -> Result<Vec<StoredMessage>, StoreError> {
-        self.conn
-            .prepare_cached(
-                "SELECT * FROM messages WHERE session_id = ? AND active = 1 ORDER BY id",
-            )?
-            .query_and_then([session.as_str()], read::message)?
-            .collect()
+        let mut query = self.conn.prepare_cached(
+            "SELECT * FROM messages WHERE session_id = ? AND active = 1 ORDER BY id",
+        )?;
+        let mut rows = query.query([session.as_str()])?;
+        let mut messages = Vec::new();
+        let mut warnings = Vec::new();
+        let mut result = Ok(());
+        while let Some(row) = rows.next()? {
+            let cells = Cells::new(row)?;
+            if result.is_ok() {
+                result = read::message(cells, &mut warnings).map(|message| messages.push(message));
+            }
+        }
+        for warning in warnings {
+            warn!(target: crate::hermes_format::LOG, "{warning}");
+        }
+        result.map(|()| messages)
     }
+}
+
+fn checked_fields(message: &NewMessage) -> Result<Fields<'_>, StoreError> {
+    let fields = Fields::from(&message.body);
+    if fields.role.as_str().is_empty() {
+        return Err(StoreError::NoRole);
+    }
+    Ok(fields)
 }
 
 fn insert_batch(
@@ -172,13 +194,14 @@ fn uid_or_random(message: &NewMessage) -> MessageUid {
 
 /// Refuses a chat that goes on under another id.
 fn check_open(tx: &Transaction<'_>, session: &SessionId) -> Result<(), StoreError> {
-    let is_closed = tx
-        .prepare_cached(
-            "SELECT 1 FROM sessions WHERE id = ? AND ended_at IS NOT NULL AND end_reason = 'compression'",
-        )?
-        .exists([session.as_str()])?;
-    if is_closed {
-        return Err(StoreError::ClosedByCompression(session.clone()));
+    let mut query = tx.prepare_cached("SELECT ended_at, end_reason FROM sessions WHERE id = ?")?;
+    if let Some(row) = query.query([session.as_str()])?.next()? {
+        let cells = Cells::new(row)?;
+        if cells.get("ended_at")? != ValueRef::Null
+            && cells.get("end_reason")? == ValueRef::Text(b"compression")
+        {
+            return Err(StoreError::ClosedByCompression(session.clone()));
+        }
     }
     Ok(())
 }

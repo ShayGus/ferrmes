@@ -10,11 +10,26 @@ use tracing::warn;
 use crate::{
     StoreError,
     columns::{Cells, is_truthy},
-    hermes_format::{cell_to_f64, is_blank, json, repr::cell_repr},
+    hermes_format::{cell_to_f64, check_integer, is_blank, json, repr::cell_repr},
 };
 
 pub(super) fn session(id: &SessionId, row: &Row<'_>) -> Result<Session, StoreError> {
     let mut cells = Cells::new(row)?;
+    let model_config = model_config(&cells)?;
+    let started_at = time(&cells, "started_at", id)?.unwrap_or_default();
+    let ended_at = time(&cells, "ended_at", id)?;
+    for column in [
+        "git_metadata_generation",
+        "compression_fallback_streak",
+        "compression_ineffective_count",
+        "compression_overload_streak",
+        "rewind_count",
+        "transcript_revision",
+        "runtime_revision",
+        "runtime_generation",
+    ] {
+        check_integer(cells.get(column)?)?;
+    }
     Ok(Session {
         id: id.clone(),
         source: source(&mut cells)?,
@@ -36,9 +51,9 @@ pub(super) fn session(id: &SessionId, row: &Row<'_>) -> Result<Session, StoreErr
             git_repo_root: cells.text("git_repo_root")?,
             profile_name: cells.text("profile_name")?,
         },
-        model_config: model_config(&cells)?,
-        started_at: time(&cells, "started_at", id)?.unwrap_or_default(),
-        ended_at: time(&cells, "ended_at", id)?,
+        model_config,
+        started_at,
+        ended_at,
         end_reason: cells.text("end_reason")?,
         message_count: cells.integer("message_count")?,
         tool_call_count: cells.integer("tool_call_count")?,

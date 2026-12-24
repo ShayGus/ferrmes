@@ -45,7 +45,7 @@ pub(super) fn remove_older(
     for (id, cell) in older {
         let items = json::or_warn(
             json::from_cell((&cell).into()),
-            "Ignoring malformed codex_reasoning_items on message row",
+            || tracing::warn!(target: crate::hermes_format::LOG, "Ignoring malformed codex_reasoning_items on message row"),
         )?;
         // Hermes leaves JSON that is no list as it is.
         let Some(mut items) = items.and_then(|items| items.to_items()) else {

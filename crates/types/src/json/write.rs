@@ -40,17 +40,23 @@ pub(super) fn float(number: f64) -> String {
         let sign = if number < 0.0 { "-" } else { "" };
         return format!("{sign}Infinity");
     }
-    let text = format!("{number:e}");
-    match text
-        .split_once('e')
-        .map(|(digits, exponent)| (digits, exponent.parse::<i32>()))
+    let mut buffer = zmij::Buffer::new();
+    let text = buffer.format_finite(number);
+    if let Some((digits, exponent)) = text.split_once('e')
+        && let Ok(power) = exponent.parse::<i32>()
     {
-        Some((digits, Ok(exponent))) if !(-4..16).contains(&exponent) => {
-            let sign = if exponent < 0 { '-' } else { '+' };
-            format!("{digits}e{sign}{size:02}", size = exponent.abs())
-        }
-        _ => format!("{number:?}"),
+        return format!("{digits}e{power:+03}");
     }
+    if number != 0.0 && number.abs() < 1e-4 {
+        let sign = if number < 0.0 { "-" } else { "" };
+        let fraction = text.trim_start_matches('-').trim_start_matches("0.");
+        let digits = fraction.trim_start_matches('0');
+        let power = fraction.len() - digits.len() + 1;
+        let (first, rest) = digits.split_at(1);
+        let point = if rest.is_empty() { "" } else { "." };
+        return format!("{sign}{first}{point}{rest}e-{power:02}");
+    }
+    text.to_owned()
 }
 
 #[cfg(test)]
@@ -61,6 +67,12 @@ mod tests {
     #[test]
     fn numbers_are_written_as_in_python() {
         for (number, text) in [
+            (-0.0, "-0.0"),
+            (100_000.0, "100000.0"),
+            (1_000_000_000_000_000.0 + 0.25, "1000000000000000.2"),
+            (1_000_000_000_000_000.0 + 0.75, "1000000000000000.8"),
+            (-8_192.0 - 1.0 / 8_192.0, "-8192.000122070312"),
+            (-1.23e-5, "-1.23e-05"),
             (0.1, "0.1"),
             (1.0, "1.0"),
             (0.0001, "0.0001"),

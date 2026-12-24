@@ -534,5 +534,92 @@
   {"append_batch": {"chat": "h", "messages": [{"role": "assistant", "content": "new", "timestamp": 9.0, "codex_reasoning_items": [{"type": "compaction", "encrypted_content": "new"}]}]}},
   {"sql": "INSERT INTO messages (session_id, role, timestamp, codex_reasoning_items) VALUES ('i', 'assistant', 1.0, x'2022636f6d70616374696f6e2220')"},
   {"append_batch": {"chat": "i", "messages": [{"role": "assistant", "content": "new", "timestamp": 9.0, "codex_reasoning_items": [{"type": "compaction", "encrypted_content": "new"}]}]}}
+ ]},
+ {"name": "writes read only the guard columns they need", "read": ["a", "b", "c", "d"], "steps": [
+  {"create": {"session_id": "a", "source": "cli"}},
+  {"sql": "UPDATE sessions SET ended_at = CAST(x'ff' AS TEXT) WHERE id = 'a'"},
+  {"create": {"session_id": "a", "source": "cli", "system_prompt": "prompt a", "model": "m"}},
+  {"append": {"chat": "a", "message": {"role": "user", "timestamp": 1.0, "content": "a"}}},
+  {"append_batch": {"chat": "a", "messages": [{"role": "user", "timestamp": 1.0, "content": "a"}]}},
+  {"create": {"session_id": "b", "source": "cli"}},
+  {"sql": "UPDATE sessions SET end_reason = CAST(x'ff' AS TEXT) WHERE id = 'b'"},
+  {"create": {"session_id": "b", "source": "cli", "system_prompt": "prompt b", "model": "m"}},
+  {"append": {"chat": "b", "message": {"role": "user", "timestamp": 1.0, "content": "a"}}},
+  {"append_batch": {"chat": "b", "messages": [{"role": "user", "timestamp": 1.0, "content": "a"}]}},
+  {"create": {"session_id": "c", "source": "cli"}},
+  {"sql": "INSERT INTO sessions (id, source, started_at) VALUES (CAST(x'ff' AS TEXT), 'cli', 1)"},
+  {"sql": "UPDATE sessions SET parent_session_id = CAST(x'ff' AS TEXT) WHERE id = 'c'"},
+  {"create": {"session_id": "c", "source": "cli", "system_prompt": "prompt c", "model": "m"}},
+  {"create": {"session_id": "d", "source": "cli"}},
+  {"sql": "UPDATE sessions SET created_source = CAST(x'ff' AS TEXT) WHERE id = 'd'"},
+  {"create": {"session_id": "d", "source": "cli", "system_prompt": "prompt d", "model": "m"}}
+ ]},
+ {"name": "a failed fetch suppresses warnings and precedes JSON errors", "read": ["a", "b", "c"], "steps": [
+  {"create": {"session_id": "a", "source": "cli"}},
+  {"create": {"session_id": "b", "source": "cli"}},
+  {"create": {"session_id": "c", "source": "cli"}},
+  {"sql": "INSERT INTO messages (session_id, role, timestamp, content, tool_calls, display_metadata) VALUES ('a', 'user', 1, char(0) || 'json:?', '?', '42')"},
+  {"sql": "INSERT INTO messages (session_id, role, timestamp, tool_calls, tool_name) VALUES ('a', 'user', 3, '?', CAST(x'ff' AS TEXT))"},
+  {"sql": "INSERT INTO messages (session_id, role, timestamp, content, tool_calls, display_metadata) VALUES ('b', 'user', 1, char(0) || 'json:?', '?', '42')"},
+  {"sql": "INSERT INTO messages (session_id, role, timestamp, tool_calls, display_metadata) VALUES ('b', 'user', 2, '?', replace(hex(zeroblob(2150)), '00', '11') || '1')"},
+  {"sql": "INSERT INTO messages (session_id, role, timestamp, tool_calls, tool_name) VALUES ('b', 'user', 3, '?', CAST(x'ff' AS TEXT))"},
+  {"sql": "INSERT INTO messages (session_id, role, timestamp, content, tool_calls, display_metadata) VALUES ('c', 'user', 1, char(0) || 'json:?', '?', '42')"},
+  {"sql": "INSERT INTO messages (session_id, role, timestamp, tool_calls, display_metadata) VALUES ('c', 'user', 2, '?', replace(hex(zeroblob(2150)), '00', '11') || '1')"},
+  {"sql": "INSERT INTO messages (session_id, role, timestamp, tool_calls, tool_name) VALUES ('c', 'user', 3, '?', NULL)"}
+ ]},
+ {"name": "session integer conversions on damaged cells", "read": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"], "steps": [
+  {"sql": "INSERT INTO sessions (id, source, started_at, git_metadata_generation) VALUES ('a', 'cli', 1, 'oops')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, compression_fallback_streak) VALUES ('b', 'cli', 1, 'x')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, compression_ineffective_count) VALUES ('c', 'cli', 1, '1__0')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, compression_overload_streak) VALUES ('d', 'cli', 1, ' ')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, rewind_count) VALUES ('e', 'cli', 1, 9e999)"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, transcript_revision) VALUES ('f', 'cli', 1, x'ff')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, runtime_revision) VALUES ('g', 'cli', 1, x'd9a1')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, runtime_generation) VALUES ('h', 'cli', 1, '1_')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, rewind_count) VALUES ('i', 'cli', 1, x'37')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, rewind_count) VALUES ('j', 'cli', 1, 1.5)"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, rewind_count) VALUES ('k', 'cli', 1, '1_0')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, rewind_count) VALUES ('l', 'cli', 1, x'')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, rewind_count) VALUES ('m', 'cli', 1, '  -\u0661_\uff12\u2009')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, rewind_count) VALUES ('n', 'cli', 1, x'0b2b315f320d')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, rewind_count) VALUES ('o', 'cli', 1, '-_1')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, rewind_count) VALUES ('p', 'cli', 1, CAST(replace(hex(zeroblob(2150)), '00', '11') || '1' AS BLOB))"}
+ ]},
+ {"name": "shortest decimal ties in content and display identity", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append": {"chat": "s", "message": {"role": "user", "timestamp": 1073741824.0039062, "content": {"$json": "[1000000000000000.25, -8192.0001220703125]"}}}},
+  {"append_batch": {"chat": "s", "messages": [{"role": "user", "timestamp": 8192.000122070312, "content": [1000000000000000.2]}]}}
+ ]},
+ {"name": "empty roles precede timestamps and write guards", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append": {"chat": "s", "message": {"role": "", "timestamp": -1.0, "content": "a"}}},
+  {"append_batch": {"chat": "s", "messages": [{"role": "user", "timestamp": -1.0, "content": "a"}, {"role": "", "timestamp": 1.0, "content": "a"}]}},
+  {"sql": "UPDATE sessions SET end_reason = 'compression', ended_at = 3"},
+  {"append_batch": {"chat": "s", "messages": [{"role": "user", "timestamp": 1.0, "content": "a"}, {"role": "", "timestamp": 1.0, "content": "a"}]}},
+  {"append": {"chat": "s", "message": {"role": "", "timestamp": 1.0, "content": "a"}}},
+  {"sql": "INSERT INTO messages (session_id, role, timestamp) VALUES ('s', '', 1)"}
+ ]},
+ {"name": "a compression root without a surface", "read": ["r", "t"], "steps": [
+  {"sql": "INSERT INTO sessions (id, source, started_at, parent_session_id, created_source, end_reason) VALUES ('r', 'cli', 1, NULL, NULL, 'compression')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, parent_session_id, created_source, end_reason) VALUES ('t', 'cli', 2, 'r', 'local', NULL)"},
+  {"create": {"session_id": "t", "source": "cli"}}
+ ]},
+ {"name": "a stamped middle segment", "read": ["r", "m", "t"], "steps": [
+  {"sql": "INSERT INTO sessions (id, source, started_at, parent_session_id, created_source, end_reason) VALUES ('r', 'cli', 1, NULL, 'unknown', 'compression')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, parent_session_id, created_source, end_reason) VALUES ('m', 'cli', 2, 'r', 'cli', 'compression')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, parent_session_id, created_source, end_reason) VALUES ('t', 'cli', 3, 'm', NULL, NULL)"},
+  {"create": {"session_id": "t", "source": "cli"}}
+ ]},
+ {"name": "another surface stops the stamp", "read": ["r", "m", "t"], "steps": [
+  {"sql": "INSERT INTO sessions (id, source, started_at, parent_session_id, created_source, end_reason) VALUES ('r', 'cli', 1, NULL, NULL, 'compression')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, parent_session_id, created_source, end_reason) VALUES ('m', 'cli', 2, 'r', 'web', 'compression')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, parent_session_id, created_source, end_reason) VALUES ('t', 'cli', 3, 'm', NULL, NULL)"},
+  {"create": {"session_id": "t", "source": "cli"}}
+ ]},
+ {"name": "a preferred sibling stops the stamp", "read": ["r", "t", "u"], "steps": [
+  {"sql": "INSERT INTO sessions (id, source, started_at, parent_session_id, created_source, end_reason) VALUES ('r', 'cli', 1, NULL, 'local', 'compression')"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, parent_session_id, created_source, end_reason) VALUES ('t', 'cli', 2, 'r', NULL, NULL)"},
+  {"sql": "INSERT INTO sessions (id, source, started_at, parent_session_id, created_source, end_reason) VALUES ('u', 'cli', 3, 'r', NULL, NULL)"},
+  {"create": {"session_id": "t", "source": "cli"}}
  ]}
 ]

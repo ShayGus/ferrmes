@@ -22,6 +22,10 @@ pub enum StoreError {
     ContentIntegerOutOfRange,
     #[error("an id or a provider text has half of a surrogate pair, and the file cannot keep it")]
     HalfCharacter,
+    #[error("a session counter is not an integer")]
+    InvalidInteger,
+    #[error("an infinite session counter cannot be converted to an integer")]
+    InfiniteInteger,
     #[error("a message needs the name of a role")]
     NoRole,
     #[error(

@@ -51,7 +51,7 @@ The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and
 
 - A second save of a chat fills only the values that are missing. A deleted chat does not come back.
 - Each message and each tool call gets a fixed name, and a tool result gets the name of its call.
-- A group of messages is saved completely or not at all.
+- In the one batch mode ferrmes supports, a group is saved completely or not at all.
 - A damaged value in the file comes back as Hermes gives it: bytes in place of a text, a text in place of a number. A text that is not UTF-8 stops the read, as in Python.
 - JSON keeps all that Python can hold: half of a surrogate pair (a broken Unicode character), numbers of any size, `NaN` and thousands of levels.
 - The log gets the same lines as the log of Hermes.
@@ -59,6 +59,11 @@ The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and
 The other functions of the Hermes storage are not ported: titles and lists of chats, search, repair and removal of messages, shorter copies of long chats, routes, tasks and locks. These parts of the functions above are not ported yet either:
 
 - A new file always gets a write-ahead log, a second file for the newest changes. Hermes does not use one on a network disk, or on a Windows disk in WSL, because it can damage the file there. ferrmes does not check the disk yet, and does not read the `database` settings of `config.yaml`.
+- Hermes also switches existing files to a write-ahead log on supported disks. ferrmes keeps their journal mode.
+- Hermes finds the profile name from the file path. ferrmes takes it from the caller.
+- Hermes can create a chat with a parent for a branch, compression or a task.
+- Hermes can lease a turn, repair or adopt the row of a repeated message, and save a large group in chunks.
+- Hermes retries a write after a brief disk error. It guards against a damaged search index, a damaged database file and a lost write-ahead log.
 - A file of an older Hermes is refused with a clear message. Hermes itself changes such a file to the new form at its next start.
 - Two kinds of user messages are stored without `display_identity`, the check sum that finds copies of a message: a user message that starts like a summary of Hermes and has its full end mark, or has such a start after the delimiter; and a message into a running turn that has its own text for the model. Hermes adds a missing check sum itself.
 - Hermes does more when it opens a file. It makes the folder, moves a file aside that is empty or no database, repairs a damaged one, and sees when another program replaces the file. ferrmes needs the folder and refuses a file that it cannot use.

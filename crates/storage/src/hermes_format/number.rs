@@ -3,6 +3,24 @@
 use rusqlite::types::ValueRef;
 use unicode_general_category::{GeneralCategory, get_general_category};
 
+use crate::StoreError;
+
+pub(crate) fn check_integer(cell: ValueRef<'_>) -> Result<(), StoreError> {
+    match cell {
+        ValueRef::Real(value) if value.is_infinite() => Err(StoreError::InfiniteInteger),
+        ValueRef::Text(bytes) | ValueRef::Blob(bytes) if !bytes.is_empty() => {
+            let text = number_text(cell).ok_or(StoreError::InvalidInteger)?;
+            let digits = text.strip_prefix(['+', '-']).unwrap_or(&text);
+            if (1..=4300).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit()) {
+                Ok(())
+            } else {
+                Err(StoreError::InvalidInteger)
+            }
+        }
+        _ => Ok(()),
+    }
+}
+
 /// `float(cell)`. Python reads a number from a text and from bytes too.
 pub(crate) fn cell_to_f64(cell: ValueRef<'_>) -> Option<f64> {
     match cell {
@@ -10,17 +28,24 @@ pub(crate) fn cell_to_f64(cell: ValueRef<'_>) -> Option<f64> {
         #[expect(clippy::cast_precision_loss, reason = "Python rounds in the same way")]
         ValueRef::Integer(number) => Some(number as f64),
         ValueRef::Real(number) => Some(number),
-        ValueRef::Text(text) => {
-            let text = str::from_utf8(text).ok()?;
-            ascii_to_f64(&text.chars().map(to_ascii).collect::<String>())
-        }
-        ValueRef::Blob(bytes) => ascii_to_f64(str::from_utf8(bytes).ok()?),
+        ValueRef::Text(_) | ValueRef::Blob(_) => number_text(cell)?.parse().ok(),
     }
 }
 
-/// The text of a number for Rust. The crate `rustpython-literal` does this too, but it keeps `\x0b` at the ends and
-/// knows no digits of other scripts.
-fn ascii_to_f64(text: &str) -> Option<f64> {
+fn number_text(cell: ValueRef<'_>) -> Option<String> {
+    let converted;
+    let text = match cell {
+        ValueRef::Text(bytes) => {
+            converted = str::from_utf8(bytes)
+                .ok()?
+                .chars()
+                .map(to_ascii)
+                .collect::<String>();
+            converted.as_str()
+        }
+        ValueRef::Blob(bytes) => str::from_utf8(bytes).ok()?,
+        _ => return None,
+    };
     let text = text.trim_matches([' ', '\t', '\n', '\x0b', '\x0c', '\r']);
     let parts: Vec<_> = text.split('_').collect();
     let is_digit = |ch: Option<char>| ch.is_some_and(|ch| ch.is_ascii_digit());
@@ -30,7 +55,7 @@ fn ascii_to_f64(text: &str) -> Option<f64> {
     if !is_between_digits {
         return None;
     }
-    parts.concat().parse().ok()
+    Some(parts.concat())
 }
 
 /// Python also reads the white space and the decimal digits of other scripts.

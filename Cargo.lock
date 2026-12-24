@@ -521,6 +521,7 @@ dependencies = [
  "serde_json",
  "thiserror",
  "uuid",
+ "zmij",
 ]
 
 [[package]]
