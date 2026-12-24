@@ -79,7 +79,12 @@ class Values(Codec):
         return {**json.loads(HALF.sub("\ufffd", parts)), "object": self.keep(error)}
 
     def dec_error(self, value):
-        return self.dec(value["object"]) if value.get("object") else super().dec_error(value)
+        if not value.get("object"):
+            return super().dec_error(value)
+        error = self.dec(value["object"])
+        if value.get("cause") and error.__cause__ is None:  # Rust gave it one
+            error.__cause__ = self.dec_error(value["cause"])
+        return error
 
     def result(self, message, value):
         """What Rust gets for one of its calls."""
