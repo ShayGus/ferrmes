@@ -1,5 +1,7 @@
 //! The answers to HTTP requests, and the calls of Python that this folder needs.
 
+use std::panic::Location;
+
 use serde::{Deserialize, Serialize, Serializer, de::DeserializeOwned, ser::SerializeMap};
 use serde_json::{Value, json};
 
@@ -96,7 +98,11 @@ pub(super) fn finish(result: Result<impl Into<Answer>, Halt>) -> Option<Answer> 
 }
 
 /// `value` if there is one. Otherwise Python does the work.
+#[track_caller]
 pub(super) fn or_python<T>(value: Option<T>) -> Result<T, Halt> {
+    if value.is_none() {
+        tracing::debug!(place = %Location::caller(), "Rust cannot read this");
+    }
     value.ok_or(Halt::ForPython)
 }
 

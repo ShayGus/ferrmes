@@ -19,6 +19,7 @@ use tokio::{
 use crate::{
     Args, Error, Names, Native, Object, Result, Val, World,
     builtins::{class, work},
+    classes::Instance,
     task::{self, Cancel, Coroutine, Here, Task, at_the_end_of_a_task_stop, cancelled},
     threads,
     value::{Set, lock},
@@ -114,7 +115,7 @@ async fn wait_for(value: Val, limit: Option<Duration>, world: &World) -> Result 
             task.cancel(world);
         }
         return match task.wait().await {
-            Err(error) if error.class() == "asyncio:CancelledError" => Err(timed_out()),
+            Err(error) if error.class() == "asyncio.exceptions:CancelledError" => Err(timed_out()),
             result => result,
         };
     }
@@ -137,7 +138,7 @@ async fn wait_for(value: Val, limit: Option<Duration>, world: &World) -> Result 
         () = &mut timer => inner.ask(),
     }
     match work.await {
-        Err(error) if error.class() == "asyncio:CancelledError" => Err(timed_out()),
+        Err(error) if error.class() == "asyncio.exceptions:CancelledError" => Err(timed_out()),
         result => result,
     }
 }
@@ -210,7 +211,7 @@ async fn wait(args: Args, world: &World) -> Result {
             "FIRST_COMPLETED" => results.any(|result| result.is_some()),
             "FIRST_EXCEPTION" => {
                 let results: Vec<_> = results.collect();
-                let is_broken = |result: &Option<Result>| matches!(result, Some(Err(error)) if error.class() != "asyncio:CancelledError");
+                let is_broken = |result: &Option<Result>| matches!(result, Some(Err(error)) if error.class() != "asyncio.exceptions:CancelledError");
                 results.iter().any(is_broken) || results.iter().all(Option::is_some)
             }
             _ => results.all(|result| result.is_some()),
@@ -724,6 +725,18 @@ struct Queue {
 }
 
 impl Queue {
+    fn of(args: &Args) -> Self {
+        let limit = count(args, "maxsize", 0);
+        Self {
+            items: Mutex::default(),
+            ready: Semaphore::new(0),
+            free: (limit > 0).then(|| Semaphore::new(limit)),
+            limit,
+            open: Mutex::default(),
+            done: Notify::new(),
+        }
+    }
+
     fn push(&self, value: Val) {
         lock(&self.items).push_back(value);
         *lock(&self.open) += 1;
@@ -883,7 +896,7 @@ impl Object for Limit {
                             .and_then(Val::as_object::<crate::error::ErrorObject>);
                         if left == 0
                             && class.is_some_and(|error| {
-                                Error(error).class() == "asyncio:CancelledError"
+                                Error(error).class() == "asyncio.exceptions:CancelledError"
                             })
                         {
                             return Err(timed_out());
@@ -986,17 +999,16 @@ pub(crate) const NAMES: Names = &[
     ),
     (
         "asyncio:Queue",
-        class!([], |args, _| {
-            let limit = count(&args, "maxsize", 0);
-            let free = (limit > 0).then(|| Semaphore::new(limit));
-            Ok(Val::object(Queue {
-                items: Mutex::default(),
-                ready: Semaphore::new(0),
-                free,
-                limit,
-                open: Mutex::default(),
-                done: Notify::new(),
-            }))
+        class!([], |args, _| Ok(Val::object(Queue::of(&args)))),
+    ),
+    (
+        "asyncio:Queue.__init__",
+        work!(|mut args, _| {
+            let object = args.items.remove(0);
+            if let Some(object) = object.as_object::<Instance>() {
+                *lock(&object.content) = Some(Val::object(Queue::of(&args)));
+            }
+            Ok(Val::None)
         }),
     ),
     (
@@ -1007,6 +1019,13 @@ pub(crate) const NAMES: Names = &[
         "asyncio:Task",
         class!(["asyncio:Future"], |args, world| create_task(&args, world)),
     ),
+    ("asyncio.tasks:sleep", Native::Same("asyncio:sleep")),
+    (
+        "asyncio.threads:to_thread",
+        Native::Same("asyncio:to_thread"),
+    ),
+    ("asyncio.locks:Lock", Native::Same("asyncio:Lock")),
+    ("_asyncio:Future", Native::Same("asyncio:Future")),
     (
         "asyncio:sleep",
         work!(|args, world| {
