@@ -381,6 +381,17 @@ class RulesTest(unittest.TestCase):
 
         self.assertEqual(asyncio.run(read()), ["x", "x"])
 
+    def test_rust_sets_a_field_of_a_class(self):
+        def rust(message):
+            if "name" in message:
+                yield self.call("__class__.__setattr__", args=["limit", 5])
+            else:
+                yield {"ok": None, "set": {}}
+
+        self.rust = rust
+        self.counter.count()
+        self.assertEqual(self.hermes.Counter.limit, 5)
+
     def test_the_values_of_a_generator_can_be_one_list(self):
         self.rust = lambda message: [{"ok": [{"$tuple": [1, "a"]}, 2], "set": {}}]
 

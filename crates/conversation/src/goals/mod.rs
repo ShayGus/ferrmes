@@ -1,5 +1,6 @@
 //! The goal of a chat, which stays until the agent reached it: `hermes_cli.goals`.
 
+pub mod command;
 pub mod gates;
 pub mod judge;
 pub mod manager;

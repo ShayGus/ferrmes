@@ -9,6 +9,7 @@ mod goals;
 mod heartbeat;
 mod held;
 mod hints;
+mod loops;
 mod menus;
 mod people;
 mod questions;
@@ -43,5 +44,7 @@ pub static RULES: &[&[Rule]] = &[
     goals::gates::RULES,
     goals::judge::RULES,
     goals::manager::RULES,
+    goals::command::RULES,
     heartbeat::RULES,
+    loops::RULES,
 ];

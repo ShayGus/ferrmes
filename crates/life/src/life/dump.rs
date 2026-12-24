@@ -2,7 +2,7 @@
 //! errors, because the disk can be the reason why the gateway hangs. It is a part of `gateway/shutdown_watchdog.py` of
 //! Hermes.
 
-use std::fmt::Write as _;
+use std::fmt::{self, Write as _};
 
 use serde::de::IgnoredAny;
 use serde_json::{Value, json};
@@ -93,7 +93,7 @@ pub(super) const RULES: &[Rule] = &[
 
 /// The last steps of a thread. The step where it is now comes last.
 async fn stack(frame: &Live<'_>) -> Step<String> {
-    if !frame.child("").await?.is_some() {
+    if frame.child("").await?.is_none() {
         return Ok(String::new());
     }
     // One question for the whole thread, because the time is short.
@@ -114,8 +114,7 @@ async fn stack(frame: &Live<'_>) -> Step<String> {
         items: (file, line, function),
     } in places.into_iter().rev()
     {
-        writeln!(text, "  File \"{file}\", line {line}, in {function}")
-            .map_err(|error| HermesError::new("builtins:ValueError", error.to_string()))?;
+        writeln!(text, "  File \"{file}\", line {line}, in {function}").map_err(unwritten)?;
     }
     Ok(text)
 }
@@ -139,7 +138,7 @@ async fn all_stacks(near: &Live<'_>) -> Step<String> {
         let name = names.iter().rev().find(|(known, _)| known == ident);
         let name = name.map_or("None", |(_, name)| name.as_str().unwrap_or("None"));
         let number = ident.as_u64().unwrap_or_default();
-        text += &format!("\nThread {number:#x} ({name}):\n");
+        writeln!(text, "\nThread {number:#x} ({name}):").map_err(unwritten)?;
         if let Some(frame) = frame {
             text += &own(near, "_format_frame_stack")
                 .call::<String>("", [frame])
@@ -147,9 +146,13 @@ async fn all_stacks(near: &Live<'_>) -> Step<String> {
         }
     }
     if all.len() > most {
-        text += &format!("\n({} more threads not shown)\n", all.len() - most);
+        writeln!(text, "\n({} more threads not shown)", all.len() - most).map_err(unwritten)?;
     }
     Ok(text)
+}
+
+fn unwritten(error: fmt::Error) -> HermesError {
+    HermesError::new("builtins:ValueError", error.to_string())
 }
 
 async fn write(path: &Live<'_>, delay: &Value, event: &str) -> Step<()> {

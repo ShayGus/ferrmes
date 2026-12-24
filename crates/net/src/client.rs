@@ -29,6 +29,7 @@ use super::{
     activity::{Activity, Watched, of_hyper},
     body::{Body, Form, Frames},
     connect::{Dial, KeepAlive, Lookup, Refusal, Target, late},
+    environment::var,
     error::{ErrorKind, Library, WebError},
     pool::{Connection, Key, Lease, Pool},
     proxy::{Proxies, Proxy},
@@ -335,7 +336,11 @@ impl Client {
         let library = self.library();
         let limits = ask.timeouts;
         let key: Key = match false_host(ask.url) {
-            Some(place) => (target_of(library, &place)?, None),
+            Some(place) => {
+                let place = target_of(library, &place)?;
+                let is_false = true;
+                (Target { is_false, ..place }, None)
+            }
             None => (
                 target_of(library, ask.url)?,
                 ask.proxies.find(library, ask.url)?,
@@ -867,7 +872,10 @@ fn next_address(
     url: &Url,
     answer: &hyper::Response<Incoming>,
 ) -> Result<Option<Url>, WebError> {
-    if !matches!(answer.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+    let is_socket = matches!(url.scheme(), "ws" | "wss");
+    // `urllib` has the errors of Python too, and the caller follows its redirects.
+    let is_urllib = library == Library::Websockets && !is_socket;
+    if is_urllib || !matches!(answer.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
         return Ok(None);
     }
     let place = answer.headers().get(header::LOCATION);
@@ -886,7 +894,6 @@ fn next_address(
             &format!("Invalid URL in location header: {error}."),
         )
     })?;
-    let is_socket = matches!(url.scheme(), "ws" | "wss");
     if !(matches!(next.scheme(), "http" | "https")
         || is_socket && matches!(next.scheme(), "ws" | "wss"))
     {
@@ -956,6 +963,7 @@ pub(super) fn target_of(library: Library, url: &Url) -> Result<Target, WebError>
         is_tls: matches!(url.scheme(), "https" | "wss"),
         host: url.host_str().ok_or_else(wrong)?.to_owned(),
         port: url.port_or_known_default().ok_or_else(wrong)?,
+        is_false: false,
     })
 }
 
@@ -971,6 +979,11 @@ fn false_host(url: &Url) -> Option<Url> {
         return None;
     }
     FALSE_HOSTS.get(url.host_str()?).cloned()
+}
+
+/// A false server can be in the private network.
+pub fn is_false_host(host: &str) -> bool {
+    cfg!(debug_assertions) && FALSE_HOSTS.contains_key(host)
 }
 
 /// The server without the rest of the address, because a token can be in it.
@@ -1007,7 +1020,7 @@ fn netrc(library: Library, proxies: &Proxies, url: &Url) -> Option<String> {
     if library != Library::Aiohttp || !matches!(proxies, Proxies::Environment) {
         return None;
     }
-    let path = env::var_os("NETRC").map(PathBuf::from);
+    let path = var("NETRC").map(PathBuf::from);
     let path = path.or_else(|| Some(env::home_dir()?.join(".netrc")))?;
     let (user, password) = in_netrc(&fs::read_to_string(path).ok()?, url.host_str()?)?;
     Some(format!(

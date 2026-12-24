@@ -4,9 +4,15 @@ use std::sync::{Arc, Mutex};
 
 use ferrmes_objects::{Args, Error, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
-use hyper::HeaderMap;
+use hyper::{
+    HeaderMap,
+    header::{HeaderName, HeaderValue},
+};
 
 use crate::common::lock;
+
+/// The class of `request.query`.
+pub(crate) const QUERY: &str = "multidict:MultiDictProxy";
 
 pub(crate) struct Headers {
     class: &'static str,
@@ -33,11 +39,18 @@ impl Headers {
         lock(&self.pairs).clone()
     }
 
+    /// The parts of an address are no headers: `A` is not `a` there.
+    fn is_same(&self, known: &str, name: &str) -> bool {
+        if self.class == QUERY {
+            known == name
+        } else {
+            known.eq_ignore_ascii_case(name)
+        }
+    }
+
     fn all(&self, name: &str) -> Vec<String> {
         let pairs = lock(&self.pairs);
-        let same = pairs
-            .iter()
-            .filter(|(known, _)| known.eq_ignore_ascii_case(name));
+        let same = pairs.iter().filter(|(known, _)| self.is_same(known, name));
         same.map(|(_, value)| value.clone()).collect()
     }
 
@@ -55,6 +68,28 @@ impl Headers {
         let mut pairs = lock(&self.pairs);
         pairs.retain(|(known, _)| !known.eq_ignore_ascii_case(name));
         pairs.push((name.to_owned(), value));
+    }
+
+    pub(crate) fn put_if_new(&self, name: &str, value: &str) {
+        if self.value(name).is_none() {
+            self.put(name, value.to_owned());
+        }
+    }
+
+    /// Puts them into an answer. A name with several values stays several headers.
+    pub(crate) fn write_to(&self, headers: &mut HeaderMap) {
+        let pairs = self.pairs();
+        for (name, _) in &pairs {
+            headers.remove(name);
+        }
+        for (name, value) in pairs {
+            if let (Ok(name), Ok(value)) = (
+                HeaderName::from_bytes(name.as_bytes()),
+                HeaderValue::from_bytes(value.as_bytes()),
+            ) {
+                headers.append(name, value);
+            }
+        }
     }
 
     /// Each name one time, with its value.

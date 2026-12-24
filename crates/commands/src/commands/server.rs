@@ -84,6 +84,11 @@ impl<'a> Request<'a> {
         Some(Self { any, id, params })
     }
 
+    /// All values of the request.
+    pub fn all(&self) -> &Map<String, Value> {
+        &self.params
+    }
+
     pub fn get(&self, name: &str) -> &Value {
         self.params.get(name).unwrap_or(&Value::Null)
     }
