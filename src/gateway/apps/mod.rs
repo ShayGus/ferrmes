@@ -1,5 +1,7 @@
 //! The chat apps.
 
+mod a2a;
+mod buzz;
 mod documents;
 mod email;
 pub(super) mod kit;
@@ -11,6 +13,36 @@ mod whatsapp_cloud;
 use super::rules::Rule;
 
 pub(super) const RULES: &[&[Rule]] = &[
+    a2a::agents::RULES,
+    a2a::client::RULES,
+    a2a::counts::RULES,
+    a2a::logs::RULES,
+    a2a::messages::RULES,
+    a2a::plugin::RULES,
+    a2a::pushes::RULES,
+    a2a::queries::RULES,
+    a2a::run::RULES,
+    a2a::security::RULES,
+    a2a::server::RULES,
+    a2a::signature::RULES,
+    a2a::tasks::RULES,
+    a2a::turns::RULES,
+    a2a::waiting::RULES,
+    buzz::answers::RULES,
+    buzz::channels::RULES,
+    buzz::cursors::RULES,
+    buzz::events::RULES,
+    buzz::files::RULES,
+    buzz::incoming::RULES,
+    buzz::keys::RULES,
+    buzz::links::RULES,
+    buzz::listen::RULES,
+    buzz::names::RULES,
+    buzz::orders::RULES,
+    buzz::outgoing::RULES,
+    buzz::run::RULES,
+    buzz::settings::RULES,
+    buzz::standalone::RULES,
     email::incoming::RULES,
     email::mailbox::RULES,
     email::outgoing::RULES,

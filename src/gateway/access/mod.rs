@@ -41,7 +41,7 @@ mod model_route;
 mod mute;
 mod names;
 mod native_media;
-mod nostr;
+pub(super) mod nostr;
 mod owner;
 mod pairing;
 mod parked;

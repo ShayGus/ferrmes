@@ -77,7 +77,7 @@ def macros(path):
 def writers(path):
     """The macros that write a whole entry of a list, with the first part of the names that they write."""
     parts = re.findall(r"macro_rules! (\w+) \{(.*?)^\}", path.read_text(), re.DOTALL | re.MULTILINE) if path.exists() else []
-    firsts = {macro: re.search(r"concat!\(\"([\w.]+:[\w.]*)\", \$name\)", body) for macro, body in parts}
+    firsts = {macro: re.search(r"concat!\(\s*\"([\w.]+:[\w.]*)\",\s*\$name\s*\)", body) for macro, body in parts}
     return {macro: first[1] for macro, first in firsts.items() if first}
 
 
@@ -110,7 +110,7 @@ def main():
         constants = dict(re.findall(r"^const (\w+): &str = \"([\w.]+:[\w.]+)\";", code, re.MULTILINE))
         names |= {constants.get(name, "") for name in re.findall(r"(?:Rule::\w+|\w+!)\(\s*([A-Z_]+),", code)}
         # A macro of the file or of its folder can write the first part of all names, and then the list has only their ends.
-        first = re.search(r"concat!\(\"([\w.]+:[\w.]*)\", \$name\)", code)
+        first = re.search(r"concat!\(\s*\"([\w.]+:[\w.]*)\",\s*\$name\s*\)", code)
         of_file = writers(path.parent / "mod.rs") | writers(path)
         for macro, name in re.findall(r"^    (\w+)!\(\s*\"([\w.]+)\"", code, re.MULTILINE):
             if macro in of_file or first:
