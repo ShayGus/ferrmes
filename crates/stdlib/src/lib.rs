@@ -40,6 +40,7 @@ mod random;
 mod re;
 mod record;
 mod shutil;
+mod socket;
 mod stat;
 pub mod sys;
 mod tempfile;
@@ -71,6 +72,8 @@ pub static NAMES: &[Names] = &[
     random::NAMES,
     re::NAMES,
     shutil::NAMES,
+    socket::CONSTANTS,
+    socket::NAMES,
     stat::NAMES,
     sys::NAMES,
     tempfile::NAMES,

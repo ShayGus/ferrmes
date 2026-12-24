@@ -112,7 +112,7 @@ fn pattern(path: &str) -> Result<(Vec<String>, Vec<String>)> {
 
 impl Object for Router {
     fn class(&self) -> &'static str {
-        "aiohttp.web:UrlDispatcher"
+        "aiohttp.web_urldispatcher:UrlDispatcher"
     }
 
     fn has(&self, name: &str) -> bool {
