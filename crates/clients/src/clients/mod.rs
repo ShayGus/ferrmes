@@ -5,6 +5,7 @@ mod asks;
 mod capable;
 mod fanout;
 mod lanes;
+mod microphone;
 mod older;
 mod replay;
 mod segments;
@@ -26,6 +27,11 @@ pub static RULES: &[&[Rule]] = &[
     capable::RULES,
     fanout::RULES,
     lanes::RULES,
+    microphone::RULES[0],
+    microphone::RULES[1],
+    microphone::RULES[2],
+    microphone::RULES[3],
+    microphone::RULES[4],
     older::RULES,
     replay::RULES,
     segments::RULES,
@@ -39,6 +45,7 @@ pub static RULES: &[&[Rule]] = &[
     server::RULES[6],
     server::RULES[7],
     server::RULES[8],
+    server::RULES[9],
     socket::RULES,
     wire::RULES,
 ];

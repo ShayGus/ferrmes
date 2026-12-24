@@ -3,7 +3,10 @@
 //! The gateway opens references such as `@file:notes.txt` in the words of the sender. So a text of another person has
 //! no working references: a name, a link preview, a forwarded file.
 
-use std::{collections::HashSet, ops::Range};
+use std::{
+    collections::{HashMap, HashSet},
+    ops::Range,
+};
 
 use serde_json::{Map, Value, json};
 
@@ -17,13 +20,16 @@ use crate::{
     },
     pattern::{Captures, Pattern, group, place},
     python::{is_true, strip, words},
-    rules::{Answer, Rule, live::Live},
+    rules::{Answer, Rule, live::Live, macros::inner},
 };
 
 /// All forwards of one message share this many letters.
 const MOST: usize = 8000;
 /// A shorter text can be in the message by accident, so it is always shown.
 const LEAST_TO_COMPARE: usize = 20;
+
+const OF_OTHER: &str =
+    "plugins.platforms.slack.adapter_authorship:not_senders_file.<locals>.<lambda>";
 
 pub(super) const RULES: &[Rule] = &[
     Rule::plain(
@@ -185,6 +191,32 @@ pub(super) const RULES: &[Rule] = &[
         &[],
         |call| Some(without_label_references(&call.get::<String>("text")?).into()),
     ),
+    Rule::plain(
+        "plugins.platforms.slack.adapter_authorship:splice_mentions",
+        &[],
+        |call| {
+            // The caller found each mention in the text, and so does Rust.
+            let (text, names): (String, HashMap<String, String>) =
+                (call.get("text")?, call.get("names")?);
+            let is_known = MENTION
+                .all(&text)
+                .all(|found| names.contains_key(user(&found)));
+            is_known.then(|| with_names(&text, &|user| names[user].clone()).into())
+        },
+    ),
+    inner!(
+        "plugins.platforms.slack.adapter_authorship:not_senders_file",
+        |call| async {
+            let event = Live::argument(call, "event");
+            event
+                .callback(OF_OTHER, json!({"event": event}), &["i", "f"])
+                .await
+        }
+    ),
+    Rule::plain(OF_OTHER, &[], |call| {
+        let (event, file): (Value, Value) = (call.get("event")?, call.get("f")?);
+        Some(Others::of(dict(&event)?)?.has(call.get("i")?, &file).into())
+    }),
     Rule::plain(
         "plugins.platforms.slack.adapter_authorship:unfurl_part",
         &[],
@@ -561,8 +593,7 @@ pub(super) fn people_in(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The text with the names of the persons in place of their numbers. It is
-/// `plugins.platforms.slack.adapter_authorship:splice_mentions` of Hermes.
+/// The text with the names of the persons in place of their numbers.
 pub(super) fn with_names(text: &str, name: &dyn Fn(&str) -> String) -> String {
     let mut places = Vec::new();
     let (mut result, mut done) = (String::with_capacity(text.len()), 0);
@@ -606,33 +637,37 @@ pub(super) fn preview(
     })
 }
 
-/// Whether each file of [`all_files`] is from another person than the sender: a forwarded one, or one that the sender
-/// only shared. The agent gets only the place of such a file. It is
-/// `plugins.platforms.slack.adapter_authorship:not_senders_file` of Hermes.
-pub(super) fn files_of_others(event: &Map<String, Value>, all: &[Value]) -> Option<Vec<bool>> {
-    let own = list_in(event, "files")?
-        .iter()
-        .filter(|file| dict(file).is_some())
-        .count();
-    let forwarded = all_files(
-        &Value::Null,
-        event.get("attachments").unwrap_or(&Value::Null),
-    )?;
-    let forwarded: HashSet<_> = forwarded
-        .iter()
-        .filter_map(|file| file.get("id"))
-        .filter(|id| is_true(id))
-        .collect();
-    let sender = event.get("user").unwrap_or(&Value::Null);
-    let of_other = |(index, file): (usize, &Value)| {
+/// The files of a message that another person made: a forwarded one, or one that the sender only shared. The agent gets
+/// only the place of such a file.
+pub(super) struct Others<'e> {
+    /// The number of files in the message itself. They come first.
+    own: usize,
+    forwarded: HashSet<Value>,
+    sender: &'e Value,
+}
+
+impl<'e> Others<'e> {
+    pub(super) fn of(event: &'e Map<String, Value>) -> Option<Self> {
+        let own = list_in(event, "files")?.iter();
+        let attachments = event.get("attachments").unwrap_or(&Value::Null);
+        let forwarded = all_files(&Value::Null, attachments)?.into_iter();
+        let ids = forwarded.filter_map(|mut file| Some(file.get_mut("id")?.take()));
+        Some(Self {
+            own: own.filter(|file| dict(file).is_some()).count(),
+            forwarded: ids.filter(is_true).collect(),
+            sender: event.get("user").unwrap_or(&Value::Null),
+        })
+    }
+
+    /// Whether the file at this place in [`all_files`] is such a file.
+    pub(super) fn has(&self, index: usize, file: &Value) -> bool {
         let user = file
             .get("user")
             .filter(|user| !user.is_null() && *user != "");
-        index >= own
-            || file.get("id").is_some_and(|id| forwarded.contains(id))
-            || user.is_some_and(|user| user != sender)
-    };
-    Some(all.iter().enumerate().map(of_other).collect())
+        index >= self.own
+            || file.get("id").is_some_and(|id| self.forwarded.contains(id))
+            || user.is_some_and(|user| user != self.sender)
+    }
 }
 
 /// The name of a file for a note to the person. The note becomes a part of the message, so it has no `@`.

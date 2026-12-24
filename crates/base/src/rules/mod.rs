@@ -22,7 +22,7 @@ use std::{
     io,
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
+        Arc, LazyLock, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
@@ -340,6 +340,15 @@ impl HermesError {
 /// The things of [`Rule::needs`], as JSON.
 pub type Needs = HashMap<String, Box<RawValue>>;
 
+/// What a function gets for one of its calls, and the needs that changed.
+pub type Reply = (Result<Box<RawValue>, HermesError>, Needs);
+
+/// Answers the calls of one function in place of the Python program: the store of `ferrmes-objects`.
+pub trait Host: Send + Sync {
+    /// `message` has the form that `rules.py` describes, with `call`, `on`, `do`, `args` and so on.
+    fn ask(self: Arc<Self>, message: Value) -> BoxFuture<'static, Reply>;
+}
+
 /// One call of a function.
 pub struct Call {
     id: u64,
@@ -349,6 +358,8 @@ pub struct Call {
     known: &'static [&'static str],
     rules: Arc<Rules>,
     cancelled: CancellationToken,
+    /// What does the work of Python, when no Python program does it.
+    host: Option<Arc<dyn Host>>,
     /// Whether the function asked for a parameter that only Python can hold, see [`halves`].
     is_for_python: AtomicBool,
 }
@@ -496,11 +507,12 @@ impl Call {
         (answer.and_then(|answer| read(method, &answer)), needs)
     }
 
-    async fn asked(
-        &self,
-        number: u64,
-        mut message: Value,
-    ) -> (Result<Box<RawValue>, HermesError>, Needs) {
+    async fn asked(&self, number: u64, mut message: Value) -> Reply {
+        if let Some(host) = &self.host {
+            message["call"] = number.into();
+            log::add(&mut message, &log::take());
+            return Arc::clone(host).ask(message).await;
+        }
         let (reply, answer) = oneshot::channel();
         lock(&self.rules.waiting).insert(number, reply);
         message["id"] = self.id.into();
@@ -605,6 +617,76 @@ struct Message {
     error: Option<HermesError>,
 }
 
+/// What a function of Rust did, for the store.
+pub struct Done {
+    /// The value or the error. `None` means that Rust does not have the function for these arguments.
+    pub answer: Option<Result<Value, HermesError>>,
+    /// The new values of [`Answer::changes`].
+    pub changes: Map<String, Value>,
+    /// The lines for the log: the method of the logger, and the text.
+    pub log: Vec<(&'static str, String)>,
+}
+
+impl Rule {
+    pub const fn needs(&self) -> &'static [&'static str] {
+        self.needs
+    }
+
+    pub const fn kept(&self) -> &'static [&'static str] {
+        self.kept
+    }
+
+    pub const fn is_in_step(&self) -> bool {
+        self.in_step
+    }
+
+    pub const fn has_end(&self) -> bool {
+        self.has_end
+    }
+
+    /// Runs the function without a Python program. `host` answers its calls.
+    pub async fn run(
+        &'static self,
+        args: HashMap<String, Box<RawValue>>,
+        needs: Needs,
+        host: Arc<dyn Host>,
+        cancelled: CancellationToken,
+    ) -> Done {
+        static NOBODY: LazyLock<Arc<Rules>> = LazyLock::new(|| Rules::new([], |_| {}));
+        let call = Call {
+            id: next_number(),
+            args,
+            needs,
+            known: self.needs,
+            rules: Arc::clone(&NOBODY),
+            cancelled,
+            host: Some(host),
+            is_for_python: AtomicBool::new(false),
+        };
+        let (answer, log) = match &self.work {
+            Work::Plain(work) => log::collect(|| caught(|| call.answer(*work))),
+            Work::Flow(work) => {
+                let work = AssertUnwindSafe(work(call)).catch_unwind();
+                let (answer, log) = log::collect_async(work).await;
+                (answer.map_err(broken), log)
+            }
+        };
+        let answer = answer.unwrap_or_else(|error| Some(Answer::raises(error)));
+        let Some(Answer { result, changes }) = answer else {
+            return Done {
+                answer: None,
+                changes: Map::new(),
+                log,
+            };
+        };
+        Done {
+            answer: Some(result),
+            changes,
+            log,
+        }
+    }
+}
+
 impl Rules {
     /// `send` takes the messages for Python.
     pub fn new(
@@ -690,6 +772,7 @@ impl Rules {
                 needs: message.needs,
                 rules: Arc::clone(self),
                 cancelled: cancelled.clone(),
+                host: None,
                 is_for_python: AtomicBool::new(false),
             };
             if self.has_a_thread

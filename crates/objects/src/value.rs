@@ -2,11 +2,12 @@
 
 use std::{
     any::Any,
+    fmt,
     hash::{Hash, Hasher},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use ferrmes_base::python::{float_text, quoted};
+use ferrmes_base::python::{float_text, quoted, quoted_bytes};
 use serde_json::{Map, Number, Value};
 
 use crate::{Error, Key, Object, Table};
@@ -177,6 +178,12 @@ impl Val {
             }
             _ => None,
         }
+    }
+}
+
+impl fmt::Debug for Val {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        to.write_str(&self.repr())
     }
 }
 
@@ -376,7 +383,7 @@ impl Val {
             Self::Float(number) if number.is_nan() => "nan".to_owned(),
             Self::Float(number) => if *number > 0.0 { "inf" } else { "-inf" }.to_owned(),
             Self::Text(text) => quoted(text),
-            Self::Bytes(bytes) => format!("b'{}'", bytes.escape_ascii()),
+            Self::Bytes(bytes) => quoted_bytes(bytes),
             Self::Tuple(items) if items.len() == 1 => format!("({},)", items[0].repr()),
             Self::Tuple(items) => format!("({})", all(items)),
             Self::List(list) => {

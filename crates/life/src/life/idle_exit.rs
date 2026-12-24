@@ -7,6 +7,7 @@
 use std::{collections::BTreeSet, fs, path::PathBuf, time::Duration};
 
 use rusqlite::{Connection, OpenFlags};
+use serde::de::IgnoredAny;
 use serde_json::{Value, json};
 
 use super::{
@@ -40,6 +41,21 @@ const ONLY_SESSIONS: &str = "gateway.run_sessions_only:runner_sessions_only";
 const OWNERS: &str = "gateway.session_authorities:all_authorities";
 
 pub(super) const RULES: &[Rule] = &[
+    // One client is there. The gateway does not end while it works for somebody.
+    flow!("gateway.run_idle_exit:attached_client", |call| async {
+        let runner = Live::argument(call, "runner");
+        let note = runner.other("gateway.run_idle_exit:note_client_activity");
+        note.call::<IgnoredAny>("", [&runner]).await?;
+        let count: Option<i64> = runner.known_field("_idle_exit_clients").await?;
+        runner
+            .set("_idle_exit_clients", count.unwrap_or_default() + 1)
+            .await?;
+        let done = call.give::<IgnoredAny>(Value::Null).await;
+        let count: i64 = runner.field("_idle_exit_clients").await?;
+        runner.set("_idle_exit_clients", count - 1).await?;
+        note.call::<IgnoredAny>("", [&runner]).await?;
+        done.map(drop)
+    }),
     flow!("gateway.run_idle_exit:idle_exit_seconds", |call| async {
         let near = Live::name(call, "gateway.run:_load_gateway_config");
         let settings: Value = near.call("", ()).await?;
