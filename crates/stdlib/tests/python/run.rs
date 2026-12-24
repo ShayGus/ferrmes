@@ -876,10 +876,11 @@ fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
             "JoinedStr" => {
                 let mut text = String::new();
                 for part in lines(&tree["values"]) {
-                    text += &match part["_"].as_str().unwrap() {
+                    let part = match part["_"].as_str().unwrap() {
                         "Constant" => constant(part).to_text(),
                         _ => eval(&part["value"], scope).await?.to_text(),
                     };
+                    text.push_str(&part);
                 }
                 text.into()
             }
