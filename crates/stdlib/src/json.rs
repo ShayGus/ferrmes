@@ -300,7 +300,7 @@ fn read_part(args: &Args) -> Result {
     let first = first.map_err(|_| value_error("idx cannot be negative"))?;
     let at = text.char_indices().nth(first);
     let mut reader = Reader {
-        text: &text,
+        text,
         bytes: text.as_bytes(),
         at: at.map_or(text.len(), |(byte, _)| byte),
         depth: 0,

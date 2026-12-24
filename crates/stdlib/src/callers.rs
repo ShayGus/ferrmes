@@ -5,7 +5,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use crate::code::*;
+use ferrmes_objects::{Names, Native, Result, Val};
+use futures_util::future::BoxFuture;
+
+use crate::code::{Locals, text};
 
 /// `logging:Logger.findCaller`: what Python gives when it finds no place.
 fn find_caller(_: Locals) -> BoxFuture<'static, Result> {
