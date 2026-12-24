@@ -160,7 +160,7 @@ async fn pending<'a>(live: &Live<'a>) -> Done<Option<Live<'a>>> {
 }
 
 /// The error of a task that ended.
-pub(super) async fn failure(future: &Live<'_>) -> Done<Option<HermesError>> {
+pub(in crate::gateway::turn) async fn failure(future: &Live<'_>) -> Done<Option<HermesError>> {
     let Some(error) = future.make("exception", ()).await? else {
         return Ok(None);
     };

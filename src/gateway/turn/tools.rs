@@ -18,7 +18,7 @@ use crate::gateway::{
 };
 
 /// The error of a task that somebody cancelled.
-pub(super) const CANCELLED: &str = "asyncio.exceptions:CancelledError";
+pub(in crate::gateway) const CANCELLED: &str = "asyncio.exceptions:CancelledError";
 
 /// `getattr(object, name, None)` for each name, with one look at Python.
 pub(in crate::gateway) async fn attributes<const N: usize>(
@@ -55,13 +55,17 @@ pub(in crate::gateway) async fn set_all(of: &Live<'_>, rows: &[(&str, Value)]) -
 }
 
 /// The object in a field. Python looks at the field when it needs the object, so this costs no message.
-pub(super) fn inside(of: &Live<'_>, path: &str) -> Value {
+pub(in crate::gateway) fn inside(of: &Live<'_>, path: &str) -> Value {
     let get = made("operator:attrgetter", &[path]);
     made("operator:call", &(get, of))
 }
 
 /// `setattr(object.path, name, value)` for each row, with one look at Python.
-pub(super) async fn set_in(of: &Live<'_>, path: &str, rows: &[(&str, Value)]) -> Done<()> {
+pub(in crate::gateway) async fn set_in(
+    of: &Live<'_>,
+    path: &str,
+    rows: &[(&str, Value)],
+) -> Done<()> {
     let (fields, values): (Vec<_>, Vec<_>) = rows.iter().cloned().unzip();
     let object = made("itertools:repeat", &[inside(of, path)]);
     let write = (Object::name("builtins:setattr"), object, fields, values);
@@ -72,54 +76,58 @@ pub(super) async fn set_in(of: &Live<'_>, path: &str, rows: &[(&str, Value)]) ->
 }
 
 /// Calls a method, or with an empty name the object itself, for what it does and not for its value.
-pub(super) async fn tell(of: &Live<'_>, method: &str, args: impl Serialize) -> Done<()> {
+pub(in crate::gateway) async fn tell(
+    of: &Live<'_>,
+    method: &str,
+    args: impl Serialize,
+) -> Done<()> {
     of.call::<()>(method, args).await
 }
 
 /// `str(value or "")`, for a line of the log or for a comparison.
-pub(super) fn or_nothing(value: &Value) -> String {
+pub(in crate::gateway) fn or_nothing(value: &Value) -> String {
     Some(value)
         .filter(|value| is_true(value))
         .map_or_default(str_of)
 }
 
 /// `str(value or "").strip().lower()`.
-pub(super) fn plain_name(value: &Value) -> String {
+pub(in crate::gateway) fn plain_name(value: &Value) -> String {
     let name = Some(value).filter(|value| is_true(value)).and_then(to_text);
     strip(&name.unwrap_or_default()).to_lowercase()
 }
 
 /// The value, if Python takes it for true.
-pub(super) fn some(value: &Value) -> Option<&Value> {
+pub(in crate::gateway) fn some(value: &Value) -> Option<&Value> {
     Some(value).filter(|value| is_true(value))
 }
 
 impl Dictionary {
     /// `dictionary.get(key)`.
-    pub(super) fn value(&self, key: &str) -> Value {
+    pub(in crate::gateway) fn value(&self, key: &str) -> Value {
         self.named(key).cloned().unwrap_or_default()
     }
 
     /// The value of a key, if Python takes it for true.
-    pub(super) fn some(&self, key: &str) -> Option<&Value> {
+    pub(in crate::gateway) fn some(&self, key: &str) -> Option<&Value> {
         self.named(key).filter(|value| is_true(value))
     }
 
     /// `dictionary.pop(key, None)`.
-    pub(super) fn take(&mut self, key: &str) -> Value {
+    pub(in crate::gateway) fn take(&mut self, key: &str) -> Value {
         let value = self.value(key);
         self.remove(&key.into());
         value
     }
 
     /// `dictionary[key] = value`.
-    pub(super) fn put(&mut self, key: &str, value: impl Into<Value>) {
+    pub(in crate::gateway) fn put(&mut self, key: &str, value: impl Into<Value>) {
         self.set(key.into(), value.into());
     }
 }
 
 /// `await asyncio.to_thread(object.method, args)`.
-pub(super) async fn in_worker<T: DeserializeOwned>(
+pub(in crate::gateway) async fn in_worker<T: DeserializeOwned>(
     of: &Live<'_>,
     method: &str,
     args: impl Serialize,
@@ -127,7 +135,7 @@ pub(super) async fn in_worker<T: DeserializeOwned>(
     in_worker_named(of, method, args, json!({})).await
 }
 
-pub(super) async fn in_worker_named<T: DeserializeOwned>(
+pub(in crate::gateway) async fn in_worker_named<T: DeserializeOwned>(
     of: &Live<'_>,
     method: &str,
     args: impl Serialize,
@@ -142,7 +150,7 @@ pub(super) async fn in_worker_named<T: DeserializeOwned>(
 }
 
 /// A step that may fail. An error of it only gives a line of the log.
-pub(super) fn or_log<T>(result: Done<T>, line: &str) -> Done<Option<T>> {
+pub(in crate::gateway) fn or_log<T>(result: Done<T>, line: &str) -> Done<Option<T>> {
     let result = except(result)?;
     if result.is_err() {
         tracing::debug!("{line}");
@@ -151,27 +159,31 @@ pub(super) fn or_log<T>(result: Done<T>, line: &str) -> Done<Option<T>> {
 }
 
 /// `with suppress(Exception):`.
-pub(super) fn quiet<T>(result: Done<T>) -> Done<Option<T>> {
+pub(in crate::gateway) fn quiet<T>(result: Done<T>) -> Done<Option<T>> {
     Ok(except(result)?.ok())
 }
 
 /// `await task`.
-pub(super) async fn wait_for(task: &Live<'_>) -> Done<()> {
+pub(in crate::gateway) async fn wait_for(task: &Live<'_>) -> Done<()> {
     let wait = "asyncio:wait_for";
     task.function::<()>(wait, (task, Value::Null)).await
 }
 
 /// `asyncio.create_task(object.method(args))`.
-pub(super) async fn spawn<'a>(of: &Live<'a>, method: &str, args: impl Serialize) -> Done<Live<'a>> {
+pub(in crate::gateway) async fn spawn<'a>(
+    of: &Live<'a>,
+    method: &str,
+    args: impl Serialize,
+) -> Done<Live<'a>> {
     let work = of.later(method, args).await?;
     let task = of.other("asyncio:create_task").later("", [work]).await?;
     must(task)
 }
 
 /// Starts a thread that ends with the program. It has the settings of this moment, as `copy_context().run` gives them.
-pub(super) async fn in_new_thread(
+pub(in crate::gateway) async fn in_new_thread(
     near: &Live<'_>,
-    work: Object,
+    work: impl Serialize,
     args: Vec<Value>,
     named: Value,
     name: &str,
@@ -192,18 +204,18 @@ pub(super) async fn in_new_thread(
 }
 
 /// `await asyncio.sleep(seconds)`.
-pub(super) async fn sleep(near: &Live<'_>, seconds: impl Serialize) -> Done<()> {
+pub(in crate::gateway) async fn sleep(near: &Live<'_>, seconds: impl Serialize) -> Done<()> {
     near.function::<()>("asyncio:sleep", [seconds]).await
 }
 
 /// Whether the value is a dictionary.
-pub(super) async fn is_dict(value: &Live<'_>) -> Done<bool> {
+pub(in crate::gateway) async fn is_dict(value: &Live<'_>) -> Done<bool> {
     let class = Object::name("builtins:dict");
     value.function("builtins:isinstance", (value, class)).await
 }
 
 /// The values of an argument such as `**values`, to give them to another function in the same way.
-pub(super) async fn all_of(call: &Call, name: &str) -> Done<Dictionary> {
+pub(in crate::gateway) async fn all_of(call: &Call, name: &str) -> Done<Dictionary> {
     let all = Live::argument(call, name);
     let keys: Vec<Value> = all.function("builtins:list", [&all]).await?;
     let mut named = Dictionary::default();
@@ -212,4 +224,11 @@ pub(super) async fn all_of(call: &Call, name: &str) -> Done<Dictionary> {
         named.set(key, value);
     }
     Ok(named)
+}
+
+/// The values of an argument such as `*values`, to give them to another function in the same order. Some can be `None`.
+pub(in crate::gateway) async fn each_of(values: &Live<'_>) -> Done<Vec<Value>> {
+    let count: usize = values.call("__len__", ()).await?;
+    let one = |place| made("operator:getitem", &(values, place));
+    Ok((0..count).map(one).collect())
 }

@@ -8,7 +8,7 @@ use crate::gateway::{
         ask::{Done, except},
         dictionary::Dictionary,
     },
-    busy::NONE,
+    busy::{NONE, values},
     python::str_of,
     rules::{
         Rule,
@@ -186,19 +186,23 @@ async fn load(run: &Live<'_>, key: &Value) -> Done<()> {
     let (Some(store), Value::Null) = (store, known) else {
         return Ok(());
     };
-    let Ok(saved) = except(store.call::<Value>("get_model_override", [key]).await)? else {
+    let Ok(saved) = except(store.make("get_model_override", [key]).await)? else {
         tracing::debug!("Failed to read persisted session model override");
         return Ok(());
     };
-    if !is_true(&saved) {
+    let Some(saved) = saved else {
+        return Ok(());
+    };
+    let parts = ["model", "provider", "base_url"];
+    let saved: Vec<Value> = values(&saved, &parts).await?;
+    if saved.iter().all(Value::is_null) {
         return Ok(());
     }
-    let saved = Dictionary::or_empty(Some(&saved));
     let mut chosen = Dictionary::default();
-    for part in ["model", "provider", "base_url"] {
-        chosen.put(part, saved.value(part));
+    for (part, value) in parts.into_iter().zip(saved) {
+        chosen.put(part, value);
     }
-    let provider = saved.value("provider");
+    let provider = chosen.value("provider");
     let is_other = run.other("hermes_cli.runtime_provider:is_foreign_provider_endpoint");
     if is_other
         .says("", (&provider, chosen.value("base_url")))
