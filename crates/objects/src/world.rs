@@ -120,6 +120,16 @@ fn module_of(name: &str) -> &str {
     name.split_once(':').map_or("", |(module, _)| module)
 }
 
+/// Whether the function is one that the gateway shares with the agent. While Rust does not have it, Python does its
+/// work. All others belong to the gateway, and there is no gateway in Python.
+fn is_helper(name: &str) -> bool {
+    let module = module_of(name);
+    let package = module.split('.').next().unwrap_or_default();
+    hermes::has_module(module)
+        && !["gateway", "tui_gateway"].contains(&package)
+        && !module.starts_with("plugins.platforms.")
+}
+
 /// The kinds of plain data with fields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecordKind {
