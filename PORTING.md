@@ -92,6 +92,8 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `signal-hook` | The signals that stop or restart the gateway |
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
+`crates/pm` reads the store and the environments that the package tool of Hermes (`pm/`) makes. The format of these files is from Hermes, so no crate reads them. `object` reads the head of a program (its loader and its processor), `configparser` reads `pip.conf`, and `shlex` writes a command for a person. The glibc version comes from the system program `getconf`, because Rust has no safe call for it. The downloads and the new environments stay in the worker program of Hermes, `pm/worker.py`, as in Hermes itself: the gateway starts it and talks JSON lines with it.
+
 `crates/slack` is own code, on `ferrmes-net`. `slack-morphism` 2.35.0 did 52 of the 55 saved cases of the live connection. In the other three a function answers a click or a command late: the library reads nothing else until then. Its live connection also goes past the proxy, and it writes the secret address into the log when Slack refuses it. The ways round both need a second server and a web client of our own around it. No other crate with a live connection takes a proxy.
 
 ## Functions that stay in Python until the whole module is in Rust

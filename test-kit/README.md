@@ -72,6 +72,8 @@ python3 oracle/oracle.py record venv/bin/hermes                     # run new ca
 
 ## The library of Slack
 
+`pm_compare.py` runs the package tool on real files, on Hermes and with Rust, and compares 1,219 answers. `changed/test_pm_store.py` has the cases: stores, facts, environments, receipts, settings of `pip`, and a false worker program with all its errors. The tests of Hermes (`tests/pm`) replace most of these parts, so they run Python there. `pm_packages.py` writes the table of the packages, `crates/pm/src/packages.json`, from Hermes.
+
 `crates/slack` does the work of `slack_sdk` and `slack_bolt`. `slack/client.py` and `slack/live.py` run these Python libraries against a small server and save what the server, the bot and the caller saw in `slack/client.json` and `slack/live.json`. `cargo test -p ferrmes-slack` does the same steps with Rust and compares.
 
 ```

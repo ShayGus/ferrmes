@@ -45,6 +45,7 @@ static PIECES: &[&&[&[Rule]]] = &[
     &clients::RULES,
     &commands::RULES,
     &delivery::RULES,
+    &ferrmes_pm::RULES,
     &life::RULES,
     &profiles::RULES,
     &relay::RULES,
