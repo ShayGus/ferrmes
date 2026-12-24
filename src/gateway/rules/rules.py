@@ -139,6 +139,9 @@ class Values(Codec):
             if self.new in value:
                 named = {key: self.dec(item) for key, item in value["named"].items()}
                 return self.cls(value[self.new])(*map(self.dec, value["args"]), **named)
+            kept = value.get("object") if "$" in value else None
+            if type(kept) is dict and kept.get("$ref") in self.objects:  # an error, also when its class is inside a function
+                return self.dec_error(value)
         return super().dec(value)
 
 
