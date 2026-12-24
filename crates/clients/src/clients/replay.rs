@@ -153,7 +153,6 @@ async fn stamp(frame: &Live<'_>, content: Option<Value>) -> Step<Option<String>>
     let Some(content) = content else {
         return Err(for_python());
     };
-    let content = dumped(content)?;
     let (method, params) = (content.get("method"), content.get("params"));
     let (Some("event"), Some(Value::Object(params))) = (method.and_then(Value::as_str), params)
     else {
@@ -171,6 +170,8 @@ async fn stamp(frame: &Live<'_>, content: Option<Value>) -> Step<Option<String>>
     };
     let mut params = params.clone();
     params.shift_remove("seq");
+    // Only an event becomes a text here. The writer of any other message has its own answer for a value that is no JSON.
+    let params = dumped(params.into())?;
     let event = json_compact_line(&params).map_err(|_| for_python())?;
     let text = String::from_utf8_lossy(&event).into_owned();
     live.call::<Value>("pop", ("seq", ())).await?;
