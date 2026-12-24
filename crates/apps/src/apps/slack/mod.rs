@@ -7,6 +7,7 @@ mod addresses;
 mod assistant;
 mod blocks;
 mod cards;
+mod connection;
 mod event;
 mod files;
 mod forwards;
@@ -37,6 +38,7 @@ pub static RULES: &[&[Rule]] = &[
     assistant::RULES,
     blocks::RULES,
     cards::RULES,
+    connection::RULES,
     event::RULES,
     files::RULES,
     forwards::RULES,
