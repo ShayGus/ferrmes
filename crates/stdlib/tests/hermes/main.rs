@@ -1,5 +1,6 @@
 //! Runs tests of Hermes with the functions that `test-kit/port.py` wrote. `test-kit/hermes_tests.py` gives the tests as
-//! trees, in the file `HERMES_TESTS`. `HERMES_TEST` takes only the tests with this text in their names.
+//! trees, in the file `HERMES_TESTS`. `HERMES_TEST` takes only the tests with this text in their names. `HERMES_ASKED`
+//! shows each question for Python with its answer.
 #![expect(
     clippy::unwrap_used,
     clippy::panic,
@@ -16,10 +17,18 @@ mod mock;
 mod pytest;
 mod python;
 
-use std::{collections::HashMap, env, fs, mem, panic::AssertUnwindSafe, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    env, fs, mem,
+    panic::AssertUnwindSafe,
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
 
 use ferrmes_base::rules::Rule;
-use ferrmes_objects::{Args, Error, Form, Names, Outside, Result, Val, World};
+use ferrmes_objects::{
+    Args, Error, Form, Names, Native, Outside, Result, Val, World, is_method_of_data,
+};
 use ferrmes_stdlib::environ;
 use futures_util::FutureExt;
 use serde::Deserialize;
@@ -50,24 +59,72 @@ static RULES: &[&&[&[Rule]]] = &[
 fn world(names: impl Iterator<Item = Names>) -> World {
     let rules = RULES.iter().copied().flat_map(|part| part.iter());
     let rules = rules.copied().flatten();
-    World::without(is_left_out, names, rules, environ::get)
+    let others = PARTS.iter().filter(|(part, _)| !is_here(part));
+    let others = others.flat_map(|(_, lists)| lists.iter().copied().flatten());
+    let others = others
+        .filter(|(name, native)| matches!(native, Native::Code(_)) && is_never_left_out(name));
+    World::without(
+        is_left_out,
+        names.flatten().chain(others),
+        rules,
+        environ::get,
+    )
 }
 
-/// These modules write YAML files that keep their comments. Only `ruamel.yaml` does that, so they stay in Python.
-fn is_left_out(module: &str) -> bool {
+/// The parts of Hermes that the gateway shares with the agent, as `src/gateway/live.rs` has them.
+static PARTS: LazyLock<[(&str, Vec<Names>); 5]> = LazyLock::new(|| {
+    let setup = ferrmes_boards::SETUP.iter().copied();
+    [
+        (
+            "boards",
+            ferrmes_boards::NAMES
+                .concat()
+                .into_iter()
+                .chain(setup)
+                .collect(),
+        ),
+        ("jobs", ferrmes_background::NAMES.concat()),
+        ("shared", ferrmes_shared::names().collect()),
+        ("storage", ferrmes_storage::names().collect()),
+        ("talk", ferrmes_talk::NAMES.to_vec()),
+    ]
+});
+
+/// `HERMES_PARTS` has the parts that run in Rust, with commas between them. The others run in Python, as in a gateway
+/// with `FERRMES_PARTS`. Without the variable, Rust runs all of them.
+fn is_here(part: &str) -> bool {
+    static CHOSEN: LazyLock<Option<String>> = LazyLock::new(|| env::var("HERMES_PARTS").ok());
+    let chosen = CHOSEN.as_deref();
+    chosen.is_none_or(|chosen| chosen.split(',').any(|chosen| chosen == part))
+}
+
+fn is_never_left_out(name: &str) -> bool {
+    name.contains("<locals>") || is_method_of_data(name)
+}
+
+fn is_left_out(name: &str) -> bool {
+    static PART_OF: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
+        let names = PARTS.iter().flat_map(|(part, lists)| {
+            let functions = lists.iter().copied().flatten();
+            functions
+                .filter(|(_, native)| matches!(native, Native::Code(_)))
+                .filter_map(move |(name, _)| Some((name.split_once(':')?.0, *part)))
+        });
+        names.collect()
+    });
+    let module = name.split(':').next().unwrap_or_default();
+    // These write YAML files that keep their comments. Only `ruamel.yaml` does that.
     ["hermes_yaml", "utils.files"].contains(&module)
+        || PART_OF.get(module).is_some_and(|part| !is_here(part)) && !is_never_left_out(name)
 }
 
 /// The names that `port.py` wrote, and the ones of pytest.
 fn names() -> impl Iterator<Item = Names> {
-    ferrmes_shared::names()
-        .chain(ferrmes_background::NAMES.iter().copied().flatten().copied())
-        .chain(ferrmes_boards::NAMES.iter().copied().flatten().copied())
-        .chain(ferrmes_boards::SETUP.iter().copied())
+    let parts = PARTS.iter().filter(|(part, _)| is_here(part));
+    [mock::NAMES, pytest::NAMES]
+        .into_iter()
         .chain(ferrmes_agent::NAMES.iter().copied())
-        .chain(ferrmes_storage::names())
-        .chain(ferrmes_talk::NAMES.iter().copied())
-        .chain([mock::NAMES, pytest::NAMES])
+        .chain(parts.flat_map(|(_, lists)| lists.iter().copied()))
 }
 
 /// The home of the user, with a name that no test takes for its own folder.
