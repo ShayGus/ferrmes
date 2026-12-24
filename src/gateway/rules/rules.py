@@ -51,6 +51,7 @@ import types
 # Some tests replace functions of the standard library. These names keep the real ones.
 from os import environ, getpid, getpid as here
 from queue import SimpleQueue
+from threading import get_ident
 
 from ferrmes_wire import Codec, module as module_of
 
@@ -183,6 +184,7 @@ class Rules:
         self.free += [Channel(self.free, number) for number in channels]
         self.calls, self.numbers = {}, itertools.count(1)
         self.python = {}  # the functions with their own code
+        self.receiver = None  # the thread that calls `receive`
 
     # The functions get a new body.
 
@@ -233,6 +235,11 @@ class Rules:
 
     # The calls.
 
+    def receive_here(self):
+        """This thread brings all answers from now on. It cannot wait for one itself. Python can end an object in any
+        thread, and the last function of the object can be one of Rust, so this thread runs the Python code."""
+        self.receiver = get_ident()
+
     def receive(self, message):
         """Takes a message from Rust. It can come from any thread."""
         if put := self.calls.get(message["id"]):
@@ -247,6 +254,8 @@ class Rules:
 
     def ask(self, name, args, home):
         """The call of a plain function. `home` has the names that it sees."""
+        if get_ident() == self.receiver:
+            return self.not_in_rust(name, args, home)
         values = Values(args, home)
         with self.way() as way:
             number = self._start(name, args, values, way)

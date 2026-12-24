@@ -143,7 +143,7 @@ def main(pipe, lines, *, pid, parent, table, sums, start, channels):
     nothing = os.open(os.devnull, os.O_RDONLY)
     os.dup2(nothing, 0)
     os.close(nothing)
-    lock = threading.Lock()
+    lock = threading.RLock()  # the end of an object can call Rust in the middle of `send`
 
     def send(message):
         line = (json.dumps(message) + "\n").encode()
@@ -151,6 +151,7 @@ def main(pipe, lines, *, pid, parent, table, sums, start, channels):
             pipe.sendall(line)
 
     def receive():
+        rules.receive_here()
         with contextlib.suppress(ConnectionError):  # the end of a program that did not read everything
             for line in lines:
                 rules.receive(json.loads(line))

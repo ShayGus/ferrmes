@@ -33,7 +33,7 @@ class Bridge:
     """The Rust program for one test process. It starts with the first call and ends with the process."""
 
     def __init__(self):
-        self.lock, self.pid, self.lines, self.rules = threading.Lock(), None, None, None
+        self.lock, self.pid, self.lines, self.rules = threading.RLock(), None, None, None
         self.accounts = tempfile.TemporaryDirectory(prefix="hka.")
         self.log = None  # the file that gets the name of each function that is called, see `write_log`
 
@@ -74,6 +74,7 @@ class Bridge:
         start_new_thread(self._read, (answers,))
 
     def _read(self, answers):
+        self.rules.receive_here()
         try:
             for line in answers:
                 self.rules.receive(loads(line))
