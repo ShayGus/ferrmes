@@ -19,10 +19,14 @@ pub(super) fn world() -> World {
 }
 
 fn names() -> impl Iterator<Item = Names> {
-    [CONTEXT_NAMES, ferrmes_agent::NAMES]
-        .into_iter()
-        .chain(ferrmes_stdlib::NAMES.iter().copied())
-        .chain(ferrmes_web_objects::names())
+    [
+        CONTEXT_NAMES,
+        ferrmes_agent::NAMES,
+        ferrmes_slack::objects::NAMES,
+    ]
+    .into_iter()
+    .chain(ferrmes_stdlib::NAMES.iter().copied())
+    .chain(ferrmes_web_objects::names())
 }
 
 /// Runs `hermes` with these arguments. Its Python code starts, and it asks for the gateway when it is ready for it.
