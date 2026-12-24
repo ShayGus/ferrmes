@@ -493,7 +493,7 @@ impl Frame {
         }
         for line in log.as_array().into_iter().flatten() {
             if let (Some(level), Some(text)) = (line[0].as_str(), line[1].as_str()) {
-                self.world.log(&self.home, level, text);
+                self.world.log(&self.home, level, text).await;
             }
         }
         Ok(())
@@ -509,6 +509,15 @@ impl Frame {
         match answer {
             Some(Ok(value)) => self.decode(value).await,
             Some(Err(error)) => Err(self.error_of(json!(error)).await?),
+            // The rule knows only the usual arguments, and the code of the function knows all of them.
+            None if let Some(body) = self.world.code(&self.name) => {
+                let locals = Locals::new(
+                    self.world.clone(),
+                    self.args.clone(),
+                    Arc::clone(&self.gate),
+                );
+                body(locals).await
+            }
             // Another program can have the function too, when it is not one of the gateway itself.
             None if let Some(outside) = self.world.outside_of_helper(&self.name) => {
                 let args = Some(self.own_args());

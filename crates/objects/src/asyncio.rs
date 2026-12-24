@@ -409,7 +409,7 @@ impl Object for Loop {
                             }
                             other => other.to_text(),
                         };
-                        world.log("asyncio", "error", &text);
+                        world.log("asyncio", "error", &text).await;
                         return Ok(Val::None);
                     }
                     world

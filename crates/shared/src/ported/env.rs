@@ -45,9 +45,8 @@ fn env_number(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -215,9 +214,8 @@ fn bare_ipv6_literal(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if equal(world, &world.get(&ip, "version").await?, &Val::Int(6)).await? {

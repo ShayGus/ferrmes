@@ -67,9 +67,8 @@ return Ok(Flow::Return(Val::None));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(
             if ordered(world, &parsed, &Val::Int(0), std::cmp::Ordering::is_gt).await? {
@@ -481,9 +480,8 @@ fn is_same_writer(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let existing_live = call(
             world,
@@ -1093,11 +1091,7 @@ fn file_lock_enter(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(this.clone())
     })
 }
@@ -1132,11 +1126,7 @@ fn file_lock_exit(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_3, done_4).await?;
             world.call(&fh, "close", Args::default()).await?;
         }
         Ok(Val::None)
@@ -1175,11 +1165,7 @@ fn read_entries(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_2, done_3).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_2, done_3).await?;
             Ok(Flow::Next)
         })
         .await;
@@ -1219,9 +1205,8 @@ fn read_entries(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -1712,11 +1697,7 @@ fn mark_release_queued(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         Ok(Val::None)
     })
 }
@@ -1765,11 +1746,7 @@ fn unmark_release_queued(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -1821,11 +1798,7 @@ fn without_queued_releases(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         if !world.is_true(&queued).await? {
             return Ok(entries.clone());
         }
@@ -1943,9 +1916,8 @@ fn registry_pid(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2020,11 +1992,7 @@ fn write_entries(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         call(
             world,
             "hermes_cli.active_sessions:atomic_json_write",
@@ -2091,11 +2059,7 @@ fn strip_other_access(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -2135,9 +2099,8 @@ fn process_start_time(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2227,9 +2190,8 @@ fn optional_float(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2272,11 +2234,7 @@ fn pid_liveness(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if ordered(world, &pid_int, &Val::Int(0), std::cmp::Ordering::is_le).await? {
             return Ok(unknown_dead.clone());
         }
@@ -2314,9 +2272,8 @@ fn pid_liveness(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let expected_start = call(
@@ -2704,9 +2661,8 @@ fn read_live_entries(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2911,9 +2867,8 @@ call(world, "hermes_cli.active_sessions:_write_entries", Args::new([state_path.g
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_4, done_5).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::tuple([lease.clone(), Val::None]))
     })
@@ -2991,9 +2946,8 @@ world.set(&lease, "released", Val::Bool(true)).await?;
 Ok(Flow::Next)
 }).await;
         match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3085,9 +3039,8 @@ world.set(&lease, "session_id", new_session_id.clone()).await?;
 return Ok(Flow::Return(Val::Bool(true)));
 }).await;
         match leave(world, &scope_4, done_5).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3251,9 +3204,8 @@ fn release_orphaned_leases_in_home(mut locals: Locals) -> BoxFuture<'static, Res
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -3319,11 +3271,7 @@ fn release_orphaned_leases(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let mut dropped = Val::Int(0);
         let mut exc = Val::None;
         let mut each_6 = Each::of(world, &homes).await?;
@@ -3366,12 +3314,7 @@ fn release_orphaned_leases(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_8? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_8?;
         }
         Ok(dropped.clone())
     })
@@ -3413,11 +3356,7 @@ fn active_session_registry_snapshot(mut locals: Locals) -> BoxFuture<'static, Re
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         let entries = call(
             world,
             "hermes_cli.active_sessions:_prune_dead",
@@ -3563,11 +3502,7 @@ fn active_session_registry_snapshot(mut locals: Locals) -> BoxFuture<'static, Re
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_14, done_15).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_14, done_15).await?;
         }
         Ok(entries.clone())
     })
@@ -3648,11 +3583,7 @@ fn active_session_holders_guard(mut locals: Locals) -> BoxFuture<'static, Result
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         Ok(Val::None)
     })
 }
@@ -3681,11 +3612,7 @@ fn active_session_liveness_guard(mut locals: Locals) -> BoxFuture<'static, Resul
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -3720,11 +3647,7 @@ fn release_active_session_liveness_guard(mut locals: Locals) -> BoxFuture<'stati
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_1, done_2).await?;
             return Ok(Val::None);
         }
         let [part_4, part_5] = unpack(
@@ -3831,11 +3754,7 @@ fn release_active_session_liveness_guard(mut locals: Locals) -> BoxFuture<'stati
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_6, done_7).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_6, done_7).await?;
         Ok(Val::None)
     })
 }

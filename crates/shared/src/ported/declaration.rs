@@ -1148,7 +1148,7 @@ fn parse_app(mut locals: Locals) -> BoxFuture<'static, Result> {
             Args::new([where_.clone(), text("app"), raw.clone()]),
         )
         .await?;
-        let unknown = op(
+        let unknown_ = op(
             world,
             Op::Sub,
             &call(world, "builtins:set", Args::new([raw.clone()])).await?,
@@ -1162,7 +1162,7 @@ fn parse_app(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?,
         )
         .await?;
-        if world.is_true(&unknown).await? {
+        if world.is_true(&unknown_).await? {
             return Err(raised(
                 world,
                 &call(
@@ -1174,7 +1174,7 @@ fn parse_app(mut locals: Locals) -> BoxFuture<'static, Result> {
                         shown_1.push_str(": app has unknown OS keys ");
                         shown_1 += &shown(
                             world,
-                            &call(world, "builtins:sorted", Args::new([unknown.clone()])).await?,
+                            &call(world, "builtins:sorted", Args::new([unknown_.clone()])).await?,
                             ' ',
                             "",
                         )
@@ -1264,14 +1264,14 @@ fn parse_requires(mut locals: Locals) -> BoxFuture<'static, Result> {
             Args::new([where_.clone(), text("requires"), raw.clone()]),
         )
         .await?;
-        let unknown = op(
+        let unknown_ = op(
             world,
             Op::Sub,
             &call(world, "builtins:set", Args::new([raw.clone()])).await?,
             &set(world, vec![text("app"), text("min_version"), text("gpu")]).await?,
         )
         .await?;
-        if world.is_true(&unknown).await? {
+        if world.is_true(&unknown_).await? {
             return Err(raised(
                 world,
                 &call(
@@ -1283,7 +1283,7 @@ fn parse_requires(mut locals: Locals) -> BoxFuture<'static, Result> {
                         shown_1.push_str(": requires has unknown keys ");
                         shown_1 += &shown(
                             world,
-                            &call(world, "builtins:sorted", Args::new([unknown.clone()])).await?,
+                            &call(world, "builtins:sorted", Args::new([unknown_.clone()])).await?,
                             ' ',
                             "",
                         )
@@ -1608,11 +1608,7 @@ fn register(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         call(
             world,
             "hermes_platform.declaration:_changed",
@@ -1645,11 +1641,7 @@ fn unregister(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         call(
             world,
             "hermes_platform.declaration:_changed",
@@ -1684,9 +1676,8 @@ fn lookup(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1713,11 +1704,7 @@ fn clear(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         call(
             world,
             "hermes_platform.declaration:_changed",

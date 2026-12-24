@@ -85,11 +85,7 @@ fn load_prefill_messages(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_3, done_4).await?;
             if !(world
                 .is_instance(&data, &world.name("builtins:list")?)
                 .await?)
@@ -131,9 +127,8 @@ fn load_prefill_messages(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -808,12 +803,7 @@ fn init_logging_and_display_from_config(locals: Locals) -> BoxFuture<'static, Re
                     done_3 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_3?;
         }
         Ok(Val::None)
     })

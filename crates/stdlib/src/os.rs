@@ -575,9 +575,11 @@ fn killpg(args: &Args) -> Result<()> {
 }
 
 fn pid(args: &Args) -> Result<Option<Pid>> {
-    let pid = i32::try_from(args.need_whole(0, "pid")?);
-    pid.map(Pid::from_raw)
-        .map_err(|_| os_error(Errno::SRCH.raw_os_error(), &[]))
+    let pid = i32::try_from(args.need_whole(0, "pid")?).ok();
+    let missing = || os_error(Errno::SRCH.raw_os_error(), &[]);
+    // No program has a number below zero.
+    let pid = pid.filter(|pid| *pid >= 0).ok_or_else(missing)?;
+    Ok(Pid::from_raw(pid))
 }
 
 fn number_of(pid: Pid) -> i32 {

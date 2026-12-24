@@ -37,6 +37,7 @@ fn names() -> impl Iterator<Item = Names> {
         .chain([compare::fixed::NAMES])
 }
 
+/// Runs all pieces, or the ones of the file in `STDLIB_CASES`.
 #[tokio::test(flavor = "multi_thread")]
 async fn each_result_is_the_one_of_python() {
     compare::compare(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python")).await;

@@ -3,7 +3,7 @@
 use std::{
     cell::Cell,
     cmp::Ordering,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     env,
     future::poll_fn,
     pin::pin,
@@ -59,6 +59,8 @@ struct Inner {
     objects: Mutex<HashMap<usize, Val>>,
     remembered: Remembered,
     outside: OnceLock<Arc<dyn Outside>>,
+    /// The modules of libraries that are in Rust.
+    libraries: OnceLock<HashSet<&'static str>>,
     /// The folder of the installed Hermes.
     root: OnceLock<String>,
     /// The way to the thread with the event loop.
@@ -110,9 +112,6 @@ pub trait Outside: Send + Sync {
 
     /// The classes that a class of Python comes from.
     fn bases(&self, class: &str) -> Vec<String>;
-
-    /// Writes a line into the log of Hermes.
-    fn log(&self, logger: &str, level: &str, text: &str);
 
     /// A thread of the store has ended. A new one can have the same number.
     fn end_thread(&self, number: u64);
@@ -248,6 +247,7 @@ impl World {
             objects: Mutex::default(),
             remembered: Mutex::default(),
             outside: OnceLock::new(),
+            libraries: OnceLock::new(),
             root: OnceLock::new(),
             main: OnceLock::new(),
         }))
@@ -547,11 +547,23 @@ impl World {
             .clone()
     }
 
-    pub(crate) fn log(&self, logger: &str, level: &str, text: &str) {
-        if let Some(outside) = self.0.outside.get() {
-            outside.log(logger, level, text);
-        } else {
-            tracing::info!(logger, level, "{text}");
+    /// Writes a line into the log, with the logger of a module, or with the one that has this name.
+    pub(crate) async fn log(&self, home: &str, level: &str, text: &str) {
+        let line = async {
+            let logger = match self.look_up(&format!("{home}:logger")).await {
+                Ok(logger) => logger,
+                Err(_) => {
+                    let get = self.look_up("logging:getLogger").await?;
+                    let args = Args::new([home.into()]);
+                    self.call(&get, "__call__", args).await?
+                }
+            };
+            let args = Args::new(["%s".into(), text.into()]);
+            self.call(&logger, level, args).await
+        };
+        if let Err(error) = line.await {
+            // The target of the calls: a line from here must not come back.
+            tracing::debug!(target: "ferrmes_objects::frame", home, level, text, %error, "this line is not in the log");
         }
     }
 
@@ -660,6 +672,15 @@ impl World {
                 Class::read(name).filter(is_here)
             })
             .clone()
+    }
+
+    /// Whether this module of a library is in Rust, or a part of it.
+    pub(crate) fn has_library(&self, module: &str) -> bool {
+        let libraries = self.0.libraries.get_or_init(|| {
+            let names = self.0.natives.keys();
+            names.map(|name| module_of(name)).collect()
+        });
+        libraries.contains(module)
     }
 
     pub(crate) fn natives(&self) -> impl Iterator<Item = &&'static str> {
@@ -1316,19 +1337,8 @@ impl World {
 
     /// `value.name = new`.
     pub async fn set(&self, value: &Val, name: &str, new: Val) -> Result<()> {
-        if let Some(object) = value.as_object::<Instance>()
-            && let Some(function) = object.class.setter(name, self)
-        {
-            return self
-                .call(&function, "__call__", Args::new([value.clone(), new]))
-                .await
-                .map(drop);
-        }
-        if let Some(object) = value.as_object::<Instance>()
-            && let Some(field) = object.class.descriptor(name, "__set__", self)
-        {
-            let args = Args::new([value.clone(), new]);
-            return self.call(&field, "__set__", args).await.map(drop);
+        if self.set_through_class(value, name, &new).await? {
+            return Ok(());
         }
         if self.outside(value).is_some() {
             let args = Args::new([name.into(), new]);
@@ -1350,6 +1360,27 @@ impl World {
             Val::Object(object) if object.set(name, new) => Ok(()),
             _ => Err(Error::no_field(&self.class_of(value), name)),
         }
+    }
+
+    /// Lets a property or a descriptor of the class take the new value. The answer is whether there is one.
+    pub(crate) async fn set_through_class(
+        &self,
+        value: &Val,
+        name: &str,
+        new: &Val,
+    ) -> Result<bool> {
+        let Some(object) = value.as_object::<Instance>() else {
+            return Ok(false);
+        };
+        let args = Args::new([value.clone(), new.clone()]);
+        if let Some(function) = object.class.setter(name, self) {
+            self.call(&function, "__call__", args).await?;
+        } else if let Some(field) = object.class.descriptor(name, "__set__", self) {
+            self.call(&field, "__set__", args).await?;
+        } else {
+            return Ok(false);
+        }
+        Ok(true)
     }
 
     /// What `for` takes from a value, all at once.

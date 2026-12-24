@@ -1013,6 +1013,15 @@ pub(crate) static NAMES: Names = &[
     ("os:fdopen", calls!(open)),
     ("io:open", calls!(open)),
     ("builtins:open", Native::Same("io:open")),
+    // Python does not run in its UTF-8 mode here, so it says `locale`. Hermes needs a computer whose locale is UTF-8.
+    (
+        "io:text_encoding",
+        quick!(|args: &Args| Ok(args
+            .get(0, "encoding")
+            .filter(|encoding| !encoding.is_none())
+            .cloned()
+            .unwrap_or_else(|| "locale".into()))),
+    ),
     (
         "io:text_encoding",
         quick!(|args: &Args| {

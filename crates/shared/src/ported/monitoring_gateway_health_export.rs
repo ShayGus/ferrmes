@@ -73,11 +73,7 @@ fn gateway_health_export_runtime_shutdown(mut locals: Locals) -> BoxFuture<'stat
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_1, done_2).await?;
         }
         let subscribers = list({
             let mut all_3 = Vec::new();
@@ -132,11 +128,7 @@ fn gateway_health_export_runtime_shutdown(mut locals: Locals) -> BoxFuture<'stat
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_6, done_7).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_6, done_7).await?;
         let closeables = Shared::of(list({
             let mut all_10 = Vec::new();
             let mut each_11 = Each::of(
@@ -209,12 +201,7 @@ fn gateway_health_export_runtime_shutdown_close(mut locals: Locals) -> BoxFuture
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            leave(world, &scope_3, done_4).await?;
         }
         Ok(Val::None)
     })
@@ -438,11 +425,7 @@ fn read_gateway_snapshot(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         call(
             world,
             "agent.monitoring.gateway_health_export:build_gateway_health_snapshot",
@@ -558,9 +541,8 @@ fn count(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -672,11 +654,7 @@ Ok(Flow::Next)
 }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let mut done_7 = block(async {
             if !world.is_true(&events_only).await? {
                 world
@@ -706,11 +684,7 @@ Ok(Flow::Next)
 }).await;
             }
         }
-        match done_7? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_7?;
         let mut done_9 = block(async {
             world
                 .call(
@@ -743,11 +717,7 @@ Ok(Flow::Next)
 }).await;
             }
         }
-        match done_9? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_9?;
         Ok(gateway_snapshot.clone())
     })
 }
@@ -826,11 +796,7 @@ fn emit_snapshot_events(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1043,9 +1009,8 @@ fn start_metric_provider_callback_cb(mut locals: Locals) -> BoxFuture<'static, R
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1336,9 +1301,8 @@ return Ok(Flow::Return(call(world, "agent.monitoring.gateway_health_export:Gatew
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         if world.is_true(&metrics_on).await? && !sdk.is_none() {
@@ -1389,9 +1353,8 @@ return Ok(Flow::Return(call(world, "agent.monitoring.gateway_health_export:Gatew
                 }
             }
             match done_3? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         if world.is_true(&diagnostics_on).await? && !sdk.is_none() {
@@ -1436,9 +1399,8 @@ Ok(Flow::Next)
                 }
             }
             match done_5? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         let mut done_7 = block(async {
@@ -1509,11 +1471,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        match done_7? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_7?;
         if world.is_true(&diagnostics_on).await? {
             let mut done_9 = block(async {
 call(world, "agent.monitoring.gateway_health_export:_emit_snapshot_events", Args::new([config.get()])).await?;
@@ -1546,11 +1504,7 @@ Ok(Flow::Next)
                     .await;
                 }
             }
-            match done_9? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_9?;
         }
         Ok(runtime.clone())
     })

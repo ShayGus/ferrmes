@@ -12,7 +12,6 @@ Both programs can ask each other. A message is one line of JSON.
         for the answer, so that other work goes on
     {"cancel": 7}                      ends the work of this question, as `task.cancel()` does
     {"re": 7, "ok": value}             the answer, or `"error": {...}`. `told` is there when the work saw a cancel
-    {"log": [logger, level, text], "cx": 3}
     {"end": 5}                         a thread of Rust is gone
 
 Any message can also have:
@@ -582,7 +581,7 @@ class Line:
         self.marks, self.names = marks, {}  # `_UNSET` is one of the marks
         self.environ = None  # as Rust knows it
         self.globals, self.globals_lock = {}, threading.Lock()  # what the next question has to set
-        self.logs, self.clean = SimpleQueue(), clean
+        self.dropped, self.clean = SimpleQueue(), clean
 
     # Sending and receiving.
 
@@ -628,7 +627,7 @@ class Line:
                     if was_on:
                         on()
                 if dropped:
-                    self.logs.put(dropped)  # the end of an object can run code of Hermes, so another thread does it
+                    self.dropped.put(dropped)  # the end of an object can run code of Hermes, so another thread does it
         for thread in self.threads.copy().values():
             thread.box.put(None)
 
@@ -657,8 +656,6 @@ class Line:
         elif "cancel" in message:
             self.cancelled.add(message["cancel"])
             self._on_loop(self.cancel, message["cancel"])
-        elif "log" in message:
-            self.logs.put(message)
         elif "end" in message and (worker := self.workers.pop(message["end"], None)):
             self.threads.pop(message["end"], None)
             worker.box.put({"end": True})
@@ -725,21 +722,10 @@ class Line:
             self.do(message, worker)
             message = None  # it can hold large values until the next one comes
 
-    def write_logs(self):
-        """Writes the log lines of Rust, and lets the objects go that Rust dropped."""
-        while (message := self.logs.get()) is not None:
-            if type(message) is list:
-                message.clear()
-                continue
-            with contextlib.suppress(Exception):
-                context = self.contexts.get(message.get("cx"))
-                context = context.own.copy() if context else contextvars.Context()
-                context.run(self._log, *message["log"])
-
-    @staticmethod
-    def _log(name, level, text):
-        level = level if type(level) is int else logging.getLevelNamesMapping().get(level.upper(), logging.INFO)
-        logging.getLogger(name).log(level, "%s", text)
+    def let_go(self):
+        """Lets the objects go that Rust dropped."""
+        while (dropped := self.dropped.get()) is not None:
+            dropped.clear()
 
     # The questions of Rust.
 

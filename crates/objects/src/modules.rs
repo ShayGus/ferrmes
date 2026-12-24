@@ -229,7 +229,7 @@ impl Object for Modules {
         Box::pin(async move {
             let module = async {
                 let module = args.text(0, "key")?;
-                if world.has_module(module) {
+                if world.has_module(module) || world.has_library(module) {
                     return world.name(module);
                 }
                 let Some(outside) = world.python() else {
