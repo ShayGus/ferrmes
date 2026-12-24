@@ -182,7 +182,7 @@ async fn schedule(owner: &Live<'_>, near: &Live<'_>) -> Step<()> {
         owner.function::<Value>(wake, (owner, near)).await?;
     }
     if let Some(task) = live.child("task").await?
-        && !task.call::<bool>("done", ()).await?
+        && !task.says("done", ()).await?
     {
         return Ok(());
     }

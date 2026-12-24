@@ -79,7 +79,7 @@ pub(in crate::automation) const RULES: &[Rule] = &[
     .keeps(KEPT),
     inner!(LOST, |call| async {
         let task = Live::argument(call, "task");
-        if !task.call::<bool>("cancelled", ()).await? {
+        if !task.says("cancelled", ()).await? {
             task.make("exception", ()).await?;
         }
         Ok::<_, HermesError>(())

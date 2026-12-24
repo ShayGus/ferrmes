@@ -63,7 +63,7 @@ pub(super) const RULES: &[Rule] = &[
     function!(READ_ERROR, |call| {
         let done = Live::argument(&call, "done");
         let read = async {
-            if !is_true(&done.call("cancelled", ()).await?) {
+            if !done.says("cancelled", ()).await? {
                 done.call::<Value>("exception", ()).await?;
             }
             Ok(Value::Null)
@@ -392,7 +392,7 @@ impl<'a> Screen<'a, '_> {
         let events = self.authority.other("asyncio:get_running_loop");
         let events = events.part_of("", ()).await?;
         let of_task = task.part_of("get_loop", ()).await?;
-        Ok(of_task.same(&events).await? && !is_true(&task.call("done", ()).await?))
+        Ok(of_task.same(&events).await? && !task.says("done", ()).await?)
     }
 
     /// Makes the screen in another thread and keeps it. The first screen loads the tools, and that changes the key.

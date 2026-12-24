@@ -619,7 +619,7 @@ async fn read_end(
                 .await?;
             let waiter = owner.later("waiters.pop", (id, Value::Null)).await?;
             if let Some(waiter) = waiter
-                && !waiter.call::<bool>("done", ()).await?
+                && !waiter.says("done", ()).await?
             {
                 let error = refusal("unknown_execution");
                 waiter.call::<()>("set_exception", [error]).await?;
@@ -714,7 +714,7 @@ async fn release_media(owner: &Live<'_>, row: &Live<'_>) -> Step<()> {
         .later("", (owner, "_media_release_task", Value::Null))
         .await?;
     let is_running = match task {
-        Some(task) => !task.call::<bool>("done", ()).await?,
+        Some(task) => !task.says("done", ()).await?,
         None => false,
     };
     if !is_running {

@@ -43,7 +43,7 @@ pub const RULES: &[Rule] = &[
     }),
     login!("_start_revocation_monitor", |bot| async {
         if let Some(task) = bot.child("_revocation_monitor").await?
-            && !task.call::<Truth>("done", ()).await?.0
+            && !task.says("done", ()).await?
         {
             return Ok(());
         }

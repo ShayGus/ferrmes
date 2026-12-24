@@ -176,7 +176,7 @@ async fn add(this: &Live<'_>, key: &Value, event: &Name, settings: &Dictionary) 
 
 /// Cancels a task that still runs.
 async fn stop(task: &Live<'_>) -> Done<()> {
-    if !task.call::<bool>("done", ()).await? {
+    if !task.says("done", ()).await? {
         tell(task, "cancel", ()).await?;
     }
     Ok(())

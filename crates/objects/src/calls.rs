@@ -27,7 +27,7 @@ pub(crate) async fn run<T>(function: &Arc<Function>, work: impl Future<Output = 
 pub fn frame(depth: usize, world: &World) -> Option<Val> {
     let mut frame = NOW.try_with(Arc::clone).ok();
     for _ in 0..depth {
-        frame = frame?.above.clone();
+        frame = frame.and_then(|frame| frame.above.clone());
     }
     Some(shown(frame, world))
 }

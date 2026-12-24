@@ -48,7 +48,7 @@ const TEARDOWNS: &str = "gateway.session_controls:_TEARDOWNS";
 
 /// Nobody waits for the task any more, so its error goes to the log.
 async fn log(task: &Live<'_>) -> Step<()> {
-    if is_true(&task.call("cancelled", ()).await?) {
+    if task.says("cancelled", ()).await? {
         return Ok(());
     }
     if let Some(error) = task.make("exception", ()).await? {

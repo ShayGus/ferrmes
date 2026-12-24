@@ -76,9 +76,10 @@ pub(super) const RULES: &[Rule] = &[
         let tool: String = call.get("tool_name")?;
         let show = show(&call);
         async {
-            match show.is_friendly().await? {
-                true => show.verb(&tool).await,
-                false => Ok(None),
+            if show.is_friendly().await? {
+                show.verb(&tool).await
+            } else {
+                Ok(None)
             }
         }
         .await
@@ -180,14 +181,13 @@ async fn parsed(near: &Live<'_>, text: &str) -> Step<Option<Value>> {
 /// All that a tool gets, as JSON. In a block of code a chat app shows it as it is, with real line ends.
 async fn all_args(near: &Live<'_>, args: Value, count: usize, is_code: bool) -> Step<String> {
     let known = serde_json::from_value::<Plain>(args.clone()).ok();
-    let mut text = match known.and_then(|Plain(args)| json_dumps_utf8(&args).ok()) {
-        Some(text) => text,
-        None => {
-            let named = json!({"ensure_ascii": false, "default": near.other("builtins:str")});
-            near.other("json:dumps")
-                .call_named("", [args], named)
-                .await?
-        }
+    let mut text = if let Some(text) = known.and_then(|Plain(args)| json_dumps_utf8(&args).ok()) {
+        text
+    } else {
+        let named = json!({"ensure_ascii": false, "default": near.other("builtins:str")});
+        near.other("json:dumps")
+            .call_named("", [args], named)
+            .await?
     };
     if count > 0 && text.chars().nth(count).is_some() {
         text = format!("{}...", first_letters(&text, count.saturating_sub(3)));
@@ -386,17 +386,14 @@ async fn status(show: &Show<'_>, tool: &str, args: &Value, count: usize) -> Step
         return Ok(None);
     }
     let verb = show.verb(tool).await?;
-    let mut phrase = match &verb {
-        Some(verb) => {
-            let first = first_letters(verb, 1);
-            let verb = format!("{}{}", first.to_lowercase(), &verb[first.len()..]);
-            show.t("display.status_phrase.verb", json!({"verb": verb}))
-                .await?
-        }
-        None => {
-            let key = "display.status_phrase.using_tool";
-            show.t(key, json!({"tool": tool})).await?
-        }
+    let mut phrase = if let Some(verb) = &verb {
+        let first = first_letters(verb, 1);
+        let verb = format!("{}{}", first.to_lowercase(), &verb[first.len()..]);
+        show.t("display.status_phrase.verb", json!({"verb": verb}))
+            .await?
+    } else {
+        let key = "display.status_phrase.using_tool";
+        show.t(key, json!({"tool": tool})).await?
     };
     if verb.is_some() && is_true(args) && !is_verb_alone(tool) {
         let build = show.near.other("agent.display:build_tool_preview");

@@ -38,7 +38,7 @@ pub(super) async fn keep(adapter: &Live<'_>, task: &Live<'_>) -> Done<()> {
 
 pub(super) async fn is_running(task: Option<&Live<'_>>) -> Done<bool> {
     match task {
-        Some(task) => Ok(!task.call::<Truth>("done", ()).await?.0),
+        Some(task) => Ok(!task.says("done", ()).await?),
         None => Ok(false),
     }
 }

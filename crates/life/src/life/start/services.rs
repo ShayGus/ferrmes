@@ -191,7 +191,7 @@ async fn open_log<'a>(runner: &Live<'a>, folder: PathBuf) -> Step<Option<Live<'a
 /// Starts the task that writes the sign of life. A loop that hangs writes no more.
 async fn beat(runner: &Live<'_>) -> Step<()> {
     if let Some(task) = runner.child(BEAT).await?
-        && !task.call::<bool>("done", ()).await?
+        && !task.says("done", ()).await?
     {
         return Ok(());
     }

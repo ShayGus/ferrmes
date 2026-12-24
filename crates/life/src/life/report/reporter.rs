@@ -292,7 +292,7 @@ async fn run(this: &Live<'_>) -> Step<()> {
     if is_on(this, "_is_sender").await? {
         // A question about the lock that still waits for its answer gives the lock back itself.
         let does_wait = match this.child("_confirming").await? {
-            Some(question) => !is_true(&question.call("done", ()).await?),
+            Some(question) => !question.says("done", ()).await?,
             None => false,
         };
         if !does_wait {

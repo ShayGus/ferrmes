@@ -87,7 +87,7 @@ pub(super) const RULES: &[Rule] = &[
                 }
                 let work = me.later("_voice_timeout_handler", (&server, limit)).await?;
                 let task = start(&me, work).await?;
-                Step::Ok(me.put("_voice_timeout_tasks", &server, task).await?)
+                me.put("_voice_timeout_tasks", &server, task).await
             }
             .await
         }

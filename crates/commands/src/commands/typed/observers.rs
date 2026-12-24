@@ -106,7 +106,7 @@ async fn run(function: &Live<'_>) -> Step<Value> {
 
 async fn settle_thread(done: &Live<'_>) -> Step<Value> {
     // The delivery can be cancelled before.
-    if done.call("done", ()).await? {
+    if done.says("done", ()).await? {
         return Ok(Value::Null);
     }
     done.call("set_result", [Value::Null]).await

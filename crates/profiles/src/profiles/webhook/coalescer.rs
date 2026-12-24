@@ -138,7 +138,7 @@ async fn enqueue(
     let timer = this.other("operator:call");
     let timer = timer.later("", (inside(this, "_timers.pop"), &group, Value::Null));
     if let Some(timer) = timer.await?
-        && !timer.call::<bool>("done", ()).await?
+        && !timer.says("done", ()).await?
     {
         tell(&timer, "cancel", ()).await?;
     }
@@ -192,7 +192,7 @@ async fn flush(this: &Live<'_>) -> Done<()> {
     )
     .await?
     {
-        if !timer.call::<bool>("done", ()).await? {
+        if !timer.says("done", ()).await? {
             tell(&timer, "cancel", ()).await?;
         }
     }

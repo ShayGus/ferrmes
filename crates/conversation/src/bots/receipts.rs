@@ -88,12 +88,11 @@ pub const RULES: &[Rule] = &[
                 None => near.function(status!("time.time"), ()).await?,
             };
             let bots: Option<Items<Items<Value>>> = call.get("profiles").flatten();
-            let bots = match bots {
-                Some(bots) => bots,
-                None => {
-                    let find = "bots.roster_probe:_roster";
-                    near.function(find, [HermesPath { path: root.0 }]).await?
-                }
+            let bots = if let Some(bots) = bots {
+                bots
+            } else {
+                let find = "bots.roster_probe:_roster";
+                near.function(find, [HermesPath { path: root.0 }]).await?
             };
             let bots = bots.0.into_iter().map(|bot| bot_of(bot.0));
             let bots: Option<Vec<_>> = bots.collect();
@@ -237,7 +236,7 @@ static KNOWN: LazyLock<Mutex<HashMap<PathBuf, Known>>> = LazyLock::new(Mutex::de
 async fn receipts(near: &Live<'_>, home: &Path) -> Step<Vec<(PathBuf, Arc<Value>, f64)>> {
     let root = home.join("runtime").join("bot_live_delivery");
     let known = || KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut before = known().get_mut(&root).map(mem::take).unwrap_or_default();
+    let mut before = known().get_mut(&root).map_or_default(mem::take);
     let (mut now, mut all) = (Known::new(), Vec::new());
     let Ok(files) = fs::read_dir(&root) else {
         return Ok(all);

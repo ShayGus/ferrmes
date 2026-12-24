@@ -46,7 +46,7 @@ pub(super) const RULES: &[Rule] = &[
             let task = this.given("task");
             this.call::<IgnoredAny>("_goodbyes.discard", [&task])
                 .await?;
-            if !is_true(&task.call("cancelled", ()).await?)
+            if !task.says("cancelled", ()).await?
                 && let Some(error) = task.make("exception", ()).await?
             {
                 let kind: String = error.field("__class__.__name__").await?;
@@ -155,7 +155,7 @@ pub(super) const RULES: &[Rule] = &[
             work.call::<IgnoredAny>("add_done_callback", [read]).await?;
             loop {
                 let left = deadline - loop_time(&work).await?;
-                let is_done = is_true(&work.call("done", ()).await?);
+                let is_done = work.says("done", ()).await?;
                 if is_done || left <= 0.0 {
                     break;
                 }
@@ -168,8 +168,8 @@ pub(super) const RULES: &[Rule] = &[
                 }
             }
             if loop_time(&work).await? >= deadline
-                || !is_true(&work.call("done", ()).await?)
-                || is_true(&work.call("cancelled", ()).await?)
+                || !work.says("done", ()).await?
+                || work.says("cancelled", ()).await?
                 || work.make("exception", ()).await?.is_some()
             {
                 return Ok(None);

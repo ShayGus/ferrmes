@@ -63,7 +63,7 @@ async fn stop(bot: &Live<'_>) -> Step<()> {
     let task = bot.child("_ws_task").await?;
     own(bot, "cancel_task").call::<Value>("", [task]).await?;
     if let Some(task) = bot.child("_reconnect_task").await?
-        && !task.call::<Truth>("done", ()).await?.0
+        && !task.says("done", ()).await?
     {
         task.call::<Value>("cancel", ()).await?;
     }

@@ -231,7 +231,7 @@ impl Review<'_> {
     /// Does the review, and frees its place whatever happened.
     async fn start(&self, checked: &Live<'_>, events: &Live<'_>) -> Step<&'static str> {
         let ended = match self.run(checked).await {
-            Err(error) if is_true(&self.media) && !is_true(&checked.call("done", ()).await?) => {
+            Err(error) if is_true(&self.media) && !checked.says("done", ()).await? => {
                 // The answer of the command says why, and the chat gets no line.
                 let why = Some(error.text()).filter(|why| !why.is_empty());
                 let why = why.unwrap_or_else(|| error.class_name().to_owned());

@@ -543,6 +543,7 @@ fn addresses(has_cron: bool) -> Value {
 }
 
 /// The settings of the interface, and everything empty that it holds while it runs.
+#[expect(clippy::too_many_lines, reason = "it is one list of fields")]
 async fn start(this: &Live<'_>) -> Done<()> {
     let config = this.given("config");
     let app = json!(Object::name(api!("Platform.API_SERVER")));

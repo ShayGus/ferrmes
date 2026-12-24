@@ -73,7 +73,7 @@ pub(super) const RULES: &[Rule] = &[
         let answers = Live::argument(call, "answers");
         let done = Live::argument(call, "done");
         answers.call::<Value>("pop", (&done, Value::Null)).await?;
-        if done.call("cancelled", ()).await? {
+        if done.says("cancelled", ()).await? {
             // It is still in the queue, and never runs.
             Live::argument(call, "call")
                 .call::<Value>("cancel", ())
@@ -359,14 +359,12 @@ impl Answering<'_> {
         stop.call::<Value>("cancel", ()).await?;
         ended?;
         let is_over = pool.call("stopping.is_set", ()).await?
-            || !answer.call::<bool>("done", ()).await?
-            || answer.call("cancelled", ()).await?;
+            || !answer.says("done", ()).await?
+            || answer.says("cancelled", ()).await?;
         let mut frame = json!({"jsonrpc": "2.0", "id": self.id});
         if is_over {
             // The result of a question that runs is not written any more, and nobody logs its error.
-            if !answer.call::<bool>("cancel", ()).await?
-                && !answer.call::<bool>("cancelled", ()).await?
-            {
+            if !answer.call::<bool>("cancel", ()).await? && !answer.says("cancelled", ()).await? {
                 answer.call::<Value>("exception", ()).await?;
             }
             let why = "runtime_draining";

@@ -123,7 +123,7 @@ fn has_error(result: &str) -> bool {
 
 /// The error of a result that failed by its form: its state says so, or each thing in it has an error.
 fn of_form(data: &Map<String, Value>) -> Option<String> {
-    let state = data.get("status").map(to_text).unwrap_or_default();
+    let state = data.get("status").map_or_default(to_text);
     if matches!(state.to_lowercase().as_str(), "failed" | "error") {
         return Some(state);
     }
@@ -143,12 +143,11 @@ fn of_form(data: &Map<String, Value>) -> Option<String> {
 /// The reason of a computer that does not answer, and what to do about it.
 async fn degraded(show: &Show<'_>, data: &Map<String, Value>) -> Step<String> {
     let get = |key: &str| data.get(key).filter(|value| is_true(value)).map(to_text);
-    let reason = match get("reason").or_else(|| get("error")) {
-        Some(reason) => reason,
-        None => {
-            let key = "display.failure.terminal_backend_unavailable";
-            show.t(key, json!({})).await?
-        }
+    let reason = if let Some(reason) = get("reason").or_else(|| get("error")) {
+        reason
+    } else {
+        let key = "display.failure.terminal_backend_unavailable";
+        show.t(key, json!({})).await?
     };
     let reason = strip(&reason);
     Ok(match get("retry_hint").as_deref().map(strip) {

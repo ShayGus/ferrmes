@@ -197,7 +197,7 @@ async fn start_later(this: &Live<'_>, item: &Live<'_>) -> Done<()> {
         if this.field("_cancel_queued").await? {
             future.call::<bool>("cancel", ()).await?;
         }
-        if future.call("cancelled", ()).await? {
+        if future.says("cancelled", ()).await? {
             return Ok(None);
         }
         this.make_named("_new_worker", [item], json!({"start": false}))

@@ -124,7 +124,22 @@ mod turn;
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
+    use ferrmes_objects::Native;
+
     use super::*;
+
+    #[test]
+    fn a_name_is_in_the_lists_one_time() {
+        let mut seen = HashSet::new();
+        let twice: Vec<_> = names()
+            .flatten()
+            .filter(|(name, native)| !seen.insert((*name, matches!(native, Native::Code(_)))))
+            .map(|(name, _)| *name)
+            .collect();
+        assert_eq!(twice, [""; 0], "the last one of them wins without a word");
+    }
 
     #[test]
     fn the_functions_of_hermes_work_on_the_objects_of_the_store() {

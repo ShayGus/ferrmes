@@ -101,7 +101,7 @@ pub(in crate::life) const RULES: &[Rule] = &[
                 return Ok(false);
             };
             if let Some(task) = runner.given("executor_task").child("").await?
-                && task.call("done", ()).await?
+                && task.says("done", ()).await?
             {
                 return Ok(false);
             }

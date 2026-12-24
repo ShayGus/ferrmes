@@ -169,7 +169,7 @@ impl Objects {
     }
 
     /// The name of one of the objects that Hermes compares with `is`.
-    pub(crate) fn mark(&self, value: &Val, world: &World) -> Option<&'static str> {
+    pub(crate) fn mark(value: &Val, world: &World) -> Option<&'static str> {
         let is_it = |name: &&&str| world.name(name).is_ok_and(|mark| mark.is_equal(value));
         (world.class_of(value) == "builtins:object")
             .then(|| names::MARKS.iter().find(is_it).copied())

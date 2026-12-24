@@ -87,7 +87,7 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     inner!(LOST, |call| async {
         // Nobody waits for this result any more.
         let task = Live::argument(call, "done");
-        if task.call("cancelled", ()).await? || task.make("exception", ()).await?.is_some() {
+        if task.says("cancelled", ()).await? || task.make("exception", ()).await?.is_some() {
             return Ok(());
         }
         let result = run_in(&task, "result", Vec::new());

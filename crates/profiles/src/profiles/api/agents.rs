@@ -241,7 +241,7 @@ async fn abandon(task: &Live<'_>, reason: &str, source: Value, waits: bool) -> D
         reap.call_named::<()>("", [&agent], json!({"source": source}))
             .await?;
     }
-    if !task.call::<bool>("done", ()).await? {
+    if !task.says("done", ()).await? {
         task.call::<Value>("cancel", ()).await?;
         if waits {
             // Its error is not one of this request.
@@ -258,7 +258,7 @@ async fn abandon(task: &Live<'_>, reason: &str, source: Value, waits: bool) -> D
 
 /// How the work of an agent ended.
 async fn end_of(work: &Live<'_>) -> Done<Value> {
-    if work.call("cancelled", ()).await? {
+    if work.says("cancelled", ()).await? {
         return Ok("cancelled".into());
     }
     if work.make("exception", ()).await?.is_some() {
