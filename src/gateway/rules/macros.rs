@@ -33,7 +33,20 @@ macro_rules! flow {
     };
 }
 
-pub(in crate::gateway) use {flow, plain};
+/// The same as [`flow`] for a function that Rust gives to Python and that Python calls without `await`.
+macro_rules! inner {
+    ($name:expr, |$call:ident $(, $param:ident: $type:ty)* $(,)?| $work:expr) => {
+        $crate::gateway::rules::Rule::flow($name, &[], |call| {
+            Box::pin(async move {
+                let $call = &call;
+                $(let $param: $type = $call.get(stringify!($param))?;)*
+                $crate::gateway::rules::macros::answer($work.await)
+            })
+        })
+    };
+}
+
+pub(in crate::gateway) use {flow, inner, plain};
 
 use serde::Serialize;
 

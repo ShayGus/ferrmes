@@ -41,6 +41,7 @@ import importlib
 import inspect
 import itertools
 import json
+import logging
 import os
 import socket
 import sys
@@ -193,7 +194,11 @@ class Rules:
         async def wait(*given, **named):
             return await self.ask_in_step(name, args(given, named))
 
-        return wait if self.table[name]["in_step"] else lambda *given, **named: self.ask(name, args(given, named))
+        made = wait if self.table[name]["in_step"] else lambda *given, **named: self.ask(name, args(given, named))
+        # Hermes looks at the names of the arguments before it calls some functions.
+        kind = inspect.Parameter.POSITIONAL_OR_KEYWORD
+        made.__signature__ = inspect.Signature([inspect.Parameter(name, kind) for name in parameters])
+        return made
 
     def leave(self):
         """From now on, the functions run their own Python code."""
@@ -388,7 +393,9 @@ class Rules:
                 owner.clear()
                 owner.update(value)
         for level, text in message.get("log", ()):
-            getattr(self.python[name][2]["logger"], level)("%s", text)
+            names = self.python[name][2]
+            logger = names.get("logger") or names.get("_log") or logging.getLogger(names["__name__"])
+            getattr(logger, level)("%s", text)
 
     def not_in_rust(self, name, args):
         """Runs the function with its own Python code."""

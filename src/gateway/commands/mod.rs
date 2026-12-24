@@ -42,7 +42,7 @@ mod offer;
 mod origin;
 mod persona;
 mod picker;
-mod quoting;
+pub(super) mod quoting;
 mod reload;
 mod report;
 mod restart;

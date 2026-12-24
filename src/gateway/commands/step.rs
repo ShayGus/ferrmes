@@ -1,7 +1,7 @@
 //! The steps of a function that calls Python: their errors, and how a request is refused.
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::gateway::rules::{HermesError, live::Live, values::Tuple};
 
@@ -14,6 +14,20 @@ pub(in crate::gateway) fn except<T>(result: Step<T>) -> Step<Step<T>> {
         Err(error) if error.is_cancel() => Err(error),
         result => Ok(result),
     }
+}
+
+/// Writes a line with an error and its place in the code into the log of a module, as `exc_info=True` does.
+pub(in crate::gateway) async fn log_error(
+    any: &Live<'_>,
+    module: &str,
+    level: &str,
+    text: &str,
+    error: &HermesError,
+) -> Step<()> {
+    let logger = any.other(&format!("{module}:logger"));
+    logger
+        .call_named(level, ("%s", text), json!({"exc_info": error}))
+        .await
 }
 
 /// Whether `except classes:` catches the error, such as `builtins:ValueError`.
