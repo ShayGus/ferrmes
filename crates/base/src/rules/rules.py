@@ -440,7 +440,7 @@ class Rules:
         if "python" in message:
             return (yield from self.not_in_rust(name, args, home))
         value = self._end(name, args, values, message)
-        if gave or value is None:
+        if gave or not isinstance(value, list):
             return value
         yield from value  # Rust can also answer with a list of all values
 

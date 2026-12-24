@@ -11,7 +11,7 @@ use crate::{
         HermesError, Rule,
         live::Live,
         macros::{flow, plain},
-        values::{Plain, Set},
+        values::{Set, dumped},
     },
     turn::tools::set_all,
 };
@@ -149,10 +149,10 @@ async fn is_gone(any: &Live<'_>, error: &HermesError, gone: &[i64]) -> Step<bool
 
 /// The line for a message. A message that JSON cannot hold becomes an error with the same id. Without it, the client
 /// would wait for the answer forever.
-async fn line_of(frame: &Live<'_>, content: Option<Plain>, peer: &Value) -> Step<Value> {
-    if let Some(Plain(content)) = &content {
+async fn line_of(frame: &Live<'_>, content: Option<Value>, peer: &Value) -> Step<Value> {
+    if let Some(Ok(content)) = content.map(dumped) {
         let mut line = Vec::new();
-        if write_json_line(&mut line, content).is_ok()
+        if write_json_line(&mut line, &content).is_ok()
             && let Ok(line) = String::from_utf8(line)
         {
             return Ok(line.into());

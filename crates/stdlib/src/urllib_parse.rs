@@ -5,8 +5,9 @@ use std::{borrow::Cow, net::Ipv6Addr};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode, percent_encode};
 use unicode_normalization::UnicodeNormalization;
 
+use ferrmes_objects::codec::Codec;
+
 use crate::{
-    codec::Codec,
     prelude::*,
     record::{Record, items_of},
 };
@@ -509,51 +510,29 @@ fn unquoted(args: &Args, spaces: bool) -> Result<String> {
 
 /// `parse_qsl(text)`: names and values.
 fn pairs(args: &Args) -> Result<Vec<(String, String)>> {
+    let more = [
+        "strict_parsing",
+        "encoding",
+        "errors",
+        "max_num_fields",
+        "separator",
+    ];
+    if let Some(name) = (2..)
+        .zip(more)
+        .find_map(|(place, name)| args.given(place, name).map(|_| name))
+    {
+        let text = format!("the gateway does not know {name} of parse_qsl");
+        return Err(Error::new("builtins:NotImplementedError", text));
+    }
     let text = match args.given(0, "qs").unwrap_or(&Val::None) {
-        Val::Bytes(bytes) => String::from_utf8_lossy(bytes).into_owned(),
-        value => text_of(value).unwrap_or_default(),
+        Val::Bytes(bytes) => bytes.to_vec(),
+        value => text_of(value).unwrap_or_default().into_bytes(),
     };
     let keeps_blank = args.flag(1, "keep_blank_values", false);
-    let is_strict = args.flag(2, "strict_parsing", false);
-    let codec = Codec::named(args.maybe_text(3, "encoding").as_deref().unwrap_or("utf-8"))?;
-    let errors = args
-        .maybe_text(4, "errors")
-        .unwrap_or_else(|| "replace".to_owned());
-    let most = args
-        .whole(5, "max_num_fields")?
-        .and_then(|most| usize::try_from(most).ok());
-    let separator = args
-        .maybe_text(6, "separator")
-        .unwrap_or_else(|| "&".to_owned());
-    if separator.is_empty() {
-        return Err(value_error("Separator must be of type string or bytes."));
-    }
-    if text.is_empty() {
-        return Ok(Vec::new());
-    }
-    if most.is_some_and(|most| 1 + text.matches(&separator).count() > most) {
-        return Err(value_error("Max number of fields exceeded"));
-    }
-    let mut all = Vec::new();
-    for part in text.split(&separator) {
-        if part.is_empty() && !is_strict {
-            continue;
-        }
-        let (name, value) = match part.split_once('=') {
-            Some(pair) => pair,
-            None if is_strict => {
-                let shown = Val::from(part).repr();
-                return Err(value_error(format!("bad query field: {shown}")));
-            }
-            None => (part, ""),
-        };
-        if value.is_empty() && !keeps_blank {
-            continue;
-        }
-        let read = |text: &str| unquote(&text.replace('+', " "), codec, &errors);
-        all.push((read(name)?, read(value)?));
-    }
-    Ok(all)
+    let pairs = form_urlencoded::parse(&text).into_owned();
+    Ok(pairs
+        .filter(|(_, value)| keeps_blank || !value.is_empty())
+        .collect())
 }
 
 fn parse_qs(args: &Args) -> Result<Val> {

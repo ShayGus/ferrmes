@@ -491,6 +491,11 @@ impl Object for ClassObject {
         true
     }
 
+    fn has(&self, name: &str) -> bool {
+        self.0.is_enumeration()
+            && ["__iter__", "__getitem__", "__contains__", "__len__"].contains(&name)
+    }
+
     fn look<'a>(
         self: Arc<Self>,
         name: &'a str,
@@ -523,6 +528,7 @@ impl Object for ClassObject {
                     "_fields" => Some(Val::tuple(
                         class.text.tuple.iter().map(|name| name.as_str().into()),
                     )),
+                    "__base__" => class.bases().first().map(|base| world.class_value(base)),
                     // The methods of a class of a library or of `object`.
                     _ => class
                         .bases()

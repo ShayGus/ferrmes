@@ -2,7 +2,7 @@
 
 pub mod apps;
 
-use ferrmes_base::{address, files, pattern, python, rules, time};
+use ferrmes_base::{address, files, pattern, python, rules, secrets, time};
 
 use ferrmes_delivery::delivery;
 

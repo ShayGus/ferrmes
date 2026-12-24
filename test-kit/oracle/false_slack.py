@@ -14,7 +14,9 @@ class Slack(ChatServer):
     def __init__(self):
         super().__init__()
         self.last, self.messages = 0, {}
-        self.env = {"FALSE_SLACK": f"http://127.0.0.1:{self.port}/api/", "SLACK_APP_TOKEN": "xapp-1"}
+        here = f"http://127.0.0.1:{self.port}"
+        self.env = {"FALSE_SLACK": f"{here}/api/", "FERRMES_FALSE_HOSTS": json.dumps({"slack.com": here}),
+                    "SLACK_APP_TOKEN": "xapp-1"}
         self.settings = {"enabled": True, "token": "xoxb-1"}
 
     def time(self):

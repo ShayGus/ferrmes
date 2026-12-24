@@ -1,28 +1,43 @@
-//! The live connection to Discord: one web socket on which Discord sends each event. This is the
-//! `DiscordWebSocket` and the `Client.connect` of `discord.py`: identify, heartbeat, resume, and
-//! which closed connection opens again.
+//! The live connection to Discord: one web socket on which Discord sends each event.
+//!
+//! `twilight-gateway` does the work: identify, heartbeat, resume, pace and compression. It cannot use a proxy and
+//! picks its own certificates, so it connects to a [`bridge`] in this program, and our web client goes on to Discord
+//! from there. Each [`Link`] is one connection. Which end opens a new one is as in `Client.connect` of `discord.py`.
 
 use crate::error::{Error, Kind, Result};
 use crate::net::{Frame, Net, Socket};
-use serde_json::{Value, json};
+use futures_util::{SinkExt, StreamExt};
+use serde_json::Value;
+use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
 use tokio::time::Instant;
-use zstd::stream::raw::{Decoder, InBuffer, Operation, OutBuffer};
+use tokio_tungstenite::tungstenite::{
+    Error as Broken, Message,
+    protocol::{CloseFrame, WebSocketConfig},
+};
+use twilight_gateway::{
+    CloseFrame as Goodbye, Command, ConfigBuilder, Intents, Message as Heard, MessageSender, Shard,
+    ShardId, ShardState, queue::InMemoryQueue,
+};
+use twilight_model::{
+    gateway::payload::outgoing::{
+        RequestGuildMembers, UpdateVoiceState, identify::IdentifyProperties,
+    },
+    id::Id,
+};
 
 pub const GATEWAY: &str = "wss://gateway.discord.gg/";
 
 /// Without a word from Discord for this time, the connection counts as dead.
 const LONGEST_SILENCE: Duration = Duration::from_mins(1);
-/// Discord allows one new session in 5 seconds.
-const NEW_SESSION_PAUSE: Duration = Duration::from_secs(5);
-/// The code for a close of our side after which the session can go on.
-const RESUMABLE: u16 = 4000;
-
-/// How many frames the bot sends in one minute. Discord ends a connection with more than 120.
-const FRAMES: u32 = 110;
-const FRAMES_TIME: Duration = Duration::from_mins(1);
+/// The most members of a server with which Discord sends all of them at the start.
+const LARGE: u64 = 250;
+/// The code of a connection that broke without a close.
+const BROKEN: u16 = 1006;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -32,7 +47,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Session {
     pub id: Option<String>,
-    pub sequence: Option<i64>,
+    pub sequence: Option<u64>,
     /// Where Discord wants the next connection of this session.
     pub gateway: Option<String>,
 }
@@ -60,390 +75,331 @@ pub struct Event {
     pub data: Value,
 }
 
-/// When something was last heard and sent.
-#[derive(Debug, Clone, Copy)]
-struct Beats {
-    received: Instant,
-    sent: Instant,
-    answered: Instant,
-    latency: Option<Duration>,
-}
-
-/// The frames that can still be sent in this minute.
+/// What this program knows about a connection.
 #[derive(Debug)]
-struct Pace {
-    left: u32,
-    start: Option<Instant>,
-}
-
-impl Pace {
-    /// How long the next frame has to wait.
-    fn wait(&mut self, now: Instant) -> Duration {
-        if self.start.is_none_or(|start| now > start + FRAMES_TIME) {
-            self.left = FRAMES;
-        }
-        if self.left == FRAMES {
-            self.start = Some(now);
-        }
-        if self.left == 0 {
-            return self.start.map_or(Duration::ZERO, |start| {
-                (start + FRAMES_TIME).saturating_duration_since(now)
-            });
-        }
-        self.left -= 1;
-        Duration::ZERO
-    }
-}
-
-/// The text of a connection is one long zstd stream. Each frame ends where Discord flushed it.
-struct Inflate(Decoder<'static>);
-
-impl Inflate {
-    fn new() -> Result<Self> {
-        Decoder::new()
-            .map(Self)
-            .map_err(|error| Error::new(Kind::Value, error.to_string()))
-    }
-
-    fn text(&mut self, data: &[u8]) -> Result<String> {
-        let wrong = |error: String| Error::new(Kind::Value, error);
-        let (mut input, mut text, mut part) =
-            (InBuffer::around(data), Vec::new(), vec![0_u8; 64 * 1024]);
-        loop {
-            let mut output = OutBuffer::around(part.as_mut_slice());
-            self.0
-                .run(&mut input, &mut output)
-                .map_err(|error| wrong(error.to_string()))?;
-            let filled = output.pos();
-            text.extend_from_slice(&part[..filled]);
-            // A full part says that there is more inside.
-            if input.pos() == data.len() && filled < part.len() {
-                return String::from_utf8(text).map_err(|error| wrong(error.to_string()));
-            }
-        }
-    }
+struct State {
+    session: Session,
+    latency: Option<Duration>,
+    answered: Instant,
+    /// Whether Discord greeted this connection, so that it has a heartbeat.
+    is_greeted: bool,
+    /// The code with which this side closed the connection.
+    closed_with: Option<u16>,
 }
 
 pub struct Link {
-    socket: Socket,
-    token: String,
-    session: Mutex<Session>,
-    beats: Mutex<Beats>,
-    pace: tokio::sync::Mutex<Pace>,
-    inflate: Mutex<Inflate>,
-    heart: Mutex<Option<AbortHandle>>,
-    /// The code with which this side closed the connection.
-    closed_with: Mutex<Option<u16>>,
+    state: Arc<Mutex<State>>,
+    sender: MessageSender,
+    events: tokio::sync::Mutex<mpsc::UnboundedReceiver<Result<Event, End>>>,
+    /// Closed as soon as the connection is gone.
+    is_there: watch::Receiver<()>,
+    task: AbortHandle,
 }
 
 impl Drop for Link {
     fn drop(&mut self) {
-        self.stop_heart();
+        self.task.abort();
     }
 }
 
 impl Link {
-    /// Opens a connection and says who we are. `known` is the session to go on with, `first` is false
-    /// when this program had a session before.
+    /// Opens a connection and says who we are. `known` is the session to go on with. `queue` gives new sessions the
+    /// pause between them that Discord wants.
     pub async fn open(
         net: &Net,
         gateway: &str,
         token: &str,
         intents: u64,
         known: Option<Session>,
-        first: bool,
+        queue: InMemoryQueue,
     ) -> Result<Arc<Self>, End> {
-        let place = known
-            .as_ref()
-            .and_then(|session| session.gateway.as_deref())
-            .unwrap_or(gateway);
+        let known = known.unwrap_or_default();
+        let place = known.gateway.as_deref().unwrap_or(gateway);
         let place = place.trim_end_matches('/');
         let socket = net
             .open_socket(&format!("{place}/?v=10&encoding=json&compress=zstd-stream"))
             .await?;
-        let now = Instant::now();
-        let resume = known.is_some();
-        let link = Arc::new(Self {
-            socket,
-            token: token.to_owned(),
-            session: Mutex::new(known.unwrap_or_default()),
-            beats: Mutex::new(Beats {
-                received: now,
-                sent: now,
-                answered: now,
-                latency: None,
-            }),
-            pace: tokio::sync::Mutex::new(Pace {
-                left: FRAMES,
-                start: None,
-            }),
-            inflate: Mutex::new(Inflate::new()?),
-            heart: Mutex::default(),
-            closed_with: Mutex::default(),
-        });
         tracing::debug!("Created websocket connected to {gateway}");
-        // The first frame is the greeting, with the time between two heartbeats.
-        link.next().await?;
-        if resume {
-            link.resume().await?;
-        } else {
-            if !first {
-                tokio::time::sleep(NEW_SESSION_PAUSE).await;
-            }
-            link.identify(intents).await?;
+        let (alive, is_there) = watch::channel(());
+        let mut config = ConfigBuilder::new(token.to_owned(), Intents::from_bits_retain(intents))
+            .identify_properties(IdentifyProperties::new(
+                "ferrmes",
+                "ferrmes",
+                std::env::consts::OS,
+            ))
+            .large_threshold(LARGE)
+            .proxy_url(bridge(socket, is_there.clone()).await?)
+            .queue(queue);
+        if let Session {
+            id: Some(id),
+            sequence: Some(sequence),
+            ..
+        } = &known
+        {
+            config = config.session(twilight_gateway::Session::new(*sequence, id.clone()));
         }
-        Ok(link)
-    }
-
-    async fn identify(&self, intents: u64) -> Result<()> {
-        let properties =
-            json!({"os": std::env::consts::OS, "browser": "ferrmes", "device": "ferrmes"});
-        self.send(&json!({"op": 2, "d": {
-            "token": self.token, "properties": properties, "compress": true, "large_threshold": 250, "intents": intents,
-        }}))
-        .await?;
-        tracing::debug!("Shard ID None has sent the IDENTIFY payload.");
-        Ok(())
-    }
-
-    async fn resume(&self) -> Result<()> {
-        let session = self.session();
-        self.send(&json!({"op": 6, "d": {"seq": session.sequence, "session_id": session.id, "token": self.token}}))
-            .await?;
-        tracing::debug!("Shard ID None has sent the RESUME payload.");
-        Ok(())
+        let shard = Shard::with_config(ShardId::ONE, config.build());
+        let state = Arc::new(Mutex::new(State {
+            session: known,
+            latency: None,
+            answered: Instant::now(),
+            is_greeted: false,
+            closed_with: None,
+        }));
+        let (sender, (heard, events)) = (shard.sender(), mpsc::unbounded_channel());
+        let reader = Reader {
+            shard,
+            state: Arc::clone(&state),
+            events: heard,
+        };
+        let task = tokio::spawn(async move {
+            reader.run().await;
+            drop(alive);
+        });
+        Ok(Arc::new(Self {
+            state,
+            sender,
+            events: tokio::sync::Mutex::new(events),
+            is_there,
+            task: task.abort_handle(),
+        }))
     }
 
     pub fn session(&self) -> Session {
-        lock(&self.session).clone()
+        lock(&self.state).session.clone()
     }
 
     pub fn is_open(&self) -> bool {
-        self.socket.is_open() && lock(&self.closed_with).is_none()
+        self.is_there.has_changed().is_ok() && lock(&self.state).closed_with.is_none()
     }
 
     /// The time between the last heartbeat and its answer. `None` before the first answer.
     pub fn latency(&self) -> Option<Duration> {
-        lock(&self.beats).latency
+        lock(&self.state).latency
     }
 
     /// When Discord last answered a heartbeat, or when it greeted this connection.
     pub fn last_answer(&self) -> Instant {
-        lock(&self.beats).answered
+        lock(&self.state).answered
     }
 
     /// Whether the connection has a heartbeat: from the greeting until the close.
     pub fn is_alive(&self) -> bool {
-        lock(&self.heart).is_some()
+        self.is_open() && lock(&self.state).is_greeted
     }
 
-    /// Sends a frame, when the pace allows it.
-    pub async fn send(&self, frame: &Value) -> Result<()> {
-        {
-            let mut pace = self.pace.lock().await;
-            let wait = pace.wait(Instant::now());
-            if !wait.is_zero() {
-                let seconds = wait.as_secs_f64();
-                tracing::warn!(
-                    "WebSocket in shard ID None is ratelimited, waiting {seconds:.2} seconds"
-                );
-                tokio::time::sleep(wait).await;
-            }
-        }
-        self.socket.send_text(frame.to_string()).await
+    fn command(&self, command: &impl Command) -> Result<()> {
+        self.sender
+            .command(command)
+            .map_err(|_| Error::new(Kind::Connection, "Cannot write to closing transport"))
     }
 
     /// Asks Discord to put the bot into a voice channel, or out of it.
-    pub async fn voice_state(
+    pub fn voice_state(
         &self,
         guild: u64,
         channel: Option<u64>,
         mute: bool,
         deaf: bool,
     ) -> Result<()> {
-        self.send(&json!({"op": 4, "d": {
-            "guild_id": guild, "channel_id": channel, "self_mute": mute, "self_deaf": deaf,
-        }}))
-        .await
+        let Some(guild) = Id::new_checked(guild) else {
+            return Ok(());
+        };
+        let channel = channel.and_then(Id::new_checked);
+        self.command(&UpdateVoiceState::new(guild, channel, deaf, mute))
     }
 
     /// Asks for the members of a server. They come as `GUILD_MEMBERS_CHUNK` with the same `nonce`.
-    pub async fn ask_for_members(&self, guild: u64, nonce: &str) -> Result<()> {
-        self.send(&json!({"op": 8, "d": {
-            "guild_id": guild, "presences": false, "limit": 0, "nonce": nonce, "query": "",
-        }}))
-        .await
+    pub fn ask_for_members(&self, guild: u64, nonce: &str) -> Result<()> {
+        let Some(guild) = Id::new_checked(guild) else {
+            return Ok(());
+        };
+        let all = RequestGuildMembers::builder(guild).nonce(nonce);
+        self.command(&all.presences(false).query("", None))
     }
 
     /// Closes with this code. After 1000 Discord forgets the session.
     pub async fn close(&self, code: u16) {
-        self.stop_heart();
-        *lock(&self.closed_with) = Some(code);
-        self.socket.close(code).await;
+        lock(&self.state).closed_with = Some(code);
+        if self.sender.close(Goodbye::new(code, "")).is_ok() {
+            // It is an error as soon as the connection is gone.
+            while self.is_there.clone().changed().await.is_ok() {}
+        }
     }
 
     /// Drops the connection at once, for one that does not answer any more.
     pub fn abort(&self) {
-        self.socket.abort();
+        self.task.abort();
     }
 
-    fn stop_heart(&self) {
-        if let Some(heart) = lock(&self.heart).take() {
-            heart.abort();
-        }
+    /// Waits for the next event.
+    pub async fn next(&self) -> Result<Event, End> {
+        let heard = self.events.lock().await.recv().await;
+        heard.unwrap_or_else(|| Err(after_close(lock(&self.state).closed_with, BROKEN, "")))
     }
+}
 
-    /// Waits for the next frame. Most are events, the others get their answer here.
-    pub async fn next(self: &Arc<Self>) -> Result<Option<Event>, End> {
-        let text = match tokio::time::timeout(LONGEST_SILENCE, self.socket.next()).await {
-            Ok(Frame::Text(text)) => text,
-            Ok(Frame::Binary(data)) => lock(&self.inflate).text(&data)?,
-            Ok(Frame::Closed { code, reason }) => {
-                self.stop_heart();
-                return Err(self.after_close(code, &reason).await);
-            }
-            Err(_) => {
-                self.stop_heart();
-                self.socket.close(RESUMABLE).await;
-                tracing::debug!("Timed out receiving packet. Attempting a reconnect.");
-                return Err(End::Again { resume: true });
+/// Reads what comes in, until the connection ends.
+struct Reader {
+    shard: Shard,
+    state: Arc<Mutex<State>>,
+    events: mpsc::UnboundedSender<Result<Event, End>>,
+}
+
+impl Reader {
+    async fn run(mut self) {
+        // What Discord asked for before the close.
+        let mut wish = None;
+        let end = loop {
+            let heard = match tokio::time::timeout(LONGEST_SILENCE, self.shard.next()).await {
+                Ok(Some(Ok(heard))) => heard,
+                Ok(Some(Err(error))) => {
+                    tracing::warn!("Discord sent a frame that is not valid: {error}");
+                    if !matches!(self.shard.state(), ShardState::Disconnected { .. }) {
+                        continue;
+                    }
+                    Heard::Close(Some(Goodbye::new(BROKEN, "")))
+                }
+                Ok(None) => Heard::Close(Some(Goodbye::new(BROKEN, ""))),
+                Err(_) => {
+                    tracing::debug!("Timed out receiving packet. Attempting a reconnect.");
+                    break wish.unwrap_or(End::Again { resume: true });
+                }
+            };
+            match heard {
+                Heard::Text(text) => {
+                    let Some(event) = self.take(&text, &mut wish) else {
+                        continue;
+                    };
+                    if self.events.send(Ok(event)).is_err() {
+                        return;
+                    }
+                }
+                Heard::Close(frame) => {
+                    // `aiohttp` calls a close without a code 1000.
+                    let frame = frame.unwrap_or(Goodbye::new(1000, ""));
+                    let own = lock(&self.state).closed_with;
+                    break wish.unwrap_or_else(|| after_close(own, frame.code, &frame.reason));
+                }
             }
         };
-        let mut frame: Value = serde_json::from_str(&text)
-            .map_err(|error| Error::new(Kind::Value, error.to_string()))?;
-        if let Some(sequence) = frame["s"].as_i64() {
-            lock(&self.session).sequence = Some(sequence);
+        // Nobody listens any more after an own close.
+        self.events.send(Err(end)).unwrap_or_default();
+    }
+
+    /// An event for the bot. The other frames change only what we know about the connection.
+    fn take(&self, text: &str, wish: &mut Option<End>) -> Option<Event> {
+        let mut frame: Value = serde_json::from_str(text).ok()?;
+        let mut state = lock(&self.state);
+        if let Some(sequence) = frame["s"].as_u64() {
+            state.session.sequence = Some(sequence);
         }
-        lock(&self.beats).received = Instant::now();
         let data = frame["d"].take();
-        match frame["op"].as_i64() {
-            Some(0) => Ok(self.event(&frame, data)),
-            Some(1) => {
-                if self.is_alive() {
-                    lock(&self.beats).sent = Instant::now();
-                    self.send(&self.beat()).await?;
+        match frame["op"].as_u64() {
+            Some(0) => {
+                let name = frame["t"].as_str()?.to_owned();
+                if name == "READY" {
+                    let text = |key: &str| data[key].as_str().map(str::to_owned);
+                    state.session.id = text("session_id");
+                    state.session.gateway = text("resume_gateway_url");
                 }
-                Ok(None)
+                if name == "READY" || name == "RESUMED" {
+                    let id = state.session.id.as_deref().unwrap_or("None");
+                    tracing::info!("Discord: {name}, session {id}.");
+                }
+                return Some(Event { name, data });
             }
-            Some(7) => {
-                tracing::debug!("Received RECONNECT opcode.");
-                self.close(RESUMABLE).await;
-                Err(End::Again { resume: true })
-            }
+            Some(7) => *wish = Some(End::Again { resume: true }),
             Some(9) => {
                 let resume = data == true;
-                if resume {
-                    self.close(RESUMABLE).await;
-                } else {
-                    *lock(&self.session) = Session::default();
-                    tracing::info!("Shard ID None session has been invalidated.");
-                    self.close(1000).await;
+                if !resume {
+                    state.session = Session::default();
+                    tracing::info!("Discord does not know the session any more.");
                 }
-                Err(End::Again { resume })
+                *wish = Some(End::Again { resume });
             }
-            Some(10) => {
-                let interval = data["heartbeat_interval"].as_u64().unwrap_or(41_250);
-                self.send(&self.beat()).await?;
-                self.start_heart(Duration::from_millis(interval));
-                Ok(None)
-            }
+            Some(10) => (state.is_greeted, state.answered) = (true, Instant::now()),
             Some(11) => {
-                self.heard_answer();
-                Ok(None)
+                state.answered = Instant::now();
+                state.latency = self.shard.latency().recent().first().copied();
             }
-            other => {
-                tracing::warn!(
-                    "Unknown OP code {}.",
-                    other.map_or_else(|| "None".to_owned(), |op| op.to_string())
-                );
-                Ok(None)
-            }
+            _ => {}
         }
+        None
     }
+}
 
-    fn event(&self, frame: &Value, data: Value) -> Option<Event> {
-        let name = frame["t"].as_str()?.to_owned();
-        if name == "READY" {
-            let text = |key: &str| data[key].as_str().map(str::to_owned);
-            let mut session = lock(&self.session);
-            session.id = text("session_id");
-            session.gateway = text("resume_gateway_url");
-            let id = session.id.as_deref().unwrap_or("None");
-            tracing::info!("Shard ID None has connected to Gateway (Session ID: {id}).");
-        } else if name == "RESUMED" {
-            let id = self.session().id.unwrap_or_else(|| "None".to_owned());
-            tracing::info!("Shard ID None has successfully RESUMED session {id}.");
-        }
-        Some(Event { name, data })
+fn after_close(own: Option<u16>, code: u16, reason: &str) -> End {
+    let last = own.unwrap_or(code);
+    // `discord.py` opens a new connection when Discord closes with 1000.
+    let again = (own.is_none() && code == 1000)
+        || !matches!(last, 1000 | 4004 | 4010 | 4011 | 4012 | 4013 | 4014);
+    if again {
+        tracing::debug!("Websocket closed with {last} ({reason}), attempting a reconnect.");
+        return End::Again { resume: true };
     }
+    tracing::debug!("Websocket closed with {last} ({reason}), cannot reconnect.");
+    End::Failed(Error::connection_closed(Some(last)))
+}
 
-    async fn after_close(&self, code: u16, reason: &str) -> End {
-        // `aiohttp` calls a close without a code 1000, and `discord.py` opens a new connection after it.
-        let own = *lock(&self.closed_with);
-        self.socket.close(RESUMABLE).await;
-        let last = own.unwrap_or(code);
-        let again = (own.is_none() && code == 1000)
-            || !matches!(last, 1000 | 4004 | 4010 | 4011 | 4012 | 4013 | 4014);
-        if again {
-            tracing::debug!("Websocket closed with {last} ({reason}), attempting a reconnect.");
-            return End::Again { resume: true };
-        }
-        tracing::debug!("Websocket closed with {last} ({reason}), cannot reconnect.");
-        End::Failed(Error::connection_closed(Some(last)))
-    }
-
-    fn beat(&self) -> Value {
-        json!({"op": 1, "d": self.session().sequence})
-    }
-
-    fn heard_answer(&self) {
-        let now = Instant::now();
-        let mut beats = lock(&self.beats);
-        beats.answered = now;
-        let latency = now - beats.sent;
-        beats.latency = Some(latency);
-        if latency > Duration::from_secs(10) {
-            let behind = latency.as_secs_f64();
-            tracing::warn!("Can't keep up, shard ID None websocket is {behind:.1}s behind.");
-        }
-    }
-
-    fn start_heart(self: &Arc<Self>, interval: Duration) {
-        let now = Instant::now();
-        *lock(&self.beats) = Beats {
-            received: now,
-            sent: now,
-            answered: now,
-            latency: None,
+/// The address in this program that leads to `far`, for one connection. Only this computer can reach it.
+/// `is_there` ends with the connection.
+async fn bridge(far: Socket, mut is_there: watch::Receiver<()>) -> Result<String> {
+    let wrong = |error: std::io::Error| Error::new(Kind::Connection, error.to_string());
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .await
+        .map_err(wrong)?;
+    let address = listener.local_addr().map_err(wrong)?;
+    tokio::spawn(async move {
+        let passed = tokio::select! {
+            near = listener.accept() => match near {
+                Ok((near, _)) => join(near, &far).await,
+                Err(error) => Err(error.into()),
+            },
+            _ = is_there.changed() => Err(Broken::ConnectionClosed),
         };
-        let link = Arc::downgrade(self);
-        let heart = tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(interval).await;
-                let Some(link) = link.upgrade() else { return };
-                let received = lock(&link.beats).received;
-                if received + LONGEST_SILENCE < Instant::now() {
-                    tracing::warn!(
-                        "Shard ID None has stopped responding to the gateway. Closing and restarting."
-                    );
-                    // `close` stops this task, so another one closes.
-                    tokio::spawn(async move { link.close(RESUMABLE).await });
-                    return;
+        if let Err(error) = passed {
+            tracing::debug!("The live connection to Discord ended: {error}");
+            far.abort();
+        }
+    });
+    Ok(format!("ws://{address}"))
+}
+
+/// Passes the frames on in both directions. An error is an end without a close.
+async fn join(near: TcpStream, far: &Socket) -> std::result::Result<(), Broken> {
+    let limits = WebSocketConfig::default()
+        .max_message_size(None)
+        .max_frame_size(None);
+    let mut near = tokio_tungstenite::accept_async_with_config(near, Some(limits)).await?;
+    loop {
+        tokio::select! {
+            frame = far.next() => match frame {
+                Frame::Text(text) => near.send(Message::text(text)).await?,
+                Frame::Binary(data) => near.send(Message::binary(data)).await?,
+                Frame::Closed { code: BROKEN, .. } => return Err(Broken::ConnectionClosed),
+                Frame::Closed { code, reason } => {
+                    let frame = CloseFrame { code: code.into(), reason: reason.into() };
+                    near.close(Some(frame)).await?;
+                    // The answer to the close.
+                    while near.next().await.is_some_and(|frame| frame.is_ok()) {}
+                    return Ok(());
                 }
-                // The heartbeat does not wait for the pace.
-                if link
-                    .socket
-                    .send_text(link.beat().to_string())
-                    .await
-                    .is_err()
-                {
-                    return;
+            },
+            frame = near.next() => match frame.ok_or(Broken::ConnectionClosed)?? {
+                Message::Text(text) => {
+                    if far.send_text(text.to_string()).await.is_err() {
+                        tracing::debug!("The live connection to Discord ended.");
+                    }
                 }
-                lock(&link.beats).sent = Instant::now();
-            }
-        });
-        if let Some(before) = lock(&self.heart).replace(heart.abort_handle()) {
-            before.abort();
+                Message::Close(frame) => {
+                    far.close(frame.map_or(1000, |frame| frame.code.into())).await;
+                    // Reading sends the answer to the close.
+                    while near.next().await.is_some_and(|frame| frame.is_ok()) {}
+                    return Ok(());
+                }
+                _ => {}
+            },
         }
     }
 }
@@ -487,6 +443,7 @@ pub fn random() -> f64 {
 mod tests {
     use super::*;
     use crate::testing::Gateway;
+    use serde_json::json;
 
     const INTENTS: u64 = 513;
 
@@ -503,40 +460,52 @@ mod tests {
     }
 
     async fn open(gateway: &Gateway, known: Option<Session>) -> Arc<Link> {
-        Link::open(&net(), &gateway.address, "secret", INTENTS, known, true)
+        let queue = InMemoryQueue::default();
+        Link::open(&net(), &gateway.address, "secret", INTENTS, known, queue)
             .await
             .unwrap()
+    }
+
+    /// The next frame that is not a heartbeat.
+    async fn said(gateway: &mut Gateway) -> Value {
+        loop {
+            let frame = gateway.received().await;
+            if frame["op"] != 1 {
+                return frame;
+            }
+        }
     }
 
     #[tokio::test]
     async fn it_says_who_it_is_and_keeps_the_session() {
         let mut gateway = Gateway::start().await;
         gateway.send(&hello());
-        gateway.send_packed(&ready(4));
         let link = open(&gateway, None).await;
         assert_eq!(
             gateway.line(),
             "GET /?v=10&encoding=json&compress=zstd-stream"
         );
-        assert_eq!(gateway.received().await, json!({"op": 1, "d": null}));
-        let who = gateway.received().await;
+        let who = said(&mut gateway).await;
         assert_eq!(
             (&who["op"], &who["d"]["token"], &who["d"]["intents"]),
-            (&json!(2), &json!("secret"), &json!(INTENTS))
+            (&json!(2), &json!("Bot secret"), &json!(INTENTS))
         );
-        let event = link.next().await.unwrap().unwrap();
-        assert_eq!(event.name, "READY");
+        gateway.send_packed(&ready(4));
+        assert_eq!(link.next().await.unwrap().name, "READY");
         let session = Session {
             id: Some("abc".to_owned()),
             sequence: Some(4),
             gateway: Some("ws://later".to_owned()),
         };
         assert_eq!(link.session(), session);
+        assert!(link.is_alive());
         // The heartbeat has the number of the last event.
-        assert_eq!(gateway.received().await, json!({"op": 1, "d": 4}));
+        while gateway.received().await != json!({"op": 1, "d": 4}) {}
         assert_eq!(link.latency(), None);
         gateway.send(&json!({"op": 11}));
-        assert_eq!(link.next().await, Ok(None));
+        while link.latency().is_none() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
         assert!(link.latency().unwrap() < Duration::from_secs(1));
     }
 
@@ -550,7 +519,7 @@ mod tests {
             gateway.send_packed(
                 &json!({"op": 0, "t": "MESSAGE_CREATE", "s": 1, "d": {"content": text}}),
             );
-            assert_eq!(link.next().await.unwrap().unwrap().data["content"], text);
+            assert_eq!(link.next().await.unwrap().data["content"], text);
         }
     }
 
@@ -564,10 +533,9 @@ mod tests {
             gateway: Some(gateway.address.clone()),
         };
         let link = open(&gateway, Some(known)).await;
-        assert_eq!(gateway.received().await, json!({"op": 1, "d": 9}));
         assert_eq!(
-            gateway.received().await,
-            json!({"op": 6, "d": {"seq": 9, "session_id": "abc", "token": "secret"}})
+            said(&mut gateway).await,
+            json!({"op": 6, "d": {"seq": 9, "session_id": "abc", "token": "Bot secret"}})
         );
         gateway.send(&json!({"op": 9, "d": false}));
         assert_eq!(link.next().await, Err(End::Again { resume: false }));
@@ -621,6 +589,7 @@ mod tests {
             Err(End::Failed(Error::connection_closed(Some(1000))))
         );
         assert_eq!(gateway.closed().await, Some(1000));
+        assert!(!link.is_open());
     }
 
     #[tokio::test]
@@ -633,19 +602,28 @@ mod tests {
         assert_eq!(gateway.closed().await, None);
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn the_pace_is_110_frames_in_a_minute() {
-        let mut pace = Pace {
-            left: FRAMES,
-            start: None,
+    #[tokio::test]
+    async fn it_goes_through_a_proxy_also_with_a_known_session() {
+        // The false Discord is the proxy too. Only a proxy knows the name.
+        let mut gateway = Gateway::start().await;
+        gateway.send(&hello());
+        let net = Net::new(Some(&gateway.address.replace("ws:", "http:"))).unwrap();
+        let known = Session {
+            id: Some("abc".to_owned()),
+            sequence: Some(9),
+            gateway: Some("ws://later.invalid".to_owned()),
         };
-        let start = Instant::now();
-        assert!((0..FRAMES).all(|_| pace.wait(start).is_zero()));
+        let queue = InMemoryQueue::default();
+        let link = Link::open(&net, GATEWAY, "secret", INTENTS, Some(known), queue)
+            .await
+            .unwrap();
+        assert_eq!(said(&mut gateway).await["op"], 6);
         assert_eq!(
-            pace.wait(start + Duration::from_secs(20)),
-            Duration::from_secs(40)
+            gateway.line(),
+            "GET ws://later.invalid/?v=10&encoding=json&compress=zstd-stream"
         );
-        assert_eq!(pace.wait(start + Duration::from_secs(61)), Duration::ZERO);
+        gateway.send_packed(&json!({"op": 0, "t": "RESUMED", "s": 10, "d": {}}));
+        assert_eq!(link.next().await.unwrap().name, "RESUMED");
     }
 
     #[tokio::test(start_paused = true)]

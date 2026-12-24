@@ -7,6 +7,7 @@ use crate::{
     message::Message,
     model::{Id, Kind, made_at},
     send::{AllowedMentions, Notify, Reply},
+    ui::Style,
 };
 use ferrmes_objects::{Args, Error, Names, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
@@ -23,6 +24,7 @@ pub struct Named {
 
 const CHANNEL_TYPE: &str = "discord:ChannelType";
 const MESSAGE_TYPE: &str = "discord:MessageType";
+const BUTTON_STYLE: &str = "discord:ButtonStyle";
 
 impl Named {
     pub fn channel(kind: Kind) -> Option<Val> {
@@ -65,6 +67,32 @@ impl Named {
             value,
         })
     }
+}
+
+impl Named {
+    pub fn style(style: Style) -> Val {
+        let name = match style {
+            Style::Primary => "primary",
+            Style::Secondary => "secondary",
+            Style::Success => "success",
+            Style::Danger => "danger",
+            Style::Link => "link",
+        };
+        Val::object(Self {
+            class: BUTTON_STYLE,
+            name,
+            value: style as i64,
+        })
+    }
+}
+
+macro_rules! style {
+    ($name:literal) => {
+        (
+            concat!("discord:ButtonStyle.", $name),
+            Native::Value(|| Style::named($name).map(Named::style).into()),
+        )
+    };
 }
 
 impl Object for Named {
@@ -686,6 +714,24 @@ pub const NAMES: Names = &[
             },
         },
     ),
+    (
+        BUTTON_STYLE,
+        Native::Class {
+            bases: &[],
+            make: super::not_made,
+        },
+    ),
+    style!("primary"),
+    style!("secondary"),
+    style!("success"),
+    style!("danger"),
+    style!("link"),
+    style!("blurple"),
+    style!("grey"),
+    style!("gray"),
+    style!("green"),
+    style!("red"),
+    style!("url"),
     color!("blue"),
     color!("dark_grey"),
     color!("gold"),

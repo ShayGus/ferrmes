@@ -6,6 +6,7 @@ pub mod files;
 pub mod mimes;
 pub mod pattern;
 pub mod python;
+pub mod quoting;
 pub mod rules;
 pub mod secrets;
 pub mod text;

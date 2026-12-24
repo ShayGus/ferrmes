@@ -4,6 +4,7 @@
 
 use std::{
     collections::{HashMap, VecDeque},
+    mem,
     sync::{
         Arc, LazyLock, Mutex, Weak,
         atomic::{AtomicBool, Ordering},
@@ -32,9 +33,9 @@ use crate::{
 static THREADS: LazyLock<Mutex<HashMap<u64, Arc<Thread>>>> = LazyLock::new(Mutex::default);
 
 /// The number of a thread, free again at its end. A new thread takes the lowest one.
-#[derive(Debug)]
 pub struct Place {
     number: u64,
+    world: World,
 }
 
 impl Place {
@@ -43,26 +44,31 @@ impl Place {
     }
 
     /// The place of a thread that the Python program started.
-    pub(crate) fn outside() -> Self {
-        Self::take(|number| {
+    pub(crate) fn outside(world: &World) -> Self {
+        Self::take(world, |number| {
             let thread = Thread::new(Some(format!("Python-{number}")), None, true);
             *lock(&thread.number) = Some(number);
             Arc::new(thread)
         })
     }
 
-    fn take(thread: impl FnOnce(u64) -> Arc<Thread>) -> Self {
+    fn take(world: &World, thread: impl FnOnce(u64) -> Arc<Thread>) -> Self {
         let mut threads = lock(&THREADS);
         let number = (2..u64::MAX)
             .find(|number| !threads.contains_key(number))
             .unwrap_or_default();
         threads.insert(number, thread(number));
-        Self { number }
+        Self {
+            number,
+            world: world.clone(),
+        }
     }
 }
 
 impl Drop for Place {
     fn drop(&mut self) {
+        // The next thread with this number must come later.
+        self.world.end_thread(self.number);
         lock(&THREADS).remove(&self.number);
     }
 }
@@ -76,6 +82,8 @@ pub(crate) struct Thread {
     owner: Mutex<Option<Val>>,
     number: Mutex<Option<u64>>,
     done: Mutex<Option<Arc<Task>>>,
+    /// The values of context variables that it starts with. A thread of Python has none by itself.
+    context: Mutex<Arc<Context>>,
 }
 
 impl Thread {
@@ -88,6 +96,7 @@ impl Thread {
             owner: Mutex::default(),
             number: Mutex::default(),
             done: Mutex::default(),
+            context: Mutex::default(),
         }
     }
 
@@ -122,18 +131,16 @@ impl Thread {
     }
 }
 
-/// Runs work on a thread of its own, with a copy of the context. The task is the one of `concurrent.futures`.
+/// Runs work on a thread of its own. The task is the one of `concurrent.futures`.
 pub(crate) fn start(
     world: &World,
-    thread: Option<Arc<Thread>>,
+    thread: Arc<Thread>,
     done: Option<Arc<Task>>,
     work: impl FnOnce(World) -> BoxFuture<'static, Result> + Send + 'static,
 ) -> Arc<Task> {
-    let thread =
-        thread.unwrap_or_else(|| Arc::new(Thread::new(Some("asyncio_0".to_owned()), None, true)));
     let task = done.unwrap_or_else(Task::of_thread);
     *lock(&thread.done) = Some(Arc::clone(&task));
-    let place = Place::take(|number| {
+    let place = Place::take(world, |number| {
         *lock(&thread.number) = Some(number);
         Arc::clone(&thread)
     });
@@ -142,12 +149,22 @@ pub(crate) fn start(
         ..Here::default()
     };
     let (owner, own) = (world.clone(), Arc::clone(&task));
-    tokio::spawn(Context::copy().scope(task::within(here, async move {
+    let context = mem::take(&mut *lock(&thread.context));
+    tokio::spawn(context.scope(task::within(here, async move {
         let result = work(owner.clone()).await;
         drop(place);
         own.finish(result, &owner);
     })));
     task
+}
+
+/// Runs a function on a thread of the event loop, with these values of context variables.
+pub(crate) fn run(function: Val, args: Args, context: Arc<Context>, world: &World) -> Arc<Task> {
+    let thread = Thread::new(Some("asyncio_0".to_owned()), None, true);
+    *lock(&thread.context) = context;
+    start(world, Arc::new(thread), None, move |world| {
+        Box::pin(async move { world.call(&function, "__call__", args).await })
+    })
 }
 
 /// `asyncio.run_coroutine_threadsafe(...)`: a future of a thread for work on the event loop.
@@ -206,7 +223,7 @@ impl Object for Thread {
                     let owner = lock(&self.owner)
                         .take()
                         .unwrap_or_else(|| Val::Object(Arc::clone(&self) as _));
-                    start(world, Some(self), None, move |world| {
+                    start(world, self, None, move |world| {
                         Box::pin(async move {
                             let result = world.call(&owner, "run", Args::default()).await;
                             if let Err(error) = &result {
@@ -675,7 +692,7 @@ impl Object for Timer {
             match name {
                 "start" => {
                     let thread = Arc::clone(&self.thread);
-                    start(world, Some(thread), None, move |world| {
+                    start(world, thread, None, move |world| {
                         Box::pin(async move {
                             let stop = self.stop.notified();
                             tokio::select! {
@@ -726,21 +743,16 @@ impl Pool {
         drop(jobs);
         let (own, places) = (Arc::clone(&future), Arc::clone(&self.places));
         let thread = Arc::new(Thread::new(Some(format!("{}_0", self.prefix)), None, true));
-        start(
-            world,
-            Some(thread),
-            Some(Arc::clone(&future)),
-            move |world| {
-                Box::pin(async move {
-                    let _place = places.acquire_owned().await;
-                    // Somebody can end it before its turn.
-                    if !own.begin() {
-                        return Err(task::cancelled());
-                    }
-                    world.call(&function, "__call__", args).await
-                })
-            },
-        );
+        start(world, thread, Some(Arc::clone(&future)), move |world| {
+            Box::pin(async move {
+                let _place = places.acquire_owned().await;
+                // Somebody can end it before its turn.
+                if !own.begin() {
+                    return Err(task::cancelled());
+                }
+                world.call(&function, "__call__", args).await
+            })
+        });
         Ok(future)
     }
 }
@@ -896,6 +908,17 @@ pub(crate) const NAMES: Names = &[
     (
         "threading:local",
         class!([], |_, _| Ok(Val::object(Local::default()))),
+    ),
+    // A function of the agent that only the gateway needs here. The thread works for the gateway, so it is one of Rust.
+    (
+        "agent.memory_provider:spawn_context_thread",
+        work!(|args, _| {
+            let target = args.need(0, "target")?.clone();
+            let args = args.with("target", target);
+            let thread = Thread::of(&args);
+            *lock(&thread.context) = Context::copy();
+            Ok(Val::object(thread))
+        }),
     ),
     (
         "threading:Thread",

@@ -45,7 +45,7 @@ const MISSING: &str =
 async fn aiohttp_reads_json() {
     let world = world();
     let url = server(JSON).await;
-    let session = make(&world, "aiohttp:ClientSession", Args::default()).await;
+    let session = make(&world, "aiohttp.client:ClientSession", Args::default()).await;
     let opening = world
         .call(&session, "get", Args::new([url.into()]))
         .await
@@ -67,7 +67,7 @@ async fn aiohttp_reads_json() {
 async fn aiohttp_refuses_json_of_another_type() {
     let world = world();
     let url = server(MISSING).await;
-    let session = make(&world, "aiohttp:ClientSession", Args::default()).await;
+    let session = make(&world, "aiohttp.client:ClientSession", Args::default()).await;
     let response = wait(&world, &session, "get", Args::new([url.as_str().into()]))
         .await
         .unwrap();
@@ -75,7 +75,7 @@ async fn aiohttp_refuses_json_of_another_type() {
         .await
         .err()
         .unwrap();
-    assert_eq!(error.class(), "aiohttp:ContentTypeError");
+    assert_eq!(error.class(), "aiohttp.client_exceptions:ContentTypeError");
     let error = world
         .call(&response, "raise_for_status", Args::default())
         .await

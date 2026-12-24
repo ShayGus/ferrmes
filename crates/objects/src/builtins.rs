@@ -12,6 +12,7 @@ use std::{
 use crate::{
     Args, Error, Names, Native, Object, Result, Val, World, asyncio,
     classes::{ClassObject, Instance, class_name, short},
+    codec::Codec,
     error::ErrorObject,
     format,
     frame::number_of,
@@ -595,7 +596,11 @@ const OWN: Names = &[
     ),
     (
         "builtins:ascii",
-        work!(|args, _| Ok(first(&args).repr().into())),
+        work!(|args, _| {
+            let shown = first(&args).repr();
+            let shown = Codec::Ascii.encode(&shown, "backslashreplace")?;
+            Ok(String::from_utf8_lossy(&shown).into_owned().into())
+        }),
     ),
     (
         "builtins:hex",

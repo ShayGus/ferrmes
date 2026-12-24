@@ -7,7 +7,9 @@ use std::sync::{
 
 use futures_util::future::BoxFuture;
 
-use crate::{Args, Error, Names, Native, Object, Result, Val, World, format, value::lock};
+use crate::{
+    Args, Error, Names, Native, Object, Result, Val, World, percent::percent, value::lock,
+};
 
 const LEVELS: [(&str, i64); 6] = [
     ("critical", 50),
@@ -49,7 +51,7 @@ impl Logger {
                 [one @ Val::Dict(all)] if !all.items().is_empty() => one.clone(),
                 _ => Val::tuple(args.items),
             };
-            format::percent(&world.text(&text).await?, &values, world).await?
+            percent(&world.text(&text).await?, &values, world).await?
         };
         if let Some(error) = args
             .named
