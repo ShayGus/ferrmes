@@ -7,13 +7,14 @@ use serde_json::{Map, Value, json};
 
 use super::{
     super::step::{Step, new},
-    Request, manage,
+    Request, install, manage,
 };
 use crate::{
     python,
     rules::{
         Rule,
         live::Live,
+        macros,
         values::{HermesPath, Items, Plain, Set, Tuple, is_true},
     },
 };
@@ -22,11 +23,8 @@ pub(super) const RULES: &[Rule] = &[
     function!("tui_gateway.methods_tools:_.plugins.manage", |call| {
         let request = Request::of(&call)?;
         let action = manage::action(&request);
-        if action
-            .as_str()
-            .is_some_and(|action| OF_PYTHON.contains(&action))
-        {
-            return None;
+        if let Some(done) = install::work(&request, action.as_str().unwrap_or_default()).await {
+            return macros::answer(done);
         }
         work(&request, &action).await
     }),
@@ -52,6 +50,10 @@ pub(super) const RULES: &[Rule] = &[
             servers(&titles, folder.filter(|_| is_portable), &key).await
         }
     ),
+    function!("tui_gateway.methods_tools:_portable_server_names", |call| {
+        let any = Live::name(&call, PLUGINS);
+        install::servers_of(&any, &call.get("plugin_dir")?, &call.get("key")?).await
+    }),
     function!(
         "tui_gateway.methods_tools_plugin_servers:_plugin_tool_ownership",
         |call| {
@@ -63,21 +65,6 @@ pub(super) const RULES: &[Rule] = &[
 ];
 
 const PLUGINS: &str = "hermes_cli.plugins:discover_plugins";
-/// What only the Desktop app and the website ask for.
-const OF_PYTHON: [&str; 11] = [
-    "onboarding",
-    "presence",
-    "install",
-    "inspect",
-    "install_desktop",
-    "remove_desktop",
-    "update",
-    "remove",
-    "settings",
-    "auto_update",
-    "check",
-];
-
 async fn work(request: &Request<'_>, action: &Value) -> Step<Value> {
     match action.as_str() {
         Some("list") => list(request).await,

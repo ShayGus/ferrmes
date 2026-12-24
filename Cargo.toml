@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/*"]
+members = ["crates/*", "test-kit/libraries"]
 
 [workspace.package]
 version = "0.1.0"
@@ -59,6 +59,8 @@ let_underscore_must_use = "deny"
 [workspace.dependencies]
 ferrmes-base = { path = "crates/base" }
 ferrmes-objects = { path = "crates/objects" }
+ferrmes-slack = { path = "crates/slack" }
+ferrmes-discord = { path = "crates/discord" }
 ferrmes-net = { path = "crates/net" }
 ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-email = { path = "crates/email" }
@@ -73,6 +75,9 @@ ferrmes-web = { path = "crates/web" }
 ferrmes-life = { path = "crates/life" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
+ferrmes-telegram = { path = "crates/telegram" }
+ferrmes-google-chat = { path = "crates/google_chat" }
+ferrmes-teams = { path = "crates/teams" }
 ferrmes-apps = { path = "crates/apps" }
 ferrmes-relay = { path = "crates/relay" }
 async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
@@ -80,19 +85,24 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "toki
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
 brotli-decompressor = "6.4.2"
+bytes = "1.12.2"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 cookie_store = "0.22.1"
 encoding_rs = "0.8.44"
 fancy-regex = "0.22.0"
+fastrand = "2.5.0"
 flate2 = "1.1.11"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+google-cloud-auth = { version = "1.20.0", features = ["idtoken"] }
+google-cloud-pubsub = "1.9.0"
 hmac = "0.13.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "tokio"] }
 indexmap = "2.15.0"
 itertools = "0.16.0"
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs", "builder", "hostname", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
 mail-parser = { version = "1.0.6", features = ["full_encoding"] }
@@ -102,11 +112,12 @@ oem_cp = "2.1.2"
 percent-encoding = "2.3.2"
 rand = "0.10.5"
 regex = "1.13.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "time"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order", "raw_value"] }
 sha2 = "0.11.3"
-rusqlite = { version = "0.44.0", features = ["bundled"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
 signal-hook = { version = "0.4.6", default-features = false }
 socket2 = { version = "0.6.7", features = ["all"] }
 subtle = "2.6.1"
@@ -121,6 +132,7 @@ tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
 tower-service = "0.3.3"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
+twilight-http-ratelimiting = "0.18.0"
 unicode-normalization = "0.1.26"
 unicode-width = "0.2.3"
 url = { version = "2.5.9", features = ["serde"] }

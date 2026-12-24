@@ -1,6 +1,9 @@
 //! Short ways to use the objects of Python in a turn.
 
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{
+    Serialize,
+    de::{DeserializeOwned, IgnoredAny},
+};
 use serde_json::{Value, json};
 
 use crate::{
@@ -9,9 +12,9 @@ use crate::{
         dictionary::Dictionary,
     },
     busy::{NONE, made},
-    python::{str_of, strip},
+    python::{one_line, str_of, strip},
     rules::{
-        Call, HermesError,
+        Answer, Call, HermesError,
         live::Live,
         values::{Object, Tuple, is_true, to_text},
     },
@@ -62,6 +65,39 @@ pub async fn set_in(of: &Live<'_>, path: &str, rows: &[(&str, Value)]) -> Done<(
     of.function::<Vec<Value>>("builtins:list", [all])
         .await
         .map(drop)
+}
+
+/// An argument of the function, as the same object that Python gave.
+pub fn given(name: &str) -> Value {
+    json!(Object::argument(name))
+}
+
+/// The same as [`made`] for a function whose arguments have names.
+pub fn made_with(function: &str, args: &impl Serialize, named: Value) -> Value {
+    let mut made = made(function, args);
+    made["named"] = named;
+    made
+}
+
+/// `object.method(args)`, which Python runs when it gets this value.
+pub fn run_in(of: &Live<'_>, method: &str, args: Vec<Value>) -> Value {
+    let all: Vec<_> = [inside(of, method)].into_iter().chain(args).collect();
+    made("operator:call", &all)
+}
+
+/// The constructor of the class behind the class of `this`.
+pub async fn start_as(this: &Live<'_>, class: &str, args: Vec<Value>) -> Done<()> {
+    let all: Vec<_> = [json!(this)].into_iter().chain(args).collect();
+    this.function::<()>(&format!("{class}.__init__"), all).await
+}
+
+/// The end of a constructor: `self.field = value` for each row.
+pub fn fields(rows: &[(&str, Value)]) -> Option<Answer> {
+    let done = Answer::from(Value::Null);
+    let set = |done: Answer, (field, value): &(&str, Value)| {
+        done.changes(&format!("self.{field}"), value.clone())
+    };
+    Some(rows.iter().fold(done, set))
 }
 
 /// Calls a method, or with an empty name the object itself, for what it does and not for its value.
@@ -173,11 +209,15 @@ pub async fn is_dict(value: &Live<'_>) -> Done<bool> {
 
 /// The values of an argument such as `**values`, to give them to another function in the same way.
 pub async fn all_of(call: &Call, name: &str) -> Done<Dictionary> {
-    let all = Live::argument(call, name);
-    let keys: Vec<Value> = all.function("builtins:list", [&all]).await?;
+    named_of(&Live::argument(call, name)).await
+}
+
+/// The same for any dictionary whose keys are texts.
+pub async fn named_of(all: &Live<'_>) -> Done<Dictionary> {
+    let keys: Vec<Value> = all.function("builtins:list", [all]).await?;
     let mut named = Dictionary::default();
     for key in keys {
-        let value = made("operator:getitem", &(&all, &key));
+        let value = made("operator:getitem", &(all, &key));
         named.set(key, value);
     }
     Ok(named)
@@ -188,4 +228,102 @@ pub async fn each_of(values: &Live<'_>) -> Done<Vec<Value>> {
     let count: usize = values.call("__len__", ()).await?;
     let one = |place| made("operator:getitem", &(values, place));
     Ok((0..count).map(one).collect())
+}
+
+/// The class of a [`refusal`].
+pub const REFUSAL: &str = "persistence.core.errors:AuthorityRefusal";
+
+/// The state of Hermes refuses the work. The reason is a short code.
+pub fn refusal(reason: &str) -> HermesError {
+    refusal_of(reason, None)
+}
+
+/// The same with the name of the value that is wrong.
+pub fn refusal_of(reason: &str, field: Option<&str>) -> HermesError {
+    HermesError::new(REFUSAL, reason)
+        .with("reason", reason)
+        .with("field", field)
+        .with("detail", Value::Null)
+}
+
+/// The same with a line about the reason. Hermes keeps the start of it.
+pub fn refusal_with(reason: &str, field: Option<&str>, detail: &str) -> HermesError {
+    let detail = one_line(detail, 160);
+    let detail = Some(detail).filter(|detail| !detail.is_empty());
+    refusal_of(reason, field).with("detail", detail)
+}
+
+/// The storage of the profile that an authority serves.
+pub async fn storage<'a>(owner: &Live<'a>) -> Done<Live<'a>> {
+    let find = "gateway.session_persistence:authority_persistence";
+    owner.other(find).part_of("", [owner]).await
+}
+
+/// `functools.partial(object.method, args)`.
+pub fn bound(object: &Live<'_>, method: &str, args: Vec<Value>) -> Value {
+    let method = inside(object, method);
+    let args: Vec<_> = [method].into_iter().chain(args).collect();
+    made("functools:partial", &args)
+}
+
+/// `yield` in a scope: the work of the caller. Its error is the one that ends the scope.
+pub async fn give(call: &Call) -> Done<()> {
+    give_this(call, Value::Null).await
+}
+
+/// `yield value`.
+pub async fn give_this(call: &Call, value: impl Serialize) -> Done<()> {
+    call.give::<IgnoredAny>(value).await.map(drop)
+}
+
+/// A scope that gives these values to context variables, and takes them back in the other order.
+pub async fn give_with(call: &Call, rows: &[(&str, Value)]) -> Done<()> {
+    let set = set_variables(call, rows).await?;
+    let done = give(call).await;
+    set.back().await?;
+    done
+}
+
+/// Context variables with a new value.
+#[derive(Default)]
+pub struct Variables<'a>(Vec<(Live<'a>, Live<'a>)>);
+
+/// `variable.set(value)` for each row.
+pub async fn set_variables<'a>(call: &'a Call, rows: &[(&str, Value)]) -> Done<Variables<'a>> {
+    let mut set = Vec::new();
+    for (name, value) in rows {
+        let variable = Live::name(call, name);
+        let token = variable.part_of("set", [value]).await?;
+        set.push((variable, token));
+    }
+    Ok(Variables(set))
+}
+
+impl Variables<'_> {
+    /// `variable.reset(token)` for each one, the last one first.
+    pub async fn back(self) -> Done<()> {
+        for (variable, token) in self.0.iter().rev() {
+            tell(variable, "reset", [token]).await?;
+        }
+        Ok(())
+    }
+}
+
+/// An error of a class of Hermes that makes its own text, or that has no arguments.
+pub async fn error_of(near: &Live<'_>, class: &str, args: impl Serialize) -> Done<HermesError> {
+    let error = near.other(class).part_of("", args).await?;
+    Ok(HermesError::made(class, &error))
+}
+
+/// A new object of a class without arguments, such as `threading:Lock`.
+pub async fn new<'a>(near: &Live<'a>, class: &str) -> Done<Live<'a>> {
+    near.other(class).part_of("", ()).await
+}
+
+/// Both parts of the named arguments. The second one wins.
+pub fn with_all(mut named: Value, more: Value) -> Value {
+    if let (Value::Object(all), Value::Object(more)) = (&mut named, more) {
+        all.extend(more);
+    }
+    named
 }

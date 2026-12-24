@@ -2,6 +2,7 @@
 //! request.
 
 mod attachments;
+mod ends;
 mod homes;
 mod pets;
 mod pictures;
@@ -13,8 +14,9 @@ mod words;
 
 use crate::rules::{Rule, live::Live};
 
-pub(super) const RULES: [&[Rule]; 9] = [
+pub(super) const RULES: [&[Rule]; 10] = [
     attachments::RULES,
+    ends::RULES,
     homes::RULES,
     pets::RULES,
     pictures::RULES,

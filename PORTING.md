@@ -16,15 +16,15 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Piece | Hermes files | Lines | Functions | In Rust | A gateway can reach | In Rust |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Delivery and live text | 74 | 23,546 | 1,249 | 1,245 | 1,245 | 1,245 |
-| Queue and turns | 94 | 44,066 | 1,969 | 1,704 | 1,793 | 1,697 |
+| Queue and turns | 94 | 44,066 | 1,969 | 1,789 | 1,793 | 1,782 |
 | Who may write, and which chat | 50 | 18,531 | 1,050 | 901 | 1,038 | 901 |
-| Commands and chat control | 177 | 60,150 | 2,406 | 1,380 | 1,733 | 1,375 |
-| Chat apps | 183 | 62,909 | 3,318 | 2,610 | 3,301 | 2,610 |
-| Profiles and HTTP | 58 | 26,041 | 1,330 | 1,018 | 1,308 | 1,018 |
+| Commands and chat control | 177 | 60,150 | 2,406 | 1,590 | 1,733 | 1,584 |
+| Chat apps | 183 | 62,909 | 3,318 | 2,695 | 3,301 | 2,695 |
+| Profiles and HTTP | 58 | 26,041 | 1,330 | 1,176 | 1,308 | 1,176 |
 | Relay | 20 | 6,970 | 320 | 304 | 310 | 304 |
 | Life of the gateway | 62 | 18,298 | 880 | 828 | 828 | 828 |
-| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,142 | 1,263 | 1,142 |
-| **All** | 793 | 285,706 | 13,898 | 11,132 | 12,819 | 11,120 |
+| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,254 | 1,263 | 1,254 |
+| **All** | 793 | 285,706 | 13,898 | 11,782 | 12,819 | 11,769 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -84,17 +84,12 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 
 | Library | For what |
 | --- | --- |
-| `axum`, `tower-http` | The web server: the webhooks of the chat apps and the API of the gateway |
 | `base64`, `percent-encoding` | Files, signatures and web addresses as text |
-| `brotli-decompressor`, `flate2`, `zstd`, `encoding_rs` | To unpack the answer of a server, and to read its letters |
-| `cookie_store` | The cookies of a web session |
 | `fancy-regex`, `regex` | The search patterns of Hermes. `fancy-regex` also knows those that look ahead or back |
 | `hmac`, `subtle` | To check the signature of a webhook, and to compare secrets without a hint about their letters |
-| `hyper`, `hyper-util`, `tokio-rustls`, `socket2`, `url` | The web client (`crates/net`) with the rules of `aiohttp`, `httpx` and `websockets`. `reqwest` stands on the same libraries. It is not used, because it has no connect limit for a single request and no limit for a blocked write, and after a time limit it does not say if the request went out. Hermes sends a message again only if it did not go out |
 | `k256` | The login of Buzz. The server wants a Schnorr signature (BIP 340) from the key of the bot. Hermes has its own code for that. This library is the usual one in Rust, from the makers of `sha2` |
 | `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
 | `signal-hook` | The signals that stop or restart the gateway |
-| `tokio-tungstenite` | Web sockets, for the client and for the server |
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
 ## Functions that stay in Python until the whole module is in Rust
@@ -105,9 +100,9 @@ The table counts each of these as not in Rust. Their pieces have no other work l
 - **Functions that only tell Python about other functions**: `register(server)` and `server.method` of the older terminal server, `method_ctx`, and the decorators. They run while Python loads a module, and they give Python functions to Python.
 - **The signal handlers of `tui_gateway.entry`**: Python calls them between two steps of any other function. A message to Rust can wait there forever.
 - **Empty bodies of interfaces**, for example `Transport.write` and `RoutingLock.acquire`. The classes that implement them have the code.
-- **The connection of a chat app that a Python library holds**: `connect`, `disconnect`, the loops that listen, the watchdogs, and the functions that the library calls. The libraries are for example `slack_bolt`, `discord.py`, `mautrix` and `google-cloud-pubsub`. What a message means, who may send it, and what the bot answers is Rust.
+- **The connection of a chat app that a Python library holds**: `connect`, `disconnect`, the loops that listen, the watchdogs, and the functions that the library calls. The libraries are for example `discord.py`, `mautrix` and `google-cloud-pubsub`. What a message means, who may send it, and what the bot answers is Rust. Slack is done: `crates/slack` does the work of `slack_bolt` and `slack_sdk`, and `ferrmes_slack::objects` gives it to the store.
 - **Most functions that only read, make or check a token, a password or a secret for signatures.** When a function of Rust sends such a value, it only names the object, and Python puts the value in.
-- **Constructors and tables that hold Python objects**, for example `SlackAdapter.__init__`, `platform_registry` and `session_context`. The agent and the adapters use the same objects.
+- **Constructors and tables that hold Python objects**, for example `platform_registry` and `session_context`. The agent and the adapters use the same objects.
 - **What runs once, before the gateway starts or outside of it**: `register`, the checks of the settings and of the installed packages, and the setup questions.
 - **Requests that only the Desktop app sends.** The Desktop app is not a goal of this port.
 
