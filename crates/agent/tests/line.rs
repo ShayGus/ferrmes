@@ -57,6 +57,13 @@ const NAMES: Names = &[
         }),
     ),
     (
+        "plugins.platforms.test.adapter:TestAdapter",
+        Native::Class {
+            bases: &[],
+            make: |args, _| Box::pin(async move { Ok(format!("app {}", args.items[0].repr()).into()) }),
+        },
+    ),
+    (
         "ferrmes.test:lose",
         Native::Function(|_, _| Box::pin(async { Err(Error::new("builtins:KeyError", "lost")) })),
     ),
@@ -198,6 +205,15 @@ fn both_sides_have_the_variables_of_a_chat() {
         world.call(&variable, "get", Args::default()).await
     });
     assert_eq!(key.to_text(), "chat 2");
+}
+
+#[test]
+fn python_makes_a_chat_app_of_rust() {
+    let app = with_agent(|world| async move {
+        let class = world.name("plugins.platforms.test.adapter:TestAdapter")?;
+        ask(&world, "make", [class, 5.into()]).await
+    });
+    assert_eq!(app.repr(), "[True, 'app 5']");
 }
 
 #[test]

@@ -168,6 +168,7 @@ These parts are our own code, although a library has something like it:
 - `queue`: `flume` and `async-channel` have no `task_done` and no `join`.
 - `weakref`: `weak-table` keeps no order, and Hermes needs the order of a dictionary.
 - Errors of `re`: `fancy-regex` and `regex` have other texts and places. They do the search.
+`crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
 
 ## Functions that stay in Python until the whole module is in Rust
 
