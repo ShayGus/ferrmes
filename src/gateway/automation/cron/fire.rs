@@ -27,7 +27,7 @@ const COUNTER: &str = "gateway.cron_fire:_ADMISSIONS";
 const PROVIDERS: &str = "cron.scheduler_provider";
 const SERVICE_ERROR: &str = "gateway unreachable; retry";
 const OWN: &[&str] = &[
-    "runner", "loop", "admit", "params", "release", "fire_fn", "args", "kwargs",
+    "runner", "loop", "admit", "release", "fire_fn", "args", "kwargs",
 ];
 
 pub(in crate::gateway::automation) const RULES: &[Rule] = &[

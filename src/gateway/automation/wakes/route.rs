@@ -40,7 +40,6 @@ const OWN: &[&str] = &[
     "store",
     "ref",
     "row",
-    "payload",
     "available_source",
 ];
 

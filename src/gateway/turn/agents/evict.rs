@@ -17,7 +17,7 @@ use crate::gateway::{
     },
 };
 
-const WAITS: &str = "gateway.run:_AGENT_PENDING_SENTINEL";
+pub(super) const WAITS: &str = "gateway.run:_AGENT_PENDING_SENTINEL";
 
 pub(in crate::gateway::turn) const RULES: &[Rule] = &[
     turn!(

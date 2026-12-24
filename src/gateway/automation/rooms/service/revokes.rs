@@ -193,7 +193,7 @@ impl<'a> Service<'a> {
     async fn revoke(&self, client: &Live<'a>, grant: &str) -> Done<()> {
         let named = json!({"grant": grant});
         match client.make_named("revoke_grant", (), named).await {
-            Err(error) if !(is_dead_permit(&error)) => Err(error),
+            Err(error) if !is_dead_permit(&error) => Err(error),
             _ => Ok(()),
         }
     }
@@ -296,10 +296,9 @@ impl<'a> Service<'a> {
                 "room_id": part("room_id"), "member_id": part("member_id"), "grant_digest": digest,
             });
             let done = except(self.pay_one(&owed, &digest).await)?;
-            if let Err(error) = done.or_else(|error| match is_dead_permit(&error) {
-                true => Ok(()),
-                false => Err(error),
-            }) {
+            if let Err(error) = done
+                && !is_dead_permit(&error)
+            {
                 let time = self.now().await? + wait_after(owed.value("attempts").as_i64());
                 self.write(
                     "settle_room_grant_revoke",

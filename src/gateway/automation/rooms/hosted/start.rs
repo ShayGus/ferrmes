@@ -89,7 +89,7 @@ async fn ensure(owner: &Live<'_>) -> Done<()> {
         return Ok(());
     }
     // The first time needs the settings of the profile, and to read them takes long.
-    let scope = owner.other("gateway.session_authorities:async_owner_scope");
+    let scope = owner.other("gateway.session_hosted_service:async_owner_scope");
     scope.within("", [owner], install(owner)).await
 }
 

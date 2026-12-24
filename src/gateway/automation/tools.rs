@@ -13,7 +13,7 @@ use crate::gateway::{
 macro_rules! fallible {
     ($name:expr, |$call:ident $(, $param:ident: $type:ty)* $(,)?| $work:expr) => {
         $crate::gateway::rules::Rule::plain($name, &[], |$call| {
-            $(let $param: $type = $call.get(stringify!($param))?;)*
+            $(let $param: $type = $call.get(stringify!($param).trim_start_matches("r#"))?;)*
             $crate::gateway::rules::macros::answer($work)
         })
     };

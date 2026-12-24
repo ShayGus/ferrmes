@@ -149,12 +149,14 @@ impl<'a> Service<'a> {
         (gateway, epoch): &(String, i64),
     ) -> Done<Dictionary> {
         let fail = |text: &str| HermesError::new(ROOM_ERROR, text);
+        let most = "gateway.hosted_room_router:MAX_DISCUSSION_CONTINUES";
+        let most: i64 = self.0.other(most).field("").await?;
         for _ in 0..TRIES {
             let events: Vec<Dictionary> = self.0.call("_events", [room]).await?;
             let paused = router::paused(&events, discussion);
             let paused = paused.ok_or_else(|| fail("This discussion is not paused."))?;
             let grant = paused.value("grant").as_i64().unwrap_or_default();
-            if grant > router::MOST_CONTINUES {
+            if grant > most {
                 return Err(fail("This discussion already used every Continue."));
             }
             let last = events

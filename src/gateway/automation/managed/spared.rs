@@ -61,7 +61,7 @@ pub(in crate::gateway::automation) const RULES: &[Rule] = &[
     )
     .keeps(KEPT),
     plain!(FITS, &[":_MAX_UNIX_PATH"], |call, path: Value| {
-        let most: usize = call.get(":_MAX_UNIX_PATH")?;
+        let most: usize = call.need(":_MAX_UNIX_PATH")?;
         text_of(&path).len() <= most
     }),
     flow!(

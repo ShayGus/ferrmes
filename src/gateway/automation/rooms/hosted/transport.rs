@@ -166,14 +166,14 @@ pub(in crate::gateway::automation) const RULES: &[Rule] = &[
         };
         let attest = attest.ok_or_else(|| refusal("runtime_draining"))?;
         let args = (params.value("selector"), operation, params.value("params"));
-        let scope = own.other("gateway.session_authorities:owner_scope");
+        let scope = own.other("gateway.session_hosted_transport:owner_scope");
         scope.within("", [&selected], attest.make("", args)).await
     })
     .keeps(&["attest", "authority", "peer"]),
     inner!(TARGET, |call, envelope: Dictionary| async {
         let own = Live::argument(call, "authority");
         let (selected, params) = select(&own, envelope).await?;
-        let scope = own.other("gateway.session_authorities:owner_scope");
+        let scope = own.other("gateway.session_hosted_transport:owner_scope");
         let work = produce(&selected, &params);
         scope.within("", [&selected], work).await
     })
@@ -183,7 +183,7 @@ pub(in crate::gateway::automation) const RULES: &[Rule] = &[
         "gateway.session_hosted_transport:check_remote_hosted_admission",
         |call| async {
             let own = Live::argument(call, "authority");
-            let scope = own.other("gateway.session_authorities:owner_scope");
+            let scope = own.other("gateway.session_hosted_transport:owner_scope");
             let check =
                 own.other("gateway.session_hosted_transport:_check_remote_hosted_admission");
             let args = (&own, own.given("ref"), own.given("row"));

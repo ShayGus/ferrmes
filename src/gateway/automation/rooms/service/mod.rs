@@ -240,8 +240,7 @@ pub(in crate::gateway::automation::rooms) fn member_of(task: &Dictionary) -> Str
     let member = payload.some("target_member_id");
     member
         .or_else(|| payload.some("target_profile"))
-        .map(str_of)
-        .unwrap_or_default()
+        .map_or_default(str_of)
 }
 
 /// A part of the identity of a turn.

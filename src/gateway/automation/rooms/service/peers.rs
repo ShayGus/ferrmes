@@ -109,7 +109,7 @@ impl<'a> Service<'a> {
         let client = self.client(&seat).await?;
         let client = client.ok_or_else(|| runtime_error("peer room client is unavailable"))?;
         let attempt = attempt_of(task);
-        let id = Some(name_of(task, "task_id")).filter(|_| is_identity(task));
+        let id = is_identity(task).then(|| name_of(task, "task_id"));
         if attempt > 0
             && let Some(id) = &id
             && self

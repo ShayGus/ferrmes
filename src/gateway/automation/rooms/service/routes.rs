@@ -226,7 +226,7 @@ impl<'a> Service<'a> {
         let mut seats = seats.iter().filter_map(Dictionary::of);
         let found = seats.find(|found| {
             let name = found.some("member_id").or_else(|| found.some("profile"));
-            name.map(str_of).unwrap_or_default() == member
+            name.map_or_default(str_of) == member
         });
         Ok(found.is_some_and(|found| found.part("target").value("kind") == "peer"))
     }

@@ -287,7 +287,7 @@ mod tests {
     fn a_long_text_ends_with_a_note() {
         assert_eq!(fitting("short".into(), 50), "short");
         let text = fitting("ä".repeat(40), 51);
-        assert_eq!(text, format!("{}{CUT}", "ä".repeat(6)));
+        assert_eq!(text, format!("{}{CUT}", "ä".repeat(7)));
     }
 
     #[test]

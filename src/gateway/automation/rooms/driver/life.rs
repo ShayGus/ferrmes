@@ -203,6 +203,10 @@ impl<'a> Rooms<'a> {
     async fn pass(&self, mut delay: f64) -> Done<f64> {
         // Before the work: something new that comes during the work gives one more pass.
         tell(&self.0, "_wake.clear", ()).await?;
+        // A stop that came just before is not lost with it, else the worker sleeps until the next pass.
+        if self.is_stopping().await? {
+            return Ok(delay);
+        }
         self.0.set("_idle_tick", false).await?;
         let cycle = self.0.call::<()>("_run_cycle", ()).await;
         self.or_note("worker cycle failed", cycle).await?;

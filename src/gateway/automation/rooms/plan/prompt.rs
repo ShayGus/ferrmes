@@ -243,8 +243,8 @@ mod tests {
     fn a_long_text_has_its_newest_part() {
         let room = room();
         let lines = [
-            person(1, "t", &"a".repeat(65_000)),
-            person(2, "t", &"b".repeat(65_000)),
+            person(1, "t", &"a".repeat(65_500)),
+            person(2, "t", &"b".repeat(65_500)),
         ];
         let lines = checked(&lines, &room).unwrap();
         let messages: Vec<_> = lines.iter().collect();
@@ -258,7 +258,7 @@ mod tests {
             settings: &Settings::default(),
         };
         let text = turn.text().unwrap();
-        assert!(text.contains(&"b".repeat(65_000)) && !text.contains("aaa"));
+        assert!(text.contains(&"b".repeat(65_500)) && !text.contains("aaa"));
         assert!(text.contains("\n  [Earlier content omitted to fit this turn.]\n"));
         assert!(text.starts_with(
             r#"[Discussion: "Lab"] You are @ada, one participant with @bob, @cy and the user."#

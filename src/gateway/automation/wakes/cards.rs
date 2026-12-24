@@ -27,8 +27,7 @@ pub(in crate::gateway::automation) const RULES: &[Rule] = &[
         |call, metadata: Dictionary| async {
             card(&Live::argument(call, "metadata"), &metadata).await
         }
-    )
-    .keeps(&["metadata"]),
+    ),
     flow!(
         "gateway.session_automation:_tick_metadata",
         |call, metadata: Dictionary| async { tick(&metadata) }

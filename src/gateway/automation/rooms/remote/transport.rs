@@ -126,7 +126,7 @@ pub(in crate::gateway::automation) const RULES: &[Rule] =
                 let chat = way.prepare(&profile, &source, Some(&title), more).await?;
                 let chat = chat.ok_or_else(|| missing("peer did not create the room session"))?;
                 let id = chat.some("session_id").or_else(|| chat.some("id"));
-                let id = id.map(str_of).unwrap_or_default();
+                let id = id.map_or_default(str_of);
                 way.0.set("_session_id", id).await?;
                 Ok(chat)
             }

@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::super::{
     served::homes::folder,
-    tools::{attributes, or_log, quiet, some},
+    tools::{attributes, or_log, or_nothing, plain_name, quiet, some},
 };
 use crate::gateway::{
     access::{
@@ -27,6 +27,9 @@ const LOAD_FILE: &str = "gateway.run:_load_bridge_config";
 const FROM_FILE: &str = "hermes_cli.config_effective:load_user_config_effective";
 const OTHER_HOME: &str = "gateway.run:get_hermes_home_override";
 const MARKER: &str = "gateway.run:_planned_restart_notification_path";
+const OF_PLATFORM: &str = ".platform.value";
+/// Words for "the folder of the gateway". `hermes_cli.terminal_env:TERMINAL_CWD_PLACEHOLDERS` of Hermes.
+const NO_PLACES: [&str; 3] = [".", "auto", "cwd"];
 const STEPS: &str = "HERMES_MAX_ITERATIONS";
 
 pub(in crate::gateway::turn) const RULES: &[Rule] = &[
@@ -56,6 +59,41 @@ pub(in crate::gateway::turn) const RULES: &[Rule] = &[
         |call| {
             let home: HermesPath = call.need(HOME)?;
             home.path.join(".restart_notify.json").exists()
+        }
+    ),
+    plain!("gateway.run:_platform_config_key", &[OF_PLATFORM], |call| {
+        let app: Value = call.need(OF_PLATFORM)?;
+        if is_word(&app, "local") {
+            "cli".into()
+        } else {
+            app
+        }
+    }),
+    plain!(
+        "gateway.cwd_placeholder:resolve_placeholder_terminal_cwd",
+        &[],
+        |_call,
+         configured_cwd: Value,
+         terminal_backend: Value,
+         messaging_cwd: Value,
+         docker_mount_cwd_to_workspace: Value,
+         home_fallback: Value| {
+            let mounts = is_true(&docker_mount_cwd_to_workspace);
+            let asked = or_nothing(&messaging_cwd);
+            match (or_nothing(&configured_cwd), strip(&asked)) {
+                (place, _) if !place.is_empty() && !NO_PLACES.contains(&place.as_str()) => {
+                    place.into()
+                }
+                (_, asked) => match plain_name(&terminal_backend).as_str() {
+                    "" | "local" if asked.is_empty() => home_fallback,
+                    "" | "local" => asked.into(),
+                    "docker" if mounts && !asked.is_empty() && !NO_PLACES.contains(&asked) => {
+                        asked.into()
+                    }
+                    // The other backends have a folder of their own.
+                    _ => Value::Null,
+                },
+            }
         }
     ),
     flow!(MARKER, |call| async {

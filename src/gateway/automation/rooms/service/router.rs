@@ -19,7 +19,6 @@ use crate::gateway::{
     turn::tools::{or_nothing, set_all, tell},
 };
 
-const MODULE: &str = "tui_gateway.hosted_room_router_call";
 const RUN: &str = "tui_gateway.hosted_room_router_call:RouterCalls.start.<locals>.run";
 const MOST_TOKENS: i64 = 200;
 /// The last messages of the room that the model sees come from so many events.
@@ -99,9 +98,12 @@ pub(in crate::gateway::automation) const RULES: &[Rule] = &[
     ),
 ];
 
+fn rows(value: Value) -> Vec<Dictionary> {
+    serde_json::from_value::<Items<Dictionary>>(value).map_or_default(|rows| rows.0)
+}
+
 fn members(room: &Dictionary) -> Vec<Dictionary> {
-    let members = serde_json::from_value::<Items<Dictionary>>(room.value("members"));
-    members.map(|members| members.0).unwrap_or_default()
+    rows(room.value("members"))
 }
 
 /// The names that the model can give, and the members behind them. An other name of a member counts when only one member
@@ -145,8 +147,8 @@ async fn handles(near: &Live<'_>, room: &Dictionary, homes: &Dictionary) -> Done
     let mut others: Vec<(String, Vec<String>)> = Vec::new();
     for member in checked.items().await? {
         let id: String = member.field("member_id").await?;
-        let names: Items<String> = member.field("aliases").await?;
-        for name in fold(names.0).await? {
+        let aliases: Items<String> = member.field("aliases").await?;
+        for name in fold(aliases.0).await? {
             if handles.has(&name) {
                 continue;
             }
@@ -183,8 +185,7 @@ impl Question<'_> {
                 .other(&format!("gateway.hosted_room_router:{name}"))
         };
         let payload = self.message.part("payload");
-        let files = serde_json::from_value::<Items<Dictionary>>(payload.value("attachments"));
-        let files = files.map(|files| files.0).unwrap_or_default();
+        let files = rows(payload.value("attachments"));
         let file_name =
             |file: &Dictionary| file.some("name").map_or_else(|| "file".to_owned(), str_of);
         let or_empty = |key| {
@@ -281,8 +282,7 @@ impl Question<'_> {
         });
         let read = self.store.other("gateway.hosted_rooms:read_events");
         let page: Dictionary = read.call_named("", [&self.store], named).await?;
-        let events = serde_json::from_value::<Items<Dictionary>>(page.value("events"));
-        let events = events.map(|events| events.0).unwrap_or_default();
+        let events = rows(page.value("events"));
         let most: usize = self
             .store
             .other("gateway.hosted_room_router:ROUTER_RECENT_MESSAGES")
@@ -348,7 +348,8 @@ impl Calls<'_> {
     /// `tui_gateway.hosted_room_router_call:RouterCalls._claim` of Hermes.
     async fn claim(&self, key: &Key) -> Done<bool> {
         let now: f64 = self.0.call("_clock", ()).await?;
-        let seconds: f64 = self.0.other(MODULE).field("CLAIM_TTL_SECONDS").await?;
+        let seconds = "tui_gateway.hosted_room_router_call:CLAIM_TTL_SECONDS";
+        let seconds: f64 = self.0.other(seconds).field("").await?;
         let mut named = self.named(key).await?;
         named.put("expires_at", now + seconds);
         named.put("now", now);

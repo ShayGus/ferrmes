@@ -249,9 +249,10 @@ impl<'a> Service<'a> {
             known
         };
         let status = task.value("status");
-        let attempt = match status == "deferred" {
-            true => attempt_of(task).into(),
-            false => Value::Null,
+        let attempt = if status == "deferred" {
+            attempt_of(task).into()
+        } else {
+            Value::Null
         };
         let end = known
             .end(&self.0, &turn, (&status, task.value("result")), attempt)

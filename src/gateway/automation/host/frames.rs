@@ -274,7 +274,7 @@ impl<'a> Host<'a> {
     /// Sends a request and waits for its answer. When the time is over, the late one takes the request over in the same
     /// step, so exactly one of the two gets the answer.
     async fn answer(&self, frame: &Live<'a>, id: &str, seconds: f64) -> Done<Option<Live<'a>>> {
-        let new = self.0.other("queue:Queue");
+        let new = self.0.other(here!("queue.Queue"));
         let queue = new.part_of_named("", (), json!({"maxsize": 1})).await?;
         let add = self.0.put(WAITING, id, &queue);
         self.0.hold("_lock", add).await?;
@@ -285,7 +285,7 @@ impl<'a> Host<'a> {
                 .await
         };
         let answer = match answer.await {
-            Err(error) if is_a(&self.0, &error, &["queue:Empty"]).await? => {
+            Err(error) if is_a(&self.0, &error, &[here!("queue.Empty")]).await? => {
                 self.is_late(&queue, id, error).await
             }
             answer => answer,
@@ -364,7 +364,7 @@ impl<'a> Host<'a> {
                 return self.0.make(&format!("{LATE}.pop"), (id, Value::Null)).await;
             };
             match tell(&queue, "put_nowait", [frame]).await {
-                Err(error) if is_a(&self.0, &error, &["queue:Full"]).await? => Ok(None),
+                Err(error) if is_a(&self.0, &error, &[here!("queue.Full")]).await? => Ok(None),
                 done => done.map(|()| None),
             }
         };

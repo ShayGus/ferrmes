@@ -16,6 +16,7 @@ use super::{
         files::{FILE_BYTES, LENIENT, is_hex},
         log::hash,
         service::Service,
+        work::task_files,
     },
     transport::must_be,
 };

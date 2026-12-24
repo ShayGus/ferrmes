@@ -339,30 +339,30 @@ async fn tell_plugins(
 mod tests {
     use super::*;
 
-    fn of(value: Value) -> Dictionary {
-        Dictionary::or_empty(Some(&value))
+    fn of(value: &Value) -> Dictionary {
+        Dictionary::or_empty(Some(value))
     }
 
     #[test]
     fn only_the_own_attempt_counts_as_active() {
         let said = json!({"task_id": "t", "execution_generation": 2, "active": true, "progress_at": 5, "tool": "web"});
-        let own = reported(&of(said.clone()), "t", 2);
+        let own = reported(&of(&said), "t", 2);
         assert_eq!(
             Value::from(own),
             json!({"active": true, "tool": "web", "progress_at": 5.0})
         );
-        let other = reported(&of(said), "t", 3);
+        let other = reported(&of(&said), "t", 3);
         assert_eq!(Value::from(other), json!({"active": false}));
     }
 
     #[test]
     fn a_frame_of_the_chat_itself_shows_nothing() {
         let frame = |of: &str| json!({"method": "event", "params": {"type": of, "payload": {"name": "web"}}});
-        assert!(seen(&of(frame("session.info"))).is_none());
-        let (_, kind, payload) = seen(&of(frame("tool.start"))).unwrap();
+        assert!(seen(&of(&frame("session.info"))).is_none());
+        let (_, kind, payload) = seen(&of(&frame("tool.start"))).unwrap();
         assert_eq!((kind, payload.value("name")), (STARTED, "web".into()));
         let (_, kind, payload) =
-            seen(&of(json!({"id": "srq-1", "method": "approval", "params": {"session_id": "s", "command": "ls"}})))
+            seen(&of(&json!({"id": "srq-1", "method": "approval", "params": {"session_id": "s", "command": "ls"}})))
                 .unwrap();
         assert_eq!(
             (kind, Value::from(payload)),

@@ -108,10 +108,15 @@ pub(super) const RULES: &[Rule] = &[
             })
         }
     ),
-    plain!(
+    flow!(
         "gateway.run_busy:GatewayBusySessionMixin._is_goal_continuation_event",
-        &[],
-        |call, event_or_text: Option<String>| starts_as_a_goal(&event_or_text.unwrap_or_default())
+        |call, event_or_text: Value| async {
+            match event_or_text {
+                Value::Null => Ok(false),
+                Value::String(text) => Ok(starts_as_a_goal(&text)),
+                _ => is_goal_turn(&Live::argument(call, "event_or_text")).await,
+            }
+        }
     ),
     flow!(
         "gateway.run_busy:GatewayBusySessionMixin._clear_goal_pending_continuations",
@@ -364,7 +369,7 @@ impl<'a, 'k> Queue<'a, 'k> {
         let mut count = 0;
         if let Some(places) = Places::real(adapter).await?
             && let Some(event) = places.get(self.key).await?
-            && self.is_goal_turn(&event).await?
+            && is_goal_turn(&event).await?
         {
             places.0.make("pop", (self.key, Value::Null)).await?;
             count += 1;
@@ -374,7 +379,7 @@ impl<'a, 'k> Queue<'a, 'k> {
             let length = others.length().await?;
             for index in 0..length {
                 if let Some(event) = others.item(index).await?
-                    && !self.is_goal_turn(&event).await?
+                    && !is_goal_turn(&event).await?
                 {
                     kept.push(event);
                 }
@@ -387,14 +392,14 @@ impl<'a, 'k> Queue<'a, 'k> {
         }
         Ok(count)
     }
+}
 
-    async fn is_goal_turn(&self, event: &Live<'_>) -> Step<bool> {
-        if event.is_on("_goal_round").await? {
-            return Ok(true);
-        }
-        let text: Option<Value> = event.known_field("text").await?;
-        Ok(text.is_some_and(|text| starts_as_a_goal(&shown(&text))))
+async fn is_goal_turn(event: &Live<'_>) -> Step<bool> {
+    if event.is_on("_goal_round").await? {
+        return Ok(true);
     }
+    let text: Option<Value> = event.known_field("text").await?;
+    Ok(text.is_some_and(|text| starts_as_a_goal(&shown(&text))))
 }
 
 /// The start of the text that `/goal` gives to the agent for the next step.
