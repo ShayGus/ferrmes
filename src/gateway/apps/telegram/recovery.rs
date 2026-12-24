@@ -13,6 +13,7 @@ use super::{
     received::change,
     tasks::{event_loop, is_running, is_this_task, keep, start, with_limit},
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::ask::is_a,
     delivery::caught,
@@ -137,7 +138,8 @@ impl<'a> Adapter<'a> {
             // This last call would use the connection that just broke, and wait for its limit.
             if skips_last_call && app.child(LAST_CALL).await?.is_some() {
                 let sleep = Object::name("asyncio:sleep");
-                let nothing = json!({"$new": "functools:partial", "args": [sleep, 0], "named": {}});
+                let nothing =
+                    json!({(NEW.as_str()): "functools:partial", "args": [sleep, 0], "named": {}});
                 app.set(LAST_CALL, nothing).await?;
             }
             let stop = app.later("updater.stop", ()).await?;

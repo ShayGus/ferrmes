@@ -4,7 +4,7 @@
 //! Python, `\w` has no combining marks there, `$` also fits before a line break at the end, and `[` in a set is a
 //! plain letter. [`Pattern`] writes these signs in the form of Rust. All places in a text are bytes.
 
-use std::{borrow::Cow, ops::Range, sync::OnceLock};
+use std::{borrow::Cow, iter, ops::Range, sync::OnceLock};
 
 use fancy_regex::{Regex, RegexBuilder};
 
@@ -81,6 +81,11 @@ impl Pattern {
         self.find(text).is_some()
     }
 
+    /// `pattern.search(text, from)`.
+    pub(super) fn first_from<'t>(&self, text: &'t str, from: usize) -> Option<Captures<'t>> {
+        self.anywhere().captures_from_pos(text, from).ok().flatten()
+    }
+
     /// `pattern.match(text, at)`: the pattern begins exactly there.
     pub(super) fn fits_at<'t>(&self, text: &'t str, at: usize) -> Option<Captures<'t>> {
         self.at_start
@@ -88,11 +93,6 @@ impl Pattern {
             .captures_from_pos(text, at)
             .ok()
             .flatten()
-    }
-
-    /// `pattern.search(text, from)`.
-    pub(super) fn first_from<'t>(&self, text: &'t str, from: usize) -> Option<Captures<'t>> {
-        self.anywhere().captures_from_pos(text, from).ok().flatten()
     }
 
     /// `pattern.fullmatch(text)`.
@@ -107,6 +107,30 @@ impl Pattern {
     /// `pattern.finditer(text)`.
     pub(super) fn all<'t>(&self, text: &'t str) -> impl Iterator<Item = Captures<'t>> {
         self.anywhere().captures_iter(text).map_while(Result::ok)
+    }
+
+    /// `pattern.finditer(text, from)`. Letters before `from` still count for a look behind.
+    pub(super) fn all_from<'t>(
+        &self,
+        text: &'t str,
+        from: usize,
+    ) -> impl Iterator<Item = Captures<'t>> {
+        let mut at = Some(from);
+        iter::from_fn(move || {
+            let found = self.anywhere().captures_from_pos(text, at?).ok()??;
+            let place = place(&found);
+            // After an empty fit, the search goes on behind the next letter.
+            let next = || {
+                let letter = text[place.end..].chars().next()?;
+                Some(place.end + letter.len_utf8())
+            };
+            at = if place.is_empty() {
+                next()
+            } else {
+                Some(place.end)
+            };
+            Some(found)
+        })
     }
 
     /// `pattern.sub(new, text)`, where `new` gives the new text of each fit.

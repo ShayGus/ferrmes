@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use super::{Result, caught, refused, tag};
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     delivery::{
         media::{ending, file_address},
@@ -368,7 +369,7 @@ async fn extract<'a>(
         "force_document_attachments": answer.contains("[[as_document]]"), "pre_extract": this.given("response"),
     });
     let parts = json!({
-        "$new": "gateway.platforms.base:_ExtractedResponse", "args": [], "named": parts,
+        (NEW.as_str()): "gateway.platforms.base:_ExtractedResponse", "args": [], "named": parts,
     });
     let with_footer = this.other("gateway.platforms.base:footer_onto_photo_caption");
     let pictures = this.other("gateway.platforms.base:_IMAGE_EXTS");

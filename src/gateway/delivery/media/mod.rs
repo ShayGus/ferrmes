@@ -11,6 +11,8 @@ mod store;
 mod tags;
 mod tools;
 
+pub(in crate::gateway) use logs::Address;
+
 use std::path::{Component, Path, PathBuf};
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};

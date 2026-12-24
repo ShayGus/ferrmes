@@ -7,6 +7,7 @@ use super::{
     identity::{parts_of, principal},
     rows::{Row, active, rows_off_loop},
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{
         ask::{Done, is_a, must},
@@ -511,7 +512,7 @@ async fn rotate(owner: &Live<'_>, key: &Value) -> Done<Value> {
     if store.make("sessions.get", [&chat]).await?.is_none() {
         let app: Value = owner.given("source").field("platform.value").await?;
         let row = json!({
-            "$new": "persistence.conversation.sessions:NewSession",
+            (NEW.as_str()): "persistence.conversation.sessions:NewSession",
             "args": [],
             "named": {"session_id": chat, "source": app},
         });

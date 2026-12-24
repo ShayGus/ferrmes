@@ -49,7 +49,8 @@ pub(super) const RULES: &[Rule] = &[
     Rule::plain("gateway.platforms._shared:secrets_match", &[], |call| {
         let [given, expected]: [Value; 2] = [call.get("provided")?, call.get("expected")?];
         Some(is_same_secret(&letters(&given), &letters(&expected)).into())
-    }),
+    })
+    .alone(),
     Rule::plain(
         "gateway.platforms._shared:timestamp_fresh",
         &[NOW],

@@ -420,13 +420,13 @@ fn transport(value: &Value) -> Option<String> {
 }
 
 /// `float(value)`, also for a number that JSON does not have.
-pub(super) fn as_float(value: &Value) -> Option<f64> {
+pub(in crate::gateway) fn as_float(value: &Value) -> Option<f64> {
     let special = value.get("$float").and_then(Value::as_str);
     special.map_or_else(|| number(value), |number| number.parse().ok())
 }
 
 /// A number with a point for Python.
-pub(super) fn float(number: f64) -> Value {
+pub(in crate::gateway) fn float(number: f64) -> Value {
     if number.is_finite() {
         return number.into();
     }

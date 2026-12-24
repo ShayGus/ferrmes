@@ -533,7 +533,9 @@ fn reason(error: &HermesError) -> String {
 const LOGIN: &str = "auth:v1:";
 
 /// The provider, the issuer and the user in the text of a login. `None` is another text.
-pub(super) fn login_of(subject: &str) -> Result<Option<(String, String, String)>, OnlyPython> {
+pub(in crate::gateway) fn login_of(
+    subject: &str,
+) -> Result<Option<(String, String, String)>, OnlyPython> {
     let Some(login) = subject.strip_prefix(LOGIN) else {
         return Ok(None);
     };

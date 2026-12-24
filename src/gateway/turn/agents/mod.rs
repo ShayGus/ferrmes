@@ -2,6 +2,7 @@
 
 pub(super) mod bounds;
 pub(super) mod chosen;
+pub(super) mod count;
 pub(super) mod evict;
 pub(super) mod pins;
 pub(super) mod pressure;

@@ -33,6 +33,11 @@ pub(super) fn exists(pid: i64) -> bool {
     stat(pid).is_some_and(|stat| !stat.trim_start().starts_with('Z'))
 }
 
+/// Whether a signal or a debugger stopped the process for a time.
+pub(super) fn is_stopped(pid: i64) -> bool {
+    stat(pid).is_some_and(|stat| stat.trim_start().starts_with(['T', 't']))
+}
+
 /// The time of the start, in parts of a second since the start of the computer.
 pub(super) fn start(pid: i64) -> Option<u64> {
     stat(pid)?.split_whitespace().nth(19)?.parse().ok()
@@ -61,7 +66,8 @@ pub(super) fn boot_id() -> Option<String> {
     Some(id.trim().to_owned()).filter(|id| !id.is_empty())
 }
 
-/// The numbers of a file with lines such as `VmRSS:  1234 kB` or `oom_kill 0`.
+/// The numbers of a file with lines such as `VmRSS:  1234 kB` or `oom_kill 0`. It is
+/// `gateway.lifecycle_ledger:_proc_fields` of Hermes.
 pub(super) fn numbers<const COUNT: usize>(
     path: &Path,
     wanted: [&str; COUNT],

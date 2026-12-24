@@ -15,6 +15,7 @@ use super::{
     errors::Problem,
     message::{Message, fields, needs},
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::ask::is_a,
     delivery::caught,
@@ -192,7 +193,7 @@ pub(super) async fn change<const N: usize>(
     fields: [(&str, Value); N],
 ) -> Done<()> {
     let steps = fields.map(|(name, value)| {
-        json!({"$new": "builtins:setattr", "args": [object, name, value], "named": {}})
+        json!({(NEW.as_str()): "builtins:setattr", "args": [object, name, value], "named": {}})
     });
     object.function("builtins:list", [steps.to_vec()]).await
 }

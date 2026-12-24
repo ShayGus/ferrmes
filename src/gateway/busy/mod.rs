@@ -37,6 +37,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::rules::{HermesError, Rule, live::Live, values::Tuple};
+use crate::gateway::rules::values::NEW;
 
 pub(super) const RULES: &[&[Rule]] = &[
     ack::RULES,
@@ -156,7 +157,7 @@ pub(super) const NONE: [Value; 0] = [];
 
 /// The result of a function that Python calls when it gets this value. `args` is a list, and [`NONE`] is an empty one.
 pub(super) fn made(function: &str, args: &impl Serialize) -> Value {
-    json!({"$new": function, "args": args, "named": {}})
+    json!({(NEW.as_str()): function, "args": args, "named": {}})
 }
 
 /// The id of the chat in a `SessionRef`.
@@ -170,7 +171,7 @@ async fn live_chat<'a>(owner: &Live<'a>, near: &Live<'_>) -> Step<Option<Live<'a
 }
 
 /// The database of the profile that this `SessionAuthority` serves.
-async fn storage<'a>(owner: &Live<'a>) -> Step<Live<'a>> {
+pub(super) async fn storage<'a>(owner: &Live<'a>) -> Step<Live<'a>> {
     let find = "gateway.session_persistence:authority_persistence";
     owner.other(find).part_of("", [owner]).await
 }

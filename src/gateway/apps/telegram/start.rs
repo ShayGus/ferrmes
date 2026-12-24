@@ -16,6 +16,7 @@ use super::{
     tasks::{event_loop, is_running, is_this_task},
     watch::NAME_TIME,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::ask::is_a,
     delivery::caught,
@@ -45,7 +46,7 @@ fn adapter_name(name: &str) -> String {
 
 /// A call that Python makes while it reads the arguments of another one.
 pub(super) fn nested(name: &str, args: &Value) -> Value {
-    json!({"$new": name, "args": args, "named": {}})
+    json!({(NEW.as_str()): name, "args": args, "named": {}})
 }
 
 /// A secret without the spaces around it. Python reads it, so it never comes to Rust.

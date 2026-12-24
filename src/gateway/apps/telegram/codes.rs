@@ -17,6 +17,7 @@ use super::{
     routes::number,
     send::Target,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     delivery::caught,
     python::number as real_number,
@@ -249,7 +250,7 @@ impl<'a> Adapter<'a> {
         );
         if let Some(card) = &card {
             // The code stays in Python.
-            let code = json!({"$new": "builtins:str.strip", "args": [Object::argument("msg.text")], "named": {}});
+            let code = json!({(NEW.as_str()): "builtins:str.strip", "args": [Object::argument("msg.text")], "named": {}});
             let has_text = self
                 .it
                 .function::<Truth>("builtins:bool", [Object::argument("msg.text")])
@@ -350,7 +351,7 @@ impl<'a> Adapter<'a> {
             )
             .await?;
         let card = json!({
-            "$new": CARD, "args": [], "named": {
+            (NEW.as_str()): CARD, "args": [], "named": {
                 "submit": Object::argument("submit"), "user_id": person, "chat_id": chat, "prompt_message_id": id,
                 "prompt_text": text, "expires_at": now + seconds,
             },

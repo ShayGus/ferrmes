@@ -16,15 +16,15 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Piece | Hermes files | Lines | Functions | In Rust | A gateway can reach | In Rust |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Delivery and live text | 74 | 23,546 | 1,249 | 1,159 | 1,245 | 1,159 |
-| Queue and turns | 94 | 44,066 | 1,969 | 1,700 | 1,793 | 1,693 |
+| Queue and turns | 94 | 44,066 | 1,969 | 1,704 | 1,793 | 1,697 |
 | Who may write, and which chat | 50 | 18,531 | 1,050 | 900 | 1,038 | 900 |
-| Commands and chat control | 177 | 60,150 | 2,406 | 1,373 | 1,733 | 1,368 |
-| Chat apps | 183 | 62,909 | 3,318 | 762 | 3,317 | 762 |
+| Commands and chat control | 177 | 60,150 | 2,406 | 1,377 | 1,733 | 1,372 |
+| Chat apps | 183 | 62,909 | 3,318 | 2,217 | 3,301 | 2,217 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 808 | 1,308 | 808 |
-| Relay | 20 | 6,970 | 320 | 0 | 310 | 0 |
-| Life of the gateway | 62 | 18,298 | 880 | 39 | 880 | 39 |
-| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 279 | 1,263 | 279 |
-| **All** | 793 | 285,706 | 13,898 | 7,020 | 12,887 | 7,008 |
+| Relay | 20 | 6,970 | 320 | 287 | 310 | 287 |
+| Life of the gateway | 62 | 18,298 | 880 | 720 | 828 | 720 |
+| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,142 | 1,263 | 1,142 |
+| **All** | 793 | 285,706 | 13,898 | 10,314 | 12,819 | 10,302 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -91,10 +91,6 @@ The table counts each of these as not in Rust. Their pieces have no other work l
 The older terminal server of Hermes (`tui_gateway`) can also run as a program of its own, without a gateway. A gateway answers most requests of a client itself, and gives only some of them to this server. So a part of its code runs only without a gateway, and does not need Rust code. `python3 test-kit/not_reached.py --write` finds these functions in the code of Hermes: a function stays in the count if any code that a gateway can reach has its name, also for an error or a rare command. `test-kit/lists/not_reached.tsv` has the exact reason of each one. `test-kit/lists/ran.tsv` has the functions that ran in real gateways, with the number of test cases in which each one ran. `test-kit/ran.py` records it in about 6 minutes. A function that ran is never in the other list.
 
 <!-- test-kit/pieces.py writes this list -->
-
-**Only the command `hermes setup` calls it, and that is no gateway.**
-
-- `plugins.platforms.telegram.adapter`: interactive_setup
 
 **It needs an open chat of the older server, and a gateway has none there.**
 
@@ -216,5 +212,43 @@ The older terminal server of Hermes (`tui_gateway`) can also run as a program of
 **It is for the group chats of the older server, and a gateway has its own.**
 
 - `tui_gateway.hosted_room_server_rpc`: HostedRoomServerRPC.__init__, HostedRoomServerRPC._call, HostedRoomServerRPC._session_record, HostedRoomServerRPC._submit, HostedRoomServerRPC.approve, HostedRoomServerRPC.create, HostedRoomServerRPC.history, HostedRoomServerRPC.info, HostedRoomServerRPC.interrupt, HostedRoomServerRPC.resolve_exact, HostedRoomServerRPC.resume, HostedRoomServerRPC.submit
+
+**It is a program of its own, and systemd starts it when the gateway ends.**
+
+- `gateway.cgroup_cleanup`: _live_gateway_among, _parent_is_systemd, _read_cgroup_pids, main, reap_cgroup, reap_foreground_scopes
+- `gateway.systemd_stop_mark`: _resolve_target_pid, main
+
+**It is for Windows only.**
+
+- `gateway.control_socket`: GatewayControlServer._start_windows, _PipeControlProtocol.__init__, _PipeControlProtocol.connection_made, _PipeControlProtocol.data_received, _query_windows_pipe, _query_windows_pipe_with_status, windows_pipe_name
+- `gateway.restart_launch`: spawn_windows_restart_watcher, windows_restart_plan
+- `gateway.run_shutdown`: GatewayShutdownMixin._spawn_windows_restart_watcher
+- `gateway.runtime_bootstrap_windows`: NativeControlServer.__init__, NativeControlServer._create_pipe, NativeControlServer._run, NativeControlServer.close, NativeControlServer.start, RefusedOwner.__init__, _accept, _api, _complete, _disconnect_pipe, _native, _peer_subject, _pipe_client_sid, _pipe_security, _pipe_server_session, _process_sid, _read_line, _remaining_ms, _server_subject, _session_of, _sid_text, _token_sid, _write, classify_refused_owner, judge_pipe_server, probe_refused_owner, query_runtime_control, refused_owner_remedy
+- `gateway.status_taskkill`: taskkill_tree
+- `gateway.windows_proactor_accept`: GuardedAccept.__call__, GuardedAccept.__init__, GuardedAccept._issue_accept, dropped_peer
+
+**Only tests of Hermes call it.**
+
+- `gateway.runtime_contract`: next_start_action
+
+**Only the command `hermes gateway setup` calls it, and that is no gateway.**
+
+- `plugins.platforms.a2a`: interactive_setup
+- `plugins.platforms.bluebubbles.adapter`: interactive_setup
+- `plugins.platforms.buzz.adapter`: interactive_setup
+- `plugins.platforms.discord.onboarding`: interactive_setup
+- `plugins.platforms.google_chat.adapter`: interactive_setup
+- `plugins.platforms.irc.adapter`: interactive_setup
+- `plugins.platforms.line.adapter`: interactive_setup
+- `plugins.platforms.matrix.adapter`: interactive_setup
+- `plugins.platforms.mattermost.adapter`: interactive_setup
+- `plugins.platforms.raft.adapter`: interactive_setup
+- `plugins.platforms.signal.setup`: interactive_setup
+- `plugins.platforms.simplex.adapter`: interactive_setup
+- `plugins.platforms.slack.adapter`: interactive_setup
+- `plugins.platforms.teams.adapter`: interactive_setup
+- `plugins.platforms.telegram.adapter`: interactive_setup
+- `plugins.platforms.whatsapp.adapter`: interactive_setup
+- `plugins.platforms.whatsapp_cloud.adapter`: _interactive_setup
 
 <!-- end of the list -->

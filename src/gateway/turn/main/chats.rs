@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use super::super::tools::{attributes, inside, or_nothing, quiet, set_all, some, tell};
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{
         ask::{Done, except, must, variable},
@@ -50,7 +51,7 @@ pub(in crate::gateway::turn) const RULES: &[Rule] = &[
             Ok(match quiet(find.await)? {
                 None | Some(Value::Null) => json!(source),
                 Some(thread) => json!({
-                    "$new": "dataclasses:replace",
+                    (NEW.as_str()): "dataclasses:replace",
                     "args": [source],
                     "named": {"thread_id": thread},
                 }),

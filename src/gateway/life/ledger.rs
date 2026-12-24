@@ -85,7 +85,8 @@ pub(super) const RULES: &[Rule] = &[
     .alone(),
 ];
 
-/// The home that a function gets, or else the home of the gateway.
+/// The home that a function gets, or else the home of the gateway. With the names that follow it, it is
+/// `gateway.lifecycle_ledger:_home_path` of Hermes.
 pub(super) fn home(call: &Call) -> Option<PathBuf> {
     let HermesPath { path } = match call.get("home")? {
         Some(home) => home,
@@ -144,7 +145,8 @@ fn begin(call: &Call, life: &Life) -> Option<Map<String, Value>> {
     crash
 }
 
-/// The text is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+/// The text is from Hermes (MIT, see test-kit/HERMES-LICENSE). With the report it is
+/// `gateway.lifecycle_ledger:_report_unclean_exit` of Hermes.
 fn warn(crash: &Map<String, Value>) {
     let known = |name: &str| str_of(crash.get(name).unwrap_or(&Value::Null));
     let is = |name: &str| str_of(crash.get(name).unwrap_or(&false.into()));
@@ -170,7 +172,9 @@ impl Life {
         Some(Self { home, pid })
     }
 
-    /// What is known about the end of the last gateway, if it did not write it down.
+    /// What is known about the end of the last gateway, if it did not write it down. It is
+    /// `gateway.lifecycle_ledger:_unclean_exit_evidence` of Hermes, with
+    /// `gateway.lifecycle_ledger:_suspected_oom` of Hermes.
     fn crash_in(&self, call: &Call, last: &Map<String, Value>) -> Option<Map<String, Value>> {
         if last.get("phase") != Some(&"running".into()) || self.still_runs(last) {
             return None;
@@ -199,7 +203,8 @@ impl Life {
         Some(crash)
     }
 
-    /// Whether the gateway of this note still runs. It can be about to end after a new one took its place.
+    /// Whether the gateway of this note still runs. It can be about to end after a new one took its place. It is
+    /// `gateway.lifecycle_ledger:_pid_is_sentinel_owner` of Hermes.
     fn still_runs(&self, last: &Map<String, Value>) -> bool {
         /// Two times of birth can differ so much, in seconds, and still be of the same process.
         const SAME_BIRTH: f64 = 2.0;
@@ -233,7 +238,8 @@ impl Life {
         }
     }
 
-    /// The end that a watchdog wrote stays known for one more life.
+    /// The end that a watchdog wrote stays known for one more life. It is
+    /// `gateway.lifecycle_ledger:_report_watchdog_exit` of Hermes.
     fn watchdog_in(&self, last: &Map<String, Value>) -> Map<String, Value> {
         let known = |name: &str| last.get(name).unwrap_or(&Value::Null);
         let reason = known("exit_reason");
@@ -283,7 +289,8 @@ impl Life {
         self.write(&end);
     }
 
-    /// The gateway works without its notes, so a problem with them only goes to the log.
+    /// The gateway works without its notes, so a problem with them only goes to the log. It is
+    /// `gateway.lifecycle_ledger:_write_sentinel` of Hermes.
     fn write(&self, note: &Map<String, Value>) {
         let text = json_dumps(note).map_err(io::Error::from);
         let written = make_folder(&self.home.join("state"))
@@ -299,9 +306,14 @@ impl Life {
     fn report(&self, tag: &str, more: Map<String, Value>) {
         let mut report = fields(json!({"ts": now(), "tag": tag, "pid": self.pid}));
         report.extend(more);
-        if let Err(error) = append_line(&self.home.join("logs"), &report) {
-            tracing::debug!("Failed to append unclean-exit record: {error}");
-        }
+        append(&self.home, &report);
+    }
+}
+
+/// Adds a line to the list of the ends of this gateway. It is `gateway.lifecycle_ledger:_append_exit_diag` of Hermes.
+pub(super) fn append(home: &Path, report: &Map<String, Value>) {
+    if let Err(error) = append_line(&home.join("logs"), report) {
+        tracing::debug!("Failed to append unclean-exit record: {error}");
     }
 }
 

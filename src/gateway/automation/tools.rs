@@ -5,8 +5,21 @@ use serde_json::{Value, json};
 use crate::gateway::{
     access::{ask::Done, dictionary::Dictionary},
     busy::made,
+    python::one_line,
     rules::{HermesError, live::Live, values::Object},
 };
+
+/// A function that needs nothing from Python while it works, and that can fail.
+macro_rules! fallible {
+    ($name:expr, |$call:ident $(, $param:ident: $type:ty)* $(,)?| $work:expr) => {
+        $crate::gateway::rules::Rule::plain($name, &[], |$call| {
+            $(let $param: $type = $call.get(stringify!($param).trim_start_matches("r#"))?;)*
+            $crate::gateway::rules::macros::answer($work)
+        })
+    };
+}
+
+pub(super) use fallible;
 
 /// The class of a [`refusal`].
 pub(super) const REFUSAL: &str = "persistence.core.errors:AuthorityRefusal";
@@ -22,6 +35,13 @@ pub(super) fn refusal_of(reason: &str, field: Option<&str>) -> HermesError {
         .with("reason", reason)
         .with("field", field)
         .with("detail", Value::Null)
+}
+
+/// The same with a line about the reason. Hermes keeps the start of it.
+pub(super) fn refusal_with(reason: &str, field: Option<&str>, detail: &str) -> HermesError {
+    let detail = one_line(detail, 160);
+    let detail = Some(detail).filter(|detail| !detail.is_empty());
+    refusal_of(reason, field).with("detail", detail)
 }
 
 /// The storage of the profile that an authority serves.
@@ -67,4 +87,12 @@ pub(super) fn has_only(values: &Dictionary, keys: &[&str]) -> bool {
 pub(super) fn text_of(values: &Dictionary, key: &str) -> Option<String> {
     let text = values.named(key)?.as_str()?;
     (!text.is_empty()).then(|| text.to_owned())
+}
+
+/// Both parts of the named arguments. The second one wins.
+pub(super) fn with_all(mut named: Value, more: Value) -> Value {
+    if let (Value::Object(all), Value::Object(more)) = (&mut named, more) {
+        all.extend(more);
+    }
+    named
 }

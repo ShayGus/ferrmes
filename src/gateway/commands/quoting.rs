@@ -45,7 +45,7 @@ pub(super) fn split(text: &str) -> Result<Vec<String>, Problem> {
 }
 
 /// The word for a shell, as `shlex.quote` writes it.
-pub(super) fn quote(word: &str) -> String {
+pub(in crate::gateway) fn quote(word: &str) -> String {
     let is_plain = |sign: char| sign.is_ascii_alphanumeric() || "_@%+=:,./-".contains(sign);
     if !word.is_empty() && word.chars().all(is_plain) {
         return word.to_owned();

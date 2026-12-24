@@ -1,12 +1,16 @@
 //! What the status file of a gateway says. It is a part of `gateway/status.py` of Hermes.
 
 use chrono::{DateTime, TimeDelta, Utc};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::ledger;
 use crate::gateway::{
     python::{is_true, strip, whole_number},
-    rules::{Answer, Rule},
+    rules::{
+        Answer, Rule,
+        live::Live,
+        macros::{flow, plain},
+    },
     time::{Moment, iso, now, seconds},
 };
 
@@ -53,7 +57,80 @@ pub(super) const RULES: &[Rule] = &[
     Rule::plain("gateway.status:_coerce_session_store", &[], |call| {
         Some(store(&call.get("session_store")?).into())
     }),
+    plain!(
+        "gateway.status_report.public:public_platform_entry",
+        &[],
+        |call, value: Value| public_app(&value)
+    )
+    .alone(),
+    flow!(
+        "gateway.status_report.public:public_exit_reason",
+        |call, reason: Value, state: Value| async {
+            let is_known = reason.is_null() || reason.as_str().is_some_and(is_code);
+            if is_known {
+                return Ok(reason);
+            }
+            let find = "agent.monitoring.gateway_health:classify_exit_reason";
+            let about = json!({"state": state, "restart_requested": false});
+            Live::name(call, find)
+                .call_named::<Value>("", [reason], about)
+                .await
+        }
+    ),
 ];
+
+/// A code of an error or of an end, such as `telegram_polling_conflict`. Other text can have an address or a login.
+fn is_code(text: &str) -> bool {
+    let is_small = |letter: char| letter.is_ascii_lowercase();
+    text.len() <= 64
+        && text.starts_with(is_small)
+        && text
+            .chars()
+            .all(|letter| is_small(letter) || letter.is_ascii_digit() || letter == '_')
+}
+
+/// What anybody can read about one chat app. A field that is not here can have a secret in it.
+fn public_app(app: &Value) -> Map<String, Value> {
+    const STATES: [&str; 9] = [
+        "connected",
+        "connecting",
+        "disabled",
+        "disconnected",
+        "fatal",
+        "paused",
+        "retrying",
+        "running",
+        "ok",
+    ];
+    let mut entry = Map::new();
+    let mut tell = |name: &str, value: Value| entry.insert(name.to_owned(), value);
+    if let Some(state) = app.get("state").filter(|state| !state.is_null()) {
+        let is_known = state.as_str().is_some_and(|state| STATES.contains(&state));
+        tell(
+            "state",
+            if is_known {
+                state.clone()
+            } else {
+                "unknown".into()
+            },
+        );
+    }
+    if let Some(code) = app["error_code"].as_str().filter(|code| is_code(code)) {
+        tell("error_code", code.into());
+    }
+    if app["needs_attention"].is_boolean() {
+        tell("needs_attention", app["needs_attention"].clone());
+    }
+    for name in ["retrying_since", "updated_at"] {
+        if let Some(time) = Some(&app[name])
+            .filter(|time| time.is_string())
+            .and_then(moment_of)
+        {
+            tell(name, time.into());
+        }
+    }
+    entry
+}
 
 /// The time in a file, as RFC 3339. Older versions wrote the seconds since 1970, and a user can change the file.
 pub(super) fn moment_of(value: &Value) -> Option<String> {

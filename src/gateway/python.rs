@@ -222,7 +222,8 @@ pub(super) fn float_text(number: f64) -> String {
     }
 }
 
-/// Whether `value` is true in an `if`.
+/// Whether `value` is true in an `if`. A tuple, a set, bytes and a dictionary with other keys come as an object with a
+/// mark, and an empty one of them is not true.
 pub(super) fn is_true(value: &Value) -> bool {
     match value {
         Value::Null => false,
@@ -230,7 +231,10 @@ pub(super) fn is_true(value: &Value) -> bool {
         Value::Number(number) => number.as_f64() != Some(0.0),
         Value::String(text) => !text.is_empty(),
         Value::Array(items) => !items.is_empty(),
-        Value::Object(map) => !map.is_empty(),
+        Value::Object(map) => ["$tuple", "$set", "$map", "$bytes"]
+            .iter()
+            .find_map(|mark| map.get(*mark))
+            .map_or(!map.is_empty(), is_true),
     }
 }
 
@@ -387,8 +391,10 @@ pub(super) fn repr(value: &Value) -> String {
                 [one] => format!("({},)", repr(one)),
                 items => format!("({})", list(items.iter().map(repr).collect())),
             },
-            // Not a number, or without end. JSON has no such numbers.
-            Some((tag, Value::String(number))) if tag == "$float" => number.clone(),
+            // Not a number, without end, or longer than 64 bits. JSON in Rust has no such numbers.
+            Some((tag, Value::String(number))) if tag == "$float" || tag == "$int" => {
+                number.clone()
+            }
             _ => {
                 let pairs = map
                     .iter()
@@ -406,7 +412,7 @@ pub(super) fn known_repr(value: &Value) -> Option<String> {
             Value::Array(items) => items.iter().all(is_known),
             Value::Object(map) => {
                 map.keys().all(|name| {
-                    !name.starts_with('$') || matches!(name.as_str(), "$tuple" | "$float")
+                    !name.starts_with('$') || matches!(name.as_str(), "$tuple" | "$float" | "$int")
                 }) && map.values().all(is_known)
             }
             _ => true,
@@ -507,6 +513,7 @@ pub(super) fn class_name(value: &Value) -> &str {
         Value::Array(_) => "list",
         Value::Object(content) => match content.keys().next().map(String::as_str) {
             Some("$float") => "float",
+            Some("$int") => "int",
             Some("$tuple") => "tuple",
             Some("$set") => "set",
             Some("$time") => "datetime",
@@ -539,6 +546,16 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn an_empty_group_of_python_is_not_true() {
+        for mark in ["$tuple", "$set", "$map", "$bytes"] {
+            assert!(!is_true(&json!({mark: []})), "{mark}");
+            assert!(is_true(&json!({mark: [0]})), "{mark}");
+        }
+        assert!(is_true(&json!({"$ref": 0})));
+        assert!(!is_true(&json!({})));
+    }
 
     /// The texts come from `json.dumps` with the same values.
     #[test]
@@ -624,6 +641,8 @@ mod tests {
             (json!("0"), true),
             (json!([[]]), true),
             (json!({}), false),
+            (json!({"$set": []}), false),
+            (json!({"$tuple": [0]}), true),
         ] {
             assert_eq!(is_true(&value), truth, "{value}");
         }

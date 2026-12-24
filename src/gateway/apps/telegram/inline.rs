@@ -11,6 +11,7 @@ use super::{
     message::needs,
     people::RIGHTS,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     delivery::caught,
     python::{first_letters, integer, is_space, strip},
@@ -103,7 +104,7 @@ async fn commands(near: &Live<'_>) -> Done<Vec<Dictionary>> {
     let named = json!({
         "platform": "telegram",
         "max_slots": null,
-        "reserved_names": {"$new": "builtins:set", "args": [taken], "named": {}},
+        "reserved_names": {(NEW.as_str()): "builtins:set", "args": [taken], "named": {}},
         "desc_limit": 100,
         "sanitize_name": Object::name(&format!("{COMMANDS}:_sanitize_telegram_name")),
     });
@@ -236,10 +237,10 @@ impl Adapter<'_> {
                 .iter()
                 .map(|row| {
                     let text = json!({
-                        "$new": "telegram:InputTextMessageContent", "args": [row.get("message_text")], "named": {},
+                        (NEW.as_str()): "telegram:InputTextMessageContent", "args": [row.get("message_text")], "named": {},
                     });
                     json!({
-                        "$new": "telegram:InlineQueryResultArticle",
+                        (NEW.as_str()): "telegram:InlineQueryResultArticle",
                         "args": [],
                         "named": {
                             "id": row.get("id"),

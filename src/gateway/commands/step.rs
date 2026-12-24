@@ -4,6 +4,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::loose::to_text;
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     python::{first_letters, is_printable, words},
     rules::{HermesError, live::Live, values::Tuple},
@@ -18,6 +19,20 @@ pub(in crate::gateway) fn except<T>(result: Step<T>) -> Step<Step<T>> {
         Err(error) if error.is_cancel() => Err(error),
         result => Ok(result),
     }
+}
+
+/// Writes a line with an error and its place in the code into the log of a module, as `exc_info=True` does.
+pub(in crate::gateway) async fn log_error(
+    any: &Live<'_>,
+    module: &str,
+    level: &str,
+    text: &str,
+    error: &HermesError,
+) -> Step<()> {
+    let logger = any.other(&format!("{module}:logger"));
+    logger
+        .call_named(level, ("%s", text), json!({"exc_info": error}))
+        .await
 }
 
 /// Whether `except classes:` catches the error, such as `builtins:ValueError`.
@@ -44,7 +59,10 @@ pub(in crate::gateway) async fn each<'a>(
 }
 
 /// Two or more fields of an object, in one step. Their type is a tuple.
-pub(super) async fn read<T: DeserializeOwned>(thing: &Live<'_>, names: &[&str]) -> Step<T> {
+pub(in crate::gateway) async fn read<T: DeserializeOwned>(
+    thing: &Live<'_>,
+    names: &[&str],
+) -> Step<T> {
     let get = thing
         .other("operator:attrgetter")
         .part_of("", names)
@@ -53,7 +71,7 @@ pub(super) async fn read<T: DeserializeOwned>(thing: &Live<'_>, names: &[&str]) 
 }
 
 /// Two or more fields of each of the objects in a list, in one step. Their type is a tuple.
-pub(super) async fn read_each<T: DeserializeOwned>(
+pub(in crate::gateway) async fn read_each<T: DeserializeOwned>(
     things: &Live<'_>,
     names: &[&str],
 ) -> Step<Vec<T>> {
@@ -64,16 +82,16 @@ pub(super) async fn read_each<T: DeserializeOwned>(
 
 /// A new object of Python as an argument, for example of a class or of a function such as `builtins:map`.
 /// `args` is a tuple or a list.
-pub(super) fn new(class: &str, args: impl Serialize, named: impl Serialize) -> Value {
+pub(in crate::gateway) fn new(class: &str, args: impl Serialize, named: impl Serialize) -> Value {
     let args = match json!(args) {
         Value::Null => json!([]),
         args => args,
     };
-    json!({"$new": class, "args": args, "named": named})
+    json!({(NEW.as_str()): class, "args": args, "named": named})
 }
 
 /// The lock in this field of the owner. The first one who asks for it makes it.
-pub(super) async fn lock<'a>(owner: &Live<'a>, name: &str) -> Step<Live<'a>> {
+pub(in crate::gateway) async fn lock<'a>(owner: &Live<'a>, name: &str) -> Step<Live<'a>> {
     if let Some(lock) = owner.child(name).await? {
         return Ok(lock);
     }

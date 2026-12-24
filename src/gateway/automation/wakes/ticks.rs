@@ -37,10 +37,8 @@ const OWN: &[&str] = &[
     "authority",
     "adapter",
     "event",
-    "evt",
     "row",
     "prepared",
-    "waiting",
     "metadata",
 ];
 

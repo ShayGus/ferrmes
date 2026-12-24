@@ -15,6 +15,7 @@ use super::{
     message::needs,
     send::{Target, telegram_form},
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     delivery::caught,
     rules::{
@@ -208,7 +209,7 @@ pub(super) fn told(key: &str, named: Value) -> Value {
     } else {
         format!("platform.telegram.{key}")
     };
-    let mut text = json!({"$new": format!("{ADAPTER}:t"), "args": [key]});
+    let mut text = json!({(NEW.as_str()): format!("{ADAPTER}:t"), "args": [key]});
     text["named"] = named;
     text
 }
@@ -256,7 +257,7 @@ pub(super) fn label(key: &str) -> Value {
 pub(super) fn button(label: impl Into<Value>, press: impl Into<Value>) -> Value {
     let (label, press) = (label.into(), press.into());
     json!({
-        "$new": format!("{ADAPTER}:InlineKeyboardButton"), "args": [label], "named": {"callback_data": press},
+        (NEW.as_str()): format!("{ADAPTER}:InlineKeyboardButton"), "args": [label], "named": {"callback_data": press},
     })
 }
 
