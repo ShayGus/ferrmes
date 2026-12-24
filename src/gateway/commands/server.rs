@@ -4,6 +4,7 @@
 mod billing;
 mod browser;
 mod connectors;
+mod facts;
 mod keys;
 mod manage;
 mod mcp;
@@ -30,6 +31,7 @@ use crate::gateway::{
 pub(super) const OF_BILLING: &[Rule] = billing::RULES;
 pub(super) const OF_BROWSER: &[Rule] = browser::RULES;
 pub(super) const OF_CONNECTORS: &[Rule] = connectors::RULES;
+pub(super) const OF_FACTS: &[Rule] = facts::RULES;
 pub(super) const OF_KEYS: &[Rule] = keys::RULES;
 pub(super) const OF_MANAGE: &[Rule] = manage::RULES;
 pub(super) const OF_MCP: &[Rule] = mcp::RULES;

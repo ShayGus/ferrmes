@@ -156,6 +156,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     server::OF_BILLING,
     server::OF_BROWSER,
     server::OF_CONNECTORS,
+    server::OF_FACTS,
     server::OF_KEYS,
     server::OF_MANAGE,
     server::OF_MCP,

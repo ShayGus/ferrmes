@@ -191,6 +191,18 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         },
     ),
     Rule::flow(
+        "gateway.platforms.api_server:_hermes_version",
+        &[],
+        |call| {
+            Box::pin(async move {
+                let version = Live::name(&call, "hermes_cli.version_info:get_version_info");
+                let version = async { version.part_of("", ()).await?.field("base_version").await };
+                let version: Result<Value, _> = version.await;
+                Some(Answer::result(version))
+            })
+        },
+    ),
+    Rule::flow(
         "gateway.platforms.api_server:APIServerAdapter._handle_health",
         &[],
         |call| {

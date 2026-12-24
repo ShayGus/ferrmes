@@ -4805,6 +4805,89 @@
    "active_agents": 0
   }
  },
+ "a_task_board": {
+  "sent": [
+   {
+    "do": "sendmessage",
+    "number": 2,
+    "chat_id": "7",
+    "text": "Created t\\_<task>  \\(ready, assignee\\=default\\)\n\\(subscribed — you'll be notified when t\\_<task> completes or blocks\\)",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 1}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 3,
+    "chat_id": "7",
+    "text": "✔ \\[default\\] @default Kanban t\\_<task> done — Paint the wall\nThe wall is blue\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 4,
+    "chat_id": "7",
+    "text": "Side answer",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 6,
+    "chat_id": "7",
+    "text": "Created t\\_<task>  \\(ready, assignee\\=default\\)\n\\(subscribed — you'll be notified when t\\_<task> completes or blocks\\)",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 5}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 7,
+    "chat_id": "7",
+    "text": "⏸ \\[default\\] @default Kanban t\\_<task> blocked: Which colour?",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 8,
+    "chat_id": "7",
+    "text": "Side answer",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 10,
+    "chat_id": "7",
+    "text": "✓ t\\_<task>  done      default               Paint the wall\n⊘ t\\_<task>  blocked   default               Paint the door",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 9}"
+   }
+  ],
+  "list": [
+   0,
+   "✓ t_<task>  done      default               Paint the wall\n⊘ t_<task>  blocked   default               Paint the door\n",
+   ""
+  ],
+  "asked": [
+   "work kanban task",
+   "work kanban task",
+   "work kanban task",
+   "work kanban task"
+  ],
+  "chats": [
+   [
+    "kanban",
+    4
+   ],
+   [
+    "kanban",
+    4
+   ],
+   [
+    "telegram",
+    5
+   ]
+  ]
+ },
  "a_time_without_use_as_a_text": {
   "exit code": 0,
   "files": [
@@ -8609,6 +8692,688 @@
    "\n┌─────────────────────────────────────────────────────────────────────────┐\n│                         Scheduled Jobs (profile: default)               │\n└─────────────────────────────────────────────────────────────────────────┘\n\n  <job> [active]\n    Name:      late\n    Schedule:  every 120m\n    Repeat:    ∞\n    Next run:  <time>+00:00\n    Deliver:   telegram:7\n    Last run:  <time>+00:00  ok\n    Dispatch:  on time (scheduled <time>+00:00)\n    Execution: completed  <hex>\n\n  <job> [active]\n    Name:      weather\n    Schedule:  every 120m\n    Repeat:    ∞\n    Next run:  <time>+00:00\n    Deliver:   telegram:7\n    Last run:  <time>+00:00  ok\n    Execution: completed  <hex>\n\n",
    ""
   ]
+ },
+ "two_agents_in_a_room": {
+  "made": {
+   "room": {
+    "room": {
+     "room_id": "lab",
+     "name": "Lab",
+     "members": [
+      {
+       "member_id": "host",
+       "profile": "default",
+       "handle": "host",
+       "target": {
+        "kind": "local",
+        "profile": "default"
+       }
+      },
+      {
+       "member_id": "helper",
+       "profile": "work",
+       "handle": "helper",
+       "target": {
+        "kind": "local",
+        "profile": "work"
+       }
+      }
+     ],
+     "authority_gateway_id": "install:<hex>",
+     "authority_epoch": 1,
+     "revision": 1,
+     "created_at": "<float>",
+     "updated_at": "<float>",
+     "idempotent": false
+    }
+   },
+   "again": {
+    "room": {
+     "room_id": "lab",
+     "name": "Lab",
+     "members": [
+      {
+       "handle": "host",
+       "member_id": "host",
+       "profile": "default",
+       "target": {
+        "kind": "local",
+        "profile": "default"
+       }
+      },
+      {
+       "handle": "helper",
+       "member_id": "helper",
+       "profile": "work",
+       "target": {
+        "kind": "local",
+        "profile": "work"
+       }
+      }
+     ],
+     "authority_gateway_id": "install:<hex>",
+     "authority_epoch": 1,
+     "revision": 1,
+     "created_at": "<float>",
+     "updated_at": "<float>",
+     "idempotent": true,
+     "latest_seq": 0
+    }
+   },
+   "with an agent that nobody knows": {
+    "error": {
+     "code": 4001,
+     "message": "invalid_params",
+     "data": {
+      "reason": "invalid_params",
+      "field": "members",
+      "detail": "member 2 profile 'ghost' is not local to this gateway"
+     }
+    }
+   }
+  },
+  "sent": [
+   {
+    "event": {
+     "room_id": "lab",
+     "seq": 1,
+     "event_id": "user:<hex>",
+     "kind": "message.user",
+     "actor": {
+      "kind": "user",
+      "id": "desktop"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "text": "@helper what do you see?",
+      "thread_id": "main"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    "client_event_id": "line-1",
+    "accepted": true,
+    "driver_started": true
+   },
+   {
+    "event": {
+     "room_id": "lab",
+     "seq": 5,
+     "event_id": "user:<hex>",
+     "kind": "message.user",
+     "actor": {
+      "kind": "user",
+      "id": "desktop"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "text": "Hello all",
+      "thread_id": "main"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    "client_event_id": "line-2",
+    "accepted": true,
+    "driver_started": true
+   },
+   {
+    "event": {
+     "room_id": "lab",
+     "seq": 11,
+     "event_id": "user:<hex>",
+     "kind": "message.user",
+     "actor": {
+      "kind": "user",
+      "id": "desktop"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "text": "@host one more thing",
+      "thread_id": "main"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    "client_event_id": "line-3",
+    "accepted": true,
+    "driver_started": true
+   },
+   {
+    "event": {
+     "room_id": "lab",
+     "seq": 14,
+     "event_id": "user:<hex>",
+     "kind": "message.user",
+     "actor": {
+      "kind": "user",
+      "id": "desktop"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "text": "@host Hello again",
+      "thread_id": "main"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    "client_event_id": "line-4",
+    "accepted": true,
+    "driver_started": true
+   }
+  ],
+  "stopped": {
+   "cancelled": 1
+  },
+  "exit code": 0,
+  "log": {
+   "events": [
+    {
+     "room_id": "lab",
+     "seq": 1,
+     "event_id": "user:<hex>",
+     "kind": "message.user",
+     "actor": {
+      "id": "desktop",
+      "kind": "user"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "text": "@helper what do you see?",
+      "thread_id": "main"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 2,
+     "event_id": "dmessage:<hex>",
+     "kind": "message.member",
+     "actor": {
+      "id": "helper",
+      "kind": "member",
+      "profile": "work"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "discussion_event_id": "user:<hex>",
+      "member_id": "helper",
+      "member_index": 0,
+      "round_index": 0,
+      "task_id": "dtask:<hex>",
+      "text": "I see a room.",
+      "thread_id": "main",
+      "turn_id": "d1.r0.p0.s1.m<hex>"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 3,
+     "event_id": "dterminal:<hex>",
+     "kind": "turn.settled",
+     "actor": {
+      "id": "install:<hex>",
+      "kind": "gateway"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "discussion_event_id": "user:<hex>",
+      "member_id": "helper",
+      "member_index": 0,
+      "message_event_id": "dmessage:<hex>",
+      "passed": false,
+      "round_index": 0,
+      "seen_through_seq": 1,
+      "task_id": "dtask:<hex>",
+      "thread_id": "main",
+      "turn_id": "d1.r0.p0.s1.m<hex>"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 4,
+     "event_id": "dactivity:user:<hex>:silent_round",
+     "kind": "room.activity",
+     "actor": {
+      "id": "install:<hex>",
+      "kind": "gateway"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "discussion_event_id": "user:<hex>",
+      "reason_code": "silent_round",
+      "status": "settled",
+      "thread_id": "main"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 5,
+     "event_id": "user:<hex>",
+     "kind": "message.user",
+     "actor": {
+      "id": "desktop",
+      "kind": "user"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "text": "Hello all",
+      "thread_id": "main"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 6,
+     "event_id": "dmessage:<hex>",
+     "kind": "message.member",
+     "actor": {
+      "id": "host",
+      "kind": "member",
+      "profile": "default"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "discussion_event_id": "user:<hex>",
+      "member_id": "host",
+      "member_index": 0,
+      "round_index": 0,
+      "task_id": "dtask:<hex>",
+      "text": "I see a room.",
+      "thread_id": "main",
+      "turn_id": "d5.r0.p0.s5.m<hex>"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 7,
+     "event_id": "dterminal:<hex>",
+     "kind": "turn.settled",
+     "actor": {
+      "id": "install:<hex>",
+      "kind": "gateway"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "discussion_event_id": "user:<hex>",
+      "member_id": "host",
+      "member_index": 0,
+      "message_event_id": "dmessage:<hex>",
+      "passed": false,
+      "round_index": 0,
+      "seen_through_seq": 5,
+      "task_id": "dtask:<hex>",
+      "thread_id": "main",
+      "turn_id": "d5.r0.p0.s5.m<hex>"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 8,
+     "event_id": "dmessage:<hex>",
+     "kind": "message.member",
+     "actor": {
+      "id": "helper",
+      "kind": "member",
+      "profile": "work"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "discussion_event_id": "user:<hex>",
+      "member_id": "helper",
+      "member_index": 1,
+      "round_index": 0,
+      "task_id": "dtask:<hex>",
+      "text": "Hello Ann.",
+      "thread_id": "main",
+      "turn_id": "d5.r0.p1.s6.m<hex>"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 9,
+     "event_id": "dterminal:<hex>",
+     "kind": "turn.settled",
+     "actor": {
+      "id": "install:<hex>",
+      "kind": "gateway"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "discussion_event_id": "user:<hex>",
+      "member_id": "helper",
+      "member_index": 1,
+      "message_event_id": "dmessage:<hex>",
+      "passed": false,
+      "round_index": 0,
+      "seen_through_seq": 6,
+      "task_id": "dtask:<hex>",
+      "thread_id": "main",
+      "turn_id": "d5.r0.p1.s6.m<hex>"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 10,
+     "event_id": "dactivity:user:<hex>:silent_round",
+     "kind": "room.activity",
+     "actor": {
+      "id": "install:<hex>",
+      "kind": "gateway"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "discussion_event_id": "user:<hex>",
+      "reason_code": "silent_round",
+      "status": "settled",
+      "thread_id": "main"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 11,
+     "event_id": "user:<hex>",
+     "kind": "message.user",
+     "actor": {
+      "id": "desktop",
+      "kind": "user"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "text": "@host one more thing",
+      "thread_id": "main"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 12,
+     "event_id": "room-stop:<hex>",
+     "kind": "room.stop_requested",
+     "actor": {
+      "id": "install:<hex>",
+      "kind": "gateway"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "cancel_id": "stop-1"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 13,
+     "event_id": "dterminal:<hex>",
+     "kind": "turn.cancelled",
+     "actor": {
+      "id": "install:<hex>",
+      "kind": "gateway"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "discussion_event_id": "user:<hex>",
+      "member_id": "host",
+      "member_index": 0,
+      "reason": "member turn cancelled",
+      "round_index": 0,
+      "seen_through_seq": 11,
+      "task_id": "dtask:<hex>",
+      "thread_id": "main",
+      "turn_id": "d11.r0.p0.s11.m<hex>"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 14,
+     "event_id": "user:<hex>",
+     "kind": "message.user",
+     "actor": {
+      "id": "desktop",
+      "kind": "user"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "text": "@host Hello again",
+      "thread_id": "main"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 15,
+     "event_id": "dmessage:<hex>",
+     "kind": "message.member",
+     "actor": {
+      "id": "host",
+      "kind": "member",
+      "profile": "default"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "discussion_event_id": "user:<hex>",
+      "member_id": "host",
+      "member_index": 0,
+      "round_index": 0,
+      "task_id": "dtask:<hex>",
+      "text": "I am back.",
+      "thread_id": "main",
+      "turn_id": "d14.r0.p0.s14.m<hex>"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 16,
+     "event_id": "dterminal:<hex>",
+     "kind": "turn.settled",
+     "actor": {
+      "id": "install:<hex>",
+      "kind": "gateway"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "discussion_event_id": "user:<hex>",
+      "member_id": "host",
+      "member_index": 0,
+      "message_event_id": "dmessage:<hex>",
+      "passed": false,
+      "round_index": 0,
+      "seen_through_seq": 14,
+      "task_id": "dtask:<hex>",
+      "thread_id": "main",
+      "turn_id": "d14.r0.p0.s14.m<hex>"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    },
+    {
+     "room_id": "lab",
+     "seq": 17,
+     "event_id": "dactivity:user:<hex>:silent_round",
+     "kind": "room.activity",
+     "actor": {
+      "id": "install:<hex>",
+      "kind": "gateway"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "discussion_event_id": "user:<hex>",
+      "reason_code": "silent_round",
+      "status": "settled",
+      "thread_id": "main"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    }
+   ],
+   "cursor": 17,
+   "latest_seq": 17,
+   "has_more": false,
+   "authority": {
+    "gateway_id": "install:<hex>",
+    "epoch": 1
+   }
+  },
+  "state": {
+   "room": {
+    "room_id": "lab",
+    "name": "Lab",
+    "members": [
+     {
+      "handle": "host",
+      "member_id": "host",
+      "profile": "default",
+      "target": {
+       "kind": "local",
+       "profile": "default"
+      }
+     },
+     {
+      "handle": "helper",
+      "member_id": "helper",
+      "profile": "work",
+      "target": {
+       "kind": "local",
+       "profile": "work"
+      }
+     }
+    ],
+    "authority_gateway_id": "install:<hex>",
+    "authority_epoch": 1,
+    "revision": 1,
+    "created_at": "<float>",
+    "updated_at": "<float>",
+    "idempotent": false,
+    "latest_seq": 17
+   },
+   "change_events": true,
+   "context": {
+    "purpose": "",
+    "notes": "",
+    "routing": "everyone",
+    "lead_member_id": ""
+   },
+   "driver_status": {
+    "running": true,
+    "working": false,
+    "blocked": false,
+    "counts": {
+     "cancelled": 1,
+     "settled": 4
+    },
+    "pending_actions": [],
+    "member_activity": [],
+    "last_error": null,
+    "max_rounds": 3,
+    "max_continues": 5,
+    "routing_modes": [
+     "everyone",
+     "lead",
+     "auto"
+    ],
+    "peer_routes": []
+   }
+  },
+  "list": {
+   "rooms": [
+    {
+     "room_id": "lab",
+     "name": "Lab",
+     "members": [
+      {
+       "handle": "host",
+       "member_id": "host",
+       "profile": "default",
+       "target": {
+        "kind": "local",
+        "profile": "default"
+       }
+      },
+      {
+       "handle": "helper",
+       "member_id": "helper",
+       "profile": "work",
+       "target": {
+        "kind": "local",
+        "profile": "work"
+       }
+      }
+     ],
+     "authority_gateway_id": "install:<hex>",
+     "authority_epoch": 1,
+     "revision": 1,
+     "created_at": "<float>",
+     "updated_at": "<float>",
+     "idempotent": false,
+     "latest_seq": 17
+    }
+   ],
+   "next_offset": null
+  },
+  "asked": [
+   "what do you see",
+   "what do you see",
+   "Hello all",
+   "one more thing",
+   "Hello again"
+  ],
+  "gone": {
+   "tombstone": {
+    "room_id": "lab",
+    "disbanded_at": "<time>",
+    "idempotent": false,
+    "event": {
+     "room_id": "lab",
+     "seq": 19,
+     "event_id": "system:room-disbanded",
+     "kind": "room.disbanded",
+     "actor": {
+      "id": "room-control",
+      "kind": "system"
+     },
+     "authority_epoch": 1,
+     "payload": {
+      "room_id": "lab"
+     },
+     "created_at": "<float>",
+     "idempotent": false
+    }
+   }
+  },
+  "after the end": {
+   "error": {
+    "code": 4001,
+    "message": "invalid_params",
+    "data": {
+     "reason": "invalid_params",
+     "admitted": false
+    }
+   }
+  }
  },
  "two_profiles": {
   "made": [

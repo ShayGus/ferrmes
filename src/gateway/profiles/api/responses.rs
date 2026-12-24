@@ -5,6 +5,9 @@
 
 use std::{
     collections::HashMap,
+    fs::{self, Permissions},
+    io::ErrorKind,
+    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -12,26 +15,39 @@ use std::{
 use rusqlite::{
     Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior, params,
 };
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::{
     database::{Problem, loaded, open, without_tuples},
     identity::durable_response_id,
 };
 use crate::gateway::{
-    profiles::http::refusal,
+    profiles::http::{Halt, finish, is_a, or_python, refusal},
     python::{NoValue, json_dumps, parse},
-    rules::{Answer, Call, Rule, values::Plain},
+    rules::{
+        Answer, Call, HermesError, Rule,
+        live::Live,
+        values::{HermesPath, Object, Plain, Tuple},
+    },
 };
 
 const PATH: &str = "_db_path";
 const MOST: &str = "_max_size";
 const MOST_NAMES: &str = "_max_identities";
-const NAMES_FOR_ONE: &str = ":IDENTITY_RETENTION_FACTOR";
+const NAMES_FOR_ONE: &str = "gateway.platforms.api_server_response_store:IDENTITY_RETENTION_FACTOR";
 const NOW: &str = "time:time()";
 /// The agent marks the rows of a running turn with these names.
 const LIVE_KEYS: [&str; 2] = ["_merged_turn_spans", "_turn_token"];
 const NEEDS: &[&str] = &[PATH, MOST, MOST_NAMES, NAMES_FOR_ONE, NOW];
+/// The same for a function that gets the store as an argument.
+const OF_ARGUMENT: &str = ".store.";
+const NEEDS_OF_ARGUMENT: &[&str] = &[
+    ".store._db_path",
+    ".store._max_size",
+    ".store._max_identities",
+    NAMES_FOR_ONE,
+    NOW,
+];
 
 pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
     Rule::plain(
@@ -59,10 +75,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         NEEDS,
         |call| {
             let id: String = call.get("response_id")?;
-            let Value::Object(data) = without_tuples(call.get("data")?)? else {
-                return None;
-            };
-            let text = json_dumps(&without_live_keys(data)).ok()?;
+            let text = text(call.get("data")?)?;
             change(call, |store| store.put(&id, &text))
         },
     ),
@@ -187,17 +200,175 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         NEEDS,
         |call| change(call, |store| Ok(store.count()?)),
     ),
+    // The next three are for the start, when the rows can be from an older version.
+    Rule::plain(
+        "gateway.platforms.api_server_response_store:ResponseStore._mark_settled",
+        NEEDS,
+        |call| {
+            let which: String = call.get("selector")?;
+            let Tuple { items: keys } = call.get::<Tuple<Vec<String>>>("params")?;
+            let key = match (which.as_str(), keys.as_slice()) {
+                ("1", []) => None,
+                ("request_key = ?", [key]) => Some(key.as_str()),
+                _ => return None,
+            };
+            change(call, |store| Ok(store.settle(key)?))
+        },
+    ),
+    Rule::plain(
+        "gateway.platforms.api_server_response_store:ResponseStore._settle_terminal_admissions",
+        NEEDS,
+        |call| {
+            let at: Option<f64> = call.get("at")?;
+            change(call, |store| Ok(store.settle_finished(at)?))
+        },
+    ),
+    Rule::plain(
+        "gateway.platforms.api_server_response_store:ResponseStore._evict_and_commit",
+        NEEDS,
+        |call| {
+            change(call, |store| {
+                store.remove_old()?;
+                Ok(())
+            })
+        },
+    ),
+    Rule::plain(
+        "gateway.platforms.api_server_openai_routes:_store_nonstream_response",
+        NEEDS_OF_ARGUMENT,
+        |call| {
+            let new = Saved::read(call.get("snapshot")?)?;
+            let replay = Saved::read(call.get("replay_record")?)?;
+            let chat: Option<String> = call.get("conversation")?;
+            let is_replay: bool = call.get("terminal_replay")?;
+            change_in(call, OF_ARGUMENT, |store| {
+                if let Saved::Pair(id, text) = &new {
+                    // An answer that comes again does not take the chat back to an older place.
+                    let query = "SELECT response_id FROM conversations WHERE name = ?";
+                    let chat = chat.filter(|chat| !chat.is_empty());
+                    let is_newest = match &chat {
+                        Some(chat) if is_replay => store
+                            .one::<String>(query, chat)?
+                            .is_none_or(|newest| newest == *id),
+                        _ => true,
+                    };
+                    store.put(id, text)?;
+                    if let Some(chat) = chat.filter(|_| is_newest) {
+                        store.name(&chat, id)?;
+                    }
+                }
+                if let Saved::Pair(id, text) = &replay {
+                    store.put(id, text)?;
+                }
+                Ok(())
+            })
+        },
+    ),
+    Rule::flow(
+        "gateway.platforms.api_server_response_store:ResponseStore._tighten_file_permissions",
+        &[],
+        |call| Box::pin(async move { finish(close_to_others(&call).await) }),
+    ),
 ];
+
+/// An answer that goes into the database.
+enum Saved {
+    Nothing,
+    /// The name of the answer and its text.
+    Pair(String, String),
+}
+
+impl Saved {
+    fn read(pair: Value) -> Option<Self> {
+        if pair.is_null() {
+            return Some(Self::Nothing);
+        }
+        let Tuple { items: (id, data) } =
+            serde_json::from_value::<Tuple<(String, Value)>>(pair).ok()?;
+        Some(Self::Pair(id, text(data)?))
+    }
+}
+
+/// The JSON text of an answer. `None` is an answer that only Python can write.
+fn text(data: Value) -> Option<String> {
+    let Value::Object(data) = without_tuples(data)? else {
+        return None;
+    };
+    json_dumps(&without_live_keys(data)).ok()
+}
+
+/// Makes the files of the database private before `SQLite` opens them. An error means that they are not private, and then
+/// the answers stay in the memory.
+async fn close_to_others(call: &Call) -> Result<Value, Halt> {
+    let HermesPath { path } = or_python(call.get("path"))?;
+    let close = "gateway.platforms.api_server_response_store:secure_db_files";
+    let close = Live::name(call, close);
+    let log = json!({"best_effort_log": Object::name("gateway.platforms.api_server:logger")});
+    let mut new = log.clone();
+    new["create_main"] = true.into();
+    let args = [Object::argument("path")];
+    if let Err(error) = close.call_named::<Value>("", &args, new).await {
+        if !is_a(call, &error, Object::name("builtins:OSError")).await {
+            return Err(error.into());
+        }
+        // The new file can fail before the others are done.
+        close.call_named::<Value>("", args, log).await?;
+    }
+    let near = |end: &str| {
+        let mut name = path.clone().into_os_string();
+        name.push(end);
+        PathBuf::from(name)
+    };
+    let journal = near("-journal");
+    let is_file = |path: &Path| fs::symlink_metadata(path).map(|about| about.is_file());
+    let close = is_file(&journal).and_then(|is_file| {
+        let only_owner = Permissions::from_mode(0o600);
+        if is_file {
+            fs::set_permissions(&journal, only_owner)?;
+        }
+        Ok(())
+    });
+    if let Err(error) = close
+        && error.kind() != ErrorKind::NotFound
+    {
+        tracing::debug!("Failed to restrict response store journal permissions: {error}");
+    }
+    for end in ["", "-wal", "-shm", "-journal"] {
+        let file = near(end);
+        let about = match fs::symlink_metadata(&file) {
+            Err(error) if error.kind() == ErrorKind::NotFound && !end.is_empty() => continue,
+            about => about.map_err(|error| HermesError::os(&error))?,
+        };
+        if !about.is_file() || about.permissions().mode() & 0o077 != 0 {
+            let text = format!(
+                "Expected owner-only response store file: {}",
+                file.display()
+            );
+            return Err(HermesError::new("builtins:PermissionError", text).into());
+        }
+    }
+    Ok(Value::Null)
+}
 
 /// Runs one change. It is saved as a whole, or not at all. `None` is a store that is only in the memory of Python.
 fn change<T: Into<Value>>(
     call: &Call,
     work: impl FnOnce(&Store<'_>) -> Result<T, Problem>,
 ) -> Option<Answer> {
-    let path: PathBuf = call.need::<Option<PathBuf>>(PATH)??;
-    let most: i64 = call.need(MOST)?;
-    let most_names: Option<i64> = call.need(MOST_NAMES)?;
+    change_in(call, "", work)
+}
+
+/// The same for a store that is not the object of the function.
+fn change_in<T: Into<Value>>(
+    call: &Call,
+    of: &str,
+    work: impl FnOnce(&Store<'_>) -> Result<T, Problem>,
+) -> Option<Answer> {
+    let path: PathBuf = call.need::<Option<PathBuf>>(&format!("{of}{PATH}"))??;
+    let most: i64 = call.need(&format!("{of}{MOST}"))?;
+    let most_names: Option<i64> = call.need(&format!("{of}{MOST_NAMES}"))?;
     let factor: i64 = call.need(NAMES_FOR_ONE)?;
+    // `gateway.platforms.api_server_response_store:ResponseStore._identity_bound` of Hermes.
     let limits = Limits {
         answers: most,
         names: most_names
@@ -294,17 +465,17 @@ impl Store<'_> {
         );
         self.change.execute(&add, params![id, text, self.now])?;
         if is_replay {
-            self.settle(id)?;
+            self.settle(Some(id))?;
         }
         self.remove_old()
     }
 
-    /// The end of a request is saved, so its name can become old.
-    fn settle(&self, key: &str) -> rusqlite::Result<()> {
+    /// The end of a request is saved, so its name can become old. `None` looks at all requests.
+    fn settle(&self, key: Option<&str>) -> rusqlite::Result<()> {
         const ANSWER: &str = "json_extract(CASE WHEN json_valid(data) THEN data END, '$.response";
         let settle = format!(
-            "UPDATE response_keys SET settled_at=?, response_id=(SELECT {ANSWER}.id') FROM responses \
-             WHERE responses.response_id=request_key) WHERE settled_at IS NULL AND request_key = ? AND EXISTS \
+            "UPDATE response_keys SET settled_at=?1, response_id=(SELECT {ANSWER}.id') FROM responses \
+             WHERE responses.response_id=request_key) WHERE settled_at IS NULL AND (?2 IS NULL OR request_key = ?2) AND EXISTS \
              (SELECT 1 FROM responses WHERE responses.response_id=request_key AND {ANSWER}') IS NOT NULL)"
         );
         self.change
@@ -312,8 +483,9 @@ impl Store<'_> {
             .map(drop)
     }
 
-    /// Settles each name whose turn is over, also when nobody saved the answer. For example, the client went away.
-    fn settle_finished(&self) -> rusqlite::Result<()> {
+    /// Settles each name whose turn is over, also when nobody saved the answer. For example, the client went away. Without
+    /// a time, the name is as old as the request.
+    fn settle_finished(&self, at: Option<f64>) -> rusqlite::Result<()> {
         let query = "SELECT a.admission_id, k.request_key FROM response_keys k JOIN response_admissions a ON \
                      a.request_key=k.request_key WHERE k.settled_at IS NULL";
         let mut query = self.change.prepare(query)?;
@@ -335,11 +507,11 @@ impl Store<'_> {
             }
         };
         let mut settle = self.change.prepare(
-            "UPDATE response_keys SET settled_at=?, response_id=COALESCE(response_id, ?) WHERE request_key=? AND \
-             settled_at IS NULL",
+            "UPDATE response_keys SET settled_at=COALESCE(?, created_at), response_id=COALESCE(response_id, ?) WHERE \
+             request_key=? AND settled_at IS NULL",
         )?;
         for key in finished.iter().filter_map(|id| open.get(id)) {
-            settle.execute(params![self.now, durable_response_id(key), key])?;
+            settle.execute(params![at, durable_response_id(key), key])?;
         }
         Ok(())
     }
@@ -355,7 +527,7 @@ impl Store<'_> {
                 self.remove_answer(&id)?;
             }
         }
-        self.settle_finished()?;
+        self.settle_finished(Some(self.now))?;
         let names = "SELECT COUNT(*) FROM response_keys WHERE settled_at IS NOT NULL";
         let names: i64 = self.change.query_row(names, [], |row| row.get(0))?;
         let too_many = names - self.limits.names;
@@ -381,6 +553,7 @@ impl Store<'_> {
     }
 
     /// Removes settled names from each table.
+    /// `gateway.platforms.api_server_response_store:ResponseStore._forget_identities` of Hermes.
     fn forget(&self, which: &str, value: impl rusqlite::ToSql) -> rusqlite::Result<bool> {
         let keys = format!(
             "SELECT request_key FROM response_keys WHERE settled_at IS NOT NULL AND {which}"
@@ -464,7 +637,7 @@ impl Store<'_> {
 
     fn delete(&self, id: &str) -> Result<bool, Problem> {
         let is_found = self.remove_answer(id)?;
-        self.settle_finished()?;
+        self.settle_finished(Some(self.now))?;
         Ok(self.forget("response_id = ?", id)? || is_found)
     }
 

@@ -110,8 +110,8 @@ async fn search(request: &Request<'_>, query: &Value) -> Step<Value> {
 async fn install(request: &Request<'_>, query: &Value) -> Step<Value> {
     let any = &request.any;
     let lines = any.other("builtins:list").part_of("", ()).await?;
-    // More arguments than these are lost, and the installer prints one or two.
-    let places = ["0", "1", "2", "3", "4", "5", "6", "7"];
+    // More arguments than these are lost, and the installer prints one or two. Python wants names, not numbers.
+    let places = ["_0", "_1", "_2", "_3", "_4", "_5", "_6", "_7"];
     let print = any
         .callback(PRINT, json!({"lines": lines}), &places)
         .await?;
@@ -149,7 +149,7 @@ async fn install(request: &Request<'_>, query: &Value) -> Step<Value> {
 async fn print(lines: &Live<'_>, words: serde_json::Map<String, Value>) -> Step<Value> {
     let mut texts = Vec::new();
     for (place, word) in words {
-        if place.parse::<u8>().is_err() {
+        if !place.starts_with('_') {
             continue;
         }
         let text: String = match word {

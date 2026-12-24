@@ -52,6 +52,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
 ];
 
 /// The block of the subscription, if this is a route of an MCP server.
+/// `gateway.platforms.webhook_mcp_events:_mcp_event` of Hermes.
 pub(super) fn subscription(settings: &Map<String, Value>) -> Option<&Map<String, Value>> {
     settings.get("mcp_event")?.as_object()
 }
@@ -106,6 +107,8 @@ pub(super) fn delivery_id(settings: &Map<String, Value>, payload: &Value) -> Opt
 }
 
 /// Answers a message about the subscription. `None` is an event, which goes on its normal way.
+/// `gateway.platforms.webhook_mcp_events:_verification` of Hermes.
+/// `gateway.platforms.webhook_mcp_events:_gap` of Hermes.
 async fn control(call: &Call) -> Result<Option<Reply>, Halt> {
     let route: String = call.get("route_name").ok_or(Halt::ForPython)?;
     let Some(Plain(settings)) = call.get("route_config") else {
@@ -175,6 +178,7 @@ async fn keep_cursor(call: &Call, route: &str, cursor: Option<&str>) -> Result<(
 }
 
 /// The server ended the subscription. The route goes away, and the chat of the route gets a note.
+/// `gateway.platforms.webhook_mcp_events:_terminated` of Hermes.
 async fn end(
     call: &Call,
     route: &str,

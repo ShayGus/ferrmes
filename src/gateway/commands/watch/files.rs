@@ -104,16 +104,6 @@ pub(super) fn changed(path: &Path) -> Option<i64> {
     seconds.checked_add(about.mtime_nsec())
 }
 
-/// The same in seconds, as `st_mtime` of Python has it.
-pub(super) fn seconds(about: &fs::Metadata) -> f64 {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "`st_mtime` of Python is a float too"
-    )]
-    let (seconds, parts) = (about.mtime() as f64, about.mtime_nsec() as f64);
-    parts.mul_add(1e-9, seconds)
-}
-
 /// The number of the disk and the one of the file on it.
 pub(super) fn identity(path: &Path) -> Option<Tuple<(u64, u64)>> {
     let about = fs::metadata(path).ok()?;

@@ -156,6 +156,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
             ])))
         },
     ),
+    // `gateway.platforms.api_server:APIServerAdapter._room_grant_token` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_room_grants:_room_grant_token",
         &[],
@@ -167,6 +168,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
             })
         },
     ),
+    // `gateway.platforms.api_server:APIServerAdapter._room_grant_secret` of Hermes is only a call of this one.
     Rule::plain(
         "gateway.platforms.api_server_room_grants:_room_grant_secret",
         &[],
@@ -190,6 +192,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         &[],
         |_| Some(store().into()),
     ),
+    // `gateway.platforms.api_server:APIServerAdapter._room_grant_claims` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_room_grants:_room_grant_claims",
         &[],

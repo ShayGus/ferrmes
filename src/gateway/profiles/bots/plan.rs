@@ -210,6 +210,7 @@ impl Plan {
 }
 
 /// The order of the names in the value does not matter.
+/// `gateway.run_platform_reconcile:_digest` of Hermes.
 fn digest(value: &Value) -> String {
     lower::encode_string(&Sha256::digest(sorted(value.clone()).to_string())[..8])
 }

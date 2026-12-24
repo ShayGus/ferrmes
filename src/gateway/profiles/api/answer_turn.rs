@@ -56,6 +56,7 @@ impl Turn {
         })
     }
 
+    /// `gateway.platforms.api_server_response_admissions:prepare_context` of Hermes.
     pub(super) async fn of(
         call: &Call,
         body: &Value,

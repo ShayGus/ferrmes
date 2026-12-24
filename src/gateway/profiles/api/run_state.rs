@@ -32,6 +32,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
             })
         },
     ),
+    // `gateway.platforms.api_server:APIServerAdapter._run_idempotency_scope` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_run_idempotency_scope",
         &[PROFILE, PATH, METHOD],
@@ -45,6 +46,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
             Some(room_scope(&claims)?.into())
         },
     ),
+    // `gateway.platforms.api_server:APIServerAdapter._check_run_auth` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_check_run_auth",
         &[],
@@ -55,6 +57,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
             })
         },
     ),
+    // `gateway.platforms.api_server:APIServerAdapter._request_owns_run` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_request_owns_run",
         &[],
@@ -80,6 +83,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
             })
         },
     ),
+    // `gateway.platforms.api_server:APIServerAdapter._durable_run_status` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_durable_run_status",
         &[],
@@ -154,6 +158,7 @@ pub(super) async fn has_grant(call: &Call) -> Result<bool, HermesError> {
 }
 
 /// The right that a room member needs for a request. To accept the loss of a run ends it, as a stop does.
+/// `gateway.platforms.api_server_runs:_room_permission_for` of Hermes.
 fn right_for(path: &str, method: &str) -> &'static str {
     let is = |end| path.ends_with(end);
     if is("/stop") || is("/resolve-unknown") {

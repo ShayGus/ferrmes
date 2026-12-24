@@ -87,6 +87,7 @@ impl From<io::Error> for Problem {
     }
 }
 
+/// `gateway.platforms.webhook_replay:_key` of Hermes.
 fn key(route: &str, id: &str) -> String {
     format!("{}:{route}:{id}", route.chars().count())
 }
@@ -120,6 +121,7 @@ fn release(path: &Path, keys: &[String]) -> Result<(), Problem> {
     Ok(())
 }
 
+/// `gateway.platforms.webhook_replay:_read` of Hermes.
 fn read(path: &Path) -> Result<Vec<(String, f64)>, Problem> {
     let shown = path.display();
     let unreadable = |error: String| {
@@ -132,7 +134,9 @@ fn read(path: &Path) -> Result<Vec<(String, f64)>, Problem> {
         Err(error) => return Err(unreadable(error.to_string())),
     };
     let text = String::from_utf8(bytes).map_err(|error| unreadable(error.to_string()))?;
-    let content = match parse(&text) {
+    // A person can have written the file with an editor that puts a mark at its start.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let content = match parse(text) {
         Ok(content) => content,
         Err(NoValue::OnlyPython) => return Err(Problem::ForPython),
         Err(NoValue::Broken) => return Err(unreadable("it is no JSON".to_owned())),
