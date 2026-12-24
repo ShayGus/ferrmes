@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "ferrmes",
+  "project_id": "4cd5052b-d1c8-437b-9adf-ca8fa3e82295"
+}
