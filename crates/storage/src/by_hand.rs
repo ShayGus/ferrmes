@@ -1,6 +1,6 @@
 //! What the script does not write.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use ferrmes_objects::{Args, DateTime, Dict, Error, Names, Native, Result, Val};
 use ferrmes_stdlib::os_error;
@@ -33,7 +33,7 @@ fn stored_instant(args: &Args) -> Result<Val> {
         .ok_or_else(|| Error::new("builtins:ValueError", "the year is out of range"))?;
     Ok(Val::object(DateTime {
         // Never -0.0.
-        stored: Some(if seconds == 0.0 { 0.0 } else { seconds }),
+        stored: OnceLock::from(if seconds == 0.0 { 0.0 } else { seconds }),
         ..time
     }))
 }

@@ -515,8 +515,8 @@ fn offset(time: &DateTime) -> TimeDelta {
 
 fn timestamp(args: &Args) -> Result<f64> {
     let own: Arc<DateTime> = args.me()?;
-    if let Some(seconds) = own.stored {
-        return Ok(seconds);
+    if let Some(seconds) = own.stored.get() {
+        return Ok(*seconds);
     }
     Ok(total_seconds(
         own.clock - offset(&own) - NaiveDateTime::default(),

@@ -57,6 +57,9 @@ pub(crate) struct RecordText {
     pub(crate) eq: bool,
     #[serde(default)]
     pub(crate) frozen: bool,
+    /// The class has the fields and the methods of a dataclass that it comes from.
+    #[serde(default)]
+    pub(crate) of_base: bool,
 }
 
 #[derive(Deserialize)]
@@ -66,6 +69,8 @@ pub(crate) struct RecordText {
 )]
 pub(crate) struct FieldText {
     pub(crate) name: String,
+    #[serde(default, rename = "type")]
+    pub(crate) kind: Value,
     #[serde(default, deserialize_with = "there")]
     pub(crate) default: Option<Value>,
     /// The function that makes the default.
@@ -88,6 +93,7 @@ impl FieldText {
     pub(crate) fn named(name: String) -> Self {
         Self {
             name,
+            kind: Value::Null,
             default: None,
             make: None,
             init: true,

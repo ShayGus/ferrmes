@@ -21,6 +21,7 @@ struct Field {
     is_shown: bool,
     is_compared: bool,
     is_only_named: bool,
+    kind: Val,
     default: Val,
     make: Val,
 }
@@ -37,6 +38,7 @@ impl Object for Field {
             "repr" => Some(self.is_shown.into()),
             "compare" => Some(self.is_compared.into()),
             "kw_only" => Some(self.is_only_named.into()),
+            "type" => Some(self.kind.clone()),
             "default" => Some(self.default.clone()),
             "default_factory" => Some(self.make.clone()),
             _ => None,
@@ -67,20 +69,22 @@ fn record_of(value: &Val) -> Option<Arc<Class>> {
 
 /// The names and the `dataclasses.Field` of a class.
 pub(crate) fn fields_of(class: &Class, world: &World) -> Vec<(String, Val)> {
-    let missing = world.name("dataclasses:MISSING").unwrap_or_default();
-    let read = |value: &Option<_>| {
-        let value = value.as_ref().map(|value| world.read(value));
-        value.unwrap_or_else(|| missing.clone())
-    };
     let fields = class.fields().iter().filter(|field| !field.is_only_init);
     fields
         .map(|field| {
+            let read = |value: &Option<_>| {
+                let missing = || world.name("dataclasses:MISSING").unwrap_or_default();
+                value
+                    .as_ref()
+                    .map_or_else(missing, |value| world.read(value))
+            };
             let value = Field {
                 name: field.name.clone(),
                 is_init: field.init,
                 is_shown: field.repr,
                 is_compared: field.compare,
                 is_only_named: field.named,
+                kind: world.read(&field.kind),
                 default: read(&field.default),
                 make: read(&field.make),
             };
