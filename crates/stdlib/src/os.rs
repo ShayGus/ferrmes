@@ -19,7 +19,7 @@ use crate::{
     descriptors,
     errors::{self, InPython},
     forms::value,
-    iterate::{Source, iterator},
+    iterate::{Source, iterator, over},
     os_path,
     prelude::*,
 };
@@ -845,6 +845,14 @@ pub(crate) static NAMES: Names = &[
             quickly!(|_: &Args| Err::<Val, _>(type_error("os.stat gives it")))
         ),
     ),
+    (
+        "os:stat_result.__iter__",
+        quick!(|args: &Args| {
+            let own = args.me::<Status>()?;
+            Ok::<_, Error>(over(own.numbers().map(Val::from).to_vec()))
+        }),
+    ),
+    ("os:stat_result.__len__", quick!(|_: &Args| Ok::<_, Error>(10))),
     (
         "os:stat_result.__getitem__",
         quick!(|args: &Args| {
