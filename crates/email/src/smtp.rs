@@ -19,12 +19,14 @@ use tokio::sync::Mutex as Turn;
 
 use crate::{
     draft::Draft,
-    names::{Made, no_method, trust, wrong_type},
+    names::{Made, no_method, only_ascii, trust, wrong_type},
     wire::{Place, cause},
 };
 
 /// Some servers say this after a login that is not the first one, and `smtplib` takes it as a yes.
 const ALREADY_IN: u16 = 503;
+/// The server knows logins, but not this way.
+const UNKNOWN_WAY: u16 = 504;
 
 /// `smtplib.SMTP`
 struct Sender {
@@ -57,6 +59,7 @@ impl Sender {
     }
 
     async fn login(&self, smtp: &mut AsyncSmtpConnection, user: &str, password: &str) -> Result {
+        only_ascii(&[&format!("\0{user}\0{password}")])?;
         let login = Credentials::new(user.to_owned(), password.to_owned());
         let error = |error| wrong(&error, &self.host, "SMTPAuthenticationError");
         let mut problem = None;
@@ -77,8 +80,21 @@ impl Sender {
         if let Some(why) = problem {
             return Err(error(why));
         }
+        let no_way = || {
+            let text = "No suitable authentication method found.";
+            Error::new("smtplib:SMTPException", text)
+        };
+        if smtp
+            .server_info()
+            .supports_auth_mechanism(Mechanism::Xoauth2)
+        {
+            return Err(no_way());
+        }
         // `lettre` does not know this way.
         let question = smtp.command("AUTH CRAM-MD5\r\n").await.map_err(|why| {
+            if why.status().map(u16::from) == Some(UNKNOWN_WAY) {
+                return no_way();
+            }
             if why.is_permanent() {
                 let text = "SMTP AUTH extension not supported by server.";
                 return Error::new("smtplib:SMTPNotSupportedError", text);
@@ -167,13 +183,10 @@ impl Sender {
             let error = error.with("recipients", refused);
             return Err(self.reset(smtp, error).await);
         }
-        let done = match smtp.command(Data).await {
-            Ok(_) => smtp.message(&text).await,
-            no => no,
-        };
-        if let Err(why) = done {
-            let error = wrong(&why, &self.host, "SMTPDataError");
-            return Err(self.reset(smtp, error).await);
+        let error = |why| wrong(&why, &self.host, "SMTPDataError");
+        smtp.command(Data).await.map_err(error)?;
+        if let Err(why) = smtp.message(&text).await {
+            return Err(self.reset(smtp, error(why)).await);
         }
         Ok(refused.into_iter().collect())
     }

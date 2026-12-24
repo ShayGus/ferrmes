@@ -66,7 +66,10 @@ impl Place {
                     let mut stream = TimeoutStream::new(stream);
                     stream.set_read_timeout(self.limit);
                     stream.set_write_timeout(self.limit);
-                    return Ok(Wire(Box::pin(stream)));
+                    return Ok(Wire {
+                        stream: Box::pin(stream),
+                        has_tls: false,
+                    });
                 }
                 Err(error) => problem = of_system(&error),
             }
@@ -79,7 +82,10 @@ trait Stream: AsyncRead + AsyncWrite + Send + Sync {}
 impl<T: AsyncRead + AsyncWrite + Send + Sync> Stream for T {}
 
 /// A connection, with or without TLS. Each step of it has a time limit.
-pub struct Wire(Pin<Box<dyn Stream>>);
+pub struct Wire {
+    stream: Pin<Box<dyn Stream>>,
+    has_tls: bool,
+}
 
 impl Wire {
     /// `context.wrap_socket(socket, server_hostname=host)`
@@ -90,9 +96,24 @@ impl Wire {
         let name = name.map_err(|error| of_tls(error, host))?;
         let start = TlsConnector::from(Arc::clone(&config)).connect(name, self);
         match start.await {
-            Ok(stream) => Ok(Self(Box::pin(stream))),
+            Ok(stream) => Ok(Self {
+                stream: Box::pin(stream),
+                has_tls: true,
+            }),
+            Err(error) if error.kind() == io::ErrorKind::TimedOut => {
+                let text = "_ssl.c:1064: The handshake operation timed out";
+                Err(Error::new("builtins:TimeoutError", text))
+            }
             Err(error) => Err(from_io(error, host)),
         }
+    }
+
+    /// Python has another text when the server is late and the connection has TLS.
+    fn late(&self, step: &str, error: io::Error) -> io::Error {
+        if self.has_tls && error.kind() == io::ErrorKind::TimedOut {
+            return io::Error::new(error.kind(), format!("The {step} operation timed out"));
+        }
+        error
     }
 }
 
@@ -108,7 +129,8 @@ impl AsyncRead for Wire {
         context: &mut Context<'_>,
         buffer: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
-        self.0.as_mut().poll_read(context, buffer)
+        let read = self.stream.as_mut().poll_read(context, buffer);
+        read.map_err(|error| self.late("read", error))
     }
 }
 
@@ -118,15 +140,16 @@ impl AsyncWrite for Wire {
         context: &mut Context<'_>,
         bytes: &[u8],
     ) -> Poll<io::Result<usize>> {
-        self.0.as_mut().poll_write(context, bytes)
+        let write = self.stream.as_mut().poll_write(context, bytes);
+        write.map_err(|error| self.late("write", error))
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
-        self.0.as_mut().poll_flush(context)
+        self.stream.as_mut().poll_flush(context)
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
-        self.0.as_mut().poll_shutdown(context)
+        self.stream.as_mut().poll_shutdown(context)
     }
 }
 
@@ -185,7 +208,9 @@ fn of_system(error: &io::Error) -> Error {
         io::ErrorKind::ConnectionReset => "builtins:ConnectionResetError",
         io::ErrorKind::ConnectionAborted => "builtins:ConnectionAbortedError",
         io::ErrorKind::BrokenPipe => "builtins:BrokenPipeError",
-        io::ErrorKind::TimedOut => return Error::new("builtins:TimeoutError", "timed out"),
+        io::ErrorKind::TimedOut => {
+            return Error::new("builtins:TimeoutError", error.to_string());
+        }
         io::ErrorKind::PermissionDenied => "builtins:PermissionError",
         _ => "builtins:OSError",
     };

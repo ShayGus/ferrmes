@@ -5,10 +5,12 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
+use async_channel::unbounded;
 use async_imap::{
     Client, Session,
     error::Error as ImapError,
     imap_proto::{AttributeValue, Capability, MailboxDatum, Response, ResponseCode, Status},
+    types::UnsolicitedResponse,
 };
 use ferrmes_base::python::quoted_bytes;
 use ferrmes_net::trust::Trust;
@@ -16,7 +18,7 @@ use ferrmes_objects::{Args, Error, Object, Result, Val, World};
 use tokio::sync::Mutex as Turn;
 
 use crate::{
-    names::{Made, no_method, trust, wrong_type},
+    names::{Made, no_method, only_ascii, trust, wrong_type},
     wire::{Place, Wire, from_io},
 };
 
@@ -28,7 +30,32 @@ const LOST: &str = "imaplib:IMAP4.abort";
 enum State {
     Closed,
     BeforeLogin(Client<Wire>),
-    In(Session<Wire>),
+    In {
+        session: Session<Wire>,
+        is_selected: bool,
+    },
+}
+
+impl State {
+    /// The name of it in `imaplib`.
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Closed => "LOGOUT",
+            Self::BeforeLogin(_) => "NONAUTH",
+            Self::In {
+                is_selected: false, ..
+            } => "AUTH",
+            Self::In { .. } => "SELECTED",
+        }
+    }
+
+    /// The error of an order that does not fit now.
+    fn refuses(&self, order: &str, others: &str) -> Error {
+        let (now, order) = (self.name(), order.to_uppercase());
+        let text =
+            format!("command {order} illegal in state {now}, only allowed in states {others}");
+        Error::new(WRONG, text)
+    }
 }
 
 /// `imaplib.IMAP4`
@@ -36,7 +63,7 @@ struct Mailbox {
     class: &'static str,
     host: String,
     state: Turn<State>,
-    /// What the server can do. It says so after the login.
+    /// What the server can do.
     capabilities: Mutex<Vec<String>>,
 }
 
@@ -56,15 +83,38 @@ impl Mailbox {
             outcome,
         } = hello.parsed()
         {
-            let text = outcome.information.as_deref().unwrap_or_default();
-            return Err(Error::new(WRONG, quoted_bytes(text.as_bytes())));
+            let text = said(outcome.code.as_ref(), outcome.information.as_deref());
+            let line = format!("* BYE {text}");
+            return Err(Error::new(WRONG, quoted_bytes(line.as_bytes())));
         }
-        Ok(Val::object(Self {
+        let mailbox = Self {
             class,
             host: place.host,
-            state: Turn::new(State::BeforeLogin(client)),
+            state: Turn::new(State::Closed),
             capabilities: Mutex::default(),
-        }))
+        };
+        mailbox.ask(&mut client).await?;
+        if !mailbox.known().iter().any(|name| name == "IMAP4REV1") {
+            return Err(Error::new(WRONG, "server not IMAP4 compliant"));
+        }
+        *mailbox.state.lock().await = State::BeforeLogin(client);
+        Ok(Val::object(mailbox))
+    }
+
+    /// Asks the server what it can do.
+    async fn ask(&self, client: &mut Client<Wire>) -> Result<()> {
+        let (tell, told) = unbounded();
+        let done = client.run_command_and_check_ok("CAPABILITY", Some(tell));
+        done.await.map_err(|error| self.no("CAPABILITY", error))?;
+        while let Ok(answer) = told.try_recv() {
+            if let UnsolicitedResponse::Other(answer) = answer
+                && let Response::Capabilities(known) = answer.parsed()
+            {
+                *self.known() = known.iter().map(name).collect();
+                return Ok(());
+            }
+        }
+        Err(Error::new(WRONG, "no CAPABILITY response from server"))
     }
 
     fn known(&self) -> MutexGuard<'_, Vec<String>> {
@@ -73,68 +123,78 @@ impl Mailbox {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn error(&self, error: ImapError) -> Error {
-        match error {
+    /// The error of an order that failed.
+    fn no(&self, order: &str, error: ImapError) -> Error {
+        let error = match error {
             ImapError::Io(error) => unread(error, &self.host),
             ImapError::ConnectionLost => Error::new(LOST, "socket error: EOF"),
-            ImapError::No(text) | ImapError::Bad(text) => {
-                Error::new(WRONG, quoted_bytes(said(&text).as_bytes()))
+            ImapError::No(text) => return Error::new(WRONG, said_in(&text)),
+            ImapError::Bad(text) => {
+                let text = quoted_bytes(said_in(&text).as_bytes());
+                return Error::new(WRONG, format!("{order} command error: BAD [{text}]"));
             }
-            error => Error::new(WRONG, error.to_string()),
-        }
+            error => return Error::new(WRONG, error.to_string()),
+        };
+        in_order(order, error)
     }
 
     async fn login(&self, state: &mut State, user: &str, password: &str) -> Result {
+        only_ascii(&[user, &format!("\"{password}")])?;
         let client = match std::mem::replace(state, State::Closed) {
             State::BeforeLogin(client) => client,
             other => {
                 *state = other;
-                return Err(out_of_turn("login"));
+                return Err(state.refuses("LOGIN", "NONAUTH"));
             }
         };
-        let mut session = match client.login(user, password).await {
-            Ok(session) => session,
+        match client.login(user, password).await {
+            Ok(session) => {
+                *state = State::In {
+                    session,
+                    is_selected: false,
+                };
+                Ok(answer("OK", [b"LOGIN completed".to_vec()]))
+            }
             Err((error, client)) => {
                 *state = State::BeforeLogin(client);
-                return Err(self.error(error));
+                Err(self.no("LOGIN", error))
             }
-        };
-        let read = |answer: &Response<'_>, _: &mut Vec<Val>| {
-            if let Response::Capabilities(known) = answer {
-                *self.known() = known.iter().map(name).collect();
-            }
-        };
-        let known = self.order(&mut session, "CAPABILITY", read).await;
-        *state = State::In(session);
-        known?;
-        Ok(answer("OK", [b"LOGIN completed".to_vec()]))
+        }
     }
 
     async fn starttls(&self, state: &mut State, trust: &Trust) -> Result {
+        if !self.known().iter().any(|name| name == "STARTTLS") {
+            return Err(Error::new(LOST, "TLS not supported by server"));
+        }
         let mut client = match std::mem::replace(state, State::Closed) {
             State::BeforeLogin(client) => client,
             other => {
                 *state = other;
-                return Err(out_of_turn("starttls"));
+                return Err(state.refuses("STARTTLS", "NONAUTH"));
             }
         };
         if let Err(error) = client.run_command_and_check_ok("STARTTLS", None).await {
             *state = State::BeforeLogin(client);
-            return Err(self.error(error));
+            return Err(match error {
+                ImapError::No(_) => Error::new(WRONG, "Couldn't establish TLS session"),
+                error => self.no("STARTTLS", error),
+            });
         }
         // What came before TLS can be from anybody, and `into_inner` leaves it out.
         let wire = client.into_inner().with_tls(trust, &self.host).await?;
-        *state = State::BeforeLogin(Client::new(wire));
+        let mut client = Client::new(wire);
+        self.ask(&mut client).await?;
+        *state = State::BeforeLogin(client);
         Ok(answer("OK", [Val::None]))
     }
 
     async fn logout(&self, state: &mut State) -> Result {
         let done = match std::mem::replace(state, State::Closed) {
-            State::In(mut session) => session.logout().await,
+            State::In { mut session, .. } => session.logout().await,
             State::BeforeLogin(mut client) => client.run_command_and_check_ok("LOGOUT", None).await,
-            State::Closed => return Err(out_of_turn("logout")),
+            State::Closed => return Err(Error::new(LOST, "socket error: EOF")),
         };
-        done.map_err(|error| self.error(error))?;
+        done.map_err(|error| self.no("LOGOUT", error))?;
         Ok(answer("BYE", [b"LOGOUT completed".to_vec()]))
     }
 
@@ -146,16 +206,28 @@ impl Mailbox {
         order: &str,
         mut read: impl FnMut(&Response<'_>, &mut Vec<Val>) + Send,
     ) -> Result {
+        let name = order.split(' ').next().unwrap_or_default();
         let number = session.run_command(order).await;
-        let number = number.map_err(|error| {
-            let text = format!("socket error: {}", self.error(error).text());
-            Error::new(LOST, text)
+        let number = number.map_err(|error| match error {
+            ImapError::Io(error) => {
+                let text = from_io(error, &self.host).text();
+                Error::new(LOST, format!("socket error: {text}"))
+            }
+            error => self.no(name, error),
         })?;
         let mut data = Vec::new();
         loop {
             let next = session.read_response().await;
-            let next = next.map_err(|error| unread(error, &self.host))?;
-            let next = next.ok_or_else(|| self.error(ImapError::ConnectionLost))?;
+            let next = next.map_err(|error| self.no(name, error.into()))?;
+            let next = next.ok_or_else(|| self.no(name, ImapError::ConnectionLost))?;
+            if let Response::Data {
+                status: Status::Bye,
+                outcome,
+            } = next.parsed()
+            {
+                let text = said(outcome.code.as_ref(), outcome.information.as_deref());
+                return Err(in_order(name, Error::new(LOST, text)));
+            }
             read(next.parsed(), &mut data);
             let Response::Done {
                 tag,
@@ -168,13 +240,12 @@ impl Mailbox {
             if *tag != number {
                 continue;
             }
-            let text = outcome.information.as_deref().unwrap_or_default();
+            let text = said(outcome.code.as_ref(), outcome.information.as_deref());
             return match status {
                 Status::Ok if data.is_empty() => Ok(answer("OK", [Val::None])),
                 Status::Ok => Ok(answer("OK", data)),
-                Status::No => Ok(answer("NO", [text.as_bytes().to_vec()])),
+                Status::No => Ok(answer("NO", [text.into_bytes()])),
                 _ => {
-                    let name = order.split(' ').next().unwrap_or_default();
                     let text = quoted_bytes(text.as_bytes());
                     let text = format!("{name} command error: BAD [{text}]");
                     Err(Error::new(WRONG, text))
@@ -213,7 +284,19 @@ impl Mailbox {
 fn unread(error: io::Error, host: &str) -> Error {
     let error = from_io(error, host);
     if error.class() == "builtins:OSError" {
-        return Error::new(LOST, format!("unexpected response: {}", error.text()));
+        let text = error.text();
+        let line = text.rsplit_once(" during parsing of \"");
+        let line = line.map_or(&*text, |(_, line)| line.trim_end_matches('"'));
+        let line = line.trim_end_matches("\\n").trim_end_matches("\\r");
+        return Error::new(LOST, format!("unexpected response: b'{line}'"));
+    }
+    error
+}
+
+/// `imaplib` says which order a lost connection stopped.
+fn in_order(order: &str, error: Error) -> Error {
+    if error.class() == LOST {
+        return Error::new(LOST, format!("command: {order} => {}", error.text()));
     }
     error
 }
@@ -253,21 +336,39 @@ fn fetched(answer: &Response<'_>, data: &mut Vec<Val>) {
     }
 }
 
-/// What the server said about the login. `async-imap` gives it as `code: .., info: Some("..")`.
-fn said(text: &str) -> &str {
-    let said = text.split_once(r#"info: Some(""#);
-    said.and_then(|(_, said)| said.strip_suffix(r#"")"#))
-        .unwrap_or(text)
+/// What the server said, with its short code in front.
+fn said(code: Option<&ResponseCode<'_>>, text: Option<&str>) -> String {
+    let code = code.map(|code| format!("{code:?}")).unwrap_or_default();
+    format!("{}{}", in_brackets(&code), text.unwrap_or_default())
+}
+
+/// The same for an order of the login. `async-imap` gives its answer as `code: Some(Alert), info: Some("..")`.
+fn said_in(text: &str) -> String {
+    let (code, text) = text.split_once(", info: ").unwrap_or(("", text));
+    let code = code.trim_start_matches("code: Some(").trim_end_matches(')');
+    let text = text
+        .strip_prefix(r#"Some(""#)
+        .and_then(|text| text.strip_suffix(r#"")"#));
+    let text = text.unwrap_or_default();
+    let text = text.replace(r#"\""#, r#"""#).replace(r"\\", r"\");
+    format!("{}{text}", in_brackets(code))
+}
+
+/// A code without a value, as the server wrote it.
+fn in_brackets(code: &str) -> &'static str {
+    match code {
+        "Alert" => "[ALERT] ",
+        "Parse" => "[PARSE] ",
+        "ReadOnly" => "[READ-ONLY] ",
+        "ReadWrite" => "[READ-WRITE] ",
+        "TryCreate" => "[TRYCREATE] ",
+        _ => "",
+    }
 }
 
 fn answer(word: &str, data: impl IntoIterator<Item = impl Into<Val>>) -> Val {
     let data: Val = data.into_iter().map(Into::into).collect();
     Val::tuple([word.into(), data])
-}
-
-fn out_of_turn(name: &str) -> Error {
-    let text = format!("command {} illegal in this state", name.to_uppercase());
-    Error::new(WRONG, text)
 }
 
 impl Object for Mailbox {
@@ -297,15 +398,25 @@ impl Object for Mailbox {
                     *state = State::Closed;
                     Ok(Val::None)
                 }
-                ("select", State::In(session)) => {
+                (
+                    "select",
+                    State::In {
+                        session,
+                        is_selected,
+                    },
+                ) => {
                     let mailbox = args.get(0, "mailbox").and_then(Val::text);
                     let order = format!("SELECT {}", mailbox.unwrap_or("INBOX"));
+                    *is_selected = false;
                     let mut may_write = true;
                     let read = |answer: &Response<'_>, data: &mut Vec<Val>| match answer {
                         Response::MailboxData(MailboxDatum::Exists(count)) => {
                             data.push(count.to_string().into_bytes().into());
                         }
-                        Response::Done { outcome, .. } => {
+                        Response::Done {
+                            outcome, status, ..
+                        } => {
+                            *is_selected = *status == Status::Ok;
                             may_write = outcome.code != Some(ResponseCode::ReadOnly);
                         }
                         _ => {}
@@ -317,13 +428,21 @@ impl Object for Mailbox {
                     }
                     Ok(done)
                 }
-                ("uid", State::In(session)) => self.uid(session, &args).await,
+                (
+                    "uid",
+                    State::In {
+                        session,
+                        is_selected: true,
+                    },
+                ) => self.uid(session, &args).await,
                 // `ID`: the bot says its name.
-                ("xatom", State::In(session)) => {
+                ("xatom", State::In { session, .. }) => {
                     let order = format!("{} {}", args.text(0, "name")?, args.text(1, "args")?);
                     self.order(session, &order, |_, _| ()).await
                 }
-                ("select" | "uid" | "xatom", _) => Err(out_of_turn(name)),
+                ("select", state) => Err(state.refuses(name, "AUTH, SELECTED")),
+                ("uid", state) => Err(state.refuses(args.text(0, "command")?, "SELECTED")),
+                ("xatom", state) => Err(state.refuses(args.text(0, "name")?, "AUTH, SELECTED")),
                 _ => Err(no_method(self.class, name)),
             }
         })

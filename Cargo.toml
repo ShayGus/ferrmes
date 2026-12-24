@@ -80,6 +80,7 @@ ferrmes-google-chat = { path = "crates/google_chat" }
 ferrmes-teams = { path = "crates/teams" }
 ferrmes-apps = { path = "crates/apps" }
 ferrmes-relay = { path = "crates/relay" }
+async-channel = "2.5.0"
 async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base16ct = { version = "1.0.0", features = ["alloc"] }

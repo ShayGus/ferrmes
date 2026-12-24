@@ -2,6 +2,7 @@
 
 use ferrmes_net::trust::Trust;
 use ferrmes_objects::{Error, Names, Native, Result, Val};
+use ferrmes_stdlib::codec::Codec;
 use ferrmes_web_objects::ssl::trust_of;
 use futures_util::future::BoxFuture;
 
@@ -94,6 +95,14 @@ pub fn no_method(class: &str, name: &str) -> Error {
     let class = class.rsplit(':').next().unwrap_or_default();
     let text = format!("'{class}' object has no attribute '{name}'");
     Error::new("builtins:AttributeError", text)
+}
+
+/// `imaplib` and `smtplib` take no other letters for a login.
+pub fn only_ascii(texts: &[&str]) -> Result<()> {
+    for text in texts {
+        Codec::Ascii.encode(text, "strict")?;
+    }
+    Ok(())
 }
 
 /// Work that needs no time.

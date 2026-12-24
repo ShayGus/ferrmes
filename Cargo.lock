@@ -1044,6 +1044,7 @@ dependencies = [
 name = "ferrmes-email"
 version = "0.1.0"
 dependencies = [
+ "async-channel 2.5.0",
  "async-imap",
  "base16ct",
  "base64 0.22.1",
@@ -1059,6 +1060,7 @@ dependencies = [
  "mail-parser",
  "md-5",
  "oem_cp",
+ "serde_json",
  "tokio",
  "tokio-io-timeout",
  "tokio-rustls",
