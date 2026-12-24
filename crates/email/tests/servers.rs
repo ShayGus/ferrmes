@@ -2,7 +2,7 @@
 
 use std::io;
 
-use ferrmes_email::names::NAMES;
+use ferrmes_email::NAMES;
 use ferrmes_objects::{Args, Error, Val, World};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -57,8 +57,8 @@ async fn make(world: &World, class: &str, port: u16) -> Result<Val, Error> {
 async fn a_mail_comes_out_of_a_mailbox() -> Result<(), Box<dyn std::error::Error>> {
     let (port, heard) = server(&[
         "* OK hello\r\n",
-        "* CAPABILITY IMAP4rev1 ID\r\n{tag} OK done\r\n",
         "{tag} OK in\r\n",
+        "* CAPABILITY IMAP4rev1 ID\r\n{tag} OK done\r\n",
         "* 1 EXISTS\r\n{tag} OK [READ-WRITE] there\r\n",
         "* 1 FETCH (UID 7 RFC822 {5}\r\nhello)\r\n{tag} OK done\r\n",
         "* BYE out\r\n{tag} OK done\r\n",
@@ -73,26 +73,60 @@ async fn a_mail_comes_out_of_a_mailbox() -> Result<(), Box<dyn std::error::Error
             .await
             .map(|answer| answer.repr())
     };
-    assert_eq!(order("login", &["me", r#"a"b"#]).await?, "('OK', [b'in'])");
+    assert_eq!(
+        order("login", &["me", r#"a"b"#]).await?,
+        "('OK', [b'LOGIN completed'])"
+    );
     assert_eq!(order("select", &["INBOX"]).await?, "('OK', [b'1'])");
     assert_eq!(
         order("uid", &["fetch", "7", "(RFC822)"]).await?,
-        "('OK', [(b'1 (UID 7 RFC822 {5}', b'hello'), b')'])"
+        "('OK', [(b'1 (', b'hello'), b')'])"
     );
-    assert_eq!(order("logout", &[]).await?, "('BYE', [b'out'])");
+    assert_eq!(
+        order("logout", &[]).await?,
+        "('BYE', [b'LOGOUT completed'])"
+    );
     let heard = heard.await?;
     let heard = heard.iter().filter_map(|line| line.split_once(' '));
     let heard: Vec<_> = heard.map(|(_, order)| order).collect();
     assert_eq!(
         heard,
         [
+            r#"LOGIN "me" "a\"b""#,
             "CAPABILITY",
-            r#"LOGIN me "a\"b""#,
             "SELECT INBOX",
             "UID FETCH 7 (RFC822)",
             "LOGOUT"
         ]
     );
+    Ok(())
+}
+
+/// A bot that takes this for an empty mailbox reads all old mails as new ones later.
+#[tokio::test]
+async fn a_lost_connection_is_no_empty_mailbox() -> Result<(), Box<dyn std::error::Error>> {
+    let (port, _) = server(&[
+        "* OK hello\r\n",
+        "{tag} OK in\r\n",
+        "* CAPABILITY IMAP4rev1\r\n{tag} OK done\r\n",
+        "* 1 EXISTS\r\n{tag} OK there\r\n",
+        "{tag} NO later\r\n",
+    ])
+    .await?;
+    let world = World::new([NAMES]);
+    let imap = make(&world, "imaplib:IMAP4", port).await?;
+    let order = async |name: &str, args: &[Val]| {
+        let args = Args::new(args.iter().cloned());
+        world.call(&imap, name, args).await
+    };
+    order("login", &["me".into(), "secret".into()]).await?;
+    order("select", &["INBOX".into()]).await?;
+    let search = ["search".into(), Val::None, "ALL".into()];
+    let refused = order("uid", &search).await?;
+    assert_eq!(refused.repr(), "('NO', [b'later'])");
+    let error = order("uid", &search).await.err();
+    let error = error.ok_or("the search works")?;
+    assert_eq!(error.class(), "imaplib:IMAP4.abort");
     Ok(())
 }
 

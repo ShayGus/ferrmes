@@ -65,6 +65,7 @@ ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
 ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-web-objects = { path = "crates/web-objects" }
+ferrmes-email = { path = "crates/email" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }
@@ -77,19 +78,22 @@ ferrmes-life = { path = "crates/life" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
+ferrmes-google-chat = { path = "crates/google_chat" }
+ferrmes-teams = { path = "crates/teams" }
 ferrmes-apps = { path = "crates/apps" }
 ferrmes-relay = { path = "crates/relay" }
 async-compression = { version = "0.4.54", features = ["tokio", "brotli", "deflate", "gzip", "zlib", "zstd"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
-ferrmes-google-chat = { path = "crates/google_chat" }
 ferrmes-matrix = { path = "crates/matrix" }
-ferrmes-teams = { path = "crates/teams" }
+async-channel = "2.5.0"
+async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
 bytes = "1.12.2"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 dns-lookup = "4.0.2"
+cookie_store = "0.22.1"
 encoding_rs = "0.8.44"
 fallible-iterator = "0.3.0"
 fancy-regex = "0.22.0"
@@ -125,6 +129,9 @@ num-bigint = "0.4.6"
 num-traits = "0.2.19"
 path-clean = "1.0.1"
 pathdiff = "0.2.3"
+lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs", "builder", "hostname", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
+mail-parser = { version = "1.0.6", features = ["full_encoding"] }
+oem_cp = "2.1.2"
 percent-encoding = "2.3.2"
 process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
 rand = "0.10.5"
@@ -146,6 +153,7 @@ subtle = "2.6.1"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time", "fs"] }
+tokio-io-timeout = "1.2.1"
 tokio-rustls = "0.26.6"
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
@@ -160,6 +168,7 @@ twilight-model = "0.18.0"
 unicode-normalization = "0.1.26"
 unicode-width = "0.2.3"
 url = { version = "2.5.9", features = ["serde"] }
+uuencoding = "0.3.1"
 uuid = { version = "1.29.3", features = ["v4", "v5"] }
 zstd = "0.14.6"
 uzers = { version = "0.12.2", default-features = false }
