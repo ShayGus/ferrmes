@@ -32,6 +32,7 @@ mod guard;
 mod handle;
 mod main;
 mod mcp;
+mod metrics;
 mod open;
 mod plugins;
 mod policy;
@@ -88,6 +89,7 @@ pub static RULES: &[&[Rule]] = &[
     main::status::RULES,
     main::watchdog::RULES,
     mcp::RULES,
+    metrics::RULES,
     open::RULES,
     plugins::admit::RULES,
     plugins::keyless::RULES,

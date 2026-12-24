@@ -232,7 +232,7 @@ impl Object for Content {
                             "{} bytes read on a total of {count} expected bytes",
                             bytes.len()
                         );
-                        return Err(Error::new("asyncio:IncompleteReadError", text)
+                        return Err(Error::new("asyncio.exceptions:IncompleteReadError", text)
                             .with("partial", bytes)
                             .with("expected", count));
                     }
