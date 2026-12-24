@@ -663,7 +663,7 @@ impl Object for Condition {
     }
 }
 
-/// `threading.local`.
+/// `threading.local`: each thread has its own `__dict__`.
 #[derive(Default)]
 struct Local(Mutex<HashMap<u64, Arc<Dict>>>);
 
@@ -937,6 +937,8 @@ pub(crate) const NAMES: Names = &[
             count(&args, 1)
         ))),
     ),
+    // The class of `threading.Lock` says this name of itself.
+    ("_thread:lock", Native::Same("threading:Lock")),
     (
         "threading:RLock",
         class!([], |_, _| Ok(Val::object(OwnGate::default()))),

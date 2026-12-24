@@ -14,6 +14,13 @@ use crate::{
     scope,
 };
 
+/// The classes of functions.
+const FUNCTIONS: [&str; 3] = [
+    "builtins:builtin_function_or_method",
+    "builtins:function",
+    "builtins:method",
+];
+
 /// The methods with two underscores that a stand-in in Python can have.
 const SPECIAL: [&str; 27] = [
     "__aenter__",
@@ -196,7 +203,7 @@ impl<'a> Writer<'a> {
     fn keep(&mut self, object: &Arc<dyn Object>, value: &Val) -> Value {
         let class = object.class();
         let mut parts = json!({"$rs": self.objects.give(object), "class": class});
-        if ["builtins:function", "builtins:method"].contains(&class) {
+        if FUNCTIONS.contains(&class) {
             for (part, field) in [("name", "__qualname__"), ("async", "__is_async__")] {
                 if let Some(found) = self.now(value, field).filter(Val::is_true) {
                     parts[part] = self.value(&found);

@@ -8,6 +8,7 @@ mod contexts;
 mod environ;
 pub mod launch;
 mod line;
+mod memory_lock;
 mod modules;
 mod names;
 mod objects;
@@ -17,7 +18,7 @@ mod values;
 
 use std::{process::ExitStatus, sync::Arc};
 
-use ferrmes_objects::{Args, Error, Form, Outside, Result, Val, World};
+use ferrmes_objects::{Args, Error, Form, Names, Outside, Result, Val, World};
 use futures_util::future::BoxFuture;
 use tokio::sync::{Notify, OnceCell, oneshot, watch};
 
@@ -26,8 +27,10 @@ use line::Line;
 use program::{Program, Work};
 
 pub use line::Wanted;
-pub use modules::NAMES;
 pub use program::ProgramError;
+
+/// The names of Hermes for which this package has code.
+pub static NAMES: &[Names] = &[memory_lock::NAMES, modules::NAMES];
 
 /// What came out of the `hermes` command.
 pub enum Outcome {
