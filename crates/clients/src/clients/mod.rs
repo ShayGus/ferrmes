@@ -39,6 +39,7 @@ pub static RULES: &[&[Rule]] = &[
     server::RULES[6],
     server::RULES[7],
     server::RULES[8],
+    server::RULES[9],
     socket::RULES,
     wire::RULES,
 ];
