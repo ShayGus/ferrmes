@@ -128,7 +128,7 @@ Run it from the root of the repository after a change of the steps, with the env
 ```
 export HERMES_HOME=$(mktemp -d)
 test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes answers crates/storage/tests/hermes/steps.json > crates/storage/tests/hermes/answers.json
-test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes schema > crates/storage/src/schema.sql
+test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes schema > crates/storage/src/schema/tables.sql
 test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes read HOME/state.db CHAT    # what Hermes reads from a file of Rust
 ```
 

@@ -1,8 +1,7 @@
 use std::{io, path::PathBuf};
 
+use ferrmes_types::SessionId;
 use rusqlite::ErrorCode;
-
-use crate::SessionId;
 
 /// Why the database did not do its work. After an error of a write, the file is as it was before.
 #[derive(Debug, thiserror::Error)]
@@ -19,6 +18,8 @@ pub enum StoreError {
     Retired(SessionId),
     #[error("the chat `{0}` ended when Hermes made it shorter. It goes on in a new chat")]
     ClosedByCompression(SessionId),
+    #[error("a message needs the name of a role")]
+    NoRole,
     #[error(
         "another program writes to state.db, and it did not finish in time. The file is not damaged"
     )]

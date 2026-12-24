@@ -6,31 +6,27 @@
 //! Today the package saves a chat with its messages, and reads it back:
 //!
 //! ```
-//! use ferrmes_storage::{NewMessage, NewSession, Role, SessionId, Source, Store};
+//! use ferrmes_storage::Store;
+//! use ferrmes_types::{NewSession, SessionId, Source, UserMessage};
 //!
 //! # let home = tempfile::tempdir()?;
 //! let mut store = Store::open(&home.path().join("state.db"), Some("default"))?;
 //! let id = SessionId::new("chat-1")?;
 //! store.create_session(&NewSession::new(id.clone(), Source::new("cli")?))?;
-//! store.append(&id, NewMessage::new(Role::USER, "Hello"))?;
-//! assert_eq!(store.messages(&id)?[0].content, "Hello");
+//! store.append(&id, &UserMessage::new("Hello").into())?;
+//! assert_eq!(store.messages(&id)?[0].body, UserMessage::new("Hello").into());
 //! # Ok::<_, Box<dyn std::error::Error>>(())
 //! ```
 
-mod checkpoints;
+mod columns;
 mod error;
-mod identity;
+mod hermes_format;
 mod messages;
-mod names;
-mod python;
+mod private_file;
+mod schema;
 mod sessions;
 mod store;
-mod time;
-mod tool_calls;
 
 pub use error::StoreError;
-pub use messages::{Appended, Message, NewMessage, RowId};
-pub use names::{EmptyName, Role, SessionId, Source};
-pub use sessions::{ModelConfig, NewSession, Session};
+pub use messages::Appended;
 pub use store::Store;
-pub use tool_calls::{CallUid, ToolCallUids};

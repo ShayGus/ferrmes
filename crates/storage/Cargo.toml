@@ -12,11 +12,11 @@ workspace = true
 [dependencies]
 base16ct.workspace = true
 chrono.workspace = true
+ferrmes-types.workspace = true
 rusqlite = { version = "0.44.0", features = ["bundled", "fallible_uint"] }
 rustix = { workspace = true, features = ["process"] }
 serde.workspace = true
-# Hermes keeps the order of the names in an object, so the same must hold here.
-serde_json = { workspace = true, features = ["preserve_order"] }
+serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

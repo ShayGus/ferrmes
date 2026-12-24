@@ -1,0 +1,17 @@
+[package]
+name = "ferrmes-types"
+version.workspace = true
+edition.workspace = true
+description = "The chats and messages of ferrmes, as types that every package shares."
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+# Hermes keeps the order of the names in an object, so the same must hold here.
+serde_json = { workspace = true, features = ["preserve_order"] }
+thiserror.workspace = true
+uuid.workspace = true

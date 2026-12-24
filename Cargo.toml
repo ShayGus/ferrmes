@@ -9,8 +9,9 @@ edition = "2024"
 repository = "https://github.com/ShayGus/ferrmes"
 publish = false
 
-# The versions of the libraries that more than one package uses.
 [workspace.dependencies]
+ferrmes-types = { path = "crates/types" }
+# The versions of the libraries that more than one package uses.
 base16ct = { version = "1.0.0", features = ["alloc"] }
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 rustix = "1.1.7"

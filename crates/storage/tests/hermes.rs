@@ -16,9 +16,12 @@ use std::{
 };
 
 use assert_json_diff::{CompareMode, Config, assert_json_matches_no_panic};
-use ferrmes_storage::{
-    CallUid, Message, ModelConfig, NewMessage, NewSession, Role, Session, SessionId, Source, Store,
-    StoreError,
+use ferrmes_storage::{Store, StoreError};
+use ferrmes_types::{
+    BatchMessage, Content, Effect, Message, MessageDetails, MessageLinks, MessageUid, ModelConfig,
+    NewMessage, NewSession, OtherMessage, PlatformMessageId, ProviderJson, Reasoning, Role, Route,
+    Session, SessionDetails, SessionId, Source, StoredMessage, Timestamp, ToolCall, ToolCallId,
+    ToolCallUid,
 };
 use rusqlite::{Connection, types::ValueRef};
 use serde::Deserialize;
@@ -76,24 +79,28 @@ struct SessionStep {
 }
 
 impl SessionStep {
-    fn chat(self) -> NewSession {
+    fn into_session(self) -> NewSession {
         NewSession {
-            id: name(self.session_id),
+            id: session_id(self.session_id),
             source: Source::new(self.source).unwrap(),
-            user_id: self.user_id,
-            session_key: self.session_key,
-            chat_id: self.chat_id,
-            chat_type: self.chat_type,
-            thread_id: self.thread_id,
-            display_name: self.display_name,
-            origin: self.origin,
-            model: self.model,
+            details: SessionDetails {
+                route: Route {
+                    session_key: self.session_key,
+                    user_id: self.user_id,
+                    chat_id: self.chat_id,
+                    chat_type: self.chat_type,
+                    thread_id: self.thread_id,
+                    display_name: self.display_name,
+                    origin: self.origin,
+                    transport_profile: self.transport_profile,
+                },
+                model: self.model,
+                system_prompt: self.system_prompt,
+                cwd: self.cwd,
+                git_repo_root: self.git_repo_root,
+                profile_name: self.profile_name,
+            },
             model_config: self.model_config,
-            system_prompt: self.system_prompt,
-            cwd: self.cwd,
-            git_repo_root: self.git_repo_root,
-            profile_name: self.profile_name,
-            transport_profile: self.transport_profile,
         }
     }
 }
@@ -109,7 +116,7 @@ struct MessageStep {
     tool_call_id: Option<String>,
     tool_name: Option<String>,
     effect_disposition: Option<String>,
-    token_count: Option<i64>,
+    token_count: Option<u64>,
     finish_reason: Option<String>,
     reasoning: Option<String>,
     reasoning_content: Option<String>,
@@ -131,57 +138,77 @@ struct MessageStep {
     #[serde(default)]
     absorbed_message_uids: Vec<String>,
     #[serde(default)]
-    tool_call_uids: HashMap<String, UidStep>,
+    tool_call_uids: Map<String, Value>,
     tool_call_uid: Option<String>,
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum UidStep {
-    One(String),
-    Each(Vec<String>),
-}
-
+/// The values that Hermes takes as missing cannot exist in the types of Rust, so they become `None` here: an empty id, and
+/// a time that makes no sense.
 impl MessageStep {
-    fn message(self) -> NewMessage {
-        let uids = self.tool_call_uids.into_iter().map(|(id, uid)| {
-            let uid = match uid {
-                UidStep::One(uid) => CallUid::One(uid),
-                UidStep::Each(uids) => CallUid::Each(uids),
-            };
-            (id, uid)
-        });
-        NewMessage {
-            role: Role::new(self.role).unwrap(),
-            content: self.content,
-            timestamp: self.timestamp,
-            tool_calls: self.tool_calls,
-            tool_call_id: self.tool_call_id,
-            tool_name: self.tool_name,
-            effect_disposition: self.effect_disposition,
-            token_count: self.token_count,
+    fn into_batch_message(self) -> BatchMessage {
+        let message = OtherMessage {
+            role: Role::from(self.role),
+            content: Content::from(self.content),
+            tool_calls: self.tool_calls.into_iter().map(Into::into).collect(),
+            reasoning: Reasoning {
+                text: self.reasoning,
+                content: self.reasoning_content,
+                details: self.reasoning_details.map(provider_json),
+                codex_reasoning_items: self.codex_reasoning_items.map(provider_json),
+                codex_message_items: self.codex_message_items.map(provider_json),
+            },
             finish_reason: self.finish_reason,
-            reasoning: self.reasoning,
-            reasoning_content: self.reasoning_content,
-            reasoning_details: self.reasoning_details,
-            codex_reasoning_items: self.codex_reasoning_items,
-            codex_message_items: self.codex_message_items,
-            platform_message_id: self.platform_message_id,
-            observed: self.observed,
-            compressed_summary: self.compressed_summary,
-            api_content: self.api_content,
-            display_kind: self.display_kind,
-            display_metadata: self.display_metadata,
-            message_uid: self.message_uid,
+            token_count: self.token_count,
+            call_id: self.tool_call_id.map(Into::into),
+            tool_name: self.tool_name,
+            effect: self.effect_disposition.map(Effect::from),
+        };
+        let tool_call_uids = self.tool_call_uids.into_iter();
+        BatchMessage {
+            message: NewMessage {
+                body: message.into_role_type(),
+                timestamp: self
+                    .timestamp
+                    .and_then(|time| Timestamp::try_from(time).ok()),
+                uid: self.message_uid.and_then(|uid| MessageUid::new(uid).ok()),
+                details: MessageDetails {
+                    platform_message_id: self
+                        .platform_message_id
+                        .and_then(|id| PlatformMessageId::new(id).ok()),
+                    observed: self.observed,
+                    compressed_summary: self.compressed_summary,
+                    api_content: self.api_content,
+                    display_kind: self.display_kind,
+                    display_metadata: self.display_metadata,
+                },
+            },
+            links: MessageLinks {
+                absorbed: self
+                    .absorbed_message_uids
+                    .into_iter()
+                    .filter_map(|uid| MessageUid::new(uid).ok())
+                    .collect(),
+                tool_calls: tool_call_uids
+                    .filter_map(|(id, uids)| Some((id.into(), serde_json::from_value(uids).ok()?)))
+                    .collect(),
+                answered_call: self
+                    .tool_call_uid
+                    .and_then(|uid| ToolCallUid::new(uid).ok()),
+            },
             data_use: self.data_use,
-            absorbed_message_uids: self.absorbed_message_uids,
-            tool_call_uids: uids.collect(),
-            tool_call_uid: self.tool_call_uid,
         }
     }
 }
 
-fn name(text: String) -> SessionId {
+/// Hermes takes a text as JSON that is written already.
+fn provider_json(value: Value) -> ProviderJson {
+    match value {
+        Value::String(text) => ProviderJson::Text(text),
+        value => ProviderJson::Value(value),
+    }
+}
+
+fn session_id(text: String) -> SessionId {
     SessionId::new(text).unwrap()
 }
 
@@ -194,14 +221,32 @@ fn each_step_stores_and_reads_the_same_as_in_hermes() {
     for (scenario, of_hermes) in scenarios.into_iter().zip(&answers) {
         let name = scenario.name.clone();
         let of_rust = answer(scenario);
+        let of_hermes = parsed_links(of_hermes.clone());
         let strict = Config::new(CompareMode::Strict);
-        if let Err(difference) = assert_json_matches_no_panic(&of_rust, of_hermes, strict) {
+        if let Err(difference) = assert_json_matches_no_panic(&of_rust, &of_hermes, strict) {
             differences.push(format!(
                 "# {name} (left: Rust, right: Hermes)\n{difference}"
             ));
         }
     }
     assert!(differences.is_empty(), "{}", differences.join("\n\n"));
+}
+
+/// A read of Hermes gives the links of a message as the stored text, and Rust gives their values. The text itself is
+/// compared too, in the rows under `stored`.
+fn parsed_links(mut of_hermes: Value) -> Value {
+    let chats = of_hermes["read"].as_array_mut().unwrap();
+    for message in chats
+        .iter_mut()
+        .flat_map(|chat| chat["messages"].as_array_mut().unwrap())
+    {
+        for name in ["absorbed_message_uids", "tool_call_uids"] {
+            if let Some(links) = message.get_mut(name) {
+                *links = serde_json::from_str(links.as_str().unwrap()).unwrap();
+            }
+        }
+    }
+    of_hermes
 }
 
 fn answer(scenario: Scenario) -> Value {
@@ -218,10 +263,10 @@ fn answer(scenario: Scenario) -> Value {
         .read
         .into_iter()
         .map(|id| {
-            let id = name(id);
+            let id = session_id(id);
             let messages = store.messages(&id).unwrap();
             json!({
-                "chat": store.session(&id).unwrap().map(shown_chat),
+                "chat": store.session(&id).unwrap().map(shown_session),
                 "messages": messages.iter().map(shown_message).collect::<Vec<_>>(),
             })
         })
@@ -239,20 +284,27 @@ fn answer(scenario: Scenario) -> Value {
 
 /// Does a step. Returns the name that Hermes has for the error.
 fn step_error(store: &mut Store, path: &Path, step: Step) -> Option<&'static str> {
-    let done = match step {
-        Step::Create(chat) => store.create_session(&chat.chat()),
-        Step::Append { chat, message } => store.append(&name(chat), message.message()).map(|_| ()),
+    let result = match step {
+        Step::Create(session) => store.create_session(&session.into_session()),
+        Step::Append { chat, message } => {
+            // `append` of Hermes drops the values that only a group stores. Its type in Rust has no place for them.
+            let message = message.into_batch_message().message;
+            store.append(&session_id(chat), &message).map(|_| ())
+        }
         Step::AppendBatch { chat, messages } => {
-            let messages: Vec<_> = messages.into_iter().map(MessageStep::message).collect();
-            store.append_batch(&name(chat), &messages).map(|_| ())
+            let messages: Vec<_> = messages
+                .into_iter()
+                .map(MessageStep::into_batch_message)
+                .collect();
+            store.append_batch(&session_id(chat), &messages).map(|_| ())
         }
         Step::Sql(statement) => {
-            let base = Connection::open(path).unwrap();
-            base.execute(&statement, []).unwrap();
+            let conn = Connection::open(path).unwrap();
+            conn.execute(&statement, []).unwrap();
             Ok(())
         }
     };
-    match done {
+    match result {
         Ok(()) => None,
         Err(StoreError::NoSession(_)) => Some("SessionRowMissing"),
         Err(StoreError::Retired(_)) => Some("RetiredSessionError"),
@@ -263,9 +315,9 @@ fn step_error(store: &mut Store, path: &Path, step: Step) -> Option<&'static str
 
 /// The rows as they are in the file. A value that is NULL is left out.
 fn stored(path: &Path) -> Value {
-    let base = Connection::open(path).unwrap();
+    let conn = Connection::open(path).unwrap();
     let rows = |(table, order): (&str, &str)| {
-        let mut rows = base
+        let mut rows = conn
             .prepare(&format!("SELECT * FROM {table} ORDER BY {order}"))
             .unwrap();
         let columns: Vec<String> = rows.column_names().map(str::to_owned).collect();
@@ -312,65 +364,149 @@ fn filled(mut values: Value) -> Value {
     values
 }
 
-fn shown_chat(chat: Session) -> Value {
-    let (config, is_damaged) = match chat.model_config {
+fn shown_session(session: Session) -> Value {
+    let (config, is_damaged) = match session.model_config {
         ModelConfig::Known(config) => (config, false),
         ModelConfig::Damaged => (Map::new(), true),
     };
+    let SessionDetails {
+        route,
+        model,
+        system_prompt,
+        cwd,
+        git_repo_root,
+        profile_name,
+    } = session.details;
     filled(json!({
-        "source": chat.source.as_str(),
-        "created_source": chat.created_source,
-        "user_id": chat.user_id,
-        "session_key": chat.session_key,
-        "chat_id": chat.chat_id,
-        "chat_type": chat.chat_type,
-        "thread_id": chat.thread_id,
-        "display_name": chat.display_name,
-        "origin": chat.origin,
-        "model": chat.model,
+        "source": session.source,
+        "created_source": session.created_source,
+        "user_id": route.user_id,
+        "session_key": route.session_key,
+        "chat_id": route.chat_id,
+        "chat_type": route.chat_type,
+        "thread_id": route.thread_id,
+        "display_name": route.display_name,
+        "origin": route.origin,
+        "model": model,
         "model_config": config,
         "model_config_corrupt": is_damaged,
-        "system_prompt": chat.system_prompt,
-        "cwd": chat.cwd,
-        "git_repo_root": chat.git_repo_root,
-        "profile_name": chat.profile_name,
-        "transport_profile": chat.transport_profile,
-        "started_at": chat.started_at,
-        "ended_at": chat.ended_at,
-        "end_reason": chat.end_reason,
-        "message_count": chat.message_count,
-        "tool_call_count": chat.tool_call_count,
+        "system_prompt": system_prompt,
+        "cwd": cwd,
+        "git_repo_root": git_repo_root,
+        "profile_name": profile_name,
+        "transport_profile": route.transport_profile,
+        // Hermes has no value for a damaged start, so it gives 0.
+        "started_at": session.started_at.map_or(0.0, Timestamp::as_secs_f64),
+        "ended_at": session.ended_at.map(Timestamp::as_secs_f64),
+        "end_reason": session.end_reason,
+        "message_count": session.message_count,
+        "tool_call_count": session.tool_call_count,
     }))
 }
 
-fn shown_message(message: &Message) -> Value {
-    filled(json!({
-        "id": message.id.get(),
-        "role": message.role.as_str(),
-        "content": message.content,
-        "timestamp": message.timestamp,
-        "tool_call_id": message.tool_call_id,
-        "tool_calls": message.tool_calls,
-        "tool_name": message.tool_name,
-        "effect_disposition": message.effect_disposition,
-        "token_count": message.token_count,
-        "finish_reason": message.finish_reason,
-        "reasoning": message.reasoning,
-        "reasoning_content": message.reasoning_content,
-        "reasoning_details": message.reasoning_details,
-        "codex_reasoning_items": message.codex_reasoning_items,
-        "codex_message_items": message.codex_message_items,
-        "platform_message_id": message.platform_message_id,
-        "observed": message.observed,
-        "compressed_summary": message.compressed_summary,
-        "api_content": message.api_content,
-        "display_kind": message.display_kind,
-        "display_metadata": message.display_metadata,
-        "message_uid": message.message_uid,
-        "absorbed_message_uids": message.absorbed_message_uids,
-        "tool_call_uids": message.tool_call_uids,
-        "tool_call_uid": message.tool_call_uid,
-    }))
+fn shown_message(stored: &StoredMessage) -> Value {
+    let StoredMessage { details, links, .. } = stored;
+    let mut shown = json!({
+        "id": stored.id.get(),
+        "timestamp": stored.timestamp.map(Timestamp::as_secs_f64),
+        "platform_message_id": details.platform_message_id,
+        "observed": details.observed,
+        "compressed_summary": details.compressed_summary,
+        "api_content": details.api_content,
+        "display_kind": details.display_kind,
+        "display_metadata": details.display_metadata,
+        "message_uid": stored.uid,
+        "absorbed_message_uids": links.absorbed,
+        "tool_call_uids": links.tool_calls,
+        "tool_call_uid": links.answered_call,
+    });
+    let (role, content, of_role) = match &stored.body {
+        Message::System(message) => ("system", &message.content, vec![]),
+        Message::User(message) => ("user", &message.content, vec![]),
+        Message::Assistant(message) => (
+            "assistant",
+            &message.content,
+            vec![shown_answer(
+                &message.tool_calls,
+                &message.reasoning,
+                message.finish_reason.as_deref(),
+                message.token_count,
+            )],
+        ),
+        Message::Tool(message) => (
+            "tool",
+            &message.content,
+            vec![shown_result(
+                message.call_id.as_ref(),
+                message.tool_name.as_deref(),
+                message.effect.as_ref(),
+            )],
+        ),
+        Message::Other(message) => (
+            message.role.as_str(),
+            &message.content,
+            vec![
+                shown_answer(
+                    &message.tool_calls,
+                    &message.reasoning,
+                    message.finish_reason.as_deref(),
+                    message.token_count,
+                ),
+                shown_result(
+                    message.call_id.as_ref(),
+                    message.tool_name.as_deref(),
+                    message.effect.as_ref(),
+                ),
+            ],
+        ),
+    };
+    shown["role"] = role.into();
+    shown["content"] = json!(content);
+    for values in of_role {
+        shown
+            .as_object_mut()
+            .unwrap()
+            .extend(values.as_object().unwrap().clone());
+    }
+    filled(shown)
+}
+
+fn shown_answer(
+    tool_calls: &[ToolCall],
+    reasoning: &Reasoning,
+    finish_reason: Option<&str>,
+    token_count: Option<u64>,
+) -> Value {
+    json!({
+        "tool_calls": tool_calls,
+        "reasoning": reasoning.text,
+        "reasoning_content": reasoning.content,
+        "reasoning_details": stored_text(reasoning.details.as_ref()),
+        "codex_reasoning_items": stored_text(reasoning.codex_reasoning_items.as_ref()),
+        "codex_message_items": stored_text(reasoning.codex_message_items.as_ref()),
+        "finish_reason": finish_reason,
+        "token_count": token_count,
+    })
+}
+
+fn shown_result(
+    call_id: Option<&ToolCallId>,
+    tool_name: Option<&str>,
+    effect: Option<&Effect>,
+) -> Value {
+    json!({
+        "tool_call_id": call_id,
+        "tool_name": tool_name,
+        "effect_disposition": effect.map(Effect::as_str),
+    })
+}
+
+/// A read gives the JSON of a provider as the stored text.
+fn stored_text(json: Option<&ProviderJson>) -> Option<&str> {
+    match json? {
+        ProviderJson::Text(text) => Some(text),
+        ProviderJson::Value(value) => panic!("a read parsed {value}"),
+    }
 }
 
 fn now() -> f64 {
@@ -418,11 +554,11 @@ impl Settle {
     }
 
     fn settle_names(&mut self, text: &str) -> String {
-        let is_part_of_word = |letter: char| letter.is_alphanumeric() || letter == '_';
+        let is_part_of_word = |ch: char| ch.is_alphanumeric() || ch == '_';
         let mut settled = String::new();
-        for word in text.split_inclusive(|letter| !is_part_of_word(letter)) {
+        for word in text.split_inclusive(|ch| !is_part_of_word(ch)) {
             let (word, end) = match word.char_indices().next_back() {
-                Some((place, letter)) if !is_part_of_word(letter) => word.split_at(place),
+                Some((place, ch)) if !is_part_of_word(ch) => word.split_at(place),
                 _ => (word, ""),
             };
             let is_random = word.len() == 32

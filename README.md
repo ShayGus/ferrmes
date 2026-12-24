@@ -13,6 +13,7 @@ The goal is a program that does what the Hermes command line program does, with 
 | Path | What it is |
 | --- | --- |
 | `src/`, `tests/` | The `ferrmes` library, a thin program, and their tests |
+| `crates/types/` | The `ferrmes-types` library: chats and messages, with one type for each role |
 | `crates/storage/` | The `ferrmes-storage` library: the database of a Hermes home |
 | [`test-kit/`](test-kit/README.md) | Runs the original Hermes tests and recorded sessions against another gateway or store |
 | [`AGENTS.md`](AGENTS.md) | Rules for work on the code, for people and AI agents |
@@ -59,7 +60,7 @@ The other functions of the Hermes storage are not ported: titles and lists of ch
 - A file of an older Hermes is refused with a clear message. Hermes itself changes such a file to the new form at its next start.
 - Two kinds of user messages are stored without `display_identity`, the check sum that finds copies of a message: the summary of a chat that Hermes made shorter, and a message into a running turn that has its own text for the model. Hermes adds a missing check sum itself.
 - Half of a surrogate pair (a broken Unicode character) in stored JSON is read as U+FFFD. An integer above 64 bits is read as a floating point number. JSON with `NaN`, or with more than 127 levels, counts as damaged.
-- A cell with a value of the wrong type, such as a text in place of a time, is read as empty. Python gives the wrong value back.
+- A cell with a value that makes no sense, such as a text in place of a time or a negative number of tokens, is read as empty. Python gives the wrong value back.
 
 ## Contract of the program today
 
@@ -124,11 +125,11 @@ hermes gateway stop
 | Check the library | `cargo check --locked --lib` |
 | Run one unit test | `cargo test --locked --lib a_ticket_works_one_time` |
 | Run one program test | `cargo test --locked --test gateway half_a_surrogate_pair` |
-| Test the database | `cargo test --locked -p ferrmes-storage` |
+| Test the database and its types | `cargo test --locked -p ferrmes-storage -p ferrmes-types` |
 | Build with full debug symbols | `cargo build --profile debug --locked` |
 
 Follow the [verification requirements](AGENTS.md#verification) and [pull request workflow](AGENTS.md#pull-requests).
 
 ## License
 
-The recorded sessions in the test kit, some messages in `src/gateway/`, and the tables and one statement in `crates/storage/src/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `src/gateway/`, and `schema/tables.sql` and `sessions/create.sql` in `crates/storage/src/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
