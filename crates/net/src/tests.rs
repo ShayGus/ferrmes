@@ -735,6 +735,126 @@ mod server {
         );
     }
 
+    /// Asks the echo for a web socket with this extension. The result is the connection and what the server chose.
+    async fn compressed(port: u16, extension: &str) -> (TcpStream, String) {
+        let mut wire = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let request = format!(
+            "GET /echo HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
+             Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: YWFhYWFhYWFhYWFhYWFhYQ==\r\n\
+             Sec-WebSocket-Extensions: {extension}\r\n\r\n"
+        );
+        wire.write_all(request.as_bytes()).await.unwrap();
+        let mut head = Vec::new();
+        while !head.ends_with(b"\r\n\r\n") {
+            head.push(wire.read_u8().await.unwrap());
+        }
+        let head = String::from_utf8(head).unwrap();
+        let mut lines = head.lines();
+        let chosen = lines.find_map(|line| line.strip_prefix("sec-websocket-extensions: "));
+        let is_open = head.starts_with("HTTP/1.1 101 ");
+        let chosen = is_open.then(|| chosen.unwrap_or("nothing").to_owned());
+        (wire, chosen.unwrap_or(head))
+    }
+
+    #[tokio::test]
+    async fn a_server_answers_each_offer_of_compression() {
+        let server = server::start(app(Arc::default()), Some("127.0.0.1"), 0);
+        let server = server.await.unwrap();
+        for (offer, answer) in [
+            (
+                "permessage-deflate; client_max_window_bits",
+                "permessage-deflate; server_max_window_bits=12; client_max_window_bits=12",
+            ),
+            // Firefox
+            (
+                "permessage-deflate",
+                "permessage-deflate; server_max_window_bits=12",
+            ),
+            (
+                "x-other, permessage-deflate;client_no_context_takeover; server_max_window_bits=\"10\"",
+                "permessage-deflate; client_no_context_takeover; server_max_window_bits=10",
+            ),
+            (
+                "permessage-deflate; server_max_window_bits=99, permessage-deflate; server_no_context_takeover",
+                "permessage-deflate; server_no_context_takeover; server_max_window_bits=12",
+            ),
+            ("permessage-deflate; client_max_window_bits=010", "nothing"),
+            ("x-other", "nothing"),
+        ] {
+            assert_eq!(compressed(server.port(), offer).await.1, answer, "{offer}");
+        }
+        let (_, wrong) = compressed(server.port(), "permessage-deflate; =").await;
+        assert!(wrong.starts_with("HTTP/1.1 400 "), "{wrong}");
+        server.stop().await;
+    }
+
+    #[tokio::test]
+    async fn compressed_messages_go_both_ways() {
+        let server = server::start(app(Arc::default()), Some("127.0.0.1"), 0);
+        let server = server.await.unwrap();
+        let client = Options::new(Library::Websockets).build();
+        let url = format!("ws://127.0.0.1:{}/echo", server.port());
+        let mut socket = client.socket(&url).open().await.unwrap();
+        // No two pieces are the same, so it stays large.
+        let mut seed = 1_u32;
+        let mut noise = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            seed.to_be_bytes()[0]
+        };
+        let noise: Vec<u8> = (0..300_000).map(|_| noise()).collect();
+        for frame in [
+            Frame::Text("é".repeat(200_000)),
+            Frame::Text(String::new()),
+            Frame::Binary(noise.clone().into()),
+            Frame::Text("the same words, the same words".to_owned()),
+            Frame::Binary(noise.into()),
+        ] {
+            socket.send(frame.clone()).await.unwrap();
+            let got = socket.next().await;
+            let is_same = got.as_ref() == Some(&frame);
+            assert!(is_same, "{:?}", socket.sender().end());
+        }
+        // It opens to more than the server takes.
+        socket.send_text("a".repeat(2 << 20)).await.unwrap();
+        let end = socket.closed().await;
+        let why = "frame exceeds limit of 1048576 bytes".to_owned();
+        assert_eq!(end.received, Some((1009, why)));
+        server.stop().await;
+    }
+
+    #[tokio::test]
+    async fn a_compressed_message_can_come_in_frames() {
+        let server = server::start(app(Arc::default()), Some("127.0.0.1"), 0);
+        let server = server.await.unwrap();
+        let (mut wire, _) = compressed(server.port(), "permessage-deflate").await;
+        // The example of RFC 7692 in two frames, with a ping between them. The mask changes nothing.
+        let hello = [0xf2, 0x48, 0xcd, 0xc9, 0xc9, 0x07, 0x00];
+        let mut frames = [&[0x41, 0x83, 0, 0, 0, 0], &hello[..3]].concat();
+        frames.extend([0x89, 0x80, 0, 0, 0, 0]);
+        frames.extend([&[0x80, 0x84, 0, 0, 0, 0], &hello[3..]].concat());
+        // Each byte comes alone.
+        for byte in frames {
+            wire.write_u8(byte).await.unwrap();
+            wire.flush().await.unwrap();
+        }
+        let mut answer = [0; 11];
+        wire.read_exact(&mut answer).await.unwrap();
+        assert_eq!(answer[..4], [0x8a, 0, 0xc1, 7]);
+        assert_eq!(answer[4..], hello);
+
+        // These bytes are not compressed.
+        wire.write_all(&[0xc1, 0x82, 0, 0, 0, 0, 0xff, 0xff])
+            .await
+            .unwrap();
+        let mut end = Vec::new();
+        timeout(Duration::from_secs(5), wire.read_buf(&mut end))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(&end[2..], b"\x03\xeadecompression failed");
+        server.stop().await;
+    }
+
     #[tokio::test]
     async fn a_web_socket_goes_both_ways() {
         let server = server::start(app(Arc::default()), Some("127.0.0.1"), 0)

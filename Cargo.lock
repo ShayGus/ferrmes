@@ -2301,6 +2301,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "ferrmes-base",
+ "flate2",
  "futures-util",
  "http-body-util",
  "hyper",

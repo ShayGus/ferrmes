@@ -30,6 +30,7 @@ mod activity;
 pub mod body;
 pub mod client;
 pub mod connect;
+mod deflate;
 pub mod environment;
 pub mod error;
 mod plain;

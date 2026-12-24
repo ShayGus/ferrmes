@@ -57,6 +57,7 @@ use tracing::error;
 
 use super::{
     connect::python_address,
+    deflate,
     plain::Plain,
     socket::{Socket, SocketOptions},
 };
@@ -509,7 +510,22 @@ pub fn socket(
         (header::CONNECTION, "Upgrade"),
         (header::SEC_WEBSOCKET_ACCEPT, &accept),
     ];
+    let deflate = if options.compresses {
+        deflate::accept(request.headers())
+    } else {
+        Ok(None)
+    };
+    let deflate = deflate.map_err(|why| {
+        let headers = [(header::CONNECTION, "close")];
+        let why = format!("Failed to open a WebSocket connection: {why}.\n");
+        (StatusCode::BAD_REQUEST, headers, why).into_response()
+    })?;
     let mut answer = (StatusCode::SWITCHING_PROTOCOLS, headers).into_response();
+    let deflate = deflate.map(|(extensions, deflate)| {
+        let headers = answer.headers_mut();
+        headers.insert(header::SEC_WEBSOCKET_EXTENSIONS, extensions);
+        deflate
+    });
     if let Some(protocol) = protocol.and_then(|protocol| HeaderValue::from_str(protocol).ok()) {
         answer
             .headers_mut()
@@ -523,6 +539,7 @@ pub fn socket(
             Role::Server,
             protocol,
             options,
+            deflate,
         )
         .await)
     };

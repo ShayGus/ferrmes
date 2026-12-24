@@ -1,3 +1,4 @@
+use ferrmes_net::server::axum::{self, Router};
 use ferrmes_objects::{Args, Result, Val, World};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -34,6 +35,15 @@ async fn make(world: &World, name: &str, args: Args) -> Val {
 /// `await object.name(...)`
 async fn wait(world: &World, object: &Val, name: &str, args: Args) -> Result {
     world.wait(world.call(object, name, args).await?).await
+}
+
+/// Gives each request back as the text of its answer.
+async fn mirror() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let app = Router::new().fallback(async |body: String| body);
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    format!("http://{address}/")
 }
 
 const JSON: &str =
@@ -85,6 +95,47 @@ async fn aiohttp_refuses_json_of_another_type() {
         error.text(),
         format!("404, message='Not Found', url='{url}'")
     );
+}
+
+#[tokio::test]
+async fn a_request_takes_an_open_file() {
+    let world = world();
+    let url = mirror().await;
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("note.txt");
+    std::fs::write(&path, "in the file").unwrap();
+    let open = async || {
+        let args = Args::new([path.to_str().unwrap().into(), "rb".into()]);
+        let open = world.function("builtins:open");
+        world.run(&open, args).await.unwrap()
+    };
+    let session = make(&world, "aiohttp.client:ClientSession", Args::default()).await;
+    let client = make(&world, "httpx:AsyncClient", Args::default()).await;
+    let form = make(&world, "aiohttp:FormData", Args::default()).await;
+    let field_of_form = Args::new(["file".into(), open().await]).with("filename", "b.txt");
+    let added = world.call(&form, "add_field", field_of_form).await;
+    added.unwrap();
+    let url = || Args::new([url.as_str().into()]);
+    let file = open().await;
+    let files = [("file", Val::tuple(["b.txt".into(), open().await]))];
+    let files: Val = files.into_iter().collect();
+    for (client, args, is_form) in [
+        (&session, url().with("data", file), false),
+        (&session, url().with("data", form), true),
+        (&client, url().with("content", open().await), false),
+        (&client, url().with("files", files), true),
+    ] {
+        let answer = wait(&world, client, "post", args).await.unwrap();
+        let text = match field(&answer, "text") {
+            Val::Text(text) => text.to_string(),
+            _ => wait(&world, &answer, "text", Args::default())
+                .await
+                .unwrap()
+                .to_text(),
+        };
+        assert!(text.contains("in the file"), "{text}");
+        assert_eq!(text.contains("filename=\"b.txt\""), is_form, "{text}");
+    }
 }
 
 #[tokio::test]

@@ -87,6 +87,7 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `base64`, `percent-encoding` | Files, signatures and web addresses as text |
 | `reqwest`, `hyper-util`, `hyper-rustls`, `tokio-rustls`, `url`, `idna` | All web requests of the gateway (`aiohttp`, `httpx`, `urllib`), and IRC with TLS |
 | `tokio-tungstenite` | All web sockets (`websockets`, and those of `aiohttp`) |
+| `flate2` with `zlib-rs` | The compression of web sockets (`permessage-deflate`). The part `zlib-rs` can limit the window as Hermes does, the usual part cannot. With it, all users of `flate2` in the program use `zlib-rs` |
 | `axum`, `hyper`, `matchit`, `tower-http` | The HTTP server for the API, the web hooks and the `hermes` program (`aiohttp.web`, `uvicorn`). `matchit` finds the function for an address, `tower-http` gives out files |
 | `async-compression`, `encoding_rs` | Compressed answers, and texts that are not UTF-8 |
 | `ipnet`, `dns-lookup`, `libc`, `socket2` | Private networks, the names of computers, and the options of a connection |
@@ -160,6 +161,7 @@ A library does the work wherever one can. Each library here was tried with a sma
 | `crates/delivery/src/delivery/voice/alike.rs`: how alike two texts are | `similar`, `difflib` | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
 | `crates/delivery/src/delivery/media/kinds.rs`: file endings for kinds of files | `mime_guess` 2.0 | Hermes has a short list of its own, and the result is the name of a file that people see |
 | All web requests | `reqwest` 0.13 | It fits, with a small addition in `crates/net` for the four time limits of `httpx`. So it does the work |
+| Compression of web sockets | `tokio-tungstenite` 0.30, `yawc` 0.5, `ferrum-anvil-tungstenite` 0.30, `ws-pmd` 0.1 | `tungstenite` has none. `yawc` ends a broken connection with other codes and texts than Hermes. The other two are a few weeks or months old, and almost nobody uses them. So `crates/net/src/deflate.rs` is an addition to `tungstenite`, and `flate2` compresses |
 | Redirects and `no_proxy` in `crates/net` | `reqwest` 0.13 | Hermes checks each redirect before the gateway follows it, and `reqwest` takes only a function that cannot wait for that. `reqwest` also reads `no_proxy` in another way than Python. So `reqwest` sends each request, and these two rules are ours |
 | The door to the dashboard in `crates/web-objects/src/asgi` | `claviron-asgi`, `gufi-asgi`, `parviocula`, `vetis-asgi` | The dashboard is an application of Python (ASGI). These crates put Python into the process of the gateway (`pyo3`), and here Python is a program of its own. `axum` takes the requests, and this code hands them on. `uvicorn-rs` is for applications in Rust |
 | Which addresses a link may lead to, in `crates/web-objects/src/url_safety.rs` | `ipnet` 2.12 | `IpAddr::is_global` of Rust is not stable yet. `ipnet` does the calculation, and the list of networks is the one of Python 3.14 |
