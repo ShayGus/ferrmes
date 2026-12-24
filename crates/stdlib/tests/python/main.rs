@@ -4,7 +4,6 @@
     clippy::unwrap_used,
     clippy::panic,
     clippy::too_many_lines,
-    clippy::cast_possible_truncation,
     reason = "this runs the pieces of the test, and a piece with other parts of Python must stop it"
 )]
 

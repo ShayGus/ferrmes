@@ -61,7 +61,7 @@ thread_local! {
     static HAS_LOOP: Cell<bool> = const { Cell::new(false) };
 }
 
-/// The methods that each object has, see [`World::common`].
+/// The methods that each object has.
 const COMMON: &[&str] = &[
     "__str__",
     "__repr__",
@@ -340,14 +340,10 @@ impl World {
                 args.items.insert(0, object.clone());
                 return work(args, self).await;
             }
-            let given = COMMON.contains(&name).then(|| args.clone());
-            let result = Arc::clone(target).call(name, args, self).await;
-            match (result, given) {
-                (Err(error), Some(args)) if error.is_no_field(target.class(), name) => {
-                    self.common(object, name, args).await
-                }
-                (result, _) => result,
+            if COMMON.contains(&name) && object.as_object::<Instance>().is_none() {
+                return self.common(object, name, args).await;
             }
+            Arc::clone(target).call(name, args, self).await
         })
     }
 
@@ -813,6 +809,11 @@ impl World {
         self.comes_from(&self.class_of(value), class)
     }
 
+    /// `isinstance(value, class)`, also for a tuple of classes.
+    pub async fn is_instance(&self, value: &Val, class: &Val) -> Result<bool> {
+        builtins::is_instance(value, class, self).await
+    }
+
     /// `issubclass(class, base)`.
     pub fn comes_from(&self, class: &str, base: &str) -> bool {
         if let Some(Native::Same(other)) = self.0.natives.get(base) {
@@ -1140,7 +1141,7 @@ impl World {
     }
 
     /// `next(steps, None)`, with `None` for the end.
-    pub(crate) async fn next(&self, steps: &Val) -> Result<Option<Val>> {
+    pub async fn next(&self, steps: &Val) -> Result<Option<Val>> {
         if let Some(steps) = steps.as_object::<Steps>() {
             return steps.next(Ok(Val::None)).await;
         }
@@ -1152,7 +1153,7 @@ impl World {
     }
 
     /// `iter(value)`.
-    pub(crate) async fn iterator(&self, value: &Val) -> Result {
+    pub async fn iterator(&self, value: &Val) -> Result {
         match types::items(value) {
             Some(items) => Ok(Items::of(items)),
             None if self.has(value, "__iter__").await => {

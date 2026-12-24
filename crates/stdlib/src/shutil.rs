@@ -280,7 +280,7 @@ impl Tree<'_> {
                     .world
                     .run(ignore, Args::new([text(&from), names]))
                     .await?;
-                self.world.items(&ignored).await?
+                World::items(self.world, &ignored).await?
             }
         };
         crate::os::make_all(&to, self.may_exist)?;

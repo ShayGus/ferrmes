@@ -20,8 +20,8 @@ pub struct ErrorObject {
     args: Mutex<Vec<Val>>,
     fields: Mutex<Vec<(String, Val)>>,
     cause: Mutex<Option<Error>>,
-    /// The own `str(error)`, see [`Error::with_text`].
-    text: Mutex<Option<String>>,
+    /// `str(error)` of a class that makes it from its fields.
+    text: Option<String>,
 }
 
 impl ErrorObject {
@@ -69,7 +69,7 @@ impl Error {
             args: Mutex::default(),
             fields: Mutex::default(),
             cause: Mutex::default(),
-            text: Mutex::default(),
+            text: None,
         };
         object.start(args);
         Self(Arc::new(object))
@@ -100,8 +100,10 @@ impl Error {
 
     /// Gives the error its own `str(error)`, for a class that makes it from its fields.
     #[must_use]
-    pub fn with_text(self, text: impl Into<String>) -> Self {
-        *lock(&self.0.text) = Some(text.into());
+    pub fn with_text(mut self, text: impl Into<String>) -> Self {
+        if let Some(error) = Arc::get_mut(&mut self.0) {
+            error.text = Some(text.into());
+        }
         self
     }
 
@@ -133,12 +135,6 @@ impl Error {
             let short = class.rsplit([':', '.']).next();
             short.unwrap_or(class).to_owned()
         }
-    }
-
-    /// Whether this is the error of [`Self::no_field`].
-    pub(crate) fn is_no_field(&self, class: &str, name: &str) -> bool {
-        self.class() == "builtins:AttributeError"
-            && self.text() == Self::no_field(class, name).text()
     }
 
     /// The module and the class.
@@ -195,7 +191,7 @@ impl Object for ErrorObject {
     }
 
     fn text(&self) -> Option<String> {
-        if let Some(text) = &*lock(&self.text) {
+        if let Some(text) = &self.text {
             return Some(text.clone());
         }
         if let (Some(number), Some(text)) = (self.get("errno"), self.get("strerror"))

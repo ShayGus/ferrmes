@@ -6,7 +6,11 @@
 //!
 //! A method of an object is a name too: `pathlib:Path.exists` gets the path as its first argument.
 
-#![allow(dead_code)]
+#![expect(
+    dead_code,
+    reason = "the parts for processes, JSON and patterns use them"
+)]
+
 mod arguments;
 mod clock;
 pub mod codec;

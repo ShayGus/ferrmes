@@ -993,8 +993,8 @@ fn not_made(_: &Args) -> Result<Val> {
 
 pub(crate) static NAMES: Names = &[
     ("os:fdopen", calls!(open)),
-    ("builtins:open", ferrmes_objects::Native::Same("io:open")),
     ("io:open", calls!(open)),
+    ("builtins:open", Native::Same("io:open")),
     (
         "io:StringIO",
         class!(&["io:TextIOBase"], quickly!(string_io)),

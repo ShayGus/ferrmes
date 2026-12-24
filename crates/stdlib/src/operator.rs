@@ -18,11 +18,14 @@ struct Slice {
 
 impl Slice {
     /// `slice.indices(count)`.
-    async fn of(slice: &Val, length: usize, world: &World) -> Result<Self> {
+    fn of(slice: &Val, length: usize) -> Result<Self> {
         let length = length as i128;
         let mut parts = [None; 3];
         for (part, name) in parts.iter_mut().zip(["start", "stop", "step"]) {
-            let value = world.get(slice, name).await?;
+            let value = match slice {
+                Val::Object(slice) => slice.get(name).unwrap_or_default(),
+                _ => Val::None,
+            };
             if !value.is_none() {
                 *part = Some(int_of(&value).ok_or_else(|| {
                     type_error("slice indices must be integers or None or have an __index__ method")
@@ -109,8 +112,7 @@ pub(crate) async fn item(value: &Val, index: &Val, world: &World) -> Result {
         Val::List(list) => {
             let items = list.items().clone();
             if is_slice {
-                return Ok(Slice::of(index, items.len(), world)
-                    .await?
+                return Ok(Slice::of(index, items.len())?
                     .take(&items)
                     .into_iter()
                     .collect());
@@ -119,25 +121,20 @@ pub(crate) async fn item(value: &Val, index: &Val, world: &World) -> Result {
         }
         Val::Tuple(items) => {
             if is_slice {
-                return Ok(Val::tuple(
-                    Slice::of(index, items.len(), world).await?.take(items),
-                ));
+                return Ok(Val::tuple(Slice::of(index, items.len())?.take(items)));
             }
             Ok(items[place(index, items.len(), "tuple")?].clone())
         }
         Val::Bytes(bytes) => {
             if is_slice {
-                return Ok(Slice::of(index, bytes.len(), world)
-                    .await?
-                    .take(bytes)
-                    .into());
+                return Ok(Slice::of(index, bytes.len())?.take(bytes).into());
             }
             Ok(bytes[place(index, bytes.len(), "byte")?].into())
         }
         Val::Text(text) => {
             let letters: Vec<_> = text.chars().collect();
             if is_slice {
-                let letters = Slice::of(index, letters.len(), world).await?.take(&letters);
+                let letters = Slice::of(index, letters.len())?.take(&letters);
                 return Ok(letters.into_iter().collect::<String>().into());
             }
             Ok(letters[place(index, letters.len(), "string")?]
@@ -165,7 +162,7 @@ pub(crate) async fn put(value: &Val, index: &Val, new: Val, world: &World) -> Re
         }
         Val::List(list) if is_slice(index) => {
             let length = list.items().len();
-            let slice = Slice::of(index, length, world).await?;
+            let slice = Slice::of(index, length)?;
             let new = world.items(&new).await?;
             if slice.step == 1 {
                 let start = usize::try_from(slice.start).unwrap_or_default();
@@ -222,7 +219,7 @@ pub(crate) async fn remove(value: &Val, index: &Val, world: &World) -> Result<()
         }
         Val::List(list) if is_slice(index) => {
             let length = list.items().len();
-            let slice = Slice::of(index, length, world).await?;
+            let slice = Slice::of(index, length)?;
             let mut places: Vec<_> = slice.places().collect();
             places.sort_unstable();
             for place in places.into_iter().rev() {
@@ -654,7 +651,8 @@ impl Object for Getter {
             let mut all = Vec::new();
             for name in &self.args.items {
                 all.push(if self.class == "operator:attrgetter" {
-                    world.get(object, &name.to_text()).await?
+                    let name = name.to_text();
+                    world.get(object, &name).await?
                 } else {
                     item(object, name, world).await?
                 });

@@ -183,13 +183,9 @@ impl Object for Path {
 
     /// A path is equal to another path, and never to a text.
     fn key(&self) -> Option<Val> {
-        // Python orders paths by their parts.
-        let parts = self.path.as_os_str().as_bytes().split(|byte| *byte == b'/');
-        let parts = parts.map(|part| Val::Bytes(Arc::from(part)));
-        Some(Val::tuple([
-            "pathlib:PurePosixPath".into(),
-            Val::tuple(parts),
-        ]))
+        let bytes = self.path.as_os_str().as_bytes();
+        let bytes = Val::Bytes(Arc::from(bytes));
+        Some(Val::tuple(["pathlib:PurePosixPath".into(), bytes]))
     }
 }
 
