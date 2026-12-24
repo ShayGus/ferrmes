@@ -5,6 +5,7 @@ mod asks;
 mod capable;
 mod fanout;
 mod lanes;
+mod microphone;
 mod older;
 mod replay;
 mod segments;
@@ -26,6 +27,10 @@ pub(super) const RULES: &[&[Rule]] = &[
     capable::RULES,
     fanout::RULES,
     lanes::RULES,
+    microphone::RULES[0],
+    microphone::RULES[1],
+    microphone::RULES[2],
+    microphone::RULES[3],
     older::RULES,
     replay::RULES,
     segments::RULES,

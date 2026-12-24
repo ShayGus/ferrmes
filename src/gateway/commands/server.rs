@@ -63,6 +63,12 @@ impl<'a> Request<'a> {
         self.params.get(name).unwrap_or(&Value::Null)
     }
 
+    /// `params.get(name, other)`.
+    pub(in crate::gateway) fn given(&self, name: &str, other: impl Into<Value>) -> Value {
+        let value = self.params.get(name).cloned();
+        value.unwrap_or_else(|| other.into())
+    }
+
     /// The text without the space around it, and an empty one where there is none.
     pub(in crate::gateway) fn text(&self, name: &str) -> String {
         let value = self.get(name);
