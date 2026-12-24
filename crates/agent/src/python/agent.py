@@ -67,7 +67,12 @@ class Changes:
     def __init__(self, line, gateway_os, ask, state):
         self.line, self.os = line, gateway_os
         self.ask, self.state = in_modules(ask), in_modules(state)
-        self.others = {"gateway.host_rendezvous": self._birth_of_the_gateway}
+        self.others = {
+            "gateway.host_rendezvous": self._birth_of_the_gateway,
+            "gateway.session_context": self._is_a_gateway,
+            "agent.onboarding_record": self._end_of_onboarding,
+            "tools.connectors.operation": self._change_of_a_connection,
+        }
         self.modules = self.ask.keys() | self.state.keys() | WITH_THE_PID_OF_THE_GATEWAY | self.others.keys()
 
     def install(self):
@@ -118,6 +123,21 @@ class Changes:
     def _birth_of_the_gateway(self, module):
         birth = module.process_create_time
         module.process_create_time = lambda pid=None: birth(self.os.getpid() if pid is None else pid)
+
+    # The gateway does these three at its start.
+
+    @staticmethod
+    def _is_a_gateway(module):
+        module.engage_session_context()
+
+    def _end_of_onboarding(self, module):
+        name = "tui_gateway.server:_broadcast_global_event"
+        module.on_ended(lambda ended: self.line.call(name, ("onboarding.ended", ended), {}))
+
+    def _change_of_a_connection(self, module):
+        operation, name = module.ConnectionOperation, "tui_gateway.methods_connectors:_connection_update"
+        operation.on_change = staticmethod(lambda *args, **named: self.line.call(name, args, named))
+        operation._update_hook_installed = True
 
 
 def in_modules(names):

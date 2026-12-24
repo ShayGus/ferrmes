@@ -429,29 +429,6 @@ impl Val {
     }
 }
 
-/// `repr` of bytes: the quote is `"` only when the bytes have a `'` and no `"`.
-fn bytes_repr(bytes: &[u8]) -> String {
-    let quote = if bytes.contains(&b'\'') && !bytes.contains(&b'"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut text = format!("b{quote}");
-    for byte in bytes {
-        match char::from(*byte) {
-            '\\' => text += "\\\\",
-            letter if letter == quote => text.extend(['\\', letter]),
-            '\t' => text += "\\t",
-            '\n' => text += "\\n",
-            '\r' => text += "\\r",
-            letter @ ' '..='~' => text.push(letter),
-            _ => text.extend(byte.escape_ascii().map(char::from)),
-        }
-    }
-    text.push(quote);
-    text
-}
-
 /// The text of an object whose class gives none.
 fn named(object: &Arc<dyn Object>) -> String {
     let class = object.class().replace(':', ".");
