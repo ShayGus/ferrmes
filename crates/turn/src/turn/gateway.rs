@@ -168,6 +168,7 @@ pub(super) const RULES: &[Rule] = &[
         let this = Live::argument(call, "self");
         // The handles that belong to the store of the chats stay open. The store closes them.
         let owned = this.child(OWNED).await?;
+        let owned = owned.map_or_else(|| json!([]), |owned| json!(owned));
         let known = json!({"owned": owned});
         let close = runner!("close_all_session_db_handles.<locals>._close");
         let close = this.callback(close, known, &["handle"]).await?;

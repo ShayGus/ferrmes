@@ -276,6 +276,10 @@ impl Object for Remote {
         })
     }
 
+    fn plain(&self) -> Option<Val> {
+        lock(&self.value).clone()
+    }
+
     /// A text or a number whose class is in Python is equal to the same text or number.
     fn key(&self) -> Option<Val> {
         let value = lock(&self.value).clone()?;

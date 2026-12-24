@@ -603,6 +603,28 @@ impl World {
         self.0.natives.contains_key(name)
     }
 
+    /// The Python program, for a function that the gateway shares with the agent.
+    pub(crate) fn outside_of_helper(&self, name: &str) -> Option<&Arc<dyn Outside>> {
+        self.0.outside.get().filter(|_| is_helper(name))
+    }
+
+    /// How a class of a library reads this field, which depends on the class or on the object.
+    pub(crate) fn field_of_class(&self, name: &str) -> Option<fn(&Val, &Self) -> Result> {
+        match self.0.natives.get(name)? {
+            Native::Field(read) => Some(*read),
+            _ => None,
+        }
+    }
+
+    /// An object of a class of Hermes before its `__init__`, as `Class.__new__(Class)` makes it.
+    pub fn new_object(&self, class: &str) -> Result {
+        let found = self.class(class);
+        let found = found.ok_or_else(|| {
+            Error::new("builtins:NameError", format!("there is no class {class}"))
+        })?;
+        Ok(Val::Object(Instance::empty(&found)))
+    }
+
     /// The function with this name. The store does not look whether there is one.
     pub fn function(&self, name: &str) -> Val {
         if self.0.natives.contains_key(name)
