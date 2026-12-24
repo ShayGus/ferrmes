@@ -81,6 +81,21 @@ pub(super) const RULES: &[Rule] = &[
         Step::Ok(one.any.ok(json!({"active_id": active})))
     }),
     project!("for_cwd", |one| one.of_folder()),
+    project!("update", |one| {
+        let names = ["name", "description", "icon", "color", "board_slug"];
+        one.change("update_project", None, one.picked(&names))
+    }),
+    project!("add_folder", |one| {
+        let is_first = one.any.is_set("is_primary");
+        let named = json!({"label": one.any.given("label"), "is_primary": is_first});
+        one.change("add_folder", Some(one.text("path")), named)
+    }),
+    project!("remove_folder", |one| {
+        one.change("remove_folder", Some(one.text("path")), json!({}))
+    }),
+    project!("set_primary", |one| {
+        one.change("set_primary", Some(one.text("path")), json!({}))
+    }),
     function!(
         "tui_gateway.methods_config:_.projects.discover_repos",
         |call| { found(&super::Request::of(&call)?).await }
@@ -179,24 +194,45 @@ impl<'a> Request<'a> {
         Ok(Some(names))
     }
 
+    /// These fields of the request, as arguments. It is `tui_gateway.methods_projects:_pick` of Hermes.
+    fn picked(&self, names: &[&str]) -> Value {
+        let field = |name: &&str| (name.to_string(), self.any.given(name).unwrap_or_default());
+        Value::Object(names.iter().map(field).collect())
+    }
+
+    /// Changes a project, and shows what it is then.
+    /// It is `tui_gateway.methods_projects:_register_project_mutator` of Hermes.
+    async fn change(&self, step: &str, path: Option<String>, named: Value) -> Step<Value> {
+        let id = self.id().await?;
+        let mut args = vec![json!(self.connection), id.clone()];
+        args.extend(path.map(Value::from));
+        self.projects(step)
+            .call_named::<Value>("", args, named)
+            .await?;
+        let project = self.projects("get_project");
+        let project = project.part_of("", (&self.connection, id)).await?;
+        Ok(self
+            .any
+            .ok(json!({"project": shown(Some(&project)).await?})))
+    }
+
     async fn create(&self) -> Step<Value> {
         let folders = self
             .any
             .given("folders")
             .filter(is_true)
             .unwrap_or_else(|| json!([]));
-        let mut named =
-            json!({"name": self.text("name"), "folders": folders, "agents": self.agents().await?});
-        for name in [
+        let mut named = self.picked(&[
             "slug",
             "primary_path",
             "description",
             "icon",
             "color",
             "board_slug",
-        ] {
-            named[name] = self.any.given(name).unwrap_or_default();
-        }
+        ]);
+        named["name"] = self.text("name").into();
+        named["folders"] = folders;
+        named["agents"] = json!(self.agents().await?);
         let id: Value = self
             .projects("create_project")
             .call_named("", [&self.connection], named)

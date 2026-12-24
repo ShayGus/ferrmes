@@ -91,7 +91,7 @@ class Snapshot:
     def __init__(self):
         self.modules, self.classes, self.functions, self.objects = {}, {}, {}, []
         self.numbers, self.kept = {}, []  # the number of each object, and the objects, so that Python does not use an id again
-        self.requests = {}  # the code of a function that answers a request of the terminal server, and the name of the request
+        self.requests = {}  # a function that answers a request of the terminal server, and the name of the request
         self.unknown = collections.Counter()
 
     @staticmethod
@@ -209,8 +209,8 @@ class Snapshot:
         if function.__module__ == "tui_gateway.server" and Path(code.co_filename).is_relative_to(HERMES):
             file = Path(code.co_filename).relative_to(HERMES).with_suffix("")
             name = f"{'.'.join(file.parts)}:{function.__qualname__}"
-        if code in self.requests:
-            return f"{name.partition(':')[0]}:_.{self.requests[code]}"
+        if function in self.requests:
+            return f"{name.partition(':')[0]}:_.{self.requests[function]}"
         if code.co_name == "<lambda>" and is_ours(function.__module__):
             line = [other for other in lambdas(code.co_filename) if other.co_firstlineno == code.co_firstlineno]
             place = line.index(code) + 1
@@ -251,11 +251,12 @@ class Snapshot:
         return value
 
     def find_requests(self):
-        """Most functions that answer a request have the name `_`, so the name of the request tells them apart."""
+        """Most functions that answer a request have the name `_`, so the name of the request tells them apart. A decorator
+        can have made functions around it."""
         def find(function, request):
-            code = function.__code__
-            if code.co_qualname in ("_", "body"):
-                self.requests.setdefault(code, request)
+            if function.__name__ in ("_", "body"):
+                self.requests[function] = request
+                return
             for cell in function.__closure__ or ():
                 if isinstance(cell.cell_contents, types.FunctionType):
                     find(cell.cell_contents, request)

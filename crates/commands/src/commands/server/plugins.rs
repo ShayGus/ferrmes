@@ -6,7 +6,10 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::{
-    super::step::{Step, new},
+    super::{
+        loose::to_text,
+        step::{Step, new, read, read_each},
+    },
     Request, install, manage,
 };
 use crate::{
@@ -49,6 +52,19 @@ pub(super) const RULES: &[Rule] = &[
             let titles = Live::argument(&call, "catalog_titles");
             servers(&titles, folder.filter(|_| is_portable), &key).await
         }
+    ),
+    function!(
+        "tui_gateway.methods_tools_plugin_servers:_server_identity",
+        |call| {
+            let any = Live::name(&call, "tools.mcp.transport:_interpolate_env_vars");
+            identity(&any, Live::optional(&call, "cfg"))
+                .await
+                .map(|items| json!(Tuple { items }))
+        }
+    ),
+    function!(
+        "tui_gateway.methods_plugin_catalog:_.plugins.catalog.lookup",
+        |call| { in_catalog(&Request::of(&call)?).await }
     ),
     function!("tui_gateway.methods_tools:_portable_server_names", |call| {
         let any = Live::name(&call, PLUGINS);
@@ -482,7 +498,7 @@ async fn own_tools(any: &Live<'_>) -> Step<BTreeSet<String>> {
 }
 
 /// It is `tui_gateway.methods_tools_plugin_servers:_portable_server_tools` of Hermes: the tools of the tool servers of
-/// each plugin. The settings of a server can hold a key, so they stay in Python.
+/// each plugin.
 async fn of_servers(any: &Live<'_>, manager: &Live<'_>) -> Step<Vec<(String, BTreeSet<String>)>> {
     let servers: Map<String, Value> = manager.call("get_portable_mcp_server_plugins", ()).await?;
     let mut all: Vec<(String, BTreeSet<String>)> = Vec::new();
@@ -542,4 +558,71 @@ async fn of_servers(any: &Live<'_>, manager: &Live<'_>) -> Step<Vec<(String, BTr
         }
     }
     Ok(all)
+}
+
+/// What a tool server runs: the program, its arguments and the address. Two entries with the same name can be two
+/// servers.
+async fn identity(
+    any: &Live<'_>,
+    settings: Option<Live<'_>>,
+) -> Step<(String, Tuple<Vec<String>>, String)> {
+    let settings = match settings {
+        Some(settings) if settings.is_one_of(&["builtins:dict"]).await? => json!(settings),
+        _ => json!({}),
+    };
+    // An entry can have the names of variables, such as `${KEY}`, in the place of their values.
+    let settings = any.part_of("", [settings]).await?;
+    let get = async |name: &str| settings.call::<Value>("get", [name]).await;
+    let text = |value: &Value| {
+        if is_true(value) {
+            to_text(value)
+        } else {
+            String::new()
+        }
+    };
+    let (program, args, address) = (get("command").await?, get("args").await?, get("url").await?);
+    let items = match args {
+        Value::Array(args) if !args.is_empty() => args.iter().map(to_text).collect(),
+        // Hermes takes no arguments for one argument, an empty tuple.
+        args if !is_true(&args) => vec!["()".to_owned()],
+        args => vec![to_text(&args)],
+    };
+    Ok((text(&program), Tuple { items }, text(&address)))
+}
+
+/// Whether the list of plugins has this name, and the entry. A plugin that the makers took off the list does not count.
+async fn in_catalog(request: &Request<'_>) -> Step<Value> {
+    let status = |status: &str| request.ok(json!({"status": status}));
+    let of = |name: &str| request.any.other(&format!("hermes_cli.{name}"));
+    let name = request.text("name");
+    let is_name = of("plugins_cmd_catalog:looks_like_catalog_name");
+    if !is_true(&is_name.call("", [&name]).await?) {
+        return Ok(status("invalid_name"));
+    }
+    let entries = of("plugin_catalog:load_catalog_live");
+    let entries = entries.part_of("", ()).await?;
+    let names = read_each::<Value>(&entries, &["name"]).await?;
+    if names.is_empty() {
+        return Ok(status("unavailable"));
+    }
+    let place = names.iter().position(|known| *known == name);
+    let Some(place) = place else {
+        return Ok(status("unknown"));
+    };
+    let entry = entries.part_of("__getitem__", [place]).await?;
+    let removed = of("plugin_catalog:resolved_removed_entries");
+    let removed = removed.part_of("", ()).await?;
+    for part in ["name", "repo"] {
+        let part = entry.part(part).await?;
+        let find = of("plugin_catalog:match_removed");
+        if let Some(found) = find.make("", (part, &removed)).await?
+            && found.is_true().await?
+        {
+            return Ok(status("unknown"));
+        }
+    }
+    let fields = ["name", "repo", "sha", "subdir", "tier"];
+    let Tuple { items }: Tuple<Vec<Value>> = read(&entry, &fields).await?;
+    let entry: Map<String, Value> = fields.map(str::to_owned).into_iter().zip(items).collect();
+    Ok(request.ok(json!({"status": "found", "entry": entry})))
 }
