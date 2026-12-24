@@ -98,8 +98,9 @@ class Fresh:
     """The helpers keep what they found out, such as the version of the program. The store must begin without it, as a new
     process does. So this remembers the names of each helper module just after it loaded, and puts them back."""
 
-    # Another module puts itself into this list while it loads.
-    STAYS = {("agent.onboarding_record", "_ended_listeners")}
+    # Other modules put themselves into these while they load.
+    STAYS = {("agent.onboarding_record", "_ended_listeners"), ("persistence.sqlite._backend", "_REPOSITORY_FACTORIES"),
+             ("persistence.sqlite._backend", "_CAPABILITY_OVERRIDES"), ("persistence.sqlite._holder", "_token_delta_applier")}
 
     def __init__(self):
         self.modules = {}
