@@ -69,20 +69,19 @@ fn is_here(part: &str) -> bool {
     chosen() == "all" || chosen().split(',').any(|chosen| chosen == part)
 }
 
-/// The modules and functions beside the gateway that the store always has.
-const WITH_THE_GATEWAY: [&str; 9] = [
+/// The modules beside the gateway that the store always has.
+const WITH_THE_GATEWAY: [&str; 7] = [
     "agent.secret_scope",
     "hermes_cli.config_backend_selection",
     "hermes_cli.config_model_section",
     "hermes_cli.config_read_errors",
-    "hermes_cli.observability.shared_metrics_gateway:records_delivery.<locals>.wrapper",
-    "hermes_cli.observability.shared_metrics_gateway:stops_reply_clock.<locals>.wrapper",
     "hermes_cli.profile_env",
     "logging",
     "logging.handlers",
 ];
 
-/// Whether the Python program has this module or function of Hermes.
+/// Whether the Python program has this module or function of Hermes. It cannot find a function that another function
+/// made (`<locals>`) by its name, so the store runs those that the gateway holds.
 fn is_left_out(name: &str) -> bool {
     static PART_OF: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
         let names = parts().into_iter().flat_map(|(part, lists)| {
@@ -98,9 +97,8 @@ fn is_left_out(name: &str) -> bool {
         .contains(&module.split('.').next().unwrap_or_default());
     chosen() != "all"
         && !is_of_gateway
-        && ![name, module]
-            .iter()
-            .any(|name| WITH_THE_GATEWAY.contains(name))
+        && !name.contains("<locals>")
+        && !WITH_THE_GATEWAY.contains(&module)
         && !PART_OF.get(module).is_some_and(|part| is_here(part))
 }
 
