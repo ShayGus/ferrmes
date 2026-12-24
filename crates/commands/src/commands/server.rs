@@ -3,17 +3,24 @@
 
 mod billing;
 mod browser;
+mod connector_rules;
 mod connectors;
 mod facts;
+mod first_run;
+mod install;
 mod keys;
 mod manage;
 mod mcp;
+mod numbers;
 mod oauth;
+mod pet_making;
 mod pets;
 mod plugins;
 mod recent;
+mod screen;
 mod small;
 mod trees;
+mod vault;
 
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -30,23 +37,29 @@ use crate::{
 
 pub(super) const OF_BILLING: &[Rule] = billing::RULES;
 pub(super) const OF_BROWSER: &[Rule] = browser::RULES;
+pub(super) const OF_CONNECTOR_RULES: &[Rule] = connector_rules::RULES;
 pub(super) const OF_CONNECTORS: &[Rule] = connectors::RULES;
 pub(super) const OF_FACTS: &[Rule] = facts::RULES;
+pub(super) const OF_FIRST_RUN: &[Rule] = first_run::RULES;
 pub(super) const OF_KEYS: &[Rule] = keys::RULES;
 pub(super) const OF_MANAGE: &[Rule] = manage::RULES;
 pub(super) const OF_MCP: &[Rule] = mcp::RULES;
+pub(super) const OF_NUMBERS: &[Rule] = numbers::RULES;
 pub(super) const OF_OAUTH: &[Rule] = oauth::RULES;
+pub(super) const OF_PET_MAKING: &[Rule] = pet_making::RULES;
 pub(super) const OF_PETS: &[Rule] = pets::RULES;
 pub(super) const OF_PLUGINS: &[Rule] = plugins::RULES;
 pub(super) const OF_RECENT: &[Rule] = recent::RULES;
+pub(super) const OF_SCREEN: &[Rule] = screen::RULES;
 pub(super) const OF_SMALL: &[Rule] = small::RULES;
 pub(super) const OF_TREES: &[Rule] = trees::RULES;
+pub(super) const OF_VAULT: &[Rule] = vault::RULES;
 
 /// A request of a terminal.
 pub struct Request<'a> {
     pub any: Live<'a>,
     pub id: Value,
-    params: Map<String, Value>,
+    pub(super) params: Map<String, Value>,
 }
 
 impl<'a> Request<'a> {
@@ -71,6 +84,7 @@ impl<'a> Request<'a> {
     }
 
     /// The text without the space around it, and an empty one where there is none.
+    /// It is `tui_gateway.methods_tools:_str_arg` of Hermes.
     pub fn text(&self, name: &str) -> String {
         let value = self.get(name);
         let value = if is_true(value) {
@@ -109,7 +123,7 @@ impl<'a> Request<'a> {
 }
 
 /// `int(value)`.
-fn whole(value: &Value) -> Step<i64> {
+pub(super) fn whole(value: &Value) -> Step<i64> {
     python::whole_number(value).ok_or_else(|| {
         let text = python::repr(value);
         let error = format!("invalid literal for int() with base 10: {text}");
