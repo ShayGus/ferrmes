@@ -246,7 +246,7 @@ fn cut(text: String, limit: usize) -> String {
 const LIMIT: usize = 240;
 
 /// The name of a person for `[name]` in front of a text. It cannot end the brackets, and it cannot add an id.
-pub(super) fn safe_name(name: &str) -> String {
+pub(in crate::gateway) fn safe_name(name: &str) -> String {
     let name = one_line(name, LIMIT).replace(['[', ']', '|'], "");
     words(&name).collect::<Vec<_>>().join(" ")
 }

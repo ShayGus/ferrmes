@@ -43,7 +43,15 @@ use values::Object;
 /// The functions of each part of the gateway. A part has one list for each of its files.
 pub(super) const PIECES: &[&[&[Rule]]] = &[
     access::RULES,
-    apps::RULES,
+    apps::discord::RULES,
+    apps::google_chat::RULES,
+    &[apps::irc::RULES],
+    apps::line::RULES,
+    apps::matrix::RULES,
+    &[apps::ntfy::RULES],
+    apps::slack::RULES,
+    &[apps::sms::RULES],
+    apps::teams::RULES,
     automation::RULES,
     busy::RULES,
     clients::RULES,

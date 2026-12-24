@@ -16,7 +16,7 @@ pub(super) mod adapters;
 mod admit;
 mod allowed;
 mod app_list;
-mod app_text;
+pub(super) mod app_text;
 mod app_work;
 mod approvals;
 pub(super) mod ask;

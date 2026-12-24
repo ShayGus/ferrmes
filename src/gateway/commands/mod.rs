@@ -22,6 +22,8 @@ macro_rules! function {
     };
 }
 
+pub(super) use function;
+
 mod agents;
 mod app_model;
 mod approval;

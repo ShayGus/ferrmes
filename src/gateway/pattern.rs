@@ -81,6 +81,11 @@ impl Pattern {
         self.find(text).is_some()
     }
 
+    /// `pattern.search(text, from)`.
+    pub(super) fn first_from<'t>(&self, text: &'t str, from: usize) -> Option<Captures<'t>> {
+        self.anywhere().captures_from_pos(text, from).ok().flatten()
+    }
+
     /// `pattern.match(text, at)`: the pattern begins exactly there.
     pub(super) fn fits_at<'t>(&self, text: &'t str, at: usize) -> Option<Captures<'t>> {
         self.at_start

@@ -10,7 +10,7 @@ use crate::gateway::{
 };
 
 /// The text of `str(value or "")`.
-pub(super) fn text(value: &Value) -> String {
+pub(in crate::gateway) fn text(value: &Value) -> String {
     if is_true(value) {
         to_text(value)
     } else {
@@ -19,12 +19,12 @@ pub(super) fn text(value: &Value) -> String {
 }
 
 /// The text of `str(value)` where the value is no list and no dictionary.
-pub(super) fn to_text(value: &Value) -> String {
+pub(in crate::gateway) fn to_text(value: &Value) -> String {
     values::to_text(value).unwrap_or_else(|| value.to_string())
 }
 
 /// The value itself, and for a member of an enumeration its value. In Python a `StrEnum` member is equal to its text.
-pub(super) fn plain(value: &Value) -> &Value {
+pub(in crate::gateway) fn plain(value: &Value) -> &Value {
     match value.get("$enum") {
         Some(_) => &value["v"],
         None => value,
@@ -32,12 +32,12 @@ pub(super) fn plain(value: &Value) -> &Value {
 }
 
 /// Whether it is a text of Python, also one that Rust cannot hold.
-pub(super) fn is_text(value: &Value) -> bool {
+pub(in crate::gateway) fn is_text(value: &Value) -> bool {
     value.is_string() || value.get("$codes").is_some()
 }
 
 /// A number with a point, also `inf` and `nan`, which JSON does not have.
-pub(super) struct Float(pub f64);
+pub(in crate::gateway) struct Float(pub f64);
 
 impl<'de> Deserialize<'de> for Float {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
@@ -52,14 +52,14 @@ impl<'de> Deserialize<'de> for Float {
 }
 
 /// A text without the space around it. Another kind of value is an empty text.
-pub(super) fn clean(value: &Value) -> String {
+pub(in crate::gateway) fn clean(value: &Value) -> String {
     value
         .as_str()
         .map_or_else(String::new, |text| strip(text).to_owned())
 }
 
 /// The number of `int(value)`, or 0 where Python has none.
-pub(super) fn whole(value: &Value) -> i64 {
+pub(in crate::gateway) fn whole(value: &Value) -> i64 {
     match value {
         Value::Bool(is_one) => i64::from(*is_one),
         #[allow(
@@ -92,7 +92,7 @@ pub(in crate::gateway) fn grouped(number: i64) -> String {
 }
 
 /// A field that is a text or `None`. Some tests and old files have a number there.
-pub(super) fn optional_text<'de, D: Deserializer<'de>>(
+pub(in crate::gateway) fn optional_text<'de, D: Deserializer<'de>>(
     from: D,
 ) -> Result<Option<String>, D::Error> {
     Ok(match Value::deserialize(from)? {
@@ -103,12 +103,12 @@ pub(super) fn optional_text<'de, D: Deserializer<'de>>(
 }
 
 /// A field that counts as `true` or as `false`.
-pub(super) fn truth<'de, D: Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
+pub(in crate::gateway) fn truth<'de, D: Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
     Value::deserialize(from).map(|value| is_true(&value))
 }
 
 /// The pairs of a plain dictionary. Another kind of value has none.
-pub(super) fn dict(value: &Value) -> Option<&Map<String, Value>> {
+pub(in crate::gateway) fn dict(value: &Value) -> Option<&Map<String, Value>> {
     let has_tag = |pairs: &Map<_, _>| {
         pairs
             .keys()
@@ -121,14 +121,14 @@ pub(super) fn dict(value: &Value) -> Option<&Map<String, Value>> {
 /// The members of a list, a tuple or a set, where it does not matter which one it is.
 #[derive(Deserialize)]
 #[serde(untagged)]
-pub(super) enum Items<T> {
+pub(in crate::gateway) enum Items<T> {
     List(Vec<T>),
     Tuple(Tuple<Vec<T>>),
     Set(Set<T>),
 }
 
 impl<T> Items<T> {
-    pub(super) fn into_vec(self) -> Vec<T> {
+    pub(in crate::gateway) fn into_vec(self) -> Vec<T> {
         match self {
             Self::List(items) | Self::Tuple(Tuple { items }) | Self::Set(Set { items, .. }) => {
                 items
@@ -140,7 +140,7 @@ impl<T> Items<T> {
 /// The pairs of a dictionary, in their order. The keys can be any value.
 #[derive(Deserialize)]
 #[serde(untagged)]
-pub(super) enum Pairs<K, V> {
+pub(in crate::gateway) enum Pairs<K, V> {
     Any(AnyKeys<K, V>),
     /// Without a pair it has the form of a plain JSON object.
     Empty(Nothing),
@@ -148,17 +148,17 @@ pub(super) enum Pairs<K, V> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct AnyKeys<K, V> {
+pub(in crate::gateway) struct AnyKeys<K, V> {
     #[serde(rename = "$map")]
     pairs: Vec<(K, V)>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Nothing {}
+pub(in crate::gateway) struct Nothing {}
 
 impl<K, V> Pairs<K, V> {
-    pub(super) fn into_vec(self) -> Vec<(K, V)> {
+    pub(in crate::gateway) fn into_vec(self) -> Vec<(K, V)> {
         match self {
             Self::Any(AnyKeys { pairs }) => pairs,
             Self::Empty(Nothing {}) => Vec::new(),
@@ -167,7 +167,7 @@ impl<K, V> Pairs<K, V> {
 }
 
 /// The lines of `str.splitlines()`. Python ends a line at more signs than Rust.
-pub(super) fn split_lines(text: &str) -> Vec<&str> {
+pub(in crate::gateway) fn split_lines(text: &str) -> Vec<&str> {
     let mut lines = Vec::new();
     let mut rest = text;
     while !rest.is_empty() {
@@ -184,7 +184,7 @@ pub(super) fn split_lines(text: &str) -> Vec<&str> {
 }
 
 /// Whether the value of a field `platform` means a client of this computer, such as the terminal, and no chat app.
-pub(super) fn is_local(app: &Value) -> bool {
+pub(in crate::gateway) fn is_local(app: &Value) -> bool {
     app["$enum"] == "gateway.config:Platform" && app["v"] == "local"
 }
 

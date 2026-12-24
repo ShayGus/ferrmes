@@ -49,6 +49,7 @@ import socket
 import sys
 import types
 # Some tests replace functions of the standard library. These names keep the real ones.
+from _thread import get_ident
 from os import environ, getpid, getpid as here
 from queue import SimpleQueue
 
@@ -211,7 +212,8 @@ class Rules:
     def __init__(self, table, send, channels=()):
         """`table` has the functions of Rust, each with its `needs`, `in_step` and `kept`, see `Rule` in `mod.rs`. `send`
         takes a message for Rust. `channels` are the numbers of the connections for `Channel`."""
-        self.table, self.send, self.free = table, send, []
+        self.table, self.write, self.free = table, send, []
+        self.busy = set()  # the threads that send or receive now
         self.free += [Channel(self.free, number) for number in channels]
         self.calls, self.numbers = {}, itertools.count(1)
         self.python = {}  # the functions with their own code
@@ -267,8 +269,19 @@ class Rules:
 
     # The calls.
 
+    def send(self, message):
+        thread = get_ident()
+        is_free = thread not in self.busy
+        self.busy.add(thread)
+        try:
+            self.write(message)
+        finally:
+            if is_free:
+                self.busy.discard(thread)
+
     def receive(self, message):
         """Takes a message from Rust. It can come from any thread."""
+        self.busy.add(get_ident())
         if put := self.calls.get(message["id"]):
             put(message)
 
@@ -281,6 +294,10 @@ class Rules:
 
     def ask(self, name, args, home):
         """The call of a plain function. `home` has the names that it sees."""
+        if get_ident() in self.busy:
+            # Python can remove an old object at any place, also in the middle of `send`, and then call its last function.
+            # That one cannot wait here for an answer of Rust.
+            return self.not_in_rust(name, args, home)
         values = Values(args, home)
         with self.way() as way:
             number = self._start(name, args, values, way)
@@ -356,6 +373,7 @@ class Rules:
                     self.send({"id": number, "cancel": True})  # the second one ends the work at once
                     raise
                 if "cancelled" in message:
+                    message["error"] = {"$": "asyncio:CancelledError", "args": []}  # for the open scopes
                     # As in Python, the end of a function comes after the end of the ones that it waited for.
                     for task in tasks.values():
                         if not task.cancelling():

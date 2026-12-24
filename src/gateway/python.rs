@@ -222,7 +222,7 @@ pub(super) fn float_text(number: f64) -> String {
     }
 }
 
-/// Whether `value` is true in an `if`.
+/// Whether `value` is true in an `if`. An empty tuple or set of Python comes with its mark, see `rules/values.rs`.
 pub(super) fn is_true(value: &Value) -> bool {
     match value {
         Value::Null => false,
@@ -230,7 +230,12 @@ pub(super) fn is_true(value: &Value) -> bool {
         Value::Number(number) => number.as_f64() != Some(0.0),
         Value::String(text) => !text.is_empty(),
         Value::Array(items) => !items.is_empty(),
-        Value::Object(map) => !map.is_empty(),
+        Value::Object(map) => match map.iter().next() {
+            Some((mark, inside)) if ["$tuple", "$set", "$map", "$bytes"].contains(&&**mark) => {
+                is_true(inside)
+            }
+            first => first.is_some(),
+        },
     }
 }
 
@@ -624,6 +629,8 @@ mod tests {
             (json!("0"), true),
             (json!([[]]), true),
             (json!({}), false),
+            (json!({"$set": []}), false),
+            (json!({"$tuple": [0]}), true),
         ] {
             assert_eq!(is_true(&value), truth, "{value}");
         }

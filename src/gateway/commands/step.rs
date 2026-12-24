@@ -44,7 +44,10 @@ pub(in crate::gateway) async fn each<'a>(
 }
 
 /// Two or more fields of an object, in one step. Their type is a tuple.
-pub(super) async fn read<T: DeserializeOwned>(thing: &Live<'_>, names: &[&str]) -> Step<T> {
+pub(in crate::gateway) async fn read<T: DeserializeOwned>(
+    thing: &Live<'_>,
+    names: &[&str],
+) -> Step<T> {
     let get = thing
         .other("operator:attrgetter")
         .part_of("", names)
@@ -53,7 +56,7 @@ pub(super) async fn read<T: DeserializeOwned>(thing: &Live<'_>, names: &[&str]) 
 }
 
 /// Two or more fields of each of the objects in a list, in one step. Their type is a tuple.
-pub(super) async fn read_each<T: DeserializeOwned>(
+pub(in crate::gateway) async fn read_each<T: DeserializeOwned>(
     things: &Live<'_>,
     names: &[&str],
 ) -> Step<Vec<T>> {
@@ -64,7 +67,7 @@ pub(super) async fn read_each<T: DeserializeOwned>(
 
 /// A new object of Python as an argument, for example of a class or of a function such as `builtins:map`.
 /// `args` is a tuple or a list.
-pub(super) fn new(class: &str, args: impl Serialize, named: impl Serialize) -> Value {
+pub(in crate::gateway) fn new(class: &str, args: impl Serialize, named: impl Serialize) -> Value {
     let args = match json!(args) {
         Value::Null => json!([]),
         args => args,
@@ -73,7 +76,7 @@ pub(super) fn new(class: &str, args: impl Serialize, named: impl Serialize) -> V
 }
 
 /// The lock in this field of the owner. The first one who asks for it makes it.
-pub(super) async fn lock<'a>(owner: &Live<'a>, name: &str) -> Step<Live<'a>> {
+pub(in crate::gateway) async fn lock<'a>(owner: &Live<'a>, name: &str) -> Step<Live<'a>> {
     if let Some(lock) = owner.child(name).await? {
         return Ok(lock);
     }
