@@ -2,38 +2,51 @@
 
 use std::{
     collections::HashMap,
-    env, fs,
+    env, io,
     path::PathBuf,
-    sync::{Arc, LazyLock, Mutex, PoisonError},
+    sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError},
     time::Duration,
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use cookie_store::{CookieStore, RawCookie};
-use futures_util::future::BoxFuture;
+use futures_util::{TryStreamExt, future::BoxFuture, stream};
+use http_body_util::BodyDataStream;
 use hyper::{
-    HeaderMap, Method, StatusCode, Uri,
+    HeaderMap, Method, StatusCode,
     body::Incoming,
     client::conn::http1,
     ext::ReasonPhrase,
     header::{self, HeaderName, HeaderValue},
+    rt::{Read, Write},
 };
-use hyper_util::rt::TokioIo;
+use hyper_rustls::HttpsConnector;
+use hyper_util::client::legacy::connect::HttpConnector;
+use netrc::Netrc;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use reqwest::{
+    RequestBuilder,
+    cookie::{CookieStore, Jar},
+    redirect::Policy,
+    retry,
+};
 use serde::Serialize;
-use tokio::time::{Instant, timeout, timeout_at};
-use tokio_util::task::AbortOnDropHandle;
+use tokio::{
+    sync::{OwnedSemaphorePermit, Semaphore},
+    time::{Instant, timeout, timeout_at},
+};
+use tokio_rustls::rustls::ClientConfig;
+use tower_layer::layer_fn;
+use tower_service::Service;
 use url::{Host, Position, Url};
 
 use super::{
-    activity::{Activity, Watched, of_hyper},
-    body::{Body, Form, Frames},
-    connect::{Dial, KeepAlive, Lookup, Refusal, Target, late},
+    activity::Activity,
+    body::{Body, Form, Frames, Pieces},
+    connect::{Connector, KeepAlive, Lookup, Refusal, Target, WAY, Way, late},
     environment::var,
     error::{ErrorKind, Library, WebError},
-    pool::{Connection, Key, Lease, Pool},
     proxy::{Proxies, Proxy},
-    reply::Reply,
+    reply::{Reply, without_answer},
     trust::Trust,
 };
 use ferrmes_base::python::{json_compact_line, json_dumps};
@@ -113,7 +126,7 @@ pub struct Options {
     pub keep_alive: Option<KeepAlive>,
     /// The most requests at the same time.
     pub max_connections: Option<usize>,
-    /// The most connections that wait for a request.
+    /// The most connections to one server that wait for a request.
     pub max_idle: Option<usize>,
     /// So long a connection waits for its next request.
     pub idle_for: Option<Duration>,
@@ -124,6 +137,8 @@ pub struct Options {
 /// `httpx` and `aiohttp` stop here on their own.
 const MOST_REDIRECTS_OF_HTTPX: usize = 20;
 const MOST_REDIRECTS_OF_AIOHTTP: usize = 10;
+/// So long the proxy has for the number of its refusal, if the client has no limit.
+const ASK_AGAIN: Duration = Duration::from_secs(5);
 
 impl Options {
     pub fn new(library: Library) -> Self {
@@ -169,10 +184,14 @@ impl Options {
     }
 
     pub fn build(self) -> Client {
-        let pool = Pool::new(self.max_connections, self.max_idle, self.idle_for);
+        let most = self.max_connections;
         Client(Arc::new(Inner {
-            cookies: Mutex::default(),
-            pool,
+            clients: Mutex::default(),
+            places: most.map(|most| Arc::new(Semaphore::new(most.min(Semaphore::MAX_PERMITS)))),
+            cookies: Arc::new(Cookies {
+                library: self.library,
+                jar: Jar::default(),
+            }),
             options: self,
         }))
     }
@@ -193,8 +212,35 @@ pub struct Client(Arc<Inner>);
 
 struct Inner {
     options: Options,
-    pool: Arc<Pool>,
-    cookies: Mutex<CookieStore>,
+    /// `reqwest` has the proxy in the client, and here a request can choose it.
+    clients: Mutex<HashMap<Option<Proxy>, reqwest::Client>>,
+    /// How many requests can run at the same time.
+    places: Option<Arc<Semaphore>>,
+    cookies: Arc<Cookies>,
+}
+
+/// `aiohttp` has no cookies for a server without a name.
+struct Cookies {
+    library: Library,
+    jar: Jar,
+}
+
+impl Cookies {
+    fn has(&self, url: &Url) -> bool {
+        self.library == Library::Httpx || matches!(url.host(), Some(Host::Domain(_)))
+    }
+}
+
+impl CookieStore for Cookies {
+    fn set_cookies(&self, lines: &mut dyn Iterator<Item = &HeaderValue>, url: &Url) {
+        if self.has(url) {
+            self.jar.set_cookies(lines, url);
+        }
+    }
+
+    fn cookies(&self, url: &Url) -> Option<HeaderValue> {
+        self.jar.cookies(url).filter(|_| self.has(url))
+    }
 }
 
 impl Client {
@@ -243,235 +289,308 @@ impl Client {
 
     /// Closes the connections that no request uses.
     pub fn close(&self) {
-        self.0.pool.close();
+        self.clients().clear();
     }
 
-    pub(super) fn dial(&self) -> Dial {
-        let options = &self.0.options;
-        Dial {
-            library: options.library,
-            trust: options.trust.clone(),
-            lookup: options.lookup.clone(),
-            keep_alive: options.keep_alive,
+    fn clients(&self) -> MutexGuard<'_, HashMap<Option<Proxy>, reqwest::Client>> {
+        self.0
+            .clients
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    async fn trusted(&self) -> Result<Arc<ClientConfig>, WebError> {
+        let trust = self.0.options.trust.clone();
+        // The first time, this reads the certificates of the system.
+        let read = tokio::task::spawn_blocking(move || trust.config()).await;
+        let read = read.map_err(|error| {
+            let text = "The certificates were not read";
+            self.error(ErrorKind::Other, text).because(error)
+        })?;
+        read.map_err(|error| self.error(ErrorKind::Tls, error.to_string()).because(error))
+    }
+
+    /// The client of `reqwest` for this proxy, without what `aiohttp` and `httpx` do in another way: redirects, and the
+    /// headers of a packed body.
+    async fn http(&self, proxy: Option<&Proxy>) -> Result<reqwest::Client, WebError> {
+        let proxy = proxy.cloned();
+        if let Some(known) = self.clients().get(&proxy) {
+            return Ok(known.clone());
         }
+        let options = &self.0.options;
+        let tls = self.trusted().await?;
+        let keep = options.keep_alive;
+        let mut builder = reqwest::Client::builder()
+            .tls_backend_preconfigured(Arc::unwrap_or_clone(tls))
+            .dns_resolver(options.lookup.clone())
+            .connector_layer(layer_fn(Connector::new))
+            .http1_only()
+            .http1_title_case_headers()
+            .redirect(Policy::none())
+            .retry(retry::never())
+            .no_gzip()
+            .no_brotli()
+            .no_deflate()
+            .no_zstd()
+            .no_proxy()
+            .pool_idle_timeout(options.idle_for)
+            .pool_max_idle_per_host(options.max_idle.unwrap_or(usize::MAX))
+            .tcp_keepalive(keep.map(|keep| keep.idle))
+            .tcp_keepalive_interval(keep.map(|keep| keep.interval))
+            .tcp_keepalive_retries(keep.map(|keep| keep.count))
+            .tcp_user_timeout(None);
+        if options.has_cookies {
+            builder = builder.cookie_provider(Arc::clone(&self.0.cookies));
+        }
+        let wrong = |error: reqwest::Error| {
+            self.error(ErrorKind::Address, "Invalid proxy URL")
+                .because(error)
+        };
+        if let Some(proxy) = &proxy {
+            builder = builder.proxy(proxy.for_reqwest().map_err(wrong)?);
+        }
+        let new = builder.build().map_err(wrong)?;
+        Ok(self.clients().entry(proxy).or_insert(new).clone())
     }
 
     fn error(&self, kind: ErrorKind, text: impl Into<String>) -> WebError {
         WebError::new(self.library(), kind, text)
     }
 
-    /// The cookies for this address. `aiohttp` has none for a server without a name.
-    fn cookies(&self, url: &Url) -> Option<HeaderValue> {
-        if !self.has_cookies(url) {
-            return None;
-        }
-        let known = self
-            .0
-            .cookies
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let pairs: Vec<_> = known
-            .get_request_values(url)
-            .map(|(name, value)| format!("{name}={value}"))
-            .collect();
-        let line = (!pairs.is_empty()).then(|| pairs.join("; "))?;
-        HeaderValue::from_str(&line).ok()
-    }
-
-    fn has_cookies(&self, url: &Url) -> bool {
-        let is_name = matches!(url.host(), Some(Host::Domain(_)));
-        self.0.options.has_cookies && (is_name || self.library() == Library::Httpx)
-    }
-
-    fn save_cookies(&self, url: &Url, headers: &HeaderMap) {
-        if !headers.contains_key(header::SET_COOKIE) || !self.has_cookies(url) {
-            return;
-        }
-        let lines = headers
-            .get_all(header::SET_COOKIE)
-            .iter()
-            .filter_map(|line| line.to_str().ok());
-        let cookies: Vec<_> = lines
-            .filter_map(|line| RawCookie::parse(line.to_owned()).ok())
-            .collect();
-        let mut known = self
-            .0
-            .cookies
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        known.store_response_cookies(cookies.into_iter(), url);
-    }
-
-    /// Opens a connection that no other request uses.
-    pub(super) async fn open(&self, key: &Key, limits: &Timeouts) -> Result<Connection, WebError> {
-        let (target, proxy) = key;
-        let shown = shown(target);
-        let wire = self
-            .dial()
-            .open(target, proxy.as_ref(), limits, &shown)
-            .await?;
-        let activity = Activity::new();
-        let wire = TokioIo::new(Watched::new(wire, Arc::clone(&activity)));
-        let shaken = http1::Builder::new()
-            .title_case_headers(true)
-            .handshake(wire)
-            .await;
-        let (sender, connection) =
-            shaken.map_err(|error| of_hyper(self.library(), &error, None).because(error))?;
-        let runs = tokio::spawn(async move {
-            // An error also comes to the request itself, which tells it.
-            if let Err(error) = connection.with_upgrades().await {
-                tracing::trace!("A connection ended: {error}");
-            }
-        });
-        Ok(Connection {
-            sender,
-            activity,
-            runs: AbortOnDropHandle::new(runs),
-        })
-    }
-
     /// One request and the head of its answer, without redirects.
-    async fn once(&self, ask: &Ask<'_>) -> Result<(hyper::Response<Incoming>, Lease), WebError> {
+    async fn once(&self, ask: &Ask<'_>) -> Result<Answer, WebError> {
         let library = self.library();
         let limits = ask.timeouts;
-        let key: Key = match false_host(ask.url) {
-            Some(place) => {
-                let place = target_of(library, &place)?;
-                let is_false = true;
-                (Target { is_false, ..place }, None)
-            }
-            None => (
-                target_of(library, ask.url)?,
-                ask.proxies.find(library, ask.url)?,
-            ),
+        let is_false = false_host(ask.url);
+        let mut url = ask.url.clone();
+        let is_ready = match url.scheme() {
+            "ws" => url.set_scheme("http"),
+            "wss" => url.set_scheme("https"),
+            _ => Ok(()),
         };
-        let place = match &self.0.pool.places {
-            Some(places) => {
-                let place = Arc::clone(places).acquire_owned();
-                let place = match limits.pool {
-                    Some(limit) => timeout(limit, place).await.map_err(|_| {
-                        self.error(
-                            ErrorKind::PoolTimeout,
-                            late(library, ErrorKind::PoolTimeout, ""),
-                        )
-                    })?,
-                    None => place.await,
-                };
-                Some(place.map_err(|error| {
-                    self.error(ErrorKind::Other, "The client is closed")
-                        .because(error)
-                })?)
-            }
-            None => None,
+        // The login goes into a header.
+        let is_ready = is_ready
+            .and_then(|()| url.set_username(""))
+            .and_then(|()| url.set_password(None))
+            .and_then(|()| match &is_false {
+                Some(place) => {
+                    url.set_scheme(place.scheme())?;
+                    url.set_host(place.host_str()).map_err(|_| ())?;
+                    url.set_port(place.port())
+                }
+                None => Ok(()),
+            });
+        is_ready.map_err(|()| self.error(ErrorKind::Address, "Invalid URL"))?;
+        let target = target_of(library, &url, is_false.is_some())?;
+        let proxy = match is_false {
+            Some(_) => None,
+            None => ask.proxies.find(library, ask.url)?,
         };
-        // A stream cannot go out a second time, so it does not take a connection that the server may have closed.
-        let mut may_reuse = !matches!(ask.body, Body::Stream(_));
+        let place = self.place(limits.pool).await?;
+        let http = self.http(proxy.as_ref()).await?;
+        let mut is_first = true;
         loop {
-            let kept = if may_reuse {
-                self.0.pool.take(&key)
-            } else {
-                None
-            };
-            let is_kept = kept.is_some();
-            let mut connection = match kept {
-                Some(connection) => connection,
-                None => self.open(&key, limits).await?,
-            };
-            connection.activity.begin();
-            let request = self.message(ask, &key, &connection.activity).await?;
-            let sending = connection.sender.try_send_request(request);
-            let stopped = connection.activity.stops(limits.read, limits.write);
+            let way = Arc::new(Way {
+                library,
+                target: target.clone(),
+                proxy: proxy.clone(),
+                limit: limits.connect,
+                activity: Activity::new(!ask.body.is_empty()),
+                tried: OnceLock::new(),
+            });
+            self.0.options.lookup.allows(&way).await?;
+            let request = self.message(&http, ask, &url, &way.activity).await?;
+            let sending = WAY.scope(Arc::clone(&way), async {
+                if let Some(proxy) = way.needs_tunnel() {
+                    self.through_tunnel(&way, proxy, request).await
+                } else {
+                    http.execute(request).await.map_err(|error| {
+                        if error.is_connect() {
+                            way.failed(error)
+                        } else {
+                            without_answer(library, error)
+                        }
+                    })
+                }
+            });
             let sent = tokio::select! {
                 sent = sending => sent,
-                kind = stopped => return Err(self.error(kind, late(library, kind, ""))),
-            };
-            let mut failed = match sent {
-                Ok(answer) => {
-                    return Ok((
-                        answer,
-                        Lease {
-                            pool: Arc::clone(&self.0.pool),
-                            key,
-                            connection,
-                            _place: place,
-                        },
-                    ));
+                kind = way.activity.stops(limits.read, limits.write) => {
+                    return Err(self.error(kind, late(library, kind, "")));
                 }
-                Err(failed) => failed,
             };
-            // The server closed the old connection at the same moment, and the request never went out.
-            let was_not_sent = failed.take_message().is_some();
-            let error = failed.into_error();
-            let known = of_hyper(library, &error, Some(&connection.activity)).because(error);
-            // `aiohttp` also repeats a request that changes nothing.
+            let error = match sent {
+                Ok(answer) => {
+                    return Ok(Answer { answer, place });
+                }
+                Err(error) => error,
+            };
+            if error.kind() == ErrorKind::Proxy && error.status().is_none() {
+                return Err(self.asked_again(&http, &way, error).await);
+            }
+            // The server closed the old connection at the same moment. `reqwest` repeats a request that never went out,
+            // and `aiohttp` also one that changes nothing.
             let is_harmless = library == Library::Aiohttp
                 && ask.method.is_idempotent()
-                && matches!(known.kind(), ErrorKind::Disconnected | ErrorKind::Read);
-            if is_kept && (was_not_sent || is_harmless) {
-                may_reuse = was_not_sent;
+                && matches!(error.kind(), ErrorKind::Disconnected | ErrorKind::Read);
+            if is_first && is_harmless && !way.activity.is_new() {
+                is_first = false;
                 continue;
             }
-            return Err(known);
+            return Err(error);
         }
+    }
+
+    /// Waits until the client has room for one more request.
+    async fn place(
+        &self,
+        limit: Option<Duration>,
+    ) -> Result<Option<OwnedSemaphorePermit>, WebError> {
+        let Some(places) = &self.0.places else {
+            return Ok(None);
+        };
+        let place = Arc::clone(places).acquire_owned();
+        let place = match limit {
+            Some(limit) => timeout(limit, place).await.map_err(|_| {
+                let kind = ErrorKind::PoolTimeout;
+                self.error(kind, late(self.library(), kind, ""))
+            })?,
+            None => place.await,
+        };
+        let closed = |error| {
+            self.error(ErrorKind::Other, "The client is closed")
+                .because(error)
+        };
+        place.map(Some).map_err(closed)
+    }
+
+    /// `reqwest` does not say with which status the proxy refused, so this asks the proxy one more time.
+    async fn asked_again(
+        &self,
+        http: &reqwest::Client,
+        way: &Arc<Way>,
+        error: WebError,
+    ) -> WebError {
+        // For an address without TLS, `reqwest` gives the request itself to the proxy.
+        let place = way.target.shown().replacen("https:", "http:", 1);
+        let Ok(place) = read_url(way.library, &place) else {
+            return error;
+        };
+        let asked = http.execute(reqwest::Request::new(Method::CONNECT, place));
+        let asked = WAY.scope(Arc::clone(way), asked);
+        match timeout(way.limit.unwrap_or(ASK_AGAIN), asked).await {
+            Ok(Ok(answer)) if !answer.status().is_success() => {
+                way.refused_by_proxy(Some(answer.status().as_u16()), &reason(&answer))
+            }
+            Ok(Err(known)) if !known.is_connect() => without_answer(way.library, known),
+            _ => error,
+        }
+    }
+
+    /// A web socket without TLS goes through a tunnel too. `reqwest` makes one only for TLS.
+    async fn through_tunnel(
+        &self,
+        way: &Way,
+        proxy: &Proxy,
+        request: reqwest::Request,
+    ) -> Result<reqwest::Response, WebError> {
+        let wrong = |error| self.error(ErrorKind::Address, "Invalid URL").because(error);
+        let broken = |error| without_answer(way.library, error);
+        let tls = self.trusted().await?;
+        let mut tcp = HttpConnector::new();
+        tcp.enforce_http(false);
+        let connecting =
+            HttpsConnector::from((tcp, tls)).call(proxy.shown().parse().map_err(wrong)?);
+        let wire = match way.limit {
+            Some(limit) => timeout(limit, connecting)
+                .await
+                .map_err(|late| way.failed(late))?,
+            None => connecting.await,
+        };
+        let wire = wire.map_err(|error| way.failed(error))?;
+        way.activity.is_connected();
+
+        let mut ask = hyper::Request::new(reqwest::Body::default());
+        *ask.method_mut() = Method::CONNECT;
+        let place = format!(
+            "{}:{}",
+            request.url().host_str().unwrap_or_default(),
+            way.target.port
+        );
+        ask.headers_mut().insert(header::HOST, self.value(&place)?);
+        *ask.uri_mut() = place.parse().map_err(wrong)?;
+        if let Some((user, password)) = proxy.login() {
+            let login = self.value(&basic_login(user, password))?;
+            ask.headers_mut().insert(header::PROXY_AUTHORIZATION, login);
+        }
+        let answer = one_request(wire, ask).await.map_err(broken)?;
+        let status = answer.status();
+        if !status.is_success() {
+            let answer = answer.map(reqwest::Body::wrap).into();
+            return Err(way.refused_by_proxy(Some(status.as_u16()), &reason(&answer)));
+        }
+        let wire = hyper::upgrade::on(answer).await.map_err(broken)?;
+        let place = request.url()[Position::BeforePath..Position::AfterQuery].parse();
+        let mut request = hyper::Request::try_from(request)
+            .map_err(|error| without_answer(way.library, error))?;
+        *request.uri_mut() = place.map_err(wrong)?;
+        let answer = one_request(wire, request).await.map_err(broken)?;
+        Ok(answer.map(reqwest::Body::wrap).into())
     }
 
     async fn message(
         &self,
+        http: &reqwest::Client,
         ask: &Ask<'_>,
-        (target, proxy): &Key,
+        url: &Url,
         activity: &Arc<Activity>,
-    ) -> Result<hyper::Request<Frames>, WebError> {
-        let wrong = |error: &dyn std::error::Error| {
-            self.error(ErrorKind::Address, format!("Invalid URL: {error}"))
-        };
-        let forward = proxy
-            .as_ref()
-            .filter(|proxy| !proxy.is_socks() && !target.needs_tunnel(self.library()));
-        // A proxy without a tunnel wants to know the server.
-        let from = if forward.is_some() {
-            Position::BeforeScheme
-        } else {
-            Position::BeforePath
-        };
-        let mut url = ask.url.clone();
-        // The login goes into a header.
-        if url
-            .set_username("")
-            .and_then(|()| url.set_password(None))
-            .is_err()
-        {
-            return Err(self.error(ErrorKind::Address, "Invalid URL"));
-        }
-        let place: Uri = url[from..Position::AfterQuery]
-            .parse()
-            .map_err(|error| wrong(&error))?;
-        let frames = ask.body.frames(Arc::clone(activity)).await;
-        let frames = frames.map_err(|error| {
-            self.error(ErrorKind::Other, error.to_string())
-                .because(error)
-        })?;
-        let frames = frames.ok_or_else(|| {
-            self.error(ErrorKind::Other, "The body of the request was sent before")
-        })?;
-        let mut request = hyper::Request::new(frames);
-        *request.method_mut() = ask.method.clone();
-        *request.uri_mut() = place;
+    ) -> Result<reqwest::Request, WebError> {
+        let mut request = reqwest::Request::new(ask.method.clone(), url.clone());
         let headers = request.headers_mut();
-        let host = &url[Position::BeforeHost..Position::AfterPort];
-        headers.insert(
-            header::HOST,
-            HeaderValue::from_str(host).map_err(|error| wrong(&error))?,
-        );
-        if let Some(login) = forward.and_then(Proxy::authorization) {
-            headers.insert(header::PROXY_AUTHORIZATION, self.value(&login)?);
-        }
+        let host = self.value(&ask.url[Position::BeforeHost..Position::AfterPort])?;
+        headers.insert(header::HOST, host);
         for (name, value) in ask.headers {
             headers.append(name, value.clone());
         }
-        if let Some(cookies) = self.cookies(ask.url) {
-            headers.entry(header::COOKIE).or_insert(cookies);
+        let failed = |error: io::Error| {
+            self.error(ErrorKind::Other, error.to_string())
+                .because(error)
+        };
+        let (pieces, length): (Pieces, _) = match ask.body {
+            Body::None => return Ok(request),
+            Body::Bytes(bytes) => {
+                let length = bytes.len() as u64;
+                (Box::pin(stream::iter([Ok(bytes.clone())])), Some(length))
+            }
+            Body::Stream(pieces) => {
+                let pieces = pieces.lock().unwrap_or_else(PoisonError::into_inner).take();
+                let used = "The body of the request was sent before";
+                (
+                    pieces.ok_or_else(|| self.error(ErrorKind::Other, used))?,
+                    None,
+                )
+            }
+            Body::Form(form) => {
+                let form = form.build().await.map_err(failed)?;
+                let builder = RequestBuilder::from_parts(http.clone(), request).multipart(form);
+                request = builder
+                    .build()
+                    .map_err(|error| failed(io::Error::other(error)))?;
+                let length = request.headers().get(header::CONTENT_LENGTH);
+                let length = length.and_then(|length| length.to_str().ok()?.parse().ok());
+                let body = request.body_mut().take().unwrap_or_default();
+                let body = BodyDataStream::new(body).map_err(io::Error::other);
+                (Box::pin(body), length)
+            }
+        };
+        if let Some(length) = length {
+            let headers = request.headers_mut();
+            headers
+                .entry(header::CONTENT_LENGTH)
+                .or_insert(length.into());
         }
+        let frames = Frames::new(pieces, length, Arc::clone(activity));
+        *request.body_mut() = Some(reqwest::Body::wrap_stream(frames));
         Ok(request)
     }
 
@@ -481,6 +600,25 @@ impl Client {
                 .because(error)
         })
     }
+}
+
+/// One request on a connection of its own.
+async fn one_request(
+    wire: impl Read + Write + Send + Unpin + 'static,
+    request: hyper::Request<reqwest::Body>,
+) -> hyper::Result<hyper::Response<Incoming>> {
+    let shaken = http1::Builder::new()
+        .title_case_headers(true)
+        .handshake(wire);
+    let (mut sender, connection) = shaken.await?;
+    tokio::spawn(connection.with_upgrades());
+    sender.send_request(request).await
+}
+
+/// The head of an answer, and the place of its request in the client until the body is read.
+pub(super) struct Answer {
+    pub(super) answer: reqwest::Response,
+    pub(super) place: Option<OwnedSemaphorePermit>,
 }
 
 /// What goes to a server in one step.
@@ -627,8 +765,7 @@ impl Request {
 
     /// A form with files.
     pub fn multipart(self, form: Form) -> Self {
-        let kind = form.content_type();
-        self.typed(&kind, Body::Form(Arc::new(form)))
+        self.body(Body::Form(Arc::new(form)))
     }
 
     /// Any body. `httpx` says nothing about its type, and `aiohttp` calls it `application/octet-stream`.
@@ -690,9 +827,8 @@ impl Request {
     }
 
     /// The answer after all redirects, for a caller that takes the connection.
-    pub(super) async fn upgrade(self) -> Result<(hyper::Response<Incoming>, Lease), WebError> {
-        let last = self.steps(None).await?;
-        Ok((last.answer, last.lease))
+    pub(super) async fn upgrade(self) -> Result<reqwest::Response, WebError> {
+        Ok(self.steps(None).await?.answer.answer)
     }
 
     async fn steps(self, deadline: Option<Instant>) -> Result<Last, WebError> {
@@ -735,13 +871,13 @@ impl Request {
                 timeouts: &timeouts,
                 proxies,
             };
-            let (answer, lease) = client.once(&ask).await?;
-            client.save_cookies(&url, answer.headers());
-            let next = next_address(library, &url, &answer)?;
+            let last = client.once(&ask).await?;
+            let answer = &last.answer;
+            let next = next_address(library, &url, answer)?;
             if let (Some(next), Some(look)) = (&next, &options.on_redirect) {
                 let redirect = Redirect {
                     status: answer.status(),
-                    reason: reason(&answer),
+                    reason: reason(answer),
                     headers: answer.headers().clone(),
                     url: url.clone(),
                     next: next.clone(),
@@ -756,8 +892,7 @@ impl Request {
             let last = Last {
                 url: url.clone(),
                 method: method.clone(),
-                answer,
-                lease,
+                answer: last,
                 history: Vec::new(),
             };
             let Some(next) = next.filter(|_| redirects > 0) else {
@@ -801,8 +936,7 @@ impl Request {
 pub(super) struct Last {
     pub(super) url: Url,
     pub(super) method: Method,
-    pub(super) answer: hyper::Response<Incoming>,
-    pub(super) lease: Lease,
+    pub(super) answer: Answer,
     pub(super) history: Vec<(StatusCode, Url)>,
 }
 
@@ -870,7 +1004,7 @@ fn with_defaults(library: Library, method: &Method, body: &Body, headers: &mut H
 fn next_address(
     library: Library,
     url: &Url,
-    answer: &hyper::Response<Incoming>,
+    answer: &reqwest::Response,
 ) -> Result<Option<Url>, WebError> {
     let is_socket = matches!(url.scheme(), "ws" | "wss");
     // `urllib` has the errors of Python too, and the caller follows its redirects.
@@ -957,13 +1091,17 @@ fn without_host(text: &str) -> bool {
     rest.is_none_or(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
 }
 
-pub(super) fn target_of(library: Library, url: &Url) -> Result<Target, WebError> {
+fn target_of(library: Library, url: &Url, is_false: bool) -> Result<Target, WebError> {
     let wrong = || WebError::new(library, ErrorKind::Address, "Invalid URL");
     Ok(Target {
         is_tls: matches!(url.scheme(), "https" | "wss"),
-        host: url.host_str().ok_or_else(wrong)?.to_owned(),
+        host: url
+            .host_str()
+            .ok_or_else(wrong)?
+            .trim_matches(['[', ']'])
+            .to_owned(),
         port: url.port_or_known_default().ok_or_else(wrong)?,
-        is_false: false,
+        is_false,
     })
 }
 
@@ -986,14 +1124,8 @@ pub fn is_false_host(host: &str) -> bool {
     cfg!(debug_assertions) && FALSE_HOSTS.contains_key(host)
 }
 
-/// The server without the rest of the address, because a token can be in it.
-fn shown(target: &Target) -> String {
-    let scheme = if target.is_tls { "https" } else { "http" };
-    format!("{scheme}://{}:{}", target.host, target.port)
-}
-
 /// The words of the server for its status.
-pub(super) fn reason<T>(answer: &hyper::Response<T>) -> String {
+pub(super) fn reason(answer: &reqwest::Response) -> String {
     match answer.extensions().get::<ReasonPhrase>() {
         Some(reason) => String::from_utf8_lossy(reason.as_bytes()).into_owned(),
         None => answer
@@ -1022,45 +1154,10 @@ fn netrc(library: Library, proxies: &Proxies, url: &Url) -> Option<String> {
     }
     let path = var("NETRC").map(PathBuf::from);
     let path = path.or_else(|| Some(env::home_dir()?.join(".netrc")))?;
-    let (user, password) = in_netrc(&fs::read_to_string(path).ok()?, url.host_str()?)?;
-    Some(format!(
-        "Basic {}",
-        STANDARD.encode(format!("{user}:{password}"))
-    ))
-}
-
-/// The login for this host, or the one of `default`.
-fn in_netrc(text: &str, host: &str) -> Option<(String, String)> {
-    let mut words = text.lines().flat_map(|line| {
-        let words = line.split_whitespace();
-        words.take_while(|word| !word.starts_with('#'))
-    });
-    let mut is_ours = false;
-    let mut is_default = false;
-    let mut found: [Option<(String, String)>; 2] = [None, None];
-    while let Some(word) = words.next() {
-        match word {
-            "machine" => {
-                is_ours = words.next() == Some(host);
-                is_default = false;
-            }
-            "default" => (is_ours, is_default) = (false, true),
-            "login" | "user" | "account" | "password" => {
-                let value = words.next()?.trim_matches('"').to_owned();
-                if is_ours || is_default {
-                    let entry = found[usize::from(is_default)].get_or_insert_default();
-                    match word {
-                        "password" => entry.1 = value,
-                        "account" => {}
-                        _ => entry.0 = value,
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    let [ours, default] = found;
-    ours.or(default)
+    let known = Netrc::from_file(&path).ok()?;
+    let login = known.hosts.get(url.host_str()?);
+    let login = login.or_else(|| known.hosts.get("default"))?;
+    Some(basic_login(&login.login, &login.password))
 }
 
 /// `urllib.parse.urlencode`

@@ -1,6 +1,6 @@
 //! What can go wrong with a connection, in the words of the Python libraries that Hermes uses.
 
-use std::{error::Error, fmt};
+use std::{error::Error, fmt, io, iter::successors};
 
 /// The Python library whose behavior a client has: its headers, time limits, redirects and errors.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,14 +213,7 @@ impl WebError {
 
     /// The number of the system for this error (`errno`).
     pub fn number(&self) -> Option<i32> {
-        let mut next = self.source();
-        while let Some(error) = next {
-            if let Some(error) = error.downcast_ref::<std::io::Error>() {
-                return error.raw_os_error();
-            }
-            next = error.source();
-        }
-        None
+        causes(self).find_map(|cause| cause.downcast_ref::<io::Error>()?.raw_os_error())
     }
 
     /// The Python class of this error, such as `httpx:ConnectError`.
@@ -253,4 +246,17 @@ impl Error for WebError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         Some(&**self.source.as_ref()?)
     }
+}
+
+/// The error and what is behind it.
+pub(super) fn causes<'a>(
+    error: &'a (dyn Error + 'static),
+) -> impl Iterator<Item = &'a (dyn Error + 'static)> {
+    successors(Some(error), |&error| {
+        // An error of the system hides the one that it carries.
+        let inner = error
+            .downcast_ref::<io::Error>()
+            .and_then(io::Error::get_ref);
+        inner.map_or_else(|| error.source(), |inner| Some(inner))
+    })
 }
