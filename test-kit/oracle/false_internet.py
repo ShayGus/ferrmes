@@ -248,6 +248,5 @@ class Teams(FalseInternet):
                 "recipient": {"id": f"28:{self.BOT}", "name": "Bot"}, "channelData": {"tenant": {"id": self.TENANT}}, **more}
 
     def says(self, text):
-        self.delivers(f"http://127.0.0.1:{self.door}/api/messages",
-                      self.activity(text=text, textFormat="plain", attachments=[{"contentType": "text/html", "content": f"<p>{text}</p>"}]),
-                      authorization=f"Bearer {self.token()}")
+        body = self.activity(text=text, textFormat="plain", attachments=[{"contentType": "text/html", "content": f"<p>{text}</p>"}])
+        self.delivers(f"http://127.0.0.1:{self.door}/api/messages", json.dumps(body), authorization=f"Bearer {self.token()}")
