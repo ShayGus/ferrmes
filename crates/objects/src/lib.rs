@@ -43,6 +43,6 @@ pub use moment::DateTime;
 pub use object::{Args, Names, Native, Object, Result};
 pub use path::Path;
 pub use table::{Key, Table};
-pub use threads::Place;
+pub use threads::{Place, on_a_thread};
 pub use value::{Dict, List, Set, Val};
 pub use world::{Form, Outside, Record, RecordKind, World};

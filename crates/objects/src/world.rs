@@ -175,6 +175,17 @@ pub(crate) fn base16(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// The methods with such a name that Hermes takes from a class of a library, such as `dict.__setitem__(self, ...)`.
+const OF_A_CLASS: &[&str] = &[
+    "__contains__",
+    "__delitem__",
+    "__getitem__",
+    "__init__",
+    "__iter__",
+    "__len__",
+    "__setitem__",
+];
+
 impl World {
     /// A store with the names of these packages, and without the functions of Hermes.
     pub fn new(names: impl IntoIterator<Item = Names>) -> Self {
@@ -303,7 +314,16 @@ impl World {
     }
 
     /// Calls a function that Hermes gave, for example the one for a new message, and waits for its work.
+    /// The event loop does it when the caller is a task of a library of Rust, which the store does not know.
     pub async fn run(&self, function: &Val, args: Args) -> Result {
+        if !task::is_known() {
+            let (own, function) = (self.clone(), function.clone());
+            return self
+                .on_loop(
+                    async move { own.wait(own.call(&function, "__call__", args).await?).await },
+                )
+                .await;
+        }
         self.wait(self.call(function, "__call__", args).await?)
             .await
     }
@@ -538,9 +558,7 @@ impl World {
                 if let Some((class, method)) = path.rsplit_once('.')
                     && let Some(Native::Class { .. } | Native::Error(_)) =
                         self.0.natives.get(format!("{module}:{class}").as_str())
-                    && (!method.starts_with("__")
-                        || method == "__init__"
-                        || types::has_item_method(class, method))
+                    && (!method.starts_with("__") || OF_A_CLASS.contains(&method))
                 {
                     return Ok(Val::object(Function::new(name)));
                 }
