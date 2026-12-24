@@ -342,7 +342,10 @@ impl World {
                 args.items.insert(0, object.clone());
                 return work(args, self).await;
             }
-            if COMMON.contains(&name) && object.as_object::<Instance>().is_none() {
+            // An object or an error of a class of Hermes can have its own `__str__`.
+            let has_own = object.as_object::<Instance>().is_some()
+                || object.as_object::<ErrorObject>().is_some();
+            if COMMON.contains(&name) && !has_own {
                 return self.common(object, name, args).await;
             }
             Arc::clone(target).call(name, args, self).await
