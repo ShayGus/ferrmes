@@ -1,0 +1,170 @@
+//! The names of the gateway that the Python program has from Rust.
+//!
+//! The agent, the tools and the plugins import modules of the gateway. Most functions there only work on their
+//! arguments or read a file, so the Python ones do the same work without a question. These lists have the others.
+//! `test-kit/hermes` is the source: all names of the gateway that a module outside of it imports, and the state that
+//! each of them reads.
+
+/// Functions that need what only the running gateway knows. In Python they ask Rust.
+pub(crate) const ASK: &[&str] = &[
+    "gateway.code_skew:detect_code_skew",
+    "gateway.host_rendezvous:owns_host_lock",
+    "gateway.runtime_ownership:exclusive_maintenance",
+    "gateway.runtime_ownership:held_by_this_process",
+    "gateway.runtime_ownership:live_runtime_owner",
+    "gateway.session_cron:deliver_to_local_chat",
+    "gateway.session_cron:operation",
+    "gateway.session_cron:owner_for_home",
+    "gateway.session_finite:hold_for_finite_turn",
+    "gateway.session_ingress_media:release_unheld_media",
+    "gateway.session_presence:active_clients",
+    "gateway.session_presence:viewers",
+    "gateway.status:acquire_gateway_runtime_lock",
+    "gateway.status:release_gateway_runtime_lock",
+    "gateway.status:remove_pid_file",
+];
+
+/// Objects of modules. In Python they are stand-ins for the ones of Rust.
+pub(crate) const STATE: &[&str] = &[
+    "gateway.platform_registry:platform_registry",
+    "gateway.runtime_ownership:process_ownership",
+];
+
+/// Objects that Hermes compares with `is`.
+pub(crate) const MARKS: &[&str] = &[
+    "gateway.run:_AGENT_PENDING_SENTINEL",
+    "gateway.run_adapters:_UNSET",
+    "gateway.run_common:_UNSET",
+    "gateway.session_context:_UNSET",
+    "gateway.stream_consumer:_DONE",
+    "gateway.stream_consumer:_NEW_SEGMENT",
+];
+
+/// The context variables that both programs read: the name that the variable has, the module and the name there.
+pub(crate) const VARIABLES: &[(&str, &str)] = &[
+    (
+        "HERMES_CRON_AUTO_DELIVER_CHAT_ID",
+        "gateway.session_context:_CRON_AUTO_DELIVER_CHAT_ID",
+    ),
+    (
+        "HERMES_CRON_AUTO_DELIVER_PLATFORM",
+        "gateway.session_context:_CRON_AUTO_DELIVER_PLATFORM",
+    ),
+    (
+        "HERMES_CRON_AUTO_DELIVER_THREAD_ID",
+        "gateway.session_context:_CRON_AUTO_DELIVER_THREAD_ID",
+    ),
+    (
+        "HERMES_CRON_SESSION",
+        "gateway.session_context:_CRON_SESSION",
+    ),
+    (
+        "HERMES_SESSION_ACTOR_ID",
+        "gateway.session_context:_SESSION_ACTOR_ID",
+    ),
+    (
+        "HERMES_SESSION_ACTOR_NAME",
+        "gateway.session_context:_SESSION_ACTOR_NAME",
+    ),
+    (
+        "HERMES_SESSION_ASYNC_DELIVERY",
+        "gateway.session_context:_SESSION_ASYNC_DELIVERY",
+    ),
+    (
+        "HERMES_SESSION_CHAT_ID",
+        "gateway.session_context:_SESSION_CHAT_ID",
+    ),
+    (
+        "HERMES_SESSION_CHAT_NAME",
+        "gateway.session_context:_SESSION_CHAT_NAME",
+    ),
+    (
+        "HERMES_SESSION_CHAT_TYPE",
+        "gateway.session_context:_SESSION_CHAT_TYPE",
+    ),
+    (
+        "HERMES_SESSION_HISTORY_DELIVERY",
+        "gateway.session_context:_SESSION_HISTORY_DELIVERY",
+    ),
+    ("HERMES_SESSION_ID", "gateway.session_context:_SESSION_ID"),
+    ("HERMES_SESSION_KEY", "gateway.session_context:_SESSION_KEY"),
+    (
+        "HERMES_SESSION_MESSAGE_ID",
+        "gateway.session_context:_SESSION_MESSAGE_ID",
+    ),
+    (
+        "HERMES_SESSION_PARENT_CHAT_ID",
+        "gateway.session_context:_SESSION_PARENT_CHAT_ID",
+    ),
+    (
+        "HERMES_SESSION_PLATFORM",
+        "gateway.session_context:_SESSION_PLATFORM",
+    ),
+    (
+        "HERMES_SESSION_PROFILE",
+        "gateway.session_context:_SESSION_PROFILE",
+    ),
+    (
+        "HERMES_SESSION_SCOPE_ID",
+        "gateway.session_context:_SESSION_SCOPE_ID",
+    ),
+    (
+        "HERMES_SESSION_SOURCE",
+        "gateway.session_context:_SESSION_SOURCE",
+    ),
+    (
+        "HERMES_SESSION_THREAD_ID",
+        "gateway.session_context:_SESSION_THREAD_ID",
+    ),
+    (
+        "HERMES_SESSION_TURN_EVENT",
+        "gateway.session_context:_SESSION_TURN_EVENT",
+    ),
+    (
+        "HERMES_SESSION_USER_ID",
+        "gateway.session_context:_SESSION_USER_ID",
+    ),
+    (
+        "HERMES_SESSION_USER_ID_ALT",
+        "gateway.session_context:_SESSION_USER_ID_ALT",
+    ),
+    (
+        "HERMES_SESSION_USER_NAME",
+        "gateway.session_context:_SESSION_USER_NAME",
+    ),
+    (
+        "HERMES_UI_SESSION_ID",
+        "gateway.session_context:_SESSION_UI_SESSION_ID",
+    ),
+    ("api_execution", "gateway.session_api_turn:api_execution"),
+    ("cron_owner_execution", "gateway.session_cron:_execution"),
+    ("finite_holds", "gateway.session_finite:_finite_holds"),
+    ("finite_turn", "gateway.session_finite:_finite_turn"),
+    (
+        "follow_profile_read",
+        "gateway.session_policy:_TURN_PROFILE",
+    ),
+    (
+        "hermes_launched_turn",
+        "gateway.session_finite:_hermes_launched_turn",
+    ),
+    (
+        "hosted_room_execution_policy",
+        "gateway.hosted_room_execution_policy:_CURRENT_POLICY",
+    ),
+    (
+        "hosted_room_profile_routed",
+        "gateway.hosted_room_execution_policy:_PROFILE_ROUTED",
+    ),
+    (
+        "local_session_policy",
+        "gateway.session_policy:_ACTIVE_POLICY",
+    ),
+    (
+        "plugin_message_live_source",
+        "gateway.plugin_messages:_LIVE_SOURCE",
+    ),
+    ("surface_turn", "gateway.session_surface:_surface_turn"),
+    ("unattended_turn", "gateway.session_finite:_unattended_turn"),
+    ("viewer_turn", "gateway.session_ingress:viewer_turn"),
+];

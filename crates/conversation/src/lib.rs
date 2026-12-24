@@ -5,13 +5,19 @@
 
 mod activity;
 mod commands;
+mod goals;
+mod heartbeat;
+mod held;
 mod hints;
 mod menus;
 mod people;
+mod questions;
 mod results;
+mod skills;
+mod trace;
 mod turns;
 
-use ferrmes_base::{python, rules};
+use ferrmes_base::{files, python, rules};
 use ferrmes_commands::commands::{loose, step};
 
 use rules::Rule;
@@ -24,4 +30,18 @@ pub static RULES: &[&[Rule]] = &[
     people::RULES,
     hints::RULES,
     activity::RULES,
+    questions::RULES,
+    trace::RULES,
+    skills::folders::RULES,
+    skills::front::RULES,
+    skills::commands::RULES,
+    skills::messages::RULES,
+    skills::bundles::RULES,
+    goals::RECORDS,
+    goals::progress::RULES,
+    goals::store::RULES,
+    goals::gates::RULES,
+    goals::judge::RULES,
+    goals::manager::RULES,
+    heartbeat::RULES,
 ];

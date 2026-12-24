@@ -20,6 +20,8 @@ pub struct ErrorObject {
     args: Mutex<Vec<Val>>,
     fields: Mutex<Vec<(String, Val)>>,
     cause: Mutex<Option<Error>>,
+    /// `str(error)` of a class that makes it from its fields.
+    text: Option<String>,
 }
 
 impl ErrorObject {
@@ -67,13 +69,14 @@ impl Error {
             args: Mutex::default(),
             fields: Mutex::default(),
             cause: Mutex::default(),
+            text: None,
         };
         object.start(args);
         Self(Arc::new(object))
     }
 
     /// The error of `raise value`. A class makes a new error.
-    pub(crate) async fn from_value(value: &Val, world: &World) -> Result<Self> {
+    pub async fn from_value(value: &Val, world: &World) -> Result<Self> {
         let made = if is_class_value(value) {
             world.call(value, "__call__", Args::default()).await?
         } else {
@@ -95,12 +98,69 @@ impl Error {
         self
     }
 
+    /// Gives the error its own `str(error)`, for a class that makes it from its fields.
+    #[must_use]
+    pub fn with_text(mut self, text: impl Into<String>) -> Self {
+        if let Some(error) = Arc::get_mut(&mut self.0) {
+            error.text = Some(text.into());
+        }
+        self
+    }
+
+    /// The error in a value.
+    pub fn of(value: &Val) -> Option<Self> {
+        value.as_object::<ErrorObject>().map(Self)
+    }
+
+    pub fn args(&self) -> Vec<Val> {
+        lock(&self.0.args).clone()
+    }
+
+    pub fn fields(&self) -> Vec<(String, Val)> {
+        lock(&self.0.fields).clone()
+    }
+
+    pub fn field(&self, name: &str) -> Option<Val> {
+        self.0.get(name)
+    }
+
+    /// `error.__cause__`.
+    pub fn cause(&self) -> Option<Self> {
+        lock(&self.0.cause).clone()
+    }
+
+    pub fn set_cause(&self, cause: Self) {
+        self.0.set_cause(cause);
+    }
+
+    /// The error for a field or a method that an object of this class does not have.
     pub fn no_field(class: &str, name: &str) -> Self {
-        let class = class.rsplit([':', '.']).next().unwrap_or(class);
+        let class = Self::shown_class(class);
         Self::new(
             "builtins:AttributeError",
             format!("'{class}' object has no attribute '{name}'"),
         )
+    }
+
+    /// The name of a class in the text of an error. Python shows the module only for a class that is written in C.
+    pub fn shown_class(class: &str) -> String {
+        let whole = class.replace(':', ".");
+        let is_c = [
+            "collections.deque",
+            "datetime.",
+            "functools.",
+            "itertools.",
+            "operator.",
+            "re.",
+            "types.",
+        ];
+        let is_c = is_c.iter().any(|module| whole.starts_with(module));
+        if is_c && whole != "types.NoneType" {
+            whole
+        } else {
+            let short = class.rsplit([':', '.']).next();
+            short.unwrap_or(class).to_owned()
+        }
     }
 
     /// The module and the class.
@@ -157,6 +217,9 @@ impl Object for ErrorObject {
     }
 
     fn text(&self) -> Option<String> {
+        if let Some(text) = &self.text {
+            return Some(text.clone());
+        }
         if let (Some(number), Some(text)) = (self.get("errno"), self.get("strerror"))
             && self.class.starts_with("builtins:")
         {

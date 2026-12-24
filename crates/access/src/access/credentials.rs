@@ -1,6 +1,8 @@
 //! The keys of a chat app in the environment. Each plugin of an app has a small table with the names of its variables,
 //! and these steps bring them into the settings. It is `gateway/platform_env.py` of Hermes.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Value, json};
 
 use super::{
@@ -9,12 +11,14 @@ use super::{
     environment::{app_settings, enable, find},
     settings::HomeChannel,
     source::App,
+    variables::is_value_error,
 };
 use crate::{
     python::{NoValue, parse, quoted, strip, whole_number},
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
+        macros::inner,
         values::{HermesPath, Tuple, is_true, members},
     },
 };
@@ -31,6 +35,24 @@ macro_rules! flow {
 pub(super) const RULES: &[Rule] = &[
     Rule::plain("gateway.platform_env:csv_list", &[], |call| {
         Some(list(&call.get::<String>("value")?).into())
+    }),
+    flow!("int_or", |call| async {
+        let near = Live::argument(&call, "default");
+        let known = json!({"default": near});
+        near.callback(READ_NUMBER, known, &["raw"])
+            .await
+            .map(|function| json!(function))
+    }),
+    inner!(READ_NUMBER, |call| read_number(call)),
+    flow!("home_step", |call| {
+        step(
+            &call,
+            "env_home_channel",
+            &["platform", "env_base", "strip"],
+        )
+    }),
+    flow!("reply_mode_step", |call| {
+        step(&call, "env_reply_mode", &["platform", "env"])
     }),
     Rule::plain("gateway.platform_env:strip_slash", &[], |call| {
         Some(call.get::<String>("value")?.trim_end_matches('/').into())
@@ -130,6 +152,29 @@ pub(super) const RULES: &[Rule] = &[
 ];
 
 const SIBLING: &str = "gateway.platform_env:bundled_sibling";
+const READ_NUMBER: &str = "gateway.platform_env:int_or.<locals>.parse";
+
+/// A text without a number gives the default.
+async fn read_number(call: &Call) -> Done<Value> {
+    let near = Live::argument(call, "raw");
+    let raw = text(&near, &near.field("").await?).await?;
+    match near.function("builtins:int", (strip(&raw), 10)).await {
+        Err(error) if is_value_error(&near, &error).await? => Ok(json!(near.given("default"))),
+        number => number,
+    }
+}
+
+/// A function of this module with the arguments that the caller has now. Other code reads its `keywords`, so it is a
+/// `functools.partial`.
+async fn step(call: &Call, function: &str, names: &[&str]) -> Done<Value> {
+    let near = Live::argument(call, "platform");
+    let named = names.iter().map(|name| (*name, near.given(name)));
+    let named: BTreeMap<_, _> = named.collect();
+    let function = near.other(&format!("gateway.platform_env:{function}"));
+    let partial = near.other("functools:partial");
+    let step = partial.part_of_named("", [function], json!(named)).await;
+    step.map(|step| json!(step))
+}
 
 /// The words between commas.
 pub(super) fn list(text: &str) -> Vec<String> {
