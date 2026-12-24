@@ -63,6 +63,7 @@ ferrmes-slack = { path = "crates/slack" }
 ferrmes-discord = { path = "crates/discord" }
 ferrmes-net = { path = "crates/net" }
 ferrmes-web-objects = { path = "crates/web-objects" }
+ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }
@@ -100,9 +101,11 @@ hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "tokio"] }
 indexmap = "2.15.0"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
+itertools = "0.16.0"
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 md-5 = "0.11.0"
 percent-encoding = "2.3.2"
+rand = "0.10.5"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "time"] }
@@ -129,6 +132,8 @@ unicode-width = "0.2.3"
 url = { version = "2.5.9", features = ["serde"] }
 uuid = { version = "1.29.3", features = ["v4", "v5"] }
 zstd = "0.14.6"
+uzers = { version = "0.12.2", default-features = false }
+which = "8.0.7"
 
 [lints]
 workspace = true
@@ -149,6 +154,7 @@ ferrmes-automation.workspace = true
 ferrmes-apps.workspace = true
 ferrmes-relay.workspace = true
 ferrmes-web-objects.workspace = true
+ferrmes-stdlib.workspace = true
 clap.workspace = true
 rustix.workspace = true
 serde_json.workspace = true

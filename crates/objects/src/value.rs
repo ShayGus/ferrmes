@@ -134,6 +134,24 @@ impl Val {
         Self::Tuple(items.into_iter().collect())
     }
 
+    /// The module and the class, such as `builtins:str`.
+    pub fn class(&self) -> &str {
+        match self {
+            Self::None => "types:NoneType",
+            Self::Bool(_) => "builtins:bool",
+            Self::Int(_) => "builtins:int",
+            Self::Float(_) => "builtins:float",
+            Self::Text(_) => "builtins:str",
+            Self::Bytes(_) => "builtins:bytes",
+            Self::Tuple(_) => "builtins:tuple",
+            Self::List(_) => "builtins:list",
+            Self::Dict(_) => "builtins:dict",
+            Self::Set(set) if set.is_frozen => "builtins:frozenset",
+            Self::Set(_) => "builtins:set",
+            Self::Object(object) => object.class(),
+        }
+    }
+
     pub const fn is_none(&self) -> bool {
         matches!(self, Self::None)
     }
@@ -411,10 +429,33 @@ impl Val {
     }
 }
 
+/// `repr` of bytes: the quote is `"` only when the bytes have a `'` and no `"`.
+fn bytes_repr(bytes: &[u8]) -> String {
+    let quote = if bytes.contains(&b'\'') && !bytes.contains(&b'"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut text = format!("b{quote}");
+    for byte in bytes {
+        match char::from(*byte) {
+            '\\' => text += "\\\\",
+            letter if letter == quote => text.extend(['\\', letter]),
+            '\t' => text += "\\t",
+            '\n' => text += "\\n",
+            '\r' => text += "\\r",
+            letter @ ' '..='~' => text.push(letter),
+            _ => text.extend(byte.escape_ascii().map(char::from)),
+        }
+    }
+    text.push(quote);
+    text
+}
+
 /// The text of an object whose class gives none.
 fn named(object: &Arc<dyn Object>) -> String {
     let class = object.class().replace(':', ".");
-    format!("<{class} object at {:p}>", Arc::as_ptr(object))
+    format!("<{class} object at {:p}>", Arc::as_ptr(object).cast::<()>())
 }
 
 fn same_items(a: &[Val], b: &[Val]) -> bool {

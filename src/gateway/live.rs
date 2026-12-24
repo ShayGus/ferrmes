@@ -1,15 +1,17 @@
 //! The gateway without the Python gateway: the functions of Rust work on the objects of the store.
 
 use ferrmes_objects::{CONTEXT_NAMES, World};
+use ferrmes_stdlib::environ;
 
 use super::pieces;
 
 /// The store with all functions of Rust.
 pub(super) fn world() -> World {
-    let names = [CONTEXT_NAMES]
-        .into_iter()
+    let names = [CONTEXT_NAMES].into_iter();
+    let names = names
+        .chain(ferrmes_stdlib::NAMES.iter().copied())
         .chain(ferrmes_web_objects::names());
-    World::with_rules(names, pieces::all(), |name| std::env::var(name).ok())
+    World::with_rules(names, pieces::all(), environ::get)
 }
 
 #[cfg(test)]
