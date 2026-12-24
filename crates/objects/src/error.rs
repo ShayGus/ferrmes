@@ -107,6 +107,32 @@ impl Error {
         self
     }
 
+    /// The error in a value.
+    pub fn of(value: &Val) -> Option<Self> {
+        value.as_object::<ErrorObject>().map(Self)
+    }
+
+    pub fn args(&self) -> Vec<Val> {
+        lock(&self.0.args).clone()
+    }
+
+    pub fn fields(&self) -> Vec<(String, Val)> {
+        lock(&self.0.fields).clone()
+    }
+
+    pub fn field(&self, name: &str) -> Option<Val> {
+        self.0.get(name)
+    }
+
+    /// `error.__cause__`.
+    pub fn cause(&self) -> Option<Self> {
+        lock(&self.0.cause).clone()
+    }
+
+    pub fn set_cause(&self, cause: Self) {
+        self.0.set_cause(cause);
+    }
+
     /// The error for a field or a method that an object of this class does not have.
     pub fn no_field(class: &str, name: &str) -> Self {
         let whole = class.replace(':', ".");

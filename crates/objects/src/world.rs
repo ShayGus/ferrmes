@@ -304,6 +304,16 @@ impl World {
         task::Coroutine::of(task::at_the_end_of_a_task_stop(work))
     }
 
+    /// The same for work that looks itself at [`World::asked_to_end`] and says what happens then.
+    pub fn later_to_its_end(&self, work: impl Future<Output = Result> + Send + 'static) -> Val {
+        task::Coroutine::of(work)
+    }
+
+    /// Waits until somebody ends the task that runs here.
+    pub async fn asked_to_end(&self) {
+        task::here().cancel.asked().await;
+    }
+
     /// Starts work in the background, as `asyncio.create_task` does. The value is the task.
     pub fn start(&self, work: impl Future<Output = Result> + Send + 'static) -> Val {
         Val::Object(Task::start(self, work))
@@ -591,7 +601,8 @@ impl World {
             .clone()
     }
 
-    fn class_value(&self, name: &str) -> Val {
+    /// A class as a value, also one of the Python program.
+    pub fn class_value(&self, name: &str) -> Val {
         match self.class(name).filter(|_| !self.is_native(name)) {
             Some(class) => {
                 let key = format!("class {name}");
@@ -838,6 +849,21 @@ impl World {
                 .any(|other| self.comes_from(other, base))
     }
 
+    /// All classes that a class comes from, the nearest first.
+    pub fn all_bases(&self, class: &str) -> Vec<String> {
+        let mut all = self.bases(class);
+        let mut place = 0;
+        while let Some(class) = all.get(place) {
+            for base in self.bases(class) {
+                if !all.contains(&base) {
+                    all.push(base);
+                }
+            }
+            place += 1;
+        }
+        all
+    }
+
     fn bases(&self, class: &str) -> Vec<String> {
         match self.0.natives.get(class) {
             Some(Native::Class { bases, .. } | Native::Error(bases)) => {
@@ -988,11 +1014,11 @@ impl World {
 
     /// Runs work as this thread, for a question of the Python program: the thread itself waits for the answer of Python
     /// at this time. The caller polls the work in another place.
-    pub fn on_thread<T>(
+    pub fn on_thread<F: Future>(
         &self,
         number: u64,
-        work: impl Future<Output = T>,
-    ) -> impl Future<Output = T> {
+        work: F,
+    ) -> impl Future<Output = F::Output> + use<F> {
         let here = Here {
             has_loop: number == LOOP_THREAD,
             thread: number,
@@ -1010,6 +1036,11 @@ impl World {
     /// Does work on the event loop, between the other work there, and waits for its result.
     pub async fn on_loop(&self, work: impl Future<Output = Result> + Send + 'static) -> Result {
         Task::start_on_loop(self, work).wait().await
+    }
+
+    /// Starts work on the event loop, also from another thread. The value is the task.
+    pub fn start_on_loop(&self, work: impl Future<Output = Result> + Send + 'static) -> Val {
+        Val::Object(Task::start_on_loop(self, work))
     }
 
     /// The place of a thread that only the Python program has. Its number is free again when the place goes away.
