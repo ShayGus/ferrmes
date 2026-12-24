@@ -186,7 +186,7 @@ mod tests {
         assert_eq!(timeout(&store), 5_000);
         store.create_session(&session).unwrap();
         assert_eq!(timeout(&store), 60_000);
-        assert!(store.messages(&id).unwrap().is_empty());
+        assert_eq!(store.messages(&id).unwrap(), []);
         assert_eq!(timeout(&store), 5_000);
     }
 
