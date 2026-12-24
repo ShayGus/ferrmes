@@ -9,6 +9,7 @@ use std::{
 };
 
 use ferrmes_net::{
+    address,
     body::{Body, Form},
     client::{Client, Options, Request, Timeouts, basic_login},
     error::Library,
@@ -336,6 +337,7 @@ impl Session {
         let url = text_of(args.need(place, "url")?);
         match &self.base {
             Some(base) if !url.contains("://") => {
+                let url = address::of_yarl(&url).unwrap_or(url);
                 let joined = base.join(&url).map_err(|error| {
                     Error::new("aiohttp.client_exceptions:InvalidURL", error.to_string())
                 })?;
@@ -407,7 +409,7 @@ impl Session {
             .send()
             .await
             .map_err(|error| lost(&error, LIBRARY, &url))?;
-        let response = Arc::new(Response::new(reply, &method));
+        let response = Arc::new(Response::new(reply, &method, &url));
         if args
             .named("raise_for_status")
             .map_or(self.is_strict, Val::is_true)
@@ -645,11 +647,16 @@ impl Object for Opening {
     }
 }
 
+fn without_fragment(url: &str) -> &str {
+    url.split_once('#').map_or(url, |(url, _)| url)
+}
+
 /// `aiohttp.ClientResponse`
 struct Response {
     status: u16,
     reason: String,
-    url: String,
+    /// With the part after `#`.
+    real_url: String,
     method: String,
     headers: Arc<Headers>,
     kind: String,
@@ -662,20 +669,28 @@ struct Response {
 }
 
 impl Response {
-    fn new(reply: Reply, method: &Method) -> Self {
+    fn new(reply: Reply, method: &Method, asked: &str) -> Self {
         let headers = Headers::of("multidict:CIMultiDictProxy", reply.headers());
         let (kind, charset) = content_type(headers.value("content-type").as_deref());
         let history = reply.history().iter().map(|(status, url)| {
             let fields = [
                 ("status", usize::from(status.as_u16()).into()),
-                ("url", url.as_str().into()),
+                (
+                    "url",
+                    without_fragment(&address::shown(url.as_str())).into(),
+                ),
             ];
             Record::of("aiohttp.client_reqrep:ClientResponse", fields)
         });
+        let asked = address::shown(asked);
+        let mut real_url = address::shown(reply.url().as_str());
+        if real_url.strip_suffix('/') == Some(&asked) {
+            real_url = asked;
+        }
         Self {
             status: reply.status(),
             reason: reply.reason().to_owned(),
-            url: reply.url().to_string(),
+            real_url,
             method: method.to_string(),
             headers: Arc::new(headers),
             kind: if kind.is_empty() {
@@ -695,13 +710,16 @@ impl Response {
         self.status < 400
     }
 
+    fn url(&self) -> &str {
+        without_fragment(&self.real_url)
+    }
+
     fn info(&self) -> Val {
-        let url = Val::from(self.url.as_str());
         Record::of(
             "aiohttp.client_reqrep:RequestInfo",
             [
-                ("url", url.clone()),
-                ("real_url", url),
+                ("url", self.url().into()),
+                ("real_url", self.real_url.as_str().into()),
                 ("method", self.method.as_str().into()),
             ],
         )
@@ -710,7 +728,7 @@ impl Response {
     fn error(&self, class: &str, message: &str) -> Error {
         let shown = (
             Val::from(message).repr(),
-            Val::from(self.url.as_str()).repr(),
+            Val::from(self.real_url.as_str()).repr(),
         );
         let error = Error::new(
             class,
@@ -813,9 +831,10 @@ impl Object for Response {
             "status" => usize::from(self.status).into(),
             "reason" => self.reason.as_str().into(),
             "ok" => self.is_ok().into(),
-            "url" | "real_url" => self.url.as_str().into(),
+            "url" => self.url().into(),
+            "real_url" => self.real_url.as_str().into(),
             "method" => self.method.as_str().into(),
-            "host" => Url::parse(&self.url).ok()?.host_str()?.into(),
+            "host" => Url::parse(&self.real_url).ok()?.host_str()?.into(),
             "headers" => Val::Object(Arc::clone(&self.headers) as Arc<dyn Object>),
             "content_type" => self.kind.as_str().into(),
             "charset" => self.charset.clone().into(),
@@ -885,7 +904,9 @@ impl Object for Response {
     fn repr(&self) -> Option<String> {
         Some(format!(
             "<ClientResponse({}) [{} {}]>",
-            self.url, self.status, self.reason
+            self.url(),
+            self.status,
+            self.reason
         ))
     }
 }

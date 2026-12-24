@@ -3,6 +3,7 @@
 use std::{collections::HashMap, io::Write as _, net::IpAddr, time::Duration};
 
 use crate::{
+    address,
     body::{Body, Form},
     client::{Options, Timeouts},
     connect::Lookup,
@@ -1083,4 +1084,30 @@ fn a_name_without_a_proxy_counts_for_its_lower_names() {
     let expected = [("no", "mixed"), ("ftp", "ftp")];
     let expected = expected.map(|(name, value)| (name.to_owned(), value.to_owned()));
     assert_eq!(found, expected.into());
+}
+
+#[test]
+fn an_address_is_written_as_yarl_writes_it() {
+    let cases = [
+        (" http://h/a b?q=a b", "http://h/a%20b?q=a+b"),
+        (
+            "http://h/%41%2f%2B+?q=%41%2f%2B+%20",
+            "http://h/A%2F%2B+?q=A/%2B+%20",
+        ),
+        ("http://h/a%zz%?%%41%4", "http://h/a%25zz%25?%25A%254"),
+        (
+            "http://h/ä%c3%a4[|]?ä=[|]'",
+            "http://h/%C3%A4%C3%A4%5B%7C%5D?%C3%A4=%5B%7C%5D'",
+        ),
+        ("http://u:p@h?#", "http://u:p@h"),
+        ("//h/x y", "//h/x%20y"),
+        ("x y?z y#a b", "x%20y?z+y#a%20b"),
+        ("http://h/x?to=http://a b", "http://h/x?to=http://a+b"),
+    ];
+    for (text, written) in cases {
+        assert_eq!(address::of_yarl(text).as_deref(), Some(written));
+    }
+    assert_eq!(address::of_yarl("http://a\\@b/"), None);
+    assert_eq!(address::shown("http://u:p@h"), "http://h");
+    assert_eq!(address::shown("http://u:p@h/a/..#b c"), "http://h/#b%20c");
 }

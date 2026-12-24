@@ -74,6 +74,26 @@ async fn aiohttp_reads_json() {
 }
 
 #[tokio::test]
+async fn aiohttp_shows_an_address_without_its_login() {
+    let world = world();
+    let host = server(MISSING).await.replacen("http://", "", 1);
+    let session = make(&world, "aiohttp.client:ClientSession", Args::default()).await;
+    let url = format!("http://me:secret@{host}/a b?q=a b#c d");
+    let opening = world.call(&session, "get", Args::new([url.into()])).await;
+    let response = wait(&world, &opening.unwrap(), "__aenter__", Args::default())
+        .await
+        .unwrap();
+    let url = format!("http://{host}/a%20b?q=a+b");
+    assert_eq!(field(&response, "url").to_text(), url);
+    let error = world
+        .call(&response, "raise_for_status", Args::default())
+        .await
+        .unwrap_err();
+    let shown = format!("404, message='Not Found', url='{url}#c%20d'");
+    assert_eq!(error.text(), shown);
+}
+
+#[tokio::test]
 async fn aiohttp_refuses_json_of_another_type() {
     let world = world();
     let url = server(MISSING).await;

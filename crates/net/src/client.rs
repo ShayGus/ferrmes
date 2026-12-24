@@ -41,6 +41,7 @@ use url::{Host, Position, Url};
 
 use super::{
     activity::Activity,
+    address,
     body::{Body, Form, Frames, Pieces},
     connect::{Connector, KeepAlive, Lookup, Refusal, Target, WAY, Way, late},
     environment::var,
@@ -1022,6 +1023,13 @@ fn next_address(
     let Some(place) = place else { return Ok(None) };
     let place = String::from_utf8_lossy(place.as_bytes());
     let wrong = |kind, text: &str| WebError::new(library, kind, text);
+    let place = match library {
+        Library::Aiohttp => address::of_yarl(&place).ok_or_else(|| {
+            let text = "Invalid URL in location header.";
+            wrong(ErrorKind::Protocol, text)
+        })?,
+        Library::Httpx | Library::Websockets => place.into_owned(),
+    };
     let mut next = url.join(&place).map_err(|error| {
         wrong(
             ErrorKind::Protocol,
@@ -1073,6 +1081,10 @@ pub(super) fn read_url(library: Library, text: &str) -> Result<Url, WebError> {
         // `url` would take `http:///x` as the host `x`.
         return Err(error(wrong()));
     }
+    let text = match library {
+        Library::Aiohttp => address::of_yarl(text).ok_or_else(|| error(wrong()))?,
+        Library::Httpx | Library::Websockets => text.to_owned(),
+    };
     let url = Url::parse(text.trim()).map_err(|cause| error(wrong()).because(cause))?;
     let is_known = match url.scheme() {
         "http" | "https" => true,

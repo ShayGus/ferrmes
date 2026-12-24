@@ -2,7 +2,10 @@
 
 use std::error::Error as _;
 
-use ferrmes_net::error::{ErrorKind, Library, WebError};
+use ferrmes_net::{
+    address,
+    error::{ErrorKind, Library, WebError},
+};
 use ferrmes_objects::{Error, Names, Native, Val};
 
 use crate::record::Record;
@@ -23,10 +26,15 @@ pub(crate) fn raised(error: &WebError, library: Library, url: &str) -> Error {
     let (text, message) = match (library, kind) {
         (Library::Aiohttp, ErrorKind::Address | ErrorKind::Scheme) => (url.to_owned(), None),
         (Library::Aiohttp, ErrorKind::ConnectTimeout) if !text.is_empty() => {
-            (format!("Connection timeout to host {url}"), None)
+            let shown = address::shown(url);
+            let shown = shown.split('#').next().unwrap_or_default();
+            (format!("Connection timeout to host {shown}"), None)
         }
         (Library::Aiohttp, ErrorKind::TooManyRedirects) => (
-            format!("0, message='', url={}", Val::from(url).repr()),
+            format!(
+                "0, message='', url={}",
+                Val::from(address::shown(url)).repr()
+            ),
             Some(String::new()),
         ),
         (Library::Aiohttp, ErrorKind::Protocol | ErrorKind::Handshake | ErrorKind::Proxy) => {
@@ -35,7 +43,7 @@ pub(crate) fn raised(error: &WebError, library: Library, url: &str) -> Error {
                 .map_or("", |(_, message)| message);
             let message = message.trim_matches(['\'', '"']).to_owned();
             (
-                format!("{text}, url={}", Val::from(url).repr()),
+                format!("{text}, url={}", Val::from(address::shown(url)).repr()),
                 Some(message),
             )
         }

@@ -27,6 +27,7 @@
 //! server.
 
 mod activity;
+pub mod address;
 pub mod body;
 pub mod client;
 pub mod connect;
