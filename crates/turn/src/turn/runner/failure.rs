@@ -47,7 +47,8 @@ pub(in crate::turn) const RULES: &[Rule] = &[
             let is_whole = compressions.is_i64() || compressions.is_u64();
             let named = json!({
                 "compression_unchanged": is_whole && Some(compressions) == count,
-                "prefix_row_matches": agent.other("operator:is_"),
+                // Hermes looks for the same rows. The agent has copies of ours, with its changes.
+                "prefix_row_matches": agent.other("operator:eq"),
             });
             let [row] = attributes(&agent, ["_persist_user_message_idx"]).await?;
             let args = (
