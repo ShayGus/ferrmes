@@ -85,6 +85,7 @@ ferrmes-matrix = { path = "crates/matrix" }
 ferrmes-teams = { path = "crates/teams" }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
+bech32 = "0.11.1"
 bytes = "1.12.2"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
@@ -116,6 +117,7 @@ matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwar
 matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
 md-5 = "0.11.0"
 percent-encoding = "2.3.2"
+process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
 rand = "0.10.5"
 procfs = { version = "0.18.0", default-features = false }
 regex = "1.13.2"
