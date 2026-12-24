@@ -64,7 +64,7 @@ fn canonical_json(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?
             {
-                let exc = error_2.clone().into();
+                let exc = Val::from(error_2.clone());
                 done_1 = block(async {
                     return Err(raised_from(
                         world,
@@ -82,9 +82,8 @@ fn canonical_json(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

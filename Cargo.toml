@@ -137,15 +137,15 @@ jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwarding"] }
 matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
-md-5 = "0.11.0"
 lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs", "builder", "hostname", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
 libc = "0.2.192"
-matchit = "0.8.4"
-matrix-sdk = { version = "0.21.0", default-features = false, features = ["automatic-room-key-forwarding", "e2e-encryption", "rustls-aws-lc-rs", "socks"] }
-matrix-sdk-base = "0.21.0"
 libyaml-safer = "0.3.0"
 mail-parser = { version = "1.0.6", features = ["full_encoding"] }
-nix = { version = "0.32.0", default-features = false, features = ["user"] }
+matchit = "0.8.4"
+nix = { version = "0.32.0", default-features = false, features = ["fs", "user"] }
+md-5 = "0.11.0"
+matrix-sdk = { version = "0.21.0", default-features = false, features = ["automatic-room-key-forwarding", "e2e-encryption", "rustls-aws-lc-rs", "socks"] }
+matrix-sdk-base = "0.21.0"
 num-bigint = "0.4.6"
 num-traits = "0.2.19"
 oem_cp = "2.1.2"
@@ -161,7 +161,7 @@ rand_distr = "0.6.0"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "cookies", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "system", "time"] }
-rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite = { version = "0.43.0", features = ["backup", "bundled", "functions", "hooks"] }
 rust-netrc = "0.1.2"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 rustpython-format = { version = "0.4.0", default-features = false, features = ["num-bigint"] }
@@ -224,6 +224,7 @@ ferrmes-slack.workspace = true
 ferrmes-pm.workspace = true
 ferrmes-web-objects.workspace = true
 ferrmes-stdlib.workspace = true
+ferrmes-storage.workspace = true
 ferrmes-telegram.workspace = true
 ferrmes-discord.workspace = true
 ferrmes-email.workspace = true

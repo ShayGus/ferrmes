@@ -53,6 +53,7 @@ from annotationlib import Format
 from pathlib import Path, PurePath
 
 import pieces
+import port
 
 KIT = Path(__file__).resolve().parent
 HERMES, PYTHON, TARGET = (KIT / "hermes").resolve(), KIT / "venv/bin/python", KIT.parent / "crates/objects/src/hermes.json"
@@ -67,7 +68,7 @@ PLAIN = (type(None), bool, int, float, str)
 def helpers():
     """The modules of `HELPERS` that Rust has with all their functions. Until then a module stays in the Python program with
     its values, because the store would not find its other functions."""
-    done = pieces.in_rust()
+    done = pieces.in_rust() | port.ONLY_WINDOWS
 
     def is_done(module):
         path = Path(importlib.util.find_spec(module).origin)

@@ -10,9 +10,10 @@ use tokio::{
 use crate::prelude::*;
 
 const QUEUE: &str = "queue:Queue";
+const STACK: &str = "queue:LifoQueue";
 const SIMPLE: &str = "_queue:SimpleQueue";
 
-/// `queue.Queue` and `queue.SimpleQueue`.
+/// `queue.Queue`, `queue.LifoQueue` and `queue.SimpleQueue`.
 struct Queue {
     class: &'static str,
     content: Mutex<Content>,
@@ -35,8 +36,8 @@ impl Object for Queue {
 
     fn get(&self, name: &str) -> Option<Val> {
         match name {
-            "maxsize" if self.class == QUEUE => Some(self.most.into()),
-            "unfinished_tasks" if self.class == QUEUE => Some(lock(&self.content).open.into()),
+            "maxsize" if self.class != SIMPLE => Some(self.most.into()),
+            "unfinished_tasks" if self.class != SIMPLE => Some(lock(&self.content).open.into()),
             _ => None,
         }
     }
@@ -110,7 +111,12 @@ async fn put(args: &Args, end: Option<Instant>) -> Result<()> {
 
 async fn get(args: &Args, end: Option<Instant>) -> Result {
     let own = args.me::<Queue>()?;
-    let item = own.wait(end, |content| content.items.pop_front()).await;
+    let next = if own.class == STACK {
+        VecDeque::pop_back
+    } else {
+        VecDeque::pop_front
+    };
+    let item = own.wait(end, |content| next(&mut content.items)).await;
     item.ok_or_else(|| Error::with_args("_queue:Empty", Vec::new()))
 }
 
@@ -131,16 +137,17 @@ async fn join(args: Args, _: &World) -> Result<()> {
     Ok(())
 }
 
-fn queue(args: &Args) -> Result {
+fn queue(class: &'static str, args: &Args) -> Result {
     let most = args.whole(0, "maxsize")?.unwrap_or_default();
-    Ok(Queue::of(QUEUE, most))
+    Ok(Queue::of(class, most))
 }
 
 /// The names of the methods that both classes have.
 macro_rules! both {
     ($($method:literal: $work:expr),* $(,)?) => {
         &[
-            ("queue:Queue", class!(&[], quickly!(queue))),
+            ("queue:Queue", class!(&[], quickly!(|args: &Args| queue(QUEUE, args)))),
+            (STACK, class!(&[QUEUE], quickly!(|args: &Args| queue(STACK, args)))),
             (SIMPLE, class!(&[], quickly!(|_: &Args| Ok::<_, Error>(Queue::of(SIMPLE, 0))))),
             ("queue:SimpleQueue", Native::Same(SIMPLE)),
             ("_queue:Empty", Native::Error(&["builtins:Exception"])),

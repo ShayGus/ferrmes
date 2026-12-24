@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Asks Python 3.14 for the right results of `crates/stdlib`.
 
-    test-kit/venv/bin/python test-kit/stdlib.py
+    test-kit/venv/bin/python test-kit/stdlib.py [FOLDER]
 
 `crates/stdlib/tests/python/cases/NAME.py` has small pieces of Python with a blank line between them. The first one runs
 before each of the others. The value of the last line is the result, or the error that comes. `T` is an empty folder.
 This program runs all pieces and writes their results to `results.json`, together with the pieces as trees. The Rust test
-`crates/stdlib/tests/python` runs the trees with the functions in Rust and compares.
+`crates/stdlib/tests/python` runs the trees with the functions in Rust and compares. FOLDER has other pieces in its `cases`,
+such as the ones of `record_store.py`. `at(1700000000.5)` stops the clock there, see `fixed.py`.
 """
 
 import ast
@@ -20,7 +21,9 @@ import sys
 import tempfile
 import warnings
 
-HERE = pathlib.Path(__file__).resolve().parent.parent / "crates/stdlib/tests/python"
+import fixed
+
+HERE = pathlib.Path(sys.argv[1] if sys.argv[1:] else pathlib.Path(__file__).resolve().parent.parent / "crates/stdlib/tests/python").resolve()
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parent / "hermes"))
 
 
@@ -40,7 +43,8 @@ def tree(node):
 def run(first, piece, folder):
     os.chdir(folder)
     before = dict(os.environ)
-    names = {"T": folder, "__name__": "__main__"}
+    names = {"T": folder, "__name__": "__main__", "at": fixed.at}
+    fixed.end()
     code = ast.parse(first + "\n" + piece)
     last = code.body.pop() if isinstance(code.body[-1], ast.Expr) else None
     flags = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
@@ -73,6 +77,7 @@ def main():
         # Python reads some of them only when it starts.
         os.execve(sys.executable, [sys.executable, *sys.argv], environment)
     warnings.simplefilter("ignore")
+    fixed.install()
     results = []
     for file in sorted((HERE / "cases").glob("*.py")):
         first, *pieces = re.split(r"\n\s*\n(?=\S)", file.read_text().strip())

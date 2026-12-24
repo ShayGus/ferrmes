@@ -84,11 +84,11 @@ def writers(path):
     return {macro: first[1] for macro, first in firsts.items() if first}
 
 
-def in_rust(without=None):
-    """The functions that Rust has, as `module:Class.function`. The files in the folder `without` do not count."""
+def in_rust(without=()):
+    """The functions that Rust has, as `module:Class.function`. The files in the folders `without` do not count."""
     names = set()
     for path in (KIT.parent / "crates").rglob("*.rs"):
-        if without in path.parents:
+        if any(folder in path.parents for folder in without):
             continue
         code = path.read_text()
         names |= set(re.findall(r"(?:Rule::\w+|\w+!)\(\s*\"([\w.]+:[\w.]+)\"", code))

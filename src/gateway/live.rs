@@ -28,6 +28,7 @@ fn names() -> impl Iterator<Item = Names> {
     .into_iter()
     .chain(ferrmes_agent::NAMES.iter().copied())
     .chain(ferrmes_stdlib::NAMES.iter().copied())
+    .chain(ferrmes_storage::names())
     .chain(ferrmes_web_objects::names())
     .chain(ferrmes_discord::objects::NAMES.iter().copied())
     .chain(ferrmes_google_chat::NAMES.iter().copied())
