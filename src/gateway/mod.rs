@@ -5,6 +5,7 @@
 //! and asks Rust for each function that Rust has ([`rules`]). PORTING.md says what is Rust and what is still Python.
 
 mod access;
+mod address;
 mod apps;
 mod automation;
 #[cfg(test)]

@@ -19,12 +19,12 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Queue and turns | 94 | 44,066 | 1,969 | 1,704 | 1,793 | 1,697 |
 | Who may write, and which chat | 50 | 18,531 | 1,050 | 900 | 1,038 | 900 |
 | Commands and chat control | 177 | 60,150 | 2,406 | 1,380 | 1,733 | 1,375 |
-| Chat apps | 183 | 62,909 | 3,318 | 2,217 | 3,301 | 2,217 |
+| Chat apps | 183 | 62,909 | 3,318 | 2,542 | 3,301 | 2,542 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 1,018 | 1,308 | 1,018 |
 | Relay | 20 | 6,970 | 320 | 287 | 310 | 287 |
 | Life of the gateway | 62 | 18,298 | 880 | 720 | 828 | 720 |
 | Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1,142 | 1,263 | 1,142 |
-| **All** | 793 | 285,706 | 13,898 | 10,527 | 12,819 | 10,515 |
+| **All** | 793 | 285,706 | 13,898 | 10,852 | 12,819 | 10,840 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -76,20 +76,27 @@ Each piece has its own folders in `src/gateway/`, so that several people can wor
 | Rooms, workers and timed jobs | `automation/` | `session_automation.py`, `cron*.py`, `kanban*.py` |
 | Relay | none yet | |
 
+## Libraries
+
+Python has these parts itself, and Rust takes them from a library. These came with the port of the gateway:
+
+| Library | For what |
+| --- | --- |
+| `base64`, `percent-encoding` | Files, signatures and web addresses as text |
+| `fancy-regex`, `regex` | The search patterns of Hermes. `fancy-regex` also knows those that look ahead or back |
+| `hmac`, `subtle` | To check the signature of a webhook, and to compare secrets without a hint about their letters |
+| `k256` | The login of Buzz. The server wants a Schnorr signature (BIP 340) from the key of the bot. Hermes has its own code for that. This library is the usual one in Rust, from the makers of `sha2` |
+| `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
+| `signal-hook` | The signals that stop or restart the gateway |
+| `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
+
 ## Functions that stay in Python until the whole module is in Rust
 
 The table counts each of these as not in Rust. Their pieces have no other work left for most of them, and they move together with the state that they hold.
 
 - **Functions that Python must enter or continue step by step**: generators and `with` blocks, for example `policy_scope`, `profile_read_scope` and `keyed_turn`. A function of Rust has one answer, and these have a part before and a part after the work of their caller.
 - **Functions that only tell Python about other functions**: `register(server)` and `server.method` of the older terminal server, `method_ctx`, and the decorators. They run while Python loads a module, and they give Python functions to Python.
-- **The handlers of a signal and of the end of the program**, in `tui_gateway.entry` and `gateway.host_rendezvous`: Python calls them between two steps of any other function. A message to Rust can wait there forever.
-- **Functions that work as long as a client has its connection**: the class `GatewayRuntimeAPI` and `GatewayDashboardMount.__call__` of `gateway.run_api`. Each function of Rust that waits holds one of the 8 connections between Python and Rust until it ends, so 8 clients would stop the gateway.
-- **Functions that see each piece of an answer**: `_notify_observers`, `publish_api_event`, `publish_api_tool_event`, `publish_api_tool_progress`, `wire_api_observers` and `_api_observers` of `gateway.session_api_turn`, and `wire` of `gateway.local_viewer_events`, which gives such functions to the agent, as `_spawn_stream_agent` of `gateway.platforms.api_server_openai_routes` does. `_message_response` of `gateway.platforms.api_server` looks at each message of a long page with a function of the agent. A message to Rust for each piece takes longer than the work itself.
-- **Functions whose values are logins and API keys**: `prepare_api_runtime` of `gateway.session_api_turn`, `_session_runtime` of `gateway.session_llm_oneshot`, `WebhookAdapter._github_env`, `config.show` and `cli.exec` of the older terminal server, `_bridge_config_to_env` of `gateway.run`, and the functions of `tui_gateway.launch_profile_policy` that change the copy of the environment when a service gives a new key. Keys do not leave Python. Rust gives such a value on only as an object that it cannot read.
-- **Classes that only hold objects of Python**, and all constructors: the table of the running chats and agents (`gateway.run`, `gateway.session_state`), `_SecondaryConnectBatch` of `gateway.run_adapters_recovery`, `DrainGate` and the views on a storage of `gateway.platforms.api_server_drain`, `_Pool` of `gateway.session_llm_oneshot`, `_SessionEventQueue` of `gateway.platforms.api_server`, `ManagedWorker`, `HostSupervisor`, and the context variables of `gateway.hosted_room_execution_policy`, which the agent reads.
-- **The work in a thread of Python that waits for a process**: the readers of the first message of a worker (`_HandshakeReader`, `drain_worker_stderr`).
-- **Functions that give a Python function to a thread or call it with a lock**: `_run_counted` and `DrainGate.to_thread` of `gateway.platforms.api_server_drain`, `atomically`, `off_loop` and `_locked` of `gateway.platforms.api_server_response_store`, and `run_steps_off_loop` of `gateway.session_api`. The function that they call is often one of Rust already.
-- **Functions that look at the handlers in a library of Python**: `wire_platform_handlers` and `snapshot_platform_factories` of `gateway.run_plugin_rewire`. A plugin adds its own Python functions to the client of an app, and these compare the tables of that client before and after.
+- **The signal handlers of `tui_gateway.entry`**: Python calls them between two steps of any other function. A message to Rust can wait there forever.
 - **Empty bodies of interfaces**, for example `Transport.write` and `RoutingLock.acquire`. The classes that implement them have the code.
 - **Requests that only the Desktop app sends.** The Desktop app is not a goal of this port.
 
