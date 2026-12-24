@@ -7,6 +7,7 @@ use super::{
     healer, is_running, limits::in_scope, module, name_of, of_app, or_else, own, profile_of,
     recovery, set_in,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     profiles::{
         bots::of_profile,
@@ -833,7 +834,7 @@ impl Healer<'_> {
             let home = own.make("_routed_profile_home", [&self.profile]).await?;
             let scope = json!([Object::name(HOME_SCOPE)]);
             let scope = json!({
-                "$new": "functools:partial", "args": scope, "named": {"hydrate_secrets": false},
+                (NEW.as_str()): "functools:partial", "args": scope, "named": {"hydrate_secrets": false},
             });
             own.within(
                 "_scope_or_null",

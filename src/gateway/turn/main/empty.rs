@@ -6,6 +6,7 @@ use super::{
     super::tools::{is_dict, or_nothing, some},
     errors::is_provider_error,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::ask::Done,
     busy::values,
@@ -89,7 +90,7 @@ pub(in crate::gateway::turn) const RULES: &[Rule] = &[
             // The rows of the first turn are new too, so its place counts.
             Ok(match places {
                 [Some(first), next] if next.is_none_or(|next| next > first) => json!({
-                    "$new": "builtins:dict",
+                    (NEW.as_str()): "builtins:dict",
                     "args": [Object::argument("followup_result")],
                     "named": {"history_offset": first},
                 }),

@@ -6,6 +6,7 @@ replaced a function or a constant that the original code uses. Then the original
 import asyncio
 import datetime
 import dis
+import hmac
 import inspect
 import logging
 import os
@@ -80,7 +81,7 @@ def parts_of(function):
         if (module := sys.modules.get(function.__module__)) is None:
             continue  # a test took the module away
         names = {name for code in codes(code_of(function)) for name in code.co_names}
-        owners = [module]
+        owners = [module, pathlib.Path]  # a function can get a path and use it without the name of the class
         if "." in function.__qualname__:
             owner = getattr(module, function.__qualname__.partition(".")[0], None)
             owners += [owner] if isinstance(owner, type) else []
@@ -127,5 +128,6 @@ def is_from_the_setup(value):
     return value in (sys.stdout, sys.stderr) or path.startswith(SETUP) or path.endswith("/conftest.py")
 
 
-for module in (asyncio, datetime, logging, os, os.path, pathlib, shutil, signal, socket, subprocess, sys, threading, time):
-    remember(module)
+for owner in (asyncio, datetime, hmac, logging, os, os.path, pathlib, pathlib.Path, shutil, signal, socket, subprocess,
+              sys, threading, time):
+    remember(owner)

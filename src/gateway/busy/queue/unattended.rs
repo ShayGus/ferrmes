@@ -10,6 +10,7 @@ use super::{
     batch::REFUSED,
     input::{field_is, row_of},
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     busy::{NONE, Step, live_chat, made, storage},
     commands::step::{is_a, reason},
@@ -393,7 +394,7 @@ async fn tell(owner: &Live<'_>, near: &Live<'_>, row: &Row, notice: &Value) -> S
         let send = async {
             let event = json!({"text": "", "source": source});
             let event = json!({
-                "$new": "gateway.platforms.event:MessageEvent", "args": [], "named": event,
+                (NEW.as_str()): "gateway.platforms.event:MessageEvent", "args": [], "named": event,
             });
             let route: Value = live.field("route").await?;
             let text = format!("⚠️ {}", shown(notice));

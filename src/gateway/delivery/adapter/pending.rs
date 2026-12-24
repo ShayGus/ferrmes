@@ -196,7 +196,7 @@ pub(super) async fn flags(event: &Live<'_>) -> Result<Vec<Value>> {
 }
 
 /// Adds a caption, but not a second time.
-fn with_caption(old: &str, new: &str) -> String {
+pub(in crate::gateway) fn with_caption(old: &str, new: &str) -> String {
     if old.is_empty() {
         new.to_owned()
     } else if old.split("\n\n").any(|known| strip(known) == strip(new)) {

@@ -1,4 +1,4 @@
-# test-kit/not_reached.py writes this list: functions that run only when the older terminal server is its own program.
+# test-kit/not_reached.py writes this list: functions that a gateway on Linux does not run, with the reason.
 tui_gateway._stdin_recovery:_stdin_nonblock	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway._stdin_recovery:_stdin_sockopt	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway._stdin_recovery:diagnose_stdin_state	It needs an open chat of the older server, and a gateway has none there.
@@ -963,3 +963,72 @@ tui_gateway.user_messages:resume_failed_message	Only the older server alone answ
 tui_gateway.user_messages:turn_error_hint	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.user_messages:turn_error_text	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.user_messages:turn_error_title	It needs an open chat of the older server, and a gateway has none there.
+gateway.cgroup_cleanup:_live_gateway_among	It is a program of its own, and systemd starts it when the gateway ends.
+gateway.cgroup_cleanup:_parent_is_systemd	It is a program of its own, and systemd starts it when the gateway ends.
+gateway.cgroup_cleanup:_read_cgroup_pids	It is a program of its own, and systemd starts it when the gateway ends.
+gateway.cgroup_cleanup:main	It is a program of its own, and systemd starts it when the gateway ends.
+gateway.cgroup_cleanup:reap_cgroup	It is a program of its own, and systemd starts it when the gateway ends.
+gateway.cgroup_cleanup:reap_foreground_scopes	It is a program of its own, and systemd starts it when the gateway ends.
+gateway.control_socket:GatewayControlServer._start_windows	It is for Windows only.
+gateway.control_socket:_PipeControlProtocol.__init__	It is for Windows only.
+gateway.control_socket:_PipeControlProtocol.connection_made	It is for Windows only.
+gateway.control_socket:_PipeControlProtocol.data_received	It is for Windows only.
+gateway.control_socket:_query_windows_pipe	It is for Windows only.
+gateway.control_socket:_query_windows_pipe_with_status	It is for Windows only.
+gateway.control_socket:windows_pipe_name	It is for Windows only.
+gateway.restart_launch:spawn_windows_restart_watcher	It is for Windows only.
+gateway.restart_launch:windows_restart_plan	It is for Windows only.
+gateway.run_shutdown:GatewayShutdownMixin._spawn_windows_restart_watcher	It is for Windows only.
+gateway.runtime_bootstrap_windows:NativeControlServer.__init__	It is for Windows only.
+gateway.runtime_bootstrap_windows:NativeControlServer._create_pipe	It is for Windows only.
+gateway.runtime_bootstrap_windows:NativeControlServer._run	It is for Windows only.
+gateway.runtime_bootstrap_windows:NativeControlServer.close	It is for Windows only.
+gateway.runtime_bootstrap_windows:NativeControlServer.start	It is for Windows only.
+gateway.runtime_bootstrap_windows:RefusedOwner.__init__	It is for Windows only.
+gateway.runtime_bootstrap_windows:_accept	It is for Windows only.
+gateway.runtime_bootstrap_windows:_api	It is for Windows only.
+gateway.runtime_bootstrap_windows:_complete	It is for Windows only.
+gateway.runtime_bootstrap_windows:_disconnect_pipe	It is for Windows only.
+gateway.runtime_bootstrap_windows:_native	It is for Windows only.
+gateway.runtime_bootstrap_windows:_peer_subject	It is for Windows only.
+gateway.runtime_bootstrap_windows:_pipe_client_sid	It is for Windows only.
+gateway.runtime_bootstrap_windows:_pipe_security	It is for Windows only.
+gateway.runtime_bootstrap_windows:_pipe_server_session	It is for Windows only.
+gateway.runtime_bootstrap_windows:_process_sid	It is for Windows only.
+gateway.runtime_bootstrap_windows:_read_line	It is for Windows only.
+gateway.runtime_bootstrap_windows:_remaining_ms	It is for Windows only.
+gateway.runtime_bootstrap_windows:_server_subject	It is for Windows only.
+gateway.runtime_bootstrap_windows:_session_of	It is for Windows only.
+gateway.runtime_bootstrap_windows:_sid_text	It is for Windows only.
+gateway.runtime_bootstrap_windows:_token_sid	It is for Windows only.
+gateway.runtime_bootstrap_windows:_write	It is for Windows only.
+gateway.runtime_bootstrap_windows:classify_refused_owner	It is for Windows only.
+gateway.runtime_bootstrap_windows:judge_pipe_server	It is for Windows only.
+gateway.runtime_bootstrap_windows:probe_refused_owner	It is for Windows only.
+gateway.runtime_bootstrap_windows:query_runtime_control	It is for Windows only.
+gateway.runtime_bootstrap_windows:refused_owner_remedy	It is for Windows only.
+gateway.runtime_contract:next_start_action	Only tests of Hermes call it.
+gateway.status_taskkill:taskkill_tree	It is for Windows only.
+gateway.systemd_stop_mark:_resolve_target_pid	It is a program of its own, and systemd starts it when the gateway ends.
+gateway.systemd_stop_mark:main	It is a program of its own, and systemd starts it when the gateway ends.
+gateway.windows_proactor_accept:GuardedAccept.__call__	It is for Windows only.
+gateway.windows_proactor_accept:GuardedAccept.__init__	It is for Windows only.
+gateway.windows_proactor_accept:GuardedAccept._issue_accept	It is for Windows only.
+gateway.windows_proactor_accept:dropped_peer	It is for Windows only.
+plugins.platforms.a2a:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.bluebubbles.adapter:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.buzz.adapter:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.discord.onboarding:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.google_chat.adapter:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.irc.adapter:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.line.adapter:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.matrix.adapter:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.mattermost.adapter:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.raft.adapter:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.signal.setup:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.simplex.adapter:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.slack.adapter:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.teams.adapter:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.telegram.adapter:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.whatsapp.adapter:interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.
+plugins.platforms.whatsapp_cloud.adapter:_interactive_setup	Only the command `hermes gateway setup` calls it, and that is no gateway.

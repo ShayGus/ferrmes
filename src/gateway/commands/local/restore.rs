@@ -3,12 +3,12 @@
 use serde_json::{Map, Value, json};
 
 use super::super::{
-    discard::storage,
     loose::{is_local, plain, text, to_text},
     step::{Explain, Step, each, is_a, new, read, reason, refusal},
 };
 use super::adoption;
 use crate::gateway::{
+    busy::storage,
     python::json_dumps,
     rules::{
         HermesError, Rule,

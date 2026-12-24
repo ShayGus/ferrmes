@@ -19,6 +19,7 @@ mod pattern;
 mod profiles;
 mod program;
 mod python;
+mod relay;
 mod rules;
 mod swap;
 mod text;

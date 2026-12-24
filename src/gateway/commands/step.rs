@@ -4,6 +4,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::loose::to_text;
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     python::{first_letters, is_printable, words},
     rules::{HermesError, live::Live, values::Tuple},
@@ -18,6 +19,20 @@ pub(in crate::gateway) fn except<T>(result: Step<T>) -> Step<Step<T>> {
         Err(error) if error.is_cancel() => Err(error),
         result => Ok(result),
     }
+}
+
+/// Writes a line with an error and its place in the code into the log of a module, as `exc_info=True` does.
+pub(in crate::gateway) async fn log_error(
+    any: &Live<'_>,
+    module: &str,
+    level: &str,
+    text: &str,
+    error: &HermesError,
+) -> Step<()> {
+    let logger = any.other(&format!("{module}:logger"));
+    logger
+        .call_named(level, ("%s", text), json!({"exc_info": error}))
+        .await
 }
 
 /// Whether `except classes:` catches the error, such as `builtins:ValueError`.
@@ -72,7 +87,7 @@ pub(in crate::gateway) fn new(class: &str, args: impl Serialize, named: impl Ser
         Value::Null => json!([]),
         args => args,
     };
-    json!({"$new": class, "args": args, "named": named})
+    json!({(NEW.as_str()): class, "args": args, "named": named})
 }
 
 /// The lock in this field of the owner. The first one who asks for it makes it.

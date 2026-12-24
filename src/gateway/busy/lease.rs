@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use super::{Step, add_to, fields, fifo::shown};
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     python::{number, repr},
     rules::{
@@ -64,7 +65,7 @@ pub(super) const RULES: &[Rule] = &[
         &["time:time()"],
         |call| {
             let now: Value = call.need("time:time()")?;
-            let lock = json!({"$new": "asyncio:Lock", "args": [], "named": {}});
+            let lock = json!({(NEW.as_str()): "asyncio:Lock", "args": [], "named": {}});
             let answer = Answer::from(Value::Null).changes("self.lock", lock);
             let answer = answer.changes("self.holder", Value::Null);
             let answer = answer.changes("self.acquired_at", 0.0);

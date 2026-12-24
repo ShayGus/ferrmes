@@ -19,10 +19,12 @@ Values are plain JSON. What JSON cannot hold has a "$" tag:
   {"$": "NewSession", "f": {...}}   a record (Python dataclass or named tuple) with its fields
   {"$enum": "RowVisibility", "v": "active"}   {"$tuple": [...]}   {"$set": [...]}   {"$bytes": "<base64>"}   {"$path": "/x"}
   {"$time": "2026-01-01T00:00:00+00:00"}   {"$float": "nan"}   {"$map": [[key, value], ...]}
+  {"$int": "18446744073709551616"}   a whole number with more than 64 bits, which many readers of JSON refuse or round
   {"$codes": [55357, 56832]}   text with half characters (surrogates). A Rust String cannot hold them.   {"$ref": 7, "kind": "iterator"}
 """
 import base64
 import collections.abc
+import contextlib
 import dataclasses
 import datetime
 import enum
@@ -42,6 +44,29 @@ def module(name):
     if name not in sys.modules and isinstance(found := getattr(sys.modules.get(package), last, None), types.ModuleType):
         return found
     return importlib.import_module(name)
+
+
+def is_error(cls):
+    return issubclass(cls, BaseException)
+
+
+def is_enum(cls):
+    return issubclass(cls, enum.Enum)
+
+
+def is_named_tuple(cls):
+    return issubclass(cls, tuple) and hasattr(cls, "_fields")
+
+
+PARTS = {
+    "$codes": lambda codec, x, v: "".join(map(chr, x)),
+    "$tuple": lambda codec, x, v: tuple(codec.dec(part) for part in x),
+    "$set": lambda codec, x, v: (frozenset if v.get("frozen") else set)(codec.dec(part) for part in x),
+    "$map": lambda codec, x, v: {codec.dec(key): codec.dec(part) for key, part in x},
+}
+TEXTS = {
+    "$bytes": base64.b64decode, "$path": Path, "$time": datetime.datetime.fromisoformat, "$float": float, "$int": int,
+}
 
 
 class Codec:
@@ -106,7 +131,7 @@ class Codec:
                 return {"$codes": [ord(ch) for ch in v]}
             return str(v) if t is not str else v
         if isinstance(v, int):
-            return int(v)
+            return int(v) if -(1 << 63) <= v < 1 << 64 else {"$int": str(int(v))}
         if isinstance(v, float):
             return float(v) if math.isfinite(v) else {"$float": repr(float(v))}
         if isinstance(v, (bytes, bytearray, memoryview)):
@@ -140,45 +165,44 @@ class Codec:
             return self.make_ref(v)
         raise TypeError(f"the storage wire cannot carry {t.__module__}.{t.__qualname__}")
 
+    def known(self, name, *kinds):
+        """The class with this name, if it is of one of these kinds. JSON from outside can also look like a value of the
+        wire, so this loads no new package."""
+        if type(name) is str and (":" not in name or name.partition(":")[0].partition(".")[0] in sys.modules):
+            with contextlib.suppress(AttributeError, ImportError, ValueError):
+                cls = self.cls(name)
+                return cls if isinstance(cls, type) and any(kind(cls) for kind in kinds) else None
+
     def dec(self, v):
+        """The value of Python. A dictionary with a name such as `$ref` that is no value of the wire stays a dictionary."""
         if isinstance(v, list):
             return [self.dec(x) for x in v]
         if not isinstance(v, dict):
             return v
-        if "$" in v:
-            if "args" in v:
+        tag, x = next(iter(v.items()), ("", None))
+        if tag.startswith("$"):
+            if tag == "$" and "args" in v and self.known(x, is_error):
                 return self.dec_error(v)
-            cls, f = self.cls(v["$"]), {k: self.dec(x) for k, x in v["f"].items()}
-            if hasattr(cls, "_fields"):
-                return cls(**f)
-            o = object.__new__(cls)  # the sender's own validated record; no second validation
-            for k, x in f.items():
-                object.__setattr__(o, k, x)
-            return o
-        if "$codes" in v:
-            return "".join(map(chr, v["$codes"]))
-        if "$enum" in v:
-            return self.cls(v["$enum"])(self.dec(v["v"]))
-        if "$tuple" in v:
-            return tuple(self.dec(x) for x in v["$tuple"])
-        if "$set" in v:
-            return (frozenset if v.get("frozen") else set)(self.dec(x) for x in v["$set"])
-        if "$bytes" in v:
-            return base64.b64decode(v["$bytes"])
-        if "$path" in v:
-            return Path(v["$path"])
-        if "$time" in v:
-            return datetime.datetime.fromisoformat(v["$time"])
-        if "$float" in v:
-            return float(v["$float"])
-        if "$map" in v:
-            return {self.dec(k): self.dec(x) for k, x in v["$map"]}
-        if "$class" in v:
-            return self.cls(v["$class"])
-        if "$fn" in v:
-            return self.get_fn(v["$fn"])
-        if "$ref" in v:
-            return self.get_ref(v)
+            if tag == "$" and "f" in v and (cls := self.known(x, dataclasses.is_dataclass, is_named_tuple)):
+                f = {k: self.dec(x) for k, x in v["f"].items()}
+                if is_named_tuple(cls):
+                    return cls(**f)
+                o = object.__new__(cls)  # the sender's own validated record; no second validation
+                for k, x in f.items():
+                    object.__setattr__(o, k, x)
+                return o
+            if tag == "$enum" and "v" in v and (cls := self.known(x, is_enum)):
+                return cls(self.dec(v["v"]))
+            if tag in PARTS and type(x) is list:
+                return PARTS[tag](self, x, v)
+            if tag in TEXTS and type(x) is str:
+                return TEXTS[tag](x)
+            if tag == "$class" and (cls := self.known(x, lambda cls: True)):
+                return cls
+            if tag == "$fn":
+                return self.get_fn(x)
+            if tag == "$ref" and type(x) is int:
+                return self.get_ref(v)
         return {k: self.dec(x) for k, x in v.items()}
 
     def enc_error(self, e):
@@ -188,6 +212,8 @@ class Codec:
             out["attrs"] |= {k: self.enc(getattr(e, k)) for k in ("errno", "strerror", "filename") if getattr(e, k) is not None}
         if isinstance(e, ImportError):
             out["attrs"]["name"] = e.name
+        if isinstance(e, SystemExit):
+            out["attrs"]["code"] = self.enc(e.code)
         if e.__cause__ is not None:
             out["cause"] = {"$": self.name(type(e.__cause__)), "args": [str(a) for a in e.__cause__.args], "attrs": {}}
         return out
@@ -196,6 +222,8 @@ class Codec:
         cls = self.cls(v["$"])
         e = cls.__new__(cls)
         e.args = tuple(self.dec(a) for a in v["args"])
+        if isinstance(e, SystemExit):  # its `__init__` does this
+            e.code = e.args[0] if len(e.args) == 1 else e.args or None
         for k, x in v.get("attrs", {}).items():
             setattr(e, k, self.dec(x))
         if v.get("cause"):

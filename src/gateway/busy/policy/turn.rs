@@ -12,6 +12,7 @@ use super::{
     read::{model_for, read_profile},
     refusal, said,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     busy::{Step, made},
     commands::step::{except, is_a},
@@ -236,6 +237,7 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
                     .call("", [task_id])
                     .await;
             }
+            let _folder: String = policy.field("cwd").await?;
             let terminals = |name: &str| policy.other(&format!("{TERMINALS}{name}"));
             let known: Config = terminals("resolve_task_overrides")
                 .call("", [&task_id])
@@ -409,7 +411,7 @@ async fn tell(policy: &Live<'_>, id: &Value, folder: &str) -> Step<()> {
         return Ok(());
     };
     let text = json!({
-        "$new": "agent.i18n:t", "args": ["gateway.errors.workspace_recreated"], "named": {"path": folder},
+        (NEW.as_str()): "agent.i18n:t", "args": ["gateway.errors.workspace_recreated"], "named": {"path": folder},
     });
     let notice = json!({
         "text": text, "level": "warn", "kind": "ttl", "ttl_ms": 15000, "key": "workspace.recreated",

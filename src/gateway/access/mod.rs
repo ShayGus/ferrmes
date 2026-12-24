@@ -31,7 +31,7 @@ mod display;
 mod entry;
 mod environment;
 mod event;
-mod identity;
+pub(super) mod identity;
 mod ingress;
 mod keys;
 mod layout;
@@ -58,7 +58,7 @@ mod reply_files;
 mod rights;
 mod route_recovery;
 mod routes;
-mod settings;
+pub(super) mod settings;
 mod settings_files;
 mod shared;
 mod source;
@@ -73,7 +73,9 @@ mod turn_start;
 mod turn_text;
 mod typed_commands;
 mod variables;
-mod whatsapp;
+pub(super) mod whatsapp;
+
+pub(super) use event::is_command;
 
 use super::rules::Rule;
 

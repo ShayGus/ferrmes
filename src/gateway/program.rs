@@ -28,7 +28,7 @@ use tokio::{
     sync::mpsc,
 };
 
-use super::rules::{PIECES, PYTHON, Rules, Which, channel};
+use super::rules::{PIECES, PYTHON, Rules, Which, channel, values::SECRET};
 use launch::{Launch, LaunchError};
 
 const HOST: &str = include_str!("program/host.py");
@@ -89,7 +89,7 @@ pub(super) async fn run(arguments: Vec<OsString>) -> Result<ExitStatus, ProgramE
     let python = [&PYTHON[..], &[("ferrmes_host", HOST)]].concat();
     let first = json!({
         "python": python, "table": rules.table(which), "sums": sums(), "start": start, "channels": numbers,
-        "pid": process::id(), "parent": parent_id(),
+        "pid": process::id(), "parent": parent_id(), "secret": *SECRET,
     });
     let serving = tokio::spawn(channel::serve(ours, rules, Some(first.to_string()), lines));
     let pid = program
