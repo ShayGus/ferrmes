@@ -1,10 +1,38 @@
 //! The store itself: all names of Hermes, and what a call does.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    cell::Cell,
+    cmp::Ordering,
+    collections::HashMap,
+    env,
+    future::poll_fn,
+    pin::pin,
+    sync::{Arc, Mutex, OnceLock},
+    task::{Context, Poll, Wake, Waker},
+    thread::{self, Thread},
+};
 
-use futures_util::future::BoxFuture;
+use ferrmes_base::rules::Rule;
+use futures_util::{FutureExt, future::BoxFuture};
+use serde_json::{Map, Value};
+use tokio::{
+    runtime::Runtime,
+    sync::mpsc::{UnboundedSender, unbounded_channel},
+    task::{LocalSet, coop::unconstrained, spawn_local},
+};
 
-use crate::{Args, Error, Names, Native, Object, Result, Val, task};
+use crate::{
+    Args, Error, Key, Names, Native, Object, Path, Result, Table, Val, builtins,
+    classes::{Class, ClassObject, Instance, member_value},
+    error::ErrorObject,
+    function::{self, Bound, Function, Method, Remembered},
+    hermes::{self, FunctionText},
+    steps::{Items, Steps},
+    task::{self, Here, LOOP_THREAD, Task},
+    threads::Place,
+    types,
+    value::{Set, lock},
+};
 
 /// All live objects of one gateway. A clone is the same store.
 #[derive(Clone)]
@@ -12,87 +40,139 @@ pub struct World(Arc<Inner>);
 
 struct Inner {
     natives: HashMap<&'static str, &'static Native>,
+    rules: HashMap<&'static str, &'static Rule>,
+    /// Reads a variable of the environment.
+    variable: fn(&str) -> Option<String>,
+    /// The values and functions that the store made already, by their name.
+    values: Mutex<HashMap<String, Val>>,
+    classes: Mutex<HashMap<String, Option<Arc<Class>>>>,
+    modules: Mutex<HashMap<String, Arc<Module>>>,
+    functions: Mutex<HashMap<String, Option<Arc<FunctionText>>>>,
+    /// The objects that the modules had after their import, by the number in the list.
+    objects: Mutex<HashMap<usize, Val>>,
+    remembered: Remembered,
+    outside: OnceLock<Arc<dyn Outside>>,
+    /// The way to the thread with the event loop.
+    main: OnceLock<UnboundedSender<BoxFuture<'static, ()>>>,
 }
 
-impl World {
-    pub fn new(names: impl IntoIterator<Item = Names>) -> Self {
-        let natives = names
-            .into_iter()
-            .flatten()
-            .map(|(name, native)| (*name, native));
-        Self(Arc::new(Inner {
-            natives: natives.collect(),
-        }))
-    }
+thread_local! {
+    /// Whether this is the thread with the event loop.
+    static HAS_LOOP: Cell<bool> = const { Cell::new(false) };
+}
 
-    /// What an `async` function gives before somebody waits for it: work that did not start yet.
-    pub fn later(&self, work: impl Future<Output = Result> + Send + 'static) -> Val {
-        task::Coroutine::of(work)
-    }
+/// How a caller wants the answer of the Python program.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Form {
+    /// Plain data by its value, and other things as an object. The work of an `async` function is done.
+    #[default]
+    Value,
+    /// Always an object, also for a list or a dictionary. The work of an `async` function is done.
+    Object,
+    /// Plain data by its value, and the work of an `async` function as an object.
+    Later,
+}
 
-    /// Starts work in the background, as `asyncio.create_task` does. The value is the task.
-    pub fn start(&self, work: impl Future<Output = Result> + Send + 'static) -> Val {
-        task::Task::start(self, work)
-    }
+/// The Python program with the agent. It has all names that are not of the gateway and not in Rust.
+pub trait Outside: Send + Sync {
+    /// Reads `path` of an object, or calls it when there are arguments. Without `on`, the path begins with a module,
+    /// such as `run_agent:AIAgent`.
+    fn ask<'a>(
+        &'a self,
+        on: Option<&'a Val>,
+        path: &'a str,
+        args: Option<Args>,
+        form: Form,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result>;
 
-    /// `await value`. A value that is no work of an `async` function comes back as it is.
-    pub async fn wait(&self, value: Val) -> Result {
-        task::wait(value).await
-    }
+    /// The classes that a class of Python comes from.
+    fn bases(&self, class: &str) -> Vec<String>;
 
-    /// Calls a function that Hermes gave, for example the one for a new message, and waits for its work.
-    pub async fn run(&self, function: &Val, args: Args) -> Result {
-        self.wait(self.call(function, "__call__", args).await?)
-            .await
-    }
+    /// Writes a line into the log of Hermes.
+    fn log(&self, logger: &str, level: &str, text: &str);
+}
 
-    /// `object.name(...)`. The value of an `async` function is its work, see [`World::later`].
-    pub async fn call(&self, object: &Val, name: &str, args: Args) -> Result {
-        match object {
-            Val::Object(object) => Arc::clone(object).call(name, args, self).await,
-            _ => Err(Error::no_field("object", name)),
+/// The kinds of plain data with fields.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecordKind {
+    /// A dataclass.
+    Data,
+    /// A named tuple.
+    Tuple,
+    /// A member of an enumeration. Its fields are `_name_` and `_value_`.
+    Member,
+}
+
+/// Plain data with fields.
+#[derive(Clone, Debug)]
+pub struct Record {
+    pub kind: RecordKind,
+    pub class: String,
+    /// Whether nobody can change it.
+    pub is_frozen: bool,
+    pub fields: Vec<(String, Val)>,
+}
+
+/// A module of Hermes. The store makes a name of it when somebody needs it.
+struct Module {
+    name: String,
+    text: Map<String, Value>,
+    names: Mutex<Table>,
+}
+
+impl Module {
+    fn get(&self, name: &str, world: &World) -> Option<Val> {
+        if let Some(value) = lock(&self.names).get(&Key::from(name)) {
+            return Some(value.clone());
         }
-    }
-
-    /// The value of a name of a module, such as `gateway.config:Platform.SLACK`.
-    pub fn name(&self, name: &str) -> Result {
-        match self.0.natives.get(name) {
-            Some(Native::Value(make)) => Ok(make()),
-            Some(_) => Ok(Val::object(Name(name.to_owned()))),
-            None => Err(Error::new(
-                "builtins:AttributeError",
-                format!("there is no {name}"),
-            )),
-        }
-    }
-
-    /// `isinstance(value, class)`, for a class such as `discord:Thread`.
-    pub fn is_a(&self, value: &Val, class: &str) -> bool {
-        match value {
-            Val::Object(object) => self.comes_from(object.class(), class),
-            _ => false,
-        }
-    }
-
-    /// `issubclass(class, base)`.
-    pub fn comes_from(&self, class: &str, base: &str) -> bool {
-        class == base
-            || base == "builtins:object"
-            || match self.0.natives.get(class) {
-                Some(Native::Class { bases, .. } | Native::Error(bases)) => {
-                    bases.iter().any(|class| self.comes_from(class, base))
-                }
-                _ => false,
+        let value = match self.text.get(name)? {
+            // Another module has the same dictionary or function, so the store looks there for it.
+            text if text.get("$changes").is_some() => {
+                world.name(&format!("ferrmes:{}.{name}", self.name)).ok()?
             }
+            text => world.read(text),
+        };
+        lock(&self.names).insert(name.into(), value.clone());
+        Some(value)
     }
 }
 
-/// A function or a class of a library.
-struct Name(String);
+/// A module as a value.
+struct ModuleObject(Arc<Module>);
 
-impl Object for Name {
+impl Object for ModuleObject {
     fn class(&self) -> &'static str {
-        "builtins:function"
+        "builtins:module"
+    }
+
+    fn set(&self, name: &str, value: Val) -> bool {
+        lock(&self.0.names).insert(name.into(), value);
+        true
+    }
+
+    fn remove(&self, name: &str) -> bool {
+        lock(&self.0.names).shift_remove(&Key::from(name)).is_some()
+    }
+
+    fn look<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result<Option<Val>>> {
+        Box::pin(async move {
+            Ok(match self.0.get(name, world) {
+                None if name == "__name__" => Some(self.0.name.as_str().into()),
+                None if name == "__dict__" => {
+                    let names: Vec<_> = self.0.text.keys().cloned().collect();
+                    let names = names
+                        .into_iter()
+                        .filter_map(|name| Some((name.clone(), self.0.get(&name, world)?)));
+                    Some(names.collect())
+                }
+                value => value,
+            })
+        })
     }
 
     fn call<'a>(
@@ -102,113 +182,1171 @@ impl Object for Name {
         world: &'a World,
     ) -> BoxFuture<'a, Result> {
         Box::pin(async move {
-            match world.0.natives.get(self.0.as_str()) {
-                Some(Native::Function(make) | Native::Class { make, .. }) if name == "__call__" => {
-                    make(args, world).await
-                }
-                Some(Native::Error(_)) if name == "__call__" => {
-                    Ok(Error::with_args(&self.0, args.items).into())
-                }
-                _ => Err(Error::no_field(&self.0, name)),
+            match self.0.get(name, world) {
+                Some(function) => world.call(&function, "__call__", args).await,
+                None => world.common(&Val::Object(self), name, args).await,
             }
         })
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use std::sync::Mutex;
-
-    use super::*;
-    use crate::value::lock;
-
-    /// The example for a library: a bot with a field, an `async` method and a function for each new message.
-    struct Bot {
-        token: String,
-        listener: Mutex<Val>,
+impl World {
+    /// A store with the names of these packages, and without the functions of Hermes.
+    pub fn new(names: impl IntoIterator<Item = Names>) -> Self {
+        Self::with_rules(names, [], |name| env::var(name).ok())
     }
 
-    impl Object for Bot {
-        fn class(&self) -> &'static str {
-            "small:Bot"
-        }
+    /// The store of a gateway. `variable` reads the environment.
+    pub fn with_rules(
+        names: impl IntoIterator<Item = Names>,
+        rules: impl IntoIterator<Item = &'static Rule>,
+        variable: fn(&str) -> Option<String>,
+    ) -> Self {
+        let all = builtins::NAMES.iter().copied().flatten();
+        let natives = all
+            .chain(names.into_iter().flatten())
+            .map(|(name, native)| (*name, native))
+            .collect();
+        Self(Arc::new(Inner {
+            natives,
+            rules: rules.into_iter().map(|rule| (rule.name, rule)).collect(),
+            variable,
+            values: Mutex::default(),
+            classes: Mutex::default(),
+            modules: Mutex::default(),
+            functions: Mutex::default(),
+            objects: Mutex::default(),
+            remembered: Mutex::default(),
+            outside: OnceLock::new(),
+            main: OnceLock::new(),
+        }))
+    }
 
-        fn get(&self, name: &str) -> Option<Val> {
-            (name == "token").then(|| self.token.as_str().into())
-        }
+    /// Gives the store the program with the agent. Only the first one counts.
+    pub fn connect(&self, outside: Arc<dyn Outside>) {
+        self.0.outside.set(outside).ok();
+    }
 
-        fn has(&self, name: &str) -> bool {
-            ["send_message", "on_message"].contains(&name)
-        }
+    // Work.
 
-        fn call<'a>(
-            self: Arc<Self>,
-            name: &'a str,
-            args: Args,
-            world: &'a World,
-        ) -> BoxFuture<'a, Result> {
-            Box::pin(async move {
-                match name {
-                    "send_message" => {
-                        let text = args.text(1, "text")?.to_owned();
-                        // The real one sends it here with the client.
-                        Ok(world.later(async move { Ok([("sent", text)].into_iter().collect()) }))
+    /// Makes this thread the one with the event loop, and does the work on it. All tasks of the store run here, one at
+    /// a time, as in Python. `runtime` has the threads and the network.
+    pub fn block_on(
+        &self,
+        runtime: &Runtime,
+        work: impl Future<Output = Result> + Send + 'static,
+    ) -> Result {
+        let (sender, mut given) = unbounded_channel();
+        self.0.main.set(sender).ok();
+        HAS_LOOP.set(true);
+        let result = LocalSet::new().block_on(runtime, async move {
+            spawn_local(async move {
+                while let Some(work) = given.recv().await {
+                    spawn_local(work);
+                }
+            });
+            let task = Task::start_on_loop(self, work);
+            task.wait().await
+        });
+        HAS_LOOP.set(false);
+        result
+    }
+
+    /// Starts work on a thread: the event loop has the number 1.
+    pub(crate) fn spawn(&self, thread: u64, work: BoxFuture<'static, ()>) {
+        match self.0.main.get() {
+            Some(_) if thread == LOOP_THREAD && HAS_LOOP.get() => drop(spawn_local(work)),
+            Some(main) if thread == LOOP_THREAD => drop(main.send(work)),
+            _ => drop(tokio::spawn(work)),
+        }
+    }
+
+    /// Does the work of a function without `async`. On the event loop nothing else runs meanwhile, as in Python.
+    pub(crate) async fn at_once<T>(&self, work: impl Future<Output = T>) -> T {
+        if !HAS_LOOP.get() {
+            return work.await;
+        }
+        // Nobody can end a function without `async`.
+        let place = Here {
+            cancel: Arc::default(),
+            is_in_step: true,
+            ..task::here()
+        };
+        let mut work = pin!(unconstrained(task::within(place, work)));
+        let waker = Waker::from(Arc::new(Unpark(thread::current())));
+        poll_fn(|_| {
+            loop {
+                match work.as_mut().poll(&mut Context::from_waker(&waker)) {
+                    Poll::Ready(value) => return Poll::Ready(value),
+                    Poll::Pending => thread::park(),
+                }
+            }
+        })
+        .await
+    }
+
+    /// What an `async` function gives before somebody waits for it: work that did not start yet. When somebody ends
+    /// the task, the work stops where it waits.
+    pub fn later(&self, work: impl Future<Output = Result> + Send + 'static) -> Val {
+        task::Coroutine::of(task::at_the_end_of_a_task_stop(work))
+    }
+
+    /// Starts work in the background, as `asyncio.create_task` does. The value is the task.
+    pub fn start(&self, work: impl Future<Output = Result> + Send + 'static) -> Val {
+        Val::Object(Task::start(self, work))
+    }
+
+    /// `await value`. A value that is no work of an `async` function comes back as it is.
+    pub async fn wait(&self, value: Val) -> Result {
+        task::wait(value, self).await
+    }
+
+    /// Calls a function that Hermes gave, for example the one for a new message, and waits for its work.
+    pub async fn run(&self, function: &Val, args: Args) -> Result {
+        self.wait(self.call(function, "__call__", args).await?)
+            .await
+    }
+
+    /// `object.name(...)`. The value of an `async` function is its work, see [`World::later`].
+    pub fn call<'a>(
+        &'a self,
+        object: &'a Val,
+        name: &'a str,
+        mut args: Args,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            let Val::Object(target) = object else {
+                return types::call(object, name, args, self).await;
+            };
+            if name == "__call__" || target.has(name) {
+                return Arc::clone(target).call(name, args, self).await;
+            }
+            if let Some((_, native)) = self.of_class(target.class(), name)
+                && let Native::Function(work) = native
+            {
+                args.items.insert(0, object.clone());
+                return work(args, self).await;
+            }
+            Arc::clone(target).call(name, args, self).await
+        })
+    }
+
+    pub(crate) async fn call_function(&self, function: &Arc<Function>, mut args: Args) -> Result {
+        let name = function.name.as_str();
+        if function.parameters.is_some() {
+            return function::run(function, &FunctionText::default(), args, self).await;
+        }
+        match self.0.natives.get(name) {
+            Some(Native::Function(work) | Native::Class { make: work, .. }) => {
+                return work(args, self).await;
+            }
+            Some(Native::Error(_)) => return Ok(Error::with_args(name, args.items).into()),
+            Some(Native::Same(other)) => {
+                return self.call(&self.name(other)?, "__call__", args).await;
+            }
+            _ => {}
+        }
+        if let Some(text) = self.function_text(name) {
+            // A decorator of Hermes: Rust has the function around, with the function in it as the first argument.
+            let mut around = text
+                .kinds
+                .iter()
+                .filter_map(|kind| kind.strip_prefix("in "));
+            if let Some(around) = around.nth(function.depth) {
+                args.items.insert(0, Val::object(function.inside()));
+                let around = Arc::new(Function::new(around));
+                return Box::pin(self.call_function(&around, args)).await;
+            }
+            return function::run(function, &text, args, self).await;
+        }
+        let (module, path) = name.split_once(':').unwrap_or(("", name));
+        if let Some((class, method)) = path.rsplit_once('.')
+            && let Some(Native::Class { make, .. } | Native::Function(make)) =
+                self.0.natives.get(format!("{module}:{class}").as_str())
+            && !args.items.is_empty()
+        {
+            // A method of a class of a library, such as `str.strip`. The first argument is the object.
+            let object = args.items.remove(0);
+            if method != "__init__" {
+                return self.call(&object, method, args).await;
+            }
+            if let Some(instance) = object.as_object::<Instance>() {
+                let content = make(args, self).await?;
+                *lock(&instance.content) = Some(content);
+            }
+            return Ok(Val::None);
+        }
+        if let (Some(ErrorArgs(error)), true) = (
+            args.items.first().and_then(ErrorArgs::of),
+            path.ends_with(".__init__"),
+        ) {
+            error.start(args.items.split_off(1));
+            return Ok(Val::None);
+        }
+        if let Some(outside) = self.outside_function(function) {
+            return outside.ask(None, name, Some(args), Form::Later, self).await;
+        }
+        tracing::error!(name, "this function is not in Rust yet");
+        Err(Error::new(
+            "builtins:NotImplementedError",
+            format!("{name} is not in Rust yet"),
+        ))
+    }
+
+    /// Whether the store can run this function, for a constructor that only some classes have.
+    pub(crate) fn has_code(&self, function: &Val) -> bool {
+        let function = function.as_object::<Function>();
+        function.is_some_and(|function| {
+            self.0.rules.contains_key(function.name.as_str())
+                || self.0.natives.contains_key(function.name.as_str())
+        })
+    }
+
+    pub(crate) fn rule(&self, name: &str) -> Option<&'static Rule> {
+        self.0.rules.get(name).copied()
+    }
+
+    pub(crate) fn remembered(&self, name: &str, key: &Key) -> Option<Val> {
+        lock(&self.0.remembered).get(name)?.get(key).cloned()
+    }
+
+    pub(crate) fn remember(&self, name: &str, key: Key, value: Val) {
+        lock(&self.0.remembered)
+            .entry(name.to_owned())
+            .or_default()
+            .insert(key, value);
+    }
+
+    /// Forgets the values of a function with `functools.cache`.
+    pub(crate) fn forget(&self, name: &str) {
+        lock(&self.0.remembered).remove(name);
+    }
+
+    /// The names of the parameters of a function, also of a bound method and of a function that Rust made.
+    pub fn parameters(&self, function: &Val) -> Option<Vec<String>> {
+        if let Some(bound) = function.as_object::<Bound>() {
+            let mut names = self.parameters(&bound.function)?;
+            names.remove(0);
+            return Some(names);
+        }
+        function::parameters(function.as_object::<Function>()?.as_ref(), self)
+    }
+
+    pub(crate) fn function_text(&self, name: &str) -> Option<Arc<FunctionText>> {
+        let mut functions = lock(&self.0.functions);
+        functions
+            .entry(name.to_owned())
+            .or_insert_with(|| hermes::function(name).map(Arc::new))
+            .clone()
+    }
+
+    pub(crate) fn log(&self, logger: &str, level: &str, text: &str) {
+        if let Some(outside) = self.0.outside.get() {
+            outside.log(logger, level, text);
+        } else {
+            tracing::info!(logger, level, "{text}");
+        }
+    }
+
+    pub(crate) fn variable(&self, name: &str) -> Option<String> {
+        (self.0.variable)(name)
+    }
+
+    // Names.
+
+    /// The value of a name of a module, such as `gateway.config:Platform`.
+    pub fn name(&self, name: &str) -> Result {
+        if let Some(value) = lock(&self.0.values).get(name) {
+            return Ok(value.clone());
+        }
+        let missing = || Error::new("builtins:AttributeError", format!("there is no {name}"));
+        let value = match self.0.natives.get(name) {
+            Some(Native::Value(make)) => make(),
+            Some(Native::Function(_)) => Val::object(Function::new(name)),
+            Some(Native::Class { .. } | Native::Error(_)) => Val::object(Function::of_class(name)),
+            Some(Native::Same(other)) => self.name(other)?,
+            Some(Native::Field(_)) => return Err(missing()),
+            None => {
+                let (module, path) = name.split_once(':').unwrap_or((name, ""));
+                if let Some(module) = self.module(module) {
+                    if path.is_empty() {
+                        return Ok(Val::object(ModuleObject(module)));
                     }
-                    "on_message" => {
-                        *lock(&self.listener) = args.need(0, "listener")?.clone();
-                        Ok(Val::None)
+                    let (first, rest) = path.split_once('.').unwrap_or((path, ""));
+                    let value = module.get(first, self).ok_or_else(missing)?;
+                    // A name with more parts can lead to a property, which is work. So `look_up` does all others.
+                    return if rest.is_empty() {
+                        Ok(value)
+                    } else {
+                        self.get(&value, rest).now_or_never().ok_or_else(missing)?
+                    };
+                }
+                if let Some((owner, field)) = path.rsplit_once('.')
+                    && let Ok(owner) = self.name(&format!("{module}:{owner}"))
+                    && owner.as_object::<Function>().is_none()
+                {
+                    return self.get(&owner, field).now_or_never().ok_or_else(missing)?;
+                }
+                if let Some((class, method)) = path.rsplit_once('.')
+                    && let Some(Native::Class { .. } | Native::Error(_)) =
+                        self.0.natives.get(format!("{module}:{class}").as_str())
+                    && (!method.starts_with("__") || method == "__init__")
+                {
+                    return Ok(Val::object(Function::new(name)));
+                }
+                return Err(missing());
+            }
+        };
+        lock(&self.0.values).insert(name.to_owned(), value.clone());
+        Ok(value)
+    }
+
+    /// The same as [`World::name`], also for a property of an object.
+    pub async fn look_up(&self, name: &str) -> Result {
+        let (module, path) = name.split_once(':').unwrap_or((name, ""));
+        if self.0.natives.contains_key(name) || path.is_empty() {
+            return self.name(name);
+        }
+        let Some(module) = self.module(module) else {
+            return match (self.name(name), self.0.outside.get()) {
+                (Err(_), Some(outside)) => outside.ask(None, name, None, Form::Value, self).await,
+                (found, _) => found,
+            };
+        };
+        let (first, rest) = path.split_once('.').unwrap_or((path, ""));
+        let missing = || Error::new("builtins:AttributeError", format!("there is no {name}"));
+        let value = module.get(first, self).ok_or_else(missing)?;
+        self.get(&value, rest).await
+    }
+
+    fn module(&self, name: &str) -> Option<Arc<Module>> {
+        if !hermes::has_module(name) {
+            return None;
+        }
+        let mut modules = lock(&self.0.modules);
+        if let Some(module) = modules.get(name) {
+            return Some(Arc::clone(module));
+        }
+        let module = Arc::new(Module {
+            name: name.to_owned(),
+            text: hermes::module(name)?,
+            names: Mutex::default(),
+        });
+        modules.insert(name.to_owned(), Arc::clone(&module));
+        Some(module)
+    }
+
+    /// The class of Hermes with this name.
+    pub(crate) fn class(&self, name: &str) -> Option<Arc<Class>> {
+        lock(&self.0.classes)
+            .entry(name.to_owned())
+            .or_insert_with(|| Class::read(name))
+            .clone()
+    }
+
+    pub(crate) fn is_native(&self, name: &str) -> bool {
+        self.0.natives.contains_key(name)
+    }
+
+    fn function(&self, name: &str) -> Val {
+        if self.0.natives.contains_key(name)
+            || !hermes::has_module(name.split(':').next().unwrap_or_default())
+        {
+            return self
+                .name(name)
+                .unwrap_or_else(|_| Val::object(Function::new(name)));
+        }
+        let mut values = lock(&self.0.values);
+        let key = format!("function {name}");
+        values
+            .entry(key)
+            .or_insert_with(|| Val::object(Function::new(name)))
+            .clone()
+    }
+
+    fn class_value(&self, name: &str) -> Val {
+        match self.class(name).filter(|_| !self.is_native(name)) {
+            Some(class) => {
+                let key = format!("class {name}");
+                lock(&self.0.values)
+                    .entry(key)
+                    .or_insert_with(|| Val::object(ClassObject(class)))
+                    .clone()
+            }
+            None => self
+                .name(name)
+                .unwrap_or_else(|_| Val::object(Function::of_class(name))),
+        }
+    }
+
+    /// A value of the list of `test-kit/snapshot.py`.
+    pub(crate) fn read(&self, text: &Value) -> Val {
+        let fields = match text {
+            Value::Object(fields) => fields,
+            Value::Array(items) => return items.iter().map(|item| self.read(item)).collect(),
+            Value::String(text) => return self.in_home(text).into(),
+            plain => return Val::from_json(plain.clone()),
+        };
+        let Some((tag, value)) = fields.iter().next() else {
+            return Val::None;
+        };
+        let name = value.as_str().unwrap_or_default();
+        let items = || {
+            value
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|item| self.read(item))
+        };
+        match tag.as_str() {
+            "$obj" => value.as_u64().map_or(Val::None, |number| {
+                self.object(usize::try_from(number).unwrap_or_default())
+            }),
+            "$fn" => match fields.get("cells").and_then(Value::as_object) {
+                Some(cells) => {
+                    let cells = cells.iter();
+                    let cells = cells.map(|(name, value)| (name.clone(), self.read(value)));
+                    Val::object(Function::with_cells(name, cells.collect()))
+                }
+                None => self.function(name),
+            },
+            "$class" => self.class_value(name),
+            "$module" => self.name(name).unwrap_or_default(),
+            "$method" => Val::object(Method {
+                of: self.read(&fields["of"]),
+                name: name.to_owned(),
+            }),
+            "$enum" => {
+                let own = self.read(&fields["v"]);
+                let Some(class) = self.class(name) else {
+                    return own;
+                };
+                let known = class.members(self).iter().find(|(_, member)| {
+                    member_value(member).is_some_and(|other| other.is_equal(&own))
+                });
+                known.map_or_else(
+                    || class.member(&own.to_text(), own.clone()),
+                    |(_, member)| member.clone(),
+                )
+            }
+            "$tuple" => Val::tuple(items()),
+            "$path" => Path::of(self.in_home(name)),
+            "$float" => name.parse::<f64>().map_or(Val::None, Val::from),
+            "$int" => name.parse::<i128>().map_or(Val::None, Val::from),
+            "$hex" => from_hex(name).into(),
+            "$re" => {
+                let pattern = self.read(value);
+                self.made(
+                    "re:compile",
+                    Args::new([pattern, self.read(&fields["flags"])]),
+                )
+            }
+            "$type" => Val::object(TypeName(name.to_owned())),
+            _ => {
+                tracing::error!(tag, "a value of Hermes is not known");
+                Val::None
+            }
+        }
+    }
+
+    /// A path of the list begins with the name of a variable.
+    fn in_home(&self, text: &str) -> String {
+        for name in ["HERMES_HOME", "HOME"] {
+            if let Some(rest) = text
+                .strip_prefix('$')
+                .and_then(|text| text.strip_prefix(name))
+                .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+            {
+                let home = self.variable("HOME").unwrap_or_default();
+                let usual = if name == "HOME" {
+                    home
+                } else {
+                    format!("{home}/.hermes")
+                };
+                return self
+                    .variable(name)
+                    .filter(|value| !value.is_empty())
+                    .unwrap_or(usual)
+                    + rest;
+            }
+        }
+        text.to_owned()
+    }
+
+    /// The result of a call that never waits, such as the constructor of a lock.
+    fn made(&self, name: &str, args: Args) -> Val {
+        let made = self.name(name).and_then(|function| {
+            let early = || Error::new("builtins:RuntimeError", "it waits");
+            self.call(&function, "__call__", args)
+                .now_or_never()
+                .ok_or_else(early)?
+        });
+        made.unwrap_or_else(|error| {
+            tracing::error!(name, %error, "a value of a module of Hermes could not start");
+            Val::None
+        })
+    }
+
+    fn object(&self, number: usize) -> Val {
+        if let Some(value) = lock(&self.0.objects).get(&number) {
+            return value.clone();
+        }
+        let Some(Value::Object(text)) = hermes::object(number) else {
+            return Val::None;
+        };
+        let none = Value::Null;
+        let list = |name: &str| {
+            text.get(name)
+                .unwrap_or(&none)
+                .as_array()
+                .into_iter()
+                .flatten()
+        };
+        let made = if let Some(name) = text.get("make").and_then(Value::as_str) {
+            let mut args = Args::new(list("args").map(|item| self.read(item)));
+            for (name, value) in text
+                .get("named")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+            {
+                args.named.push((name.clone(), self.read(value)));
+            }
+            self.made(name, args)
+        } else if let Some(name) = text.get("class").and_then(Value::as_str) {
+            match self.class(name) {
+                Some(class) => {
+                    let object = Instance::empty(&class);
+                    let content = if text.contains_key("dict") {
+                        Some(Val::Dict(Arc::default()))
+                    } else {
+                        text.contains_key("list").then(|| Val::List(Arc::default()))
+                    };
+                    *lock(&object.content) = content;
+                    Val::Object(object)
+                }
+                None => self.name(name).unwrap_or_default(),
+            }
+        } else if text.contains_key("dict") {
+            Val::Dict(Arc::default())
+        } else if text.contains_key("set") {
+            let items = list("set")
+                .map(|item| (self.read(item).into(), Val::None))
+                .collect();
+            Val::Set(Arc::new(Set::new(
+                items,
+                text["frozen"].as_bool().unwrap_or_default(),
+            )))
+        } else {
+            Val::List(Arc::default())
+        };
+        // Another value of the same object can lead back to it, so the store knows it before it has its content.
+        lock(&self.0.objects).insert(number, made.clone());
+        for (name, value) in text
+            .get("fields")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            if let Val::Object(object) = &made {
+                object.set(name, self.read(value));
+            }
+        }
+        let content = made
+            .as_object::<Instance>()
+            .and_then(|object| object.content());
+        match content.as_ref().unwrap_or(&made) {
+            Val::Dict(dict) => {
+                for pair in list("dict") {
+                    let (key, value) = (self.read(&pair[0]), self.read(&pair[1]));
+                    dict.items().insert(key.into(), value);
+                }
+            }
+            Val::List(all) => {
+                for item in list("list") {
+                    let item = self.read(item);
+                    all.items().push(item);
+                }
+            }
+            _ => {}
+        }
+        made
+    }
+
+    // What works on each value.
+
+    /// The class of a value, such as `builtins:str`.
+    pub fn class_of(&self, value: &Val) -> String {
+        match value {
+            Val::Object(object) => object.class().to_owned(),
+            other => types::class(other).to_owned(),
+        }
+    }
+
+    /// The class of a value as a value.
+    pub(crate) fn type_of(&self, value: &Val) -> Val {
+        self.class_value(&self.class_of(value))
+    }
+
+    /// `isinstance(value, class)`, for a class such as `discord:Thread`.
+    pub fn is_a(&self, value: &Val, class: &str) -> bool {
+        self.comes_from(&self.class_of(value), class)
+    }
+
+    /// `issubclass(class, base)`.
+    pub fn comes_from(&self, class: &str, base: &str) -> bool {
+        if let Some(Native::Same(other)) = self.0.natives.get(base) {
+            return self.comes_from(class, other);
+        }
+        class == base
+            || base == "builtins:object"
+            || self
+                .bases(class)
+                .iter()
+                .any(|other| self.comes_from(other, base))
+    }
+
+    fn bases(&self, class: &str) -> Vec<String> {
+        match self.0.natives.get(class) {
+            Some(Native::Class { bases, .. } | Native::Error(bases)) => {
+                return bases.iter().map(|&base| base.to_owned()).collect();
+            }
+            Some(Native::Same(other)) => return vec![(*other).to_owned()],
+            _ => {}
+        }
+        if let Some(class) = self.class(class) {
+            return class.bases().to_vec();
+        }
+        if class.starts_with("builtins:") || class.starts_with("collections.abc:") {
+            return builtins::abstract_bases(class)
+                .iter()
+                .map(|&base| base.to_owned())
+                .collect();
+        }
+        self.0
+            .outside
+            .get()
+            .map_or_default(|outside| outside.bases(class))
+    }
+
+    /// Reads `path` of an object, or calls it when there are arguments. The answer has the form that the caller wants.
+    pub(crate) async fn ask(&self, on: &Val, path: &str, args: Option<Args>, form: Form) -> Result {
+        let Some(args) = args else {
+            return match self.outside(on) {
+                Some(outside) => outside.ask(Some(on), path, None, form, self).await,
+                None => self.get(on, path).await,
+            };
+        };
+        let (owner, method) = path.rsplit_once('.').unwrap_or(("", path));
+        let owner = self.get(on, owner).await?;
+        let method = if method.is_empty() {
+            "__call__"
+        } else {
+            method
+        };
+        if let Some(outside) = self.outside(&owner) {
+            return outside
+                .ask(Some(&owner), method, Some(args), form, self)
+                .await;
+        }
+        if method == "__call__"
+            && let Some(function) = owner.as_object::<Function>()
+            && let Some(outside) = self.outside_function(&function)
+        {
+            return outside
+                .ask(None, &function.name, Some(args), form, self)
+                .await;
+        }
+        let value = self.call(&owner, method, args).await?;
+        if form == Form::Later {
+            Ok(value)
+        } else {
+            self.wait(value).await
+        }
+    }
+
+    /// The Python program, when the object is there.
+    fn outside(&self, value: &Val) -> Option<&Arc<dyn Outside>> {
+        matches!(value, Val::Object(object) if object.is_outside()).then(|| self.0.outside.get())?
+    }
+
+    /// The Python program, when it has this function.
+    fn outside_function(&self, function: &Function) -> Option<&Arc<dyn Outside>> {
+        let module = function
+            .name
+            .split_once(':')
+            .map_or("", |(module, _)| module);
+        let is_here = function.parameters.is_some()
+            || self.0.natives.contains_key(function.name.as_str())
+            || hermes::has_module(module);
+        if is_here { None } else { self.0.outside.get() }
+    }
+
+    /// The class and the fields of a value that Hermes treats as plain data.
+    pub fn record(&self, value: &Val) -> Option<Record> {
+        let object = value.as_object::<Instance>()?;
+        let class = &object.class;
+        let (kind, fields) = if class.is_enumeration() {
+            let field = |name: &str| Some((name.to_owned(), object.field(name)?));
+            (
+                RecordKind::Member,
+                ["_name_", "_value_"]
+                    .into_iter()
+                    .filter_map(field)
+                    .collect(),
+            )
+        } else if class.is_named_tuple() {
+            (RecordKind::Tuple, object.record())
+        } else if class.is_record() {
+            (RecordKind::Data, object.record())
+        } else {
+            return None;
+        };
+        let is_frozen = class.is_frozen();
+        let class = class.name.clone();
+        Some(Record {
+            kind,
+            class,
+            is_frozen,
+            fields,
+        })
+    }
+
+    /// Makes such a value, also for a class outside of the gateway.
+    pub fn make_record(&self, record: Record) -> Val {
+        let Record {
+            kind,
+            class: name,
+            fields,
+            ..
+        } = record;
+        let class = self.class(&name).unwrap_or_else(|| {
+            let names = fields.iter().map(|(name, _)| name.clone());
+            let made = Arc::new(Class::outside(&name, kind, names.collect()));
+            lock(&self.0.classes).insert(name, Some(Arc::clone(&made)));
+            made
+        });
+        if kind == RecordKind::Member
+            && let [(_, name), (_, value)] = fields.as_slice()
+        {
+            let members = class.members(self);
+            let known = members
+                .iter()
+                .find(|(known, _)| Some(known.as_str()) == name.text());
+            return known.map_or_else(
+                || class.member(&name.to_text(), value.clone()),
+                |(_, member)| member.clone(),
+            );
+        }
+        let object = Instance::empty(&class);
+        for (name, value) in fields {
+            object.set(&name, value);
+        }
+        Val::Object(object)
+    }
+
+    /// The name `module:path` of a class or of a function of a module.
+    pub fn name_of(&self, value: &Val) -> Option<String> {
+        if let Some(class) = value.as_object::<ClassObject>() {
+            return Some(class.0.name.clone());
+        }
+        let function = value.as_object::<Function>()?;
+        (function.parameters.is_none() && function.known.is_empty()).then(|| function.name.clone())
+    }
+
+    /// Runs work as this thread, for a question of the Python program: the thread itself waits for the answer of Python
+    /// at this time. The caller polls the work in another place.
+    pub fn on_thread<T>(
+        &self,
+        number: u64,
+        work: impl Future<Output = T>,
+    ) -> impl Future<Output = T> {
+        let here = Here {
+            has_loop: number == LOOP_THREAD,
+            thread: number,
+            ..Here::default()
+        };
+        task::within(here, work)
+    }
+
+    /// Whether the code runs in a function without `async` on the event loop. Then nothing else can run there, and
+    /// a question of the Python program needs [`World::on_thread`] with the number 1.
+    pub fn is_in_step(&self) -> bool {
+        task::here().is_in_step
+    }
+
+    /// Does work on the event loop, between the other work there, and waits for its result.
+    pub async fn on_loop(&self, work: impl Future<Output = Result> + Send + 'static) -> Result {
+        Task::start_on_loop(self, work).wait().await
+    }
+
+    /// The place of a thread that only the Python program has. Its number is free again when the place goes away.
+    pub fn new_thread(&self) -> Place {
+        Place::outside()
+    }
+
+    /// The number of the thread that the code runs on. The one of the event loop is 1.
+    pub fn thread(&self) -> u64 {
+        task::here().thread
+    }
+
+    /// Gives an object of a class of Hermes the object of a library that has the rest of its fields and methods.
+    pub fn fill(&self, object: &Val, content: Val) {
+        if let Some(object) = object.as_object::<Instance>() {
+            *lock(&object.content) = Some(content);
+        }
+    }
+
+    /// The entry of the lists for a method or a field of a class, or of one that it comes from.
+    fn of_class(&self, class: &str, name: &str) -> Option<(String, &'static Native)> {
+        let own = format!("{class}.{name}");
+        if let Some(native) = self.0.natives.get(own.as_str()) {
+            return Some((own, native));
+        }
+        self.bases(class)
+            .iter()
+            .find_map(|base| self.of_class(base, name))
+    }
+
+    /// `value.name`, or `None` if there is no such field.
+    pub(crate) fn look<'a>(
+        &'a self,
+        value: &'a Val,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<Option<Val>>> {
+        Box::pin(async move {
+            if let Val::Object(object) = value
+                && let Some(found) = Arc::clone(object).look(name, self).await?
+            {
+                return Ok(Some(found));
+            }
+            let method = || {
+                Some(Val::object(Method {
+                    of: value.clone(),
+                    name: name.to_owned(),
+                }))
+            };
+            Ok(match (self.of_class(&self.class_of(value), name), value) {
+                (Some((_, Native::Field(read))), _) => Some(read(value, self)?),
+                (Some((_, Native::Function(_))), _) => method(),
+                (_, Val::Object(object)) if object.has(name) => method(),
+                (_, Val::Object(_)) if name == "__class__" => Some(self.type_of(value)),
+                (_, Val::Object(_)) => None,
+                (_, other) if name == "__class__" => Some(self.type_of(other)),
+                (_, other) => {
+                    if types::has(other, name) {
+                        method()
+                    } else {
+                        None
                     }
-                    _ => Err(Error::no_field(self.class(), name)),
                 }
             })
+        })
+    }
+
+    /// `value.a.b`. An empty path is the value itself.
+    pub fn get<'a>(&'a self, value: &'a Val, path: &'a str) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            let mut value = value.clone();
+            for name in path.split('.').filter(|name| !name.is_empty()) {
+                let found = self.look(&value, name).await?;
+                value = found.ok_or_else(|| Error::no_field(&self.class_of(&value), name))?;
+            }
+            Ok(value)
+        })
+    }
+
+    /// `hasattr(value, name)`.
+    pub async fn has(&self, value: &Val, name: &str) -> bool {
+        matches!(self.look(value, name).await, Ok(Some(_)))
+    }
+
+    /// `value.name = new`.
+    pub async fn set(&self, value: &Val, name: &str, new: Val) -> Result<()> {
+        if let Some(object) = value.as_object::<Instance>()
+            && let Some(function) = object.class.setter(name, self)
+        {
+            return self
+                .call(&function, "__call__", Args::new([value.clone(), new]))
+                .await
+                .map(drop);
+        }
+        match value {
+            Val::Object(object) if object.set(name, new) => Ok(()),
+            _ => Err(Error::no_field(&self.class_of(value), name)),
         }
     }
 
-    const NAMES: Names = &[
-        (
-            "small:Bot",
-            Native::Class {
-                bases: &["small:Client"],
-                make: |args, _| {
-                    Box::pin(async move {
-                        let token = args.text(0, "token")?.to_owned();
-                        let listener = Mutex::default();
-                        Ok(Val::object(Bot { token, listener }))
-                    })
-                },
-            },
-        ),
-        (
-            "small:Client",
-            Native::Class {
-                bases: &[],
-                make: |_, _| Box::pin(async { Ok(Val::None) }),
-            },
-        ),
-        ("small.error:Late", Native::Error(&["small.error:Refused"])),
-        (
-            "small.error:Refused",
-            Native::Error(&["builtins:Exception"]),
-        ),
-    ];
+    /// What `for` takes from a value, all at once.
+    pub fn items<'a>(&'a self, value: &'a Val) -> BoxFuture<'a, Result<Vec<Val>>> {
+        Box::pin(async move {
+            if let Some(items) = types::items(value) {
+                return Ok(items);
+            }
+            if let Some(items) = value.as_object::<Items>() {
+                return Ok(items.rest());
+            }
+            if let Some(object) = value.as_object::<Instance>() {
+                if object.class.is_named_tuple() {
+                    return Ok(object
+                        .record()
+                        .into_iter()
+                        .map(|(_, value)| value)
+                        .collect());
+                }
+                if let Some(content) = object.content()
+                    && !object.class.has("__iter__", self)
+                {
+                    return self.items(&content).await;
+                }
+            }
+            if !self.has(value, "__iter__").await {
+                let text = format!(
+                    "'{}' object is not iterable",
+                    crate::classes::short(&self.class_of(value))
+                );
+                return Err(Error::new("builtins:TypeError", text));
+            }
+            let steps = self.call(value, "__iter__", Args::default()).await?;
+            if let Some(items) = steps.as_object::<Items>() {
+                return Ok(items.rest());
+            }
+            let mut all = Vec::new();
+            while let Some(item) = self.next(&steps).await? {
+                all.push(item);
+            }
+            Ok(all)
+        })
+    }
+
+    /// `next(steps, None)`, with `None` for the end.
+    pub(crate) async fn next(&self, steps: &Val) -> Result<Option<Val>> {
+        if let Some(steps) = steps.as_object::<Steps>() {
+            return steps.next(Ok(Val::None)).await;
+        }
+        match self.call(steps, "__next__", Args::default()).await {
+            Ok(value) => Ok(Some(value)),
+            Err(error) if error.class() == "builtins:StopIteration" => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// `iter(value)`.
+    pub(crate) async fn iterator(&self, value: &Val) -> Result {
+        match types::items(value) {
+            Some(items) => Ok(Items::of(items)),
+            None if self.has(value, "__iter__").await => {
+                self.call(value, "__iter__", Args::default()).await
+            }
+            None => Ok(Items::of(self.items(value).await?)),
+        }
+    }
+
+    /// Compares two values, as `<` and `sorted` do.
+    pub async fn compare(&self, a: &Val, b: &Val) -> Result<Ordering> {
+        if let Some(order) = types::order(a, b) {
+            return Ok(order);
+        }
+        let is_less = |a: Val, b: Val| async move {
+            Ok::<_, Error>(self.call(&a, "__lt__", Args::new([b])).await?.is_true())
+        };
+        if is_less(a.clone(), b.clone()).await? {
+            return Ok(Ordering::Less);
+        }
+        Ok(if is_less(b.clone(), a.clone()).await? {
+            Ordering::Greater
+        } else {
+            Ordering::Equal
+        })
+    }
+
+    /// `bool(value)`.
+    pub async fn is_true(&self, value: &Val) -> Result<bool> {
+        if let Some(object) = value.as_object::<Instance>() {
+            for name in ["__bool__", "__len__"] {
+                if object.class.has(name, self) {
+                    return Ok(self.call(value, name, Args::default()).await?.is_true());
+                }
+            }
+        }
+        Ok(value.is_true())
+    }
+
+    /// `str(value)`.
+    pub async fn text(&self, value: &Val) -> Result<String> {
+        if let Val::Object(object) = value
+            && let Some(class) = self.class(object.class())
+        {
+            for name in ["__str__", "__repr__"] {
+                if class.has(name, self) {
+                    return Ok(self.call(value, name, Args::default()).await?.to_text());
+                }
+            }
+        }
+        Ok(value.to_text())
+    }
+
+    /// The methods that each object of Python has.
+    pub(crate) async fn common(&self, value: &Val, name: &str, args: Args) -> Result {
+        let first = || args.items.first().cloned().unwrap_or_default();
+        Ok(match name {
+            "__str__" => value.to_text().into(),
+            "__repr__" => value.repr().into(),
+            "__bool__" => value.is_true().into(),
+            "__eq__" => value.is_equal(&first()).into(),
+            "__ne__" => (!value.is_equal(&first())).into(),
+            "__hash__" => builtins::hash(value).into(),
+            "__getattribute__" => self.get(value, args.text(0, "name")?).await?,
+            "__setattr__" => {
+                self.set(
+                    value,
+                    args.text(0, "name")?,
+                    args.items.get(1).cloned().unwrap_or_default(),
+                )
+                .await?;
+                Val::None
+            }
+            "__delattr__" => {
+                let field = args.text(0, "name")?;
+                let is_gone = matches!(value, Val::Object(object) if object.remove(field));
+                if !is_gone {
+                    return Err(Error::no_field(&self.class_of(value), field));
+                }
+                Val::None
+            }
+            _ => return Err(Error::no_field(&self.class_of(value), name)),
+        })
+    }
+}
+
+/// An error as the first argument of `ValueError.__init__(self, ...)`.
+struct ErrorArgs(Arc<ErrorObject>);
+
+impl ErrorArgs {
+    fn of(value: &Val) -> Option<Self> {
+        value.as_object::<ErrorObject>().map(Self)
+    }
+}
+
+/// Wakes the thread of the event loop while it waits for a function without `async`.
+struct Unpark(Thread);
+
+impl Wake for Unpark {
+    fn wake(self: Arc<Self>) {
+        self.0.unpark();
+    }
+}
+
+/// A type that only a reader of the code needs, such as `typing.Any`.
+struct TypeName(String);
+
+impl Object for TypeName {
+    fn class(&self) -> &'static str {
+        "typing:Any"
+    }
+
+    fn repr(&self) -> Option<String> {
+        Some(self.0.clone())
+    }
+}
+
+fn from_hex(text: &str) -> Vec<u8> {
+    let digit = |sign: u8| {
+        char::from(sign)
+            .to_digit(16)
+            .and_then(|digit| u8::try_from(digit).ok())
+            .unwrap_or_default()
+    };
+    text.as_bytes()
+        .chunks(2)
+        .filter_map(|pair| Some(digit(*pair.first()?) << 4 | digit(*pair.get(1)?)))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::runtime::Runtime;
+
+    use super::*;
+
+    fn world() -> World {
+        World::with_rules([], [], |_| None)
+    }
+
+    #[test]
+    fn the_store_runs_work_on_its_event_loop() {
+        let world = world();
+        let own = world.clone();
+        let result = world.block_on(&Runtime::new().unwrap(), async move {
+            let sleep = own.name("asyncio:sleep")?;
+            let first = own
+                .call(&sleep, "__call__", Args::new([0.02.into(), 1.into()]))
+                .await?;
+            let second = own
+                .call(&sleep, "__call__", Args::new([0.into(), 2.into()]))
+                .await?;
+            let gather = own.name("asyncio:gather")?;
+            own.run(&gather, Args::new([first, second])).await
+        });
+        assert_eq!(result.unwrap().repr(), "[1, 2]");
+    }
+
+    #[test]
+    fn a_task_that_somebody_ends_raises_the_error() {
+        let world = world();
+        let own = world.clone();
+        let result = world.block_on(&Runtime::new().unwrap(), async move {
+            let sleep = own.name("asyncio:sleep")?;
+            let work = own.call(&sleep, "__call__", Args::new([60.into()])).await?;
+            let wait_for = own.name("asyncio:wait_for")?;
+            own.run(&wait_for, Args::new([work, 0.01.into()])).await
+        });
+        assert_eq!(result.unwrap_err().class(), "builtins:TimeoutError");
+    }
 
     #[tokio::test]
-    async fn a_rust_type_is_an_object_of_hermes() {
-        let world = World::new([NAMES]);
-        let class = world.name("small:Bot").unwrap();
-        let bot = world
-            .run(&class, Args::default().with("token", "t"))
+    async fn a_class_of_hermes_makes_objects() {
+        let world = world();
+        let platform = world.look_up("gateway.config:Platform").await.unwrap();
+        let telegram = world
+            .call(&platform, "__call__", Args::new(["telegram".into()]))
             .await
             .unwrap();
-        assert!(world.is_a(&bot, "small:Client"));
-        let work = world
-            .call(&bot, "send_message", Args::new([Val::None, "hi".into()]))
-            .await;
-        let sent = world.wait(work.unwrap()).await.unwrap();
-        assert_eq!(sent.to_json().unwrap()["sent"], "hi");
-        let late = world.name("small.error:Late").unwrap();
-        let late = world.run(&late, Args::new(["no".into()])).await.unwrap();
-        assert!(world.is_a(&late, "small.error:Refused"));
-        assert_eq!(late.to_text(), "no");
+        assert_eq!(telegram.repr(), "<Platform.TELEGRAM: 'telegram'>");
+        assert!(
+            telegram.is_equal(
+                &world
+                    .look_up("gateway.config:Platform.TELEGRAM")
+                    .await
+                    .unwrap()
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn the_basic_types_have_their_methods() {
+        let world = world();
+        let text = world
+            .call(
+                &"{:>5.1f}|{!r}".into(),
+                "format",
+                Args::new([2.25.into(), "a".into()]),
+            )
+            .await
+            .unwrap();
+        assert_eq!(text.to_text(), "  2.2|'a'");
+        let words = world
+            .call(&" a  b c ".into(), "split", Args::default())
+            .await
+            .unwrap();
+        assert_eq!(words.repr(), "['a', 'b', 'c']");
+        let sorted = world.look_up("builtins:sorted").await.unwrap();
+        let args = Args::new([words])
+            .with("reverse", true)
+            .with("key", world.look_up("builtins:len").await.unwrap());
+        assert_eq!(
+            world.call(&sorted, "__call__", args).await.unwrap().repr(),
+            "['a', 'b', 'c']"
+        );
     }
 }

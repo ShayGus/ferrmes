@@ -59,6 +59,7 @@ let_underscore_must_use = "deny"
 [workspace.dependencies]
 ferrmes-base = { path = "crates/base" }
 ferrmes-objects = { path = "crates/objects" }
+ferrmes-net = { path = "crates/net" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }
@@ -71,13 +72,21 @@ ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
 ferrmes-apps = { path = "crates/apps" }
 ferrmes-relay = { path = "crates/relay" }
+ferrmes-web-objects = { path = "crates/web-objects" }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
+brotli-decompressor = "6.4.2"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
+cookie_store = "0.22.1"
+encoding_rs = "0.8.35"
 fancy-regex = "0.22.0"
+flate2 = "1.1.11"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 hmac = "0.13.0"
+http-body-util = "0.1.5"
+hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "tokio"] }
 indexmap = "2.15.0"
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 percent-encoding = "2.3.2"
@@ -88,22 +97,29 @@ serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_ord
 sha2 = "0.11.3"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 signal-hook = { version = "0.4.6", default-features = false }
+socket2 = { version = "0.6.7", features = ["all"] }
 subtle = "2.6.1"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time", "fs"] }
+tokio-rustls = "0.26.6"
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
+tower-service = "0.3.3"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
 unicode-normalization = "0.1.26"
 unicode-width = "0.2.3"
+url = { version = "2.5.9", features = ["serde"] }
 uuid = { version = "1.29.3", features = ["v4", "v5"] }
+zstd = "0.14.6"
 
 [lints]
 workspace = true
 
 [dependencies]
 ferrmes-base.workspace = true
+ferrmes-objects.workspace = true
 ferrmes-delivery.workspace = true
 ferrmes-access.workspace = true
 ferrmes-commands.workspace = true
@@ -116,6 +132,7 @@ ferrmes-clients.workspace = true
 ferrmes-automation.workspace = true
 ferrmes-apps.workspace = true
 ferrmes-relay.workspace = true
+ferrmes-web-objects.workspace = true
 clap.workspace = true
 rustix.workspace = true
 serde_json.workspace = true
