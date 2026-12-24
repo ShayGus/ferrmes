@@ -629,11 +629,7 @@ async fn plugins(policy: &Live<'_>) -> Step<Value> {
     let path = policy.other("pathlib:Path");
     let path = path.part_of("", (folder, ".hermes", "plugins")).await?;
     let folder: String = path.function("builtins:str", [&path]).await?;
-    // A folder that cannot be read has no note.
-    let Ok(mut files) = std::fs::read_dir(&folder) else {
-        return Ok(Value::Null);
-    };
-    if files.next().is_none() {
+    if !has_files(&folder) {
         return Ok(Value::Null);
     }
     Ok(format!(
@@ -641,6 +637,11 @@ async fn plugins(policy: &Live<'_>) -> Step<Value> {
          ./.hermes/plugins, so HERMES_ENABLE_PROJECT_PLUGINS has no effect here."
     )
     .into())
+}
+
+/// A folder that nobody can list does not stop the new chat. It only has no note.
+fn has_files(folder: &str) -> bool {
+    std::fs::read_dir(folder).is_ok_and(|mut files| files.next().is_some())
 }
 
 /// The settings of a chat changed. The next turn makes a new agent with them.
@@ -667,4 +668,33 @@ async fn show_policy(authority: &Live<'_>, id: Value, evict: bool) -> Step<()> {
             .await?;
     }
     Ok(())
+}
+
+/// Hermes has a test for this too, but it replaces a function of Python, and Rust does not see that.
+#[cfg(test)]
+mod tests {
+    use std::{
+        fs::{Permissions, create_dir, set_permissions, write},
+        os::unix::fs::PermissionsExt,
+    };
+
+    use rustix::process::geteuid;
+
+    use super::*;
+
+    #[test]
+    fn a_folder_that_nobody_can_list_has_no_files() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("plugins");
+        let text = path.to_string_lossy();
+        assert!(!has_files(&text));
+        create_dir(&path).unwrap();
+        assert!(!has_files(&text));
+        write(path.join("mine"), "").unwrap();
+        assert!(has_files(&text));
+        set_permissions(&path, Permissions::from_mode(0o000)).unwrap();
+        // Root can list each folder.
+        assert_eq!(has_files(&text), geteuid().is_root());
+        set_permissions(&path, Permissions::from_mode(0o700)).unwrap();
+    }
 }

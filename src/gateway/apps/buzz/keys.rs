@@ -43,7 +43,9 @@ pub(in crate::gateway) const RULES: &[Rule] = &[
         key.map(|key| json!(Bytes(key.to_vec())))
     }),
     rule!("decode_private_key", |value: String| {
-        let hex = signer(&value).map(|key| encode_string(&key.to_bytes()));
+        // Of the two keys with the same public key, `k256` can hold the other one.
+        let key = signer(&value).and_then(|_| key_bytes(&value));
+        let hex = key.map(|key| encode_string(&key));
         hex.map(|hex| new("builtins:int", (hex, 16), json!({})))
     }),
     rule!("public_key_hex", |private_key: String| signer(&private_key)
@@ -116,20 +118,24 @@ pub(super) fn from_hex(text: &str) -> Option<Vec<u8>> {
     }
 }
 
-/// The key that signs, from `nsec1...` or from 64 hex digits.
-fn signer(text: &str) -> Result<SigningKey, HermesError> {
+/// The private key from `nsec1...` or from 64 hex digits.
+fn key_bytes(text: &str) -> Result<Vec<u8>, HermesError> {
     let text = strip(text);
-    let bytes = if text.to_lowercase().starts_with("nsec1") {
-        secret_key(text).map_err(wrong_key)?.to_vec()
-    } else {
-        let bytes =
-            from_hex(text).ok_or_else(|| wrong("private key must be 64 hex characters or nsec"))?;
-        if bytes.len() != 32 {
-            return Err(wrong("private key must be 32 bytes"));
-        }
-        bytes
-    };
-    SigningKey::from_slice(&bytes).map_err(|_| wrong("private key is outside the secp256k1 range"))
+    if text.to_lowercase().starts_with("nsec1") {
+        return Ok(secret_key(text).map_err(wrong_key)?.to_vec());
+    }
+    let bytes =
+        from_hex(text).ok_or_else(|| wrong("private key must be 64 hex characters or nsec"))?;
+    if bytes.len() != 32 {
+        return Err(wrong("private key must be 32 bytes"));
+    }
+    Ok(bytes)
+}
+
+/// The key that signs.
+fn signer(text: &str) -> Result<SigningKey, HermesError> {
+    SigningKey::from_slice(&key_bytes(text)?)
+        .map_err(|_| wrong("private key is outside the secp256k1 range"))
 }
 
 /// The public key: the id of the bot.

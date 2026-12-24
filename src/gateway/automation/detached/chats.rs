@@ -39,8 +39,7 @@ pub(in crate::gateway::automation) const RULES: &[Rule] = &[
         |_call, key: Value, session_id: Value| async {
             Ok(key
                 .as_str()
-                .and_then(chat_in)
-                .is_some_and(|chat| session_id == chat))
+                .is_some_and(|key| json!(chat_in(key)) == session_id))
         }
     ),
     flow!(

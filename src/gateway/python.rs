@@ -532,13 +532,18 @@ pub(super) fn yes_or_no(text: &str, default: bool) -> bool {
     }
 }
 
-/// Makes a pattern of this program ready. `\d`, `\s` and `\w` mean all letters of Unicode, as in Python.
+/// Makes a pattern of this program ready. `\s` has four more letters in Python, and `\w` has no combining marks there.
+/// `$` has the meaning of Rust. See `gateway/pattern.rs` for a pattern with all signs of Python.
 #[expect(
     clippy::expect_used,
     reason = "the text is a constant, so a mistake in it breaks each test"
 )]
 pub(super) fn pattern(text: &'static str) -> Regex {
-    Regex::new(text).expect("a pattern of this program is right")
+    let text = text
+        .replace(r"\s", r"[\s\x1c-\x1f]")
+        .replace(r"\S", r"[^\s\x1c-\x1f]")
+        .replace(r"\w", r"[\p{L}\p{N}_]");
+    Regex::new(&text).expect("a pattern of this program is right")
 }
 
 #[cfg(test)]
@@ -546,6 +551,14 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// The results come from `re.search` with the same patterns.
+    #[test]
+    fn a_pattern_knows_the_spaces_and_the_letters_of_python() {
+        assert!(pattern(r"^a\sb[\s]c$").is_match("a\u{1c}b\u{1f}c"));
+        assert!(!pattern(r"\S").is_match("\u{1d} "));
+        assert!(pattern(r"^[^\w:]\w$").is_match("\u{301}½"));
+    }
 
     #[test]
     fn an_empty_group_of_python_is_not_true() {

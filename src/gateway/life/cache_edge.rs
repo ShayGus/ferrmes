@@ -8,7 +8,10 @@ use serde_json::{Value, json};
 
 use super::objects::{known_state, pairs, state, things, values};
 use crate::gateway::{
-    commands::step::{Step, except, log_error},
+    commands::{
+        loose::split_lines,
+        step::{Step, except, log_error},
+    },
     python::{is_true, str_of},
     rules::{
         HermesError, Rule,
@@ -256,8 +259,8 @@ pub(super) const RULES: &[Rule] = &[
             } else {
                 String::new()
             };
-            let reply: Vec<_> = reply.lines().take(2).collect();
-            let reply = reply.join(" | ");
+            let lines = split_lines(&reply);
+            let reply = lines[..lines.len().min(2)].join(" | ");
             tracing::info!(
                 "Background idle compaction: session={name} idle_after={after}s result={reply}"
             );

@@ -13,6 +13,7 @@ use crate::gateway::{
     busy::NONE,
     clients::module,
     commands::{
+        loose::split_lines,
         server::Request,
         step::{Step, except, is_a},
     },
@@ -368,7 +369,7 @@ async fn attach_pages(request: &Request<'_>) -> Step<Value> {
 
 /// What the program wrote last, on one line.
 fn last_lines(output: &str) -> String {
-    let lines: Vec<_> = strip(output).lines().collect();
+    let lines = split_lines(strip(output));
     lines[lines.len().saturating_sub(3)..].join(" | ")
 }
 
