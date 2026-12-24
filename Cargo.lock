@@ -1126,6 +1126,7 @@ dependencies = [
  "fastrand",
  "ferrmes-access",
  "ferrmes-base",
+ "ferrmes-delivery",
  "jiff 1.1.1",
  "regex",
  "rusqlite",
