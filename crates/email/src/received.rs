@@ -79,7 +79,7 @@ impl Received {
             "get_filename" => part.attachment_name().map_or_else(|| default(0), Val::from),
             // Hermes asks only for the bytes.
             "get_payload" if has_parts(part) => Val::None,
-            "get_payload" => part.decoded().into_owned().into(),
+            "get_payload" => content(part).into(),
             _ => return Err(no_method("email.message:Message", name)),
         })
     }
@@ -88,6 +88,19 @@ impl Received {
 /// Whether other parts are inside of this one. That is so for a mail in a mail too.
 fn has_parts(part: MessagePart<'_>) -> bool {
     part.is_multipart() || part.is_message()
+}
+
+/// The bytes of a part without the code for the way. `mail-parser` does not know `uuencode`.
+fn content(part: MessagePart<'_>) -> Vec<u8> {
+    let bytes = part.decoded();
+    let code = part.headers().get("content-transfer-encoding");
+    let code = code.map(|code| code.raw_value().trim_ascii().to_ascii_lowercase());
+    if let Some(b"x-uuencode" | b"uuencode" | b"uue" | b"x-uue") = code.as_deref()
+        && let Ok(file) = uuencoding::decode(&bytes)
+    {
+        return file.data;
+    }
+    bytes.into_owned()
 }
 
 /// The part and all that are inside of it.
@@ -249,6 +262,8 @@ mod tests {
         --b\r\nContent-Type: application/pdf; name=\"no.pdf\"\r\n\
         Content-Disposition: attachment; filename=\"a b.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\n\
         aGVsbG8=\r\n\
+        --b\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: x-uuencode\r\n\r\n\
+        begin 644 a.txt\r\n%:&5L;&\\\r\n`\r\nend\r\n\
         --b--\r\n";
 
     fn ask(mail: &Val, name: &str, args: &[&str]) -> Result<String> {
@@ -290,12 +305,17 @@ mod tests {
         let parts = parts.items();
         let of_all =
             |name| -> Result<Vec<_>> { parts.iter().map(|part| ask(part, name, &[])).collect() };
-        let kinds = ["'multipart/mixed'", "'text/html'", "'application/pdf'"];
+        let kinds = [
+            "'multipart/mixed'",
+            "'text/html'",
+            "'application/pdf'",
+            "'text/plain'",
+        ];
         assert_eq!(of_all("get_content_type")?, kinds);
-        assert_eq!(of_all("get_filename")?, ["None", "None", "'a b.pdf'"]);
-        let charsets = ["None", "'iso-8859-1'", "None"];
+        assert_eq!(of_all("get_filename")?, ["None", "None", "'a b.pdf'", "None"]);
+        let charsets = ["None", "'iso-8859-1'", "None", "None"];
         assert_eq!(of_all("get_content_charset")?, charsets);
-        let bytes = ["None", r"b'<p>caf\xe9</p>'", "b'hello'"];
+        let bytes = ["None", r"b'<p>caf\xe9</p>'", "b'hello'", "b'hello'"];
         assert_eq!(of_all("get_payload")?, bytes);
         Ok(())
     }

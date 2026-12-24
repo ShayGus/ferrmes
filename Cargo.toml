@@ -98,6 +98,7 @@ lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs
 mail-parser = { version = "1.0.6", features = ["full_encoding"] }
 md-5 = "0.11.0"
 matchit = "0.8.4"
+oem_cp = "2.1.2"
 percent-encoding = "2.3.2"
 rand = "0.10.5"
 regex = "1.13.2"
@@ -123,6 +124,7 @@ tracing-subscriber = { version = "0.3.24", default-features = false, features = 
 unicode-normalization = "0.1.26"
 unicode-width = "0.2.3"
 url = { version = "2.5.9", features = ["serde"] }
+uuencoding = "0.3.1"
 uuid = { version = "1.29.3", features = ["v4", "v5"] }
 zstd = "0.14.6"
 uzers = { version = "0.12.2", default-features = false }
