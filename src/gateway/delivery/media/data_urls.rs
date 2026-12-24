@@ -10,8 +10,7 @@ use super::{
     tags::{TAG, end_sign, may_send, path_in},
 };
 use crate::gateway::{
-    access::ask::except,
-    delivery::pattern::place,
+    delivery::{caught, pattern::place},
     rules::{Rule, live::Live},
 };
 
@@ -37,7 +36,7 @@ pub(super) const RULES: &[Rule] = &[flow!(
             return Ok(Some(text));
         }
         let any = Live::argument(call, "text");
-        let shown = except(with_pictures(&any, &text).await)?;
+        let shown = caught(with_pictures(&any, &text).await)?;
         Ok(Some(shown.ok().flatten().unwrap_or(text)))
     }
 )];
