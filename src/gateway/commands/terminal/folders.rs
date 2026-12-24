@@ -11,7 +11,11 @@ use super::{
     },
     Params, authorize, bound, chat_id, check_names, in_profile, in_thread,
 };
-use crate::gateway::rules::{Rule, live::Live, values::is_true};
+use crate::gateway::rules::{
+    Rule,
+    live::Live,
+    values::{Plain, is_true},
+};
 
 pub(super) const RULES: &[Rule] = &[
     function!("gateway.session_worktrees:handlers", |call| {
@@ -122,7 +126,7 @@ async fn complete(client: &Live<'_>, chat: &Live<'_>, params: &Params) -> Step<V
     let terminal: String = policy.field("terminal_json").await?;
     let terminal = super::super::local::parse(&terminal)?;
     let is_here = "gateway.session_policy:terminal_uses_host_cwd";
-    if !is_true(&client.function(is_here, [terminal]).await?) {
+    if !is_true(&client.function(is_here, [Plain(terminal)]).await?) {
         // The files are on another computer.
         return Ok(none);
     }

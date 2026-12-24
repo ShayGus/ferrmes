@@ -17,7 +17,7 @@ use crate::gateway::{
     rules::{
         HermesError, Rule,
         live::Live,
-        values::{HermesPath, Tuple, is_true},
+        values::{HermesPath, Plain, Tuple, is_true},
     },
 };
 
@@ -495,7 +495,10 @@ async fn add(request: &Request<'_>) -> Step<Value> {
         return Ok(request.no(4090, format!("server '{name}' already exists")));
     }
     let named = dict(request.get("config")).cloned().unwrap_or_default();
-    let one = any.other("builtins:dict").part_of("", [named]).await?;
+    let one = any
+        .other("builtins:dict")
+        .part_of("", [Plain(named.into())])
+        .await?;
     let field = async |name: &str| one.call::<Value>("get", [name]).await;
     let has_way =
         async || Step::Ok(is_true(&field("url").await?) || is_true(&field("command").await?));

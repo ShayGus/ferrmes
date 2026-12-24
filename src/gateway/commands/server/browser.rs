@@ -184,14 +184,10 @@ async fn connect(request: &Request<'_>) -> Step<Value> {
             .filter(|port| *port != 0)
             .unwrap_or(9222);
     }
-    let chat = request.get("session_id");
+    let chat = request.given("session_id").filter(is_true);
     let mut notes = Notes {
         show: request.server("_emit"),
-        chat: if is_true(chat) {
-            chat.clone()
-        } else {
-            "".into()
-        },
+        chat: chat.unwrap_or_else(|| "".into()),
         texts: Vec::new(),
     };
     let found = find(request, &mut url, address, port, &mut notes).await;

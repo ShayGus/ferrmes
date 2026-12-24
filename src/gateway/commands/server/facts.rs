@@ -90,8 +90,8 @@ async fn count(store: &Live<'_>, days: f64) -> Step<(usize, i64)> {
 /// `/cron` of a terminal. The tool of the agent does the work, in the profile of the request.
 async fn jobs(request: &Request<'_>) -> Step<Value> {
     let tool = request.any.other("tools.cronjob_tools:cronjob");
-    let given = |name: &str| request.params.get(name).cloned();
-    let or_empty = |name: &str| given(name).unwrap_or_else(|| "".into());
+    let given = |name| request.given(name);
+    let or_empty = |name| given(name).unwrap_or_else(|| "".into());
     let is_on = |value: Value| new("tui_gateway.server:is_truthy_value", [value], json!({}));
     let ask = async |named: Value| {
         let answer: String = tool.call_named("", (), named).await?;
@@ -141,15 +141,38 @@ async fn checked(request: &Request<'_>) -> Step<Value> {
         .any
         .other("agent.verification_evidence:verification_status");
     let chat = if request.is_set("session_id") {
-        request.get("session_id")
+        request.given("session_id")
     } else {
-        request.get("session_key")
+        request.given("session_key")
     };
-    let named = json!({"session_id": chat, "cwd": request.get("cwd")});
+    let named = json!({"session_id": chat, "cwd": request.given("cwd")});
     let found = read.call_named::<Value>("", (), named).await;
     let found = except(found)?.unwrap_or_else(|error| {
         tracing::error!("verification.status failed: {error}");
         json!({"status": "unknown", "evidence": null})
     });
     Ok(request.ok(json!({"verification": found})))
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::sync::mpsc::unbounded_channel;
+
+    use super::*;
+    use crate::gateway::rules::Rules;
+
+    /// A name that begins with `$` is a mark for Python only in a message of Rust, not in a text of a client.
+    #[tokio::test]
+    async fn python_gets_a_field_of_a_client_as_it_is() {
+        let (sender, mut messages) = unbounded_channel();
+        let rules = Rules::new(&[&[RULES]], move |message| {
+            sender.send(message.clone()).unwrap();
+        });
+        let folder = json!({"$map": [["$ref", 7]]});
+        let name = "tui_gateway.methods_session:_.verification.status";
+        let args = json!({"rid": 1, "params": {"cwd": folder}});
+        rules.receive(&json!({"id": 1, "name": name, "args": args}).to_string());
+        let call = messages.recv().await.unwrap();
+        assert_eq!(call["named"]["cwd"], folder);
+    }
 }

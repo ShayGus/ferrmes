@@ -16,7 +16,7 @@ use crate::gateway::{
         HermesError, Rule,
         live::Live,
         log::blocking,
-        values::{HermesPath, Plain, is_true},
+        values::{HermesPath, Plain, PlainRef, is_true},
     },
 };
 
@@ -52,7 +52,7 @@ async fn folder(request: &Request<'_>) -> Step<PathBuf> {
 async fn float(any: &Live<'_>, value: &Value) -> Step<f64> {
     match value.as_f64() {
         Some(number) => Ok(number),
-        None => any.function("builtins:float", [value]).await,
+        None => any.function("builtins:float", [PlainRef(value)]).await,
     }
 }
 
