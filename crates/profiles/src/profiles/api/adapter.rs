@@ -16,7 +16,9 @@ use crate::{
         macros::{flow, inner},
         values::{Object, Truth, Tuple},
     },
-    turn::tools::{all_of, each_of, fields, given, inside, made_with, quiet, set_all, sleep, start_as, tell},
+    turn::tools::{
+        all_of, each_of, fields, given, inside, made_with, quiet, set_all, sleep, start_as, tell,
+    },
 };
 
 macro_rules! api {
@@ -63,7 +65,8 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         let named = all_of(call, "kwargs").await?.into();
         let start = this.other("asyncio:Queue.__init__");
         start.call_named::<()>("", args, named).await?;
-        this.set("_loop_ref", made("asyncio:get_running_loop", &NONE)).await
+        this.set("_loop_ref", made("asyncio:get_running_loop", &NONE))
+            .await
     }),
     flow!(api!("_is_compressed_summary_message"), |call| async {
         let message = Live::argument(call, "message");
@@ -73,9 +76,12 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         let is_summary = "session_rules.turns:is_compaction_summary_message";
         message.function::<Value>(is_summary, [&message]).await
     }),
-    flow!(api!("_project_client_message"), |call, message: Dictionary| async {
-        for_client(&Live::argument(call, "message"), &message).await
-    }),
+    flow!(
+        api!("_project_client_message"),
+        |call, message: Dictionary| async {
+            for_client(&Live::argument(call, "message"), &message).await
+        }
+    ),
     flow!(api!("_IdempotencyCache.__init__"), |call| async {
         let this = Live::argument(call, "self");
         let rows = [
@@ -101,7 +107,9 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     flow!(events!("payload"), |call| async {
         let this = Live::argument(call, "self");
         number_event(&this, &this.given("payload")).await?;
-        Ok::<_, HermesError>(Tuple { items: (given("name"), given("payload")) })
+        Ok::<_, HermesError>(Tuple {
+            items: (given("name"), given("payload")),
+        })
     }),
     flow!(events!("enqueue"), |call| async {
         enqueue(&Live::argument(call, "self")).await
@@ -117,7 +125,11 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     }),
     flow!(events!("flush"), |call| async {
         let this = Live::argument(call, "self");
-        while this.hold("_inflight_lock", this.field::<i64>("_inflight")).await? != 0 {
+        while this
+            .hold("_inflight_lock", this.field::<i64>("_inflight"))
+            .await?
+            != 0
+        {
             sleep(&this, 0).await?;
         }
         Ok::<_, HermesError>(())
@@ -145,10 +157,13 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     }),
     flow!(FOR_ROOMS, |call, name: String| async {
         let near = Live::argument(call, "self");
-        let [error, profile] = [api!("_openai_error"), api!("_api_request_profile")].map(Object::name);
+        let [error, profile] =
+            [api!("_openai_error"), api!("_api_request_profile")].map(Object::name);
         let named = json!({"_openai_error": error, "_api_request_profile": profile});
         let handler = near.other(&format!("gateway.platforms.api_server:_room_grants.{name}"));
-        handler.make_named("", (&near, given("request")), named).await
+        handler
+            .make_named("", (&near, given("request")), named)
+            .await
     }),
     flow!(api!("_run_route_delegate"), |call| async {
         delegate(&Live::argument(call, "name"), FOR_RUNS).await
@@ -158,27 +173,43 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         let server = made("importlib:import_module", &["gateway.platforms.api_server"]);
         let handler = near.other(&format!("gateway.platforms.api_server:_api_runs.{name}"));
         let named = json!({"_api_server": server});
-        handler.make_named("", (&near, given("request")), named).await
+        handler
+            .make_named("", (&near, given("request")), named)
+            .await
     }),
     flow!(adapter!("__init__"), |call| async {
         start(&Live::argument(call, "self")).await
     }),
     flow!(adapter!("mark_shutdown_requested"), |call| async {
         let this = Live::argument(call, "self");
-        this.function::<Value>(api!("_api_runs._mark_shutdown_requested"), [&this]).await
+        this.function::<Value>(api!("_api_runs._mark_shutdown_requested"), [&this])
+            .await
     }),
     flow!(adapter!("_make_profile_prefix_middleware"), |call| async {
         let this = Live::argument(call, "self");
         let known = json!({"this": this});
-        let layer = this.callback(WITH_PROFILE, known, &["request", "handler"]).await?;
+        let layer = this
+            .callback(WITH_PROFILE, known, &["request", "handler"])
+            .await?;
         this.made_by("aiohttp.web:middleware", [layer]).await
     }),
     flow!(WITH_PROFILE, |call| async {
         with_profile(&Live::argument(call, "this")).await
     }),
-    Rule::plain(adapter!("_http_route_table"), &[":_CRON_AVAILABLE"], |call| {
-        Some(addresses(call.need::<Value>(":_CRON_AVAILABLE").as_ref().is_some_and(is_true)).into())
-    }),
+    Rule::plain(
+        adapter!("_http_route_table"),
+        &[":_CRON_AVAILABLE"],
+        |call| {
+            Some(
+                addresses(
+                    call.need::<Value>(":_CRON_AVAILABLE")
+                        .as_ref()
+                        .is_some_and(is_true),
+                )
+                .into(),
+            )
+        },
+    ),
     flow!(adapter!("_message_response"), |call| async {
         const SAFE: [&str; 16] = [
             "id",
@@ -199,9 +230,12 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             "content_chars",
         ];
         let message = Live::argument(call, "message");
-        let message: Dictionary =
-            message.function(api!("_project_client_message"), [&message]).await?;
-        let safe = SAFE.iter().filter_map(|key| Some((key.to_string(), message.named(key)?.clone())));
+        let message: Dictionary = message
+            .function(api!("_project_client_message"), [&message])
+            .await?;
+        let safe = SAFE
+            .iter()
+            .filter_map(|key| Some((key.to_string(), message.named(key)?.clone())));
         Ok::<_, HermesError>(safe.collect::<Map<_, _>>())
     }),
     flow!(adapter!("_handle_cron_fire"), |call| async {
@@ -209,16 +243,25 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     }),
     inner!(END_OF_FIRE, |call| async {
         let own = Live::argument(call, "own");
-        own.function::<()>(RELEASE, (&own, given("reservation"))).await
+        own.function::<()>(RELEASE, (&own, given("reservation")))
+            .await
     }),
 ];
 
 /// A message without the marks of a summary. A summary of its own is an empty row that no client shows.
 async fn for_client(near: &Live<'_>, message: &Dictionary) -> Done<Value> {
-    const KEPT: [&str; 6] =
-        ["id", "session_id", "role", "timestamp", "display_kind", "platform_message_id"];
+    const KEPT: [&str; 6] = [
+        "id",
+        "session_id",
+        "role",
+        "timestamp",
+        "display_kind",
+        "platform_message_id",
+    ];
     let kind = message.some("display_metadata").and_then(|data| {
-        Dictionary::of(data)?.named("notification_category").cloned()
+        Dictionary::of(data)?
+            .named("notification_category")
+            .cloned()
     });
     let empty = |mut rows: Map<String, Value>| {
         rows.insert("content".to_owned(), "".into());
@@ -231,7 +274,8 @@ async fn for_client(near: &Live<'_>, message: &Dictionary) -> Done<Value> {
         });
         rows.collect::<Map<_, _>>()
     };
-    if message.named("display_kind") == Some(&"hidden".into()) && kind == Some("diagnostic".into()) {
+    if message.named("display_kind") == Some(&"hidden".into()) && kind == Some("diagnostic".into())
+    {
         // The database keeps all of it. A client sees only that there is something.
         return Ok(empty(rows(&|key| KEPT.contains(&key))).into());
     }
@@ -270,7 +314,9 @@ async fn number_event(this: &Live<'_>, payload: &Live<'_>) -> Done<()> {
 
 /// Puts an event into the queue of the client. In another thread, the event loop has to do it.
 async fn enqueue(this: &Live<'_>) -> Done<()> {
-    let event = this.part_of("payload", (given("name"), given("payload"))).await?;
+    let event = this
+        .part_of("payload", (given("name"), given("payload")))
+        .await?;
     let here = this.other("asyncio:get_running_loop").make("", ()).await;
     let here = match here {
         Err(error) if error.is("builtins:RuntimeError") => None,
@@ -305,13 +351,17 @@ async fn wrapped<'a>(handler: &Live<'a>, name: &str) -> Done<Option<Live<'a>>> {
     let around = handler
         .callback(name, json!({"handler": handler}), &["self", "request"])
         .await?;
-    handler.made_by("functools:update_wrapper", (around, handler)).await
+    handler
+        .made_by("functools:update_wrapper", (around, handler))
+        .await
 }
 
 /// A function of the adapter that gives the request to a function of another module.
 async fn delegate<'a>(name: &Live<'a>, to: &str) -> Done<Option<Live<'a>>> {
     let text = given("name");
-    let handler = name.callback(to, json!({"name": text}), &["self", "request"]).await?;
+    let handler = name
+        .callback(to, json!({"name": text}), &["self", "request"])
+        .await?;
     if let Some(handler) = &handler {
         handler.set("__name__", text).await?;
     }
@@ -322,7 +372,9 @@ async fn delegate<'a>(name: &Live<'a>, to: &str) -> Done<Option<Live<'a>>> {
 async fn handle<'a>(call: &Call, own: &Live<'a>) -> Done<Option<Live<'a>>> {
     let more = call.others(&["self", "request", "handler"]);
     let handler = own.given("handler");
-    handler.make_named("", (own, given("request")), more.into()).await
+    handler
+        .make_named("", (own, given("request")), more.into())
+        .await
 }
 
 /// The refusal of a check, if it has one.
@@ -340,7 +392,10 @@ async fn admit<'a>(
     work: impl Future<Output = Done<Option<Live<'a>>>>,
 ) -> Done<Option<Live<'a>>> {
     let is_for_room = api!("_api_runs._uses_room_run_auth");
-    let refusal = if own.function::<bool>(is_for_room, (own, given("request"))).await? {
+    let refusal = if own
+        .function::<bool>(is_for_room, (own, given("request")))
+        .await?
+    {
         refused(own, "_check_run_auth", json!({"permission": "dispatch"})).await?
     } else {
         refused(own, "_check_auth", json!({})).await?
@@ -352,7 +407,10 @@ async fn admit<'a>(
     if ending.is_some() {
         return Ok(ending);
     }
-    let reservation = own.other("builtins:dict").part_of("", [json!({"active": true})]).await?;
+    let reservation = own
+        .other("builtins:dict")
+        .part_of("", [json!({"active": true})])
+        .await?;
     let current = own.other(api!("_api_agent_request_reservation"));
     let before = current.part_of("set", [&reservation]).await?;
     let waiting: i64 = own.field("_pending_agent_requests").await?;
@@ -395,26 +453,54 @@ fn addresses(has_cron: bool) -> Value {
         ("GET", "/api/sessions", "_handle_list_sessions"),
         ("POST", "/api/sessions", "_handle_create_session"),
         ("GET", "/api/sessions/{session_id}", "_handle_get_session"),
-        ("PATCH", "/api/sessions/{session_id}", "_handle_patch_session"),
-        ("DELETE", "/api/sessions/{session_id}", "_handle_delete_session"),
-        ("GET", "/api/sessions/{session_id}/messages", "_handle_session_messages"),
+        (
+            "PATCH",
+            "/api/sessions/{session_id}",
+            "_handle_patch_session",
+        ),
+        (
+            "DELETE",
+            "/api/sessions/{session_id}",
+            "_handle_delete_session",
+        ),
+        (
+            "GET",
+            "/api/sessions/{session_id}/messages",
+            "_handle_session_messages",
+        ),
         (
             "GET",
             "/api/sessions/{session_id}/messages/{message_id}",
             "_handle_session_message",
         ),
-        ("POST", "/api/sessions/{session_id}/fork", "_handle_fork_session"),
-        ("POST", "/api/sessions/{session_id}/chat", "_handle_session_chat"),
+        (
+            "POST",
+            "/api/sessions/{session_id}/fork",
+            "_handle_fork_session",
+        ),
+        (
+            "POST",
+            "/api/sessions/{session_id}/chat",
+            "_handle_session_chat",
+        ),
         (
             "POST",
             "/api/sessions/{session_id}/chat/stream",
             "_handle_session_chat_stream",
         ),
-        ("POST", "/api/sessions/{session_id}/model", "_handle_session_model_lock"),
+        (
+            "POST",
+            "/api/sessions/{session_id}/model",
+            "_handle_session_model_lock",
+        ),
         ("POST", "/v1/chat/completions", "_handle_chat_completions"),
         ("POST", "/v1/responses", "_handle_responses"),
         ("GET", "/v1/responses/{response_id}", "_handle_get_response"),
-        ("DELETE", "/v1/responses/{response_id}", "_handle_delete_response"),
+        (
+            "DELETE",
+            "/v1/responses/{response_id}",
+            "_handle_delete_response",
+        ),
         // The app itself checks who sends these events. The other program has no key of this interface.
         (
             "POST",
@@ -430,12 +516,20 @@ fn addresses(has_cron: bool) -> Value {
         ("POST", "/api/jobs/{job_id}/resume", "_handle_resume_job"),
     ];
     let row = |method: &str, path: &str, handler: &str| {
-        json!(Tuple { items: (method, path, given(&format!("self.{handler}"))) })
+        json!(Tuple {
+            items: (method, path, given(&format!("self.{handler}")))
+        })
     };
-    let mut rows: Vec<_> = ROWS.iter().map(|(method, path, handler)| row(method, path, handler)).collect();
+    let mut rows: Vec<_> = ROWS
+        .iter()
+        .map(|(method, path, handler)| row(method, path, handler))
+        .collect();
     rows.push(row("POST", "/api/jobs/{job_id}/run", "_handle_run_job"));
-    let more = [api!("_room_grants._http_routes"), api!("_api_runs._http_routes")]
-        .map(|routes| made(routes, &[given("self")]));
+    let more = [
+        api!("_room_grants._http_routes"),
+        api!("_api_runs._http_routes"),
+    ]
+    .map(|routes| made(routes, &[given("self")]));
     // A signed token from the server of Nous allows this one, and not the key of this interface.
     let cron = has_cron.then(|| row("POST", "/api/cron/fire", "_handle_cron_fire"));
     let all = (rows, &more[0], &more[1], Vec::from_iter(cron));
@@ -446,25 +540,39 @@ fn addresses(has_cron: bool) -> Value {
 async fn start(this: &Live<'_>) -> Done<()> {
     let config = this.given("config");
     let app = json!(Object::name(api!("Platform.API_SERVER")));
-    start_as(this, "gateway.platforms.base:BasePlatformAdapter", vec![json!(config), app]).await?;
+    start_as(
+        this,
+        "gateway.platforms.base:BasePlatformAdapter",
+        vec![json!(config), app],
+    )
+    .await?;
     let extra = match config.child("extra").await? {
         Some(extra) if extra.is_true().await? => extra,
         _ => this.other("builtins:dict").part_of("", ()).await?,
     };
-    let setting = |key: &str, default: Value| {
-        made("operator:call", &(inside(&extra, "get"), key, default))
-    };
+    let setting =
+        |key: &str, default: Value| made("operator:call", &(inside(&extra, "get"), key, default));
     let secret = |name: &str| made(api!("_get_scoped_secret"), &(name, ""));
     let own = |method: &str, args: Vec<Value>| {
-        let args: Vec<_> = [given(&format!("self.{method}"))].into_iter().chain(args).collect();
+        let args: Vec<_> = [given(&format!("self.{method}"))]
+            .into_iter()
+            .chain(args)
+            .collect();
         made("operator:call", &args)
     };
     let yes_or_no = |key: &str, default: bool| {
         let named = json!({"default": default});
-        made_with(api!("_coerce_request_bool"), &[setting(key, Value::Null)], named)
+        made_with(
+            api!("_coerce_request_bool"),
+            &[setting(key, Value::Null)],
+            named,
+        )
     };
     let origins = made(api!("os.getenv"), &("API_SERVER_CORS_ORIGINS", ""));
-    let address = this.other(api!("listen_address")).part_of("", [&extra]).await?;
+    let address = this
+        .other(api!("listen_address"))
+        .part_of("", [&extra])
+        .await?;
     let [host, port] = [0, 1].map(|place| made("operator:getitem", &(&address, place)));
     let dict = made("builtins:dict", &NONE);
     set_all(
@@ -473,17 +581,38 @@ async fn start(this: &Live<'_>) -> Done<()> {
             ("_host", host),
             ("_port", port),
             ("_api_key", setting("key", secret("API_SERVER_KEY"))),
-            ("_cors_origins", own("_parse_cors_origins", vec![setting("cors_origins", origins)])),
+            (
+                "_cors_origins",
+                own(
+                    "_parse_cors_origins",
+                    vec![setting("cors_origins", origins)],
+                ),
+            ),
             (
                 "_model_name",
-                own("_resolve_model_name", vec![setting("model_name", secret("API_SERVER_MODEL_NAME"))]),
+                own(
+                    "_resolve_model_name",
+                    vec![setting("model_name", secret("API_SERVER_MODEL_NAME"))],
+                ),
             ),
             // The name that a client uses for a model, and the model, the provider, the key and the address behind it.
-            ("_model_routes", own("_parse_model_routes", vec![setting("model_routes", Value::Null)])),
+            (
+                "_model_routes",
+                own(
+                    "_parse_model_routes",
+                    vec![setting("model_routes", Value::Null)],
+                ),
+            ),
             // Many programs have the name of an `OpenAI` model inside, so the name of a request alone changes nothing.
-            ("_direct_model_requests", yes_or_no("direct_model_requests", false)),
+            (
+                "_direct_model_requests",
+                yes_or_no("direct_model_requests", false),
+            ),
             // Some strict clients do not know these events.
-            ("_tool_progress_events", yes_or_no("tool_progress_events", true)),
+            (
+                "_tool_progress_events",
+                yes_or_no("tool_progress_events", true),
+            ),
             ("_app", Value::Null),
             ("_runner", Value::Null),
             ("_site", Value::Null),
@@ -497,7 +626,10 @@ async fn start(this: &Live<'_>) -> Done<()> {
         this,
         &[
             // The answers of this home. A profile with its own address gets its own list.
-            ("_response_store", made_with(api!("ResponseStore"), &NONE, gate)),
+            (
+                "_response_store",
+                made_with(api!("ResponseStore"), &NONE, gate),
+            ),
             ("_response_store_home", made("builtins:str", &[home])),
             ("_response_stores", dict.clone()),
             ("_response_store_lock", made("threading:Lock", &NONE)),
@@ -509,7 +641,12 @@ async fn start(this: &Live<'_>) -> Done<()> {
     runs.call_named::<()>("", [this], named).await?;
     let output = json!({"default": 0});
     let output = json!(
-        this.make_named("_resolve_api_server_int", ["history_tool_output_max_chars"], output).await?
+        this.make_named(
+            "_resolve_api_server_int",
+            ["history_tool_output_max_chars"],
+            output
+        )
+        .await?
     );
     set_all(
         this,
@@ -521,11 +658,17 @@ async fn start(this: &Live<'_>) -> Done<()> {
             // The last model that worked, for each key of a chat. It helps when the settings give no model for a moment.
             ("_last_resolved_model", dict.clone()),
             ("_session_db_lock", Value::Null),
-            ("_max_concurrent_runs", own("_resolve_max_concurrent_runs", Vec::new())),
+            (
+                "_max_concurrent_runs",
+                own("_resolve_max_concurrent_runs", Vec::new()),
+            ),
             ("_history_tool_output_max_chars", output),
             ("_inflight_agent_runs", 0.into()),
             ("_shutdown_interruptible_agents", dict),
-            ("_memory_sessions", made(api!("ApiServerMemorySessions"), &NONE)),
+            (
+                "_memory_sessions",
+                made(api!("ApiServerMemorySessions"), &NONE),
+            ),
             ("gateway_runner", Value::Null),
             ("_pending_agent_requests", 0.into()),
             ("_metrics_day", own("_metrics_day_key", Vec::new())),
@@ -542,13 +685,20 @@ async fn start(this: &Live<'_>) -> Done<()> {
 
 /// An answer with a JSON body, as `web.json_response`.
 fn reply(status: u16, body: Value) -> Value {
-    made_with(api!("web.json_response"), &[body], json!({"status": status}))
+    made_with(
+        api!("web.json_response"),
+        &[body],
+        json!({"status": status}),
+    )
 }
 
 /// The server of Nous starts a timed job. A signed token says that it is this server.
 async fn fire(own: &Live<'_>) -> Done<Value> {
     // The time to wait for the start of the gateway begins here, so that the check of the token is a part of it.
-    let clock = own.other("asyncio:get_running_loop").part_of("", ()).await?;
+    let clock = own
+        .other("asyncio:get_running_loop")
+        .part_of("", ())
+        .await?;
     let begin: f64 = clock.call("time", ()).await?;
     let request = own.given("request");
     let login: String = request.call("headers.get", ("Authorization", "")).await?;
@@ -562,7 +712,10 @@ async fn fire(own: &Live<'_>) -> Done<Value> {
     let claims = check.make_named("", [verifier], named.into()).await;
     let claims = except(claims)?.unwrap_or_else(|error| {
         // Nobody may start a job when the check breaks.
-        tracing::error!("cron fire: verifier crashed; rejecting token: {}", error.text());
+        tracing::error!(
+            "cron fire: verifier crashed; rejecting token: {}",
+            error.text()
+        );
         None
     });
     if claims.is_none() {
@@ -573,13 +726,21 @@ async fn fire(own: &Live<'_>) -> Done<Value> {
     if let Some(ending) = own.make("_draining_response", ()).await? {
         return Ok(json!(ending));
     }
-    let scope = own.other(api!("_reserve_pending_api_work")).open("", [own], json!({})).await?;
+    let scope = own
+        .other(api!("_reserve_pending_api_work"))
+        .open("", [own], json!({}))
+        .await?;
     let reservation = scope.object()?;
     let done = start_job(own, &request, &reservation, begin).await;
     scope.leave(done).await
 }
 
-async fn start_job(own: &Live<'_>, request: &Live<'_>, reservation: &Live<'_>, begin: f64) -> Done<Value> {
+async fn start_job(
+    own: &Live<'_>,
+    request: &Live<'_>,
+    reservation: &Live<'_>,
+    begin: f64,
+) -> Done<Value> {
     let body = quiet(request.call::<Value>("json", ()).await)?.filter(is_true);
     let body = body.as_ref().and_then(Dictionary::of).unwrap_or_default();
     let Some(job) = body.some("job_id") else {
@@ -587,13 +748,22 @@ async fn start_job(own: &Live<'_>, request: &Live<'_>, reservation: &Live<'_>, b
     };
     // `hermes pause` stops all jobs. The server tries again later. A sender without a token does not see this.
     let is_paused = own.other("agent.estop:check_paused");
-    let is_paused = is_paused.call::<Value>("", ("cron-webhook", Object::name(api!("logger")))).await;
+    let is_paused = is_paused
+        .call::<Value>("", ("cron-webhook", Object::name(api!("logger"))))
+        .await;
     let is_paused = match is_paused {
-        Err(error) if error.is("builtins:ImportError") || error.is("builtins:ModuleNotFoundError") => false,
+        Err(error)
+            if error.is("builtins:ImportError") || error.is("builtins:ModuleNotFoundError") =>
+        {
+            false
+        }
         is_paused => is_true(&is_paused?),
     };
     if is_paused {
-        let mut refusal = reply(503, json!({"error": "hermes is paused (ESTOP)", "job_id": job}));
+        let mut refusal = reply(
+            503,
+            json!({"error": "hermes is paused (ESTOP)", "job_id": job}),
+        );
         refusal["named"]["headers"] = json!({"Retry-After": "60"});
         return Ok(refusal);
     }
@@ -601,27 +771,51 @@ async fn start_job(own: &Live<'_>, request: &Live<'_>, reservation: &Live<'_>, b
     let provider = cron("resolve_cron_scheduler").part_of("", ()).await?;
     let started = own.other("gateway.platforms.api_server_fire_startup:live_adapters_once_started");
     let named = json!({"received_at": begin});
-    let started = started.part_of_named("", (own, request, job), named).await?;
+    let started = started
+        .part_of_named("", (own, request, job), named)
+        .await?;
     if let Some(refusal) = started.item(0).await? {
         return Ok(json!(refusal));
     }
     let adapters = json!(started.item(1).await?);
-    if !cron("provider_supports_split_fire").call::<Truth>("", [&provider]).await?.0 {
+    if !cron("provider_supports_split_fire")
+        .call::<Truth>("", [&provider])
+        .await?
+        .0
+    {
         // An older provider does both steps in one, and the two steps would go around it.
-        return detach(own, reservation, (inside(&provider, "fire_due"), job.clone()), &adapters, job).await;
+        return detach(
+            own,
+            reservation,
+            (inside(&provider, "fire_due"), job.clone()),
+            &adapters,
+            job,
+        )
+        .await;
     }
     // The start of the job is in the database before the server gets its answer. With `fire_at`, a second message about
     // the same time does nothing.
     let when = json!({"occurrence": body.value("fire_at")});
     let claim = async {
-        let more: Value = cron("provider_claim_fire_kwargs").call_named("", [&provider], when).await?;
+        let more: Value = cron("provider_claim_fire_kwargs")
+            .call_named("", [&provider], when)
+            .await?;
         let args = (inside(&provider, "claim_fire"), job);
-        own.other("asyncio:to_thread").make_named("", args, more).await
+        own.other("asyncio:to_thread")
+            .make_named("", args, more)
+            .await
     };
     match except(claim.await)? {
         Err(error) => {
-            tracing::error!("cron fire admission failed for {}: {}", str_of(job), error.text());
-            Ok(reply(503, json!({"error": "cron fire admission failed", "job_id": job})))
+            tracing::error!(
+                "cron fire admission failed for {}: {}",
+                str_of(job),
+                error.text()
+            );
+            Ok(reply(
+                503,
+                json!({"error": "cron fire admission failed", "job_id": job}),
+            ))
         }
         Ok(None) => Ok(reply(200, json!({"status": "duplicate", "job_id": job}))),
         Ok(Some(claimed)) => {
@@ -641,7 +835,10 @@ async fn detach(
 ) -> Done<Value> {
     let event_loop = made("asyncio:get_running_loop", &NONE);
     let named = json!({"adapters": adapters, "loop": event_loop});
-    let work = own.other(api!("_api_runs.on_turn_executor")).later_named("", run, named).await?;
+    let work = own
+        .other(api!("_api_runs.on_turn_executor"))
+        .later_named("", run, named)
+        .await?;
     let start = own.other(api!("asyncio.create_task"));
     let task = start.later("", [work]).await?;
     reservation.put("", "detached", true).await?;
@@ -651,6 +848,7 @@ async fn detach(
         tell(task, "add_done_callback", [end]).await?;
     }
     let named = json!({"tolerate_missing": true});
-    own.call_named::<()>("_track_background_task", [task], named).await?;
+    own.call_named::<()>("_track_background_task", [task], named)
+        .await?;
     Ok(reply(202, json!({"status": "accepted", "job_id": job})))
 }

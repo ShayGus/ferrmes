@@ -48,13 +48,17 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     flow!(runs!("retire_api_turn_executor"), |call| async {
         let near = Live::name(call, THREADS_LOCK);
         let take = async {
-            let old = near.other("builtins:tuple").part_of("", [[Object::name(THREADS)]]).await?;
+            let old = near
+                .other("builtins:tuple")
+                .part_of("", [[Object::name(THREADS)]])
+                .await?;
             set_name(&near, THREADS, &Value::Null).await?;
             old.item(0).await
         };
         let old = near.hold("", take).await?;
         if let Some(old) = &old {
-            old.call_named::<()>("shutdown", (), json!({"wait": false})).await?;
+            old.call_named::<()>("shutdown", (), json!({"wait": false}))
+                .await?;
         }
         Ok::<_, HermesError>(old)
     }),
@@ -62,21 +66,29 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         let lock = Live::name(call, LOCK);
         lock.hold("", lock.other(LIVE).field::<Value>("")).await
     }),
-    flow!(runs!("wait_api_workers_idle"), |call, timeout: Option<f64>| async {
-        let lock = Live::name(call, LOCK);
-        lock.hold("", wait(&lock, timeout)).await
-    }),
+    flow!(
+        runs!("wait_api_workers_idle"),
+        |call, timeout: Option<f64>| async {
+            let lock = Live::name(call, LOCK);
+            lock.hold("", wait(&lock, timeout)).await
+        }
+    ),
     flow!(runs!("on_turn_executor"), |call| async {
         let near = Live::argument(call, "fn");
         let context = made("contextvars:copy_context", &NONE);
         let mut args = vec![made("builtins:getattr", &(context, "run")), given("fn")];
         args.extend(each_of(&near.given("args")).await?);
-        let work = made_with("functools:partial", &args, all_of(call, "kwargs").await?.into());
+        let work = made_with(
+            "functools:partial",
+            &args,
+            all_of(call, "kwargs").await?.into(),
+        );
         let run = made("asyncio:get_running_loop", &NONE);
         let run = made("builtins:getattr", &(run, "run_in_executor"));
         let run = (run, made(runs!("api_turn_executor"), &NONE), work);
         let future = near.other("operator:call").later("", run).await?;
-        near.made_by("asyncio:wait_for", (future, Value::Null)).await
+        near.made_by("asyncio:wait_for", (future, Value::Null))
+            .await
     }),
     Rule::plain(runs!("_ReleaseUnlessRun.__init__"), &[], |_| {
         fields(&[
@@ -91,7 +103,9 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         args.extend(each_of(&this.given("args")).await?);
         let named = all_of(call, "kwargs").await?.into();
         let future = this.part_of_named("_executor.submit", args, named).await?;
-        let end = this.callback(UNLESS_RUN, json!({"this": this}), &["_f"]).await?;
+        let end = this
+            .callback(UNLESS_RUN, json!({"this": this}), &["_f"])
+            .await?;
         tell(&future, "add_done_callback", [end]).await?;
         Ok::<_, HermesError>(future)
     }),
@@ -137,7 +151,11 @@ async fn count(near: &Live<'_>, more: i64) -> Done<()> {
     let work = async {
         let live: i64 = near.other(LIVE).field("").await?;
         set_name(near, LIVE, &(live + more).into()).await?;
-        if more < 0 { tell(&lock, "notify_all", ()).await } else { Ok(()) }
+        if more < 0 {
+            tell(&lock, "notify_all", ()).await
+        } else {
+            Ok(())
+        }
     };
     lock.hold("", work).await
 }
@@ -168,7 +186,9 @@ async fn submit<'a>(event_loop: &Live<'a>) -> Done<Option<Live<'a>>> {
         let has_run = made("functools:partial", &(Object::name("builtins:bool"), &ran));
         let threads = made(runs!("api_turn_executor"), &NONE);
         let threads = made(runs!("_ReleaseUnlessRun"), &(threads, release, has_run));
-        event_loop.later("run_in_executor", (threads, counted)).await
+        event_loop
+            .later("run_in_executor", (threads, counted))
+            .await
     };
     let started = start.await;
     if started.is_err() {

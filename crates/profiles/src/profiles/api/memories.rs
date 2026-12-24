@@ -18,7 +18,10 @@ use crate::{
 
 macro_rules! memories {
     ($name:literal) => {
-        concat!("gateway.platforms.api_server_memory_sessions:ApiServerMemorySessions.", $name)
+        concat!(
+            "gateway.platforms.api_server_memory_sessions:ApiServerMemorySessions.",
+            $name
+        )
     };
 }
 
@@ -40,7 +43,10 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     }),
     flow!(memories!("_owner_home"), |call| async {
         let near = Live::name(call, "hermes_constants:get_hermes_home");
-        let home = made("pathlib:Path", &[made("hermes_constants:get_hermes_home", &NONE)]);
+        let home = made(
+            "pathlib:Path",
+            &[made("hermes_constants:get_hermes_home", &NONE)],
+        );
         let home = near.other("builtins:tuple").part_of("", [[home]]).await?;
         let home = json!(home.item(0).await?);
         let key = made("hermes_constants:hermes_home_key", &[&home]);
@@ -61,7 +67,8 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     flow!(memories!("_evict"), |call| async {
         let this = Live::argument(call, "self");
         let done = tell(&this, "_shutdown", (given("manager"), given("owner"))).await;
-        this.hold("_lock", tell(&this, "_evictions.discard", [given("done")])).await?;
+        this.hold("_lock", tell(&this, "_evictions.discard", [given("done")]))
+            .await?;
         tell(&this.given("done"), "set", ()).await?;
         done
     }),
@@ -89,8 +96,10 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
 async fn bounds(this: &Live<'_>) -> Done<(Value, Value)> {
     const NAMES: [&str; 2] = ["max_size", "idle_ttl_secs"];
     const FIELDS: [&str; 2] = ["_max_size", "_idle_ttl_secs"];
-    const USUAL: [&str; 2] =
-        ["gateway.run:_AGENT_CACHE_MAX_SIZE", "gateway.run:_AGENT_CACHE_IDLE_TTL_SECS"];
+    const USUAL: [&str; 2] = [
+        "gateway.run:_AGENT_CACHE_MAX_SIZE",
+        "gateway.run:_AGENT_CACHE_IDLE_TTL_SECS",
+    ];
     let mut own = attributes(this, FIELDS).await?;
     if own.iter().any(Value::is_null) {
         let config = made("gateway.run:_load_gateway_config", &NONE);
@@ -132,15 +141,19 @@ async fn take<'a>(this: &Live<'a>, chat: &Value) -> Done<Option<Live<'a>>> {
         if this.field("_closed").await? {
             return Ok(None);
         }
-        let key = Tuple { items: (home, chat) };
+        let key = Tuple {
+            items: (home, chat),
+        };
         this.make("_entries.pop", (key, Value::Null)).await
     };
     let Some(entry) = this.hold("_lock", find).await? else {
         return Ok(None);
     };
     let longest = this.other("persistence.authority.vocabulary:RETRY_HORIZON_S");
-    let (now, longest): (f64, f64) =
-        (this.function("time:time", ()).await?, longest.field("").await?);
+    let (now, longest): (f64, f64) = (
+        this.function("time:time", ()).await?,
+        longest.field("").await?,
+    );
     let memory = entry.item(0).await?;
     if now - entry.value::<f64>(3).await? > longest {
         tell(this, "_shutdown_async", (memory, entry.item(1).await?)).await?;
@@ -164,7 +177,9 @@ async fn give_back(this: &Live<'_>) -> Done<()> {
     let bounds: Tuple<(f64, f64)> = this.call("_bounds", ()).await?;
     let (most, longest) = bounds.items;
     let now: f64 = this.function("time:monotonic", ()).await?;
-    let key = Tuple { items: (&home_key, &chat) };
+    let key = Tuple {
+        items: (&home_key, &chat),
+    };
     let mut old = Vec::new();
     let work = async {
         if this.field("_closed").await? {
@@ -177,7 +192,9 @@ async fn give_back(this: &Live<'_>) -> Done<()> {
         {
             old.push((other, entry.item(1).await?));
         }
-        let entry = Tuple { items: (&memory, &home, now, made("time:time", &NONE)) };
+        let entry = Tuple {
+            items: (&memory, &home, now, made("time:time", &NONE)),
+        };
         entries.put("", &key, entry).await?;
         let keys: Vec<Value> = this.function("builtins:list", [&entries]).await?;
         for key in keys {
@@ -218,7 +235,12 @@ async fn close(this: &Live<'_>, seconds: Option<f64>) -> Done<bool> {
         Ok(entries)
     };
     for entry in this.hold("_lock", take).await? {
-        tell(this, "_shutdown", (entry.item(0).await?, entry.item(1).await?)).await?;
+        tell(
+            this,
+            "_shutdown",
+            (entry.item(0).await?, entry.item(1).await?),
+        )
+        .await?;
     }
     let waiting = this.hold("_lock", things(this, list("_evictions"))).await?;
     let start = std::time::Instant::now();
@@ -248,15 +270,19 @@ async fn end_later(this: &Live<'_>) -> Done<()> {
     if this.hold("_lock", begin).await? {
         return tell(this, "_shutdown", (memory, home)).await;
     }
-    let named = json!({"args": Tuple { items: (memory, home, &done) }, "name": "api-server-memory-evict"});
+    let named =
+        json!({"args": Tuple { items: (memory, home, &done) }, "name": "api-server-memory-evict"});
     let start = async {
         let thread = this.other("agent.memory_provider:spawn_context_thread");
-        let thread = thread.part_of_named("", [given("self._evict")], named).await?;
+        let thread = thread
+            .part_of_named("", [given("self._evict")], named)
+            .await?;
         tell(&thread, "start", ()).await
     };
     let started = start.await;
     if started.is_err() {
-        this.hold("_lock", tell(this, "_evictions.discard", [&done])).await?;
+        this.hold("_lock", tell(this, "_evictions.discard", [&done]))
+            .await?;
         tell(&done, "set", ()).await?;
     }
     started
@@ -270,7 +296,9 @@ async fn end(manager: &Live<'_>) -> Done<()> {
         let is_many = manager.other("agent.secret_scope:is_multiplex_active");
         match &owner {
             Some(owner) if is_many.call::<Truth>("", ()).await?.0 => {
-                manager.made_by("gateway.run:_profile_runtime_scope", [owner]).await
+                manager
+                    .made_by("gateway.run:_profile_runtime_scope", [owner])
+                    .await
             }
             _ => Ok(None),
         }
@@ -281,7 +309,11 @@ async fn end(manager: &Live<'_>) -> Done<()> {
     };
     scope
         .hold("", async {
-            quiet(manager.call_named::<()>("flush_pending", (), json!({"timeout": 10})).await)?;
+            quiet(
+                manager
+                    .call_named::<()>("flush_pending", (), json!({"timeout": 10}))
+                    .await,
+            )?;
             tell(manager, "shutdown_all", ()).await
         })
         .await

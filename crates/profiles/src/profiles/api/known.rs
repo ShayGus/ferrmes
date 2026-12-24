@@ -33,7 +33,8 @@ macro_rules! routes {
 
 const REFUSAL: &str = "persistence.core.errors:AuthorityRefusal";
 const DELTA: &str = routes!("OpenAICompatRoutesMixin._spawn_stream_agent.<locals>._on_delta");
-const REASONING: &str = routes!("OpenAICompatRoutesMixin._spawn_stream_agent.<locals>._on_reasoning");
+const REASONING: &str =
+    routes!("OpenAICompatRoutesMixin._spawn_stream_agent.<locals>._on_reasoning");
 const STATUS: &str = routes!("OpenAICompatRoutesMixin._spawn_stream_agent.<locals>._on_status");
 const END: &str = routes!("OpenAICompatRoutesMixin._spawn_stream_agent.<locals>._done");
 
@@ -52,11 +53,22 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         let adapter = Live::argument(call, "adapter");
         let open = given("adapter._ensure_store");
         let owner = "gateway.session_authorities:require_active_authority";
-        let owner = adapter.other(owner).make("", (given("adapter.gateway_runner"), open)).await?;
+        let owner = adapter
+            .other(owner)
+            .make("", (given("adapter.gateway_runner"), open))
+            .await?;
         let store = adapter.make("_current_response_store", ()).await?;
         let find = Object::name(known!("_lookup_admission"));
-        let items = (find, owner, &store, given("durable_key"), given("request_id"));
-        Ok::<_, HermesError>(json!(Tuple { items: (&store, Tuple { items }) }))
+        let items = (
+            find,
+            owner,
+            &store,
+            given("durable_key"),
+            given("request_id"),
+        );
+        Ok::<_, HermesError>(json!(Tuple {
+            items: (&store, Tuple { items })
+        }))
     }),
     flow!(known!("find_admission"), |call| async {
         let near = Live::argument(call, "adapter");
@@ -72,7 +84,14 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     }),
     flow!(known!("_admit"), |call| async {
         let near = Live::argument(call, "adapter");
-        let names = ["adapter", "durable_key", "request_id", "binding", "run_kwargs", "model"];
+        let names = [
+            "adapter",
+            "durable_key",
+            "request_id",
+            "binding",
+            "run_kwargs",
+            "model",
+        ];
         let steps = made(known!("_admit_steps"), &names.map(given));
         let admit = near.other("gateway.session_api_turn:admit_api_turn_async");
         let done = admit.part_of("", (&near, steps)).await?;
@@ -80,7 +99,9 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         let first = made("operator:itemgetter", &[made("builtins:slice", &(0, last))]);
         let admitted = made("builtins:tuple", &[made("operator:call", &(first, &done))]);
         let named = json!({"replay": done.item(last).await?});
-        near.other(known!("admitted_context")).make_named("", [admitted], named).await
+        near.other(known!("admitted_context"))
+            .make_named("", [admitted], named)
+            .await
     }),
     flow!(known!("_stored_owner"), |call, session_id: Value| async {
         let adapter = Live::argument(call, "adapter");
@@ -88,7 +109,10 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             return Ok(session_id);
         }
         let owner = "gateway.session_authorities:active_authority";
-        match adapter.made_by(owner, [given("adapter.gateway_runner")]).await? {
+        match adapter
+            .made_by(owner, [given("adapter.gateway_runner")])
+            .await?
+        {
             Some(owner) => owner.call("logical_owner", [session_id]).await,
             None => Ok(session_id),
         }
@@ -98,20 +122,31 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     }),
     flow!(routes!("_matching_replay"), |call| async {
         let store = Live::argument(call, "store");
-        let is_same: Value =
-            store.call("request_key_matches", (given("key"), given("binding"))).await?;
-        let row = if is_true(&is_same) { store.make("get", [given("key")]).await? } else { None };
-        Ok::<_, HermesError>(json!(Tuple { items: (is_true(&is_same), row) }))
+        let is_same: Value = store
+            .call("request_key_matches", (given("key"), given("binding")))
+            .await?;
+        let row = if is_true(&is_same) {
+            store.make("get", [given("key")]).await?
+        } else {
+            None
+        };
+        Ok::<_, HermesError>(json!(Tuple {
+            items: (is_true(&is_same), row)
+        }))
     }),
     flow!(routes!("_transformed_notice"), |call| async {
         let say = Live::name(call, routes!("t"));
-        say.call::<Value>("", ["platform.api_server.transformed_notice"]).await
+        say.call::<Value>("", ["platform.api_server.transformed_notice"])
+            .await
     }),
     Rule::plain(routes!("_reasoning_item"), &[], |call| {
         let id = Uuid::new_v4().simple().to_string();
         let summary = json!([{"type": "summary_text", "text": call.get::<Value>("text")?}]);
         let id = format!("rs_{}", &id[..24]);
-        Some(json!({"id": id, "type": "reasoning", "status": "completed", "summary": summary}).into())
+        Some(
+            json!({"id": id, "type": "reasoning", "status": "completed", "summary": summary})
+                .into(),
+        )
     }),
     flow!(routes!("_ResponsesStream.__init__"), |call| async {
         start_stream(&Live::argument(call, "self")).await
@@ -127,10 +162,13 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         let event = json!({"type": "response.created", "response": answer});
         tell(&this, "write_event", ("response.created", event)).await
     }),
-    flow!(routes!("OpenAICompatRoutesMixin._spawn_stream_agent"), |call| async {
-        let named = all_of(call, "run_kwargs").await?;
-        start_agent(&Live::argument(call, "self"), named).await
-    }),
+    flow!(
+        routes!("OpenAICompatRoutesMixin._spawn_stream_agent"),
+        |call| async {
+            let named = all_of(call, "run_kwargs").await?;
+            start_agent(&Live::argument(call, "self"), named).await
+        }
+    ),
     inner!(DELTA, |call| async {
         let queue = Live::argument(call, "queue");
         // For the agent, nothing means that a box of the terminal ends. It is not the end of the answer.
@@ -145,13 +183,22 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             return Ok(());
         }
         // The mark keeps the thoughts apart from the text of the answer.
-        tell(&queue, "put_threadsafe", [Tuple { items: ("__reasoning__", text) }]).await
+        tell(
+            &queue,
+            "put_threadsafe",
+            [Tuple {
+                items: ("__reasoning__", text),
+            }],
+        )
+        .await
     }),
     inner!(STATUS, |call| async {
         let queue = Live::argument(call, "queue");
         let kind: Value = call.get("kind").unwrap_or_default();
         let text = call.get::<Value>("message").filter(|text| !text.is_null());
-        let text = text.or_else(|| Some(kind.clone()).filter(is_true)).unwrap_or_else(|| "".into());
+        let text = text
+            .or_else(|| Some(kind.clone()).filter(is_true))
+            .unwrap_or_else(|| "".into());
         let clean = "gateway.platforms.api_server:_redact_api_error_text";
         let text: String = queue.function(clean, [text]).await?;
         let text = strip(&text);
@@ -159,7 +206,14 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             return Ok(());
         }
         let status = json!({"kind": str_of(&kind), "text": text});
-        tell(&queue, "put_threadsafe", [Tuple { items: ("__status__", status) }]).await
+        tell(
+            &queue,
+            "put_threadsafe",
+            [Tuple {
+                items: ("__status__", status),
+            }],
+        )
+        .await
     }),
     inner!(END, |call| async {
         let queue = Live::argument(call, "queue");
@@ -182,13 +236,20 @@ async fn find(owner: &Live<'_>) -> Done<Option<Value>> {
     let conflict = || refusal("admission_conflict");
     let store = owner.given("store");
     let find = "gateway.platforms.api_server_store:authority_store";
-    let list = owner.other(find).part_of("", [owner]).await?.part("admissions").await?;
+    let list = owner
+        .other(find)
+        .part_of("", [owner])
+        .await?
+        .part("admissions")
+        .await?;
     let key = made("operator:getitem", &(given("durable_key"), 0));
     let request = given("request_id");
     let known: Value = store.call("request_admission", [&key]).await?;
     let row = if is_true(&known) {
         // Without a row, the request is so old that the list forgot it. Its key is used, so this is no new request.
-        list.make_named("get", (), json!({"admission_id": known})).await?.ok_or_else(conflict)?
+        list.make_named("get", (), json!({"admission_id": known}))
+            .await?
+            .ok_or_else(conflict)?
     } else {
         let named = json!({"principal_id": "api", "request_id": request, "include_retired": true});
         let rows = list.part_of_named("match", (), named).await?;
@@ -202,17 +263,31 @@ async fn find(owner: &Live<'_>) -> Done<Option<Value>> {
     let part = |name: &str| made("operator:getitem", &(&row, name));
     let is_same = made("operator:eq", &(part("request_id"), &request));
     let is_ours = made("operator:eq", &(part("principal_id"), "api"));
-    if !owner.function::<bool>("operator:and_", (is_same, is_ours)).await? {
+    if !owner
+        .function::<bool>("operator:and_", (is_same, is_ours))
+        .await?
+    {
         return Err(refusal("permission_denied"));
     }
-    if store.call::<Value>("request_created_at", [&key]).await?.is_null() {
+    if store
+        .call::<Value>("request_created_at", [&key])
+        .await?
+        .is_null()
+    {
         // An old row does not say what the request was. So a changed request with the same key does not get through.
         return Err(conflict());
     }
-    tell(&store, "bind_request_admission", (key, part("admission_id"))).await?;
+    tell(
+        &store,
+        "bind_request_admission",
+        (key, part("admission_id")),
+    )
+    .await?;
     let chat = (inside(owner, "profile_id"), part("target_session_id"));
     let chat = made("gateway.session_contract:SessionRef", &chat);
-    Ok(Some(json!(Tuple { items: (owner, chat, &row) })))
+    Ok(Some(json!(Tuple {
+        items: (owner, chat, &row)
+    })))
 }
 
 /// Opens the chat of a request that still waits or works, and checks it.
@@ -226,20 +301,36 @@ async fn restore(found: &Live<'_>) -> Done<()> {
     let open = found.other("gateway.session_api:restore_api_session");
     tell(&open, "", (&owner, inside(&chat, "session_id"))).await?;
     let payload = made("operator:getitem", &(&row, "payload"));
-    found.function("gateway.session_api_turn:check_api_turn", (owner, chat, payload)).await
+    found
+        .function(
+            "gateway.session_api_turn:check_api_turn",
+            (owner, chat, payload),
+        )
+        .await
 }
 
 /// What the interface needs to follow the work on a request.
 async fn context(admitted: &Live<'_>, is_again: bool) -> Done<Value> {
-    let (chat, row) = (must(admitted.item(1).await?)?, must(admitted.item(2).await?)?);
+    let (chat, row) = (
+        must(admitted.item(1).await?)?,
+        must(admitted.item(2).await?)?,
+    );
     let payload = row.part_of("__getitem__", ["payload"]).await?;
     let data: Dictionary = payload.call("get", ("api_turn_v1", json!({}))).await?;
     let text = made("operator:call", &(inside(&payload, "get"), "text", ""));
     let images = "gateway.session_api_media:rehydrate_api_images";
-    let text = admitted.made_by(images, (text, data.value("media"))).await?;
-    let settings = data.named("settings").and_then(Dictionary::of).unwrap_or_default();
+    let text = admitted
+        .made_by(images, (text, data.value("media")))
+        .await?;
+    let settings = data
+        .named("settings")
+        .and_then(Dictionary::of)
+        .unwrap_or_default();
     let is_at_end = is_again || row.call::<Value>("__getitem__", ["status"]).await? == "terminal";
-    let follow = (Object::name("gateway.session_api_turn:observe_api_turn"), admitted);
+    let follow = (
+        Object::name("gateway.session_api_turn:observe_api_turn"),
+        admitted,
+    );
     Ok(json!({
         "session_id": inside(&chat, "session_id"), "user_message": text,
         "conversation_history": data.some("history").cloned().unwrap_or_else(|| json!([])),
@@ -252,12 +343,16 @@ async fn context(admitted: &Live<'_>, is_again: bool) -> Done<Value> {
 /// it does not see that it can try again.
 async fn bind(adapter: &Live<'_>, chat: &Value) -> Done<()> {
     let owner = "gateway.session_authorities:active_authority";
-    let Some(owner) = adapter.made_by(owner, [given("adapter.gateway_runner")]).await? else {
+    let Some(owner) = adapter
+        .made_by(owner, [given("adapter.gateway_runner")])
+        .await?
+    else {
         return Ok(());
     };
     let more = adapter.given("run_kwargs");
     let part = |name: &str| made("operator:getitem", &(&more, name));
-    let named = json!({"walked_from": part("walked_from"), "caller_key": part("gateway_session_key")});
+    let named =
+        json!({"walked_from": part("walked_from"), "caller_key": part("gateway_session_key")});
     let steps = made_with("gateway.session_api:bind_api_steps", &(&owner, chat), named);
     let run = adapter.other("gateway.session_api:run_steps_off_loop");
     match except(tell(&run, "", (&owner, steps)).await)? {
@@ -315,7 +410,10 @@ async fn start_stream(this: &Live<'_>) -> Done<()> {
     set_all(
         this,
         &[
-            ("message_item_id", made("operator:call", &(given("self._item_id"), "message"))),
+            (
+                "message_item_id",
+                made("operator:call", &(given("self._item_id"), "message")),
+            ),
             ("message_output_index", Value::Null),
             ("message_opened", false.into()),
             ("reasoning_item", Value::Null),
@@ -337,13 +435,19 @@ async fn start_stream(this: &Live<'_>) -> Done<()> {
 /// Starts the agent for an answer in parts. The end of its task puts the end of the answer into the queue.
 async fn start_agent(this: &Live<'_>, mut named: Dictionary) -> Done<Value> {
     let queue = json!({"queue": given("stream_q")});
-    let agent = this.other("builtins:list").part_of("", [[Value::Null]]).await?;
+    let agent = this
+        .other("builtins:list")
+        .part_of("", [[Value::Null]])
+        .await?;
     for (name, function, parameters) in [
         ("stream_delta_callback", DELTA, &["delta"][..]),
         ("reasoning_callback", REASONING, &["text"]),
         ("status_callback", STATUS, &["kind", "message"]),
     ] {
-        named.put(name, json!(this.callback(function, queue.clone(), parameters).await?));
+        named.put(
+            name,
+            json!(this.callback(function, queue.clone(), parameters).await?),
+        );
     }
     named.put("agent_ref", json!(agent));
     let run = match this.given_or_none("run_agent") {
@@ -351,10 +455,15 @@ async fn start_agent(this: &Live<'_>, mut named: Dictionary) -> Done<Value> {
         _ => this.part("_run_agent").await?,
     };
     let work = run.later_named("", (), named.into()).await?;
-    let task = this.other("asyncio:ensure_future").later("", [work]).await?;
+    let task = this
+        .other("asyncio:ensure_future")
+        .later("", [work])
+        .await?;
     let known = json!({"queue": given("stream_q"), "on_done": given("on_done")});
     let end = this.callback(END, known, &["fut"]).await?;
     let task = must(task)?;
     tell(&task, "add_done_callback", [end]).await?;
-    Ok(json!(Tuple { items: (task, agent) }))
+    Ok(json!(Tuple {
+        items: (task, agent)
+    }))
 }

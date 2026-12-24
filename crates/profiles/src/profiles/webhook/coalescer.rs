@@ -9,18 +9,16 @@ use crate::{
     },
     busy::{NONE, made},
     python::{repr, str_of},
-    rules::{
-        Rule,
-        live::Live,
-        macros::flow,
-        values::Tuple,
-    },
+    rules::{Rule, live::Live, macros::flow, values::Tuple},
     turn::tools::{CANCELLED, all_of, fields, given, inside, sleep, spawn, tell},
 };
 
 macro_rules! coalescer {
     ($name:literal) => {
-        concat!("gateway.platforms.webhook_coalesce:WebhookCoalescer.", $name)
+        concat!(
+            "gateway.platforms.webhook_coalesce:WebhookCoalescer.",
+            $name
+        )
     };
 }
 
@@ -40,8 +38,18 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         coalescer!("enqueue"),
         |call, route_name: String, coalesce: Dictionary, delivery_id: String, now: f64| async {
             let this = Live::argument(call, "self");
-            let event = Event { route: route_name, id: delivery_id, now };
-            enqueue(&this, &coalesce, &event, all_of(call, "dispatch_kwargs").await?).await
+            let event = Event {
+                route: route_name,
+                id: delivery_id,
+                now,
+            };
+            enqueue(
+                &this,
+                &coalesce,
+                &event,
+                all_of(call, "dispatch_kwargs").await?,
+            )
+            .await
         }
     ),
     flow!(
@@ -52,7 +60,11 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
                 && let Err(error) = sleep(&this, delay).await
             {
                 // A newer event has a timer of its own. The event that waits stays there.
-                return if error.is(CANCELLED) { Ok(()) } else { Err(error) };
+                return if error.is(CANCELLED) {
+                    Ok(())
+                } else {
+                    Err(error)
+                };
             }
             tell(&this, "_timers.pop", (&group_key, Value::Null)).await?;
             let entry = this.make("_pending.pop", (&group_key, Value::Null)).await?;
@@ -154,18 +166,31 @@ async fn settle<'a>(this: &Live<'a>, group: &str, entry: &Live<'_>) -> Done<Opti
     let now: Value = this.function("time:time", ()).await?;
     let mut named = Map::new();
     let more = entry.part("dispatch_kwargs").await?;
-    for name in this.function::<Vec<String>>("builtins:list", [&more]).await? {
+    for name in this
+        .function::<Vec<String>>("builtins:list", [&more])
+        .await?
+    {
         let value = made("operator:getitem", &(&more, &name));
         named.insert(name, value);
     }
     named.insert("superseded".to_owned(), inside(entry, "superseded"));
-    let args = (inside(entry, "payload"), text, inside(entry, "delivery_id"), now);
+    let args = (
+        inside(entry, "payload"),
+        text,
+        inside(entry, "delivery_id"),
+        now,
+    );
     this.later_named("_dispatch", args, named.into()).await
 }
 
 /// Starts every group now and waits until the runner has each one. So a new connection of the adapter loses nothing.
 async fn flush(this: &Live<'_>) -> Done<()> {
-    for timer in things(this, made("operator:call", &[inside(this, "_timers.values")])).await? {
+    for timer in things(
+        this,
+        made("operator:call", &[inside(this, "_timers.values")]),
+    )
+    .await?
+    {
         if !timer.call::<bool>("done", ()).await? {
             tell(&timer, "cancel", ()).await?;
         }
@@ -174,7 +199,10 @@ async fn flush(this: &Live<'_>) -> Done<()> {
     let pending = this.part("_pending").await?;
     this.set("_pending", made("builtins:dict", &NONE)).await?;
     let mut started = Vec::new();
-    for group in this.function::<Vec<String>>("builtins:list", [&pending]).await? {
+    for group in this
+        .function::<Vec<String>>("builtins:list", [&pending])
+        .await?
+    {
         let entry = made("operator:getitem", &(&pending, &group));
         match except(this.later("_settle", (&group, entry)).await)? {
             Ok(Some(task)) if task.is_one_of(&["asyncio:Future"]).await? => started.push(task),
@@ -186,7 +214,8 @@ async fn flush(this: &Live<'_>) -> Done<()> {
     }
     if !started.is_empty() {
         let wait = this.other("asyncio:gather");
-        wait.call_named::<()>("", started, json!({"return_exceptions": true})).await?;
+        wait.call_named::<()>("", started, json!({"return_exceptions": true}))
+            .await?;
     }
     Ok(())
 }

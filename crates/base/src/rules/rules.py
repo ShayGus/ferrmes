@@ -120,8 +120,8 @@ class Values(Codec):
         if module == plain_name(self.home) and path.partition(".")[0] in self.home:
             # A test can load a module again, and then its functions are there two times.
             return follow(self.home, path)
-        if name == "ferrmes_rules:RULES.inner":
-            return functools.partial(RULES.inner, self.home)
+        if name in ("ferrmes_rules:RULES.inner", "ferrmes_rules:RULES.scope"):
+            return functools.partial(getattr(RULES, name.rpartition(".")[2]), self.home)
         return super().cls(f"{same_copy(self.home, module)}:{path}" if path else name)
 
     def name(self, cls):
@@ -306,6 +306,11 @@ class Rules:
             kind = inspect.Parameter.POSITIONAL_OR_KEYWORD
             function.__signature__ = inspect.Signature([inspect.Parameter(name, kind) for name in parameters])
         return function
+
+    def scope(self, caller, name, known):
+        """The same for a scope that Rust gives to a function of Python. Rust gets the call when Python enters it."""
+        home = caller if plain_name(caller) == name.partition(":")[0] else self.python[name][1]
+        return contextlib.contextmanager(self.steps)(name, known, home)
 
     def leave(self):
         """From now on, the functions run their own Python code."""

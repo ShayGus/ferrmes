@@ -31,7 +31,8 @@ const COUNTED: &str = drain!("_run_counted.<locals>._counted");
 const SETTLED: &str = drain!("_run_counted.<locals>._settled");
 const IN_THREAD: &str =
     drain!("_DrainedAwaitableRepository.__getattr__.<locals>._counted_executor_verb");
-const IN_LOOP: &str = drain!("_DrainedAwaitableRepository.__getattr__.<locals>._counted_async_verb");
+const IN_LOOP: &str =
+    drain!("_DrainedAwaitableRepository.__getattr__.<locals>._counted_async_verb");
 
 pub(in crate::profiles) const RULES: &[Rule] = &[
     Rule::plain(drain!("DrainGate.__init__"), &[], |_| {
@@ -52,10 +53,13 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         let gate = Live::argument(call, "self");
         gate.hold("_lock", gate.field::<Value>("_live")).await
     }),
-    flow!(drain!("DrainGate.wait_idle"), |call, timeout: Option<f64>| async {
-        let gate = Live::argument(call, "self");
-        gate.hold("_lock", wait(&gate, timeout)).await
-    }),
+    flow!(
+        drain!("DrainGate.wait_idle"),
+        |call, timeout: Option<f64>| async {
+            let gate = Live::argument(call, "self");
+            gate.hold("_lock", wait(&gate, timeout)).await
+        }
+    ),
     flow!(drain!("DrainGate.to_thread"), |call| async {
         run(call, &Live::argument(call, "self"), Value::Null).await
     }),
@@ -92,7 +96,9 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         let args = each_of(&Live::argument(call, "args")).await?;
         let args: Vec<_> = [given("fn")].into_iter().chain(args).collect();
         let named = all_of(call, "kwargs").await?.into();
-        Live::name(call, ALL).make_named("to_thread", args, named).await
+        Live::name(call, ALL)
+            .make_named("to_thread", args, named)
+            .await
     }),
     flow!(drain!("wait_idle"), |call, timeout: Option<f64>| async {
         wait_for_all(call, timeout).await
@@ -119,12 +125,22 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     flow!(IN_THREAD, |call| async {
         let gate = Live::argument(call, "gate");
         let end = Object::name(drain!("_complete_verb"));
-        let work = (given("executor"), end, given("verb"), given("args"), given("kwargs"));
+        let work = (
+            given("executor"),
+            end,
+            given("verb"),
+            given("args"),
+            given("kwargs"),
+        );
         gate.make("run_in_executor", work).await
     }),
     flow!(IN_LOOP, |call| async {
         let verb = Live::argument(call, "verb");
-        let work = verb.make_named("", each_of(&verb.given("args")).await?, all_of(call, "kwargs").await?.into());
+        let work = verb.make_named(
+            "",
+            each_of(&verb.given("args")).await?,
+            all_of(call, "kwargs").await?.into(),
+        );
         while_counted(&verb.given("gate"), work).await
     }),
     Rule::plain(drain!("_DrainedAwaitableStore.__init__"), &[], |_| {
@@ -133,7 +149,10 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     flow!(drain!("_DrainedAwaitableStore.call"), |call| async {
         let this = Live::argument(call, "self");
         let (aio, gate) = (this.part("_aio").await?, this.part("_gate").await?);
-        if aio.is_one_of(&["persistence.core.aio:AwaitableStore"]).await? {
+        if aio
+            .is_one_of(&["persistence.core.aio:AwaitableStore"])
+            .await?
+        {
             let end = Object::name(drain!("_complete_verb"));
             let executor = inside(&aio, "_store.executor");
             let work = (executor, end, given("fn"), given("args"), given("kwargs"));
@@ -150,10 +169,14 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             let near = Live::argument(call, "name");
             let real = made("builtins:getattr", &(given("self._aio"), &name));
             if name.starts_with('_') {
-                return near.other("builtins:getattr").later("", (given("self._aio"), &name)).await;
+                return near
+                    .other("builtins:getattr")
+                    .later("", (given("self._aio"), &name))
+                    .await;
             }
             let args = (real, given("self._gate"));
-            near.made_by(drain!("_DrainedAwaitableRepository"), args).await
+            near.made_by(drain!("_DrainedAwaitableRepository"), args)
+                .await
         }
     ),
     Rule::plain(drain!("_DrainedStore.__init__"), &[], |_| {
@@ -170,11 +193,17 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     flow!(drain!("wrap_store_aio"), |call| async {
         let store = Live::argument(call, "store");
         if store.is_one_of(&[drain!("_DrainedStore")]).await?
-            && store.part("_gate").await?.same(&store.given("gate")).await?
+            && store
+                .part("_gate")
+                .await?
+                .same(&store.given("gate"))
+                .await?
         {
             return Ok(Some(store));
         }
-        store.made_by(drain!("_DrainedStore"), (&store, given("gate"))).await
+        store
+            .made_by(drain!("_DrainedStore"), (&store, given("gate")))
+            .await
     }),
     flow!(drain!("close_owned_stores"), |call| async {
         close_stores(&Live::argument(call, "adapter")).await
@@ -199,7 +228,11 @@ async fn count(gate: &Live<'_>, more: i64) -> Done<()> {
     let work = async {
         let live: i64 = gate.field("_live").await?;
         gate.set("_live", live + more).await?;
-        if more < 0 { tell(gate, "_lock.notify_all", ()).await } else { Ok(()) }
+        if more < 0 {
+            tell(gate, "_lock.notify_all", ()).await
+        } else {
+            Ok(())
+        }
     };
     gate.hold("_lock", work).await
 }
@@ -222,9 +255,14 @@ async fn wait(gate: &Live<'_>, seconds: Option<f64>) -> Done<bool> {
 /// Runs a function in a thread that this gate counts.
 async fn run<'a>(call: &'a Call, gate: &Live<'a>, executor: Value) -> Done<Option<Live<'a>>> {
     let args = each_of(&gate.given("args")).await?;
-    let args: Vec<_> = [json!(gate), executor, given("fn")].into_iter().chain(args).collect();
+    let args: Vec<_> = [json!(gate), executor, given("fn")]
+        .into_iter()
+        .chain(args)
+        .collect();
     let named = all_of(call, "kwargs").await?.into();
-    gate.other(drain!("_run_counted")).make_named("", args, named).await
+    gate.other(drain!("_run_counted"))
+        .make_named("", args, named)
+        .await
 }
 
 /// The adapters of some tests get their gate only here, and only one thread may make it.
@@ -254,14 +292,22 @@ async fn gate_of<'a>(adapter: &Live<'a>) -> Done<Live<'a>> {
 async fn run_counted(call: &Call) -> Done<Option<Live<'_>>> {
     let gate = Live::argument(call, "gate");
     let all = gate.other(ALL);
-    let gates = if gate.same(&all).await? { vec![&gate] } else { vec![&gate, &all] };
+    let gates = if gate.same(&all).await? {
+        vec![&gate]
+    } else {
+        vec![&gate, &all]
+    };
     let context = made("contextvars:copy_context", &NONE);
     let args = each_of(&gate.given("args")).await?;
     let args: Vec<_> = [made("builtins:getattr", &(context, "run")), given("fn")]
         .into_iter()
         .chain(args)
         .collect();
-    let work = made_with("functools:partial", &args, all_of(call, "kwargs").await?.into());
+    let work = made_with(
+        "functools:partial",
+        &args,
+        all_of(call, "kwargs").await?.into(),
+    );
     let state = json!({"ran": false, "abandoned": false, "gates": gates});
     let state = gate.other("builtins:dict").part_of("", [state]).await?;
     let known = json!({"state": state, "lock": made("threading:Lock", &NONE), "work": work});
@@ -276,7 +322,10 @@ async fn run_counted(call: &Call) -> Done<Option<Live<'_>>> {
     }
     let event_loop = made("asyncio:get_running_loop", &NONE);
     let run = made("builtins:getattr", &(event_loop, "run_in_executor"));
-    let future = gate.other("operator:call").later("", (run, given("executor"), counted)).await;
+    let future = gate
+        .other("operator:call")
+        .later("", (run, given("executor"), counted))
+        .await;
     let future = match future {
         Err(error) => {
             state.put("", "abandoned", true).await?;
@@ -286,7 +335,8 @@ async fn run_counted(call: &Call) -> Done<Option<Live<'_>>> {
         future => must(future?)?,
     };
     tell(&future, "add_done_callback", [settled]).await?;
-    gate.made_by("asyncio:wait_for", (future, Value::Null)).await
+    gate.made_by("asyncio:wait_for", (future, Value::Null))
+        .await
 }
 
 /// Gives the place of the work back on each gate.
@@ -318,14 +368,15 @@ async fn wait_for_all(call: &Call, seconds: Option<f64>) -> Done<bool> {
     if let Some(gate) = Live::optional(call, "gate") {
         return gate.call("wait_idle", [seconds]).await;
     }
-    let end = seconds.map(|seconds| {
-        Instant::now() + Duration::try_from_secs_f64(seconds).unwrap_or_default()
-    });
+    let end = seconds
+        .map(|seconds| Instant::now() + Duration::try_from_secs_f64(seconds).unwrap_or_default());
     let left = || end.map(|end| end.saturating_duration_since(Instant::now()).as_secs_f64());
     let all = Live::name(call, ALL);
     let turns = all.other("gateway.platforms.api_server_runs:wait_api_workers_idle");
     loop {
-        if !all.call::<bool>("wait_idle", [left()]).await? || !turns.call::<Truth>("", [left()]).await?.0 {
+        if !all.call::<bool>("wait_idle", [left()]).await?
+            || !turns.call::<Truth>("", [left()]).await?.0
+        {
             return Ok(false);
         }
         if all.call::<i64>("live_count", ()).await? <= 0 {
@@ -348,14 +399,21 @@ async fn repository_verb<'a>(this: &Live<'a>, name: &str) -> Done<Option<Live<'a
     let mut known = json!({"gate": this.part("_gate").await?, "verb": verb});
     let mut to = IN_LOOP;
     let mut original = json!(verb);
-    if repository.is_one_of(&["persistence.core.aio:AwaitableRepository"]).await? {
-        original = json!(read.part_of("", (inside(&repository, "_repository"), name)).await?);
+    if repository
+        .is_one_of(&["persistence.core.aio:AwaitableRepository"])
+        .await?
+    {
+        original = json!(
+            read.part_of("", (inside(&repository, "_repository"), name))
+                .await?
+        );
         known["verb"] = original.clone();
         known["executor"] = inside(&repository, "_executor");
         to = IN_THREAD;
     }
     let counted = this.callback(to, known, &["*args", "**kwargs"]).await?;
-    this.made_by("functools:update_wrapper", (counted, original)).await
+    this.made_by("functools:update_wrapper", (counted, original))
+        .await
 }
 
 async fn while_counted<T>(gate: &Live<'_>, work: impl Future<Output = Done<T>>) -> Done<T> {
@@ -369,7 +427,9 @@ async fn while_counted<T>(gate: &Live<'_>, work: impl Future<Output = Done<T>>) 
 async fn close_stores(adapter: &Live<'_>) -> Done<()> {
     let nothing = made("builtins:dict", &NONE);
     let find = adapter.other("builtins:getattr");
-    let routed = find.part_of("", (adapter, "_response_stores", nothing)).await?;
+    let routed = find
+        .part_of("", (adapter, "_response_stores", nothing))
+        .await?;
     let mut stores = Vec::from_iter(adapter.child("_response_store").await?);
     let more = made("operator:call", &[inside(&routed, "values")]);
     stores.extend(crate::access::ask::things(adapter, more).await?);
@@ -378,7 +438,11 @@ async fn close_stores(adapter: &Live<'_>) -> Done<()> {
         // A thread that still writes has the lock of the database, so this can wait.
         if let Err(error) = except(tell(&store, "close", ()).await)? {
             let [name] = attributes(adapter, ["name"]).await?;
-            let name = if name.is_null() { "api_server".into() } else { str_of(&name) };
+            let name = if name.is_null() {
+                "api_server".into()
+            } else {
+                str_of(&name)
+            };
             tracing::debug!("Failed to close response store for {name}: {error}");
         }
     }
@@ -399,7 +463,9 @@ async fn tear_down(adapter: &Live<'_>) -> Done<()> {
     }
     tell(&adapter.given("memory_done"), "set", ()).await?;
     tell(&adapter.given("gate"), "wait_idle", ()).await?;
-    adapter.function::<()>(drain!("close_owned_stores"), [adapter]).await
+    adapter
+        .function::<()>(drain!("close_owned_stores"), [adapter])
+        .await
 }
 
 /// Starts the thread that ends the interface, once. A cancel of the request to stop does not reach this thread.
@@ -410,7 +476,8 @@ async fn start_end<'a>(gate: &Live<'a>) -> Done<Option<Live<'a>>> {
             return Ok((events, true));
         }
         let events = [event.part_of("", ()).await?, event.part_of("", ()).await?];
-        gate.set("_teardown_events", Tuple { items: events }).await?;
+        gate.set("_teardown_events", Tuple { items: events })
+            .await?;
         Ok((gate.part("_teardown_events").await?, false))
     };
     let (events, is_running) = gate.hold("_teardown_lock", begin).await?;
@@ -419,7 +486,9 @@ async fn start_end<'a>(gate: &Live<'a>) -> Done<Option<Live<'a>>> {
     }
     let done = [events.item(0).await?, events.item(1).await?];
     let run = Object::name(drain!("_run_teardown"));
-    let args = Tuple { items: (given("adapter"), gate, &done[0], &done[1]) };
+    let args = Tuple {
+        items: (given("adapter"), gate, &done[0], &done[1]),
+    };
     let named = json!({"args": args, "name": "api-server-store-close"});
     let thread = gate.other("agent.memory_provider:spawn_context_thread");
     let start = async {
@@ -427,7 +496,8 @@ async fn start_end<'a>(gate: &Live<'a>) -> Done<Option<Live<'a>>> {
         tell(&thread, "start", ()).await
     };
     if let Err(error) = start.await {
-        gate.hold("_teardown_lock", gate.set("_teardown_events", Value::Null)).await?;
+        gate.hold("_teardown_lock", gate.set("_teardown_events", Value::Null))
+            .await?;
         for event in done.iter().flatten() {
             tell(event, "set", ()).await?;
         }
@@ -438,15 +508,23 @@ async fn start_end<'a>(gate: &Live<'a>) -> Done<Option<Live<'a>>> {
 
 /// The last step of the stop of the interface. When it takes too long, the thread goes on in the background.
 async fn close_after_work(adapter: &Live<'_>) -> Done<()> {
-    let gate = adapter.other(drain!("drain_gate")).part_of("", [adapter]).await?;
-    let events = adapter.other(drain!("_start_teardown")).part_of("", (adapter, &gate)).await?;
+    let gate = adapter
+        .other(drain!("drain_gate"))
+        .part_of("", [adapter])
+        .await?;
+    let events = adapter
+        .other(drain!("_start_teardown"))
+        .part_of("", (adapter, &gate))
+        .await?;
     let [memories, stores] = [events.item(0).await?, events.item(1).await?];
     let (memories, stores) = (must(memories)?, must(stores)?);
     let thread = adapter.other("asyncio:to_thread");
     let work = async {
         thread.call::<()>("", [inside(&memories, "wait")]).await?;
         let longest = Object::name(drain!("STORE_CLOSE_WAIT_S"));
-        let is_idle: Value = thread.call("", (inside(&gate, "wait_idle"), longest)).await?;
+        let is_idle: Value = thread
+            .call("", (inside(&gate, "wait_idle"), longest))
+            .await?;
         if is_true(&is_idle) {
             thread.call::<()>("", [inside(&stores, "wait")]).await?;
         }
@@ -455,7 +533,11 @@ async fn close_after_work(adapter: &Live<'_>) -> Done<()> {
     let done = work.await;
     if !stores.call::<bool>("is_set", ()).await? {
         let [name] = attributes(adapter, ["name"]).await?;
-        let name = if name.is_null() { "api_server".into() } else { str_of(&name) };
+        let name = if name.is_null() {
+            "api_server".into()
+        } else {
+            str_of(&name)
+        };
         tracing::info!("[{name}] API server stores close once in-flight work finishes");
     }
     done

@@ -9,10 +9,12 @@ use crate::{
     rules::{
         Rule,
         live::Live,
-        macros::{flow, plain},
+        macros::{flow, inner, plain},
         values::{Items, Object, is_true},
     },
-    turn::tools::{bound, each_of, fields, given, inside, refusal, run_in, set_all, start_as, storage},
+    turn::tools::{
+        bound, each_of, fields, given, inside, refusal, run_in, set_all, start_as, storage,
+    },
 };
 
 macro_rules! graph {
@@ -22,7 +24,10 @@ macro_rules! graph {
 }
 macro_rules! door {
     ($name:literal) => {
-        concat!("gateway.platforms.msgraph_webhook:MSGraphWebhookAdapter.", $name)
+        concat!(
+            "gateway.platforms.msgraph_webhook:MSGraphWebhookAdapter.",
+            $name
+        )
     };
 }
 
@@ -40,11 +45,13 @@ pub(super) const RULES: &[Rule] = &[
     Rule::plain(door!("set_notification_scheduler"), &[], |_| {
         fields(&[("_notification_scheduler", given("scheduler"))])
     }),
-    Rule::plain(door!("token"), &[], |_| Some(given("self._client_state").into())),
+    Rule::plain(door!("token"), &[], |_| {
+        Some(given("self._client_state").into())
+    }),
     flow!(door!("_admit_notification"), |call| async {
         admit(&Live::argument(call, "self")).await
     }),
-    flow!(SAVE, |call| async {
+    inner!(SAVE, |call| async {
         let store = Live::argument(call, "store");
         let named = json!({
             "epoch": given("owner.epoch"), "principal_id": given("sender"), "session_id": given("chat.session_id"),
@@ -52,7 +59,12 @@ pub(super) const RULES: &[Rule] = &[
             "gate": run_in(&store.given("owner"), "gate_refusal", Vec::new()),
         });
         let saved = store.part_of_named("admissions.admit", (), named).await?;
-        store.made_by("gateway.session_authority:admission_row", [saved.item(0).await?]).await
+        store
+            .made_by(
+                "gateway.session_authority:admission_row",
+                [saved.item(0).await?],
+            )
+            .await
     }),
 ];
 
@@ -60,12 +72,21 @@ pub(super) const RULES: &[Rule] = &[
 async fn start(this: &Live<'_>) -> Done<()> {
     let config = this.given("config");
     let app = json!(Object::name(graph!("Platform.MSGRAPH_WEBHOOK")));
-    start_as(this, "gateway.platforms.base:BasePlatformAdapter", vec![json!(config), app]).await?;
+    start_as(
+        this,
+        "gateway.platforms.base:BasePlatformAdapter",
+        vec![json!(config), app],
+    )
+    .await?;
     let extra = match config.child("extra").await? {
         Some(extra) if extra.is_true().await? => extra,
         _ => this.other("builtins:dict").part_of("", ()).await?,
     };
-    let name = |name: &str| json!(Object::name(&format!("gateway.platforms.msgraph_webhook:{name}")));
+    let name = |name: &str| {
+        json!(Object::name(&format!(
+            "gateway.platforms.msgraph_webhook:{name}"
+        )))
+    };
     let setting = |key: &str, default: Value| run_in(&extra, "get", vec![key.into(), default]);
     let whole = |key: &str, default: &str| made("builtins:int", &[setting(key, name(default))]);
     let at_least_one = |key, default| made("builtins:max", &(1, whole(key, default)));
@@ -76,20 +97,35 @@ async fn start(this: &Live<'_>) -> Done<()> {
     let wanted = wanted.map_or_else(Vec::new, |Items(wanted)| wanted);
     let wanted = wanted.iter().map(|name| strip(&str_of(name)).to_owned());
     let wanted: Vec<_> = wanted.filter(|name| !name.is_empty()).collect();
-    let secret = made(graph!("_string_or_none"), &[setting("client_state", Value::Null)]);
+    let secret = made(
+        graph!("_string_or_none"),
+        &[setting("client_state", Value::Null)],
+    );
     let networks = setting("allowed_source_cidrs", Value::Null);
     set_all(
         this,
         &[
             ("_host", host.as_ref().map(str_of).into()),
             ("_port", whole("port", "DEFAULT_PORT")),
-            ("_webhook_path", path("webhook_path", name("DEFAULT_WEBHOOK_PATH"))),
+            (
+                "_webhook_path",
+                path("webhook_path", name("DEFAULT_WEBHOOK_PATH")),
+            ),
             ("_health_path", path("health_path", "/health".into())),
             ("_accepted_resources", wanted.into()),
             ("_client_state", secret),
-            ("_max_seen_receipts", at_least_one("max_seen_receipts", "DEFAULT_MAX_SEEN_RECEIPTS")),
-            ("_max_body_bytes", at_least_one("max_body_bytes", "DEFAULT_MAX_BODY_BYTES")),
-            ("_allowed_source_networks", made(graph!("_parse_allowed_source_cidrs"), &[networks])),
+            (
+                "_max_seen_receipts",
+                at_least_one("max_seen_receipts", "DEFAULT_MAX_SEEN_RECEIPTS"),
+            ),
+            (
+                "_max_body_bytes",
+                at_least_one("max_body_bytes", "DEFAULT_MAX_BODY_BYTES"),
+            ),
+            (
+                "_allowed_source_networks",
+                made(graph!("_parse_allowed_source_cidrs"), &[networks]),
+            ),
             ("_runner", Value::Null),
             ("_notification_scheduler", Value::Null),
             // The home of the profile at the time of the connection. Without a plugin that takes the notifications, each
@@ -133,9 +169,14 @@ async fn save<'a>(this: &Live<'a>, owner: &Live<'_>, event: &Live<'_>) -> Done<O
     let state = owner.part_of("sessions.__getitem__", [&id]).await?;
     let route: String = state.field("route").await?;
     let sender = event.part_of("source.to_dict", ()).await?;
-    sender.put("", "is_bot", inside(event, "source.is_bot")).await?;
+    sender
+        .put("", "is_bot", inside(event, "source.is_bot"))
+        .await?;
     let utc = Object::name("datetime:UTC");
-    let start = this.other("datetime:datetime.fromtimestamp").part_of("", (0, utc)).await?;
+    let start = this
+        .other("datetime:datetime.fromtimestamp")
+        .part_of("", (0, utc))
+        .await?;
     let start: String = start.call("isoformat", ()).await?;
     let envelope = json!({
         "source": sender, "route": route, "provenance": who, "timestamp": start,

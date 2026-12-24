@@ -618,6 +618,7 @@ dependencies = [
  "ferrmes-busy",
  "ferrmes-commands",
  "ferrmes-delivery",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

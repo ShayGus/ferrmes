@@ -4,7 +4,7 @@
 //! Only a chat on this computer can have one. A chat of an app, such as Telegram, never gets it, and also not a chat
 //! that this gateway does not know. When it is not sure, the answer is no.
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use crate::{
     access::{
@@ -50,7 +50,14 @@ pub(super) const RULES: &[Rule] = &[
     }),
     flow!(bridge!("SessionDeviceRoute.withdraw"), |call| async {
         let this = Live::argument(call, "self");
-        set_all(&this, &[("withdrawn", true.into()), ("device_off", given("device_off"))]).await?;
+        set_all(
+            &this,
+            &[
+                ("withdrawn", true.into()),
+                ("device_off", given("device_off")),
+            ],
+        )
+        .await?;
         tell(&this, "grants.drop", ()).await
     }),
     flow!(bridge!("SessionDeviceRoute.redeclare"), |call| async {
@@ -60,7 +67,11 @@ pub(super) const RULES: &[Rule] = &[
             tell(&this, "grants.drop", ()).await?;
         }
         let facts = made("builtins:dict", &[given("descriptor")]);
-        set_all(&this, &[("transport", given("transport")), ("descriptor", facts)]).await
+        set_all(
+            &this,
+            &[("transport", given("transport")), ("descriptor", facts)],
+        )
+        .await
     }),
     flow!(bridge!("SessionDeviceRoute.connected"), |call| async {
         is_connected(&Live::argument(call, "self")).await
@@ -83,15 +94,20 @@ pub(super) const RULES: &[Rule] = &[
         let ends = owner.known_field::<Value>("runner._draining").await?;
         Ok(ends.as_ref().is_some_and(is_true).into())
     }),
-    flow!(bridge!("declare"), |call, device: Option<Dictionary>| async {
-        declare(&Live::argument(call, "transport"), device.as_ref()).await
-    }),
+    flow!(
+        bridge!("declare"),
+        |call, device: Option<Dictionary>| async {
+            declare(&Live::argument(call, "transport"), device.as_ref()).await
+        }
+    ),
     flow!(bridge!("_is_local_source"), |call| async {
         let Some(source) = Live::optional(call, "source") else {
             return Ok(false.into());
         };
         let local = Object::name(bridge!("Platform.LOCAL"));
-        source.function::<Value>("operator:eq", (inside(&source, "platform"), local)).await
+        source
+            .function::<Value>("operator:eq", (inside(&source, "platform"), local))
+            .await
     }),
     flow!(bridge!("_allows_user_device"), |call| async {
         let owner = Live::argument(call, "authority");
@@ -103,19 +119,28 @@ pub(super) const RULES: &[Rule] = &[
             Some(chat) => chat.child("source").await?,
             None => None,
         };
-        owner.function::<Value>(bridge!("_is_local_source"), [source]).await
+        owner
+            .function::<Value>(bridge!("_is_local_source"), [source])
+            .await
     }),
     flow!(bridge!("release_if_not_local"), |call| async {
         let owner = Live::argument(call, "authority");
         let is_local = bridge!("_is_local_source");
-        if owner.function::<Truth>(is_local, [given("source")]).await?.0 {
+        if owner
+            .function::<Truth>(is_local, [given("source")])
+            .await?
+            .0
+        {
             return Ok(());
         }
         release(&owner, given("session_id")).await
     }),
-    flow!(bridge!("withdraw_only"), |call, device: Option<Dictionary>| async {
-        withdraw_only(&Live::argument(call, "transport"), device.as_ref()).await
-    }),
+    flow!(
+        bridge!("withdraw_only"),
+        |call, device: Option<Dictionary>| async {
+            withdraw_only(&Live::argument(call, "transport"), device.as_ref()).await
+        }
+    ),
     flow!(bridge!("_is_off"), |call, device: Dictionary| async {
         is_off(&device, &Live::argument(call, "authority")).await
     }),
@@ -128,7 +153,9 @@ pub(super) const RULES: &[Rule] = &[
     flow!(bridge!("release_session_devices"), |call| async {
         let owner = Live::argument(call, "authority");
         let mut released = Vec::new();
-        let ids: Vec<Value> = owner.function("builtins:list", [given("session_ids")]).await?;
+        let ids: Vec<Value> = owner
+            .function("builtins:list", [given("session_ids")])
+            .await?;
         let take = async {
             for id in ids {
                 let key = key_of(&owner, &id).await?;
@@ -140,7 +167,9 @@ pub(super) const RULES: &[Rule] = &[
         for route in released {
             // A terminal that still holds the route gets a refusal at once.
             tell(&route, "withdraw", ()).await?;
-            owner.function::<()>(bridge!("forget_route"), [route]).await?;
+            owner
+                .function::<()>(bridge!("forget_route"), [route])
+                .await?;
         }
         Ok::<_, HermesError>(())
     }),
@@ -149,7 +178,10 @@ pub(super) const RULES: &[Rule] = &[
     }),
     flow!(bridge!("_turn_route"), |call| async {
         let turn = Live::argument(call, "turn");
-        if !turn.function::<bool>("builtins:hasattr", (&turn, TURN_ROUTE)).await? {
+        if !turn
+            .function::<bool>("builtins:hasattr", (&turn, TURN_ROUTE))
+            .await?
+        {
             turn.set(TURN_ROUTE, own_route(&turn).await?).await?;
         }
         turn.child(TURN_ROUTE).await
@@ -242,7 +274,9 @@ async fn request(route: &Live<'_>) -> Done<Value> {
     let answer = ask.part_of_named("", args, named).await?;
     if let Some(error) = answer.value::<Option<Dictionary>>(1).await? {
         let code = Some(error.value("code")).filter(|code| code.is_i64() || code.is_boolean());
-        let text = error.some("message").map_or_else(|| "refused".to_owned(), str_of);
+        let text = error
+            .some("message")
+            .map_or_else(|| "refused".to_owned(), str_of);
         return Err(refusal(route, code.unwrap_or_else(|| 0.into()), &text).await?);
     }
     let is_answer = match answer.item(0).await? {
@@ -253,7 +287,11 @@ async fn request(route: &Live<'_>) -> Done<Value> {
         return Ok(made("operator:getitem", &(&answer, 0)));
     }
     let is_there = route.call::<Truth>("connected", ()).await?.0;
-    let text = if is_there { "the Hermes Desktop app did not answer" } else { AWAY };
+    let text = if is_there {
+        "the Hermes Desktop app did not answer"
+    } else {
+        AWAY
+    };
     Err(refusal(route, 0.into(), text).await?)
 }
 
@@ -264,20 +302,29 @@ async fn key_of(owner: &Live<'_>, id: &Value) -> Done<Tuple<(String, String)>> {
 
 async fn key(owner: &Live<'_>, id: &Value) -> Done<Value> {
     let profile = made("builtins:str", &[inside(owner, "profile_id")]);
-    Ok(json!(Tuple { items: (profile, made("builtins:str", &[id])) }))
+    Ok(json!(Tuple {
+        items: (profile, made("builtins:str", &[id]))
+    }))
 }
 
 async fn allows(owner: &Live<'_>, id: Value) -> Done<bool> {
-    owner.function::<Truth>(bridge!("_allows_user_device"), (owner, id)).await.map(|yes| yes.0)
+    owner
+        .function::<Truth>(bridge!("_allows_user_device"), (owner, id))
+        .await
+        .map(|yes| yes.0)
 }
 
 /// Takes the computer away from a chat.
 async fn release(owner: &Live<'_>, id: Value) -> Done<()> {
-    owner.function(bridge!("release_session_devices"), (owner, [id])).await
+    owner
+        .function(bridge!("release_session_devices"), (owner, [id]))
+        .await
 }
 
 async fn is_draining(near: &Live<'_>, args: &[&Live<'_>]) -> Done<bool> {
-    near.function::<Truth>(bridge!("_draining"), args).await.map(|yes| yes.0)
+    near.function::<Truth>(bridge!("_draining"), args)
+        .await
+        .map(|yes| yes.0)
 }
 
 /// Whether the computer is off for the agent of this profile.
@@ -305,8 +352,12 @@ impl<'a> News<'a> {
         let connection = device.and_then(|device| device.named("connection_id"));
         Self {
             device,
-            id: device.map(|device| device.value("device_id")).unwrap_or_default(),
-            connection: connection.cloned().unwrap_or_else(|| device.map_or(Value::Null, |_| "".into())),
+            id: device
+                .map(|device| device.value("device_id"))
+                .unwrap_or_default(),
+            connection: connection
+                .cloned()
+                .unwrap_or_else(|| device.map_or(Value::Null, |_| "".into())),
             is_all_off: device.is_none_or(|device| device.named("mode") == Some(&"off".into())),
         }
     }
@@ -314,7 +365,10 @@ impl<'a> News<'a> {
     /// Whether the route has the same computer, and whether it also has the same saved connection.
     fn is_about(&self, facts: &Dictionary) -> (bool, bool) {
         let is_same = !self.id.is_null() && facts.value("device_id") == self.id;
-        let connection = facts.named("connection_id").cloned().unwrap_or_else(|| "".into());
+        let connection = facts
+            .named("connection_id")
+            .cloned()
+            .unwrap_or_else(|| "".into());
         (is_same, is_same && connection == self.connection)
     }
 }
@@ -323,13 +377,20 @@ impl<'a> News<'a> {
 /// follow. A gateway that ends only takes computers away.
 async fn declare(connection: &Live<'_>, device: Option<&Dictionary>) -> Done<()> {
     if is_draining(connection, &[]).await? {
-        return connection.function(bridge!("withdraw_only"), (connection, given("device"))).await;
+        return connection
+            .function(bridge!("withdraw_only"), (connection, given("device")))
+            .await;
     }
     let news = News::of(device);
-    let copy = news.device.map(|_| made("builtins:dict", &[given("device")]));
+    let copy = news
+        .device
+        .map(|_| made("builtins:dict", &[given("device")]));
     connection.set(DECLARED, copy).await?;
     let routes = connection.other(ROUTES);
-    connection.other(LOCK).hold("", declare_all(connection, &routes, &news)).await
+    connection
+        .other(LOCK)
+        .hold("", declare_all(connection, &routes, &news))
+        .await
 }
 
 async fn declare_all(connection: &Live<'_>, routes: &Live<'_>, news: &News<'_>) -> Done<()> {
@@ -340,7 +401,9 @@ async fn declare_all(connection: &Live<'_>, routes: &Live<'_>, news: &News<'_>) 
         let (is_same, is_own) = news.is_about(&route.field("descriptor").await?);
         let Some(device) = news.device.filter(|_| !news.is_all_off) else {
             if is_mine || is_same {
-                route.call_named::<()>("withdraw", (), json!({"device_off": true})).await?;
+                route
+                    .call_named::<()>("withdraw", (), json!({"device_off": true}))
+                    .await?;
             }
             continue;
         };
@@ -365,7 +428,12 @@ async fn declare_all(connection: &Live<'_>, routes: &Live<'_>, news: &News<'_>) 
             tell(&route, "redeclare", (given("device"), connection)).await?;
         } else {
             let class = route.other("builtins:type").part_of("", [&route]).await?;
-            let new = (&owner, inside(&route, "session_id"), given("device"), connection);
+            let new = (
+                &owner,
+                inside(&route, "session_id"),
+                given("device"),
+                connection,
+            );
             routes.put("", &key, class.make("", new).await?).await?;
         }
     }
@@ -385,17 +453,25 @@ async fn withdraw_only(connection: &Live<'_>, device: Option<&Dictionary>) -> Do
     let news = News::of(device);
     if let Some(own) = declared(connection).await? {
         if news.is_all_off {
-            let copy = news.device.map(|_| made("builtins:dict", &[given("device")]));
+            let copy = news
+                .device
+                .map(|_| made("builtins:dict", &[given("device")]));
             connection.set(DECLARED, copy).await?;
         } else if let Some(device) = news.device
             && own.value("device_id") == news.id
             && own.named("mode") != Some(&"off".into())
         {
             let list = |of: &Dictionary| {
-                of.some("off_profiles").and_then(members).cloned().unwrap_or_default()
+                of.some("off_profiles")
+                    .and_then(members)
+                    .cloned()
+                    .unwrap_or_default()
             };
             let mut off = list(&own);
-            let more: Vec<_> = list(device).into_iter().filter(|name| !off.contains(name)).collect();
+            let more: Vec<_> = list(device)
+                .into_iter()
+                .filter(|name| !off.contains(name))
+                .collect();
             if !more.is_empty() {
                 off.extend(more);
                 let mut own = own;
@@ -410,7 +486,9 @@ async fn withdraw_only(connection: &Live<'_>, device: Option<&Dictionary>) -> Do
             let (is_same, is_own) = news.is_about(&route.field("descriptor").await?);
             let Some(device) = news.device.filter(|_| !news.is_all_off) else {
                 if is_same || is_on(&route, connection).await? {
-                    route.call_named::<()>("withdraw", (), json!({"device_off": true})).await?;
+                    route
+                        .call_named::<()>("withdraw", (), json!({"device_off": true}))
+                        .await?;
                 }
                 continue;
             };
@@ -454,7 +532,10 @@ async fn note(owner: &Live<'_>) -> Done<()> {
                 } else if is_off {
                     // The chat keeps the computer, but cannot use it. From now on this connection says when it is on.
                     route.set("transport", &connection).await?;
-                    let name = device.named("connection_id").cloned().unwrap_or_else(|| "".into());
+                    let name = device
+                        .named("connection_id")
+                        .cloned()
+                        .unwrap_or_else(|| "".into());
                     let mut known = known;
                     known.put("connection_id", name);
                     route.set("descriptor", known).await?;
@@ -470,7 +551,10 @@ async fn note(owner: &Live<'_>) -> Done<()> {
             return Ok(());
         }
         let id = made("builtins:str", &[&id]);
-        let route = owner.given("route_type").part_of("", (owner, id, facts, &connection)).await?;
+        let route = owner
+            .given("route_type")
+            .part_of("", (owner, id, facts, &connection))
+            .await?;
         routes.put("", &key, route).await
     };
     owner.other(LOCK).hold("", work).await
@@ -487,7 +571,10 @@ async fn route_of<'a>(owner: &Live<'a>) -> Done<Option<Live<'a>>> {
     let find = async || {
         let key = key_of(owner, &id).await?;
         let routes = owner.other(ROUTES);
-        owner.other(LOCK).hold("", async { routes.make("get", [&key]).await }).await
+        owner
+            .other(LOCK)
+            .hold("", async { routes.make("get", [&key]).await })
+            .await
     };
     if let Some(route) = find().await? {
         return Ok(Some(route));
@@ -504,7 +591,9 @@ async fn route_of<'a>(owner: &Live<'a>) -> Done<Option<Live<'a>>> {
         if let Some(device) = declared(&connection).await?
             && !is_off(&device, owner).await?
         {
-            owner.function::<()>(bridge!("note_connection"), (owner, &id, &connection)).await?;
+            owner
+                .function::<()>(bridge!("note_connection"), (owner, &id, &connection))
+                .await?;
             return find().await;
         }
     }
@@ -516,7 +605,11 @@ async fn own_route<'a>(turn: &Live<'a>) -> Done<Option<Live<'a>>> {
     let Some(owner) = turn.made_by(bridge!("_owner"), [turn]).await? else {
         return Ok(None);
     };
-    turn.made_by(bridge!("session_route"), (owner.item(0).await?, owner.item(1).await?)).await
+    turn.made_by(
+        bridge!("session_route"),
+        (owner.item(0).await?, owner.item(1).await?),
+    )
+    .await
 }
 
 /// The programs of this turn run on the computer of the chat. When another computer took the chat after the start of
@@ -533,13 +626,17 @@ async fn bind<'a>(turn: &Live<'a>) -> Done<Option<Live<'a>>> {
     let Some(route) = route.filter(|_| !task.is_empty()) else {
         return Ok(None);
     };
-    if turn.function::<bool>("builtins:hasattr", (turn, TURN_ROUTE)).await? {
+    if turn
+        .function::<bool>("builtins:hasattr", (turn, TURN_ROUTE))
+        .await?
+    {
         let first = turn.child(TURN_ROUTE).await?;
         if device_id(first.as_ref()).await? != device_id(Some(&route)).await? {
             return Ok(None);
         }
     }
-    turn.made_by(bridge!("bind_turn_route"), (task, route)).await
+    turn.made_by(bridge!("bind_turn_route"), (task, route))
+        .await
 }
 
 async fn device_id(route: Option<&Live<'_>>) -> Done<Value> {

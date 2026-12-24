@@ -23,21 +23,28 @@ macro_rules! inner {
 }
 
 mod agents;
+mod asks;
 mod display;
 mod end;
 mod followup;
+mod gateway;
 mod guard;
 mod handle;
 mod main;
 mod mcp;
 mod open;
 mod plugins;
+mod policy;
+mod pool;
+mod program;
 mod proxy;
 mod restart;
+mod reviewer;
 mod route;
 mod run;
 mod runner;
 mod save;
+mod scopes;
 mod served;
 mod shorten;
 pub mod tools;
@@ -56,9 +63,11 @@ pub static RULES: &[&[Rule]] = &[
     agents::signature::RULES,
     agents::slot::RULES,
     agents::stop::RULES,
+    asks::RULES,
     display::RULES,
     end::RULES,
     followup::RULES,
+    gateway::RULES,
     guard::RULES,
     handle::RULES,
     main::adapters::RULES,
@@ -85,6 +94,10 @@ pub static RULES: &[&[Rule]] = &[
     plugins::may::RULES,
     plugins::schedule::RULES,
     plugins::wait::RULES,
+    policy::RULES,
+    pool::RULES,
+    program::RULES,
+    reviewer::RULES,
     proxy::RULES,
     restart::abort::RULES,
     restart::again::RULES,
@@ -105,6 +118,7 @@ pub static RULES: &[&[Rule]] = &[
     save::rows::RULES,
     save::shape::RULES,
     save::thoughts::RULES,
+    scopes::RULES,
     served::close::RULES,
     served::end::RULES,
     served::homes::RULES,

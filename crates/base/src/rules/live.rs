@@ -198,6 +198,13 @@ impl<'a> Live<'a> {
         self.made_by("ferrmes_rules:RULES.inner", (name, known, parameters))
     }
 
+    /// A scope that a function of Hermes gives to its caller, as `return bound()` does in Python. `name` is the rule of
+    /// the scope, and `known` has the arguments that Rust gives it now.
+    pub fn scope(&self, name: &str, known: Value) -> Later<'a, Self> {
+        self.other("ferrmes_rules:RULES.scope")
+            .part_of("", (name, known))
+    }
+
     /// Does the work while a scope in a field is entered, as `with self.lock:` does in Python. An empty path is the
     /// object itself.
     pub fn hold<'b, T: 'b>(

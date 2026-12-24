@@ -32,8 +32,12 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     flow!(answers!("_locked"), |call| async {
         let method = Live::argument(call, "method");
         let known = json!({"method": method});
-        let locked = method.callback(WITH_LOCK, known, &["*args", "**kwargs"]).await?;
-        method.made_by("functools:update_wrapper", (locked, &method)).await
+        let locked = method
+            .callback(WITH_LOCK, known, &["*args", "**kwargs"])
+            .await?;
+        method
+            .made_by("functools:update_wrapper", (locked, &method))
+            .await
     }),
     // One connection serves all threads. So the steps of two threads must not mix.
     inner!(WITH_LOCK, |call| async {
@@ -50,7 +54,9 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     flow!(answers!("ResponseStore.atomically"), |call| async {
         let this = Live::argument(call, "self");
         let args = each_of(&this.given("args")).await?;
-        let work = this.given("fn").make_named("", args, all_of(call, "kwargs").await?.into());
+        let work = this
+            .given("fn")
+            .make_named("", args, all_of(call, "kwargs").await?.into());
         this.hold("_lock", work).await
     }),
     flow!(answers!("ResponseStore.off_loop"), |call| async {
@@ -74,31 +80,44 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         let Plain(status) = call.get("status")?;
         let status = sorted(status);
         let is_plain = is_exact(&status);
-        Some(json_dumps_compact(&status).ok().filter(|_| is_plain)?.into())
+        Some(
+            json_dumps_compact(&status)
+                .ok()
+                .filter(|_| is_plain)?
+                .into(),
+        )
     }),
-    Rule::plain(runs!("RunIdempotencyStore.durable"), &["_db_path"], |call| {
-        Some((!call.need::<Value>("_db_path")?.is_null()).into())
-    }),
+    Rule::plain(
+        runs!("RunIdempotencyStore.durable"),
+        &["_db_path"],
+        |call| Some((!call.need::<Value>("_db_path")?.is_null()).into()),
+    ),
     flow!(runs!("RunIdempotencyStore.__init__"), |call| async {
         open_runs(&Live::argument(call, "self")).await
     }),
-    flow!(runs!("RunIdempotencyStore._tighten_permissions"), |call| async {
-        let this = Live::argument(call, "self");
-        let path: Value = this.field("_db_path").await?;
-        if !is_true(&path) {
-            return Ok(());
+    flow!(
+        runs!("RunIdempotencyStore._tighten_permissions"),
+        |call| async {
+            let this = Live::argument(call, "self");
+            let path: Value = this.field("_db_path").await?;
+            if !is_true(&path) {
+                return Ok(());
+            }
+            let named = json!({"best_effort_log": Object::name(runs!("logger"))});
+            let secure = this.other(runs!("secure_db_files"));
+            secure
+                .call_named("", [made("pathlib:Path", &[path])], named)
+                .await
         }
-        let named = json!({"best_effort_log": Object::name(runs!("logger"))});
-        let secure = this.other(runs!("secure_db_files"));
-        secure.call_named("", [made("pathlib:Path", &[path])], named).await
-    }),
+    ),
     flow!(runs!("RunIdempotencyStore.close"), |call| async {
         let this = Live::argument(call, "self");
         this.hold("_lock", tell(&this, "_conn.close", ())).await
     }),
-    flow!("gateway.platforms.api_server_store:delete_session", |call| async {
-        delete(&Live::argument(call, "store")).await
-    }),
+    flow!(
+        "gateway.platforms.api_server_store:delete_session",
+        |call| async { delete(&Live::argument(call, "store")).await }
+    ),
 ];
 
 const IN_MEMORY: &str = ":memory:";
@@ -167,7 +186,8 @@ async fn open_answers(this: &Live<'_>) -> Done<()> {
     if !this.field::<Value>("_db_path").await?.is_null() {
         let named = json!({"db_label": "response_store.db"});
         let log = this.other(answers!("apply_wal_with_fallback"));
-        log.call_named::<()>("", [given("self._conn")], named).await?;
+        log.call_named::<()>("", [given("self._conn")], named)
+            .await?;
     }
     make_tables(
         this,
@@ -187,7 +207,8 @@ async fn open_answers(this: &Live<'_>) -> Done<()> {
     .await?;
     let add = this.other(answers!("add_column_if_missing"));
     for (name, column) in COLUMNS {
-        add.call::<()>("", (given("self._conn"), "response_keys", name, column)).await?;
+        add.call::<()>("", (given("self._conn"), "response_keys", name, column))
+            .await?;
     }
     make_tables(
         this,
@@ -226,7 +247,8 @@ async fn open_runs(this: &Live<'_>) -> Done<()> {
                 PRIMARY KEY (scope, idempotency_key)
             )";
     let path = file(this, "runs_idempotency.db").await?;
-    this.set("_db_path", Some(&path).filter(|path| **path != IN_MEMORY)).await?;
+    this.set("_db_path", Some(&path).filter(|path| **path != IN_MEMORY))
+        .await?;
     let connect = this.other(runs!("sqlite3.connect"));
     let named = json!({"check_same_thread": false, "timeout": 30});
     let connection = match except(connect.make_named("", [path], named).await)? {
@@ -238,23 +260,37 @@ async fn open_runs(this: &Live<'_>) -> Done<()> {
                 error.text()
             );
             this.set("_db_path", Value::Null).await?;
-            connect.make_named("", [IN_MEMORY], json!({"check_same_thread": false})).await?
+            connect
+                .make_named("", [IN_MEMORY], json!({"check_same_thread": false}))
+                .await?
         }
     };
     this.set("_conn", connection).await?;
     let named = json!({"db_label": "runs_idempotency.db"});
     let log = this.other(runs!("apply_wal_with_fallback"));
-    log.call_named::<()>("", [given("self._conn")], named).await?;
+    log.call_named::<()>("", [given("self._conn")], named)
+        .await?;
     make_tables(this, &[TABLE]).await?;
     let table = made(
         "operator:call",
-        &(given("self._conn.execute"), "PRAGMA table_info(run_idempotency)"),
+        &(
+            given("self._conn.execute"),
+            "PRAGMA table_info(run_idempotency)",
+        ),
     );
     let table: Vec<Items<Value>> = this.function("builtins:list", [table]).await?;
     let add = this.other(runs!("add_column_if_missing"));
     for (name, kind) in COLUMNS {
-        if !table.iter().any(|Items(row)| row.get(1).is_some_and(|known| known == name)) {
-            let args = (given("self._conn"), "run_idempotency", name, format!("{name} {kind}"));
+        if !table
+            .iter()
+            .any(|Items(row)| row.get(1).is_some_and(|known| known == name))
+        {
+            let args = (
+                given("self._conn"),
+                "run_idempotency",
+                name,
+                format!("{name} {kind}"),
+            );
             add.call::<()>("", args).await?;
         }
     }
@@ -278,6 +314,12 @@ async fn delete(store: &Live<'_>) -> Done<bool> {
     };
     let after = store.other("session_retention:after_sessions_removed");
     let named = json!({"reason": "delete", "primary": chat, "sessions_dir": given("sessions_dir")});
-    after.call_named::<()>("", (store, given("store.scope.profile_dir"), &removed), named).await?;
+    after
+        .call_named::<()>(
+            "",
+            (store, given("store.scope.profile_dir"), &removed),
+            named,
+        )
+        .await?;
     removed.is_true().await
 }

@@ -10,6 +10,7 @@ mod groups;
 mod host;
 mod managed;
 mod rooms;
+mod scopes;
 pub(super) mod tools;
 mod wake;
 mod wakes;
@@ -27,6 +28,7 @@ pub static RULES: &[&[Rule]] = &[
     boards::settings::RULES,
     boards::watch::RULES,
     boards::words::RULES,
+    boards::worker::RULES,
     bots::cancel::RULES,
     bots::chat::RULES,
     bots::door::RULES,
@@ -63,10 +65,12 @@ pub static RULES: &[&[Rule]] = &[
     host::life::RULES,
     host::parent::RULES,
     host::RULES,
+    managed::again::RULES,
     managed::held::RULES,
     managed::launch::RULES,
     managed::log::RULES,
     managed::lost::RULES,
+    managed::program::RULES,
     managed::pump::RULES,
     managed::spared::RULES,
     managed::turns::RULES,
@@ -103,11 +107,13 @@ pub static RULES: &[&[Rule]] = &[
     rooms::plan::roster::RULES,
     rooms::plan::router::RULES,
     rooms::remote::client::RULES,
+    rooms::remote::deadline::RULES,
     rooms::remote::http::RULES,
     rooms::remote::poll::RULES,
     rooms::remote::transport::RULES,
     rooms::service::activity::RULES,
     rooms::service::facts::RULES,
+    rooms::service::new::RULES,
     rooms::service::peers::RULES,
     rooms::service::prepare::RULES,
     rooms::service::revokes::RULES,
@@ -130,6 +136,7 @@ pub static RULES: &[&[Rule]] = &[
     rooms::replicas::RULES,
     rooms::server::RULES,
     rooms::work::RULES,
+    scopes::RULES,
     wake::RULES,
     wakes::admit::RULES,
     wakes::cards::RULES,
@@ -144,4 +151,6 @@ pub static RULES: &[&[Rule]] = &[
     workers::reserve::RULES,
     workers::route::RULES,
     workers::running::RULES,
+    workers::spawn::RULES,
+    workers::writes::RULES,
 ];

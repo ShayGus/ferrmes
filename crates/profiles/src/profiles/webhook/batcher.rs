@@ -40,7 +40,13 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     flow!(
         queue!("add"),
         |call, key: Value, event: Record<Name>, settings: Dictionary| async {
-            add(&Live::argument(call, "self"), &key, &event.fields, &settings).await
+            add(
+                &Live::argument(call, "self"),
+                &key,
+                &event.fields,
+                &settings,
+            )
+            .await
         }
     )
     .alone(),
@@ -53,7 +59,11 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         if delay > 0.0
             && let Err(error) = sleep(&this, delay).await
         {
-            return if error.is(CANCELLED) { Ok(()) } else { Err(error) };
+            return if error.is(CANCELLED) {
+                Ok(())
+            } else {
+                Err(error)
+            };
         }
         settle(&this, &key, &this.given("batch")).await
     })
@@ -92,7 +102,10 @@ async fn state(this: &Live<'_>, key: &Value, more: Value) -> Done<Value> {
         Some(batch) => batch.field("events").await?,
         None => Vec::<Record<Name>>::new(),
     };
-    let ids: Vec<_> = events.iter().map(|event| &event.fields.delivery_id).collect();
+    let ids: Vec<_> = events
+        .iter()
+        .map(|event| &event.fields.delivery_id)
+        .collect();
     let is_running: bool = this.call("_running.__contains__", [key]).await?;
     let mut state = json!({"pending": ids.len(), "delivery_ids": ids, "running": is_running});
     if let (Value::Object(state), Value::Object(more)) = (&mut state, more) {
@@ -139,8 +152,10 @@ async fn add(this: &Live<'_>, key: &Value, event: &Name, settings: &Dictionary) 
     } else {
         let window = number(this, "builtins:float", window, DEFAULTS[1]).await?;
         let longest = number(this, "builtins:float", longest, DEFAULTS[2]).await?;
-        let (first, now): (f64, f64) =
-            (batch.field("first_at").await?, this.call("_clock", ()).await?);
+        let (first, now): (f64, f64) = (
+            batch.field("first_at").await?,
+            this.call("_clock", ()).await?,
+        );
         let delay = window.min((first + longest - now).max(0.0));
         if let Some(timer) = batch.child("timer").await? {
             stop(&timer).await?;
@@ -169,7 +184,12 @@ async fn flush(this: &Live<'_>, key: &Value) -> Done<Value> {
     let count = batch.field::<Vec<Record<Name>>>("events").await?.len();
     settle(this, key, &batch).await?;
     let still_waits = is_waiting(this, key, &batch).await?;
-    state(this, key, json!({"flushed": count, "started": !still_waits})).await
+    state(
+        this,
+        key,
+        json!({"flushed": count, "started": !still_waits}),
+    )
+    .await
 }
 
 /// Whether this batch is the one that waits for the job.
@@ -202,10 +222,17 @@ async fn settle(this: &Live<'_>, key: &Value, batch: &Live<'_>) -> Done<()> {
     tell(this, "_pending.__delitem__", [key]).await?;
     let (profile, job) = names(key)?;
     let events: Vec<Record<Name>> = batch.field("events").await?;
-    let ids: Vec<_> = events.iter().map(|event| &*event.fields.delivery_id).collect();
+    let ids: Vec<_> = events
+        .iter()
+        .map(|event| &*event.fields.delivery_id)
+        .collect();
     tracing::info!(
         "[webhook] batch start job={job} profile={} events={} deliveries={}",
-        if profile.is_empty() { "default" } else { &profile },
+        if profile.is_empty() {
+            "default"
+        } else {
+            &profile
+        },
         ids.len(),
         ids.join(",")
     );
@@ -233,7 +260,10 @@ async fn run(this: &Live<'_>, key: &Value) -> Done<()> {
     });
     tell(this, "_running.pop", (key, Value::Null)).await?;
     if let Some(next) = this.make("_pending.get", [key]).await?
-        && next.field::<Value>("ready").await.map(|ready| is_true(&ready))?
+        && next
+            .field::<Value>("ready")
+            .await
+            .map(|ready| is_true(&ready))?
     {
         settle(this, key, &next).await?;
     }

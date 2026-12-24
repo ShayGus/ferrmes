@@ -2,7 +2,9 @@
 
 use serde_json::{Value, json};
 
-pub(super) use crate::turn::tools::{REFUSAL, bound, refusal, refusal_of, refusal_with, storage};
+pub(super) use crate::turn::tools::{
+    REFUSAL, bound, refusal, refusal_of, refusal_with, storage, with_all,
+};
 use crate::{
     access::{ask::Done, dictionary::Dictionary},
     rules::{live::Live, values::Object},
@@ -52,10 +54,10 @@ pub(super) fn text_of(values: &Dictionary, key: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-/// Both parts of the named arguments. The second one wins.
-pub(super) fn with_all(mut named: Value, more: Value) -> Value {
-    if let (Value::Object(all), Value::Object(more)) = (&mut named, more) {
-        all.extend(more);
+/// The object in a field of the authority. The first one that needs it makes it.
+pub(super) async fn kept<'a>(owner: &Live<'a>, name: &str, empty: Value) -> Done<Live<'a>> {
+    if owner.child(name).await?.is_none() {
+        owner.set(name, empty).await?;
     }
-    named
+    owner.part(name).await
 }

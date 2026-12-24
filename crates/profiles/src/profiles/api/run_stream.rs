@@ -28,7 +28,10 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     Rule::plain(runs!("_call_id"), &[], |call| {
         let more: Dictionary = call.get("kw")?;
         let id = more.some("tool_call_id");
-        Some(id.map_or_else(|| json!({}), |id| json!({"tool_call_id": id})).into())
+        Some(
+            id.map_or_else(|| json!({}), |id| json!({"tool_call_id": id}))
+                .into(),
+        )
     }),
     Rule::plain(runs!("_RunStream.__init__"), &[], |_| {
         let longest = json!({"maxlen": given("self.BACKLOG_LIMIT")});
@@ -54,28 +57,46 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         let most: usize = this.field("SUBSCRIBER_QUEUE_LIMIT").await?;
         // New events can come while the client still gets the old ones.
         let named = json!({"maxsize": most + missed.len()});
-        let queue = this.other("asyncio:Queue").part_of_named("", (), named).await?;
+        let queue = this
+            .other("asyncio:Queue")
+            .part_of_named("", (), named)
+            .await?;
         tell(&this, "subscribers.add", [&queue]).await?;
-        Ok::<_, HermesError>(json!(Tuple { items: (queue, missed) }))
+        Ok::<_, HermesError>(json!(Tuple {
+            items: (queue, missed)
+        }))
     }),
     flow!(runs!("_RunStream.detach"), |call| async {
-        tell(&Live::argument(call, "self"), "subscribers.discard", [given("queue")]).await
+        tell(
+            &Live::argument(call, "self"),
+            "subscribers.discard",
+            [given("queue")],
+        )
+        .await
     }),
     Rule::plain(
         runs!("_idempotency_capabilities"),
-        &["_run_idempotency_store.durable", ".store_type.RETENTION_SECONDS"],
+        &[
+            "_run_idempotency_store.durable",
+            ".store_type.RETENTION_SECONDS",
+        ],
         |call| {
             let is_durable: Value = call.need("_run_idempotency_store.durable")?;
             let seconds: Value = call.need(".store_type.RETENTION_SECONDS")?;
-            Some(json!({"supported": true, "durable": is_durable, "retention_seconds": seconds}).into())
+            Some(
+                json!({"supported": true, "durable": is_durable, "retention_seconds": seconds})
+                    .into(),
+            )
         },
     ),
     flow!(runs!("_resolve_chained_history"), |call| async {
         history(&Live::argument(call, "self")).await
     }),
-    Rule::plain(runs!("_RunLaunch.approval_session_key"), &["run_id"], |call| {
-        Some(call.need::<Value>("run_id")?.into())
-    }),
+    Rule::plain(
+        runs!("_RunLaunch.approval_session_key"),
+        &["run_id"],
+        |call| Some(call.need::<Value>("run_id")?.into()),
+    ),
     flow!(runs!("_RunLaunch.put_event"), |call| async {
         let this = Live::argument(call, "self");
         let id: Value = this.field("run_id").await?;
@@ -92,17 +113,26 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     flow!(
         runs!("_run_idempotency_identity"),
         |call, idempotency_key: Value, gateway_session_key: Value| async {
-            let nothing = Tuple { items: (String::new().into(), String::new()) };
+            let nothing = Tuple {
+                items: (String::new().into(), String::new()),
+            };
             if !is_true(&idempotency_key) {
                 return Ok(Some(nothing));
             }
             let this = Live::argument(call, "self");
-            let who: Value = this.call("_run_idempotency_scope", [given("request")]).await?;
-            let key = Some(gateway_session_key).filter(is_true).unwrap_or_else(|| "".into());
+            let who: Value = this
+                .call("_run_idempotency_scope", [given("request")])
+                .await?;
+            let key = Some(gateway_session_key)
+                .filter(is_true)
+                .unwrap_or_else(|| "".into());
             let body = json!({"body": given("body"), "gateway_session_key": key});
             let how = json!({"sort_keys": true, "separators": Tuple { items: (",", ":") }, "ensure_ascii": false});
             let text = made_with("json:dumps", &[body], how);
-            let bytes = made("operator:call", &(made("operator:methodcaller", &["encode"]), text));
+            let bytes = made(
+                "operator:call",
+                &(made("operator:methodcaller", &["encode"]), text),
+            );
             let sum = this.other("hashlib:sha256").part_of("", [bytes]).await?;
             let sum: String = sum.call("hexdigest", ()).await?;
             Ok(Some(Tuple { items: (who, sum) }))
@@ -116,7 +146,8 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             ("cache_read_tokens", "session_cache_read_tokens"),
             ("cache_write_tokens", "session_cache_write_tokens"),
         ];
-        let counts = attributes(&Live::argument(call, "agent"), ROWS.map(|(_, field)| field)).await?;
+        let counts =
+            attributes(&Live::argument(call, "agent"), ROWS.map(|(_, field)| field)).await?;
         let whole = |count: &Value| match count.as_f64() {
             Some(count) if count.is_finite() => count.trunc() as i64,
             _ => 0,
@@ -128,7 +159,8 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     flow!(runs!("_served_runtime"), |call| async {
         let agent = Live::argument(call, "agent");
         let [provider, model] = attributes(&agent, ["provider", "model"]).await?;
-        let [provider, model] = [provider, model].map(|name| name.as_str().unwrap_or("").to_owned());
+        let [provider, model] =
+            [provider, model].map(|name| name.as_str().unwrap_or("").to_owned());
         Ok::<_, HermesError>(json!({"provider": provider, "model": model}))
     }),
     Rule::plain(runs!("_steer_refused"), &[], |call| {
@@ -161,7 +193,9 @@ async fn put(this: &Live<'_>) -> Done<()> {
     }
     let number: i64 = this.field("next_seq").await?;
     this.set("next_seq", number + 1).await?;
-    let row = Tuple { items: (number, given("event")) };
+    let row = Tuple {
+        items: (number, given("event")),
+    };
     tell(this, "backlog.append", [&row]).await?;
     if this.given_or_none("event").is_none() {
         this.set("terminal", true).await?;
@@ -174,7 +208,14 @@ async fn put(this: &Live<'_>) -> Done<()> {
                     tell(&queue, "get_nowait", ()).await?;
                 }
                 let lost = Object::name(runs!("_RUN_STREAM_SUBSCRIBER_OVERFLOW"));
-                tell(&queue, "put_nowait", [Tuple { items: (number, lost) }]).await?;
+                tell(
+                    &queue,
+                    "put_nowait",
+                    [Tuple {
+                        items: (number, lost),
+                    }],
+                )
+                .await?;
             }
             done => done?,
         }
@@ -184,7 +225,10 @@ async fn put(this: &Live<'_>) -> Done<()> {
 
 /// The conversation that a request goes on with. The last part is the chat that the chain left behind, if it moved.
 async fn history(this: &Live<'_>) -> Done<Value> {
-    let gate = this.other(runs!("api_server_drain.drain_gate")).part_of("", [this]).await?;
+    let gate = this
+        .other(runs!("api_server_drain.drain_gate"))
+        .part_of("", [this])
+        .await?;
     let read = Object::name(runs!("_resolve_conversation_history"));
     let named = json!({"_openai_error": given("_openai_error")});
     let args = (read, this, given("body"), given("raw_input"));

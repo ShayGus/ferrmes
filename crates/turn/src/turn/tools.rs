@@ -1,6 +1,9 @@
 //! Short ways to use the objects of Python in a turn.
 
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{
+    Serialize,
+    de::{DeserializeOwned, IgnoredAny},
+};
 use serde_json::{Value, json};
 
 use crate::{
@@ -206,11 +209,15 @@ pub async fn is_dict(value: &Live<'_>) -> Done<bool> {
 
 /// The values of an argument such as `**values`, to give them to another function in the same way.
 pub async fn all_of(call: &Call, name: &str) -> Done<Dictionary> {
-    let all = Live::argument(call, name);
-    let keys: Vec<Value> = all.function("builtins:list", [&all]).await?;
+    named_of(&Live::argument(call, name)).await
+}
+
+/// The same for any dictionary whose keys are texts.
+pub async fn named_of(all: &Live<'_>) -> Done<Dictionary> {
+    let keys: Vec<Value> = all.function("builtins:list", [all]).await?;
     let mut named = Dictionary::default();
     for key in keys {
-        let value = made("operator:getitem", &(&all, &key));
+        let value = made("operator:getitem", &(all, &key));
         named.set(key, value);
     }
     Ok(named)
@@ -257,4 +264,66 @@ pub fn bound(object: &Live<'_>, method: &str, args: Vec<Value>) -> Value {
     let method = inside(object, method);
     let args: Vec<_> = [method].into_iter().chain(args).collect();
     made("functools:partial", &args)
+}
+
+/// `yield` in a scope: the work of the caller. Its error is the one that ends the scope.
+pub async fn give(call: &Call) -> Done<()> {
+    give_this(call, Value::Null).await
+}
+
+/// `yield value`.
+pub async fn give_this(call: &Call, value: impl Serialize) -> Done<()> {
+    call.give::<IgnoredAny>(value).await.map(drop)
+}
+
+/// A scope that gives these values to context variables, and takes them back in the other order.
+pub async fn give_with(call: &Call, rows: &[(&str, Value)]) -> Done<()> {
+    let set = set_variables(call, rows).await?;
+    let done = give(call).await;
+    set.back().await?;
+    done
+}
+
+/// Context variables with a new value.
+#[derive(Default)]
+pub struct Variables<'a>(Vec<(Live<'a>, Live<'a>)>);
+
+/// `variable.set(value)` for each row.
+pub async fn set_variables<'a>(call: &'a Call, rows: &[(&str, Value)]) -> Done<Variables<'a>> {
+    let mut set = Vec::new();
+    for (name, value) in rows {
+        let variable = Live::name(call, name);
+        let token = variable.part_of("set", [value]).await?;
+        set.push((variable, token));
+    }
+    Ok(Variables(set))
+}
+
+impl Variables<'_> {
+    /// `variable.reset(token)` for each one, the last one first.
+    pub async fn back(self) -> Done<()> {
+        for (variable, token) in self.0.iter().rev() {
+            tell(variable, "reset", [token]).await?;
+        }
+        Ok(())
+    }
+}
+
+/// An error of a class of Hermes that makes its own text, or that has no arguments.
+pub async fn error_of(near: &Live<'_>, class: &str, args: impl Serialize) -> Done<HermesError> {
+    let error = near.other(class).part_of("", args).await?;
+    Ok(HermesError::made(class, &error))
+}
+
+/// A new object of a class without arguments, such as `threading:Lock`.
+pub async fn new<'a>(near: &Live<'a>, class: &str) -> Done<Live<'a>> {
+    near.other(class).part_of("", ()).await
+}
+
+/// Both parts of the named arguments. The second one wins.
+pub fn with_all(mut named: Value, more: Value) -> Value {
+    if let (Value::Object(all), Value::Object(more)) = (&mut named, more) {
+        all.extend(more);
+    }
+    named
 }
