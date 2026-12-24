@@ -212,9 +212,7 @@ fn style_of(value: &Val) -> Result<Style> {
 fn new_button(args: Args, world: &World) -> BoxFuture<'_, Result> {
     Box::pin(async move {
         let text = |name| text_of(args.named(name));
-        let style = args
-            .named("style")
-            .map_or(Ok(Style::Secondary), style_of)?;
+        let style = args.named("style").map_or(Ok(Style::Secondary), style_of)?;
         let button = match text("url") {
             Some(url) => Item::link(text("label"), url),
             None => Item::button(text("label"), style, text("emoji"), text("custom_id")),

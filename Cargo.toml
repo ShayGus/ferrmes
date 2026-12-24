@@ -127,7 +127,9 @@ tower-http = { version = "0.7.1", features = ["set-header"] }
 tower-service = "0.3.3"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
+twilight-gateway = { version = "0.18.0", default-features = false, features = ["zstd"] }
 twilight-http-ratelimiting = "0.18.0"
+twilight-model = "0.18.0"
 unicode-normalization = "0.1.26"
 unicode-width = "0.2.3"
 url = { version = "2.5.9", features = ["serde"] }

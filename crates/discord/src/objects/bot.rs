@@ -44,6 +44,15 @@ pub const NAMES: Names = &[
             make: |_, _| Box::pin(async { Ok(Val::object(Intents(Cell::new(0)))) }),
         },
     ),
+    // The codec for sound is in the Rust client itself.
+    (
+        "discord:opus.is_loaded",
+        Native::Function(|_, _| Box::pin(async { Ok(true.into()) })),
+    ),
+    (
+        "discord.opus:is_loaded",
+        Native::Same("discord:opus.is_loaded"),
+    ),
     (
         "discord:AppInfo",
         Native::Class {

@@ -44,6 +44,7 @@ pub const PYTHON: [(&str, &str); 2] = [
 ];
 
 /// A function of Hermes that Rust has.
+#[derive(Clone, Copy)]
 pub struct Rule {
     /// The module and the function, such as `gateway.pairing:PairingStore.list_pending`.
     pub name: &'static str,
@@ -65,9 +66,24 @@ pub struct Rule {
 }
 
 /// `None` means that Rust cannot do it for these arguments. Then Python does it.
+#[derive(Clone, Copy)]
 enum Work {
     Plain(fn(&Call) -> Option<Answer>),
     Flow(fn(Call) -> BoxFuture<'static, Option<Answer>>),
+}
+
+/// These functions under other names, in the same order. A class that a function makes has two names: the one of its
+/// module, and the one with the function in it.
+pub const fn called<const N: usize>(rules: &[Rule], names: [&'static str; N]) -> [Rule; N] {
+    assert!(rules.len() == N, "each function needs a name");
+    let mut all = [rules[0]; N];
+    let mut place = 0;
+    while place < N {
+        all[place] = rules[place];
+        all[place].name = names[place];
+        place += 1;
+    }
+    all
 }
 
 impl Rule {
