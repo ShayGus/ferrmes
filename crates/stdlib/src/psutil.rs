@@ -243,6 +243,12 @@ impl Process {
         Some(code.into())
     }
 
+    /// The program that started this one. A younger program only has the number of one that is gone.
+    fn parent(&self) -> Result<Option<Self>> {
+        let parent = Self::new(self.stat()?.ppid.into()).ok();
+        Ok(parent.filter(|parent| parent.start <= self.start))
+    }
+
     async fn wait(&self, args: &Args) -> Result {
         let end = end_of(args, 0)?;
         let mut pause = Duration::from_micros(100);
@@ -340,9 +346,15 @@ impl Object for Process {
                     let is_deep = args.flag(0, "recursive", false);
                     crate::forms::apart(move || self.children(is_deep)).await?
                 }
-                "parent" => {
-                    let parent = self.stat()?.ppid;
-                    Self::new(parent.into()).ok().map(Val::object).into()
+                "parent" => self.parent()?.map(Val::object).into(),
+                "parents" => {
+                    let mut above = Vec::new();
+                    let mut next = self.parent()?;
+                    while let Some(process) = next {
+                        next = process.parent()?;
+                        above.push(Val::object(process));
+                    }
+                    above.into_iter().collect()
                 }
                 "terminate" => self.signal(15)?.into(),
                 "kill" => self.signal(9)?.into(),
@@ -374,6 +386,7 @@ const METHODS: &[&str] = &[
     "memory_info",
     "children",
     "parent",
+    "parents",
     "terminate",
     "kill",
     "suspend",

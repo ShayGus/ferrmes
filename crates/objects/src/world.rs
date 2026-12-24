@@ -3,7 +3,7 @@
 use std::{
     cell::Cell,
     cmp::Ordering,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     env,
     future::poll_fn,
     pin::pin,
@@ -59,6 +59,8 @@ struct Inner {
     objects: Mutex<HashMap<usize, Val>>,
     remembered: Remembered,
     outside: OnceLock<Arc<dyn Outside>>,
+    /// The modules of libraries that are in Rust.
+    libraries: OnceLock<HashSet<&'static str>>,
     /// The folder of the installed Hermes.
     root: OnceLock<String>,
     /// The way to the thread with the event loop.
@@ -110,9 +112,6 @@ pub trait Outside: Send + Sync {
 
     /// The classes that a class of Python comes from.
     fn bases(&self, class: &str) -> Vec<String>;
-
-    /// Writes a line into the log of Hermes.
-    fn log(&self, logger: &str, level: &str, text: &str);
 
     /// A thread of the store has ended. A new one can have the same number.
     fn end_thread(&self, number: u64);
@@ -188,6 +187,20 @@ const OF_A_CLASS: &[&str] = &[
     "__setitem__",
 ];
 
+/// A member of an enumeration of a library, such as `signal.SIGTERM`.
+fn member_of_library(value: &Val) -> Option<Record> {
+    let Val::Object(object) = value else {
+        return None;
+    };
+    let field = |name: &str| Some((name.to_owned(), object.get(name)?));
+    Some(Record {
+        kind: RecordKind::Member,
+        class: object.class().to_owned(),
+        is_frozen: true,
+        fields: vec![field("_name_")?, field("_value_")?],
+    })
+}
+
 impl World {
     /// A store with the names of these packages, and without the functions of Hermes.
     pub fn new(names: impl IntoIterator<Item = Names>) -> Self {
@@ -234,6 +247,7 @@ impl World {
             objects: Mutex::default(),
             remembered: Mutex::default(),
             outside: OnceLock::new(),
+            libraries: OnceLock::new(),
             root: OnceLock::new(),
             main: OnceLock::new(),
         }))
@@ -429,11 +443,13 @@ impl World {
             // A method of a class of a library, such as `str.strip`. The first argument is the object.
             let object = args.items.remove(0);
             if method != "__init__" {
-                // A class of Hermes can have its own method with this name, and this call wants the one of the library.
+                // `__str__ = str.__str__` in a class that comes from `str` is about the text in the object.
                 let content = object
                     .as_object::<Instance>()
+                    .filter(|_| class != "object")
                     .and_then(|instance| instance.content());
-                return self.call(&content.unwrap_or(object), method, args).await;
+                let object = content.unwrap_or(object);
+                return self.call(&object, method, args).await;
             }
             if let Some(instance) = object.as_object::<Instance>() {
                 let content = make(args, self).await?;
@@ -467,6 +483,16 @@ impl World {
         ))
     }
 
+    /// The functions of Hermes whose module starts with `start` and that are not in Rust.
+    pub fn missing(&self, start: &str) -> Vec<&'static str> {
+        let functions = hermes::functions().filter(|name| name.starts_with(start));
+        let mut missing: Vec<_> = functions
+            .filter(|name| !self.has_code(&Val::object(Function::new(name))))
+            .collect();
+        missing.sort_unstable();
+        missing
+    }
+
     /// Whether the store can run this function, for a constructor that only some classes have.
     pub(crate) fn has_code(&self, function: &Val) -> bool {
         let function = function.as_object::<Function>();
@@ -475,6 +501,16 @@ impl World {
                 || function.body(self).is_some()
                 || self.0.natives.contains_key(function.name.as_str())
         })
+    }
+
+    /// Whether the store runs this function or has this object itself, and not only the Python program.
+    pub fn is_owner_of(&self, name: &str) -> bool {
+        let module = module_of(name);
+        let is_function = || hermes::function(name).is_some();
+        self.has_module(module)
+            && (hermes::is_gateway(module)
+                || !is_function()
+                || self.has_code(&Val::object(Function::new(name))))
     }
 
     pub(crate) fn rule(&self, name: &str) -> Option<&'static Rule> {
@@ -533,11 +569,23 @@ impl World {
             .clone()
     }
 
-    pub(crate) fn log(&self, logger: &str, level: &str, text: &str) {
-        if let Some(outside) = self.0.outside.get() {
-            outside.log(logger, level, text);
-        } else {
-            tracing::info!(logger, level, "{text}");
+    /// Writes a line into the log, with the logger of a module, or with the one that has this name.
+    pub(crate) async fn log(&self, home: &str, level: &str, text: &str) {
+        let line = async {
+            let logger = match self.look_up(&format!("{home}:logger")).await {
+                Ok(logger) => logger,
+                Err(_) => {
+                    let get = self.look_up("logging:getLogger").await?;
+                    let args = Args::new([home.into()]);
+                    self.call(&get, "__call__", args).await?
+                }
+            };
+            let args = Args::new(["%s".into(), text.into()]);
+            self.call(&logger, level, args).await
+        };
+        if let Err(error) = line.await {
+            // The target of the calls: a line from here must not come back.
+            tracing::debug!(target: "ferrmes_objects::frame", home, level, text, %error, "this line is not in the log");
         }
     }
 
@@ -609,6 +657,14 @@ impl World {
         let Some(module) = self.module(module) else {
             return match (self.name(name), self.0.outside.get()) {
                 (Err(_), Some(outside)) => outside.ask(None, name, None, Form::Value, self).await,
+                // A field or a method of a value, such as `sys.version.split`.
+                (Err(error), None) => match path.rsplit_once('.') {
+                    Some((value, field)) => {
+                        let value = self.name(&format!("{module}:{value}")).map_err(|_| error)?;
+                        self.get(&value, field).await
+                    }
+                    None => Err(error),
+                },
                 (found, _) => found,
             };
         };
@@ -646,6 +702,15 @@ impl World {
                 Class::read(name).filter(is_here)
             })
             .clone()
+    }
+
+    /// Whether this module of a library is in Rust, or a part of it.
+    pub(crate) fn has_library(&self, module: &str) -> bool {
+        let libraries = self.0.libraries.get_or_init(|| {
+            let names = self.0.natives.keys();
+            names.map(|name| module_of(name)).collect()
+        });
+        libraries.contains(module)
     }
 
     pub(crate) fn natives(&self) -> impl Iterator<Item = &&'static str> {
@@ -797,7 +862,13 @@ impl World {
                     Args::new([pattern, self.read(&fields["flags"])]),
                 )
             }
-            "$type" => Val::object(TypeName(name.to_owned())),
+            "$type" => Val::object(TypeName {
+                text: name.to_owned(),
+                args: fields.get("args").map(|args| {
+                    let args = args.as_array().into_iter().flatten();
+                    Val::tuple(args.map(|item| self.read(item)))
+                }),
+            }),
             "$changes" => at_the_start(name),
             _ => {
                 tracing::error!(tag, "a value of Hermes is not known");
@@ -1094,14 +1165,23 @@ impl World {
         let is_here = function.parameters.is_some()
             || self.0.natives.contains_key(name)
             || self.0.code.contains_key(name)
+            || self.is_method_of_native(name)
             || (self.0.rules.contains_key(name) && self.function_text(name).is_some())
             || hermes::is_gateway(module_of(name));
         if is_here { None } else { self.0.outside.get() }
     }
 
+    /// Whether it is a method of a class that the store has itself, such as `dict.__init__`.
+    fn is_method_of_native(&self, name: &str) -> bool {
+        let class = name.rsplit_once('.').map(|(class, _)| class);
+        class.is_some_and(|class| matches!(self.0.natives.get(class), Some(Native::Class { .. })))
+    }
+
     /// The class and the fields of a value that Hermes treats as plain data.
     pub fn record(&self, value: &Val) -> Option<Record> {
-        let object = value.as_object::<Instance>()?;
+        let Some(object) = value.as_object::<Instance>() else {
+            return member_of_library(value);
+        };
         let class = &object.class;
         let (kind, fields) = if class.is_enumeration() {
             let field = |name: &str| Some((name.to_owned(), object.field(name)?));
@@ -1293,19 +1373,8 @@ impl World {
 
     /// `value.name = new`.
     pub async fn set(&self, value: &Val, name: &str, new: Val) -> Result<()> {
-        if let Some(object) = value.as_object::<Instance>()
-            && let Some(function) = object.class.setter(name, self)
-        {
-            return self
-                .call(&function, "__call__", Args::new([value.clone(), new]))
-                .await
-                .map(drop);
-        }
-        if let Some(object) = value.as_object::<Instance>()
-            && let Some(field) = object.class.descriptor(name, "__set__", self)
-        {
-            let args = Args::new([value.clone(), new]);
-            return self.call(&field, "__set__", args).await.map(drop);
+        if self.set_through_class(value, name, &new).await? {
+            return Ok(());
         }
         if self.outside(value).is_some() {
             let args = Args::new([name.into(), new]);
@@ -1317,11 +1386,37 @@ impl World {
                 lock(&self.0.values).insert(whole, new);
                 return Ok(());
             }
+            if let Some(outside) = self.python() {
+                let args = Some(Args::new([value.clone(), name.into(), new]));
+                let done = outside.ask(None, "builtins:setattr", args, Form::Value, self);
+                return done.await.map(drop);
+            }
         }
         match value {
             Val::Object(object) if object.set(name, new) => Ok(()),
             _ => Err(Error::no_field(&self.class_of(value), name)),
         }
+    }
+
+    /// Lets a property or a descriptor of the class take the new value. The answer is whether there is one.
+    pub(crate) async fn set_through_class(
+        &self,
+        value: &Val,
+        name: &str,
+        new: &Val,
+    ) -> Result<bool> {
+        let Some(object) = value.as_object::<Instance>() else {
+            return Ok(false);
+        };
+        let args = Args::new([value.clone(), new.clone()]);
+        if let Some(function) = object.class.setter(name, self) {
+            self.call(&function, "__call__", args).await?;
+        } else if let Some(field) = object.class.descriptor(name, "__set__", self) {
+            self.call(&field, "__set__", args).await?;
+        } else {
+            return Ok(false);
+        }
+        Ok(true)
     }
 
     /// What `for` takes from a value, all at once.
@@ -1400,7 +1495,15 @@ impl World {
             return Ok(order);
         }
         let is_less = |a: Val, b: Val| async move {
-            Ok::<_, Error>(self.call(&a, "__lt__", Args::new([b])).await?.is_true())
+            // A number does not know its order with an amount of money, but the amount does.
+            let is_turned = matches!((&a, &b), (Val::Int(_) | Val::Float(_), Val::Object(_)))
+                && self.has(&b, "__gt__").await;
+            let answer = if is_turned {
+                self.call(&b, "__gt__", Args::new([a])).await?
+            } else {
+                self.call(&a, "__lt__", Args::new([b])).await?
+            };
+            Ok::<_, Error>(answer.is_true())
         };
         if is_less(a.clone(), b.clone()).await? {
             return Ok(Ordering::Less);
@@ -1519,15 +1622,23 @@ impl Wake for Unpark {
 }
 
 /// A type that only a reader of the code needs, such as `typing.Any`.
-struct TypeName(String);
+struct TypeName {
+    text: String,
+    /// The types of `A | B`.
+    args: Option<Val>,
+}
 
 impl Object for TypeName {
     fn class(&self) -> &'static str {
         "typing:Any"
     }
 
+    fn get(&self, name: &str) -> Option<Val> {
+        self.args.clone().filter(|_| name == "__args__")
+    }
+
     fn repr(&self) -> Option<String> {
-        Some(self.0.clone())
+        Some(self.text.clone())
     }
 
     fn has(&self, name: &str) -> bool {
