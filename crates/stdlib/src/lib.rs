@@ -1,0 +1,63 @@
+//! The standard library of Python, as far as the gateway of Hermes uses it.
+//!
+//! The rules name a function of Python by its module, such as `os.path:join`. [`NAMES`] has these functions in Rust, and
+//! a store of live objects ([`ferrmes_objects::World`]) finds them there. Each result is the same as the one of
+//! Python 3.14, and `tests/python.rs` compares them.
+//!
+//! A method of an object is a name too: `pathlib:Path.exists` gets the path as its first argument.
+
+#![allow(dead_code)]
+mod any;
+mod arguments;
+pub mod codec;
+mod collections;
+mod contextlib;
+mod copy;
+mod descriptors;
+pub mod environ;
+mod errors;
+mod fnmatch;
+mod forms;
+mod functools;
+mod io;
+mod iterate;
+mod itertools;
+mod operator;
+mod os;
+mod os_path;
+mod pathlib;
+mod percent;
+mod prelude;
+mod random;
+mod record;
+mod shutil;
+mod stat;
+pub mod sys;
+mod tempfile;
+mod types;
+mod urllib_parse;
+
+use ferrmes_objects::Names;
+
+/// All lists of names, for [`ferrmes_objects::World::new`].
+pub static NAMES: &[Names] = &[
+    collections::NAMES,
+    contextlib::NAMES,
+    copy::NAMES,
+    environ::NAMES,
+    fnmatch::NAMES,
+    functools::NAMES,
+    io::NAMES,
+    itertools::NAMES,
+    operator::NAMES,
+    os::NAMES,
+    os_path::NAMES,
+    pathlib::NAMES,
+    random::NAMES,
+    shutil::NAMES,
+    stat::NAMES,
+    sys::NAMES,
+    tempfile::NAMES,
+    types::NAMES,
+    urllib_parse::NAMES,
+];

@@ -59,6 +59,7 @@ let_underscore_must_use = "deny"
 [workspace.dependencies]
 ferrmes-base = { path = "crates/base" }
 ferrmes-objects = { path = "crates/objects" }
+ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }
@@ -79,8 +80,10 @@ fancy-regex = "0.22.0"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 hmac = "0.13.0"
 indexmap = "2.15.0"
+itertools = "0.16.0"
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 percent-encoding = "2.3.2"
+rand = "0.10.5"
 regex = "1.13.2"
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "time"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
@@ -98,6 +101,8 @@ tracing-subscriber = { version = "0.3.24", default-features = false, features = 
 unicode-normalization = "0.1.26"
 unicode-width = "0.2.3"
 uuid = { version = "1.29.3", features = ["v4", "v5"] }
+uzers = { version = "0.12.2", default-features = false }
+which = "8.0.7"
 
 [lints]
 workspace = true
@@ -116,6 +121,7 @@ ferrmes-clients.workspace = true
 ferrmes-automation.workspace = true
 ferrmes-apps.workspace = true
 ferrmes-relay.workspace = true
+ferrmes-stdlib.workspace = true
 clap.workspace = true
 rustix.workspace = true
 serde_json.workspace = true

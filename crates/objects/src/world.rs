@@ -47,10 +47,58 @@ impl World {
     }
 
     /// `object.name(...)`. The value of an `async` function is its work, see [`World::later`].
-    pub async fn call(&self, object: &Val, name: &str, args: Args) -> Result {
+    ///
+    /// A method of a library can also be a name of its list, such as `pathlib:Path.exists`. It gets the object as its
+    /// first argument. A method that the object has itself ([`Object::has`]) comes first.
+    pub async fn call(&self, object: &Val, name: &str, mut args: Args) -> Result {
+        if let Val::Object(own) = object
+            && own.has(name)
+        {
+            return Arc::clone(own).call(name, args, self).await;
+        }
+        if let Some(Native::Function(method)) = self.find(object.class(), name) {
+            args.items.insert(0, object.clone());
+            return method(args, self).await;
+        }
         match object {
             Val::Object(object) => Arc::clone(object).call(name, args, self).await,
-            _ => Err(Error::no_field("object", name)),
+            _ => Err(Error::no_field(object.class(), name)),
+        }
+    }
+
+    /// `hasattr(object, name)`.
+    pub fn has(&self, object: &Val, name: &str) -> bool {
+        let own = match object {
+            Val::Object(own) => own.has(name) || own.get(name).is_some(),
+            _ => false,
+        };
+        own || self.find(object.class(), name).is_some()
+    }
+
+    /// A method or a field of a class, or of a class that it comes from.
+    fn find(&self, class: &str, name: &str) -> Option<&'static Native> {
+        let own = self.0.natives.get(format!("{class}.{name}").as_str());
+        if let Some(own) = own {
+            return Some(own);
+        }
+        let Some(Native::Class { bases, .. }) = self.0.natives.get(class) else {
+            return None;
+        };
+        bases.iter().find_map(|base| self.find(base, name))
+    }
+
+    /// `object.name`: a field of the object, or one that a library works out ([`Native::Field`]).
+    pub fn get(&self, object: &Val, name: &str) -> Result {
+        let own = match object {
+            Val::Object(own) => own.get(name),
+            _ => None,
+        };
+        if let Some(value) = own {
+            return Ok(value);
+        }
+        match self.find(object.class(), name) {
+            Some(Native::Field(read)) => read(object, self),
+            _ => Err(Error::no_field(object.class(), name)),
         }
     }
 
@@ -68,10 +116,7 @@ impl World {
 
     /// `isinstance(value, class)`, for a class such as `discord:Thread`.
     pub fn is_a(&self, value: &Val, class: &str) -> bool {
-        match value {
-            Val::Object(object) => self.comes_from(object.class(), class),
-            _ => false,
-        }
+        self.comes_from(value.class(), class)
     }
 
     /// `issubclass(class, base)`.
