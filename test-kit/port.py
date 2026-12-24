@@ -4,7 +4,7 @@
 usage: port.py [--asked] FOLDER MODULE...
        port.py FOLDER...
 
-FOLDER is a folder of a package, such as `crates/storage-base/src/base`. Each module gives one file there, and `mod.rs` has
+FOLDER is a folder of a package, such as `crates/storage/src/base`. Each module gives one file there, and `mod.rs` has
 the list of all names (`NAMES`). `cargo fmt` runs over them. A function that the script cannot write stops it, with the
 name and the line. The script leaves out each function that Rust has in another folder, such as a rule. So a function
 that needs other code than Python has gets it there, by hand. `persistence.core.*` is a module with all modules in it.
@@ -217,8 +217,8 @@ class Module:
         self.path = Path(self.real.__file__)
         self.tree = ast.parse(self.path.read_text())
         self.package = name if self.path.name == "__init__.py" else name.rpartition(".")[0]
-        self.functions, self.taken, self.lines = [], set(), {}
-        self.written = {}  # the Rust names of the functions, because a line can ask for one two times
+        self.functions, self.taken = [], set()
+        self.written = {}  # the Rust names of the functions, a line can ask for one two times
 
     def read(self):
         self.walk(self.tree.body, "", None)
@@ -231,13 +231,7 @@ class Module:
         for _, _, code in self.used_functions():
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")
-        made = self.makers()
-        for name, rust, _ in self.functions:
-            if "<locals>" not in name:
-                lines.append(f"    code!({rust_text(name)}, {rust}),")
-            elif name.partition(".<locals>")[0] in made:
-                line = f":{self.lines[rust]}" if name.endswith("<lambda>") else ""
-                lines.append(f"    code!({rust_text(name + line)}, {rust}),")
+        lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in self.functions if "<locals>" not in name]
         lines += ["];", ""]
         return "\n".join(lines)
 
@@ -327,7 +321,6 @@ class Module:
         if node in self.written:
             return self.written[node]
         rust = self.written[node] = self.rust_name(name)
-        self.lines[rust] = node.lineno
         place = len(self.functions)
         self.functions.append(None)
         try:
@@ -1321,7 +1314,7 @@ def leave_out(modules, folder):
     """Leaves out the functions that nobody asks for. All methods of a class stay when somebody names the class, because a
     call does not say the class of its object."""
     texts = [path.read_text() for part in ("crates", "src") for path in (KIT.parent / part).rglob("*.rs")
-             if folder not in path.parents]
+             if folder.resolve() not in path.parents]
     words = set(re.findall(r'"([\w.]+(?::[\w.<>]+)?)"', "\n".join(texts)))
     # The Rust code of a function has the names of the functions that it calls.
     codes, classes = {}, {}
@@ -1384,10 +1377,10 @@ def write(folder, names, done):
 def main():
     folders = [Path(name).resolve() for name in sys.argv[1:] if "/" in name]
     names = [name for name in sys.argv[1:] if "/" not in name]
-    if not folders or names and len(folders) > 1 or names == ["--asked"]:
+    if not folders or names and len(folders) > 1:
         sys.exit(__doc__)
     sys.path.insert(0, str(HERMES))
-    done = pieces.in_rust(without=folders, comments_in=[folder.parent for folder in folders])
+    done = pieces.in_rust(without=folders)
     for folder in folders:
         known = names or re.search(rf"^{re.escape(FROM)}(.*)", (folder / "mod.rs").read_text(), re.MULTILINE)[1].split()
         write(folder, known, done)

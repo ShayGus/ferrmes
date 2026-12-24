@@ -8,7 +8,7 @@ use std::{
 };
 
 use ferrmes_agent::{Agent, Outcome, Wanted, launch};
-use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Native, Val, World};
+use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Native, Val, World, is_method_of_data};
 use ferrmes_stdlib::{atexit, environ};
 use tokio::runtime::Runtime;
 
@@ -16,14 +16,20 @@ use super::{GatewayProblem, pieces};
 
 /// The store with the functions of Rust.
 pub(super) fn world() -> World {
-    let parts = parts().into_iter().filter(|(part, _)| is_here(part));
-    let names = names().chain(parts.flat_map(|(_, names)| names));
+    let parts = parts().into_iter().flat_map(|(part, lists)| {
+        let is_here = move |(name, native): &&(&str, Native)| {
+            is_here(part) || matches!(native, Native::Code(_)) && is_never_left_out(name)
+        };
+        lists.into_iter().flatten().filter(is_here)
+    });
+    let names = names().flatten().chain(parts);
     World::without(is_left_out, names, pieces::with_helpers(), environ::get)
 }
 
 fn names() -> impl Iterator<Item = Names> {
     [
         CONTEXT_NAMES,
+        callback::NAMES,
         hermes::NAMES,
         ferrmes_contracts::NAMES,
         ferrmes_email::NAMES,
@@ -79,8 +85,14 @@ const WITH_THE_GATEWAY: [&str; 7] = [
     "logging.handlers",
 ];
 
-/// Whether the Python program has this module of Hermes with its functions and values.
-fn is_left_out(module: &str) -> bool {
+/// Whether the store runs this function, also when the Python program has its module. Python cannot find a function
+/// that another function made (`<locals>`) by its name.
+fn is_never_left_out(name: &str) -> bool {
+    name.contains("<locals>") || is_method_of_data(name)
+}
+
+/// Whether the Python program has this module or function of Hermes.
+fn is_left_out(name: &str) -> bool {
     static PART_OF: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
         let names = parts().into_iter().flat_map(|(part, lists)| {
             let functions = lists.into_iter().flatten();
@@ -90,10 +102,12 @@ fn is_left_out(module: &str) -> bool {
         });
         names.collect()
     });
+    let module = name.split(':').next().unwrap_or_default();
     let is_of_gateway = ["gateway", "tui_gateway", "plugins"]
         .contains(&module.split('.').next().unwrap_or_default());
     chosen() != "all"
         && !is_of_gateway
+        && !is_never_left_out(name)
         && !WITH_THE_GATEWAY.contains(&module)
         && !PART_OF.get(module).is_some_and(|part| is_here(part))
 }
@@ -170,6 +184,9 @@ fn run_gateway(runtime: &Runtime, arguments: Vec<OsString>, wanted: Wanted) -> R
     world.block_on(runtime, work).map(drop)
 }
 
+#[cfg(test)]
+mod alone;
+mod callback;
 #[cfg(test)]
 mod cases;
 mod hermes;

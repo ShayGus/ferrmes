@@ -54,6 +54,9 @@ use super::rules::Rule;
 
 pub use main::media::wave_length;
 
+/// The functions around a delivery that count it. They are in a module that the gateway shares with the agent.
+pub static OF_HELPERS: &[&[Rule]] = &[metrics::RULES];
+
 pub static RULES: &[&[Rule]] = &[
     agents::bounds::RULES,
     agents::chosen::RULES,
@@ -89,7 +92,6 @@ pub static RULES: &[&[Rule]] = &[
     main::status::RULES,
     main::watchdog::RULES,
     mcp::RULES,
-    metrics::RULES,
     open::RULES,
     plugins::admit::RULES,
     plugins::keyless::RULES,
