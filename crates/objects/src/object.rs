@@ -25,6 +25,20 @@ pub trait Object: Any + Send + Sync {
         false
     }
 
+    /// `del object.name`. `false` means that there is no such field.
+    fn remove(&self, _name: &str) -> bool {
+        false
+    }
+
+    /// The same as [`Self::get`] for a field that needs work, such as a property of a class of Hermes.
+    fn look<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        _world: &'a World,
+    ) -> BoxFuture<'a, Result<Option<Val>>> {
+        Box::pin(async move { Ok(self.get(name)) })
+    }
+
     /// Whether the object has this method, for `hasattr` and for a method that Hermes gives to another function.
     fn has(&self, _name: &str) -> bool {
         false
@@ -49,6 +63,17 @@ pub trait Object: Any + Send + Sync {
 
     /// `repr(object)`. `None` means the usual text too.
     fn repr(&self) -> Option<String> {
+        None
+    }
+
+    /// Whether the object is in the Python program with the agent.
+    fn is_outside(&self) -> bool {
+        false
+    }
+
+    /// How the Python program makes the same object, for a plugin: a function, such as `telegram:Update.de_json`, and its
+    /// arguments.
+    fn in_python(&self) -> Option<(String, Args)> {
         None
     }
 
@@ -124,20 +149,27 @@ impl Args {
     }
 }
 
+/// The Rust function behind a name.
+pub type Function = for<'a> fn(Args, &'a World) -> BoxFuture<'a, Result>;
+
 /// A name of a module that is Rust. Each package gives a list of its names.
 pub enum Native {
     /// A function, such as `asyncio:sleep`.
-    Function(for<'a> fn(Args, &'a World) -> BoxFuture<'a, Result>),
+    Function(Function),
     /// A class. `bases` are the classes that it comes from, the nearest first, without `builtins:object`. `make` is
     /// its constructor.
     Class {
         bases: &'static [&'static str],
-        make: for<'a> fn(Args, &'a World) -> BoxFuture<'a, Result>,
+        make: Function,
     },
     /// A class of errors, with the classes that it comes from.
     Error(&'static [&'static str]),
-    /// Another value, such as `signal:SIGTERM`.
+    /// Another value, such as `signal:SIGTERM`. The store makes it one time.
     Value(fn() -> Val),
+    /// A field of a class that needs a call, such as `pathlib:PurePath.parent`.
+    Field(fn(&Val, &World) -> Result),
+    /// A second name for another name of the lists.
+    Same(&'static str),
 }
 
 /// The names of a package: `("telegram:Bot", Native::Class { .. })`.
