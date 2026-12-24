@@ -10,6 +10,7 @@ use std::{
 };
 
 use clap::{Args, Parser, Subcommand};
+use tokio::runtime::Runtime;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::{
     Layer, filter::dynamic_filter_fn, layer::SubscriberExt, util::SubscriberInitExt,
@@ -88,10 +89,17 @@ impl Cli {
 
     /// Runs the gateway until it ends.
     ///
+    /// It is not `async`, because a program that waits for a future of this library gets all the code of that future
+    /// a second time, and the release build then needs more than 16 GB of memory.
+    ///
     /// # Errors
     ///
     /// Returns a [`GatewayError`] when the gateway cannot start.
-    pub async fn run(self) -> Result<ExitStatus, GatewayError> {
+    pub fn run(self, runtime: &Runtime) -> Result<ExitStatus, GatewayError> {
+        runtime.block_on(self.serve())
+    }
+
+    async fn serve(self) -> Result<ExitStatus, GatewayError> {
         let own_lines = tracing_subscriber::fmt::layer()
             .with_writer(io::stderr)
             .with_ansi(false)

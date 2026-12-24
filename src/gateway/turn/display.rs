@@ -445,7 +445,7 @@ impl<'a> Place<'a> {
         let future: Value = opens_thread.then(|| str_of(&future)).into();
         let metadata = "_thread_metadata_for_progress";
         let args = (source, message, &thread, &future);
-        let place = run.make(metadata, &args).await?;
+        let place = run.make(metadata, args).await?;
         let mark = run.other("gateway.run:_non_conversational_metadata");
         let mut place: Value = mark
             .call_named("", [place], json!({"platform": platform}))
@@ -473,7 +473,7 @@ impl<'a> Place<'a> {
         let status = if is_anchored && has_thread && has_message {
             json!({"thread_id": thread, "reply_to_message_id": message})
         } else {
-            run.call(metadata, &args).await?
+            run.call(metadata, args).await?
         };
         Ok((place, answers.then(|| message.clone()), status))
     }

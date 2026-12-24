@@ -71,6 +71,12 @@ tui_gateway.compute_host:ComputeHost._control_ack	It needs an open chat of the o
 tui_gateway.compute_host:ComputeHost._emit_turn_activity	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.compute_host:ComputeHost._ensure_server_session	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.compute_host:ComputeHost._guarded	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.compute_host:ComputeHost._handle_control	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.compute_host:ComputeHost._handle_interrupt	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.compute_host:ComputeHost._handle_reload_mcp	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.compute_host:ComputeHost._handle_respond	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.compute_host:ComputeHost._handle_shutdown	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.compute_host:ComputeHost._handle_turn_start	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.compute_host:ComputeHost._heartbeat_loop	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.compute_host:ComputeHost._live_turns	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.compute_host:ComputeHost._parent_guard_loop	It needs an open chat of the older server, and a gateway has none there.
@@ -82,6 +88,7 @@ tui_gateway.compute_host:ComputeHost.close	It needs an open chat of the older se
 tui_gateway.compute_host:ComputeHost.emit	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.compute_host:ComputeHost.flush_all_sessions	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.compute_host:ComputeHost.handle_frame	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.compute_host:ComputeHost.shutdown	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.compute_host:_HostTransport.__init__	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.compute_host:_HostTransport.close	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.compute_host:_HostTransport.write	It needs an open chat of the older server, and a gateway has none there.
@@ -130,6 +137,7 @@ tui_gateway.event_publisher:WsPublisherTransport.__init__	Only tests of Hermes c
 tui_gateway.event_publisher:WsPublisherTransport._drain	Only tests of Hermes call it, or a program that is no gateway.
 tui_gateway.event_publisher:WsPublisherTransport.close	Only tests of Hermes call it, or a program that is no gateway.
 tui_gateway.event_publisher:WsPublisherTransport.write	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.event_replay:forget_session	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.event_replay:reset_replay_state	Only tests of Hermes call it, or a program that is no gateway.
 tui_gateway.free_tier_task_done:is_clean_task	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.free_tier_task_done:note_task_done	It needs an open chat of the older server, and a gateway has none there.
@@ -207,6 +215,9 @@ tui_gateway.methods_config_set:_toggle_setters	It needs an open chat of the olde
 tui_gateway.methods_config_set:_word	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.methods_config_set:_word_setters	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.methods_config_set:_write_display_sections	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.methods_connectors:_connector_owner_matches	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.methods_connectors:_session_connector_gate	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.methods_connectors:_session_connector_rpc	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.methods_groups:_.groups.approve	Only the older server alone answers groups.approve.
 tui_gateway.methods_groups:_.groups.attachment.download	Only the older server alone answers groups.attachment.download.
 tui_gateway.methods_groups:_.groups.attachment.upload	Only the older server alone answers groups.attachment.upload.
@@ -687,26 +698,36 @@ tui_gateway.session_lifecycle:_claim_active_session_slot	It needs an open chat o
 tui_gateway.session_lifecycle:_close_session_by_id	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_close_session_rpc	Only the older server alone answers session.close.
 tui_gateway.session_lifecycle:_detached_lease_holder	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.session_lifecycle:_end_unless_ledger_busy	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_ensure_active_session_slot	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.session_lifecycle:_finalize_session	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_hold_transcript_claim	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_install_borrowed_lease	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_interrupt_session_turn	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.session_lifecycle:_is_gateway_owned_source	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_lease_metadata	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.session_lifecycle:_lease_retry	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_lifecycle_own_sid	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_lock_vault_managers	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.session_lifecycle:_notify_session_boundary	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_other_runtime_lease_guard	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.session_lifecycle:_pop_session_by_id	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_reattach_refusal	Only the older server alone answers onboarding.start, prompt.submit and more.
 tui_gateway.session_lifecycle:_rebind_live_transport	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_reclaim_idle_released_lease	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.session_lifecycle:_release_active_session_slot	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_release_deferred_active_session_lease	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_release_hosted_room_turn_slot	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_require_transcript_owner	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.session_lifecycle:_schedule_ws_orphan_reap	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_session_has_active_delegations	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_session_holds_transcript_claim	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_session_turn_admission	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_settle_isolated_turn_before_close	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_start_session_work	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_take_over_detached_runtime_lease	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.session_lifecycle:_teardown_popped_session	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.session_lifecycle:_teardown_session	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_transcript_claim	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_transfer_active_session_slot	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_lifecycle:_ws_orphan_turn_activity_is_fresh	It needs an open chat of the older server, and a gateway has none there.
@@ -765,10 +786,13 @@ tui_gateway.session_notifications:_session_process_owners	It needs an open chat 
 tui_gateway.session_notifications:_start_notification_poller	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_notifications:_wire_desktop_sinks	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_reaper:_cache_expiry_job	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.session_reaper:_cache_expiry_submit	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.session_reaper:_cache_expiry_worker	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_reaper:_compact_before_cache_expiry	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_reaper:_compact_then_close	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_reaper:_offload_expired_cache	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_reaper:_schedule_session_cap_enforcement	Only the older server alone answers onboarding.start, session.branch_stored and more.
+tui_gateway.session_reaper:_session_has_pending_flush	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_reaper:_session_is_evictable	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_reaper:_session_is_lru_evictable	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.session_reaper:_session_is_reapable	It needs an open chat of the older server, and a gateway has none there.
@@ -858,8 +882,12 @@ tui_gateway.session_workdir:_workspace_cwd	Only the older server alone answers s
 tui_gateway.session_workdir:_write_submit_user_row	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.side_attachments:check_session_files	Only the older server alone answers prompt.background, prompt.btw.
 tui_gateway.side_attachments:parse_side_attachments	Only the older server alone answers prompt.background, prompt.btw.
+tui_gateway.slash_worker:SkillSlashRefused.__init__	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.slash_worker:_prepare_slash_worker_runtime	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.slash_worker:_refuse_skill_slash	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.slash_worker:_reply	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.slash_worker:_run	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.slash_worker:_slash_base	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.slash_worker:_start_legacy_parent_watchdog	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.slash_worker:_sw_log	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.slash_worker:main	It needs an open chat of the older server, and a gateway has none there.
@@ -880,6 +908,7 @@ tui_gateway.synthetic_turn:SyntheticHeavyAgent.__init__	It needs an open chat of
 tui_gateway.synthetic_turn:SyntheticHeavyAgent._has_stream_consumers	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.synthetic_turn:SyntheticHeavyAgent._parse_spec	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.synthetic_turn:SyntheticHeavyAgent.clear_interrupt	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.synthetic_turn:SyntheticHeavyAgent.interrupt	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.synthetic_turn:SyntheticHeavyAgent.run_conversation	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.synthetic_turn:maybe_build_synthetic_agent	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.synthetic_turn:synth_turn_armed	It needs an open chat of the older server, and a gateway has none there.
@@ -919,9 +948,15 @@ tui_gateway.turn_marker:_writer_identity	It needs an open chat of the older serv
 tui_gateway.turn_marker:clear_turn_marker	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.turn_marker:read_turn_marker	Only the older server alone answers onboarding.start, session.resume.
 tui_gateway.turn_marker:record_turn_start	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.user_device_sidecar:SidecarDeviceRoute.request	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.user_device_sidecar:_declared	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.user_device_sidecar:_peers	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.user_device_sidecar:agent_is_stale	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.user_device_sidecar:bind	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.user_device_sidecar:build_scope	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.user_device_sidecar:declares_device	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.user_device_sidecar:note	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.user_device_sidecar:release	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.user_device_sidecar:sync_agent	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.user_messages:agent_init_failed_message	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.user_messages:resume_failed_message	Only the older server alone answers onboarding.start, session.resume.

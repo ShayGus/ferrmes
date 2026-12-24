@@ -94,7 +94,7 @@ pub(in crate::gateway::automation) const RULES: &[Rule] = &[
     flow!(
         "gateway.session_runtime_workers:uncounted_runtime_work_units",
         |call| async {
-            let pid: Value = call.get("$PID").unwrap_or_default();
+            let pid: Value = call.get("$HERE").unwrap_or_default();
             all_units(&Live::argument(call, "runner"), &pid).await
         }
     )

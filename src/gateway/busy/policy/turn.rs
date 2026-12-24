@@ -243,6 +243,7 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
                 .await?;
             let is_same =
                 |name: &str, value: &str| known.get(name).and_then(Value::as_str) == Some(value);
+            let folder: String = policy.field("cwd").await?;
             if is_same("cwd", &folder) && is_same("cwd_source", "session") {
                 return Ok(()); // the agent can have changed to another folder, and that stays
             }

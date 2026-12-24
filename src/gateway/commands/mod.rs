@@ -62,7 +62,7 @@ mod retire;
 mod retry;
 mod rollback;
 mod save;
-mod server;
+pub(super) mod server;
 mod settings;
 mod status;
 pub(super) mod step;
@@ -222,6 +222,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     usage::RULES,
     voice::RULES,
     watch::OF_ALIVE,
+    watch::OF_CHATS,
     watch::OF_FILES,
     watch::OF_IDLE,
     watch::OF_NOTICES,

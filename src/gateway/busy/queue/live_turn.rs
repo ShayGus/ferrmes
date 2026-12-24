@@ -167,7 +167,7 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
                 let known = (&gateway, &owner);
                 if !gateway.function::<bool>(TRY, &known).await? {
                     let again = "gateway.session_native_recovery_routes:_retry_recovery";
-                    let again = gateway.other(again).later("", &known).await?;
+                    let again = gateway.other(again).later("", known).await?;
                     let task = gateway
                         .other("asyncio:create_task")
                         .later("", [again])

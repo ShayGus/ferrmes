@@ -238,12 +238,14 @@ pub(super) fn pressure(free: &Value, all: &Value) -> &'static str {
         .map_or("ok", |(name, ..)| name)
 }
 
-/// The time of a text in a file of Hermes.
+/// The time of a text in a file of Hermes. It is `gateway.memory_status:_parse_iso` of Hermes.
 pub(super) fn time(text: &Value) -> Option<DateTime<Utc>> {
     Moment::from_iso(text.as_str()?).map(Moment::utc)
 }
 
-/// The part `memory` of `/api/status`.
+/// The part `memory` of `/api/status`. It has in it `gateway.memory_status:_read_state_files` of Hermes,
+/// `gateway.memory_status:_prior_watchdog_flags` of Hermes, `gateway.memory_status:_mb` of Hermes
+/// and `gateway.memory_status:_nonneg_int` of Hermes.
 fn status(home: &Path) -> Value {
     const NEWEST: f64 = 150.0;
     let beat = read_object(&ledger::beat_path(home)).unwrap_or_default();

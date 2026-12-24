@@ -320,7 +320,13 @@ fn text_of(value: &Value) -> Option<&str> {
 }
 
 /// The bytes in a text, with or without the start of a `data:` address. A text that is too long is not decoded.
-async fn payload(any: &Live<'_>, raw: &str, form: &Regex, most: usize, label: &str) -> Step<Bytes> {
+pub(super) async fn payload(
+    any: &Live<'_>,
+    raw: &str,
+    form: &Regex,
+    most: usize,
+    label: &str,
+) -> Step<Bytes> {
     /// Python takes a last sign with more bits than the file needs.
     const AS_PYTHON: GeneralPurpose = GeneralPurpose::new(
         &STANDARD,
@@ -354,7 +360,7 @@ async fn payload(any: &Live<'_>, raw: &str, form: &Regex, most: usize, label: &s
 }
 
 /// `Path(text).name`.
-fn last_name(path: &str) -> &str {
+pub(super) fn last_name(path: &str) -> &str {
     let mut parts = path.split('/');
     parts
         .rfind(|part| !matches!(*part, "" | "."))
@@ -362,7 +368,7 @@ fn last_name(path: &str) -> &str {
 }
 
 /// A name without its end, and the end, such as `.txt`. A dot at the start of a name begins no end.
-fn split_end(name: &str) -> (&str, &str) {
+pub(super) fn split_end(name: &str) -> (&str, &str) {
     let start = name.len() - name.trim_start_matches('.').len();
     let dot = name[start..]
         .rfind('.')
@@ -550,7 +556,7 @@ impl Wanted {
         };
         let (source, name) = match found {
             Some(found) => found,
-            None => self.source_of_the_request(chat).await?,
+            None => self.sent_bytes(chat).await?,
         };
         let target = copy(chat, &source, &name).await;
         if let Source::File(file) = &source {
@@ -610,7 +616,7 @@ impl Wanted {
     }
 
     /// The bytes that came with the request, and a name for them.
-    async fn source_of_the_request<'a>(&self, chat: &Live<'a>) -> Step<(Source<'a>, String)> {
+    async fn sent_bytes<'a>(&self, chat: &Live<'a>) -> Step<(Source<'a>, String)> {
         if !is_true(&self.data_url) {
             let text = "file not found on gateway and no data_url provided";
             return Err(HermesError::new("builtins:ValueError", text));

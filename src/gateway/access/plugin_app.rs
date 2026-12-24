@@ -202,7 +202,7 @@ async fn is_open(this: &Live<'_>, connection: &Live<'_>) -> Done<bool> {
 /// Starts the app. An old connection cannot bring messages any more after a new start.
 async fn connect(this: &Live<'_>, is_again: &Value) -> Done<bool> {
     let connection = must(this.made_by("builtins:object", ()).await?)?;
-    this.set("_connection", &json!(connection)).await?;
+    this.set("_connection", json!(connection)).await?;
     let known = json!({"self": this, "connection": connection});
     let dispatch = this.callback(DISPATCH, known.clone(), &["message"]).await?;
     let report = this.callback(REPORT, known, &["reason"]).await?;

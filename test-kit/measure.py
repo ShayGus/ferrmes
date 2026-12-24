@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Measures a gateway: the time of its start, its memory, and the time and the work for each answer.
 
-usage: measure.py [-n RUNS] [-m MESSAGES] [--telegram] COMMAND...
-       measure.py --calls [-m MESSAGES] [--telegram] FERRMES
+usage: measure.py [-n RUNS] [-m MESSAGES] [--telegram | --http] COMMAND...
+       measure.py --calls [-m MESSAGES] [--telegram | --http] FERRMES
 
 example: measure.py test-kit/venv/bin/hermes target/release/ferrmes
 
-`--calls` prints which functions cost messages between Python and Rust for one answer. A function that needs 5 or more
+`--calls` prints which functions cost messages between Python and Rust for one answer. A function that needs 2 or more
 belongs in `src/gateway/rules/often.rs`. The messages come from the `hermes` command, or with `--telegram` from a person
-in Telegram, whose way through the gateway is much longer.
+in Telegram, whose way through the gateway is much longer, or with `--http` from a program that uses the HTTP API.
 
 The model server answers at once, so the time of an answer is the time of the gateway and of its agent. The memory is
 the one of all processes of the gateway (`Pss` of Linux, where a shared page counts once). The commands take turns, so
@@ -27,7 +27,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "oracle"))
 from telegram import Telegram  # noqa: E402
-from world import World  # noqa: E402
+from world import World  # noqa: E402  (it adds the folder of the false model server)
+from cases_apps import free_port, request  # noqa: E402
 
 REPLIES = {"Hello": {"text": "An answer with some words."}}
 TICKS = os.sysconf("SC_CLK_TCK")
@@ -91,6 +92,24 @@ class InTelegram(Command):
     def close(self):
         super().close()
         self.telegram.close()
+
+
+class OverHttp(Command):
+    """A program asks through the HTTP API."""
+
+    def __init__(self, command, env=()):
+        self.port, key = free_port(), "key-for-the-measurement-1234567890"
+        self.headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+        api = {"enabled": True, "extra": {"host": "127.0.0.1", "port": self.port, "key": key}}
+        self.world = World([command], REPLIES, env=env, config=f"platforms: {json.dumps({'api_server': api})}\n")
+
+    def talk(self):
+        pass
+
+    def ask(self, number):
+        question = {"model": "hermes-agent", "messages": [{"role": "user", "content": f"Hello {number}"}]}
+        answer = request(self.port, "POST", "/v1/chat/completions", json.dumps(question), **self.headers)
+        assert "An answer" in str(answer), answer
 
 
 def processes(world):
@@ -162,8 +181,9 @@ def calls(way, command, messages):
                     before = len(log.read_text().splitlines())
             count = collections.Counter(log.read_text().splitlines()[before:])
     print(f"{count.total() / messages:8.1f} for one answer")
-    for name, number in count.most_common(30):
-        print(f"{number / messages:8.1f} {name}")
+    for name, number in count.most_common():
+        if number >= messages:
+            print(f"{number / messages:8.1f} {name}")
 
 
 def main():
@@ -173,6 +193,7 @@ def main():
     parser.add_argument("commands", nargs="+", type=os.path.abspath)
     parser.add_argument("--calls", action="store_true", help="print what goes between Python and Rust")
     parser.add_argument("--telegram", dest="way", action="store_const", const=InTelegram, default=Command)
+    parser.add_argument("--http", dest="way", action="store_const", const=OverHttp, default=Command)
     options = parser.parse_args()
     if options.calls:
         return calls(options.way, options.commands[0], options.m)

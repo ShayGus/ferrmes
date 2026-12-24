@@ -78,6 +78,16 @@ OF_THE_GATEWAY = {
     "gateway.windows_proactor_accept": (WINDOWS, "dropped_peer GuardedAccept.__init__ GuardedAccept.__call__ "
                                         "GuardedAccept._issue_accept"),
 }
+# Only code for a turn or for an open chat uses these: the agent for the tests of Hermes, the computer of the person that
+# an open chat uses, the program for `/` commands, and the requests about the apps of an open chat.
+FOR_A_CHAT = {
+    "synthetic_turn", "user_device_sidecar", "slash_worker", "methods_connectors:_session_connector_rpc",
+    "methods_connectors:_session_connector_gate", "methods_connectors:_connector_owner_matches",
+}
+# The older server fills these tables only for a chat that is open or was open.
+CHAT_TABLES = {"_sessions", "_deferred_active_session_leases", "_deferred_active_session_lease_ages"}
+# These answer a list of open chats.
+LIST_CHATS = {"_detach_transport_from_sessions", "_cache_expiry_candidates", "_reaper_session_snapshot"}
 # These answer `session, error`, and the error is always there without an open chat.
 ASK_FOR_CHAT = {"_sess", "_sess_nowait", "_sess_building"}
 # Here `session` is a row of the list of stored chats, and `_sessions` has the logins of tool servers.
@@ -98,11 +108,13 @@ class NoChat:
     def is_chats(node):
         """Whether this is the empty table of the open chats, or a list of what is in it."""
         if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id in LIST_CHATS:
+                return True
             if isinstance(node.func, ast.Name) and node.func.id in ("list", "sorted", "tuple", "dict", "set") and node.args:
                 return NoChat.is_chats(node.args[0])
             return isinstance(node.func, ast.Attribute) and node.func.attr in ("items", "values", "keys", "copy") \
                 and NoChat.is_chats(node.func.value)
-        return isinstance(node, ast.Name) and node.id == "_sessions" \
+        return isinstance(node, ast.Name) and node.id in CHAT_TABLES \
             or isinstance(node, ast.Attribute) and node.attr == "_sessions"
 
     def is_none(self, node):
@@ -421,9 +433,10 @@ def read(path, parts, requests):
         if isinstance(node, ast.ClassDef):
             loads = words([part for part in node.body if not isinstance(part, FUNCTIONS)], known)
             # What the class itself calls runs when Python loads the module.
-            names = [part.name for part in node.body if isinstance(part, FUNCTIONS) and part.name not in loads]
+            stops = NO_CHAT if last in FOR_A_CHAT else NOT_FOLLOWED.get(node.name, "")
+            names = [part.name for part in node.body if isinstance(part, FUNCTIONS) and (stops or part.name not in loads)]
             names = [f"{module}:{node.name}.{name}" for name in names]
-            add([node.name, f"{module}:{node.name}"], Part(names, whole, whole, NOT_FOLLOWED.get(node.name, "")))
+            add([node.name, f"{module}:{node.name}"], Part(names, whole, whole, stops))
             continue
         runs = whole if last in OTHER_SESSIONS else words([trimmed(node)], meaning)
         if request := method(node).partition("_.")[2]:
@@ -437,6 +450,7 @@ def read(path, parts, requests):
         chat, needs = takes_chat(node)
         short, stops = [node.name, f"{module}:{node.name}"], NO_CHAT if needs and last not in WITH_STORED_CHATS else ""
         stops = PROGRAMS.get(module, stops) if node.name == "main" else stops
+        stops = NO_CHAT if {last, f"{last}:{node.name}"} & FOR_A_CHAT else stops
         add(short, Part([f"{module}:{node.name}"], runs, whole, stops))
         if chat:
             runs = words([trimmed(node)], meaning, new=chat)

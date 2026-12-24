@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::{files, hermes, put, server, sessions_of_program};
 use crate::gateway::{
@@ -32,6 +32,28 @@ pub(super) const RULES: &[Rule] = &[
             homes(&any).await.map(|homes| json!(homes))
         }
     ),
+    function!("tui_gateway.methods_display:_display_snapshot", |call| {
+        state(&Live::name(&call, "bots.desktop.runtime:status")).await
+    }),
+    function!(
+        "tui_gateway.methods_display:_install_lease_listener",
+        |call| {
+            let any = Live::name(&call, "tui_gateway.server:_lease_listener_installed");
+            listen(&any).await.map(|()| Value::Null)
+        }
+    ),
+    function!(ON_CHANGE, |call| {
+        let (key, lease): (Value, _) = (call.get("profile_key")?, Live::argument(&call, "lease"));
+        let tell = server(&lease, "_broadcast_global_event");
+        match message(&key, &lease).await {
+            Ok(message) => tell.call::<Value>("", ("display.lease", message)).await,
+            Err(error) => Err(error),
+        }
+    }),
+    function!("tui_gateway.methods_display:_.display.status", |call| {
+        let (id, any): (Value, _) = (call.get("rid")?, Live::argument(&call, "params"));
+        show(&any, &id).await
+    }),
     Rule::plain("tui_gateway.methods_display_watch:_mtime", &[], |call| {
         let path: HermesPath = call.get("path")?;
         Some(files::changed(&path.path).into())
@@ -61,6 +83,55 @@ pub(super) const RULES: &[Rule] = &[
         |call| { look_at_leases(&Live::name(&call, "tui_gateway.server:_lease_mtimes")).await }
     ),
 ];
+
+const ON_CHANGE: &str = "tui_gateway.methods_display:_install_lease_listener.<locals>._on_change";
+
+/// The screen of the bot in this profile, and who has it.
+async fn state(status: &Live<'_>) -> Step<Value> {
+    let state: Map<String, Value> = status.part_of("", ()).await?.call("as_dict", ()).await?;
+    let lease = status
+        .other("bots.desktop.lease:get")
+        .part_of("", ())
+        .await?;
+    let lease: Value = status
+        .function("bots.desktop.lease:public_view", [lease])
+        .await?;
+    let key: Value = status
+        .function("hermes_constants:hermes_home_key", ())
+        .await?;
+    let mut state = Value::Object(state);
+    state["lease"] = lease;
+    state["profile_key"] = key;
+    Ok(state)
+}
+
+/// Tells the clients when a person or a bot takes the screen.
+async fn listen(installed: &Live<'_>) -> Step<()> {
+    if installed.call("is_set", ()).await? {
+        return Ok(());
+    }
+    let names = ["profile_key", "lease"];
+    let tell = installed.callback(ON_CHANGE, json!({}), &names).await?;
+    installed
+        .function::<Value>("bots.desktop.lease:on_change", [tell])
+        .await?;
+    // It is set only now. After a failed import the next request tries again.
+    installed.call("set", ()).await
+}
+
+async fn show(any: &Live<'_>, id: &Value) -> Step<Value> {
+    server(any, "_install_lease_listener")
+        .call::<Value>("", ())
+        .await?;
+    let state = server(any, "_display_snapshot").call::<Value>("", ()).await;
+    Ok(match except(state)? {
+        Ok(state) => json!({"jsonrpc": "2.0", "id": id, "result": state}),
+        Err(error) => {
+            let code: i64 = server(any, "_DISPLAY_ERR").field("").await?;
+            json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": error.text()}})
+        }
+    })
+}
 
 async fn homes(any: &Live<'_>) -> Step<Vec<HermesPath>> {
     let own: Value = server(any, "_hermes_home").field("").await?;

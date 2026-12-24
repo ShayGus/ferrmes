@@ -31,7 +31,9 @@ pub(super) const RULES: &[Rule] = &[
     function!(SHOW, |call| {
         let any = Live::name(&call, "agent.i18n:t");
         let key: String = call.get("key")?;
-        let values = call.others(&["key", "default"]);
+        // From the function of Hermes they come as one dictionary.
+        let values = call.get("values");
+        let values = values.unwrap_or_else(|| call.others(&["key", "default"]));
         text(&any, &key, values.into()).await
     }),
     function!(
