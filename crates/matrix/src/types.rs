@@ -13,6 +13,25 @@ fn same(args: &Args) -> Result {
     Ok(args.need(0, "object")?.to_text().into())
 }
 
+/// Hermes gives these names to its own module for Matrix.
+macro_rules! in_hermes {
+    ($($name:literal)*) => {
+        &[$((
+            concat!("plugins.platforms.matrix.adapter:", $name),
+            Native::Same(concat!("mautrix.types:", $name)),
+        )),*]
+    };
+}
+
+pub(crate) const IN_HERMES: Names = in_hermes!(
+    "ContentURI" "EventID" "RoomID" "UserID"
+    "EventType.ROOM_MESSAGE" "EventType.REACTION" "EventType.ROOM_ENCRYPTED"
+    "EventType.ROOM_ENCRYPTION" "EventType.ROOM_NAME"
+    "PresenceState.ONLINE" "PresenceState.OFFLINE" "PresenceState.UNAVAILABLE"
+    "RoomCreatePreset.PRIVATE" "RoomCreatePreset.PUBLIC" "RoomCreatePreset.TRUSTED_PRIVATE"
+    "TrustState.UNVERIFIED"
+);
+
 pub(crate) const NAMES: Names = &[
     ("mautrix.types:ContentURI", TEXT),
     ("mautrix.types:EventID", TEXT),

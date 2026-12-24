@@ -1246,6 +1246,10 @@ impl World {
             let args = Args::new([name.into(), new]);
             return self.call(value, "__setattr__", args).await.map(drop);
         }
+        if let Some(library) = value.as_object::<Library>() {
+            lock(&self.0.values).insert(format!("{}:{name}", library.0), new);
+            return Ok(());
+        }
         match value {
             Val::Object(object) if object.set(name, new) => Ok(()),
             _ => Err(Error::no_field(&self.class_of(value), name)),

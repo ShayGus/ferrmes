@@ -44,6 +44,9 @@ pub const NAMES: Names = &[
             make: |_, _| Box::pin(async { Ok(Val::object(Intents(Cell::new(0)))) }),
         },
     ),
+    // The places of the classes in the Python library.
+    ("discord.flags:Intents", Native::Same("discord:Intents")),
+    ("discord.message:Message", Native::Same("discord:Message")),
     // The codec for sound is in the Rust client itself.
     (
         "discord:opus.is_loaded",

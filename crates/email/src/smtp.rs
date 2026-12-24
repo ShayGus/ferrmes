@@ -18,7 +18,7 @@ use md5::Md5;
 use tokio::sync::Mutex as Turn;
 
 use crate::{
-    draft::Draft,
+    draft::{Draft, Mail},
     names::{Made, no_method, only_ascii, trust, wrong_type},
     wire::{Place, cause},
 };
@@ -136,8 +136,10 @@ impl Sender {
 
     /// The steps of `smtp.send`, but each of them has its own error in Python.
     async fn send(&self, smtp: &mut AsyncSmtpConnection, mail: &Draft) -> Result {
-        let mail = mail.message()?;
-        let (people, text) = (mail.envelope(), mail.formatted());
+        let Mail {
+            envelope: people,
+            text,
+        } = mail.message()?;
         let mut about = Vec::new();
         let mut addresses = people.from().into_iter().chain(people.to());
         if !addresses.all(|address| AsRef::<str>::as_ref(address).is_ascii()) {
