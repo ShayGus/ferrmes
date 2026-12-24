@@ -6,6 +6,7 @@
 - Judge a ported part with `test-kit/`. Read `test-kit/README.md` first. Use `quick.sh` while you work and `full.sh` only for milestones. Never change a list, a result or a recorded session just to make the port pass.
 - Hermes stores text that can contain half of a surrogate pair. A Rust `String` cannot hold it, so keep such text as raw data. Frames for a client and messages of a chat are different: Hermes puts U+FFFD in place of each half (`_sanitize_ws_text`, `_encode_content`), and so does the port.
 - When you copy text or code from Hermes, keep its MIT notice.
+- When a behavior has no saved answer of Hermes yet, run Hermes once while you write the code, save its answer in the repository, and compare with it in `cargo test`. The gate (no-mistakes) does not run Hermes.
 - Use the pinned stable toolchain, edition 2024 and current syntax. Change the pin in `rust-toolchain.toml` only in a tested pull request. CI installs the same pin.
 
 ## Project boundaries
