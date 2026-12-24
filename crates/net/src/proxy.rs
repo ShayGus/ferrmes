@@ -1,6 +1,6 @@
 //! Through which proxy a request goes.
 
-use std::{net::IpAddr, str::FromStr};
+use std::{collections::HashMap, net::IpAddr, str::FromStr};
 
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use url::Url;
@@ -143,28 +143,49 @@ impl Proxies {
     }
 }
 
+/// `urllib.request.getproxies_environment`: the values of the variables `<name>_proxy`. One in small letters wins, also
+/// when it is empty. A CGI program gets a header of the client as `HTTP_PROXY`.
+#[must_use]
+pub fn all_in_environment(variables: &[(String, String)]) -> HashMap<String, String> {
+    let named = |(name, value): &(String, String)| {
+        let start = name.len().checked_sub("_proxy".len())?;
+        let (start, end) = name.split_at_checked(start)?;
+        let is_proxy = end.eq_ignore_ascii_case("_proxy") && !start.is_empty();
+        is_proxy.then(|| (start.to_lowercase(), end == "_proxy", value.clone()))
+    };
+    let (small, large): (Vec<_>, Vec<_>) = variables
+        .iter()
+        .filter_map(named)
+        .partition(|(_, is_small, _)| *is_small);
+    let mut found: HashMap<_, _> = large
+        .into_iter()
+        .map(|(name, _, value)| (name, value))
+        .collect();
+    if variables.iter().any(|(name, _)| name == "REQUEST_METHOD") {
+        found.remove("http");
+    }
+    found.extend(small.into_iter().map(|(name, _, value)| (name, value)));
+    found.retain(|_, value| !value.is_empty());
+    found
+}
+
 /// `urllib.request.getproxies` and the rules of each library for it.
 pub(super) fn in_environment(
     library: Library,
     url: &Url,
     read: impl Fn(&str) -> Option<String>,
 ) -> Option<String> {
-    // A small letter wins, also when it is empty. A CGI program gets a header of the client as `HTTP_PROXY`.
-    let is_cgi = read("REQUEST_METHOD").is_some();
-    let variable = |name: &str| {
-        let large = name.to_uppercase();
-        let large = if is_cgi && large == "HTTP_PROXY" {
-            None
-        } else {
-            read(&large)
-        };
-        read(name).or(large).filter(|value| !value.is_empty())
-    };
-    let one_of = |schemes: &[&str]| {
-        schemes
-            .iter()
-            .find_map(|scheme| variable(&format!("{scheme}_proxy")))
-    };
+    let names =
+        ["http", "https", "all", "ws", "wss", "socks", "no"].map(|name| format!("{name}_proxy"));
+    let names = names
+        .into_iter()
+        .flat_map(|name| [name.to_uppercase(), name]);
+    let names = names.chain(["REQUEST_METHOD".to_owned()]);
+    let variables: Vec<_> = names
+        .filter_map(|name| read(&name).map(|value| (name, value)))
+        .collect();
+    let mut proxies = all_in_environment(&variables);
+    let mut one_of = |schemes: &[&str]| schemes.iter().find_map(|scheme| proxies.remove(*scheme));
     let found = match (library, url.scheme()) {
         // `aiohttp` does not look at ALL_PROXY, and a web socket has a variable of its own.
         (Library::Aiohttp, scheme) => one_of(&[scheme]),
@@ -172,7 +193,7 @@ pub(super) fn in_environment(
         (Library::Websockets, "wss") => one_of(&["wss", "socks", "https"]),
         (Library::Websockets, _) => one_of(&["ws", "socks", "https", "http"]),
     }?;
-    let excluded = variable("no_proxy").unwrap_or_default();
+    let excluded = proxies.remove("no").unwrap_or_default();
     if is_excluded(library, url, &excluded) {
         return None;
     }
@@ -184,36 +205,45 @@ pub(super) fn in_environment(
     })
 }
 
-fn is_excluded(library: Library, url: &Url, excluded: &str) -> bool {
-    let host = url.host_str().unwrap_or_default().to_lowercase();
-    let host = host.trim_start_matches('[').trim_end_matches(']');
-    let port = url.port_or_known_default().unwrap_or_default();
+/// `urllib.request.proxy_bypass_environment`: is `host`, or `host:port`, in the list `excluded`? A name counts for its
+/// lower names too.
+#[must_use]
+pub fn is_in_no_proxy(host: &str, excluded: &str) -> bool {
+    if excluded == "*" {
+        return true;
+    }
+    let host = host.to_lowercase();
+    let bare = host.rsplit_once(':');
+    let bare = bare.filter(|(_, port)| port.bytes().all(|digit| digit.is_ascii_digit()));
+    let bare = bare.map_or(&*host, |(bare, _)| bare);
     let names = excluded
         .split(',')
         .map(str::trim)
         .filter(|name| !name.is_empty());
-    names.map(str::to_lowercase).any(|name| match library {
-        _ if name == "*" => true,
-        // `proxy_bypass_environment`: a name counts for its lower names too. Only `websockets` gives it the port.
-        Library::Aiohttp | Library::Websockets => {
-            let name = name.trim_start_matches('.');
-            let with_port = format!("{host}:{port}");
-            let hosts = [host, &with_port];
-            let hosts = if library == Library::Websockets {
-                &hosts[..]
-            } else {
-                &hosts[..1]
-            };
-            hosts.iter().any(|host| {
-                *host == name
-                    || host
-                        .strip_suffix(name)
-                        .is_some_and(|rest| rest.ends_with('.'))
+    names.map(str::to_lowercase).any(|name| {
+        let name = name.trim_start_matches('.');
+        [bare, &host].into_iter().any(|host| {
+            let rest = host.strip_suffix(name);
+            rest.is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+        })
+    })
+}
+
+fn is_excluded(library: Library, url: &Url, excluded: &str) -> bool {
+    let host = url.host_str().unwrap_or_default().to_lowercase();
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let port = url.port_or_known_default().unwrap_or_default();
+    match library {
+        Library::Aiohttp => is_in_no_proxy(host, excluded),
+        Library::Websockets => is_in_no_proxy(&format!("{host}:{port}"), excluded),
+        Library::Httpx => {
+            let names = excluded.split(',').map(str::trim);
+            let mut names = names.filter(|name| !name.is_empty());
+            names.any(|name| {
+                name == "*" || excluded_by_httpx(url.scheme(), host, port, &name.to_lowercase())
             })
         }
-        // `get_environment_proxies` and `URLPattern`.
-        Library::Httpx => excluded_by_httpx(url.scheme(), host, port, &name),
-    })
+    }
 }
 
 fn excluded_by_httpx(scheme: &str, host: &str, port: u16, name: &str) -> bool {

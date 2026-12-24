@@ -14,10 +14,11 @@ use ferrmes_net::{
     body::Body,
     client::{Client, Options, Timeouts},
     error::Library,
-    proxy::Proxies,
+    proxy::{self, Proxies, is_in_no_proxy},
     reply::Reply,
 };
 use ferrmes_objects::{Args, Error, Names, Native, Object, Result, Val, World};
+use ferrmes_stdlib::environ;
 use futures_util::future::BoxFuture;
 use hyper::{Method, body::Bytes};
 use url::Url;
@@ -67,6 +68,27 @@ pub(crate) const NAMES: Names = &[
         "urllib.request:url2pathname",
         Native::Function(|args, _| {
             Box::pin(async move { Ok(path_of(args.text(0, "url")?)?.into()) })
+        }),
+    ),
+    (
+        "urllib.request:getproxies_environment",
+        Native::Function(|_, _| Box::pin(async { Ok(proxies_in_environment()) })),
+    ),
+    (
+        "urllib.request:proxy_bypass_environment",
+        Native::Function(|args, world| {
+            Box::pin(async move {
+                let proxies = args.get(1, "proxies").filter(|proxies| !proxies.is_none());
+                let proxies = proxies.cloned().unwrap_or_else(proxies_in_environment);
+                let excluded = world
+                    .call(&proxies, "get", Args::new(["no".into()]))
+                    .await?;
+                let host = args.text(0, "host")?;
+                Ok(excluded
+                    .text()
+                    .is_some_and(|excluded| is_in_no_proxy(host, excluded))
+                    .into())
+            })
         }),
     ),
     (
@@ -429,4 +451,9 @@ impl Step {
         let is_direct = origin.scheme == "http" && dials_loopback(&self.url);
         Ok((origin, is_direct))
     }
+}
+
+fn proxies_in_environment() -> Val {
+    let found = proxy::all_in_environment(&environ::all());
+    found.into_iter().collect()
 }
