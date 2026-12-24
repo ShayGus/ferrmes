@@ -104,7 +104,12 @@ class Snapshot:
         if isinstance(value, (types.FunctionType, functools._lru_cache_wrapper)):
             return {"$fn": self.function(value)}
         if isinstance(value, (types.BuiltinFunctionType, types.MethodDescriptorType, types.WrapperDescriptorType)):
-            return {"$fn": f"{getattr(value, '__module__', None) or 'builtins'}:{value.__qualname__}"}
+            owner = getattr(value, "__self__", None)
+            if owner is None or isinstance(owner, types.ModuleType):
+                return {"$fn": f"{getattr(value, '__module__', None) or 'builtins'}:{value.__qualname__}"}
+            if isinstance(owner, type):
+                return {"$fn": f"{owner.__module__}:{value.__qualname__}"}
+            return {"$method": value.__name__, "of": self.value(owner)}
         if kind is types.MethodType:
             return {"$method": value.__func__.__name__, "of": self.value(value.__self__)}
         if getattr(value, "__module__", None) == "typing" or kind.__module__ == "typing" or isinstance(value, (types.GenericAlias, types.UnionType)):
