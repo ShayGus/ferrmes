@@ -58,6 +58,7 @@ let_underscore_must_use = "deny"
 
 [workspace.dependencies]
 ferrmes-base = { path = "crates/base" }
+ferrmes-objects = { path = "crates/objects" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }
@@ -77,6 +78,7 @@ clap = { version = "4.6.10", default-features = false, features = ["derive", "st
 fancy-regex = "0.22.0"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 hmac = "0.13.0"
+indexmap = "2.15.0"
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 percent-encoding = "2.3.2"
 regex = "1.13.2"
