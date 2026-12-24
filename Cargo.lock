@@ -1385,6 +1385,7 @@ dependencies = [
  "ferrmes-base",
  "futures-util",
  "indexmap 2.15.0",
+ "rand 0.10.5",
  "serde",
  "serde_json",
  "tokio",
@@ -1468,6 +1469,7 @@ dependencies = [
  "futures-util",
  "indexmap 2.15.0",
  "itertools 0.16.0",
+ "jiff 1.1.1",
  "percent-encoding",
  "rand 0.10.5",
  "regex",
@@ -1476,6 +1478,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tracing",
  "unicode-normalization",
  "uuid",
  "uzers",
@@ -2502,6 +2505,7 @@ checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
 dependencies = [
  "jiff-core 1.1.1",
  "jiff-static 1.1.1",
+ "jiff-tzdb 1.0.0",
  "jiff-tzdb-platform 1.0.0",
  "log",
  "portable-atomic",
@@ -2789,6 +2793,15 @@ dependencies = [
  "log",
  "tendril",
  "web_atoms",
+]
+
+[[package]]
+name = "matchers"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9"
+dependencies = [
+ "regex-automata",
 ]
 
 [[package]]
@@ -4860,10 +4873,14 @@ version = "0.3.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e98ad6ef3fc67ef03a0d0907ced80cb96de58862a9bcca4cb7b97405178c213"
 dependencies = [
+ "matchers",
  "nu-ansi-term",
+ "once_cell",
+ "regex-automata",
  "sharded-slab",
  "smallvec",
  "thread_local",
+ "tracing",
  "tracing-core",
 ]
 

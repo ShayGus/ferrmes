@@ -49,7 +49,7 @@ impl Pattern {
         } else {
             format!("(?{})", self.flags)
         };
-        let pattern = in_rust(&self.source, self.flags.contains('m'));
+        let pattern = in_rust(&self.source, self.flags.contains('m'), false);
         let regex = RegexBuilder::new(&format!("{flags}{before}(?:{pattern}){after}"))
             .backtrack_limit(MOST_STEPS)
             .build();
@@ -166,9 +166,13 @@ pub fn escape(text: &str) -> String {
     fancy_regex::escape(text).into_owned()
 }
 
-fn in_rust(source: &str, has_lines: bool) -> String {
-    const SPACE: &str = r"\s\x1c-\x1f";
-    const WORD: &str = r"\p{L}\p{N}_";
+/// A pattern of Python in the form of Rust. `has_lines` is the flag `MULTILINE`, `is_ascii` is the flag `ASCII`.
+pub fn in_rust(source: &str, has_lines: bool, is_ascii: bool) -> String {
+    let (space, word, digit) = if is_ascii {
+        (r" \t\n\r\x0b\x0c", "a-zA-Z0-9_", "0-9")
+    } else {
+        (r"\s\x1c-\x1f", r"\p{L}\p{N}_", r"\d")
+    };
     let mut result = String::with_capacity(source.len() + 16);
     let mut letters = source.chars().peekable();
     let mut is_set = false;
@@ -176,12 +180,16 @@ fn in_rust(source: &str, has_lines: bool) -> String {
         match letter {
             '\\' => match letters.next() {
                 Some('Z') => result += r"\z",
-                Some('s') if is_set => result += SPACE,
-                Some('s') => result.extend(["[", SPACE, "]"]),
-                Some('S') => result.extend(["[^", SPACE, "]"]),
-                Some('w') if is_set => result += WORD,
-                Some('w') => result.extend(["[", WORD, "]"]),
-                Some('W') => result.extend(["[^", WORD, "]"]),
+                Some('s') if is_set => result += space,
+                Some('s') => result.extend(["[", space, "]"]),
+                Some('S') => result.extend(["[^", space, "]"]),
+                Some('w') if is_set => result += word,
+                Some('w') => result.extend(["[", word, "]"]),
+                Some('W') => result.extend(["[^", word, "]"]),
+                Some('d') if is_set => result += digit,
+                Some('d') => result.extend(["[", digit, "]"]),
+                Some('D') => result.extend(["[^", digit, "]"]),
+                Some('b') if is_ascii && !is_set => result += r"(?-u:\b)",
                 Some(next) => result.extend(['\\', next]),
                 None => result += r"\\",
             },

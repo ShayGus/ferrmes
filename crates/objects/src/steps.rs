@@ -4,6 +4,7 @@ use std::{
     mem,
     sync::{Arc, Mutex},
     task::Poll,
+    vec,
 };
 
 use futures_util::{
@@ -24,6 +25,9 @@ struct Paused {
     frame: Arc<Frame>,
     work: Mutex<Option<BoxFuture<'static, Result>>>,
     has_begun: Mutex<bool>,
+    has_given: Mutex<bool>,
+    /// The values of a function that gives them as one list at its end.
+    list: Mutex<Option<vec::IntoIter<Val>>>,
 }
 
 /// What a function did after it went on.
@@ -39,13 +43,15 @@ impl Paused {
             frame,
             work: Mutex::new(Some(Box::pin(work.run()))),
             has_begun: Mutex::default(),
+            has_given: Mutex::default(),
+            list: Mutex::default(),
         }
     }
 
     /// Goes on with a value or with an error of the caller.
     async fn go_on(&self, sent: Result) -> Next {
         let Some(mut work) = lock(&self.work).take() else {
-            return Next::Ended(sent.and(Ok(Val::None)));
+            return self.from_the_list(sent);
         };
         if mem::replace(&mut *lock(&self.has_begun), true) {
             if let Some(back) = lock(&self.frame.resume).take() {
@@ -61,10 +67,28 @@ impl Paused {
                 .map_or(Poll::Pending, |value| Poll::Ready(Next::Given(value))),
         })
         .await;
-        if matches!(next, Next::Given(_)) {
-            *lock(&self.work) = Some(work);
+        match next {
+            Next::Given(value) => {
+                *lock(&self.work) = Some(work);
+                *lock(&self.has_given) = true;
+                Next::Given(value)
+            }
+            Next::Ended(Ok(Val::List(list))) if !*lock(&self.has_given) => {
+                *lock(&self.list) = Some(list.items().clone().into_iter());
+                self.from_the_list(Ok(Val::None))
+            }
+            end @ Next::Ended(_) => end,
         }
-        next
+    }
+
+    fn from_the_list(&self, sent: Result) -> Next {
+        let mut list = lock(&self.list);
+        if let Err(error) = sent {
+            *list = None;
+            return Next::Ended(Err(error));
+        }
+        let value = list.as_mut().and_then(Iterator::next);
+        value.map_or(Next::Ended(Ok(Val::None)), Next::Given)
     }
 
     async fn close(&self) -> Result {

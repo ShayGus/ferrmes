@@ -201,3 +201,22 @@ fn a_thread_of_python_calls_rust() {
     });
     assert_eq!(answers.repr(), "['heard']");
 }
+
+#[test]
+fn an_object_of_python_works_like_one_of_the_store() {
+    let result = with_agent(|world| async move {
+        let basket = ask(&world, "Basket", []).await?;
+        assert!(!world.is_true(&basket).await?);
+        world
+            .set(
+                &basket,
+                "content",
+                ["pear", "plum"].map(Val::from).into_iter().collect(),
+            )
+            .await?;
+        assert!(world.is_true(&basket).await?);
+        assert_eq!(world.text(&basket).await?, "basket of 2");
+        Ok(world.items(&basket).await?.into_iter().collect())
+    });
+    assert_eq!(result.repr(), "['pear', 'plum']");
+}

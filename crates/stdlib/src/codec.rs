@@ -95,6 +95,9 @@ impl Codec {
                     text.extend(bytes.map(|byte| format!("\\x{byte:02x}")));
                 }
                 // A Rust text cannot hold the half letters of `surrogateescape`.
+                "surrogatepass" if !matches!(bytes[at..], [0xed, 0xa0..=0xbf, ..]) => {
+                    return Err(self.decode_error(bytes, at, end, why));
+                }
                 "replace" | "surrogateescape" | "surrogatepass" => {
                     text.push(char::REPLACEMENT_CHARACTER);
                 }

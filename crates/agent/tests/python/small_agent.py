@@ -72,6 +72,22 @@ def nested(depth, function):
     return depth if depth == 0 else function(depth - 1, nested) + 1
 
 
+class Basket:
+    """It has the methods of a container."""
+
+    def __init__(self):
+        self.content = []
+
+    def __len__(self):
+        return len(self.content)
+
+    def __iter__(self):
+        return iter(self.content)
+
+    def __str__(self):
+        return f"basket of {len(self)}"
+
+
 @contextlib.contextmanager
 def scope(name):
     token = OWN.set(name)

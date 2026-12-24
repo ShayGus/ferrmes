@@ -26,7 +26,7 @@ has copies of the functions of the other modules.
 
 The script imports all modules two times, with another home and another environment. What is different then depends on
 the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, and for another value the file has
-`{"$changes": true}`: Rust has to make it itself.
+`{"$changes": place}`: Rust has to make it itself.
 """
 import argparse
 import asyncio
@@ -241,7 +241,7 @@ class Snapshot:
             elif code and code.co_filename.endswith("contextlib.py"):
                 kinds.append("scope")
             elif code:
-                kinds.append(f"in {around.__module__}:{code.co_qualname}")
+                kinds.append(f"in {self.around(around)}")
             around = around.__wrapped__
         entry["is"] = kinds
         entry["params"] = [[p.name, KINDS[p.kind]] + ([] if p.default is p.empty else [self.value(p.default)])
@@ -263,6 +263,18 @@ class Snapshot:
 
         for request, function in sys.modules["tui_gateway.server"]._methods.items():
             find(function, request)
+
+    def around(self, function):
+        """The function that a decorator of Hermes puts around another one. Its first parameter is the one inside."""
+        code = function.__code__
+        name = f"{function.__globals__['__name__']}:{code.co_qualname}"
+        if name not in self.functions and is_hermes(name.partition(":")[0]):
+            kinds = [word for word, test in (("async", inspect.iscoroutinefunction),) if test(function)]
+            inside, = code.co_freevars
+            own = inspect.signature(function, follow_wrapped=False).parameters.values()
+            self.functions[name] = {"is": kinds, "params": [[inside, "/"], *([p.name, KINDS[p.kind]] + (
+                [] if p.default is p.empty else [self.value(p.default)]) for p in own)]}
+        return name
 
     def cell(self, cell):
         try:
@@ -346,8 +358,8 @@ class Snapshot:
         for name in modules():
             if module := sys.modules.get(name):
                 self.modules[name] = {key: self.value(value) for key, value in list(vars(module).items())
-                                      if not key.startswith("__") and not isinstance(value, types.ModuleType) and key != "annotations"
-                                      or isinstance(value, types.ModuleType) and is_ours(value.__name__) and value.__name__ != f"{name}.{key}"}
+                                      if not key.startswith("__") and key != "annotations"
+                                      and not (isinstance(value, types.ModuleType) and value.__name__ == f"{name}.{key}")}
         return {"modules": self.modules, "classes": self.classes, "functions": self.functions, "objects": self.objects,
                 "broken": broken, "unknown": self.unknown}
 
@@ -372,8 +384,8 @@ def joined(one, other, path, changes):
     """The first value, with a mark in each place where the second one is different."""
     if type(one) is not type(other):
         changes.append(path)
-        return {"$changes": True}
-    if isinstance(one, dict) and one.keys() == other.keys():
+        return {"$changes": path}
+    if isinstance(one, dict) and one.keys() == other.keys() and (one == other or "$hex" not in one):
         return {key: joined(value, other[key], f"{path}/{key}", changes) for key, value in one.items()}
     if isinstance(one, list) and len(one) == len(other):
         return [joined(a, b, f"{path}/{number}", changes) for number, (a, b) in enumerate(zip(one, other))]
@@ -382,7 +394,7 @@ def joined(one, other, path, changes):
             if isinstance(one, str) and (text := in_home(one, "ada", folder, word)) == in_home(other, "bob", folder, word):
                 return text
         changes.append(path)
-        return {"$changes": True}
+        return {"$changes": path}
     return one
 
 

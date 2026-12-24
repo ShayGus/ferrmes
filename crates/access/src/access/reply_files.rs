@@ -19,6 +19,7 @@ use super::{
     dictionary::{Dictionary, field},
 };
 use crate::{
+    commands::step::bound,
     python::whole_number,
     rules::{
         Answer, Call, HermesError, Rule,
@@ -160,6 +161,9 @@ pub(super) const RULES: &[Rule] = &[
         let sent: Value = call.get("landed")?;
         let sent = members(&sent)?.clone();
         reply.in_place_of(&sent).await
+    }),
+    file!("reply_file_off", |_near, call| {
+        bound(&call, MODULE, Object::argument("on")).await
     }),
 ];
 
