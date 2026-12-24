@@ -110,6 +110,7 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `signal-hook` | The signals that stop or restart the gateway |
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
 
+`crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
 These parts are our own code, although a library has something like it:
 
 | Own code | Why |
