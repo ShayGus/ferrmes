@@ -1,9 +1,17 @@
-[package]
-name = "ferrmes"
+[workspace]
+members = ["crates/*"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
-description = "Rust port of Hermes Agent. Early work: the gateway, with the agent of an installed Hermes."
 repository = "https://github.com/ShayGus/ferrmes"
+
+[package]
+name = "ferrmes"
+version.workspace = true
+edition.workspace = true
+description = "Rust port of Hermes Agent. Early work: the gateway, with the agent of an installed Hermes."
+repository.workspace = true
 publish = false
 
 [profile.dev]
@@ -25,15 +33,21 @@ debug = true
 [profile.debug.package."*"]
 debug = true
 
-[lints.rust]
+[workspace.lints.rust]
 unsafe_code = "forbid"
 unused_must_use = "deny"
 rust_2018_idioms = { level = "deny", priority = -1 }
 unused = { level = "deny", priority = -1 }
 
-[lints.clippy]
+[workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
+# These are for the users of a published library. Only ferrmes uses its packages.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+result_unit_err = "allow"
+return_self_not_must_use = "allow"
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
@@ -42,7 +56,21 @@ todo = "deny"
 unimplemented = "deny"
 let_underscore_must_use = "deny"
 
-[dependencies]
+[workspace.dependencies]
+ferrmes-base = { path = "crates/base" }
+ferrmes-objects = { path = "crates/objects" }
+ferrmes-delivery = { path = "crates/delivery" }
+ferrmes-access = { path = "crates/access" }
+ferrmes-commands = { path = "crates/commands" }
+ferrmes-busy = { path = "crates/busy" }
+ferrmes-turn = { path = "crates/turn" }
+ferrmes-profiles = { path = "crates/profiles" }
+ferrmes-web = { path = "crates/web" }
+ferrmes-life = { path = "crates/life" }
+ferrmes-clients = { path = "crates/clients" }
+ferrmes-automation = { path = "crates/automation" }
+ferrmes-apps = { path = "crates/apps" }
+ferrmes-relay = { path = "crates/relay" }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
@@ -50,6 +78,7 @@ clap = { version = "4.6.10", default-features = false, features = ["derive", "st
 fancy-regex = "0.22.0"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 hmac = "0.13.0"
+indexmap = "2.15.0"
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 percent-encoding = "2.3.2"
 regex = "1.13.2"
@@ -69,3 +98,30 @@ tracing-subscriber = { version = "0.3.24", default-features = false, features = 
 unicode-normalization = "0.1.26"
 unicode-width = "0.2.3"
 uuid = { version = "1.29.3", features = ["v4", "v5"] }
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-base.workspace = true
+ferrmes-delivery.workspace = true
+ferrmes-access.workspace = true
+ferrmes-commands.workspace = true
+ferrmes-busy.workspace = true
+ferrmes-turn.workspace = true
+ferrmes-profiles.workspace = true
+ferrmes-web.workspace = true
+ferrmes-life.workspace = true
+ferrmes-clients.workspace = true
+ferrmes-automation.workspace = true
+ferrmes-apps.workspace = true
+ferrmes-relay.workspace = true
+clap.workspace = true
+rustix.workspace = true
+serde_json.workspace = true
+signal-hook.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

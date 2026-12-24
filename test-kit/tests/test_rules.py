@@ -10,7 +10,7 @@ import types
 import unittest
 from pathlib import Path
 
-SOURCE = Path(__file__).resolve().parents[2] / "src" / "gateway" / "rules"
+SOURCE = Path(__file__).resolve().parents[2] / "crates/base/src/rules"
 
 
 def load(name):

@@ -7,7 +7,7 @@ record   runs each case that is not in golden.json two times with Hermes, and ad
 check    runs each case one time, and compares it with golden.json. Exit code 1 if something is different
 
 The cases are in the files `cases_*.py`. They are for the behavior that the tests of Hermes check only inside Python.
-With FERRMES_ALL_FUNCTIONS=1 before the command, ferrmes also uses the functions of `src/gateway/rules/often.rs`, which
+With FERRMES_ALL_FUNCTIONS=1 before the command, ferrmes also uses the functions of `crates/base/src/rules/often.rs`, which
 it leaves to Python for speed.
 """
 import argparse

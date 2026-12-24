@@ -1,0 +1,20 @@
+[package]
+name = "ferrmes-web"
+description = "A part of ferrmes. The web address of the gateway, for the terminal, the dashboard and other programs."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-base.workspace = true
+ferrmes-access.workspace = true
+ferrmes-commands.workspace = true
+ferrmes-busy.workspace = true
+ferrmes-turn.workspace = true
+ferrmes-profiles.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
