@@ -483,12 +483,12 @@ pub(crate) async fn operate(operator: Operator, a: &Val, b: &Val, world: &World)
     let refuses = |error: &Error| {
         error.class() == "builtins:AttributeError" && error.text().contains("has no attribute '__")
     };
-    let nothing = |answer: &Val| matches!(answer, Val::Object(object) if object.class() == "builtins:NotImplementedType");
+    let nothing = world.name("builtins:NotImplemented")?;
     for (own, other, method) in [(a, b, operator.0), (b, a, operator.1)] {
         if let Val::Object(_) = own {
             match world.call(own, method, Args::new([other.clone()])).await {
                 Err(error) if refuses(&error) => {}
-                Ok(answer) if nothing(&answer) => {}
+                Ok(answer) if is_same(&answer, &nothing) => {}
                 answer => return answer,
             }
         }
@@ -499,7 +499,7 @@ pub(crate) async fn operate(operator: Operator, a: &Val, b: &Val, world: &World)
     {
         return Ok(answer);
     }
-    let (x, y) = (class_name(a), class_name(b));
+    let [x, y] = [a, b].map(|value| Error::shown_class(&world.class_of(value)));
     Err(match (operator.2, a, b) {
         ("+", Val::Text(_), _) => {
             type_error(format!("can only concatenate str (not \"{y}\") to str"))

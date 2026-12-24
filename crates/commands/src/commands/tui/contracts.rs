@@ -5,13 +5,14 @@ use serde_json::{Map, Value, json};
 use crate::{
     commands::{
         loose::to_text,
-        step::{Step, is_a},
+        step::{Step, is_a, read},
     },
-    python::repr,
+    python::{repr, strip},
     rules::{
         HermesError, Rule,
         live::Live,
-        values::{Tuple, is_true},
+        macros::inner,
+        values::{Tuple, is_true, is_word},
     },
 };
 
@@ -68,6 +69,27 @@ pub(super) const RULES: &[Rule] = &[
         add(&any, "EventContract", entry, "EVENTS").await
     })
     .keeps(&["payload"]),
+    inner!(
+        "tui_gateway.contracts.connectors:ConnectorsConnectParams._one_connector_per_alias",
+        |call| async {
+            let request = Live::argument(call, "self");
+            checked(one_account(&request).await?, request)
+        }
+    ),
+    inner!(
+        "tui_gateway.contracts.groups_bot_relay:BotRelayDeliverResult._admitted_or_refused",
+        |call| async {
+            let answer = Live::argument(call, "self");
+            checked(one_receipt(&answer).await?, answer)
+        }
+    ),
+    inner!(
+        "tui_gateway.contracts.server_requests:ApprovalRequestParams._names_its_folder_or_site",
+        |call| async {
+            let question = Live::argument(call, "self");
+            checked(has_place(&question).await?, question)
+        }
+    ),
     function!("tui_gateway.contracts.registry:_report", |call| {
         let error = Live::argument(&call, "exc");
         let (kind, name): (String, String) = (call.get("kind")?, to_text(&call.get("name")?));
@@ -130,6 +152,65 @@ const REFUSED: &str = "pydantic:ValidationError";
 
 fn own<'a>(any: &Live<'a>, name: &str) -> Live<'a> {
     any.other(&format!("tui_gateway.contracts.registry:{name}"))
+}
+
+/// What a validator of Pydantic gives: the object itself, or a `ValueError` with the reason.
+fn checked<'a>(why: Option<&str>, own: Live<'a>) -> Step<Live<'a>> {
+    match why {
+        Some(why) => Err(HermesError::new("builtins:ValueError", why)),
+        None => Ok(own),
+    }
+}
+
+/// A name and a repair are for one account of one app.
+async fn one_account(request: &Live<'_>) -> Step<Option<&'static str>> {
+    let names = ["alias", "connection_id", "reconnect"];
+    let Tuple {
+        items: (name, account, is_repair),
+    }: Tuple<(Value, Value, Value)> = read(request, &names).await?;
+    if name.is_null() && account.is_null() {
+        return Ok(None);
+    }
+    let is_one = request.part("connectors").await?.length().await? == 1;
+    if !name.is_null() && !is_one {
+        return Ok(Some(
+            "alias names one account, so it takes exactly one connector",
+        ));
+    }
+    if !account.is_null() && (!is_true(&is_repair) || !is_one || is_true(&name)) {
+        return Ok(Some(
+            "connection_id repairs one account: it needs reconnect, one connector and no alias",
+        ));
+    }
+    Ok(None)
+}
+
+/// A message for another bot has the number of its place in the queue, or it is refused.
+async fn one_receipt(answer: &Live<'_>) -> Step<Option<&'static str>> {
+    let names = ["admission_id", "refused", "status"];
+    let Tuple {
+        items: (place, is_refused, state),
+    }: Tuple<(Value, Value, Value)> = read(answer, &names).await?;
+    let is_good = place.is_null() == (is_refused == true)
+        && (!is_true(&is_refused) || is_word(&state, "failed"));
+    Ok((!is_good).then_some(
+        "a deliver result names its admission, or is a refused failed receipt without one",
+    ))
+}
+
+async fn has_place(question: &Live<'_>) -> Step<Option<&'static str>> {
+    let Tuple {
+        items: (kind, path, host),
+    }: Tuple<(Value, Option<String>, Option<String>)> =
+        read(question, &["kind", "path", "host"]).await?;
+    let is_empty = |text: Option<String>| text.is_none_or(|text| strip(&text).is_empty());
+    Ok(if is_word(&kind, "access") && is_empty(path) {
+        Some("an access request needs a path")
+    } else if is_word(&kind, "network") && is_empty(host) {
+        Some("a network request needs a host")
+    } else {
+        None
+    })
 }
 
 async fn declare(table: &Live<'_>, entry: &Live<'_>) -> Step<Value> {

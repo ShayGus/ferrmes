@@ -18,6 +18,7 @@ ferrmes-turn.workspace = true
 ferrmes-profiles.workspace = true
 base16ct.workspace = true
 base64.workspace = true
+clap.workspace = true
 percent-encoding.workspace = true
 regex.workspace = true
 rustix.workspace = true

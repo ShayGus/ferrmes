@@ -107,10 +107,44 @@ impl Error {
         self
     }
 
+    /// The error in a value.
+    pub fn of(value: &Val) -> Option<Self> {
+        value.as_object::<ErrorObject>().map(Self)
+    }
+
+    pub fn args(&self) -> Vec<Val> {
+        lock(&self.0.args).clone()
+    }
+
+    pub fn fields(&self) -> Vec<(String, Val)> {
+        lock(&self.0.fields).clone()
+    }
+
+    pub fn field(&self, name: &str) -> Option<Val> {
+        self.0.get(name)
+    }
+
+    /// `error.__cause__`.
+    pub fn cause(&self) -> Option<Self> {
+        lock(&self.0.cause).clone()
+    }
+
+    pub fn set_cause(&self, cause: Self) {
+        self.0.set_cause(cause);
+    }
+
     /// The error for a field or a method that an object of this class does not have.
     pub fn no_field(class: &str, name: &str) -> Self {
+        let class = Self::shown_class(class);
+        Self::new(
+            "builtins:AttributeError",
+            format!("'{class}' object has no attribute '{name}'"),
+        )
+    }
+
+    /// The name of a class in the text of an error. Python shows the module only for a class that is written in C.
+    pub fn shown_class(class: &str) -> String {
         let whole = class.replace(':', ".");
-        // Python shows the module only for a class that is written in C.
         let is_c = [
             "collections.deque",
             "datetime.",
@@ -120,15 +154,13 @@ impl Error {
             "re.",
             "types.",
         ];
-        let class = if is_c.iter().any(|module| whole.starts_with(module)) {
-            &whole
+        let is_c = is_c.iter().any(|module| whole.starts_with(module));
+        if is_c && whole != "types.NoneType" {
+            whole
         } else {
-            class.rsplit([':', '.']).next().unwrap_or(class)
-        };
-        Self::new(
-            "builtins:AttributeError",
-            format!("'{class}' object has no attribute '{name}'"),
-        )
+            let short = class.rsplit([':', '.']).next();
+            short.unwrap_or(class).to_owned()
+        }
     }
 
     /// The module and the class.

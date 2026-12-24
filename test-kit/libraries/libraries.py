@@ -9,6 +9,7 @@ import difflib
 import importlib
 import json
 import os
+import re
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -73,7 +74,7 @@ def run(side, name):
         code = function(server)
         env = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "TZ": "UTC", "FERRMES_FALSE": "1", **server.env, **options.get("env", {})}
         if side == "python":
-            command, given = [HERE.parent / "venv/bin/python3", "-W", "ignore", HERE / "python_side.py"], code
+            command, given = [HERE.parent / "venv/bin/python3", "-W", "ignore", HERE / "python_side.py"], json.dumps(code)
         else:
             command, given = [RUST], "".join(json.dumps(step) + "\n" for step in steps(code))
         done = subprocess.run(command, input=given, env=env, text=True, capture_output=True, timeout=120)
@@ -82,7 +83,8 @@ def run(side, name):
         result = {"steps": [[line, value] for line, value in zip(lines, values)], "requests": server.asked}
         if len(values) < len(lines):
             result["stopped"] = done.stderr[-2000:]
-        result = json.loads(json.dumps(result).replace(str(server.port), "PORT"))
+        text = re.sub(r"eyJ[\w-]+\.[\w-]+\.[\w-]+", "TOKEN", json.dumps(result))  # a token has the time in it
+        result = json.loads(text.replace(str(server.port), "PORT"))
         return options.get("clean", lambda result: result)(result)
     finally:
         server.close()

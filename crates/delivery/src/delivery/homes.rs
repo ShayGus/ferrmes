@@ -76,10 +76,10 @@ pub(super) const RULES: &[Rule] = &[
             let this = Live::argument(call, "self");
             let (config, adapters) = (this.part("config").await?, this.child("adapters").await?);
             let homes = homes_of(&config, adapters.as_ref(), None).await?;
-            let homes = homes.into_iter().map(|home| Tuple {
+            let homes = homes.into_iter().map(|home: Home<'_>| Tuple {
                 items: (home.platform, home.settings, home.chat, home.transport),
             });
-            Ok(homes.collect::<Vec<_>>())
+            call.give_all(homes.collect::<Vec<_>>()).await
         }
     ),
     flow!(
@@ -97,7 +97,7 @@ pub(super) const RULES: &[Rule] = &[
             for (profile, config) in profiles_of(&this).await? {
                 add(Some(profile), apps_of(&config).await?);
             }
-            Ok(all)
+            call.give_all(all).await
         }
     ),
     flow!(
@@ -138,7 +138,7 @@ pub(super) const RULES: &[Rule] = &[
                     all.push(Tuple { items });
                 }
             }
-            Ok(all)
+            call.give_all(all).await
         }
     ),
     flow!(

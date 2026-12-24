@@ -338,7 +338,7 @@ async fn of_chat(
 async fn running<'a>(server: &Server<'a>) -> Step<Vec<Live<'a>>> {
     let all = server.name("_sessions");
     let lock = server.name("_sessions_lock");
-    let look = async {
+    let find = async {
         let mut running = Vec::new();
         let values = all.part_of("values", ()).await?;
         for chat in all
@@ -354,7 +354,7 @@ async fn running<'a>(server: &Server<'a>) -> Step<Vec<Live<'a>>> {
         }
         Ok(running)
     };
-    lock.hold("", look).await
+    lock.hold("", find).await
 }
 
 /// Stops the reply that the loudspeaker reads. The next turn tells the model when a person spoke over it.

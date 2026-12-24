@@ -22,22 +22,23 @@
 
 use std::{
     io,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener},
+    net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener},
+    path::Path,
     time::Duration,
 };
 
 pub use axum;
 use axum::{
     Router,
-    body::{Body, Bytes},
+    body::{Body, BodyDataStream, Bytes},
     extract::Request,
-    http::{HeaderValue, Method, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::{Next, from_fn},
     response::{IntoResponse, Response},
     serve::ListenerExt as _,
 };
 use futures_util::{StreamExt, future::BoxFuture, stream};
-use hyper::upgrade::OnUpgrade;
+use hyper::{ext::ReasonPhrase, upgrade::OnUpgrade};
 use hyper_util::rt::TokioIo;
 use serde::Serialize;
 use socket2::{Domain, Socket as RawSocket, Type};
@@ -47,14 +48,17 @@ use tokio_util::{
     sync::{CancellationToken, DropGuard},
     task::TaskTracker,
 };
-use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::{services::ServeFile, set_header::SetResponseHeaderLayer};
 use tracing::error;
 
-use super::socket::{Socket, SocketOptions};
+use super::{
+    connect::python_address,
+    socket::{Socket, SocketOptions},
+};
 
 /// The name of the server in each answer.
 const NAME: HeaderValue = HeaderValue::from_static("Python/3.14 aiohttp/3.14.5");
-/// So long the server reads the rest of a body that is too large. Otherwise the client could miss the answer.
+/// So long the server reads the rest of a body that is too large.
 const REST: Duration = Duration::from_secs(10);
 /// So many clients can wait for a connection.
 const WAITING: i32 = 128;
@@ -77,10 +81,13 @@ pub fn serve(app: Router, listeners: Vec<TcpListener>) -> io::Result<Server> {
         let accept = request.headers().get(header::ACCEPT).cloned();
         let answer = work.spawn(stop.clone().run_until_cancelled_owned(next.run(request)));
         async move {
-            answer.await.ok().flatten().unwrap_or_else(|| {
+            let mut answer = answer.await.ok().flatten().unwrap_or_else(|| {
                 error!("a request to the web server got no answer");
                 problem(accept.as_ref())
-            })
+            });
+            let words = ReasonPhrase::from_static(reason(answer.status().as_u16()).as_bytes());
+            answer.extensions_mut().get_or_insert(words);
+            answer
         }
     });
     let app = app
@@ -164,11 +171,14 @@ pub async fn listen(host: Option<&str>, port: u16, reuse: bool) -> io::Result<Ve
         match bind(*address, reuse) {
             Ok(listener) => listeners.extend(listener),
             Err(problem) if problem.kind() == io::ErrorKind::AddrNotAvailable => {}
-            Err(problem) => return Err(problem),
+            Err(problem) => {
+                let address = *address;
+                return Err(io::Error::new(problem.kind(), NotFree { address, problem }));
+            }
         }
     }
     if listeners.is_empty() {
-        let shown: Vec<_> = addresses.iter().map(shown).collect();
+        let shown: Vec<_> = addresses.iter().map(python_address).collect();
         let text = format!(
             "could not bind on any address out of [{}]",
             shown.join(", ")
@@ -178,11 +188,27 @@ pub async fn listen(host: Option<&str>, port: u16, reuse: bool) -> io::Result<Ve
     Ok(listeners)
 }
 
-/// An address as Python shows it.
-pub fn shown(address: &SocketAddr) -> String {
-    match address.ip() {
-        IpAddr::V4(ip) => format!("('{ip}', {})", address.port()),
-        IpAddr::V6(ip) => format!("('{ip}', {}, 0, 0)", address.port()),
+/// The computer does not give the port. It is inside the error of [`listen`].
+#[derive(Debug, thiserror::Error)]
+#[error("error while attempting to bind on address {}: {}", python_address(.address), os_text(.problem))]
+pub struct NotFree {
+    address: SocketAddr,
+    problem: io::Error,
+}
+
+impl NotFree {
+    /// The number of the error, such as `EADDRINUSE`.
+    pub fn number(&self) -> Option<i32> {
+        self.problem.raw_os_error()
+    }
+}
+
+/// `[errno 98] address already in use`
+fn os_text(problem: &io::Error) -> String {
+    let text = problem.to_string().to_lowercase();
+    match (problem.raw_os_error(), text.split_once(" (os error")) {
+        (Some(number), Some((text, _))) => format!("[errno {number}] {text}"),
+        _ => text,
     }
 }
 
@@ -210,9 +236,7 @@ pub async fn read(body: Body, most: usize) -> Result<Bytes, Response> {
     while let Some(piece) = pieces.next().await {
         all.extend_from_slice(&piece.map_err(|problem| text(400, problem.to_string()))?);
         if all.len() > most {
-            tokio::spawn(timeout(REST, async move {
-                while let Some(Ok(_)) = pieces.next().await {}
-            }));
+            drop_rest(pieces);
             return Err(text(
                 413,
                 format!("Maximum request body size {most} exceeded."),
@@ -220,6 +244,26 @@ pub async fn read(body: Body, most: usize) -> Result<Bytes, Response> {
         }
     }
     Ok(all.into())
+}
+
+/// Reads the rest of a body that is too large, for a while. Without it the client could miss the answer.
+pub fn drop_rest(mut pieces: BodyDataStream) {
+    tokio::spawn(timeout(REST, async move {
+        while let Some(Ok(_)) = pieces.next().await {}
+    }));
+}
+
+/// The content of a file, or the part of it that the request asks for.
+pub async fn file(path: &Path, request: &HeaderMap) -> Response {
+    let mut wanted = Request::new(Body::empty());
+    request.clone_into(wanted.headers_mut());
+    match ServeFile::new(path).try_call(wanted).await {
+        Ok(answer) => answer.map(Body::new),
+        Err(why) => {
+            error!("a file cannot go out: {why}");
+            problem(request.get(header::ACCEPT))
+        }
+    }
 }
 
 pub fn text(status: u16, text: String) -> Response {
@@ -245,8 +289,25 @@ pub fn json(status: u16, value: &impl Serialize) -> Response {
 /// The status with its usual text, as `404: Not Found`. A [`Router`] gives it with
 /// `.fallback(async || server::plain(404)).method_not_allowed_fallback(async || server::plain(405))`.
 pub fn plain(status: u16) -> Response {
-    let reason = status_of(status).canonical_reason().unwrap_or_default();
-    text(status, format!("{status}: {reason}"))
+    text(status, format!("{status}: {}", reason(status)))
+}
+
+/// The words of Python for a status.
+pub fn reason(status: u16) -> &'static str {
+    match status {
+        413 => "Content Too Large",
+        422 => "Unprocessable Content",
+        status => status_of(status).canonical_reason().unwrap_or_default(),
+    }
+}
+
+/// The answer after a time limit inside of a handler.
+pub fn too_late() -> Response {
+    let headers = [
+        (header::CONTENT_TYPE, "text/plain"),
+        (header::CONNECTION, "close"),
+    ];
+    (StatusCode::GATEWAY_TIMEOUT, headers).into_response()
 }
 
 /// The answer after a fault of this program. `accept` is the header of the request.
@@ -271,7 +332,7 @@ pub fn problem(accept: Option<&HeaderValue>) -> Response {
 
 /// Writes a body piece by piece. The body ends when nobody has the writer any more.
 #[derive(Clone, Debug)]
-pub struct Writer(mpsc::Sender<Bytes>);
+pub struct Writer(mpsc::Sender<io::Result<Bytes>>);
 
 /// The client went away.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -281,15 +342,21 @@ impl Writer {
     /// A body whose bytes come later, such as events (`text/event-stream`).
     pub fn new() -> (Self, Body) {
         let (writer, written) = mpsc::channel(1);
-        let pieces = stream::unfold(written, async |mut written: mpsc::Receiver<Bytes>| {
-            Some((Ok::<_, io::Error>(written.recv().await?), written))
+        let pieces = stream::unfold(written, async |mut written: mpsc::Receiver<_>| {
+            Some((written.recv().await?, written))
         });
         (Self(writer), Body::from_stream(pieces))
     }
 
     /// Waits as long as the client is slow.
     pub async fn write(&self, bytes: impl Into<Bytes>) -> Result<(), Gone> {
-        self.0.send(bytes.into()).await.map_err(|_| Gone)
+        self.0.send(Ok(bytes.into())).await.map_err(|_| Gone)
+    }
+
+    /// Breaks the connection, so that the client does not take the body for a whole one.
+    pub async fn fail(&self) {
+        let why = io::Error::other("the body has no end");
+        self.0.send(Err(why)).await.ok();
     }
 
     /// Ends when the client goes away.

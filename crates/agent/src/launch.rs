@@ -11,7 +11,7 @@ use std::{
 
 use serde_json::json;
 
-const START: &str = include_str!("start.py");
+const START: &str = include_str!("python/start.py");
 /// What a start command of Hermes does last. The part before it finds the packages of Hermes.
 const LAST_STEP: &str = "runpy.run_module(";
 /// The variable with the path of the `hermes` command, from `swap/ferrmes_swap.py`.
@@ -21,7 +21,7 @@ const HERMES: &str = "FERRMES_HERMES";
 const BEHIND_FERRMES: &str = "FERRMES_GATEWAY";
 
 #[derive(Debug, thiserror::Error)]
-pub(in crate::gateway) enum LaunchError {
+pub enum LaunchError {
     #[error(
         "cannot find the hermes command. Install Hermes v1.0.8, because ferrmes still needs its Python code"
     )]
@@ -36,13 +36,13 @@ pub(in crate::gateway) enum LaunchError {
 
 /// How Python starts, and the Python code that then runs the `hermes` command.
 #[derive(Debug)]
-pub(super) struct Launch {
-    pub(super) command: Command,
-    pub(super) start: String,
+pub struct Launch {
+    pub command: Command,
+    pub start: String,
 }
 
 /// Starts `hermes` with these arguments.
-pub(super) fn command(arguments: Vec<OsString>) -> Result<Launch, LaunchError> {
+pub fn command(arguments: Vec<OsString>) -> Result<Launch, LaunchError> {
     let hermes = hermes()?;
     let mut launch = match python_of_script(&read(&hermes)?) {
         // `pip` and `uv` make a small Python script.
@@ -59,7 +59,7 @@ pub(super) fn command(arguments: Vec<OsString>) -> Result<Launch, LaunchError> {
 }
 
 /// The path of the `hermes` command: the one that `ferrmes swap on` found, or the first one in `PATH`.
-pub(in crate::gateway) fn hermes() -> Result<PathBuf, LaunchError> {
+pub fn hermes() -> Result<PathBuf, LaunchError> {
     if let Some(hermes) = env::var_os(HERMES) {
         return Ok(hermes.into());
     }
@@ -72,7 +72,7 @@ pub(in crate::gateway) fn hermes() -> Result<PathBuf, LaunchError> {
 }
 
 /// Starts the Python that this `hermes` starts, but with other code.
-pub(in crate::gateway) fn python(hermes: &Path, code: &str) -> Result<Command, LaunchError> {
+pub fn python(hermes: &Path, code: &str) -> Result<Command, LaunchError> {
     let python = match python_of_script(&read(hermes)?) {
         Some(python) => python.to_owned(),
         None => ask_launcher(hermes)?.swap_remove(0),
@@ -103,7 +103,8 @@ fn python_of_script(script: &[u8]) -> Option<&str> {
     name.starts_with("python").then_some(program)
 }
 
-fn run_script(python: &str, script: &Path) -> Launch {
+/// Starts a Python script as the `hermes` command of `pip`.
+pub fn run_script(python: &str, script: &Path) -> Launch {
     let mut command = Command::new(python);
     // Without `-P`, Python takes modules from the folder in which the person is.
     command.args(["-P", "-c", START]);
