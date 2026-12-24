@@ -654,7 +654,7 @@ fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
                 let name = tree["id"].as_str().unwrap();
                 match scope.get(name) {
                     Some(value) => value,
-                    None => module_value(&format!("builtins:{name}"))?,
+                    None => module_value(&format!("builtins:{name}")).await?,
                 }
             }
             "Attribute" => {
