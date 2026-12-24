@@ -176,12 +176,12 @@ fn run_gateway(runtime: &Runtime, arguments: Vec<OsString>, wanted: Wanted) -> R
     world.block_on(runtime, work).map(drop)
 }
 
+#[cfg(test)]
+mod alone;
 mod callback;
 #[cfg(test)]
 mod cases;
 mod hermes;
-#[cfg(test)]
-mod alone;
 #[cfg(test)]
 mod plugin;
 #[cfg(test)]
