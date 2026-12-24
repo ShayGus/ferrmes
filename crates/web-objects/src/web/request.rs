@@ -245,6 +245,11 @@ impl Request {
         format!("{} {} {:?}", self.method, self.target.whole(), self.version)
     }
 
+    /// A client that still sends a body must be able to read the answer.
+    pub(super) async fn drop_rest(&self) {
+        self.body.drop_rest().await;
+    }
+
     async fn read(&self) -> Result<Bytes> {
         let mut read = self.read.lock().await;
         if let Some(read) = &*read {

@@ -2,7 +2,7 @@
 
 use std::{cmp::Ordering, mem, sync::Arc};
 
-use bstr::ByteSlice as _;
+use bstr::ByteSlice;
 use ferrmes_base::python::is_space;
 use futures_util::future::BoxFuture;
 
@@ -123,6 +123,7 @@ const TEXT: &[&str] = &[
 const BYTES: &[&str] = &[
     "__add__",
     "__getitem__",
+    "__mul__",
     "count",
     "decode",
     "endswith",
@@ -139,6 +140,7 @@ const BYTES: &[&str] = &[
     "rfind",
     "rindex",
     "rpartition",
+    "rsplit",
     "rstrip",
     "split",
     "splitlines",
@@ -369,6 +371,13 @@ fn coding(args: &Args) -> Result<(Codec, String)> {
     ))
 }
 
+/// The start or the end in `text.find(part, start, end)`: from the end when it is negative, and never outside.
+fn border(length: usize, index: i128) -> usize {
+    let whole = i128::try_from(length).unwrap_or(i128::MAX);
+    let index = if index < 0 { index + whole } else { index };
+    usize::try_from(index.clamp(0, whole)).unwrap_or(length)
+}
+
 fn place(length: usize, index: i128) -> Option<usize> {
     let index = if index < 0 {
         index + i128::try_from(length).ok()?
@@ -376,34 +385,6 @@ fn place(length: usize, index: i128) -> Option<usize> {
         index
     };
     usize::try_from(index).ok().filter(|place| *place < length)
-}
-
-/// The places of `start` and `end` in `text.find(part, start, end)`. `None` means that no part can be there.
-fn bounds(length: usize, args: &Args) -> Result<Option<(usize, usize)>> {
-    let place = |at: usize, usual: usize| match args.items.get(at) {
-        None | Some(Val::None) => Ok(usual),
-        Some(value) => {
-            let index = whole(value)?;
-            let length = i128::try_from(length).unwrap_or_default();
-            let index = if index < 0 { index + length } else { index };
-            Ok(usize::try_from(index.clamp(0, length + 1)).unwrap_or_default())
-        }
-    };
-    let (start, end) = (place(1, 0)?, place(2, length)?.min(length));
-    Ok((start <= end).then_some((start, end)))
-}
-
-/// The part of a text for `text.find(part, start, end)`, and the number of letters before it.
-fn between<'a>(text: &'a str, args: &Args) -> Result<Option<(usize, &'a str)>> {
-    if args.items.len() < 2 {
-        return Ok(Some((0, text)));
-    }
-    let byte = |place| {
-        let mut letters = text.char_indices();
-        letters.nth(place).map_or(text.len(), |(byte, _)| byte)
-    };
-    let places = bounds(text.chars().count(), args)?;
-    Ok(places.map(|(start, end)| (start, &text[byte(start)..byte(end)])))
 }
 
 fn whole(value: &Val) -> Result<i128> {
@@ -1239,16 +1220,13 @@ async fn text_method(text: &Arc<str>, name: &str, args: Args, world: &World) -> 
             };
             text.chars().map(swap).collect::<String>().into()
         }
-        "startswith" | "endswith" => between(text, &args)?
-            .is_some_and(|(_, text)| {
-                texts(&first()).iter().any(|part| {
-                    if name == "startswith" {
-                        text.starts_with(part.as_str())
-                    } else {
-                        text.ends_with(part.as_str())
-                    }
-                })
-            })
+        "startswith" => texts(&first())
+            .iter()
+            .any(|start| text.starts_with(start.as_str()))
+            .into(),
+        "endswith" => texts(&first())
+            .iter()
+            .any(|end| text.ends_with(end.as_str()))
             .into(),
         "removeprefix" => text.strip_prefix(part(0).as_str()).unwrap_or(text).into(),
         "removesuffix" => text.strip_suffix(part(0).as_str()).unwrap_or(text).into(),
@@ -1312,25 +1290,30 @@ async fn text_method(text: &Arc<str>, name: &str, args: Args, world: &World) -> 
         }
         "find" | "index" | "rfind" | "rindex" => {
             let sign = part(0);
-            let found = between(text, &args)?.and_then(|(before, part)| {
-                let byte = if name.starts_with('r') {
-                    part.rfind(sign.as_str())
-                } else {
-                    part.find(sign.as_str())
-                };
-                Some(before + part[..byte?].chars().count())
-            });
+            let whole = |index| border(text.chars().count(), index);
+            let start = count_of(1).map(whole).unwrap_or_default();
+            let skipped = text
+                .char_indices()
+                .nth(start)
+                .map_or(text.len(), |(byte, _)| byte);
+            let end = count_of(2).map(whole);
+            let end = end.and_then(|end| text.char_indices().nth(end));
+            let end = end.map_or(text.len(), |(byte, _)| byte);
+            let rest = text.get(skipped..end).unwrap_or_default();
+            let found = if name.starts_with('r') {
+                rest.rfind(sign.as_str())
+            } else {
+                rest.find(sign.as_str())
+            };
             match found {
-                Some(place) => place.into(),
+                Some(byte) => (start + rest[..byte].chars().count()).into(),
                 None if name.ends_with("index") => {
                     return Err(wrong("ValueError", "substring not found"));
                 }
                 None => (-1_i32).into(),
             }
         }
-        "count" => between(text, &args)?
-            .map_or(0, |(_, text)| text.matches(part(0).as_str()).count())
-            .into(),
+        "count" => text.matches(part(0).as_str()).count().into(),
         "encode" => {
             let (codec, errors) = coding(&args)?;
             codec.encode(text, &errors)?.into_owned().into()
@@ -1529,18 +1512,86 @@ fn lines(text: &str, keep: bool) -> Vec<String> {
     lines
 }
 
+/// `bytes.split(sep, maxsplit)`. Without a sign it cuts at spaces.
+fn split_bytes(
+    bytes: &[u8],
+    sign: Option<&[u8]>,
+    limit: Option<usize>,
+    is_from_end: bool,
+) -> Vec<Vec<u8>> {
+    let count = limit.map_or(usize::MAX, |limit| limit.saturating_add(1));
+    let mut parts: Vec<Vec<u8>> = match (sign, is_from_end) {
+        (Some(sign), false) => bytes.splitn_str(count, sign).map(<[u8]>::to_vec).collect(),
+        (Some(sign), true) => bytes.rsplitn_str(count, sign).map(<[u8]>::to_vec).collect(),
+        (None, _) => {
+            let (mut rest, mut parts) = (cut_ends(bytes, true, true, is_byte_space), Vec::new());
+            while !rest.is_empty() && parts.len() + 1 < count {
+                let place = if is_from_end {
+                    rest.rfind_byteset(SPACES)
+                } else {
+                    rest.find_byteset(SPACES)
+                };
+                let Some(place) = place else { break };
+                let (start, end) = rest.split_at(place);
+                if is_from_end {
+                    parts.push(end[1..].to_vec());
+                    rest = cut_ends(start, false, true, is_byte_space);
+                } else {
+                    parts.push(start.to_vec());
+                    rest = cut_ends(end, true, false, is_byte_space);
+                }
+            }
+            if !rest.is_empty() {
+                parts.push(rest.to_vec());
+            }
+            parts
+        }
+    };
+    if is_from_end {
+        parts.reverse();
+    }
+    parts
+}
+
+const SPACES: &[u8] = b" \t\n\r\x0b\x0c";
+
+fn is_byte_space(letter: char) -> bool {
+    letter.is_ascii() && SPACES.contains(&(letter as u8))
+}
+
+/// The place of the part in `bytes[start:end]`.
+fn find_bytes(bytes: &[u8], args: &Args, is_from_end: bool) -> Option<usize> {
+    let byte: [u8; 1];
+    let first = args.items.first()?;
+    let part = if let Some(number) = first.int() {
+        byte = [u8::try_from(number).ok()?];
+        &byte[..]
+    } else {
+        first.bytes()?
+    };
+    let given = |at: usize| args.items.get(at).and_then(Val::int);
+    let start = given(1).map_or(0, |start| border(bytes.len(), start));
+    let end = given(2).map_or(bytes.len(), |end| border(bytes.len(), end));
+    let inside = bytes.get(start..end)?;
+    let found = if is_from_end {
+        inside.rfind(part)
+    } else {
+        inside.find(part)
+    };
+    found.map(|found| found + start)
+}
+
 async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World) -> Result {
     let first = args.items.first().cloned().unwrap_or_default();
     let part = first.bytes().unwrap_or_default();
-    let number = |place: usize| {
-        let number = args.items.get(place).and_then(Val::int);
-        number.and_then(|number| usize::try_from(number).ok())
+    // `strip` without letters takes the spaces.
+    let is_cut = |letter: char| match first.bytes() {
+        Some(letters) => u8::try_from(letter).is_ok_and(|byte| letters.contains(&byte)),
+        None => is_byte_space(letter),
     };
-    let list = |parts: Vec<&[u8]>| {
-        parts
-            .into_iter()
-            .map(|part| Val::from(part.to_vec()))
-            .collect()
+    let starts = |test: &dyn Fn(&[u8]) -> bool| match &first {
+        Val::Tuple(items) => items.iter().filter_map(Val::bytes).any(test),
+        _ => test(part),
     };
     Ok(match name {
         "decode" => {
@@ -1548,35 +1599,10 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
             codec.decode(bytes, &errors)?.into()
         }
         "hex" => base16(bytes).into(),
-        "startswith" | "endswith" => {
-            let parts = match &first {
-                Val::Tuple(parts) => parts.iter().filter_map(Val::bytes).collect(),
-                _ => vec![part],
-            };
-            let is_there = |bytes: &[u8]| {
-                parts.iter().any(|part| {
-                    if name == "startswith" {
-                        bytes.starts_with(part)
-                    } else {
-                        bytes.ends_with(part)
-                    }
-                })
-            };
-            bounds(bytes.len(), args)?
-                .is_some_and(|(start, end)| is_there(&bytes[start..end]))
-                .into()
-        }
+        "startswith" => starts(&|part| bytes.starts_with(part)).into(),
+        "endswith" => starts(&|part| bytes.ends_with(part)).into(),
         "find" | "index" | "rfind" | "rindex" => {
-            let found = bounds(bytes.len(), args)?.and_then(|(start, end)| {
-                let all = &bytes[start..end];
-                let place = if name.starts_with('r') {
-                    all.rfind(part)
-                } else {
-                    all.find(part)
-                };
-                Some(start + place?)
-            });
-            match found {
+            match find_bytes(bytes, args, name.starts_with('r')) {
                 Some(place) => place.into(),
                 None if name.ends_with("index") => {
                     return Err(wrong("ValueError", "subsection not found"));
@@ -1584,84 +1610,59 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
                 None => (-1_i32).into(),
             }
         }
-        "count" => bounds(bytes.len(), args)?
-            .map_or(0, |(start, end)| bytes[start..end].find_iter(part).count())
-            .into(),
-        "__contains__" => first
-            .int()
-            .map_or_else(
-                || bytes.contains_str(part),
-                |byte| bytes.iter().any(|own| i128::from(*own) == byte),
-            )
-            .into(),
-        "strip" | "lstrip" | "rstrip" => {
-            let is_out = |byte: &u8| match first.bytes() {
-                Some(part) => part.contains(byte),
-                None => byte.is_ascii_whitespace() || *byte == 0x0b,
-            };
-            let (mut start, mut end) = (0, bytes.len());
-            if name != "rstrip" {
-                start = bytes.iter().take_while(|byte| is_out(byte)).count();
-            }
-            if name != "lstrip" {
-                end -= bytes.iter().rev().take_while(|byte| is_out(byte)).count();
-            }
-            bytes.get(start..end).unwrap_or_default().to_vec().into()
-        }
-        "lower" => bytes.to_ascii_lowercase().into(),
-        "upper" => bytes.to_ascii_uppercase().into(),
+        "count" => bytes.find_iter(part).count().into(),
+        "__contains__" => find_bytes(bytes, args, false).is_some().into(),
+        "strip" => cut_ends(bytes, true, true, is_cut).to_vec().into(),
+        "lstrip" => cut_ends(bytes, true, false, is_cut).to_vec().into(),
+        "rstrip" => cut_ends(bytes, false, true, is_cut).to_vec().into(),
         "removeprefix" => bytes.strip_prefix(part).unwrap_or(bytes).to_vec().into(),
         "removesuffix" => bytes.strip_suffix(part).unwrap_or(bytes).to_vec().into(),
-        "partition" | "rpartition" => {
-            let cut = if name == "partition" {
-                bytes.split_once_str(part)
-            } else {
-                bytes.rsplit_once_str(part)
-            };
-            let own = |part: &[u8]| Val::from(part.to_vec());
-            match cut {
-                Some((a, b)) => Val::tuple([own(a), own(part), own(b)]),
-                None if name == "partition" => Val::tuple([own(bytes), own(b""), own(b"")]),
-                None => Val::tuple([own(b""), own(b""), own(bytes)]),
-            }
-        }
+        "lower" => bytes.to_ascii_lowercase().into(),
+        "upper" => bytes.to_ascii_uppercase().into(),
         "__add__" => [&**bytes, part].concat().into(),
+        "__mul__" => {
+            let count = usize::try_from(first.int().unwrap_or_default()).unwrap_or_default();
+            bytes.repeat(count).into()
+        }
         "join" => {
             let items = world.items(&first).await?;
             let parts: Vec<_> = items.iter().filter_map(Val::bytes).collect();
             parts.join(&**bytes).into()
         }
-        "split" if first.is_none() => {
-            let is_space = |letter: char| letter.is_ascii_whitespace() || letter == '\u{b}';
-            list(bytes.fields_with(is_space).collect())
+        "split" | "rsplit" => {
+            let sign = args.get(0, "sep").and_then(Val::bytes);
+            if sign.is_some_and(<[u8]>::is_empty) {
+                return Err(wrong("ValueError", "empty separator"));
+            }
+            let limit = args.get(1, "maxsplit").and_then(Val::int);
+            let limit = limit.and_then(|limit| usize::try_from(limit).ok());
+            let parts = split_bytes(bytes, sign, limit, name == "rsplit");
+            parts.into_iter().collect()
         }
-        "split" => list(match number(1) {
-            Some(count) => bytes.splitn_str(count + 1, part).collect(),
-            None => bytes.split_str(part).collect(),
-        }),
         "splitlines" => {
-            let (mut parts, mut rest) = (Vec::new(), &**bytes);
-            while let Some(line) = rest.find_byteset(b"\r\n") {
-                let end = line
-                    + if rest[line..].starts_with(b"\r\n") {
-                        2
-                    } else {
-                        1
-                    };
-                parts.push(&rest[..if first.is_true() { end } else { line }]);
-                rest = &rest[end..];
+            let keep = args.get(0, "keepends").is_some_and(Val::is_true);
+            byte_lines(bytes, keep).into_iter().collect()
+        }
+        "partition" | "rpartition" => {
+            let own = || Val::from(bytes.to_vec());
+            let none = || Val::from(Vec::<u8>::new());
+            match find_bytes(bytes, args, name == "rpartition") {
+                Some(place) => Val::tuple([
+                    bytes[..place].to_vec().into(),
+                    first.clone(),
+                    bytes[place + part.len()..].to_vec().into(),
+                ]),
+                None if name == "partition" => Val::tuple([own(), none(), none()]),
+                None => Val::tuple([none(), none(), own()]),
             }
-            if !rest.is_empty() {
-                parts.push(rest);
-            }
-            list(parts)
         }
         "replace" => {
             let new = args.items.get(1).and_then(Val::bytes).unwrap_or_default();
-            match number(2) {
-                Some(count) => bytes.replacen(part, new, count).into(),
-                None => bytes.replace(part, new).into(),
-            }
+            let limit = args.items.get(2).and_then(Val::int);
+            let limit = limit.and_then(|limit| usize::try_from(limit).ok());
+            bytes
+                .replacen(part, new, limit.unwrap_or(usize::MAX))
+                .into()
         }
         // "__getitem__"
         _ => {
@@ -1675,6 +1676,47 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
             })?
         }
     })
+}
+
+/// `bytes.strip()` and its two halves.
+fn cut_ends(bytes: &[u8], at_start: bool, at_end: bool, is_cut: impl Fn(char) -> bool) -> &[u8] {
+    // Each byte is one letter here, also when the bytes are no text.
+    let is_cut = |byte: &u8| is_cut(char::from(*byte));
+    let start = if at_start {
+        bytes.iter().position(|byte| !is_cut(byte))
+    } else {
+        Some(0)
+    };
+    let end = if at_end {
+        bytes
+            .iter()
+            .rposition(|byte| !is_cut(byte))
+            .map(|end| end + 1)
+    } else {
+        Some(bytes.len())
+    };
+    let (start, end) = (start.unwrap_or(bytes.len()), end.unwrap_or_default());
+    bytes.get(start..end).unwrap_or_default()
+}
+
+/// `bytes.splitlines(keepends)`.
+fn byte_lines(bytes: &[u8], keep: bool) -> Vec<Vec<u8>> {
+    let (mut lines, mut rest) = (Vec::new(), bytes);
+    while !rest.is_empty() {
+        let Some(place) = rest.find_byteset(b"\r\n") else {
+            lines.push(rest.to_vec());
+            break;
+        };
+        let end = place
+            + if rest[place..].starts_with(b"\r\n") {
+                2
+            } else {
+                1
+            };
+        lines.push(rest[..if keep { end } else { place }].to_vec());
+        rest = &rest[end..];
+    }
+    lines
 }
 
 /// Work that somebody holds for a generator of values, such as `map`.

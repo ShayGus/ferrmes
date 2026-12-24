@@ -416,7 +416,12 @@ impl Frame {
         }
         if let Some(value) = take("yield") {
             let value = self.decode(value).await?;
-            return Ok(self.encode(&self.gate.give(value).await?));
+            let given = self.gate.give(value).await?;
+            return Ok(if take("as").is_some() && !given.is_none() {
+                self.keep(&given)
+            } else {
+                self.encode(&given)
+            });
         }
         let form = take("as");
         let form = form.as_ref().and_then(Value::as_str);

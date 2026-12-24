@@ -196,6 +196,16 @@ fn read(args: &Args) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+fn pread(args: &Args) -> Result<Vec<u8>> {
+    let refused = |_| os_error(Errno::INVAL.raw_os_error(), &[]);
+    let length = usize::try_from(args.need_whole(1, "n")?).map_err(refused)?;
+    let offset = u64::try_from(args.need_whole(2, "offset")?).map_err(refused)?;
+    let mut bytes = vec![0; length];
+    let count = rustix::io::pread(given_file(args)?, &mut bytes, offset).here()?;
+    bytes.truncate(count);
+    Ok(bytes)
+}
+
 fn write(args: &Args) -> Result<usize> {
     let data = args.need(1, "data")?;
     let bytes = data.bytes();
@@ -929,6 +939,7 @@ pub(crate) static NAMES: Names = &[
     ("os:open", quick!(open)),
     ("os:close", quick!(close)),
     ("os:read", slow!(read)),
+    ("os:pread", slow!(pread)),
     ("os:write", slow!(write)),
     ("os:lseek", quick!(lseek)),
     ("os:truncate", quick!(truncate)),

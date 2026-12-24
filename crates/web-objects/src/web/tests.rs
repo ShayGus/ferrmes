@@ -4,6 +4,10 @@ use ferrmes_net::{body::Body, client::Options, error::Library};
 use ferrmes_objects::{Args, Error, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
 use hyper::Method;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+};
 
 use crate::{common::lock, record::field};
 
@@ -204,4 +208,23 @@ async fn a_handler_sees_that_the_client_left() {
         error.class(),
         "aiohttp.client_exceptions:ClientConnectionResetError"
     );
+}
+
+#[tokio::test]
+async fn a_client_sends_all_of_a_body_that_nobody_reads() {
+    let refuse = |world: World, _: Val, _: Val| -> Work {
+        Box::pin(async move { make(&world, "Response", Args::default().with("status", 401)).await })
+    };
+    let (_world, _runner, url) = app(&[], &[("POST", "/", refuse)]).await;
+    let mut wire = TcpStream::connect(&url["http://".len()..]).await.unwrap();
+    let body = vec![b'a'; 20_000_000];
+    let head = format!(
+        "POST / HTTP/1.1\r\nHost: a\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    );
+    wire.write_all(head.as_bytes()).await.unwrap();
+    wire.write_all(&body).await.unwrap();
+    let mut answer = String::new();
+    wire.read_to_string(&mut answer).await.unwrap();
+    assert!(answer.starts_with("HTTP/1.1 401"));
 }

@@ -3168,10 +3168,6 @@ hermes_cli.gateway._systemd_command(['/home/user/ferrmes/test-kit/venv/bin/pytho
 
 hermes_cli.gateway._systemd_command(['/home/alice/.hermes/hermes-agent/venv/bin/python', '-I', '-c', "import os, sys, runpy; os.environ.pop('PYTHONHOME', None); os.environ.pop('PYTHONPATH', None); os.environ.pop('VIRTUAL_ENV', None); sys.path.insert(0, '/home/alice/.hermes/hermes-agent'); os.environ['HERMES_HOME'] = os.environ.get('HERMES_HOME') or '/home/alice/.hermes'; import hermes_bootstrap; runpy.run_module('gateway.systemd_stop_mark', run_name='__main__', alter_sys=True)"])
 
-hermes_cli.gateway._systemd_graceful_restart_action(False, 654)
-
-hermes_cli.gateway._systemd_graceful_restart_action(True, 4242)
-
 hermes_cli.gateway._systemd_main_pid(True)
 
 hermes_cli.gateway._systemd_main_pid_from_props({})

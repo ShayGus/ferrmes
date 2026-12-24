@@ -1,0 +1,14 @@
+[package]
+name = "ferrmes-storage-rooms"
+description = "A part of ferrmes-storage. Routes, rooms of many bots, background work and cleaning."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-objects.workspace = true
+ferrmes-stdlib.workspace = true

@@ -6,7 +6,8 @@ use futures_util::future::BoxFuture;
 use serde_json::{Map, Value};
 
 use crate::{
-    Args, Error, Key, Names, Native, Object, Result, Table, Val, World, value::lock, world::Form,
+    Args, Error, Key, Names, Native, Object, Result, Table, Val, World, types, value::lock,
+    world::Form,
 };
 
 /// A module of Hermes. The store makes a name of it when somebody needs it.
@@ -83,21 +84,6 @@ impl Object for ModuleObject {
     }
 }
 
-/// The methods of a dictionary that a value here can give away, as in `get = sys.modules.get`.
-const OF_DICT: [&str; 11] = [
-    "__contains__",
-    "__getitem__",
-    "__iter__",
-    "__len__",
-    "__setitem__",
-    "copy",
-    "get",
-    "items",
-    "keys",
-    "pop",
-    "values",
-];
-
 /// The dictionary with the names of a module (`globals()`, `vars(module)`).
 struct ModuleNames(Val);
 
@@ -107,7 +93,7 @@ impl Object for ModuleNames {
     }
 
     fn has(&self, name: &str) -> bool {
-        OF_DICT.contains(&name)
+        types::has(&Val::Dict(Arc::default()), name)
     }
 
     fn call<'a>(
@@ -224,7 +210,7 @@ impl Object for Modules {
     }
 
     fn has(&self, name: &str) -> bool {
-        OF_DICT.contains(&name)
+        types::has(&Val::Dict(Arc::default()), name)
     }
 
     fn call<'a>(
