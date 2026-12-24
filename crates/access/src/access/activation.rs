@@ -6,7 +6,7 @@ use std::{collections::BTreeSet, fs, io::ErrorKind, path::Path};
 use serde_json::{Map, Value, json};
 
 use super::{
-    ask::{Done, ask, make, things},
+    ask::{Done, ask, except, make, things},
     dictionary::{Dictionary, is_dictionary},
 };
 use crate::{
@@ -14,9 +14,12 @@ use crate::{
     rules::{
         Answer, Call, HermesError, Rule,
         live::Live,
+        macros::inner,
         values::{HermesPath, Set, is_true, members, to_text},
     },
 };
+
+const HAS_EVIDENCE: &str = "gateway.platform_activation:activation_predicate.<locals>.has_evidence";
 
 pub(super) const RULES: &[Rule] = &[
     Rule::plain(
@@ -73,6 +76,35 @@ pub(super) const RULES: &[Rule] = &[
             Answer::of(&set(names))
         },
     ),
+    function!(
+        "gateway.platform_activation:activation_predicate",
+        &[],
+        |call| {
+            let decide = predicate(&call).await;
+            decide.map(|decide| json!(decide))
+        }
+    ),
+    inner!(HAS_EVIDENCE, |call,
+                          name: String,
+                          blocks: Names,
+                          pools: Names,
+                          upper_env: Names| async {
+        let is_mine = |other: &String| is_name_of(&name, other);
+        let start = name.to_uppercase().replace('-', "_") + "_";
+        let mut variables = upper_env.items.iter();
+        if blocks.items.iter().any(is_mine)
+            || pools.items.iter().any(is_mine)
+            || variables.any(|other| other.starts_with(&start))
+        {
+            return Ok(true);
+        }
+        let Some(table) = Live::optional(call, "registry") else {
+            return Ok(false);
+        };
+        let own: Names = table.call("activation_env", [&name]).await?;
+        let mut own = own.items.iter().map(|own| own.to_uppercase());
+        Ok(own.any(|own| upper_env.items.contains(&own)))
+    }),
     Rule::flow(
         "gateway.platform_activation:configured_plugin_entries",
         &[],
@@ -80,7 +112,9 @@ pub(super) const RULES: &[Rule] = &[
     ),
 ];
 
-fn set(names: BTreeSet<String>) -> Set<String> {
+type Names = Set<String>;
+
+fn set(names: BTreeSet<String>) -> Names {
     Set {
         items: names.into_iter().collect(),
         is_frozen: false,
@@ -186,6 +220,45 @@ async fn variables(call: &Call) -> Done<BTreeSet<String>> {
         tracing::debug!("platform activation: env scan degraded");
     }
     Ok(names)
+}
+
+/// A function that says for the name of an app whether the profile has settings or keys for it.
+async fn predicate(call: &Call) -> Done<Option<Live<'_>>> {
+    let near = Live::argument(call, "platform_names");
+    let mine = |name: &str| near.other(&format!("gateway.platform_activation:{name}"));
+    let home = match Live::optional(call, "home") {
+        Some(home) => Some(home),
+        None => near.made_by("hermes_constants:get_hermes_home", ()).await?,
+    };
+    let mut settings: Value = call.get("yaml_cfg").unwrap_or_default();
+    if let Some(home) = home.as_ref().filter(|_| settings.is_null()) {
+        let read = "gateway.config_loader:read_yaml_layers";
+        match except(near.function(read, [home]).await)? {
+            Ok(read) => settings = read,
+            Err(_) => tracing::debug!("platform activation: config.yaml unreadable"),
+        }
+    }
+    let mut blocks: Set<String> = mine("_yaml_block_names").call("", [settings]).await?;
+    for name in things(&near, json!(near)).await? {
+        let name = name.child("value").await?.unwrap_or(name);
+        blocks
+            .items
+            .push(near.function("builtins:str", [name]).await?);
+    }
+    if let Some(home) = &home {
+        let old: Set<String> = mine("_legacy_gateway_json_names").call("", [home]).await?;
+        blocks.items.extend(old.items);
+    }
+    let names: Set<String> = mine("_env_names").call("", [&home]).await?;
+    let names = names.items.iter().map(|name| name.to_uppercase());
+    let pools: Value = mine("_credential_pool_names").call("", [&home]).await?;
+    let known = json!({
+        "blocks": set(blocks.items.into_iter().collect()),
+        "upper_env": set(names.collect()),
+        "pools": pools,
+        "registry": near.given_or_none("registry"),
+    });
+    near.callback(HAS_EVIDENCE, known, &["name"]).await
 }
 
 /// The plugins of the apps that the owner maybe uses.

@@ -19,12 +19,14 @@ fancy-regex.workspace = true
 futures-util.workspace = true
 indexmap.workspace = true
 itertools.workspace = true
+jiff.workspace = true
 percent-encoding.workspace = true
 rand.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["pipe", "stdio", "system", "termios"] }
 tempfile.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 unicode-normalization.workspace = true
 uuid.workspace = true
 uzers.workspace = true

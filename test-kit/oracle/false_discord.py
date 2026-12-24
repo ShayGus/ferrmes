@@ -1,4 +1,5 @@
 """A false Discord, for a chat between one person and the bot."""
+import json
 import time
 from datetime import UTC, datetime
 
@@ -16,7 +17,9 @@ class Discord(ChatServer):
     def __init__(self):
         super().__init__()
         self.last, self.messages, self.number, self.commands = 0, {}, 0, []
-        self.env = {"FALSE_DISCORD": f"http://127.0.0.1:{self.port}"}
+        # The first name is for Hermes (see `false_hosts`), the second one for ferrmes.
+        here = f"http://127.0.0.1:{self.port}"
+        self.env = {"FALSE_DISCORD": here, "FERRMES_FALSE_HOSTS": json.dumps({"discord.com": here, "gateway.discord.gg": here})}
         self.settings = {"enabled": True, "token": "discord-1"}
 
     def id(self):

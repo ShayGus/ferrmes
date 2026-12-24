@@ -59,12 +59,12 @@ let_underscore_must_use = "deny"
 [workspace.dependencies]
 ferrmes-base = { path = "crates/base" }
 ferrmes-objects = { path = "crates/objects" }
-ferrmes-slack = { path = "crates/slack" }
-ferrmes-discord = { path = "crates/discord" }
 ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
-ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-stdlib = { path = "crates/stdlib" }
+ferrmes-slack = { path = "crates/slack" }
+ferrmes-discord = { path = "crates/discord" }
+ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }
@@ -101,8 +101,9 @@ http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "tokio"] }
 indexmap = "2.15.0"
-jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 itertools = "0.16.0"
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 md-5 = "0.11.0"
 percent-encoding = "2.3.2"
@@ -126,7 +127,7 @@ tokio-util = { version = "0.7.20", features = ["rt"] }
 tower-http = { version = "0.7.1", features = ["set-header"] }
 tower-service = "0.3.3"
 tracing = "0.1.45"
-tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["env-filter", "fmt", "std"] }
 twilight-gateway = { version = "0.18.0", default-features = false, features = ["zstd"] }
 twilight-http-ratelimiting = "0.18.0"
 twilight-model = "0.18.0"

@@ -13,8 +13,11 @@ ferrmes is the process that others know, and it has the exit code. When it dies,
 import asyncio
 import contextlib
 import functools
+import importlib.machinery
 import inspect
+import json
 import os
+import pathlib
 import sys
 import threading
 import types
@@ -47,6 +50,9 @@ WITH_THE_PID_OF_THE_GATEWAY = {
 }
 
 
+DASHBOARDS = []  # an event loop holds its tasks only weakly
+
+
 class GatewayOs(types.ModuleType):
     """The module `os`, but the process is ferrmes."""
 
@@ -61,13 +67,39 @@ class GatewayOs(types.ModuleType):
         return getattr(os, name)
 
 
+class AdapterOfRust(types.ModuleType):
+    """The module of a chat app of Hermes. The app is in Rust, so everything in this module asks there, and the libraries
+    of the app stay out of this process. It is also the loader of the module."""
+
+    def __init__(self, line, name, real):
+        super().__init__(name)
+        self._ferrmes = line, real
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        line, real = self._ferrmes
+        return line.object(f"{real}:{name}")
+
+    def create_module(self, _):
+        return self
+
+    def exec_module(self, _):
+        pass
+
+
 class Changes:
     """Changes the modules of Hermes at their import. It is a finder of `sys.meta_path`."""
 
     def __init__(self, line, gateway_os, ask, state):
         self.line, self.os = line, gateway_os
         self.ask, self.state = in_modules(ask), in_modules(state)
-        self.others = {"gateway.host_rendezvous": self._birth_of_the_gateway}
+        self.others = {
+            "gateway.host_rendezvous": self._birth_of_the_gateway,
+            "gateway.session_context": self._is_a_gateway,
+            "agent.onboarding_record": self._end_of_onboarding,
+            "tools.connectors.operation": self._change_of_a_connection,
+        }
         self.modules = self.ask.keys() | self.state.keys() | WITH_THE_PID_OF_THE_GATEWAY | self.others.keys()
 
     def install(self):
@@ -77,12 +109,20 @@ class Changes:
 
     def find_spec(self, name, path=None, target=None):
         if name not in self.modules:
-            return None
+            return self.adapter(name, path) if name.endswith((".adapter", ".register")) and path else None
         finders = (finder for finder in sys.meta_path if finder is not self)
         spec = next(filter(None, (finder.find_spec(name, path, target) for finder in finders)), None)
         if spec is not None:
             spec.loader.exec_module = partial(self._run, spec.loader.exec_module)
         return spec
+
+    def adapter(self, name, path):
+        """The adapter of a chat app, when the app comes with Hermes. The name of its package can be another one."""
+        app = pathlib.Path(next(iter(path)))
+        if app.parent != pathlib.Path(sys.modules["gateway"].__file__).parents[1] / "plugins/platforms":
+            return None
+        real = f"plugins.platforms.{app.name}.{name.rpartition('.')[2]}"
+        return importlib.machinery.ModuleSpec(name, AdapterOfRust(self.line, name, real))
 
     def _run(self, exec_module, module):
         exec_module(module)
@@ -118,6 +158,21 @@ class Changes:
     def _birth_of_the_gateway(self, module):
         birth = module.process_create_time
         module.process_create_time = lambda pid=None: birth(self.os.getpid() if pid is None else pid)
+
+    # The gateway does these three at its start.
+
+    @staticmethod
+    def _is_a_gateway(module):
+        module.engage_session_context()
+
+    def _end_of_onboarding(self, module):
+        name = "tui_gateway.server:_broadcast_global_event"
+        module.on_ended(lambda ended: self.line.call(name, ("onboarding.ended", ended), {}))
+
+    def _change_of_a_connection(self, module):
+        operation, name = module.ConnectionOperation, "tui_gateway.methods_connectors:_connection_update"
+        operation.on_change = staticmethod(lambda *args, **named: self.line.call(name, args, named))
+        operation._update_hook_installed = True
 
 
 def in_modules(names):
@@ -171,6 +226,35 @@ def end_program(code):
         with contextlib.suppress(Exception):
             step()
     os._exit(code)
+
+
+async def serve_dashboard(path):
+    """Serves the app of `hermes_cli.web_server` on this Unix socket until the end of the program, for ferrmes, which has
+    the listener that others reach. The folder of the socket must be private. ferrmes says in the header
+    `x-ferrmes-scope` who asks: `{"client": [host, port], "server": [host, port], "scheme": "http"}`. The gateway has
+    started the app before (`GatewayDashboardMount.ensure`)."""
+    import uvicorn
+    from hermes_cli.web_server import app
+    from hermes_cli.web_server_boundary import _DESKTOP_ATTACHMENT_WS_MAX_BYTES
+
+    async def for_the_client(scope, receive, send):
+        about = [value for name, value in scope["headers"] if name == b"x-ferrmes-scope"]
+        parts = {name: tuple(value) if type(value) is list else value for name, value in json.loads(about[-1]).items()}
+        if scope["type"] == "websocket":
+            parts["scheme"] = parts["scheme"].replace("http", "ws")
+        headers = [header for header in scope["headers"] if header[0] != b"x-ferrmes-scope"]
+        await app({**scope, **parts, "headers": headers}, receive, send)
+
+    # The listener of ferrmes does the pings and the compression, and the gateway starts and ends the app.
+    config = uvicorn.Config(for_the_client, uds=path, log_config=None, log_level="warning", access_log=False,
+                            proxy_headers=False, lifespan="off", ws_ping_interval=None, ws_per_message_deflate=False,
+                            ws_max_size=_DESKTOP_ATTACHMENT_WS_MAX_BYTES)
+    config.load()
+    server = uvicorn.Server(config)
+    server.lifespan = config.lifespan_class(config)
+    await server.startup()  # not `serve`, because that also takes the signals of the process
+    task = asyncio.create_task(server.main_loop())
+    DASHBOARDS.append((server, task))
 
 
 def main(connection, *, pid, parent, ask, state, variables, marks, start=None):
