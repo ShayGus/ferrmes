@@ -70,7 +70,7 @@ pub const RULES: &[Rule] = &[
     line!("_dialer_running", |line| async {
         for name in ["_supervisor", "_auth_retry"] {
             if let Some(task) = line.child(name).await?
-                && !task.call::<Truth>("done", ()).await?.0
+                && !task.says("done", ()).await?
             {
                 return Ok(true);
             }
@@ -109,7 +109,7 @@ pub const RULES: &[Rule] = &[
         }
         tracing::warn!("relay ws fresh-token re-dial failed: {}", error.text());
         let is_calling = match line.child("_supervisor").await? {
-            Some(task) => !task.call::<Truth>("done", ()).await?.0,
+            Some(task) => !task.says("done", ()).await?,
             None => false,
         };
         if !is_calling && line.field::<Truth>("_reconnect").await?.0 {
@@ -178,7 +178,7 @@ pub const RULES: &[Rule] = &[
     }),
     line!("_ack_admitted", |line, buffer_id: Value| async {
         let work = line.given("admission");
-        if work.call::<Truth>("cancelled", ()).await?.0 {
+        if work.says("cancelled", ()).await? {
             return Ok(());
         }
         if let Some(error) = work.make("exception", ()).await? {
@@ -491,7 +491,7 @@ async fn ready(line: &Live<'_>, frame: &Frame) -> Step<()> {
         }
     }
     if let Some(waiting) = line.child("_descriptor_ready").await?
-        && !waiting.call::<bool>("done", ()).await?
+        && !waiting.says("done", ()).await?
     {
         waiting.call::<Value>("set_result", [&known]).await?;
     }
@@ -537,7 +537,7 @@ async fn message(line: &Live<'_>, frame: &Frame) -> Step<()> {
 /// The connector keeps the messages now, so this gateway can sleep.
 async fn may_sleep(line: &Live<'_>) -> Step<()> {
     if let Some(waiting) = line.child("_going_idle_ack").await?
-        && !waiting.call::<bool>("done", ()).await?
+        && !waiting.says("done", ()).await?
     {
         waiting.call::<Value>("set_result", [Value::Null]).await?;
     }
@@ -548,7 +548,7 @@ async fn may_sleep(line: &Live<'_>) -> Step<()> {
 async fn answer(line: &Live<'_>, frame: &Frame) -> Step<()> {
     let id = frame.get("requestId").cloned().unwrap_or_else(|| json!(""));
     if let Some(waiting) = line.later("_pending.get", [id]).await?
-        && !waiting.call::<bool>("done", ()).await?
+        && !waiting.says("done", ()).await?
     {
         let result = frame.get("result").cloned();
         let result = result.unwrap_or_else(|| json!({}));

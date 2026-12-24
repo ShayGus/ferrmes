@@ -48,6 +48,8 @@ struct Inner {
     code: HashMap<&'static str, Body>,
     /// Reads a variable of the environment.
     variable: fn(&str) -> Option<String>,
+    /// The modules of Hermes that stay in the Python program with their functions and values.
+    is_left_out: fn(&str) -> bool,
     /// The values and functions that the store made already, by their name.
     values: Mutex<HashMap<String, Val>>,
     classes: Mutex<HashMap<String, Option<Arc<Class>>>>,
@@ -149,6 +151,8 @@ fn at_the_start(place: &str) -> Val {
         "_REPLAY_EPOCH" => base16(&random::<[u8; 16]>()).into(),
         "_FFMPEG_PATH" => program("ffmpeg"),
         "_BACKEND_NONCE" => NONCE.as_str().into(),
+        "_PROCESS_ID" => base16(&random::<[u8; 16]>()).into(),
+        "_RELEASE_FUNCTION" => format!("_hermes_release_{}", base16(&random::<[u8; 8]>())).into(),
         "_start_time" => {
             let now = SystemTime::now().duration_since(UNIX_EPOCH);
             now.unwrap_or_default().as_secs_f64().into()
@@ -185,6 +189,16 @@ impl World {
         rules: impl IntoIterator<Item = &'static Rule>,
         variable: fn(&str) -> Option<String>,
     ) -> Self {
+        Self::without(|_| false, names, rules, variable)
+    }
+
+    /// The same, but the modules that are left out stay in the Python program with their functions and values.
+    pub fn without(
+        is_left_out: fn(&str) -> bool,
+        names: impl IntoIterator<Item = Names>,
+        rules: impl IntoIterator<Item = &'static Rule>,
+        variable: fn(&str) -> Option<String>,
+    ) -> Self {
         let all = builtins::NAMES.iter().copied().flatten();
         let (mut natives, mut code) = (HashMap::new(), HashMap::new());
         for (name, native) in all.chain(names.into_iter().flatten()) {
@@ -199,6 +213,7 @@ impl World {
             rules: rules.into_iter().map(|rule| (rule.name, rule)).collect(),
             code,
             variable,
+            is_left_out,
             values: Mutex::default(),
             classes: Mutex::default(),
             modules: Mutex::default(),
@@ -395,7 +410,7 @@ impl World {
                 // `__str__ = str.__str__` in a class that comes from `str` is about the text in the object.
                 let content = object
                     .as_object::<Instance>()
-                    .filter(|_| class != "object")
+                    .filter(|_| class != "object" && module != "enum")
                     .and_then(|instance| instance.content());
                 let object = content.unwrap_or(object);
                 return self.call(&object, method, args).await;
@@ -482,7 +497,7 @@ impl World {
         let mut functions = lock(&self.0.functions);
         functions
             .entry(name.to_owned())
-            .or_insert_with(|| hermes::function(name).map(Arc::new))
+            .or_insert_with(|| self.text_of(name, hermes::function).map(Arc::new))
             .clone()
     }
 
@@ -574,7 +589,7 @@ impl World {
     }
 
     fn module(&self, name: &str) -> Option<Arc<Module>> {
-        if !hermes::has_module(name) {
+        if !self.has_module(name) {
             return None;
         }
         let mut modules = lock(&self.0.modules);
@@ -594,7 +609,7 @@ impl World {
     pub(crate) fn class(&self, name: &str) -> Option<Arc<Class>> {
         lock(&self.0.classes)
             .entry(name.to_owned())
-            .or_insert_with(|| Class::read(name))
+            .or_insert_with(|| Some(Class::read(name, self.text_of(name, hermes::class)?)))
             .clone()
     }
 
@@ -622,10 +637,44 @@ impl World {
         self.0.natives.contains_key(name)
     }
 
+    /// Whether the store has this module of Hermes.
+    pub(crate) fn has_module(&self, name: &str) -> bool {
+        hermes::has_module(name) && !(self.0.is_left_out)(name)
+    }
+
+    /// What the list of Hermes says about the name, when the store has its module.
+    fn text_of<T>(&self, name: &str, read: fn(&str) -> Option<T>) -> Option<T> {
+        read(name).filter(|_| !(self.0.is_left_out)(module_of(name)))
+    }
+
+    /// The Python program, for a function that the gateway shares with the agent.
+    pub(crate) fn outside_of_helper(&self, name: &str) -> Option<&Arc<dyn Outside>> {
+        let module = module_of(name);
+        let is_helper = self.has_module(module) && !hermes::is_gateway(module);
+        self.0.outside.get().filter(|_| is_helper)
+    }
+
+    /// How a class of a library reads this field, which depends on the class or on the object.
+    pub(crate) fn field_of_class(&self, name: &str) -> Option<fn(&Val, &Self) -> Result> {
+        match self.0.natives.get(name)? {
+            Native::Field(read) => Some(*read),
+            _ => None,
+        }
+    }
+
+    /// An object of a class of Hermes before its `__init__`, as `Class.__new__(Class)` makes it.
+    pub fn new_object(&self, class: &str) -> Result {
+        let found = self.class(class);
+        let found = found.ok_or_else(|| {
+            Error::new("builtins:NameError", format!("there is no class {class}"))
+        })?;
+        Ok(Val::Object(Instance::empty(&found)))
+    }
+
     /// The function with this name. The store does not look whether there is one.
     pub fn function(&self, name: &str) -> Val {
         if self.0.natives.contains_key(name)
-            || !hermes::has_module(name.split(':').next().unwrap_or_default())
+            || !self.has_module(name.split(':').next().unwrap_or_default())
         {
             return self
                 .name(name)
@@ -970,6 +1019,7 @@ impl World {
         }
         if method == "__call__"
             && let Some(function) = owner.as_object::<Function>()
+            && !self.is_method_of(&function, args.items.first())
             && let Some(outside) = self.outside_function(&function)
         {
             return outside
@@ -996,6 +1046,17 @@ impl World {
             Native::Function(work) => Some(*work),
             _ => None,
         }
+    }
+
+    /// Whether the function is a method of a class of a library, such as `list.append`, and the first argument
+    /// is an object of this class in the store.
+    fn is_method_of(&self, function: &Function, first: Option<&Val>) -> bool {
+        function.name.rsplit_once('.').is_some_and(|(class, _)| {
+            matches!(
+                self.0.natives.get(class),
+                Some(Native::Class { .. } | Native::Error(_))
+            ) && first.is_some_and(|first| self.outside(first).is_none() && self.is_a(first, class))
+        })
     }
 
     /// The Python program, when it has this function.
@@ -1050,7 +1111,10 @@ impl World {
         } = record;
         let class = self.class(&name).unwrap_or_else(|| {
             let names = fields.iter().map(|(name, _)| name.clone());
-            let made = Arc::new(Class::outside(&name, kind, is_frozen, names.collect()));
+            let outside = self.0.outside.get();
+            let bases = outside.map_or_default(|outside| outside.bases(&name));
+            let made = Class::outside(&name, kind, is_frozen, names.collect(), bases);
+            let made = Arc::new(made);
             lock(&self.0.classes).insert(name, Some(Arc::clone(&made)));
             made
         });

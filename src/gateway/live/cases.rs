@@ -28,14 +28,14 @@ use ferrmes_agent::{Agent, launch};
 use ferrmes_objects::{Names, World};
 use tokio::runtime::Runtime;
 
-use super::{Val, environ, pieces};
+use super::Val;
 
 const KIT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/test-kit");
 
-/// The Python program is behind it, as in a real gateway: it answers for
+/// The store of the gateway has all names itself. The Python program is behind it, as in a real gateway: it answers for
 /// the helpers that Rust does not have.
-fn world(names: impl Iterator<Item = Names>) -> World {
-    let world = World::with_rules(names, pieces::with_helpers(), environ::get);
+fn world(_: impl Iterator<Item = Names>) -> World {
+    let world = super::store([compare::fixed::NAMES]);
     world.set_root(&format!("{KIT}/hermes"));
     world.connect(Arc::new(Agent::new(|| {
         let hermes = Path::new(KIT).join("venv/bin/hermes");
@@ -48,11 +48,11 @@ fn world(names: impl Iterator<Item = Names>) -> World {
 }
 
 fn names() -> impl Iterator<Item = Names> {
-    super::names().chain([compare::fixed::NAMES])
+    super::names()
 }
 
 /// `test-kit/stdlib.py src/gateway/live` makes the results first. The pieces change the folder and the environment of the
-/// process, so no other test can run beside this one.
+/// process, so no other test can run beside this one. `FERRMES_PARTS` says which parts Rust does, see [`super::PARTS`].
 #[test]
 #[ignore = "it needs the results of an installed Hermes, and a process of its own"]
 fn each_result_is_the_one_of_hermes() {

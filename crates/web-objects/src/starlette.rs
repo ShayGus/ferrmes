@@ -8,7 +8,7 @@ use url::form_urlencoded;
 
 use crate::{
     asgi::{headers_of, kind_of, message, part},
-    common::{given, itself, lock, no_field, pairs},
+    common::{given, itself, lock, no_field, pairs, to_json},
     headers::{Headers, QUERY},
     record::Record,
 };
@@ -40,13 +40,19 @@ pub(crate) const NAMES: Names = &[
         Ok(Val::from(left(code, args.get(1, "reason").cloned())))
     }),
     (ENDED, Native::Error(&["builtins:RuntimeError"])),
-    class!("starlette.responses:Response", &[], |args: &Args| page(
-        args, false
-    )),
-    class!(
+    (
+        "starlette.responses:Response",
+        Native::Class {
+            bases: &[],
+            make: |args, world| Box::pin(async move { page(&args, false, world).await }),
+        },
+    ),
+    (
         "starlette.responses:JSONResponse",
-        &["starlette.responses:Response"],
-        |args: &Args| page(args, true)
+        Native::Class {
+            bases: &["starlette.responses:Response"],
+            make: |args, world| Box::pin(async move { page(&args, true, world).await }),
+        },
     ),
     class!(HEADERS, &[], |args: &Args| {
         let raw = match args.named("scope") {
@@ -139,19 +145,10 @@ struct Page {
     headers: Arc<Headers>,
 }
 
-fn page(args: &Args, is_json: bool) -> Result {
+async fn page(args: &Args, is_json: bool, world: &World) -> Result {
     let content = args.get(0, "content").cloned().unwrap_or_default();
     let body = if is_json {
-        let text = content
-            .to_json()
-            .and_then(|content| serde_json::to_vec(&content).ok());
-        text.ok_or_else(|| {
-            let text = format!(
-                "Object of type {} is not JSON serializable",
-                content.class()
-            );
-            Error::new("builtins:TypeError", text)
-        })?
+        to_json(&content, true, world).await?.into_bytes()
     } else {
         match &content {
             Val::None => Vec::new(),

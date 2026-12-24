@@ -166,7 +166,7 @@ async fn plan(authority: &Live<'_>, id: &Value, receipt: &Live<'_>) -> Step<()> 
     }
     let started = authority.part("_local_adoptions").await?;
     if let Some(task) = started.later("get", [id]).await?
-        && !task.call::<bool>("done", ()).await?
+        && !task.says("done", ()).await?
     {
         return Ok(());
     }

@@ -381,8 +381,7 @@ fn readings(home: &Path) -> Vec<(String, PathBuf)> {
     for path in [home.to_owned(), real(home)] {
         let name = path
             .file_name()
-            .map(|name| name.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
+            .map_or_default(|name| name.to_string_lossy().to_lowercase());
         let parent = path.parent().unwrap_or(Path::new("."));
         let is_named = parent.file_name().is_some_and(|name| name == "profiles");
         let reading = match parent.parent() {

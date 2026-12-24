@@ -67,11 +67,7 @@ fn base_rotating_handler_emit(mut locals: Locals) -> BoxFuture<'static, Result> 
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -349,9 +345,8 @@ fn rotating_file_handler_should_rollover(mut locals: Locals) -> BoxFuture<'stati
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             if !world.is_true(&pos).await? {
                 return Ok(Val::Bool(false));
@@ -1368,11 +1363,7 @@ fn watched_file_handler_reopen_if_needed(mut locals: Locals) -> BoxFuture<'stati
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !world.is_true(&reopen).await? {
             return Ok(Val::None);
         }
@@ -1487,11 +1478,7 @@ fn socket_handler_make_socket(mut locals: Locals) -> BoxFuture<'static, Result> 
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         Ok(result.clone())
     })
@@ -1583,11 +1570,7 @@ fn socket_handler_create_socket(mut locals: Locals) -> BoxFuture<'static, Result
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         Ok(Val::None)
     })
@@ -1627,11 +1610,7 @@ fn socket_handler_send(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         Ok(Val::None)
     })
@@ -1734,11 +1713,7 @@ fn socket_handler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1760,11 +1735,7 @@ fn socket_handler_close(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -1937,21 +1908,13 @@ fn sys_log_handler_connect_unixsocket(mut locals: Locals) -> BoxFuture<'static, 
                             .await;
                         }
                     }
-                    match done_3? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    done_3?;
                     Ok(Flow::Next)
                 })
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1981,11 +1944,7 @@ fn sys_log_handler_create_socket(mut locals: Locals) -> BoxFuture<'static, Resul
                     done_1 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         } else {
             world.set(&this, "unixsocket", Val::Bool(false)).await?;
             if socktype.is_none() {
@@ -2072,10 +2031,8 @@ fn sys_log_handler_create_socket(mut locals: Locals) -> BoxFuture<'static, Resul
                     }
                 }
                 match done_13? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
                     Flow::Break => break,
-                    Flow::Continue => continue,
+                    Flow::Next | Flow::Return(_) | Flow::Continue => {}
                 }
             }
             if !err.is_none() {
@@ -2134,11 +2091,7 @@ fn sys_log_handler_close(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -2251,11 +2204,7 @@ fn sys_log_handler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_2? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
-                }
+                done_2?;
             } else if equal(
                 world,
                 &world.get(&this, "socktype").await?,
@@ -2294,11 +2243,7 @@ fn sys_log_handler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -2465,11 +2410,7 @@ fn smtphandler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await;
                         }
                     }
-                    match done_2? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    done_2?;
                     let mut certfile = Val::None;
                     let mut done_4 = block(async {
                         certfile =
@@ -2487,11 +2428,7 @@ fn smtphandler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
                             .await;
                         }
                     }
-                    match done_4? {
-                        Flow::Next => {}
-                        flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
-                    }
+                    done_4?;
                     let context = world
                         .call(
                             &ssl,
@@ -2541,11 +2478,7 @@ fn smtphandler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -2624,11 +2557,7 @@ fn ntevent_log_handler_init(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_2? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_2?;
             world
                 .set(
                     &this,
@@ -2675,11 +2604,7 @@ Ok(Flow::Next)
 }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -2761,11 +2686,7 @@ fn ntevent_log_handler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         Ok(Val::None)
     })
@@ -3041,11 +2962,7 @@ fn httphandler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -3126,11 +3043,7 @@ fn buffering_handler_flush(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -3145,21 +3058,12 @@ fn buffering_handler_close(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             call(world, "logging:Handler.close", Args::new([this.clone()])).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -3232,11 +3136,7 @@ fn memory_handler_set_target(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -3268,11 +3168,7 @@ fn memory_handler_flush(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -3292,7 +3188,7 @@ fn memory_handler_close(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             let scope_3 = world.get(&this, "lock").await?;
             enter(world, &scope_3).await?;
             let done_4 = block(async {
@@ -3307,24 +3203,11 @@ fn memory_handler_close(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            leave(world, &scope_3, done_4).await?;
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -3410,11 +3293,7 @@ fn queue_handler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -3598,10 +3477,8 @@ fn queue_listener_monitor(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
                 Flow::Break => break,
-                Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Continue => {}
             }
         }
         Ok(Val::None)

@@ -221,7 +221,7 @@ impl Runner {
             Err(error)
                 if self
                     .world
-                    .comes_from(error.class(), "asyncio:CancelledError") =>
+                    .comes_from(error.class(), "asyncio.exceptions:CancelledError") =>
             {
                 return;
             }

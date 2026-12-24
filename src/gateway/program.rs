@@ -32,7 +32,7 @@ use ferrmes_agent::launch::{self, Launch, LaunchError};
 
 const HOST: &str = include_str!("program/host.py");
 /// The modules of the gateway of Hermes v1.0.8, each with a check sum. `test-kit/pieces.py` writes it.
-const SUMS: &str = include_str!("program/hermes.tsv");
+pub(super) const SUMS: &str = include_str!("program/hermes.tsv");
 /// So many threads of Python can ask Rust at the same time in the short way. The others take the long way.
 const CHANNELS: usize = 8;
 /// With this variable, Rust does the work of all functions that it has. It is for the check of them.

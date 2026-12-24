@@ -614,7 +614,7 @@ async fn preview(call: &Call) -> Done<Value> {
     let lock = turn.other(LOCK);
     let pause: f64 = turn.other(PAUSE).field("").await?;
     let now: f64 = turn.function(CLOCK, ()).await?;
-    let look = async {
+    let read = async {
         let window = turn
             .other(PREVIEWS)
             .part_of("setdefault", (&id, json!({})))
@@ -629,7 +629,7 @@ async fn preview(call: &Call) -> Done<Value> {
         }
         Ok((window, state, can_ask))
     };
-    let (window, state, can_ask) = lock.hold("", look).await?;
+    let (window, state, can_ask) = lock.hold("", read).await?;
     if !can_ask {
         return Ok(json!(Object::name(NO_PREVIEW)));
     }

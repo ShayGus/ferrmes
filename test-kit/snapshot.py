@@ -42,6 +42,7 @@ import functools
 import importlib.machinery
 import importlib.util
 import inspect
+import ipaddress
 import itertools
 import json
 import logging
@@ -154,6 +155,11 @@ def lambdas(file):
     return list(inside(compile(Path(file).read_text(), file, "exec", dont_inherit=True)))
 
 
+# Objects of a library that have a name there.
+KNOWN = [(dataclasses.MISSING, "dataclasses:MISSING"), (datetime.UTC, "datetime:UTC"), (..., "builtins:Ellipsis"),
+         (sys.stdout, "sys:stdout")]
+
+
 class Snapshot:
     def __init__(self):
         self.modules, self.classes, self.functions, self.objects = {}, {}, {}, []
@@ -183,6 +189,9 @@ class Snapshot:
         if kind is re.Pattern:
             pattern = value.pattern if isinstance(value.pattern, str) else {"$hex": value.pattern.hex()}
             return {"$re": pattern, "flags": value.flags}
+        for known, name in KNOWN:
+            if value is known:
+                return {"$name": name}
         if isinstance(value, types.ModuleType):
             return {"$module": value.__name__}
         if isinstance(value, type):
@@ -259,6 +268,16 @@ class Snapshot:
             return {"make": self.name(kind).replace("_weakrefset", "weakref"), "args": []}
         if isinstance(value, itertools.count):
             return {"make": "itertools:count", "args": [int(re.search(r"\d+", repr(value))[0])]}
+        if isinstance(value, concurrent.futures.ThreadPoolExecutor):
+            return {"make": "concurrent.futures:ThreadPoolExecutor", "args": [value._max_workers, value._thread_name_prefix]}
+        if kind is collections.Counter:
+            return {"make": "collections:Counter", "args": [], "dict": pairs()}
+        if kind in (ipaddress.IPv4Network, ipaddress.IPv6Network):
+            return {"make": "ipaddress:ip_network", "args": [str(value)]}
+        if kind.__module__ == "_struct":
+            return {"make": "struct:Struct", "args": [value.format]}
+        if self.name(kind) == "httpx:Limits":
+            return {"make": "httpx:Limits", "args": [], "named": self.fields(value)}
         if kind is types.SimpleNamespace:
             return {"make": "types:SimpleNamespace", "args": [], "fields": self.fields(value)}
         if kind.__module__ in ("_thread", "threading", "asyncio.locks", "_contextvars", "queue", "asyncio.queues", "_queue"):

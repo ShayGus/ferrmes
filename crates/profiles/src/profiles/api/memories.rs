@@ -174,7 +174,7 @@ async fn give_back(this: &Live<'_>) -> Done<()> {
         return Ok(());
     }
     let (home_key, home) = home_of(this).await?;
-    let bounds: Tuple<(f64, f64)> = this.call("_bounds", ()).await?;
+    let bounds: Tuple<(usize, f64)> = this.call("_bounds", ()).await?;
     let (most, longest) = bounds.items;
     let now: f64 = this.function("time:monotonic", ()).await?;
     let key = Tuple {
@@ -206,7 +206,7 @@ async fn give_back(this: &Live<'_>) -> Done<()> {
                 continue;
             }
             let is_old = now - entry.value::<f64>(2).await? > longest;
-            if is_old || entries.length().await? as f64 > most {
+            if is_old || entries.length().await? > most {
                 let home = entry.item(1).await?;
                 tell(&entries, "__delitem__", [&key]).await?;
                 old.push((other, home));

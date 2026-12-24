@@ -120,14 +120,13 @@ fn public(mut lease: Lease) -> Lease {
 }
 
 async fn path(near: &Live<'_>, profile: Option<&str>) -> Step<PathBuf> {
-    let home = match profile.filter(|profile| !profile.is_empty()) {
-        Some(profile) => profile.into(),
-        None => {
-            let home: HermesPath = near
-                .function("bots.desktop.lease:get_hermes_home", ())
-                .await?;
-            home.path
-        }
+    let home = if let Some(profile) = profile.filter(|profile| !profile.is_empty()) {
+        profile.into()
+    } else {
+        let home: HermesPath = near
+            .function("bots.desktop.lease:get_hermes_home", ())
+            .await?;
+        home.path
     };
     Ok(home.join("bot-desktop").join("lease.json"))
 }

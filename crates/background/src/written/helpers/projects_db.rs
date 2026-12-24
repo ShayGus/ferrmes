@@ -2889,6 +2889,655 @@ Ok(Flow::Next)
     })
 }
 
+/// `hermes_cli.projects_db:_read_agent_projects`
+fn read_agent_projects(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let source = locals.take("source");
+        let keep_ids = locals.take("keep_ids");
+        let [part_1, part_2] = unpack(
+            world,
+            &call(
+                world,
+                "hermes_cli.projects_db:shared_projects_root",
+                Args::new([source.clone()]),
+            )
+            .await?,
+        )
+        .await?;
+        let root = part_1;
+        let owner = part_2;
+        let shared = op(world, Op::Div, &root, &text("projects.db")).await?;
+        if !world.is_true(&keep_ids).await? {
+            let scope_3 = call(
+                world,
+                "hermes_cli.projects_db:connect_closing",
+                Args::new([shared.clone()]).with("profile", owner.clone()),
+            )
+            .await?;
+            let entered_5 = enter(world, &scope_3).await?;
+            let done_4 = block(async {
+                let src = entered_5;
+                return Ok(Flow::Return(Val::tuple([
+                    call(
+                        world,
+                        "hermes_cli.projects_db:list_projects",
+                        Args::new([src.clone()])
+                            .with("include_archived", Val::Bool(true))
+                            .with("profile", owner.clone()),
+                    )
+                    .await?,
+                    call(
+                        world,
+                        "hermes_cli.projects_db:get_active_id",
+                        Args::new([src.clone()]).with("profile", owner.clone()),
+                    )
+                    .await?,
+                ])));
+            })
+            .await;
+            match leave(world, &scope_3, done_4).await? {
+                Flow::Next => {}
+                Flow::Return(value) => return Ok(value),
+                Flow::Break | Flow::Continue => {}
+            }
+        }
+        let tempfile = world.look_up("tempfile").await?;
+        let snapshot_db = Shared::of(world.look_up("hermes_cli.backup:_snapshot_db").await?);
+        let snapshot_of = world.closure(
+            "hermes_cli.projects_db:_read_agent_projects.<locals>.snapshot_of",
+            &[],
+            read_agent_projects_snapshot_of,
+            vec![
+                Param {
+                    name: "db",
+                    kind: "",
+                    default: None,
+                },
+                Param {
+                    name: "target",
+                    kind: "",
+                    default: None,
+                },
+            ],
+            &[("_snapshot_db", &snapshot_db)],
+        );
+        let legacy = op(world, Op::Div, &source, &text("projects.db")).await?;
+        let scope_6 = world
+            .call(&tempfile, "TemporaryDirectory", Args::default())
+            .await?;
+        let entered_8 = enter(world, &scope_6).await?;
+        let done_7 = block(async {
+            let scratch = entered_8;
+            let [part_9, part_10] = unpack(
+                world,
+                &Val::tuple([
+                    op(
+                        world,
+                        Op::Div,
+                        &call(
+                            world,
+                            "hermes_cli.projects_db:Path",
+                            Args::new([scratch.clone()]),
+                        )
+                        .await?,
+                        &text("projects.db"),
+                    )
+                    .await?,
+                    op(
+                        world,
+                        Op::Div,
+                        &call(
+                            world,
+                            "hermes_cli.projects_db:Path",
+                            Args::new([scratch.clone()]),
+                        )
+                        .await?,
+                        &text("legacy.db"),
+                    )
+                    .await?,
+                ]),
+            )
+            .await?;
+            let snapshot = part_9;
+            let legacy_copy = part_10;
+            if world
+                .is_true(&world.call(&shared, "is_file", Args::default()).await?)
+                .await?
+            {
+                world
+                    .call(
+                        &snapshot_of,
+                        "__call__",
+                        Args::new([shared.clone(), snapshot.clone()]),
+                    )
+                    .await?;
+            }
+            let signature = if (!equal(world, &owner, &text("default")).await?)
+                && world
+                    .is_true(&world.call(&legacy, "is_file", Args::default()).await?)
+                    .await?
+            {
+                call(
+                    world,
+                    "hermes_cli.projects_db:_migration_signature",
+                    Args::new([legacy.clone()]),
+                )
+                .await?
+            } else {
+                Val::None
+            };
+            if world.is_true(&signature).await? {
+                world
+                    .call(
+                        &snapshot_of,
+                        "__call__",
+                        Args::new([legacy.clone(), legacy_copy.clone()]),
+                    )
+                    .await?;
+            }
+            let scope_11 = call(
+                world,
+                "hermes_cli.projects_db:connect_closing",
+                Args::new([snapshot.clone()])
+                    .with("profile", owner.clone())
+                    .with("migrate", Val::Bool(false)),
+            )
+            .await?;
+            let entered_13 = enter(world, &scope_11).await?;
+            let done_12 = block(async {
+                let conn = entered_13;
+                if world.is_true(&signature).await? {
+                    call(
+                        world,
+                        "hermes_cli.projects_db:_import_legacy_profile",
+                        Args::new([
+                            conn.clone(),
+                            legacy_copy.clone(),
+                            owner.clone(),
+                            signature.clone(),
+                        ]),
+                    )
+                    .await?;
+                }
+                return Ok(Flow::Return(Val::tuple([
+                    call(
+                        world,
+                        "hermes_cli.projects_db:list_projects",
+                        Args::new([conn.clone()])
+                            .with("include_archived", Val::Bool(true))
+                            .with("profile", owner.clone()),
+                    )
+                    .await?,
+                    call(
+                        world,
+                        "hermes_cli.projects_db:get_active_id",
+                        Args::new([conn.clone()]).with("profile", owner.clone()),
+                    )
+                    .await?,
+                ])));
+            })
+            .await;
+            match leave(world, &scope_11, done_12).await? {
+                Flow::Next => {}
+                flow @ Flow::Return(_) => return Ok(flow),
+                flow => return Ok(flow),
+            }
+            Ok(Flow::Next)
+        })
+        .await;
+        match leave(world, &scope_6, done_7).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::None)
+    })
+}
+
+/// `hermes_cli.projects_db:_read_agent_projects.<locals>.snapshot_of`
+fn read_agent_projects_snapshot_of(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let db = locals.take("db");
+        let target = locals.take("target");
+        let snapshot_db = locals.shared("_snapshot_db");
+        if !(world
+            .is_true(
+                &world
+                    .call(
+                        &snapshot_db.get(),
+                        "__call__",
+                        Args::new([db.clone(), target.clone()]),
+                    )
+                    .await?,
+            )
+            .await?)
+        {
+            return Err(raised(
+                world,
+                &call(
+                    world,
+                    "builtins:OSError",
+                    Args::new([{
+                        let mut shown_1 = String::new();
+                        shown_1.push_str("Could not take a consistent copy of ");
+                        shown_1 += &shown(world, &db, ' ', "").await?;
+                        Val::from(shown_1)
+                    }]),
+                )
+                .await?,
+            )
+            .await);
+        }
+        Ok(Val::None)
+    })
+}
+
+/// `hermes_cli.projects_db:clone_profile_projects`
+fn clone_profile_projects(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let source = locals.take("source");
+        let staging = locals.take("staging");
+        let keep_ids = locals.take("keep_ids");
+        let [part_1, part_2] = unpack(
+            world,
+            &call(
+                world,
+                "hermes_cli.projects_db:shared_projects_root",
+                Args::new([source.clone()]),
+            )
+            .await?,
+        )
+        .await?;
+        let root = part_1;
+        let _owner = part_2;
+        if !(world
+            .is_true(
+                &world
+                    .call(
+                        &op(world, Op::Div, &root, &text("projects.db")).await?,
+                        "exists",
+                        Args::default(),
+                    )
+                    .await?,
+            )
+            .await?)
+            && !(world
+                .is_true(
+                    &world
+                        .call(
+                            &op(world, Op::Div, &source, &text("projects.db")).await?,
+                            "exists",
+                            Args::default(),
+                        )
+                        .await?,
+                )
+                .await?)
+        {
+            return Ok(Val::None);
+        }
+        let [part_3, part_4] = unpack(
+            world,
+            &call(
+                world,
+                "hermes_cli.projects_db:_read_agent_projects",
+                Args::new([source.clone(), keep_ids.clone()]),
+            )
+            .await?,
+        )
+        .await?;
+        let projects = part_3;
+        let active = part_4;
+        if !world.is_true(&projects).await? {
+            return Ok(Val::None);
+        }
+        let scope_5 = call(
+            world,
+            "hermes_cli.projects_db:connect_closing",
+            Args::new([op(world, Op::Div, &staging, &text("projects.db")).await?])
+                .with("migrate", Val::Bool(false)),
+        )
+        .await?;
+        let entered_7 = enter(world, &scope_5).await?;
+        let done_6 = block(async {
+let dst = entered_7;
+let scope_8 = call(world, "hermes_cli.projects_db:write_txn", Args::new([dst.clone()])).await?;
+enter(world, &scope_8).await?;
+let done_9 = block(async {
+let mut each_10 = Each::of(world, &projects).await?;
+while let Some(thing_11) = each_10.next(world).await? {
+let project = thing_11;
+let pid = if world.is_true(&keep_ids).await? { world.get(&project, "id").await? } else { op(world, Op::Add, &text("p_"), &call(world, "secrets:token_hex", Args::new([Val::Int(4)])).await?).await? };
+world.call(&dst, "execute", Args::new([text("INSERT INTO projects (id, slug, name, description, icon, color, board_slug, primary_path, created_at, archived) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"), Val::tuple([pid.clone(), world.get(&project, "slug").await?, world.get(&project, "name").await?, world.get(&project, "description").await?, world.get(&project, "icon").await?, world.get(&project, "color").await?, world.get(&project, "board_slug").await?, world.get(&project, "primary_path").await?, world.get(&project, "created_at").await?, world.get(&project, "archived").await?])])).await?;
+world.call(&dst, "executemany", Args::new([text("INSERT INTO project_folders (project_id, path, label, is_primary, added_at) VALUES (?, ?, ?, ?, ?)"), list({ let mut all_12 = Vec::new();
+let mut each_13 = Each::of(world, &world.get(&project, "folders").await?).await?;
+while let Some(thing_14) = each_13.next(world).await? {
+let f = thing_14;
+all_12.push(Val::tuple([pid.clone(), world.get(&f, "path").await?, world.get(&f, "label").await?, world.get(&f, "is_primary").await?, world.get(&f, "added_at").await?]));
+}
+all_12 })])).await?;
+if equal(world, &world.get(&project, "id").await?, &active).await? {
+call(world, "hermes_cli.projects_db:_upsert_meta_locked", Args::new([dst.clone(), world.look_up("hermes_cli.projects_db:_ACTIVE_META_KEY").await?, pid.clone()])).await?;
+}
+}
+Ok(Flow::Next)
+}).await;
+match leave(world, &scope_8, done_9).await? {
+Flow::Next => {}
+flow @ Flow::Return(_) => return Ok(flow),
+flow => return Ok(flow),
+}
+Ok(Flow::Next)
+}).await;
+        match leave(world, &scope_5, done_6).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::None)
+    })
+}
+
+/// `hermes_cli.projects_db:detach_profile`
+fn detach_profile(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let profile = locals.take("profile");
+        let name = world
+            .call(
+                &world.look_up("hermes_cli.projects_db:profiles").await?,
+                "normalize_profile_name",
+                Args::new([profile.clone()]),
+            )
+            .await?;
+        if equal(world, &name, &text("default")).await? {
+            return Ok(Val::Int(0));
+        }
+        let home = world
+            .call(
+                &world.look_up("hermes_cli.projects_db:profiles").await?,
+                "get_profile_dir",
+                Args::new([name.clone()]),
+            )
+            .await?;
+        let [part_1, part_2] = unpack(
+            world,
+            &call(
+                world,
+                "hermes_cli.projects_db:shared_projects_root",
+                Args::new([home.clone()]),
+            )
+            .await?,
+        )
+        .await?;
+        let root = part_1;
+        let _unused = part_2;
+        let db_path = op(world, Op::Div, &root, &text("projects.db")).await?;
+        if !(world
+            .is_true(&world.call(&db_path, "is_file", Args::default()).await?)
+            .await?)
+        {
+            return Ok(Val::Int(0));
+        }
+        let mut orphaned = Val::None;
+        let scope_3 = call(
+            world,
+            "hermes_cli.projects_db:connect_closing",
+            Args::default()
+                .with("db_path", db_path.clone())
+                .with("profile", name.clone())
+                .with("migrate", Val::Bool(false)),
+        )
+        .await?;
+        let entered_5 = enter(world, &scope_3).await?;
+        let done_4 = block(async {
+let conn = entered_5;
+let scope_6 = call(world, "hermes_cli.projects_db:write_txn", Args::new([conn.clone()])).await?;
+enter(world, &scope_6).await?;
+let done_7 = block(async {
+world.call(&conn, "execute", Args::new([text("DELETE FROM profile_repos WHERE profile = ?"), Val::tuple([name.clone()])])).await?;
+world.call(&conn, "execute", Args::new([text("DELETE FROM project_meta WHERE key = ?"), Val::tuple([call(world, "hermes_cli.projects_db:_policy_slot", Args::new([name.clone()])).await?])])).await?;
+world.call(&conn, "execute", Args::new([text("DELETE FROM project_agents WHERE profile = ?"), Val::tuple([name.clone()])])).await?;
+orphaned = list({ let mut all_8 = Vec::new();
+let mut each_9 = Each::of(world, &world.call(&world.call(&conn, "execute", Args::new([text("SELECT p.id FROM projects p WHERE NOT EXISTS (SELECT 1 FROM project_agents pa WHERE pa.project_id = p.id)")])).await?, "fetchall", Args::default()).await?).await?;
+while let Some(thing_10) = each_9.next(world).await? {
+let row = thing_10;
+all_8.push(item(world, &row, &text("id")).await?);
+}
+all_8 });
+if world.is_true(&orphaned).await? {
+world.call(&conn, "executemany", Args::new([text("DELETE FROM projects WHERE id = ?"), list({ let mut all_11 = Vec::new();
+let mut each_12 = Each::of(world, &orphaned).await?;
+while let Some(thing_13) = each_12.next(world).await? {
+let pid = thing_13;
+all_11.push(Val::tuple([pid.clone()]));
+}
+all_11 })])).await?;
+}
+world.call(&conn, "execute", Args::new([text("DELETE FROM project_active_by_profile WHERE profile = ?"), Val::tuple([name.clone()])])).await?;
+world.call(&conn, "execute", Args::new([text("DELETE FROM project_meta WHERE key = ?"), Val::tuple([{ let mut shown_14 = String::new();
+shown_14.push_str("migrated_profile:");
+shown_14 += &shown(world, &name, ' ', "").await?;
+Val::from(shown_14) }])])).await?;
+let active = call(world, "hermes_cli.projects_db:_get_meta", Args::new([conn.clone(), world.look_up("hermes_cli.projects_db:_ACTIVE_META_KEY").await?])).await?;
+if world.is_true(&active).await? && (world.call(&world.call(&conn, "execute", Args::new([text("SELECT 1 FROM projects WHERE id = ?"), Val::tuple([active.clone()])])).await?, "fetchone", Args::default()).await?.is_none()) {
+world.call(&conn, "execute", Args::new([text("DELETE FROM project_meta WHERE key = ?"), Val::tuple([world.look_up("hermes_cli.projects_db:_ACTIVE_META_KEY").await?])])).await?;
+}
+Ok(Flow::Next)
+}).await;
+match leave(world, &scope_6, done_7).await? {
+Flow::Next => {}
+flow @ Flow::Return(_) => return Ok(flow),
+flow => return Ok(flow),
+}
+Ok(Flow::Next)
+}).await;
+        match leave(world, &scope_3, done_4).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        call(world, "builtins:len", Args::new([orphaned.clone()])).await
+    })
+}
+
+/// `hermes_cli.projects_db:rename_profile_agents`
+fn rename_profile_agents(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let old_profile = locals.take("old_profile");
+        let new_profile = locals.take("new_profile");
+        let old = world
+            .call(
+                &world.look_up("hermes_cli.projects_db:profiles").await?,
+                "normalize_profile_name",
+                Args::new([old_profile.clone()]),
+            )
+            .await?;
+        let new = world
+            .call(
+                &world.look_up("hermes_cli.projects_db:profiles").await?,
+                "normalize_profile_name",
+                Args::new([new_profile.clone()]),
+            )
+            .await?;
+        if (equal(world, &old, &text("default")).await?)
+            || (equal(world, &new, &text("default")).await?)
+            || (equal(world, &old, &new).await?)
+        {
+            return Ok(Val::None);
+        }
+        let home = world
+            .call(
+                &world.look_up("hermes_cli.projects_db:profiles").await?,
+                "get_profile_dir",
+                Args::new([new.clone()]),
+            )
+            .await?;
+        let [part_1, part_2] = unpack(
+            world,
+            &call(
+                world,
+                "hermes_cli.projects_db:shared_projects_root",
+                Args::new([home.clone()]),
+            )
+            .await?,
+        )
+        .await?;
+        let root = part_1;
+        let _unused = part_2;
+        let db_path = op(world, Op::Div, &root, &text("projects.db")).await?;
+        if !(world
+            .is_true(&world.call(&db_path, "is_file", Args::default()).await?)
+            .await?)
+        {
+            return Ok(Val::None);
+        }
+        let scope_3 = call(
+            world,
+            "hermes_cli.projects_db:connect_closing",
+            Args::default()
+                .with("db_path", db_path.clone())
+                .with("profile", new.clone())
+                .with("migrate", Val::Bool(false)),
+        )
+        .await?;
+        let entered_5 = enter(world, &scope_3).await?;
+        let done_4 = block(async {
+let conn = entered_5;
+let scope_6 = call(world, "hermes_cli.projects_db:write_txn", Args::new([conn.clone()])).await?;
+enter(world, &scope_6).await?;
+let done_7 = block(async {
+world.call(&conn, "execute", Args::new([text("INSERT OR IGNORE INTO project_agents (project_id, profile, added_at) SELECT project_id, ?, added_at FROM project_agents WHERE profile = ?"), Val::tuple([new.clone(), old.clone()])])).await?;
+world.call(&conn, "execute", Args::new([text("DELETE FROM project_agents WHERE profile = ?"), Val::tuple([old.clone()])])).await?;
+world.call(&conn, "execute", Args::new([text("INSERT OR IGNORE INTO project_active_by_profile (profile, project_id) SELECT ?, project_id FROM project_active_by_profile WHERE profile = ?"), Val::tuple([new.clone(), old.clone()])])).await?;
+world.call(&conn, "execute", Args::new([text("DELETE FROM project_active_by_profile WHERE profile = ?"), Val::tuple([old.clone()])])).await?;
+world.call(&conn, "execute", Args::new([text("UPDATE OR REPLACE profile_repos SET profile = ? WHERE profile = ?"), Val::tuple([new.clone(), old.clone()])])).await?;
+world.call(&conn, "execute", Args::new([text("UPDATE OR REPLACE project_meta SET key = ? WHERE key = ?"), Val::tuple([call(world, "hermes_cli.projects_db:_policy_slot", Args::new([new.clone()])).await?, call(world, "hermes_cli.projects_db:_policy_slot", Args::new([old.clone()])).await?])])).await?;
+let marker = call(world, "hermes_cli.projects_db:_get_meta", Args::new([conn.clone(), { let mut shown_8 = String::new();
+shown_8.push_str("migrated_profile:");
+shown_8 += &shown(world, &old, ' ', "").await?;
+Val::from(shown_8) }])).await?;
+if world.is_true(&marker).await? && (call(world, "hermes_cli.projects_db:_get_meta", Args::new([conn.clone(), { let mut shown_11 = String::new();
+shown_11.push_str("migrated_profile:");
+shown_11 += &shown(world, &new, ' ', "").await?;
+Val::from(shown_11) }])).await?.is_none()) {
+call(world, "hermes_cli.projects_db:_upsert_meta_locked", Args::new([conn.clone(), { let mut shown_9 = String::new();
+shown_9.push_str("migrated_profile:");
+shown_9 += &shown(world, &new, ' ', "").await?;
+Val::from(shown_9) }, marker.clone()])).await?;
+}
+world.call(&conn, "execute", Args::new([text("DELETE FROM project_meta WHERE key = ?"), Val::tuple([{ let mut shown_12 = String::new();
+shown_12.push_str("migrated_profile:");
+shown_12 += &shown(world, &old, ' ', "").await?;
+Val::from(shown_12) }])])).await?;
+Ok(Flow::Next)
+}).await;
+match leave(world, &scope_6, done_7).await? {
+Flow::Next => {}
+flow @ Flow::Return(_) => return Ok(flow),
+flow => return Ok(flow),
+}
+Ok(Flow::Next)
+}).await;
+        match leave(world, &scope_3, done_4).await? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::None)
+    })
+}
+
+/// `hermes_cli.projects_db:try_detach_profile`
+fn try_detach_profile(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let profile = locals.take("profile");
+        let mut done_1 = block(async {
+            call(
+                world,
+                "hermes_cli.projects_db:detach_profile",
+                Args::new([profile.clone()]),
+            )
+            .await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        if let Err(error_2) = &done_1 {
+            let error_2 = error_2.clone();
+            if takes(
+                world,
+                &error_2,
+                &Val::tuple([
+                    world.look_up("sqlite3:Error").await?,
+                    world.name("builtins:OSError")?,
+                    world.name("builtins:ValueError")?,
+                ]),
+            )
+            .await?
+            {
+                done_1 = block(async {
+                    return Ok(Flow::Return(Val::Bool(false)));
+                })
+                .await;
+            }
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::Bool(true))
+    })
+}
+
+/// `hermes_cli.projects_db:try_rename_profile_agents`
+fn try_rename_profile_agents(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let old_profile = locals.take("old_profile");
+        let new_profile = locals.take("new_profile");
+        let mut done_1 = block(async {
+            call(
+                world,
+                "hermes_cli.projects_db:rename_profile_agents",
+                Args::new([old_profile.clone(), new_profile.clone()]),
+            )
+            .await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        if let Err(error_2) = &done_1 {
+            let error_2 = error_2.clone();
+            if takes(
+                world,
+                &error_2,
+                &Val::tuple([
+                    world.look_up("sqlite3:Error").await?,
+                    world.name("builtins:OSError")?,
+                    world.name("builtins:ValueError")?,
+                ]),
+            )
+            .await?
+            {
+                done_1 = block(async {
+                    return Ok(Flow::Return(Val::Bool(false)));
+                })
+                .await;
+            }
+        }
+        match done_1? {
+            Flow::Next => {}
+            Flow::Return(value) => return Ok(value),
+            Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::Bool(true))
+    })
+}
+
 /// `hermes_cli.projects_db:_upsert_meta_locked`
 fn upsert_meta_locked(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -3679,6 +4328,27 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.projects_db:set_project_agents",
         set_project_agents
+    ),
+    code!(
+        "hermes_cli.projects_db:_read_agent_projects",
+        read_agent_projects
+    ),
+    code!(
+        "hermes_cli.projects_db:clone_profile_projects",
+        clone_profile_projects
+    ),
+    code!("hermes_cli.projects_db:detach_profile", detach_profile),
+    code!(
+        "hermes_cli.projects_db:rename_profile_agents",
+        rename_profile_agents
+    ),
+    code!(
+        "hermes_cli.projects_db:try_detach_profile",
+        try_detach_profile
+    ),
+    code!(
+        "hermes_cli.projects_db:try_rename_profile_agents",
+        try_rename_profile_agents
     ),
     code!(
         "hermes_cli.projects_db:_upsert_meta_locked",

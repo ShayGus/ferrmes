@@ -338,7 +338,7 @@ fn fetched(answer: &Response<'_>, data: &mut Vec<Val>) {
 
 /// What the server said, with its short code in front.
 fn said(code: Option<&ResponseCode<'_>>, text: Option<&str>) -> String {
-    let code = code.map(|code| format!("{code:?}")).unwrap_or_default();
+    let code = code.map_or_default(|code| format!("{code:?}"));
     format!("{}{}", in_brackets(&code), text.unwrap_or_default())
 }
 

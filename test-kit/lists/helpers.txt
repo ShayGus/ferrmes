@@ -409,6 +409,7 @@ pm.environments_adopt
 pm.extras
 pm.filesystem
 pm.paths
+pm.receipt
 process_identity
 session_keys
 session_rescue

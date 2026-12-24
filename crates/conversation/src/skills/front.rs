@@ -105,8 +105,7 @@ fn settings(head: &Fields) -> Vec<Value> {
     for item in list.iter().filter_map(dict) {
         let text = |name: &str| {
             item.get(name)
-                .map(|value| strip(&to_text(value)).to_owned())
-                .unwrap_or_default()
+                .map_or_default(|value| strip(&to_text(value)).to_owned())
         };
         let (key, about) = (text("key"), text("description"));
         if key.is_empty() || about.is_empty() || found.iter().any(|known| known["key"] == key) {

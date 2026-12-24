@@ -504,12 +504,43 @@ impl Frame {
         match answer {
             Some(Ok(value)) => self.decode(value).await,
             Some(Err(error)) => Err(self.error_of(json!(error)).await?),
+            // Another program can have the function too, when it is not one of the gateway itself.
+            None if let Some(outside) = self.world.outside_of_helper(&self.name) => {
+                let args = Some(self.own_args());
+                let world = &self.world;
+                outside
+                    .ask(None, &self.name, args, Form::Later, world)
+                    .await
+            }
             None => {
                 tracing::error!(name = self.name, "Rust has no answer for these arguments");
                 let text = format!("Rust has no answer of {} for these arguments", self.name);
                 Err(Error::new("builtins:NotImplementedError", text))
             }
         }
+    }
+
+    /// The arguments as the caller gave them.
+    fn own_args(&self) -> Args {
+        let text = self.world.function_text(&self.name);
+        let params = text.iter().flat_map(|text| &text.params);
+        let mut args = Args::default();
+        for param in params {
+            let Some(value) = self.args.get(&param.name).cloned() else {
+                continue;
+            };
+            match (param.kind.as_str(), value) {
+                ("*", Val::Tuple(items)) => args.items.extend(items.iter().cloned()),
+                ("**", Val::Dict(more)) => {
+                    let more = more.items().clone().into_iter();
+                    args.named
+                        .extend(more.map(|(name, value)| (name.0.to_text(), value)));
+                }
+                ("=", value) => args.named.push((param.name.clone(), value)),
+                (_, value) => args.items.push(value),
+            }
+        }
+        args
     }
 
     /// Ends the scopes that the function left open.
@@ -634,7 +665,10 @@ impl Frame {
         {
             return json!({"$time": text});
         }
-        self.keep(value)
+        match object.plain() {
+            Some(plain) => self.encode(&plain),
+            None => self.keep(value),
+        }
     }
 
     pub(crate) fn encode_error(&self, error: &Error) -> Value {
@@ -914,7 +948,7 @@ impl Host for Frame {
         Box::pin(async move {
             let ended = |_| {
                 (
-                    Err(HermesError::new("asyncio:CancelledError", "")),
+                    Err(HermesError::new("asyncio.exceptions:CancelledError", "")),
                     Needs::new(),
                 )
             };

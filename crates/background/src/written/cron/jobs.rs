@@ -699,6 +699,92 @@ fn under_fire_fence(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `cron.jobs:_job_output_dir`
+fn job_output_dir(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let job_id = locals.take("job_id");
+        let text_ = world
+            .call(
+                &call(
+                    world,
+                    "builtins:str",
+                    Args::new([{
+                        let first_1 = job_id.clone();
+                        if world.is_true(&first_1).await? {
+                            first_1
+                        } else {
+                            text("")
+                        }
+                    }]),
+                )
+                .await?,
+                "strip",
+                Args::default(),
+            )
+            .await?;
+        if !world.is_true(&text_).await?
+            || (contains(
+                world,
+                &set(world, vec![text("."), text("..")]).await?,
+                &text_,
+            )
+            .await?)
+            || (contains(world, &text_, &text("/")).await?)
+            || (contains(world, &text_, &text("\\")).await?)
+            || world
+                .is_true(
+                    &world
+                        .call(
+                            &call(world, "cron.jobs:Path", Args::new([text_.clone()])).await?,
+                            "is_absolute",
+                            Args::default(),
+                        )
+                        .await?,
+                )
+                .await?
+            || world
+                .is_true(
+                    &world
+                        .get(
+                            &call(world, "cron.jobs:Path", Args::new([text_.clone()])).await?,
+                            "drive",
+                        )
+                        .await?,
+                )
+                .await?
+        {
+            return Err(raised(
+                world,
+                &call(
+                    world,
+                    "builtins:ValueError",
+                    Args::new([{
+                        let mut shown_2 = String::new();
+                        shown_2.push_str("Invalid cron job id for output path: ");
+                        shown_2 += &shown(world, &job_id, 'r', "").await?;
+                        Val::from(shown_2)
+                    }]),
+                )
+                .await?,
+            )
+            .await);
+        }
+        op(
+            world,
+            Op::Div,
+            &world
+                .get(
+                    &call(world, "cron.jobs:_current_cron_store", Args::default()).await?,
+                    "output_dir",
+                )
+                .await?,
+            &text_,
+        )
+        .await
+    })
+}
+
 /// `cron.jobs:_secure_dir`
 fn secure_dir(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -1262,6 +1348,7 @@ pub(super) static NAMES: Names = &[
     code!("cron.jobs:_jobs_lock", jobs_lock),
     code!("cron.jobs:_fire_job_lock", fire_job_lock),
     code!("cron.jobs:_under_fire_fence", under_fire_fence),
+    code!("cron.jobs:_job_output_dir", job_output_dir),
     code!("cron.jobs:_secure_dir", secure_dir),
     code!("cron.jobs:_secure_file", secure_file),
     code!("cron.jobs:_is_named_profile_path", is_named_profile_path),

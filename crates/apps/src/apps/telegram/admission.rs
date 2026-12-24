@@ -216,7 +216,7 @@ fn names_of(update: &Map<String, Value>) -> String {
 /// Ends one share in an update. After the last one, Hermes knows if somebody served the update.
 async fn release(near: &Live<'_>, claim: &Live<'_>, task: Option<Live<'_>>) -> Done<()> {
     if let Some(task) = task
-        && task.call::<Truth>("cancelled", ()).await?.0
+        && task.says("cancelled", ()).await?
     {
         claim.set("failed", true).await?;
     }

@@ -148,6 +148,7 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         ];
         let counts =
             attributes(&Live::argument(call, "agent"), ROWS.map(|(_, field)| field)).await?;
+        #[expect(clippy::cast_possible_truncation, reason = "a count of tokens")]
         let whole = |count: &Value| match count.as_f64() {
             Some(count) if count.is_finite() => count.trunc() as i64,
             _ => 0,
@@ -243,7 +244,7 @@ async fn history(this: &Live<'_>) -> Done<Value> {
         now = next.value(0).await?;
         refusal = json!(next.item(1).await?);
     }
-    let left = Some(&first).filter(|_| is_true(&now) && now != first);
+    let left = (is_true(&now) && now != first).then_some(&first);
     let items = json!((part(0), part(1), now, refusal, left));
     Ok(made("builtins:tuple", &[items]))
 }

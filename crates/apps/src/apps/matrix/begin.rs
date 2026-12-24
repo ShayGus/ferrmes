@@ -43,7 +43,7 @@ pub(super) const RULES: &[Rule] = &[
     function!(
         "plugins.platforms.matrix.adapter:_check_e2ee_deps",
         |call| {
-            let import = Live::name(&call, "importlib:import_module");
+            let import = Live::name(&call, "builtins:__import__");
             async {
                 let look = async {
                     for (module, name) in [
@@ -52,7 +52,8 @@ pub(super) const RULES: &[Rule] = &[
                         ("asyncpg", None),
                         ("aiosqlite", None),
                     ] {
-                        let module = import.part_of("", [module]).await?;
+                        let args = (module, Value::Null, Value::Null, name.as_slice());
+                        let module = import.part_of("", args).await?;
                         if let Some(name) = name {
                             module.part(name).await?;
                         }
@@ -287,12 +288,7 @@ async fn word(any: &Live<'_>, name: &str) -> Step<String> {
 async fn make_folder_of(place: &Live<'_>) -> Step<()> {
     let folder = place.part("parent").await?;
     let is_of_profile = place.other(&format!("{HERE}named_profile_home"));
-    if is_of_profile
-        .part_of("", [&folder])
-        .await?
-        .is_true()
-        .await?
-    {
+    if is_of_profile.make("", [&folder]).await?.is_some() {
         let make = place.other(&format!("{HERE}mkdir_under_hermes_home"));
         return make.run("", [folder]).await;
     }

@@ -97,7 +97,7 @@ fn ended() -> Error {
 }
 
 fn cancelled() -> Error {
-    Error::with_args("asyncio:CancelledError", Vec::new())
+    Error::with_args("asyncio.exceptions:CancelledError", Vec::new())
 }
 
 /// The gateway that a `hermes` command wants: the arguments of `gateway.run_bootstrap:start_gateway`, and the context
@@ -460,7 +460,7 @@ impl Line {
         let own = world.clone();
         let work = Arc::clone(&context).scope(async move { question.run(&own).await });
         let answer = move |result: Result| {
-            let answer = line.answer(id, result, &args, &raw, &context, number, &world);
+            let answer = line.answer(id, &result, &args, &raw, &context, number, &world);
             line.send(answer);
         };
         let world = reader.world;
@@ -500,7 +500,7 @@ impl Line {
     fn answer(
         &self,
         id: u64,
-        result: Result,
+        result: &Result,
         args: &Args,
         raw: &[Option<Value>],
         context: &Arc<Context>,
@@ -510,9 +510,11 @@ impl Line {
         let mut writer = Writer::new(&self.objects, world);
         let mut parts = Map::new();
         parts.insert("re".to_owned(), id.into());
-        let (name, value) = match &result {
+        let (name, value) = match result {
             Ok(value) => ("ok", writer.value(value)),
-            Err(error) if error.class() == "asyncio:CancelledError" => ("cancelled", true.into()),
+            Err(error) if error.class() == "asyncio.exceptions:CancelledError" => {
+                ("cancelled", true.into())
+            }
             Err(error) => ("error", writer.error(error)),
         };
         parts.insert(name.to_owned(), value);

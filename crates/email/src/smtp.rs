@@ -154,7 +154,7 @@ impl Sender {
         let start = smtp.command(Mail::new(people.from().cloned(), about));
         if let Err(why) = start.await {
             let error = wrong(&why, &self.host, "SMTPSenderRefused");
-            let sender = people.from().map(ToString::to_string).unwrap_or_default();
+            let sender = people.from().map_or_default(ToString::to_string);
             let error = match refusal(&why) {
                 Some([number, text]) => with_answer(
                     Error::with_args(

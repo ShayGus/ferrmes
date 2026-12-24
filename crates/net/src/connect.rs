@@ -447,7 +447,9 @@ fn python_tls(error: &io::Error, host: &str) -> (ErrorKind, String) {
             "certificate is not yet valid".to_owned()
         }
         CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. } => {
-            format!("Hostname mismatch, certificate is not valid for '{host}'.")
+            let is_address = host.trim_matches(['[', ']']).parse::<IpAddr>().is_ok();
+            let part = if is_address { "IP address" } else { "Hostname" };
+            format!("{part} mismatch, certificate is not valid for '{host}'.")
         }
         CertificateError::Other(why) if is_for_signing(why) => "self-signed certificate".to_owned(),
         CertificateError::Revoked => "certificate revoked".to_owned(),

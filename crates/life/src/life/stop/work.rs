@@ -152,7 +152,7 @@ pub(in crate::life) const RULES: &[Rule] = &[
         |runner| async {
             let mut open = 0;
             for (worker, _) in workers(runner).await? {
-                open += i64::from(!worker.call::<bool>("done", ()).await?);
+                open += i64::from(!worker.says("done", ()).await?);
             }
             Ok::<_, HermesError>(open)
         }
@@ -182,7 +182,7 @@ pub(in crate::life) const RULES: &[Rule] = &[
         );
         workers.call::<Value>("pop", (&future, ())).await?;
         // Nobody waits for this worker any more. Python complains about an error that nobody reads.
-        if !future.call::<bool>("cancelled", ()).await? {
+        if !future.says("cancelled", ()).await? {
             drop(except(future.make("exception", ()).await)?);
         }
         Ok::<_, HermesError>(())
@@ -196,7 +196,7 @@ pub(in crate::life) const RULES: &[Rule] = &[
                 let Some(agent) = agent else {
                     continue;
                 };
-                if worker.call("done", ()).await? || is_one_of(&agent, &seen).await? {
+                if worker.says("done", ()).await? || is_one_of(&agent, &seen).await? {
                     continue;
                 }
                 match except(super::interrupt(runner, &agent, &reason).await)? {
@@ -511,7 +511,7 @@ async fn works_in_the_background(runner: &Live<'_>) -> Step<bool> {
         let Some(task) = tasks.item(index).await? else {
             continue;
         };
-        let is_open = !task.call::<bool>("done", ()).await?;
+        let is_open = !task.says("done", ()).await?;
         let always: Option<Value> = task.known_field("_hermes_supervised_watcher").await?;
         if is_open && !always.is_some_and(|always| is_true(&always)) {
             return Ok(true);

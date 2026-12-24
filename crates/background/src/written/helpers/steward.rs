@@ -117,7 +117,59 @@ fn is_bundled_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `hermes_cli.steward:sealed_steward`
+fn sealed_steward(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let project_root = locals.take("project_root");
+        let root = call(
+            world,
+            "hermes_cli.steward:Path",
+            Args::new([project_root.clone()]),
+        )
+        .await?;
+        if world
+            .is_true(
+                &world
+                    .call(
+                        &op(world, Op::Div, &root, &text(".git")).await?,
+                        "exists",
+                        Args::default(),
+                    )
+                    .await?,
+            )
+            .await?
+        {
+            return Ok(Val::None);
+        }
+        let distribution = world
+            .call(
+                &call(
+                    world,
+                    "hermes_cli.steward:read_install_stamp",
+                    Args::new([root.clone()]),
+                )
+                .await?,
+                "get",
+                Args::new([text("distribution")]),
+            )
+            .await?;
+        Ok(
+            if world
+                .is_instance(&distribution, &world.name("builtins:str")?)
+                .await?
+                && world.is_true(&distribution).await?
+            {
+                distribution.clone()
+            } else {
+                text("unknown")
+            },
+        )
+    })
+}
+
 pub(super) static NAMES: Names = &[
     code!("hermes_cli.steward:read_install_stamp", read_install_stamp),
     code!("hermes_cli.steward:is_bundled_payload", is_bundled_payload),
+    code!("hermes_cli.steward:sealed_steward", sealed_steward),
 ];

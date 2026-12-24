@@ -133,12 +133,11 @@ async fn blocker(
     if need == 0 {
         return Ok(None);
     }
-    let memory = match memory {
-        Some(memory) => memory.fields,
-        None => {
-            let read = near.other("bots.desktop.resources:memory_info");
-            read.call::<Record<Memory>>("", ()).await?.fields
-        }
+    let memory = if let Some(memory) = memory {
+        memory.fields
+    } else {
+        let read = near.other("bots.desktop.resources:memory_info");
+        read.call::<Record<Memory>>("", ()).await?.fields
     };
     let Some(free) = memory.free.filter(|free| *free < need) else {
         return Ok(None);

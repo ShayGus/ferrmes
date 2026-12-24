@@ -1060,6 +1060,9 @@ pub(crate) static NAMES: Names = &[
     ),
     ("io:RawIOBase", class!(&["io:IOBase"], quickly!(not_made))),
     ("io:IOBase", class!(&[], quickly!(not_made))),
+    // The classes say this module of theirs in Python.
+    ("_io:StringIO", Native::Same("io:StringIO")),
+    ("_io:BytesIO", Native::Same("io:BytesIO")),
     (
         "io:UnsupportedOperation",
         Native::Error(&["builtins:OSError", "builtins:ValueError"]),
