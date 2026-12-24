@@ -11,7 +11,9 @@ workspace = true
 
 [dependencies]
 ferrmes-google-chat.workspace = true
+ferrmes-matrix.workspace = true
 ferrmes-teams.workspace = true
+ferrmes-web-objects.workspace = true
 ferrmes-objects.workspace = true
 futures-util.workspace = true
 serde_json.workspace = true

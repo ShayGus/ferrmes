@@ -67,12 +67,14 @@ ferrmes-busy = { path = "crates/busy" }
 ferrmes-turn = { path = "crates/turn" }
 ferrmes-profiles = { path = "crates/profiles" }
 ferrmes-web = { path = "crates/web" }
+ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-life = { path = "crates/life" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
 ferrmes-apps = { path = "crates/apps" }
 ferrmes-relay = { path = "crates/relay" }
 ferrmes-google-chat = { path = "crates/google_chat" }
+ferrmes-matrix = { path = "crates/matrix" }
 ferrmes-teams = { path = "crates/teams" }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base16ct = { version = "1.0.0", features = ["alloc"] }
@@ -88,15 +90,19 @@ futures-util = { version = "0.3.34", default-features = false, features = ["sink
 google-cloud-auth = { version = "1.20.0", features = ["idtoken"] }
 google-cloud-pubsub = "1.9.0"
 hmac = "0.13.0"
+http = "1.6.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "tokio"] }
 indexmap = "2.15.0"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
+matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwarding"] }
+matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
 percent-encoding = "2.3.2"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
+ruma = { version = "0.18.0", features = ["client-api-c"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "time"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order", "raw_value"] }
@@ -119,6 +125,7 @@ unicode-normalization = "0.1.26"
 unicode-width = "0.2.3"
 url = { version = "2.5.9", features = ["serde"] }
 uuid = { version = "1.29.3", features = ["v4", "v5"] }
+vodozemac = "0.12.0"
 zstd = "0.14.6"
 
 [lints]
