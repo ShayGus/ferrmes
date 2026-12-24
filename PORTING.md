@@ -16,15 +16,15 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Piece | Hermes files | Lines | Functions | In Rust | A gateway can reach | In Rust |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Delivery and live text | 74 | 23,546 | 1,249 | 1,159 | 1,245 | 1,159 |
-| Queue and turns | 94 | 44,066 | 1,969 | 1,695 | 1,793 | 1,688 |
+| Queue and turns | 94 | 44,066 | 1,969 | 1,700 | 1,793 | 1,693 |
 | Who may write, and which chat | 50 | 18,531 | 1,050 | 900 | 1,038 | 900 |
 | Commands and chat control | 177 | 60,150 | 2,406 | 1,373 | 1,733 | 1,368 |
 | Chat apps | 183 | 62,909 | 3,318 | 0 | 3,318 | 0 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 808 | 1,308 | 808 |
 | Relay | 20 | 6,970 | 320 | 0 | 310 | 0 |
 | Life of the gateway | 62 | 18,298 | 880 | 39 | 880 | 39 |
-| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 195 | 1,263 | 195 |
-| **All** | 793 | 285,706 | 13,898 | 6,169 | 12,888 | 6,157 |
+| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 279 | 1,263 | 279 |
+| **All** | 793 | 285,706 | 13,898 | 6,258 | 12,888 | 6,246 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -75,6 +75,16 @@ Each piece has its own folders in `src/gateway/`, so that several people can wor
 | Chat apps | `apps/` | Telegram, Slack, Discord |
 | Rooms, workers and timed jobs | `automation/` | `session_automation.py`, `cron*.py`, `kanban*.py` |
 | Relay | none yet | |
+
+## Functions that stay in Python until the whole module is in Rust
+
+The table counts each of these as not in Rust. Their pieces have no other work left for most of them, and they move together with the state that they hold.
+
+- **Functions that Python must enter or continue step by step**: generators and `with` blocks, for example `policy_scope`, `profile_read_scope` and `keyed_turn`. A function of Rust has one answer, and these have a part before and a part after the work of their caller.
+- **Functions that only tell Python about other functions**: `register(server)` and `server.method` of the older terminal server, `method_ctx`, and the decorators. They run while Python loads a module, and they give Python functions to Python.
+- **The signal handlers of `tui_gateway.entry`**: Python calls them between two steps of any other function. A message to Rust can wait there forever.
+- **Empty bodies of interfaces**, for example `Transport.write` and `RoutingLock.acquire`. The classes that implement them have the code.
+- **Requests that only the Desktop app sends.** The Desktop app is not a goal of this port.
 
 ## Functions that a gateway cannot reach
 

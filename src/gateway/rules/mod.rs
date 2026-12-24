@@ -40,8 +40,9 @@ use super::{
 use often::OFTEN;
 use values::Object;
 
-/// The functions of each part of the gateway. A part has one list for each of its files.
-pub(super) const PIECES: &[&[&[Rule]]] = &[
+/// The functions of each part of the gateway. A part has one list for each of its files. This is not a `const`: the
+/// compiler makes the code of all closures again in each place that names a `const`.
+pub(super) static PIECES: &[&[&[Rule]]] = &[
     access::RULES,
     apps::RULES,
     automation::RULES,
