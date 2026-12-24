@@ -61,7 +61,6 @@ ferrmes-base = { path = "crates/base" }
 ferrmes-objects = { path = "crates/objects" }
 ferrmes-net = { path = "crates/net" }
 ferrmes-web-objects = { path = "crates/web-objects" }
-ferrmes-email = { path = "crates/email" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }

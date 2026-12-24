@@ -344,7 +344,8 @@ async fn complete(any: &Live<'_>, db: &Live<'_>, pages: &mut [Page], profile: &s
     let texts: Map<String, Value> = if ids.is_empty() {
         Map::new()
     } else {
-        let server = any.other("tui_gateway.server");
+        let load = any.other("importlib:import_module");
+        let server = load.part_of("", ["tui_gateway.server"]).await?;
         any.function::<Dict>(TEXTS, (server, db, ids)).await?.0
     };
     for row in pages.iter_mut().flat_map(Page::rows) {
