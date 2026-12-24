@@ -177,6 +177,12 @@ impl Object for Function {
             if name == "__signature__" {
                 return Ok(signature(&self, world));
             }
+            if name == "__get__" && !self.is_class {
+                return Ok(Some(Val::object(Method {
+                    of: Val::Object(self),
+                    name: name.to_owned(),
+                })));
+            }
             if name == "__globals__" {
                 let module = self.name.split(':').next().unwrap_or_default();
                 return world.look_up(&format!("{module}:__dict__")).await.map(Some);
@@ -218,6 +224,16 @@ impl Object for Function {
             if name == "cache_clear" {
                 world.forget(&self.name);
                 return Ok(Val::None);
+            }
+            if name == "__get__" && !self.is_class {
+                let function = Val::Object(self);
+                return Ok(match args.get(0, "instance") {
+                    Some(of) if !of.is_none() => Val::object(Bound {
+                        of: of.clone(),
+                        function,
+                    }),
+                    _ => function,
+                });
             }
             match world.name(&format!("{}.{name}", self.name)) {
                 Ok(function) => world.call(&function, "__call__", args).await,
