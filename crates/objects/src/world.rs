@@ -962,12 +962,12 @@ impl World {
         let Record {
             kind,
             class: name,
+            is_frozen,
             fields,
-            ..
         } = record;
         let class = self.class(&name).unwrap_or_else(|| {
             let names = fields.iter().map(|(name, _)| name.clone());
-            let made = Arc::new(Class::outside(&name, kind, names.collect()));
+            let made = Arc::new(Class::outside(&name, kind, is_frozen, names.collect()));
             lock(&self.0.classes).insert(name, Some(Arc::clone(&made)));
             made
         });

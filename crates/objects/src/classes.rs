@@ -14,7 +14,7 @@ use crate::{
     steps::Items,
     table::of_name,
     value::lock,
-    world::RecordKind,
+    world::{Form, RecordKind},
 };
 
 /// A class of Hermes.
@@ -26,6 +26,8 @@ pub(crate) struct Class {
     /// The values of the class itself, such as a constant. Everybody can change them.
     values: Mutex<HashMap<String, Val>>,
     members: OnceLock<Vec<(String, Val)>>,
+    /// Whether only the Python program knows its methods.
+    is_outside: bool,
 }
 
 impl Class {
@@ -36,17 +38,23 @@ impl Class {
             line: OnceLock::new(),
             values: Mutex::default(),
             members: OnceLock::new(),
+            is_outside: false,
         }))
     }
 
     /// A class of the Python program with the agent. Rust knows only its fields.
-    pub(crate) fn outside(name: &str, kind: RecordKind, fields: Vec<String>) -> Self {
+    pub(crate) fn outside(
+        name: &str,
+        kind: RecordKind,
+        is_frozen: bool,
+        fields: Vec<String>,
+    ) -> Self {
         let mut text = ClassText::default();
         match kind {
             RecordKind::Data => {
                 text.record = Some(RecordText {
                     eq: true,
-                    frozen: false,
+                    frozen: is_frozen,
                 });
                 text.fields = fields.into_iter().map(FieldText::named).collect();
             }
@@ -59,6 +67,7 @@ impl Class {
             line: OnceLock::new(),
             values: Mutex::default(),
             members: OnceLock::new(),
+            is_outside: true,
         }
     }
 
@@ -349,6 +358,17 @@ impl Object for Instance {
                     )
                     .await
                     .map(Some);
+            }
+            if self.class.is_outside
+                && !name.starts_with("__")
+                && let Some(python) = world.python()
+            {
+                let own = Val::Object(self);
+                let value = python.ask(Some(&own), name, None, Form::Value, world);
+                return match value.await {
+                    Err(error) if error.class() == "builtins:AttributeError" => Ok(None),
+                    value => value.map(Some),
+                };
             }
             Ok(None)
         })
