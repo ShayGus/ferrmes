@@ -1,264 +1,214 @@
 //! The connection to a mail server, with the errors of the `socket` and `ssl` modules of Python.
 
-use std::{io, net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    io,
+    net::SocketAddr,
+    pin::Pin,
+    sync::Arc,
+    task::{Context, Poll},
+    time::Duration,
+};
 
 use ferrmes_net::{connect::tls_error, trust::Trust};
+use ferrmes_objects::{Args, Error, Result, Val};
+use lettre::transport::smtp::client::AsyncTokioStream;
 use tokio::{
-    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+    io::{AsyncRead, AsyncWrite, ReadBuf},
     net::{TcpStream, lookup_host},
     time::timeout,
 };
-use tokio_rustls::{TlsConnector, rustls::pki_types::ServerName};
-
-/// An error of the system, with its class in Python.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{text}")]
-pub struct SystemError {
-    pub class: &'static str,
-    pub text: String,
-}
-
-impl SystemError {
-    fn new(class: &'static str, text: impl Into<String>) -> Self {
-        let text = text.into();
-        Self { class, text }
-    }
-
-    fn late(text: &str) -> Self {
-        Self::new("builtins:TimeoutError", text)
-    }
-
-    /// What Python says after `close()`.
-    fn closed() -> Self {
-        Self::of(&io::Error::from_raw_os_error(9))
-    }
-
-    fn of(error: &io::Error) -> Self {
-        let class = match error.kind() {
-            io::ErrorKind::ConnectionRefused => "builtins:ConnectionRefusedError",
-            io::ErrorKind::ConnectionReset => "builtins:ConnectionResetError",
-            io::ErrorKind::ConnectionAborted => "builtins:ConnectionAbortedError",
-            io::ErrorKind::BrokenPipe => "builtins:BrokenPipeError",
-            io::ErrorKind::TimedOut => "builtins:TimeoutError",
-            io::ErrorKind::PermissionDenied => "builtins:PermissionError",
-            _ => "builtins:OSError",
-        };
-        let text = error.to_string();
-        let text = match error.raw_os_error() {
-            Some(number) => {
-                let end = format!(" (os error {number})");
-                format!("[Errno {number}] {}", text.trim_end_matches(&end))
-            }
-            None => text,
-        };
-        Self::new(class, text)
-    }
-
-    /// The name server does not know the host. `error` has only the text of the system for it.
-    fn unknown_host(error: &io::Error) -> Self {
-        let text = error.to_string();
-        let text = text.rsplit_once(": ").map_or(text.as_str(), |(_, why)| why);
-        let number = match text {
-            "Temporary failure in name resolution" => -3,
-            "Non-recoverable failure in name resolution" => -4,
-            "No address associated with hostname" => -5,
-            _ => -2,
-        };
-        Self::new("socket:gaierror", format!("[Errno {number}] {text}"))
-    }
-
-    pub(crate) fn is_connection_error(&self) -> bool {
-        self.class.contains(":Connection") || self.class == "builtins:BrokenPipeError"
-    }
-}
-
-type Result<T> = std::result::Result<T, SystemError>;
+use tokio_io_timeout::TimeoutStream;
+use tokio_rustls::{TlsConnector, rustls, rustls::pki_types::ServerName};
 
 /// Where a mail server is, and how long one step may take.
-#[derive(Clone, Debug)]
 pub struct Place {
     pub host: String,
-    pub port: u16,
-    pub limit: Option<Duration>,
+    port: u16,
+    limit: Option<Duration>,
     /// Use only addresses of the older kind. Some networks have the newer one (IPv6) and no way out with it.
-    pub only_ipv4: bool,
+    only_ipv4: bool,
 }
 
 impl Place {
-    async fn addresses(&self) -> Result<Vec<SocketAddr>> {
+    /// The server in the first two arguments. `default` is its port when Hermes gives none.
+    pub fn new(args: &Args, default: u16, only_ipv4: bool) -> Result<Self> {
+        let port = args.get(1, "port").and_then(Val::int);
+        let port = port.filter(|port| *port != 0).unwrap_or(default.into());
+        let port = u16::try_from(port).map_err(|_| {
+            let text = "getsockaddrarg: port must be 0-65535.";
+            Error::new("builtins:OverflowError", text)
+        })?;
+        let limit = args.named("timeout").and_then(Val::number);
+        Ok(Self {
+            host: args.text(0, "host")?.to_owned(),
+            port,
+            limit: limit.and_then(|limit| Duration::try_from_secs_f64(limit).ok()),
+            only_ipv4,
+        })
+    }
+
+    /// `socket.create_connection`: the first address that answers.
+    pub async fn connect(&self) -> Result<Wire> {
         let found = lookup_host((&*self.host, self.port)).await;
-        let mut found: Vec<_> = found
-            .map_err(|error| SystemError::unknown_host(&error))?
-            .collect();
-        if self.only_ipv4 {
-            found.retain(SocketAddr::is_ipv4);
-        }
-        if found.is_empty() {
-            let is_number = self.host.contains(':');
-            let text = if is_number {
-                "[Errno -9] Address family for hostname not supported"
-            } else {
-                "[Errno -5] No address associated with hostname"
+        let found = found.map_err(|error| unknown_host(&error))?;
+        let text = "[Errno -5] No address associated with hostname";
+        let mut problem = Error::new("socket:gaierror", text);
+        for address in found.filter(|address| !self.only_ipv4 || address.is_ipv4()) {
+            let connection = TcpStream::connect(address);
+            let connection = match self.limit {
+                Some(limit) => timeout(limit, connection)
+                    .await
+                    .unwrap_or_else(|_| Err(io::ErrorKind::TimedOut.into())),
+                None => connection.await,
             };
-            return Err(SystemError::new("socket:gaierror", text));
+            match connection {
+                Ok(stream) => {
+                    let mut stream = TimeoutStream::new(stream);
+                    stream.set_read_timeout(self.limit);
+                    stream.set_write_timeout(self.limit);
+                    return Ok(Wire(Box::pin(stream)));
+                }
+                Err(error) => problem = of_system(&error),
+            }
         }
-        Ok(found)
+        Err(problem)
     }
 }
 
-async fn in_time<T>(
-    limit: Option<Duration>,
-    late: &str,
-    work: impl Future<Output = io::Result<T>>,
-) -> Result<io::Result<T>> {
-    match limit {
-        Some(limit) => {
-            let done = timeout(limit, work).await;
-            done.map_err(|_| SystemError::late(late))
-        }
-        None => Ok(work.await),
-    }
-}
+trait Stream: AsyncRead + AsyncWrite + Send + Sync {}
+impl<T: AsyncRead + AsyncWrite + Send + Sync> Stream for T {}
 
-trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
-impl<T: AsyncRead + AsyncWrite + Send + Unpin> Stream for T {}
-
-/// A connection. Each step of it has the time limit.
-pub(crate) struct Wire {
-    /// Nothing after `close()`, and when TLS did not start.
-    stream: Option<Box<dyn Stream>>,
-    is_open: bool,
-    host: String,
-    limit: Option<Duration>,
-    is_safe: bool,
-    /// What the server sent and nobody read yet.
-    unread: Vec<u8>,
-}
+/// A connection, with or without TLS. Each step of it has a time limit.
+pub struct Wire(Pin<Box<dyn Stream>>);
 
 impl Wire {
-    /// `socket.create_connection`: the first address that answers.
-    pub(crate) async fn open(place: &Place) -> Result<Self> {
-        let mut last = None;
-        for address in place.addresses().await? {
-            let connection = in_time(place.limit, "timed out", TcpStream::connect(address)).await;
-            match connection.and_then(|stream| stream.map_err(|error| SystemError::of(&error))) {
-                Ok(stream) => {
-                    return Ok(Self {
-                        stream: Some(Box::new(stream)),
-                        is_open: true,
-                        host: place.host.clone(),
-                        limit: place.limit,
-                        is_safe: false,
-                        unread: Vec::new(),
-                    });
+    /// `context.wrap_socket(socket, server_hostname=host)`
+    pub async fn with_tls(self, trust: &Trust, host: &str) -> Result<Self> {
+        let config = trust.config().map_err(io::Error::other);
+        let config = config.map_err(|error| of_tls(error, host))?;
+        let name = ServerName::try_from(host.to_owned()).map_err(io::Error::other);
+        let name = name.map_err(|error| of_tls(error, host))?;
+        let start = TlsConnector::from(Arc::clone(&config)).connect(name, self);
+        match start.await {
+            Ok(stream) => Ok(Self(Box::pin(stream))),
+            Err(error) => Err(from_io(error, host)),
+        }
+    }
+}
+
+impl std::fmt::Debug for Wire {
+    fn fmt(&self, form: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        form.write_str("Wire")
+    }
+}
+
+impl AsyncRead for Wire {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        self.0.as_mut().poll_read(context, buffer)
+    }
+}
+
+impl AsyncWrite for Wire {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        self.0.as_mut().poll_write(context, bytes)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        self.0.as_mut().poll_flush(context)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        self.0.as_mut().poll_shutdown(context)
+    }
+}
+
+impl AsyncTokioStream for Wire {
+    fn peer_addr(&self) -> io::Result<SocketAddr> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// The error of a step on a connection.
+pub fn from_io(error: io::Error, host: &str) -> Error {
+    let is_of_tls = error
+        .get_ref()
+        .and_then(|error| error.downcast_ref::<rustls::Error>())
+        .is_some();
+    if is_of_tls || error.kind() == io::ErrorKind::UnexpectedEof {
+        of_tls(error, host)
+    } else {
+        of_system(&error)
+    }
+}
+
+/// The error of the connection that is the reason for this one.
+pub fn cause(error: &(dyn std::error::Error + 'static), host: &str) -> Option<Error> {
+    let mut error = Some(error);
+    while let Some(why) = error {
+        if let Some(why) = why.downcast_ref::<rustls::Error>() {
+            return Some(of_tls(io::Error::other(why.clone()), host));
+        }
+        error = why.source();
+        if let Some(why) = why.downcast_ref::<io::Error>() {
+            // The error of TLS is inside of this one.
+            let inner = why
+                .get_ref()
+                .and_then(|why| why.downcast_ref::<rustls::Error>());
+            return Some(match inner {
+                Some(why) => of_tls(io::Error::other(why.clone()), host),
+                None if why.kind() == io::ErrorKind::UnexpectedEof => {
+                    of_tls(io::ErrorKind::UnexpectedEof.into(), host)
                 }
-                Err(error) => last = Some(error),
-            }
-        }
-        let none = || SystemError::new("builtins:OSError", "getaddrinfo returns an empty list");
-        Err(last.unwrap_or_else(none))
-    }
-
-    /// `context.wrap_socket(socket, server_hostname=host)`. After an error the connection is of no use.
-    pub(crate) async fn start_tls(&mut self, trust: &Trust) -> Result<()> {
-        // What came before TLS can be from anybody.
-        self.unread.clear();
-        let stream = self.stream.take().ok_or_else(SystemError::closed)?;
-        let wrong = |error: String| SystemError::new("ssl:SSLError", error);
-        let config = trust.config().map_err(|error| wrong(error.to_string()))?;
-        let name = ServerName::try_from(self.host.clone());
-        let name = name.map_err(|error| wrong(error.to_string()))?;
-        let start = TlsConnector::from(Arc::clone(&config)).connect(name, stream);
-        let late = "_ssl.c:1064: The handshake operation timed out";
-        match in_time(self.limit, late, start).await? {
-            Ok(stream) => {
-                self.stream = Some(Box::new(stream));
-                self.is_safe = true;
-                Ok(())
-            }
-            Err(error) if error.raw_os_error().is_some() => Err(SystemError::of(&error)),
-            Err(error) => {
-                let is_end = error.kind() == io::ErrorKind::UnexpectedEof;
-                let error = tls_error(error, &self.host);
-                let class = if is_end {
-                    "ssl:SSLEOFError"
-                } else {
-                    error.class()
-                };
-                Err(SystemError::new(class, error.to_string()))
-            }
+                None => of_system(why),
+            });
         }
     }
+    None
+}
 
-    /// Reads what the server sends next. `false` when it sends nothing more.
-    async fn fill(&mut self) -> Result<bool> {
-        let stream = self.stream.as_mut().ok_or_else(SystemError::closed)?;
-        let late = if self.is_safe {
-            "The read operation timed out"
-        } else {
-            "timed out"
-        };
-        self.unread.reserve(8192);
-        match in_time(self.limit, late, stream.read_buf(&mut self.unread)).await? {
-            Ok(count) => Ok(count > 0),
-            // The server closed the connection and did not say so in TLS. Python takes that as the end too.
-            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok(false),
-            Err(error) => Err(SystemError::of(&error)),
+fn of_tls(error: io::Error, host: &str) -> Error {
+    let error = tls_error(error, host);
+    Error::new(error.class(), error.to_string())
+}
+
+fn of_system(error: &io::Error) -> Error {
+    let class = match error.kind() {
+        io::ErrorKind::ConnectionRefused => "builtins:ConnectionRefusedError",
+        io::ErrorKind::ConnectionReset => "builtins:ConnectionResetError",
+        io::ErrorKind::ConnectionAborted => "builtins:ConnectionAbortedError",
+        io::ErrorKind::BrokenPipe => "builtins:BrokenPipeError",
+        io::ErrorKind::TimedOut => return Error::new("builtins:TimeoutError", "timed out"),
+        io::ErrorKind::PermissionDenied => "builtins:PermissionError",
+        _ => "builtins:OSError",
+    };
+    let text = error.to_string();
+    let text = match error.raw_os_error() {
+        Some(number) => {
+            let end = format!(" (os error {number})");
+            format!("[Errno {number}] {}", text.trim_end_matches(&end))
         }
-    }
+        None => text,
+    };
+    Error::new(class, text)
+}
 
-    /// The next line with its end. It has at most `longest` bytes, and less when the server sends nothing more.
-    pub(crate) async fn line(&mut self, longest: usize) -> Result<Vec<u8>> {
-        let mut known = 0;
-        loop {
-            let end = self.unread[known..].iter().position(|byte| *byte == b'\n');
-            if let Some(end) = end {
-                return Ok(self.take((known + end + 1).min(longest)));
-            }
-            known = self.unread.len();
-            if known >= longest || !self.fill().await? {
-                return Ok(self.take(known.min(longest)));
-            }
-        }
-    }
-
-    /// The next `count` bytes, or less when the server sends nothing more.
-    pub(crate) async fn bytes(&mut self, count: usize) -> Result<Vec<u8>> {
-        while self.unread.len() < count && self.fill().await? {}
-        Ok(self.take(count.min(self.unread.len())))
-    }
-
-    fn take(&mut self, count: usize) -> Vec<u8> {
-        let rest = self.unread.split_off(count);
-        std::mem::replace(&mut self.unread, rest)
-    }
-
-    pub(crate) async fn write(&mut self, bytes: &[u8]) -> Result<()> {
-        let stream = self.stream.as_mut().ok_or_else(SystemError::closed)?;
-        let late = if self.is_safe {
-            "The write operation timed out"
-        } else {
-            "timed out"
-        };
-        let work = async {
-            stream.write_all(bytes).await?;
-            stream.flush().await
-        };
-        let done = in_time(self.limit, late, work).await?;
-        done.map_err(|error| SystemError::of(&error))
-    }
-
-    pub(crate) fn is_open(&self) -> bool {
-        self.is_open
-    }
-
-    /// Closes the connection. The server may be gone, so this gives no error.
-    pub(crate) async fn close(&mut self) {
-        const WAIT: Duration = Duration::from_secs(1);
-        if let Some(mut stream) = self.stream.take() {
-            timeout(WAIT, stream.shutdown()).await.ok();
-        }
-        self.is_open = false;
-        self.unread.clear();
-    }
+/// The name server does not know the host. `error` has only the text of the system for it.
+fn unknown_host(error: &io::Error) -> Error {
+    let text = error.to_string();
+    let text = text.rsplit_once(": ").map_or(text.as_str(), |(_, why)| why);
+    let number = match text {
+        "Temporary failure in name resolution" => -3,
+        "Non-recoverable failure in name resolution" => -4,
+        "No address associated with hostname" => -5,
+        _ => -2,
+    };
+    Error::new("socket:gaierror", format!("[Errno {number}] {text}"))
 }

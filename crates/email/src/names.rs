@@ -1,20 +1,19 @@
 //! The names of `email`, `imaplib` and `smtplib` for the functions of Hermes: [`NAMES`].
 
-mod mail;
-mod servers;
-
-use ferrmes_objects::{Error, Names, Native, Val};
+use ferrmes_net::trust::Trust;
+use ferrmes_objects::{Error, Names, Native, Result, Val};
+use ferrmes_web_objects::ssl::trust_of;
 use futures_util::future::BoxFuture;
 
-use mail::{
-    collapsed, decoded_header, encoded, formatted_date, header_parser, in_quotes_no_more, message,
-    mime_base, mime_multipart, mime_text, parsed, parsed_address, parsed_addresses,
+use crate::{
+    draft::{encoded, formatted_date, mime_base, mime_multipart, mime_text},
+    imap::{imap, imap_tls},
+    received::{decoded_header, header_parser, parsed, parsed_address, parsed_addresses},
+    smtp::{smtp, smtp_ipv4, smtp_ipv4_tls, smtp_tls},
 };
-use servers::{imap, imap_tls, smtp, smtp_ipv4, smtp_ipv4_tls, smtp_tls};
 
-type Made<'a> = BoxFuture<'a, ferrmes_objects::Result>;
+pub type Made<'a> = BoxFuture<'a, ferrmes_objects::Result>;
 
-const MESSAGE: &[&str] = &["email.message:Message"];
 const MIME: &[&str] = &["email.mime.base:MIMEBase"];
 const REFUSED: Native = Native::Error(&["smtplib:SMTPResponseException"]);
 const SMTP_ERROR: Native = Native::Error(&["smtplib:SMTPException"]);
@@ -29,9 +28,8 @@ const fn class(
 
 pub static NAMES: Names = &[
     ("email:message_from_bytes", Native::Function(parsed)),
-    ("email.message:Message", class(&[], message)),
     ("email.parser:BytesHeaderParser", class(&[], header_parser)),
-    ("email.mime.base:MIMEBase", class(MESSAGE, mime_base)),
+    ("email.mime.base:MIMEBase", class(&[], mime_base)),
     (
         "email.mime.multipart:MIMEMultipart",
         class(MIME, mime_multipart),
@@ -42,37 +40,12 @@ pub static NAMES: Names = &[
         "email.header:decode_header",
         Native::Function(decoded_header),
     ),
-    (
-        "email.utils:collapse_rfc2231_value",
-        Native::Function(collapsed),
-    ),
     ("email.utils:formatdate", Native::Function(formatted_date)),
     (
         "email.utils:getaddresses",
         Native::Function(parsed_addresses),
     ),
     ("email.utils:parseaddr", Native::Function(parsed_address)),
-    ("email.utils:unquote", Native::Function(in_quotes_no_more)),
-    (
-        "email.errors:MessageError",
-        Native::Error(&["builtins:Exception"]),
-    ),
-    (
-        "email.errors:MessageParseError",
-        Native::Error(&["email.errors:MessageError"]),
-    ),
-    (
-        "email.errors:HeaderParseError",
-        Native::Error(&["email.errors:MessageParseError"]),
-    ),
-    (
-        "email.errors:MultipartConversionError",
-        Native::Error(&["email.errors:MessageError", "builtins:TypeError"]),
-    ),
-    (
-        "email.errors:HeaderWriteError",
-        Native::Error(&["email.errors:MessageError"]),
-    ),
     ("imaplib:IMAP4", class(&[], imap)),
     ("imaplib:IMAP4_SSL", class(&["imaplib:IMAP4"], imap_tls)),
     (
@@ -113,6 +86,22 @@ pub static NAMES: Names = &[
     ),
 ];
 
-fn wrong_type(text: impl Into<Val>) -> Error {
+pub fn wrong_type(text: &str) -> Error {
     Error::new("builtins:TypeError", text)
+}
+
+pub fn no_method(class: &str, name: &str) -> Error {
+    let class = class.rsplit(':').next().unwrap_or_default();
+    let text = format!("'{class}' object has no attribute '{name}'");
+    Error::new("builtins:AttributeError", text)
+}
+
+/// Work that needs no time.
+pub fn now<'a>(work: impl FnOnce() -> Result + Send + 'a) -> Made<'a> {
+    Box::pin(async move { work() })
+}
+
+/// Whom the connection trusts, out of the settings that `ssl` made.
+pub fn trust(context: Option<&Val>) -> Result<Trust> {
+    trust_of(context).ok_or_else(|| wrong_type("the connection has no settings for TLS"))
 }

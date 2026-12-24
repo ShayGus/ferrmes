@@ -74,7 +74,8 @@ impl Trust {
         Ok(config)
     }
 
-    fn files(&self) -> Vec<PathBuf> {
+    /// The files with the certificates that count.
+    pub fn files(&self) -> Vec<PathBuf> {
         if self.accepts_any {
             return Vec::new();
         }

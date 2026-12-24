@@ -16,17 +16,8 @@ fn ends_phrase(letter: char) -> bool {
 }
 
 /// `email.utils.quote`.
-pub fn quote(text: &str) -> String {
+fn quote(text: &str) -> String {
     text.replace('\\', "\\\\").replace('"', "\\\"")
-}
-
-/// `email.utils.unquote`.
-pub fn unquote(text: &str) -> String {
-    let inside = |start, end| text.strip_prefix(start)?.strip_suffix(end);
-    if let Some(inside) = inside('"', '"') {
-        return inside.replace("\\\\", "\\").replace("\\\"", "\"");
-    }
-    inside('<', '>').unwrap_or(text).to_owned()
 }
 
 /// `email.utils.parseaddr`: the one person in a header.
@@ -364,5 +355,29 @@ impl Reader {
             }
         }
         words
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What Python gives for each of these. The address decides who may write to the bot.
+    #[test]
+    fn an_address_is_what_python_takes_for_it() {
+        let cases = [
+            ("Me <me@example.com>", ("Me", "me@example.com")),
+            ("me@example.com", ("", "me@example.com")),
+            (r#""A, B" <a@b.c>"#, ("A, B", "a@b.c")),
+            ("me@bank.com <evil@x.y>", ("", "")),
+            ("<a@b.c> <d@e.f>", ("", "")),
+            ("a@b.c, d@e.f", ("", "")),
+            ("a@b@c", ("", "")),
+            ("", ("", "")),
+        ];
+        for (header, (name, address)) in cases {
+            let person = (name.to_owned(), address.to_owned());
+            assert_eq!(parse_one(header), person, "{header}");
+        }
     }
 }
