@@ -292,7 +292,7 @@ fn read(json: &str) -> Item {
 }
 
 /// The JSON text with U+FFFD in place of each half of a surrogate pair, because no text of Rust can hold a half.
-pub(super) fn without_halves(json: &str) -> String {
+pub(in crate::profiles) fn without_halves(json: &str) -> String {
     let unit = |text: &str| {
         let digits = text.strip_prefix("\\u")?.get(..4)?;
         u16::from_str_radix(digits, 16).ok()

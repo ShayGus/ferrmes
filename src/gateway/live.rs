@@ -15,7 +15,7 @@ use super::{GatewayProblem, pieces};
 
 /// The store with all functions of Rust.
 pub(super) fn world() -> World {
-    World::with_rules(names(), pieces::all(), environ::get)
+    World::with_rules(names(), pieces::with_helpers(), environ::get)
 }
 
 fn names() -> impl Iterator<Item = Names> {

@@ -1,5 +1,10 @@
 [workspace]
 members = ["crates/*", "test-kit/libraries"]
+exclude = ["vendor/songbird"]
+
+# songbird 0.6.1 with small changes, see vendor/songbird/CHANGES.md.
+[patch.crates-io]
+songbird = { path = "vendor/songbird" }
 
 [workspace.package]
 version = "0.1.0"
@@ -63,12 +68,11 @@ ferrmes-discord = { path = "crates/discord" }
 ferrmes-slack = { path = "crates/slack" }
 ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
-ferrmes-email = { path = "crates/email" }
 ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-web-objects = { path = "crates/web-objects" }
+ferrmes-email = { path = "crates/email" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
-ferrmes-background = { path = "crates/background" }
 ferrmes-commands = { path = "crates/commands" }
 ferrmes-conversation = { path = "crates/conversation" }
 ferrmes-busy = { path = "crates/busy" }
@@ -80,30 +84,30 @@ ferrmes-helpers = { path = "crates/helpers" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
-async-compression = { version = "0.4.54", features = ["tokio", "brotli", "deflate", "gzip", "zlib", "zstd"] }
-axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 ferrmes-apps = { path = "crates/apps" }
+ferrmes-relay = { path = "crates/relay" }
 ferrmes-google-chat = { path = "crates/google_chat" }
 ferrmes-matrix = { path = "crates/matrix" }
-ferrmes-relay = { path = "crates/relay" }
 ferrmes-teams = { path = "crates/teams" }
+async-compression = { version = "0.4.54", features = ["tokio", "brotli", "deflate", "gzip", "zlib", "zstd"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 async-channel = "2.5.0"
 async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
 azure_core = { version = "1.1.0", default-features = false, features = ["reqwest", "reqwest_rustls", "tokio"] }
 azure_identity = { version = "1.0.0", default-features = false }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
+bech32 = "0.11.1"
 bytes = "1.12.2"
+async-trait = "0.1.92"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
-cookie_store = "0.22.1"
 dns-lookup = "4.0.2"
 encoding_rs = "0.8.44"
 fallible-iterator = "0.3.0"
 fancy-regex = "0.22.0"
 croner = "5.1.2"
 fastrand = "2.5.0"
-flate2 = "1.1.11"
 form_urlencoded = "1.2.2"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 glob = "0.3.4"
@@ -117,18 +121,18 @@ hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
 hyper-rustls = { version = "0.27.11", default-features = false, features = ["aws-lc-rs", "http2", "rustls-platform-verifier"] }
 hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "tokio"] }
 idna = "1.1.0"
-indexmap = "2.15.0"
+image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
+indexmap = { version = "2.15.0", features = ["serde"] }
 ipnet = "2.12.3"
 itertools = "0.16.0"
-jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwarding"] }
 matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
 md-5 = "0.11.0"
 blake2 = "0.11.0"
-image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 jpeg-encoder = "0.7.1"
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs", "builder", "hostname", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
 libc = "0.2.192"
 libyaml-safer = "0.3.0"
@@ -142,22 +146,25 @@ num-traits = "0.2.19"
 oem_cp = "2.1.2"
 path-clean = "1.0.1"
 pathdiff = "0.2.3"
+opus2 = "0.4.0"
 percent-encoding = "2.3.2"
-process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
 procfs = { version = "0.18.0", default-features = false }
+process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
 rand = "0.10.5"
+rand_distr = "0.6.0"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "cookies", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "system", "time"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+rust-netrc = "0.1.2"
 rustpython-format = { version = "0.4.0", default-features = false, features = ["num-bigint"] }
-ruma = { version = "0.18.0", features = ["client-api-c"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order", "raw_value"] }
 sha1 = "0.11.0"
 sha2 = "0.11.3"
-rust-netrc = "0.1.2"
-rusqlite = { version = "0.43.0", features = ["bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+# `receive` does not build without `gateway`, which brings the package `dashmap`.
+songbird = { version = "0.6.1", default-features = false, features = ["driver", "gateway", "receive", "rustls", "tungstenite"] }
 signal-hook = { version = "0.4.6", default-features = false }
 socket2 = { version = "0.6.7", features = ["all"] }
 subtle = "2.6.1"
@@ -185,7 +192,6 @@ uuid = { version = "1.29.3", features = ["v4", "v5"] }
 zstd = "0.14.6"
 uzers = { version = "0.12.2", default-features = false }
 which = "8.0.7"
-
 [lints]
 workspace = true
 
@@ -212,8 +218,8 @@ ferrmes-web-objects.workspace = true
 ferrmes-stdlib.workspace = true
 ferrmes-telegram.workspace = true
 ferrmes-discord.workspace = true
-ferrmes-google-chat.workspace = true
 ferrmes-email.workspace = true
+ferrmes-google-chat.workspace = true
 ferrmes-matrix.workspace = true
 ferrmes-teams.workspace = true
 clap.workspace = true

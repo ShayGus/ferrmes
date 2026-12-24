@@ -21,7 +21,7 @@ use crate::{
         macros::plain,
         values::{Items, Set, Tuple},
     },
-    step::Step,
+    step::{Step, new},
 };
 use content::{Message, field};
 
@@ -32,11 +32,11 @@ pub(super) const RULES: &[Rule] = &[
         &[],
         |call, text: String| { content::sanitize(&text) }
     ),
-    plain!(
-        "session_rules.turns:flatten_message_text",
-        &[],
-        |call, content: Value, sep: String| { content::flatten(&content, &sep) }
-    ),
+    function!("session_rules.turns:flatten_message_text", |call| {
+        let (content, sep): (Value, String) = (call.get("content")?, call.get("sep")?);
+        let content = with_fields(&Live::argument(&call, "content"), content).await;
+        content.map(|content| content::flatten(&content, &sep))
+    }),
     plain!(
         "session_rules.turns:is_content_blank",
         &[],
@@ -63,14 +63,19 @@ pub(super) const RULES: &[Rule] = &[
         |call, msg: Value| { content::is_scaffolding(&msg) }
     ),
     function!("session_rules.turns:decode_content", |call| {
-        let (content, is_good) = content::decoded(&call.get("content")?);
+        let decoded = content::decoded(&call.get("content")?);
         async {
-            if !is_good {
-                let logger = Live::name(&call, "session_rules.turns:logger");
-                let text = "Failed to decode JSON-encoded message content; returning raw string";
-                logger.call::<()>("warning", [text]).await?;
+            match decoded {
+                Some(Ok(content)) => return Ok(content),
+                Some(Err(_)) => {
+                    let logger = Live::name(&call, "session_rules.turns:logger");
+                    let text =
+                        "Failed to decode JSON-encoded message content; returning raw string";
+                    logger.call::<()>("warning", [text]).await?;
+                }
+                None => {}
             }
-            Ok(content)
+            Ok(json!(Live::argument(&call, "content")))
         }
         .await
     }),
@@ -334,40 +339,25 @@ pub(super) const RULES: &[Rule] = &[
         }
     ),
     // The order of the rows.
-    Rule::plain(
-        "session_rules.turns:repair_message_sequence",
-        &["agent"],
-        |call| {
-            let mut messages: Vec<Value> = call.get("messages")?;
-            let old = messages.clone();
-            let is_live = Live::optional(&call, "agent").is_some();
-            let answer = Answer::of(&repair::repair(&mut messages, is_live))?;
-            Some(if messages == old {
-                answer
-            } else {
-                answer.changes("messages", messages)
-            })
-        },
-    ),
-    Rule::plain(
-        "session_rules.recovery:project_partial_batches",
-        &[],
-        |call| pass(&call, repair::add_missing_results),
-    ),
-    Rule::plain(
+    function!("session_rules.turns:repair_message_sequence", |call| {
+        let rows: Vec<Value> = call.get("messages")?;
+        let is_live = Live::optional(&call, "agent").is_some();
+        repaired(&call, rows, is_live).await
+    }),
+    function!("session_rules.recovery:project_partial_batches", |call| {
+        one_step(&call, call.get("messages")?, repair::add_missing_results).await
+    }),
+    function!(
         "session_rules.tool_result_order:drop_stray_tool_results",
-        &[],
-        |call| pass(&call, repair::drop_strays),
+        |call| { one_step(&call, call.get("messages")?, repair::drop_strays).await }
     ),
-    Rule::plain(
+    function!(
         "session_rules.tool_result_order:prune_unanswered_tool_calls",
-        &[],
-        |call| pass(&call, repair::drop_open_calls),
+        |call| { one_step(&call, call.get("messages")?, repair::drop_open_calls).await }
     ),
-    Rule::plain(
+    function!(
         "session_rules.tool_result_order:order_tool_results_by_call",
-        &[],
-        |call| pass(&call, repair::sort_results),
+        |call| { one_step(&call, call.get("messages")?, repair::sort_results).await }
     ),
     plain!(
         "session_rules.recovery:tool_may_have_side_effect",
@@ -423,11 +413,12 @@ pub(super) const RULES: &[Rule] = &[
         |call| {
             let content: Value = call.get("content")?;
             let known = known_starts(&call, content.as_str().unwrap_or_default()).await;
-            known.map(|known| {
-                let content = content.as_str()?;
-                skills::instruction(content, &known)
-                    .unwrap_or_else(|skills::IsPlain| Some(content.to_owned()))
-            })
+            known.map(
+                |known| match skills::instruction(content.as_str()?, &known) {
+                    Ok(instruction) => instruction.map(Value::from),
+                    Err(skills::IsPlain) => Some(json!(Live::argument(&call, "content"))),
+                },
+            )
         }
     ),
     function!("session_rules.turns:describe_skill_invocation", |call| {
@@ -469,12 +460,63 @@ fn changed(call: &Call, name: &str, change: impl FnOnce(&mut Message)) -> Option
     Some(Answer::from(Value::Null).changes(name, message))
 }
 
+/// The place of a row in the list of the caller, while a repair moves the rows.
+const PLACE: &str = "\0place";
+
+fn with_places(rows: &[Value]) -> Vec<Value> {
+    let mut rows = rows.to_vec();
+    for (index, row) in rows.iter_mut().enumerate() {
+        if let Value::Object(row) = row {
+            row.insert(PLACE.to_owned(), index.into());
+        }
+    }
+    rows
+}
+
+/// The rows after a repair, as the objects that the caller has. A row that changed is still the same object.
+async fn settled(messages: &Live<'_>, old: &[Value], rows: Vec<Value>) -> Step<Vec<Value>> {
+    let mut found = Vec::new();
+    for mut row in rows {
+        let place = row.as_object_mut().and_then(|row| row.shift_remove(PLACE));
+        let place = place.and_then(|place| usize::try_from(place.as_u64()?).ok());
+        let Some(place) = place else {
+            found.push(row);
+            continue;
+        };
+        if row != old[place]
+            && let Some(object) = messages.item(place).await?
+        {
+            object.call::<()>("clear", ()).await?;
+            object.call::<()>("update", [row]).await?;
+        }
+        found.push(new("operator:getitem", json!([messages, place]), json!({})));
+    }
+    Ok(found)
+}
+
+async fn repaired(call: &Call, old: Vec<Value>, is_live: bool) -> Step<usize> {
+    let messages = Live::argument(call, "messages");
+    let mut rows = with_places(&old);
+    let repairs = repair::repair(&mut rows, is_live);
+    let rows = settled(&messages, &old, rows).await?;
+    if repairs > 0 {
+        let whole = new("builtins:slice", (Value::Null, Value::Null), json!({}));
+        messages.call::<()>("__setitem__", (whole, rows)).await?;
+    }
+    Ok(repairs)
+}
+
 /// One step of the repair alone: the rows, and how many repairs it made.
-fn pass(call: &Call, step: impl Fn(&mut Vec<Value>) -> usize) -> Option<Answer> {
-    let mut messages: Vec<Value> = call.get("messages")?;
-    let repairs = step(&mut messages);
-    Answer::of(&Tuple {
-        items: (messages, repairs),
+async fn one_step(
+    call: &Call,
+    old: Vec<Value>,
+    step: impl Fn(&mut Vec<Value>) -> usize,
+) -> Step<Tuple<(Vec<Value>, usize)>> {
+    let mut rows = with_places(&old);
+    let repairs = step(&mut rows);
+    let rows = settled(&Live::argument(call, "messages"), &old, rows).await?;
+    Ok(Tuple {
+        items: (rows, repairs),
     })
 }
 
@@ -500,4 +542,24 @@ async fn known_starts(call: &Call, content: &str) -> Step<Vec<String>> {
     let near = Live::name(call, "session_rules.turns:_AUTO_LOAD_SCAFFOLDS");
     let lock = near.other("session_rules.turns:_AUTO_LOAD_SCAFFOLDS_LOCK");
     lock.hold("", near.function("builtins:list", [&near])).await
+}
+
+/// Some providers give the parts of a content as objects. This reads the fields with a text of them.
+async fn with_fields(all: &Live<'_>, mut content: Value) -> Step<Value> {
+    for (index, part) in content.as_array_mut().into_iter().flatten().enumerate() {
+        if part.get("$ref").is_none() {
+            continue;
+        }
+        let Some(object) = all.item(index).await? else {
+            continue;
+        };
+        let mut fields = Message::new();
+        for name in ["type"].into_iter().chain(content::TEXT_FIELDS) {
+            if let Some(value) = object.known_field(name).await? {
+                fields.insert(name.to_owned(), value);
+            }
+        }
+        *part = fields.into();
+    }
+    Ok(content)
 }

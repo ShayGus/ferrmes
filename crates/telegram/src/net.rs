@@ -3,7 +3,6 @@
 use std::{net::Ipv4Addr, time::Duration};
 
 use ferrmes_net::{
-    body::Body,
     client::{Client, Options, Timeouts},
     connect::{KeepAlive, Lookup},
     error::{Library, WebError},
@@ -103,11 +102,8 @@ impl Wire for Net {
         let limits = request.limits;
         let own = match &request.form {
             None => client.get(&request.address),
-            Some((kind, body)) => {
-                let body = Body::Bytes(body.clone());
-                let post = client.post(&request.address);
-                post.header("Content-Type", kind).body(body)
-            }
+            Some(form) if form.has_files() => client.post(&request.address).multipart(form.parts()),
+            Some(form) => client.post(&request.address).form(form.pairs()),
         };
         let own = own.header("User-Agent", NAME).timeouts(Timeouts {
             total: None,
@@ -120,5 +116,90 @@ impl Wire for Net {
         let status = reply.status();
         let body = reply.bytes().await.map_err(|error| fault(&error))?;
         Ok(Answer { status, body })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+
+    use super::*;
+    use crate::{
+        form::{Field, Form, Upload},
+        wire::Limits,
+    };
+
+    /// Sends the form to a false server, and gives what arrives there.
+    async fn arrives(form: Form) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/bot", listener.local_addr().unwrap());
+        let server = async {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut all = String::new();
+            let is_whole = |all: &str| {
+                let (head, body) = all.split_once("\r\n\r\n")?;
+                let length = head.to_lowercase();
+                let length = length.split("content-length: ").nth(1)?.lines().next()?;
+                (body.len() >= length.parse().ok()?).then_some(())
+            };
+            while is_whole(&all).is_none() {
+                let mut part = [0; 4096];
+                let count = stream.read(&mut part).await.unwrap();
+                all += std::str::from_utf8(&part[..count]).unwrap();
+            }
+            let answer = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
+            stream.write_all(answer).await.unwrap();
+            all
+        };
+        let limit = Some(Duration::from_secs(5));
+        let request = Request {
+            address,
+            form: Some(form),
+            limits: Limits {
+                connect: limit,
+                read: limit,
+                write: limit,
+                pool: limit,
+            },
+        };
+        let net = Net::new(&Route::default(), None);
+        let (all, answer) = tokio::join!(server, net.send(&request));
+        let answer = answer.unwrap();
+        assert_eq!((answer.status, &answer.body[..]), (200, &b"ok"[..]));
+        all
+    }
+
+    #[tokio::test]
+    async fn fields_go_out_as_a_text() {
+        let mut form = Form::default();
+        form.add("chat_id", Field::Plain(json!(-100))).unwrap();
+        form.add("text", Field::Plain("a b & ü~".into())).unwrap();
+        let all = arrives(form).await;
+        assert!(
+            all.to_lowercase()
+                .contains("content-type: application/x-www-form-urlencoded\r\n")
+        );
+        assert!(
+            all.ends_with("\r\n\r\nchat_id=-100&text=a+b+%26+%C3%BC~"),
+            "{all}"
+        );
+    }
+
+    /// A line end or a quote in the name of a file must not change the request.
+    #[tokio::test]
+    async fn a_file_goes_out_with_its_name_and_its_kind() {
+        let mut form = Form::default();
+        let picture = Upload::new(Some("m\u{fc} \"cat\"\r\n.png"), "PNG".into());
+        form.add("photo", Field::File(picture)).unwrap();
+        form.add("caption", Field::Plain("ü".into())).unwrap();
+        let all = arrives(form).await;
+        let caption = "Content-Disposition: form-data; name=\"caption\"\r\n\r\nü\r\n--";
+        let photo = "Content-Disposition: form-data; name=\"photo\"; filename=\"m\u{fc} %22cat%22%0D%0A.png\"\r\n\
+                     Content-Type: image/png\r\n\r\nPNG\r\n--";
+        assert!(all.contains(caption) && all.contains(photo), "{all}");
     }
 }

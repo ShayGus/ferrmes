@@ -379,13 +379,13 @@ async fn check_size(call: &Call) -> Result<Value, Halt> {
     {
         let length = or_python(length.text())?;
         match integer(length) {
-            Some(length) if length > largest => return Ok(too_large()),
-            Some(_) => {}
+            Some(length) if length <= largest => {}
             None if length.contains(|letter: char| !letter.is_ascii_digit()) => {
                 let code = json!({"code": "invalid_content_length"});
                 return Ok(refused(400, "Invalid Content-Length header.", code));
             }
-            None => return Err(Halt::ForPython),
+            // `None` is a number with too many digits.
+            _ => return Ok(too_large()),
         }
     }
     match next(call).await {

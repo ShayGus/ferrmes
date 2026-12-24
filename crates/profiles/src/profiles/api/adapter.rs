@@ -370,11 +370,17 @@ async fn delegate<'a>(name: &Live<'a>, to: &str) -> Done<Option<Live<'a>>> {
 
 /// The function of the adapter that a wrapper has inside.
 async fn handle<'a>(call: &Call, own: &Live<'a>) -> Done<Option<Live<'a>>> {
-    let more = call.others(&["self", "request", "handler"]);
     let handler = own.given("handler");
-    handler
-        .make_named("", (own, given("request")), more.into())
-        .await
+    let mut args = vec![json!(own), given("request")];
+    let named = match own.given_or_none("args") {
+        // A wrapper that Python made while it read the module.
+        Some(more) => {
+            args.extend(each_of(&more).await?);
+            all_of(call, "kwargs").await?.into()
+        }
+        None => call.others(&["self", "request", "handler"]).into(),
+    };
+    handler.make_named("", args, named).await
 }
 
 /// The refusal of a check, if it has one.

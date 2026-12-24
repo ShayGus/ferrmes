@@ -10,7 +10,7 @@ use super::content::{Message, field, has};
 use crate::python::strip;
 
 pub(super) const UID: &str = "message_uid";
-pub(super) const ABSORBED: &str = "_absorbed_message_uids";
+pub(crate) const ABSORBED: &str = "_absorbed_message_uids";
 pub(super) const CALL_UIDS: &str = "_tool_call_uids";
 
 /// A new number, never one that comes from the content.
