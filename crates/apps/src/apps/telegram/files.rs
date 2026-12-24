@@ -168,7 +168,7 @@ pub(super) fn base(path: &str) -> &str {
 }
 
 /// The error for a chat with an open pause. There was no request.
-fn known_pause(wait: f64) -> HermesError {
+pub(super) fn known_pause(wait: f64) -> HermesError {
     let text = format!("Telegram flood window open; retry in {wait:.1} seconds");
     HermesError::new(KNOWN_PAUSE, text).with("retry_after", wait)
 }
@@ -204,7 +204,7 @@ impl<'a> Adapter<'a> {
     }
 
     /// How far the upload is on its way through a pause: 0 is new, 1 is the second try here, and 2 is the later send.
-    fn stage(&self) -> i64 {
+    pub(super) fn stage(&self) -> i64 {
         self.outside(&format!("{STAGE}.get()")).unwrap_or(0)
     }
 
