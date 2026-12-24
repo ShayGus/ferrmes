@@ -772,11 +772,14 @@ class Line:
             return self.start(value, message, values, thread, context, place, is_own, args, more)
         return {"ok": self.shaped(value, message, values), **self.changed(message, args, more, values)}
 
-    @staticmethod
-    def shaped(value, message, values):
+    @classmethod
+    def shaped(cls, value, message, values):
         """The result in the form that Rust wants."""
-        is_plain = type(value) in (str, int, bool, float, type(None)) or values.line.from_rust.number(value) is not None
-        return values.keep(value) if message.get("as") == "ref" and not is_plain else values.enc(value)
+        if message.get("as") != "ref":
+            return values.enc(value)
+        if type(value) is tuple:
+            return {"$tuple": [cls.shaped(item, message, values) for item in value]}
+        return values.keep(value) if type(value) in (list, dict, set, *MAPPINGS) else values.enc(value)
 
     @staticmethod
     def changed(message, args, more, values):
