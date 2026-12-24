@@ -51,6 +51,8 @@ pub(super) static PIECES: &[&[&[Rule]]] = &[
     apps::line::RULES,
     apps::matrix::RULES,
     &[apps::ntfy::RULES],
+    apps::photon::RULES,
+    &[apps::raft::RULES],
     apps::simplex::RULES,
     apps::slack::RULES,
     &[apps::sms::RULES],

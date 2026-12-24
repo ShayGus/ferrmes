@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::{
     HERE, cards,
-    problems::{is_an_answer, problem},
+    problems::{is_an_answer, note, problem},
     typing::CONSUMED,
 };
 use crate::gateway::{
@@ -313,7 +313,8 @@ async fn send(me: &Live<'_>, content: &Value, thread: &Value) -> Step<Value> {
 async fn result_after(me: &Live<'_>, error: &HermesError, what: &str) -> Step<Value> {
     let problem = problem(me, error).await?;
     if !problem.is_answer {
-        tracing::debug!("[GoogleChat] {what} failed: {}", problem.text);
+        let line = format!("[GoogleChat] {what} failed");
+        note(me, error, vec![line.into()]).await?;
     }
     Ok(result(
         json!({"success": false, "error": problem.text, "retryable": problem.can_pass}),
@@ -439,7 +440,7 @@ async fn edit(me: &Live<'_>, message: &Value, mut content: String) -> Step<Value
     };
     let problem = problem(me, &error).await?;
     if !problem.is_answer {
-        tracing::debug!("[GoogleChat] edit_message failed: {}", problem.text);
+        note(me, &error, vec!["[GoogleChat] edit_message failed".into()]).await?;
     } else if problem.status == 429 {
         me.call::<Value>("_note_rate_limit", [me.given("chat_id")])
             .await?;
@@ -463,7 +464,12 @@ async fn delete(me: &Live<'_>, message: &Value) -> Step<bool> {
         // The message is gone, or it is of another person.
         let is_usual = problem.is_answer && [403, 404].iter().any(|usual| problem.status == *usual);
         if !is_usual {
-            tracing::debug!("[GoogleChat] delete_message failed: {}", problem.text);
+            note(
+                me,
+                &error,
+                vec!["[GoogleChat] delete_message failed".into()],
+            )
+            .await?;
         }
         return Ok(false);
     }

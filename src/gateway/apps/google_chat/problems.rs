@@ -1,5 +1,6 @@
 //! What went wrong at Google, and what a person may read about it.
 
+use serde::de::IgnoredAny;
 use serde_json::{Value, json};
 
 use super::HERE;
@@ -123,6 +124,21 @@ pub(super) async fn problem(me: &Live<'_>, error: &HermesError) -> Step<Problem>
         can_pass: is_true(&read("_is_retryable_error").await?),
         is_answer: is_an_answer(me, error).await?,
     })
+}
+
+/// Writes a line about a problem to the log of the owner, with the place in the code. That part repeats the text of the
+/// problem, so it stays out when the text has the address of the proxy, which can have a password in it.
+pub(super) async fn note(me: &Live<'_>, error: &HermesError, line: Vec<Value>) -> Step<()> {
+    let hidden: Value = me.function(&format!("{HERE}_proxy_error"), [error]).await?;
+    let place = if is_true(&hidden) {
+        false.into()
+    } else {
+        json!(error)
+    };
+    me.other(&format!("{HERE}logger"))
+        .call_named::<IgnoredAny>("debug", line, json!({"exc_info": place}))
+        .await
+        .map(|_| ())
 }
 
 pub(super) async fn is_an_answer(me: &Live<'_>, error: &HermesError) -> Step<bool> {

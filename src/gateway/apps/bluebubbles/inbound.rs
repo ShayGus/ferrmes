@@ -6,19 +6,20 @@ use serde_json::{Map, Value, json};
 
 use super::{
     HERE,
-    words::{
-        Place, calls_the_bot, files_of, first_text, is_voice, message_in, mime_of, place_of,
-        without_the_call,
-    },
+    words::{Place, files_of, first_text, is_voice, message_in, mime_of, place_of},
 };
 use crate::gateway::{
-    apps::things::{fields, start, table},
+    apps::things::{calls_the_bot, fields, start, table, without_the_call},
     commands::{
         function,
         step::{Step, except},
     },
     python::{NoValue, is_true, parse},
-    rules::{Rule, live::Live, values::Bytes},
+    rules::{
+        Rule,
+        live::Live,
+        values::{Bytes, Plain},
+    },
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -91,7 +92,7 @@ impl Default for Files {
 
 async fn from_json(any: &Live<'_>, text: &str) -> Step<Value> {
     match parse(text) {
-        Ok(content) => Ok(content),
+        Ok(content) => Ok(Plain(content).into()),
         // Python also has the text of the problem.
         Err(_) => any.function("json:loads", [text]).await,
     }
@@ -101,7 +102,7 @@ async fn from_json(any: &Live<'_>, text: &str) -> Step<Value> {
 async fn read_call(any: &Live<'_>, content: &[u8]) -> Step<Value> {
     let text = String::from_utf8_lossy(content);
     match parse(&text) {
-        Ok(content) => return Ok(content),
+        Ok(content) => return Ok(Plain(content).into()),
         Err(NoValue::OnlyPython) => return from_json(any, &text).await,
         Err(NoValue::Broken) => {}
     }

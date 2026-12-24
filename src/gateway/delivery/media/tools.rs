@@ -13,7 +13,7 @@ use crate::gateway::{
     rules::{
         Call, Rule,
         live::Live,
-        values::{Set, Tuple, is_true, to_text},
+        values::{Plain, Set, Tuple, is_true, to_text},
     },
 };
 
@@ -230,7 +230,8 @@ async fn real_tool(any: &Live<'_>, name: String, args: &Value) -> Result<String>
     }
     let args = match args {
         Value::String(text) => match serde_json::from_str(text) {
-            Ok(args) => args,
+            // The model wrote them, so a name such as `$new` must not reach Python as it is.
+            Ok(args) => Plain(args).into(),
             Err(_) => return Ok(name),
         },
         args => args.clone(),

@@ -21,7 +21,7 @@ use crate::gateway::{
     rules::{
         HermesError, Rule,
         live::Live,
-        values::{Bytes, Tuple},
+        values::{Bytes, Plain, Tuple},
     },
 };
 
@@ -113,8 +113,8 @@ async fn from_the_web(me: &Live<'_>) -> Step<(u16, &'static str)> {
     let Ok(text) = String::from_utf8(content) else {
         return Ok((400, "bad json"));
     };
-    let content = match parse(&text) {
-        Ok(content) => content,
+    let content: Value = match parse(&text) {
+        Ok(content) => Plain(content).into(),
         Err(NoValue::OnlyPython) => me.function("json:loads", [text]).await?,
         Err(_) => return Ok((400, "bad json")),
     };
@@ -287,8 +287,8 @@ async fn receive(me: &Live<'_>, event: &Value) -> Step<()> {
 /// The number of the late answer in the data of a button.
 async fn number_in(me: &Live<'_>, event: &Value) -> Step<Option<Value>> {
     let data = text_of(event["postback"].get("data"));
-    let data = match parse(&data) {
-        Ok(data) => data,
+    let data: Value = match parse(&data) {
+        Ok(data) => Plain(data).into(),
         Err(NoValue::OnlyPython) => me.function("json:loads", [data]).await?,
         Err(_) => return Ok(None),
     };

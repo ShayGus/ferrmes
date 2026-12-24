@@ -11,7 +11,11 @@ use super::super::{
 };
 use crate::gateway::{
     python::strip,
-    rules::{HermesError, Rule, live::Live, values::is_true},
+    rules::{
+        HermesError, Rule,
+        live::Live,
+        values::{PlainRef, is_true},
+    },
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -59,7 +63,9 @@ fn tasks(value: &Value) -> Option<Value> {
     let tasks = value.get("todos")?.as_array()?;
     let number = Some(&value["revision"]).filter(|number| is_true(number));
     let number = number.map_or(Some(0), whole)?.max(0);
-    (!tasks.is_empty() || number != 0).then(|| json!({"todos": tasks, "revision": number}))
+    (!tasks.is_empty() || number != 0).then(
+        || json!({"todos": tasks.iter().map(PlainRef).collect::<Vec<_>>(), "revision": number}),
+    )
 }
 
 /// The number of `int(value)`.

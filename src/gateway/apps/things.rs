@@ -3,6 +3,7 @@
 use serde::{Serialize, de::IgnoredAny};
 use serde_json::{Map, Value, json};
 
+use super::text::strip_start;
 use crate::gateway::{
     commands::step::{Step, new},
     python::class_name,
@@ -91,4 +92,37 @@ pub(super) fn table(value: &Value) -> Step<&Map<String, Value>> {
         let problem = format!("'{}' object has no attribute 'get'", class_name(value));
         HermesError::new("builtins:AttributeError", problem)
     })
+}
+
+/// Whether a text has a word that calls the bot. A person can write a pattern that only `re` knows.
+pub(super) async fn calls_the_bot(me: &Live<'_>, text: &str) -> Step<bool> {
+    if text.is_empty() {
+        return Ok(false);
+    }
+    let patterns = me.part("_mention_patterns").await?;
+    for number in 0..patterns.length().await? {
+        if let Some(pattern) = patterns.item(number).await?
+            && pattern.make("search", [text]).await?.is_some()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The text without a word at its start that calls the bot. The same word later in the text can be a normal word.
+pub(super) async fn without_the_call(me: &Live<'_>, text: &str) -> Step<String> {
+    let start = strip_start(text);
+    let patterns = me.part("_mention_patterns").await?;
+    for number in 0..patterns.length().await? {
+        if let Some(pattern) = patterns.item(number).await?
+            && let Some(found) = pattern.make("match", [start]).await?
+        {
+            let end: usize = found.call("end", ()).await?;
+            let rest: String = start.chars().skip(end).collect();
+            let rest = rest.trim_start_matches([' ', ',', ':', '-']);
+            return Ok(if rest.is_empty() { text } else { rest }.to_owned());
+        }
+    }
+    Ok(text.to_owned())
 }

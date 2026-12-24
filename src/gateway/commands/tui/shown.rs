@@ -13,7 +13,11 @@ use super::super::{
 use super::{bounds, pictures};
 use crate::gateway::{
     python::{pattern, strip},
-    rules::{Rule, live::Live, values::is_true},
+    rules::{
+        Rule,
+        live::Live,
+        values::{Plain, is_true},
+    },
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -162,7 +166,9 @@ fn remember(row: &Row, calls: &mut HashMap<String, (Value, Value)>) {
             continue;
         }
         let args = match function.get("arguments") {
-            Some(Value::String(args)) => serde_json::from_str(args).ok(),
+            Some(Value::String(args)) => serde_json::from_str(args)
+                .ok()
+                .map(|args| Plain(args).into()),
             _ => None,
         };
         let args = args.unwrap_or_else(|| json!({}));
