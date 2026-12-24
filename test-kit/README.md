@@ -154,7 +154,7 @@ A text with both halves of a surrogate pair as two separate characters reaches R
 ## Known gaps in the three checks
 
 - 310 files that can start a program were not run (`lists/not_run.txt`). Some of them can hold more gateway tests.
-- For the tests in `lists/rewrite_for_rust.txt`, see the layer's [Python replacement limitation](#add-a-rust-function).
+- `lists/rewrite_for_rust.txt` has 36 tests that replace or watch a part of Python that Rust does not use, each with the reason. They cannot pass with the Rust function, so each one needs a test in Rust for the same behavior.
 - 29 whole-program files for updates and Windows are left out (`lists/left_out.txt`).
 - `tests/e2e/core/chaos/test_gateway_stop_queued_turn.py` depends on exact timing. It passes on Python, but not through the switch. It is not in the lists.
 - 94 more tests start or use a gateway, but also pass without one. They are not counted.

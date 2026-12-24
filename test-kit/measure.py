@@ -7,8 +7,9 @@ usage: measure.py [-n RUNS] [-m MESSAGES] [--telegram | --http] COMMAND...
 example: measure.py test-kit/venv/bin/hermes target/release/ferrmes
 
 `--calls` prints which functions cost messages between Python and Rust for the start and for one answer. A function that
-needs 20 or more for the start, or 2 or more for one answer, belongs in `src/gateway/rules/often.rs`. The messages come from the `hermes` command, or with `--telegram` from a person
-in Telegram, whose way through the gateway is much longer, or with `--http` from a program that uses the HTTP API.
+needs 20 or more for the start, or 2 or more for one answer, belongs in `src/gateway/rules/often.rs`. The messages come
+from the `hermes` command, or with `--telegram` from a person in Telegram, whose way through the gateway is much longer,
+or with `--http` from a program that uses the HTTP API.
 
 The model server answers at once, so the time of an answer is the time of the gateway and of its agent. The memory is
 the one of all processes of the gateway (`Pss` of Linux, where a shared page counts once). The commands take turns, so
