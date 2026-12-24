@@ -50,7 +50,8 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         let near = Live::argument(call, "authority");
         let result = "gateway.session_bot:_result";
         let result = made(result, &(&near, given("record")));
-        near.made_by("operator:or_", (given("record"), result)).await
+        near.made_by("operator:or_", (given("record"), result))
+            .await
     })
     .keeps(KEPT),
     flow!(
@@ -219,7 +220,9 @@ async fn takes_sound(call: &Call) -> Done<bool> {
         Err(error) => {
             // The turn meets the same error and tells the person the real reason.
             let error = error.text();
-            tracing::debug!("audio admission: runtime resolution failed; deferring to the run: {error}");
+            tracing::debug!(
+                "audio admission: runtime resolution failed; deferring to the run: {error}"
+            );
             return Ok(true);
         }
     };

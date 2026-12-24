@@ -14,8 +14,8 @@ use crate::{
         values::{Object, Tuple, is_word},
     },
     turn::tools::{
-        CANCELLED, REFUSAL, each_of, given, inside, made_with, named_of, new, refusal, run_in, tell,
-        with_all,
+        CANCELLED, REFUSAL, each_of, given, inside, made_with, named_of, new, refusal, run_in,
+        tell, with_all,
     },
 };
 
@@ -220,11 +220,7 @@ async fn bind(call: &Call, id: Value) -> Done<Option<Live<'_>>> {
     let owner = Live::argument(call, "authority");
     tell(&owner, "_require_admission_open", ()).await?;
     let is_text = id.as_str().is_some_and(|id| !id.is_empty());
-    if !is_text
-        || owner
-            .function(chats!("_is_path_unsafe"), [&id])
-            .await?
-    {
+    if !is_text || owner.function(chats!("_is_path_unsafe"), [&id]).await? {
         return Err(refusal("invalid_params"));
     }
     let store = owner
@@ -367,6 +363,12 @@ async fn or_new_id(more: &Live<'_>, names: &[&str]) -> Done<Value> {
     new.field("hex").await
 }
 
+/// A function that opens the store of the HTTP interface. Hermes looks for it only when it needs the store.
+pub(super) fn store_of(adapter: &Live<'_>) -> Value {
+    let open = made("operator:methodcaller", &["_ensure_store"]);
+    made("functools:partial", &(open, adapter))
+}
+
 /// Saves a request of the HTTP interface in the list of the work.
 async fn admit(call: &Call) -> Done<Option<Live<'_>>> {
     let (adapter, more) = (
@@ -375,7 +377,7 @@ async fn admit(call: &Call) -> Done<Option<Live<'_>>> {
     );
     // The profile in the address of the request already has its scope. Its own authority takes the request.
     let owner = "gateway.session_authorities:require_active_authority";
-    let open = inside(&adapter, "_ensure_store");
+    let open = store_of(&adapter);
     let owner = adapter
         .other(owner)
         .part_of("", (inside(&adapter, "gateway_runner"), open))
@@ -464,7 +466,10 @@ async fn settings<'a>(adapter: &Live<'a>, more: &Live<'_>) -> Done<Live<'a>> {
         // The key of a route stays in the settings of the server. It never goes into the database.
         let name = get(&settings, "requested_model");
         let configured = run_in(adapter, "_model_routes.get", vec![name]);
-        if adapter.function("operator:ne", (configured, &route)).await? {
+        if adapter
+            .function("operator:ne", (configured, &route))
+            .await?
+        {
             return Err(refusal("permission_denied"));
         }
         let route = adapter.other("builtins:dict").part_of("", [route]).await?;

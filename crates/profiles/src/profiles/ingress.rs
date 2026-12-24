@@ -67,8 +67,12 @@ async fn bind(call: &Call, port: Value) -> Done<Option<Live<'_>>> {
     }
     // The system picks the port when the settings say 0. A reader that does not load the app needs the real one.
     let places: Vec<Value> = runner.field("addresses").await?;
-    let places = places.into_iter().map(serde_json::from_value::<Tuple<Vec<Value>>>);
-    let bound = places.flatten().find_map(|place| place.items.get(1).cloned());
+    let places = places
+        .into_iter()
+        .map(serde_json::from_value::<Tuple<Vec<Value>>>);
+    let bound = places
+        .flatten()
+        .find_map(|place| place.items.get(1).cloned());
     let bound = made(
         shared!("listener_base_url"),
         &(given("host"), bound.unwrap_or(port)),
@@ -94,10 +98,7 @@ async fn refuse(near: &Live<'_>, class: &str, mut named: Value, text: &str) -> D
 async fn dispatch(call: &Call, tail: String, scoped: bool) -> Done<Live<'_>> {
     const NOBODY: &str = "aiohttp.web:HTTPNotFound";
     let (request, profile) = (Live::argument(call, "request"), given("profile"));
-    let apps = made(
-        shared!("shared_ingress_apps"),
-        &(given("runner"), &profile),
-    );
+    let apps = made(shared!("shared_ingress_apps"), &(given("runner"), &profile));
     let apps = things(&request, apps).await?;
     if apps.is_empty() {
         let is_parked = "gateway.run_runtime:profile_parked";

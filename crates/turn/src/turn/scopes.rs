@@ -53,7 +53,11 @@ pub(super) const RULES: &[Rule] = &[
             let pair = json!(Tuple {
                 items: (given("admission_id"), given("committed")),
             });
-            let value = if is_true(&committed) { pair } else { Value::Null };
+            let value = if is_true(&committed) {
+                pair
+            } else {
+                Value::Null
+            };
             give_with(call, &[("gateway.session_display:_display_turn", value)]).await
         }
     ),
@@ -70,7 +74,11 @@ pub(super) const RULES: &[Rule] = &[
             let pair = json!(Tuple {
                 items: (given("admission_id"), about),
             });
-            let value = if is_true(&submission_id) { pair } else { Value::Null };
+            let value = if is_true(&submission_id) {
+                pair
+            } else {
+                Value::Null
+            };
             give_with(call, &[("gateway.session_display:_submission_turn", value)]).await
         }
     ),
@@ -351,13 +359,11 @@ async fn follow_up(call: &Call) -> Done<()> {
     let adapter = this
         .make("_intake_adapter_for", [given("next_source")])
         .await?;
-    let event = match Live::optional(call, "pending_event") {
-        Some(event) => Some(event),
-        None => {
-            let args = (given("session_key"), given("source"), given("pending"));
-            this.make("_carry_over_event", args).await?
-        }
-    };
+    let mut event = Live::optional(call, "pending_event");
+    if event.is_none() {
+        let args = (given("session_key"), given("source"), given("pending"));
+        event = this.make("_carry_over_event", args).await?;
+    }
     let class = made("builtins:type", &[&adapter]);
     let claim = made(
         "builtins:getattr",
@@ -567,9 +573,11 @@ async fn keyed(call: &Call) -> Done<()> {
 /// The messages of one chat come in in the order in which they arrived. A photo needs time, and the next text waits
 /// for it. Gives the check that no `/stop` or `/new` came after the message.
 async fn route_turn(call: &Call) -> Done<()> {
+    const FENCE: &str = "gateway.session_authority:SessionAuthority._route_turn.<locals>.fence";
+    const QUEUED: &str = "gateway.session_authority:SessionAuthority._route_turn.<locals>.queued";
     let this = Live::argument(call, "self");
     let admission = this.other("gateway.session_authority:messaging_admission");
-    let ingress = admission.make("get", ()).await?;
+    let ingress = admission.later("get", ()).await?; // it can be a future, which must not end here
     admission.call::<Value>("set", [Value::Null]).await?; // not for the work that starts from here
     let event = this.given("event");
     let key = async {
@@ -586,8 +594,6 @@ async fn route_turn(call: &Call) -> Done<()> {
     }
     let arrived: Value = this.call("route_epoch", [&key]).await?;
     let [arrival] = attributes(&event, ["_relay_arrival"]).await?;
-    const FENCE: &str = "gateway.session_authority:SessionAuthority._route_turn.<locals>.fence";
-    const QUEUED: &str = "gateway.session_authority:SessionAuthority._route_turn.<locals>.queued";
     let queued = this
         .callback(QUEUED, json!({"ingress": &ingress}), &[])
         .await?;
@@ -787,7 +793,7 @@ async fn owns_wait(call: &Call) -> Done<bool> {
 }
 
 /// The scope of the profile that owns the chat. A gateway with one profile keeps its own settings.
-async fn execution<'a>(call: &'a Call) -> Done<Live<'a>> {
+async fn execution(call: &Call) -> Done<Live<'_>> {
     let owner = Live::argument(call, "authority");
     let many = owner
         .known_field::<Value>("runner.config.multiplex_profiles")

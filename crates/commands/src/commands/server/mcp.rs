@@ -40,7 +40,7 @@ pub(super) const RULES: &[Rule] = &[
             let request = Request {
                 any: any.clone(),
                 id,
-                params: json!({}),
+                params: Map::new(),
             };
             match any.call::<Value>("get", [&name]).await {
                 Ok(plugin) => refusal(&request, &name, &plugin).await,

@@ -83,7 +83,10 @@ pub(in crate::automation) const RULES: &[Rule] = &[
         "tui_gateway.compute_host_bridge:_scrub_preview_vault_reply",
         |call, method: Value| async {
             let frame = Live::argument(call, "frame");
-            if !["preview.read", "preview.act"].iter().any(|name| is_word(&method, name)) {
+            if !["preview.read", "preview.act"]
+                .iter()
+                .any(|name| is_word(&method, name))
+            {
                 return Ok(frame);
             }
             let hidden = hide(&Live::argument(call, "session"), &frame).await?;
@@ -102,7 +105,10 @@ async fn is_away(chat: &Live<'_>, settings: Value) -> Done<bool> {
         return Ok(false);
     }
     let get = |name: &str| run_in(chat, "get", vec![name.into()]);
-    if chat.function("builtins:bool", [get("_compute_host_active")]).await? {
+    if chat
+        .function("builtins:bool", [get("_compute_host_active")])
+        .await?
+    {
         return Ok(true);
     }
     if chat.make("get", ["agent"]).await?.is_some()

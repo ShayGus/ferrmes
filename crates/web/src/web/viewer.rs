@@ -217,13 +217,18 @@ pub(super) const RULES: &[Rule] = &[
         }
         let mut content = json!({});
         content[key] = or_nothing(&text).into();
-        Live::argument(call, "publish").make("", (event, content)).await
+        Live::argument(call, "publish")
+            .make("", (event, content))
+            .await
     })
     .keeps(&["publish", "turn"]),
     inner!(PRINT, |call| async {
         let named = Live::argument(call, "kwargs");
         let text = Object::name("builtins:str");
-        let between = made("builtins:str", &[run_in(&named, "get", vec!["sep".into(), " ".into()])]);
+        let between = made(
+            "builtins:str",
+            &[run_in(&named, "get", vec!["sep".into(), " ".into()])],
+        );
         let parts = made("builtins:map", &(text, given("args")));
         let content = json!({"text": made("builtins:str.join", &(between, parts))});
         let publish = Live::argument(call, "publish");

@@ -17,13 +17,19 @@ use crate::{
 
 macro_rules! bot {
     ($name:literal) => {
-        concat!("gateway.run_adapters_recovery:_StagedProfileAdapter.", $name)
+        concat!(
+            "gateway.run_adapters_recovery:_StagedProfileAdapter.",
+            $name
+        )
     };
 }
 
 macro_rules! batch {
     ($name:literal) => {
-        concat!("gateway.run_adapters_recovery:_SecondaryConnectBatch.", $name)
+        concat!(
+            "gateway.run_adapters_recovery:_SecondaryConnectBatch.",
+            $name
+        )
     };
 }
 

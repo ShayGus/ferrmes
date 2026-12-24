@@ -13,7 +13,7 @@ use crate::{
 const REFUSED: &[&str] = &["persistence.core.errors:AuthorityRefusal"];
 
 /// The words of Hermes for the content of a message. Only these come into the chat. From Hermes (MIT, see
-/// test-kit/HERMES-LICENSE), as the texts below.
+/// HERMES-LICENSE), as the texts below.
 const CONTENT: [&str; 12] = [
     "text",
     "auto_skill",
@@ -225,7 +225,7 @@ async fn is_known_id(owner: &Live<'_>, field: &str) -> Step<bool> {
 }
 
 /// The text for a chat whose messages wait. A chat gets it one time, and again after some minutes when only the person
-/// can end the wait. The texts are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+/// can end the wait. The texts are from Hermes (MIT, see HERMES-LICENSE).
 async fn notice(call: &Call, reason: &str) -> Step<Option<String>> {
     let owner = Live::argument(call, "authority");
     let session: Value = Live::argument(call, "ref").field("session_id").await?;

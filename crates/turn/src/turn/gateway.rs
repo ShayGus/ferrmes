@@ -128,12 +128,11 @@ pub(super) const RULES: &[Rule] = &[
             .other("persistence_assembly:profile_scope")
             .part_of("", ())
             .await?;
-        let cache = match this.child(CACHE).await? {
-            Some(cache) => cache,
-            None => {
-                this.set(CACHE, new_cache(&this)).await?; // for a gateway without a constructor, as in a test
-                this.part(CACHE).await?
-            }
+        let cache = if let Some(cache) = this.child(CACHE).await? {
+            cache
+        } else {
+            this.set(CACHE, new_cache(&this)).await?; // for a gateway without a constructor, as in a test
+            this.part(CACHE).await?
         };
         let known = json!({"self": &this, "scope": &scope});
         let open = runner!("_open_session_db_for_active_scope.<locals>._open");

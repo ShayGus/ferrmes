@@ -14,9 +14,7 @@ use crate::{
         macros::{flow, inner},
         values::{Object, Tuple, is_word},
     },
-    turn::tools::{
-        all_of, each_of, given, inside, is_dict, or_nothing, set_all, tell, with_all,
-    },
+    turn::tools::{all_of, each_of, given, inside, is_dict, or_nothing, set_all, tell, with_all},
 };
 
 macro_rules! window {
@@ -53,8 +51,20 @@ const LOOK: &str = window!("wire.<locals>.look");
 const CONNECT: &str = window!("wire.<locals>.connect");
 
 const KEPT: &[&str] = &[
-    "session", "turn", "agent", "params", "payload", "token", "operation", "change", "snapshot", "previous",
-    "chunk", "publish", "args", "kwargs",
+    "session",
+    "turn",
+    "agent",
+    "params",
+    "payload",
+    "token",
+    "operation",
+    "change",
+    "snapshot",
+    "previous",
+    "chunk",
+    "publish",
+    "args",
+    "kwargs",
 ];
 
 pub(super) const RULES: &[Rule] = &[
@@ -132,7 +142,9 @@ pub(super) const RULES: &[Rule] = &[
         change.set(OWN, true).await?;
         let change = made("builtins:staticmethod", &[change]);
         let set = "builtins:setattr";
-        class.function::<()>(set, (&class, "on_change", change)).await
+        class
+            .function::<()>(set, (&class, "on_change", change))
+            .await
     }),
     inner!(CHANGE, |call| connection(call)).keeps(KEPT),
     flow!(window!("_move_workspace"), |call| move_chat(call)),
@@ -179,8 +191,16 @@ pub(super) const RULES: &[Rule] = &[
     flow!(window!("_tour"), |call| tour(call)).keeps(KEPT),
     flow!(window!("_setup_beat"), |call| async {
         let limit = Object::name("session_rules.onboarding_flow:CARD_TIMEOUT_S");
-        let args = (given("turn"), given("agent"), "setup_beat", given("payload"), limit);
-        Live::name(call, window!("_ask_result")).make("", args).await
+        let args = (
+            given("turn"),
+            given("agent"),
+            "setup_beat",
+            given("payload"),
+            limit,
+        );
+        Live::name(call, window!("_ask_result"))
+            .make("", args)
+            .await
     })
     .keeps(KEPT),
     flow!(ASK, |call| async {
@@ -192,12 +212,17 @@ pub(super) const RULES: &[Rule] = &[
         let named = with_all(limits(call, &turn).await?, json!({"replay": false}));
         let ask = turn.other("gateway.session_server_requests:ask_viewer");
         let answer = ask.make_named("", question(&chat, &id), named).await?;
-        let is_text = made("builtins:isinstance", &(&answer, Object::name("builtins:str")));
+        let is_text = made(
+            "builtins:isinstance",
+            &(&answer, Object::name("builtins:str")),
+        );
         if turn.function("builtins:bool", [is_text]).await? {
             return turn.function("builtins:str", [answer]).await;
         }
         let whole = json!({"ensure_ascii": false});
-        turn.other("json:dumps").call_named("", [answer], whole).await
+        turn.other("json:dumps")
+            .call_named("", [answer], whole)
+            .await
     })
     .keeps(KEPT),
     inner!(IS_STOPPED, |call| async {
@@ -205,7 +230,8 @@ pub(super) const RULES: &[Rule] = &[
     })
     .keeps(KEPT),
     flow!(window!("_read_block"), |call| async {
-        let known = ["turn", "agent", "method", "timeout"].map(|name| (name.to_owned(), given(name)));
+        let known =
+            ["turn", "agent", "method", "timeout"].map(|name| (name.to_owned(), given(name)));
         let known = Value::Object(known.into_iter().collect());
         Live::argument(call, "turn")
             .callback(READ, known, &["start", "count"])
@@ -219,7 +245,13 @@ pub(super) const RULES: &[Rule] = &[
                 part[name] = value;
             }
         }
-        let args = (given("turn"), given("agent"), given("method"), part, given("timeout"));
+        let args = (
+            given("turn"),
+            given("agent"),
+            given("method"),
+            part,
+            given("timeout"),
+        );
         Live::name(call, ASK).make("", args).await
     })
     .keeps(KEPT),
@@ -228,12 +260,19 @@ pub(super) const RULES: &[Rule] = &[
     inner!(ACT, |call, work: String| async {
         let near = Live::name(call, &work);
         let payload = dict(&near).await?;
-        near.make("", (given("turn"), given("agent"), payload)).await
+        near.make("", (given("turn"), given("agent"), payload))
+            .await
     })
     .keeps(KEPT),
     inner!(LOOK, |call| async {
         let limit = Object::name(window!("_WINDOW_READ_TIMEOUT_S"));
-        let args = (given("turn"), given("agent"), "window.read", json!({}), limit);
+        let args = (
+            given("turn"),
+            given("agent"),
+            "window.read",
+            json!({}),
+            limit,
+        );
         Live::name(call, ASK).make("", args).await
     })
     .keeps(KEPT),
@@ -241,7 +280,10 @@ pub(super) const RULES: &[Rule] = &[
         // The tool waits for its own work, and the card in the window answers there.
         let publish = Live::argument(call, "publish");
         let payload = made("builtins:dict", &[given("payload")]);
-        publish.make("", ("connection.request", payload)).await.map(drop)
+        publish
+            .make("", ("connection.request", payload))
+            .await
+            .map(drop)
     })
     .keeps(KEPT),
     flow!(window!("release"), |call| async {
@@ -256,7 +298,9 @@ pub(super) const RULES: &[Rule] = &[
         let forget = async {
             // A newer turn of the chat can have its own functions there.
             let turns = token.other(TURNS);
-            if let Some(own) = turns.make("get", [&key]).await? && own.same(&publish).await? {
+            if let Some(own) = turns.make("get", [&key]).await?
+                && own.same(&publish).await?
+            {
                 turns.make("pop", (&key, Value::Null)).await?;
             }
             let places = token.other(WORKSPACES);
@@ -310,7 +354,12 @@ async fn chat<'a>(turn: &Live<'a>) -> Done<Option<(Live<'a>, Value)>> {
 
 fn question(chat: &Live<'_>, id: &Value) -> Vec<Value> {
     let params = made("builtins:dict", &[given("params")]);
-    vec![inside(chat, "event_stream"), id.clone(), given("method"), params]
+    vec![
+        inside(chat, "event_stream"),
+        id.clone(),
+        given("method"),
+        params,
+    ]
 }
 
 /// How long a question waits. The person can also stop the turn.
@@ -323,7 +372,10 @@ async fn limits(call: &Call, turn: &Live<'_>) -> Done<Value> {
 /// Shows an event of a program in the background, in the chat that started it.
 async fn process(call: &Call) -> Done<()> {
     let key: Value = match Live::optional(call, "session") {
-        Some(program) => program.known_field("session_key").await?.unwrap_or_default(),
+        Some(program) => program
+            .known_field("session_key")
+            .await?
+            .unwrap_or_default(),
         None => Value::Null,
     };
     let (key, routes) = (or_nothing(&key), Live::name(call, PROCESSES));
@@ -338,7 +390,9 @@ async fn process(call: &Call) -> Done<()> {
     };
     let (owner, id) = (must(route.item(0).await?)?, made(ITEM, &(&route, 1)));
     let Some(chat) = owner.make("sessions.get", [&id]).await? else {
-        return Err(error("the session that owns this process is no longer live"));
+        return Err(error(
+            "the session that owns this process is no longer live",
+        ));
     };
     let kind = json!({"event_type": given("event_type")});
     let args = (id, given("payload"));
@@ -359,7 +413,10 @@ async fn connection(call: &Call) -> Done<()> {
             let id = made(ITEM, &(route, 1));
             match owner.make("sessions.get", [&id]).await? {
                 Some(chat) => {
-                    let key = made("hermes_constants:hermes_home_key", &[inside(&owner, "profile_id")]);
+                    let key = made(
+                        "hermes_constants:hermes_home_key",
+                        &[inside(&owner, "profile_id")],
+                    );
                     let is_same = (key, inside(&work, "profile_key"));
                     let is_same: bool = work.function("operator:eq", is_same).await?;
                     is_same.then_some((chat, id))
@@ -376,7 +433,10 @@ async fn connection(call: &Call) -> Done<()> {
         }
         return Ok(());
     };
-    let content = work.other("builtins:dict").part_of("", [given("snapshot")]).await?;
+    let content = work
+        .other("builtins:dict")
+        .part_of("", [given("snapshot")])
+        .await?;
     let is_settled = content.make("get", ["settled_at"]).await?.is_some();
     content.put("", "settled", is_settled).await?;
     if let Some(change) = Live::optional(call, "change")
@@ -386,7 +446,10 @@ async fn connection(call: &Call) -> Done<()> {
     }
     let owner = json!({"type": "session", "session_id": id});
     content.put("", "owner", owner).await?;
-    let content = made("tui_gateway.connector_payload:connector_ui_payload", &[content]);
+    let content = made(
+        "tui_gateway.connector_payload:connector_ui_payload",
+        &[content],
+    );
     let kind = json!({"event_type": "connection.update"});
     chat.make_named("event_stream.publish", (id, content), kind)
         .await
@@ -412,7 +475,10 @@ async fn move_chat(call: &Call) -> Done<Value> {
         // Only a chat on this computer can move. A chat of an app keeps its folder.
         return Ok(Value::Null);
     }
-    let path = made("os.path:expanduser", &[made("builtins:str", &[given("path")])]);
+    let path = made(
+        "os.path:expanduser",
+        &[made("builtins:str", &[given("path")])],
+    );
     let folder: Value = chat.function("os.path:abspath", [path]).await?;
     if !chat.function("os.path:isdir", [&folder]).await? {
         let text = format!("folder does not exist: {}", str_of(&folder));
@@ -446,7 +512,13 @@ async fn theme(call: &Call) -> Done<Value> {
     let payload = Live::argument(call, "payload");
     let ask = |method: &str, limit: &str| {
         let limit = Object::name(limit);
-        (given("turn"), given("agent"), method.to_owned(), given("payload"), limit)
+        (
+            given("turn"),
+            given("agent"),
+            method.to_owned(),
+            given("payload"),
+            limit,
+        )
     };
     if !payload.call("__contains__", ["picker"]).await? {
         let limit = window!("_THEME_TIMEOUT_S");
@@ -494,7 +566,9 @@ async fn tour(call: &Call) -> Done<Value> {
     let turn = Live::argument(call, "turn");
     let id = made(ITEM, &(inside(&turn, "_approval_owner"), 1));
     let (tours, lock) = (turn.other(TOURS), turn.other(LOCK));
-    let state: Value = lock.hold("", async { tours.call("get", [&id]).await }).await?;
+    let state: Value = lock
+        .hold("", async { tours.call("get", [&id]).await })
+        .await?;
     if state == "unanswered" {
         return Ok(json!(Object::name(NO_TOUR)));
     }
@@ -503,7 +577,13 @@ async fn tour(call: &Call) -> Done<Value> {
     } else {
         window!("_TOUR_PROBE_TIMEOUT_S")
     };
-    let args = (given("turn"), given("agent"), "tour", given("payload"), Object::name(limit));
+    let args = (
+        given("turn"),
+        given("agent"),
+        "tour",
+        given("payload"),
+        Object::name(limit),
+    );
     let answer: String = turn.function(ASK, args).await?;
     let keep = async {
         if !answer.is_empty() {
@@ -535,7 +615,10 @@ async fn preview(call: &Call) -> Done<Value> {
     let pause: f64 = turn.other(PAUSE).field("").await?;
     let now: f64 = turn.function(CLOCK, ()).await?;
     let look = async {
-        let window = turn.other(PREVIEWS).part_of("setdefault", (&id, json!({}))).await?;
+        let window = turn
+            .other(PREVIEWS)
+            .part_of("setdefault", (&id, json!({})))
+            .await?;
         let state: Value = window.call("get", ["state"]).await?;
         let mut can_ask = true;
         if state == "unanswered" {
@@ -556,7 +639,13 @@ async fn preview(call: &Call) -> Done<Value> {
         window!("_PREVIEW_ACTION_PROBE_TIMEOUT_S")
     };
     let limit = Object::name(limit);
-    let args = (given("turn"), given("agent"), "preview.act", given("payload"), limit);
+    let args = (
+        given("turn"),
+        given("agent"),
+        "preview.act",
+        given("payload"),
+        limit,
+    );
     let answer: String = turn.function(ASK, args).await?;
     let keep = async {
         if !answer.is_empty() {
@@ -639,7 +728,10 @@ async fn wire(call: &Call) -> Done<Option<Value>> {
             "read_preview_callback",
             read("preview.read", window!("_PREVIEW_READ_TIMEOUT_S")),
         ),
-        ("drive_preview_callback", act(window!("_preview_action")).await?),
+        (
+            "drive_preview_callback",
+            act(window!("_preview_action")).await?,
+        ),
         (
             "read_window_below_callback",
             json!(turn.callback(LOOK, both, &[]).await?),

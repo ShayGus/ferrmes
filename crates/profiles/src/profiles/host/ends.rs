@@ -44,10 +44,7 @@ async fn end(signal: &Live<'_>) -> Done<()> {
         .await?;
     if let Some(before) = &before {
         if signal.function("builtins:callable", [before]).await? {
-            return before
-                .make("", (signal, given("frame")))
-                .await
-                .map(drop);
+            return before.make("", (signal, given("frame"))).await.map(drop);
         }
         if before.same(&signal.other("signal:SIG_IGN")).await? {
             return Ok(());

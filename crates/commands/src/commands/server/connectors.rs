@@ -177,7 +177,7 @@ const NO_ACCOUNT: No = (4041, "CONNECTION_NOT_FOUND", "Connector account not fou
 /// The page of the apps, also in a terminal.
 const PAGE: &str = "tools.connectors.managed:DESKTOP_PAGE";
 
-fn refusal(id: &Value, code: &Value, reason: &Value, text: &Value) -> Value {
+pub(super) fn refusal(id: &Value, code: &Value, reason: &Value, text: &Value) -> Value {
     json!({
         "jsonrpc": "2.0", "id": id, "error": {"code": code, "message": text, "data": {"reason": reason}},
     })
@@ -662,7 +662,7 @@ async fn give(request: &Request<'_>, operation: &Live<'_>, answer: &Live<'_>) ->
 }
 
 async fn respond(mut request: Request<'_>) -> Step<Value> {
-    let answer = Plain(request.params["result"].take());
+    let answer = Plain(request.params.shift_remove("result").unwrap_or_default());
     let class = "connectors_operation:ConnectionOperationParams";
     let Some(checked) = checked(&request, class).await? else {
         return Ok(no(&request.id, BAD_REQUEST));

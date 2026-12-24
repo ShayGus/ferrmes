@@ -387,7 +387,11 @@ fn button(text: &str, action: &str, value: &str, style: &str) -> Value {
 }
 
 /// The client of the workspace of a channel, or of the given workspace.
-async fn client<'a>(me: &Live<'a>, channel: impl Serialize, team: &Value) -> Step<Live<'a>> {
+pub(super) async fn client<'a>(
+    me: &Live<'a>,
+    channel: impl Serialize,
+    team: &Value,
+) -> Step<Live<'a>> {
     let team = if is_true(team) { team } else { &Value::Null };
     me.part_of_named("_get_client", [channel], json!({"team_id": team}))
         .await

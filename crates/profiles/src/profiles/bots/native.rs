@@ -99,8 +99,13 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             for pair in things(&manager, json!(all)).await? {
                 let part = |place: usize| made("operator:getitem", &(&pair, place));
                 let (factory, name) = (part(0), part(1));
-                let owner = made(rewire!("factory_owner_module"), &(&factory, &manager, &name));
-                found.push(json!(Tuple { items: (factory, name, owner) }));
+                let owner = made(
+                    rewire!("factory_owner_module"),
+                    &(&factory, &manager, &name),
+                );
+                found.push(json!(Tuple {
+                    items: (factory, name, owner)
+                }));
             }
             Ok::<_, HermesError>(found)
         };

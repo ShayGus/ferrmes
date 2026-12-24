@@ -66,7 +66,9 @@ pub(super) const RULES: &[Rule] = &[
         cache!("store_signature"),
         |call, profile_path: HermesPath| async {
             let folder = Path::new(&profile_path.path);
-            let files = FILES.iter().filter_map(|name| State::of(&folder.join(name)));
+            let files = FILES
+                .iter()
+                .filter_map(|name| State::of(&folder.join(name)));
             // A program that only reads makes an empty second file. It is no change.
             let files: Vec<_> = files
                 .filter(|file| !(file.name.ends_with("-wal") && file.size == 0))
@@ -94,7 +96,11 @@ pub(super) const RULES: &[Rule] = &[
     })
     .keeps(&["reader", "compute"]),
     flow!(cache!("invalidate"), |call| async {
-        forget(&Live::name(call, OF_READERS), call.get::<Value>("profile_path")).await
+        forget(
+            &Live::name(call, OF_READERS),
+            call.get::<Value>("profile_path"),
+        )
+        .await
     }),
 ];
 
@@ -141,7 +147,9 @@ async fn forget(readers: &Live<'_>, profile: Option<Value>) -> Done<()> {
     let Some(_) = profile else {
         return tell(readers, "clear", ()).await;
     };
-    let one: String = readers.function("builtins:str", [given("profile_path")]).await?;
+    let one: String = readers
+        .function("builtins:str", [given("profile_path")])
+        .await?;
     for key in things(readers, made("builtins:list", &[readers])).await? {
         if key.value::<String>(0).await? == one {
             readers.make("pop", (key, Value::Null)).await?;

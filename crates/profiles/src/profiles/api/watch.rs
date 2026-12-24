@@ -88,18 +88,14 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         }
         let nothing = json!(Tuple { items: [0; 0] });
         Ok::<_, HermesError>(match owner.child("api_observers").await? {
-            Some(all) => made(
-                "builtins:tuple",
-                &[run_in(&all, "get", vec![id, nothing])],
-            ),
+            Some(all) => made("builtins:tuple", &[run_in(&all, "get", vec![id, nothing])]),
             None => nothing,
         })
     }),
     flow!(NOTIFY, |call, key: String| notify(call, key)).keeps(&["authority", "args", "kwargs"]),
-    flow!(
-        turns!("wire_api_observers"),
-        |call, want_interim: Value| wire(call, want_interim)
-    )
+    flow!(turns!("wire_api_observers"), |call, want_interim: Value| {
+        wire(call, want_interim)
+    })
     .keeps(&["agent"]),
     inner!(THOUGHT, |call| async {
         let near = Live::argument(call, "owner");
@@ -414,7 +410,11 @@ async fn model(call: &Call) -> Done<Value> {
     let adapter = current.part_of("__getitem__", ["adapter"]).await?;
     let option = |name: &str| run_in(&options, "get", vec![name.into()]);
     let mut route = option("route");
-    let named = run_in(&adapter, "_model_routes.get", vec![option("requested_model")]);
+    let named = run_in(
+        &adapter,
+        "_model_routes.get",
+        vec![option("requested_model")],
+    );
     let configured = adapter.made_by("copy:copy", [named.clone()]).await?;
     if let Some(configured) = configured
         && configured.is_true().await?

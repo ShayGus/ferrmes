@@ -7,12 +7,7 @@ use crate::{
     access::ask::{Done, except, is_a, must},
     busy::made,
     python::is_true,
-    rules::{
-        Call, HermesError, Rule,
-        live::Live,
-        macros::flow,
-        values::Object,
-    },
+    rules::{Call, HermesError, Rule, live::Live, macros::flow, values::Object},
     turn::tools::{fields, given, inside, run_in, set_all, start_as},
 };
 
@@ -49,7 +44,12 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         } else {
             made("builtins:str", &[&cause])
         };
-        start_as(&this, "builtins:OSError", vec![inside(&cause, "errno"), text]).await?;
+        start_as(
+            &this,
+            "builtins:OSError",
+            vec![inside(&cause, "errno"), text],
+        )
+        .await?;
         this.set("address", given("address")).await
     })
     .keeps(&["self", "cause"]),
@@ -233,8 +233,8 @@ async fn serve(call: &Call) -> Done<Option<Live<'_>>> {
     let state: Value = descriptor.call("__getitem__", ["state"]).await?;
     let path: Value = scope.call("__getitem__", ["path"]).await?;
     let is_session = kind == SOCKET && path == SESSIONS;
-    let is_late = is_session
-        && (state == "draining" || (state == "ready" && is_ending(&runner).await?));
+    let is_late =
+        is_session && (state == "draining" || (state == "ready" && is_ending(&runner).await?));
     if !is_late && !scope.function(api!("runtime_ready"), [&runner]).await? {
         let read = made(api!("_restart_wait_read"), &(&runner, &scope));
         let mut is_let_in: bool = scope.function("builtins:bool", [read]).await?;
@@ -262,7 +262,11 @@ async fn serve(call: &Call) -> Done<Option<Live<'_>>> {
     }
     // The server can change the address of the client later, so the real one is saved now.
     scope
-        .put("", "hermes.gateway_socket_peer", run_in(&scope, "get", vec!["client".into()]))
+        .put(
+            "",
+            "hermes.gateway_socket_peer",
+            run_in(&scope, "get", vec!["client".into()]),
+        )
         .await?;
     if !is_session {
         let note = "gateway.run_idle_exit:note_client_activity";
@@ -272,7 +276,9 @@ async fn serve(call: &Call) -> Done<Option<Live<'_>>> {
     let state = json!({
         "runner": runner, "descriptor": descriptor, "allow_draining": false, "admitted_in_wait": false,
     });
-    let state = scope.other("types:SimpleNamespace").part_of_named("", (), state);
+    let state = scope
+        .other("types:SimpleNamespace")
+        .part_of_named("", (), state);
     let visit = Visit {
         this,
         scope,
@@ -322,7 +328,11 @@ impl<'a> Visit<'a> {
         let origin: Value = socket.call("headers.get", ["origin"]).await?;
         let is_browser = is_true(&origin);
         if reason == "none" || is_browser || (reason == "ok" && !is_near) {
-            if self.is_late && !self.browser_may_wait(&socket, &reason, settings.as_ref()).await? {
+            if self.is_late
+                && !self
+                    .browser_may_wait(&socket, &reason, settings.as_ref())
+                    .await?
+            {
                 return close(&socket, LATER).await;
             }
             return app().await;
@@ -378,7 +388,11 @@ impl<'a> Visit<'a> {
         reason: &Value,
         settings: Option<&Live<'_>>,
     ) -> Done<bool> {
-        if reason != "ok" || socket.call("query_params.__contains__", ["internal"]).await? {
+        if reason != "ok"
+            || socket
+                .call("query_params.__contains__", ["internal"])
+                .await?
+        {
             return Ok(false);
         }
         let policy = self.scope.other("hermes_cli.web_server_surface:policy");
@@ -391,9 +405,7 @@ impl<'a> Visit<'a> {
             return Ok(false);
         }
         let waits: Value = self.scope.function(WAITS, [&self.runner]).await?;
-        self.state
-            .set("admitted_in_wait", is_true(&waits))
-            .await?;
+        self.state.set("admitted_in_wait", is_true(&waits)).await?;
         Ok(is_true(&waits))
     }
 

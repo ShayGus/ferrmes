@@ -13,9 +13,7 @@ use crate::{
         macros::flow,
         values::{Object, Tuple},
     },
-    turn::tools::{
-        fields, give, give_this, give_with, given, inside, refusal, set_variables,
-    },
+    turn::tools::{fields, give, give_this, give_with, given, inside, refusal, set_variables},
 };
 
 macro_rules! prefetch {
@@ -70,7 +68,9 @@ pub(super) const RULES: &[Rule] = &[
         };
         let args = (made(PATH, &[&home]), part(0));
         let named = json!({"prepared_terminal_scope": part(1)});
-        home.other(RUNTIME).within_named("", args, named, work).await
+        home.other(RUNTIME)
+            .within_named("", args, named, work)
+            .await
     }),
     flow!(
         prefetch!("prefetched_profile_scopes"),
@@ -97,7 +97,10 @@ pub(super) const RULES: &[Rule] = &[
             // start failed.
             ("_starting", json!({})),
             // A gateway that served a second profile once keeps its rule: a home without an owner has none.
-            ("multiplexed", made("builtins:bool", &[given("multiplexed")])),
+            (
+                "multiplexed",
+                made("builtins:bool", &[given("multiplexed")]),
+            ),
         ])
     }),
     flow!(owners!("async_owner_scope"), |call| of_owner(call)),
@@ -115,17 +118,14 @@ pub(super) const RULES: &[Rule] = &[
         let turn = key.other("gateway.session_authority:keyed_turn");
         turn.within("", (turns, &key), give(call)).await
     }),
-    flow!(
-        "gateway.user_device_bridge:owner_draining",
-        |call| async {
-            let is_ending = made("builtins:bool", &[given("draining")]);
-            give_with(
-                call,
-                &[("gateway.user_device_bridge:_owner_draining", is_ending)],
-            )
-            .await
-        }
-    ),
+    flow!("gateway.user_device_bridge:owner_draining", |call| async {
+        let is_ending = made("builtins:bool", &[given("draining")]);
+        give_with(
+            call,
+            &[("gateway.user_device_bridge:_owner_draining", is_ending)],
+        )
+        .await
+    }),
     flow!(
         "gateway.webapp_listener:scoped_listen_override",
         |call| async {
@@ -164,7 +164,8 @@ pub(super) const RULES: &[Rule] = &[
             {
                 return give(call).await;
             }
-            this.within("_deferred_install_serial", (), give(call)).await
+            this.within("_deferred_install_serial", (), give(call))
+                .await
         }
     ),
     flow!(
@@ -295,7 +296,10 @@ async fn prefetch<'a>(
         }
         Ok(None) => Ok(()),
         Err(error) if is_a(&near, &error, UNREADABLE).await? => {
-            tracing::debug!("the scope of the first profile is not ready: {}", error.text());
+            tracing::debug!(
+                "the scope of the first profile is not ready: {}",
+                error.text()
+            );
             Ok(())
         }
         Err(error) => Err(error),
@@ -343,7 +347,10 @@ async fn of_owner(call: &Call) -> Done<()> {
 /// The owner that takes a delivery of a webhook, in the scope of its profile. A delivery for a profile that this gateway
 /// does not serve is refused.
 async fn of_webhook(call: &Call) -> Done<()> {
-    let (adapter, event) = (Live::argument(call, "adapter"), Live::argument(call, "event"));
+    let (adapter, event) = (
+        Live::argument(call, "adapter"),
+        Live::argument(call, "event"),
+    );
     let runner = adapter.child("_message_handler.__self__").await?;
     let Some(runner) = runner else {
         return Err(refusal("not_found"));
@@ -369,9 +376,7 @@ async fn of_webhook(call: &Call) -> Done<()> {
     // The gateway has one place that says which bot and which profile a message belongs to.
     let place = if has_profile {
         let named = json!({"transport_profile": profile});
-        runner
-            .make_named("_canonicalize", [&source], named)
-            .await?;
+        runner.make_named("_canonicalize", [&source], named).await?;
         let own: Value = source.field("profile").await?;
         if is_true(&own) {
             let find = "_resolve_profile_home_for_source";

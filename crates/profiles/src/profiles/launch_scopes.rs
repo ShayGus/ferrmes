@@ -216,10 +216,7 @@ fn key() -> Value {
 
 /// `values.get(name) == value`.
 async fn holds(values: &Live<'_>, name: &Value, value: &Value) -> Done<bool> {
-    let own = made(
-        "operator:call",
-        &(inside(values, "get"), name),
-    );
+    let own = made("operator:call", &(inside(values, "get"), name));
     values.function("operator:eq", (own, value)).await
 }
 
@@ -290,10 +287,7 @@ async fn bind(call: &Call) -> Done<()> {
         }
     };
     let (secrets, terminal) = match &prepared {
-        Some(prepared) => (
-            part(prepared, 0),
-            prepared.make("__getitem__", [1]).await?,
-        ),
+        Some(prepared) => (part(prepared, 0), prepared.make("__getitem__", [1]).await?),
         None => (made(SECRETS, &[&home]), None),
     };
     let variables = match terminal {

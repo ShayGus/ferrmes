@@ -57,7 +57,15 @@ const BASE64: GeneralPurpose = GeneralPurpose::new(
 );
 
 const KEPT: &[&str] = &[
-    "fn", "applied", "cfg", "enabled", "launch_mcp", "save_config", "entry", "servers", "key",
+    "fn",
+    "applied",
+    "cfg",
+    "enabled",
+    "launch_mcp",
+    "save_config",
+    "entry",
+    "servers",
+    "key",
 ];
 
 pub(super) const RULES: &[Rule] = &[
@@ -105,12 +113,15 @@ pub(super) const RULES: &[Rule] = &[
             .await
         }
     ),
-    plain!(page!("_model_provider_params"), &[], |call, params: Plain| {
-        let text = |name: &str| text_of(&params.0, name);
-        Tuple {
-            items: (text("model"), text("provider")),
+    flow!(
+        page!("_model_provider_params"),
+        |_call, params: Plain| async {
+            let text = |name: &str| of(&params).map(|params| text_of(params, name));
+            Ok::<_, HermesError>(Tuple {
+                items: (text("model")?, text("provider")?),
+            })
         }
-    }),
+    ),
     flow!(page!("_try"), |call| async {
         let done = Live::argument(call, "fn").make("", ()).await;
         Ok::<_, HermesError>(match except(done)? {
@@ -130,7 +141,7 @@ pub(super) const RULES: &[Rule] = &[
         near.make_named("", [given("path")], start).await
     }),
     flow!(page!("_resolve_profile"), |call, params: Plain| async {
-        let name = text_of(&params.0, "name");
+        let name = text_of(of(&params)?, "name");
         let found = find(&Live::name(call, SAVE), &name).await?;
         let no = |code: i64, text: String| {
             let args = (given("rid"), code, text);
@@ -184,21 +195,23 @@ pub(super) const RULES: &[Rule] = &[
     flow!(
         page!("_configure_ui_meta"),
         |call, profile_dir: HermesPath, params: Plain| async {
-            set_page(&Live::argument(call, "applied"), &profile_dir.path, &params.0).await
+            set_page(
+                &Live::argument(call, "applied"),
+                &profile_dir.path,
+                of(&params)?,
+            )
+            .await
         }
     )
     .keeps(KEPT),
-    flow!(
-        page!("_profile_group_selection_context"),
-        |call| async {
-            let near = Live::argument(call, "profile_dir");
-            largest(&near, &json!(near), &given("target_model")).await
-        }
-    ),
+    flow!(page!("_profile_group_selection_context"), |call| async {
+        let near = Live::argument(call, "profile_dir");
+        largest(&near, &json!(near), &given("target_model")).await
+    }),
     flow!(
         page!("_configure_model"),
         |call, profile_dir: HermesPath, params: Plain| async {
-            set_model(&Live::argument(call, "applied"), &profile_dir, &params.0).await
+            set_model(&Live::argument(call, "applied"), &profile_dir, of(&params)?).await
         }
     )
     .keeps(KEPT),
@@ -227,7 +240,7 @@ pub(super) const RULES: &[Rule] = &[
     flow!(
         page!("_configure_cfg_sections"),
         |call, profile_dir: HermesPath, params: Plain| async {
-            set_sections(&Live::argument(call, "applied"), &profile_dir, &params.0).await
+            set_sections(&Live::argument(call, "applied"), &profile_dir, of(&params)?).await
         }
     )
     .keeps(KEPT),
@@ -259,18 +272,25 @@ pub(super) const RULES: &[Rule] = &[
 const SCOPE: &str = "tui_gateway.launch_profile_policy:profile_config_scope";
 const START: &str = "tui_gateway.server:_launch_home";
 
+/// The values of a request. A program outside sent them.
+type Params = Map<String, Value>;
+
+fn of(params: &Plain) -> Done<&Params> {
+    params.0.as_object().ok_or_else(for_python)
+}
+
 fn read(call: &Call) -> Done<Request<'_>> {
     Request::of(call).ok_or_else(for_python)
 }
 
 /// `str(params.get(name) or "").strip()`.
-fn text_of(params: &Value, name: &str) -> String {
+fn text_of(params: &Params, name: &str) -> String {
     let value = params.get(name).filter(|value| is_true(value));
     value.map_or_else(String::new, |value| strip(&str_of(value)).to_owned())
 }
 
 /// `is_truthy_value(params.get(name), other)`.
-fn is_yes(params: &Value, name: &str, other: bool) -> bool {
+fn is_yes(params: &Params, name: &str, other: bool) -> bool {
     match params.get(name) {
         None | Some(Value::Null) => other,
         Some(Value::String(text)) => yes_or_no(text, false),
@@ -381,11 +401,15 @@ async fn create(request: &Request<'_>) -> Done<Value> {
         "share_auth": is_yes(params, "share_auth", true), "model": text_of(params, "model"),
         "provider": text_of(params, "provider"),
     });
-    let wish = provision("ProfileCreateRequest").part_of_named("", (), named).await?;
+    let wish = provision("ProfileCreateRequest")
+        .part_of_named("", (), named)
+        .await?;
     let work = async {
         let result = provision("provision_profile").part_of("", [&wish]).await?;
         let receipt = if is_on("report") {
-            provision("ProfileCreateReceipt.of").make("", (&wish, &result)).await?
+            provision("ProfileCreateReceipt.of")
+                .make("", (&wish, &result))
+                .await?
         } else {
             None
         };
@@ -522,7 +546,11 @@ async fn show_servers(servers: &Live<'_>) -> Done<Vec<Value>> {
         let address = run_in(&entry, "get", vec!["url".into()]);
         let kind = if servers.function("builtins:bool", [address]).await? {
             let kind = word(&entry, "transport").await?;
-            if kind.is_empty() { "http".to_owned() } else { kind }
+            if kind.is_empty() {
+                "http".to_owned()
+            } else {
+                kind
+            }
         } else {
             "stdio".to_owned()
         };
@@ -546,7 +574,10 @@ async fn toolsets(settings: &Live<'_>) -> Done<(Vec<Value>, Option<Vec<String>>)
         Some(platforms) => run_in(&platforms, "get", vec!["cli".into()]),
         None => Value::Null,
     };
-    let own = settings.made_by("tools.toolsets:_coerce_platform_toolsets_value", (own, "cli"));
+    let own = settings.made_by(
+        "tools.toolsets:_coerce_platform_toolsets_value",
+        (own, "cli"),
+    );
     let pinned = match own.await? {
         Some(own) if own.is_one_of(&["builtins:list"]).await? => {
             Some(names(settings, json!(own)).await?)
@@ -560,7 +591,9 @@ async fn toolsets(settings: &Live<'_>) -> Done<(Vec<Value>, Option<Vec<String>>)
     let mut standard = made("tools.toolsets:_get_platform_tools", &(settings, "cli"));
     standard["named"] = json!({"include_default_mcp_servers": false});
     let standard = texts(standard).await?;
-    let rare = json!(Object::name("hermes_cli.tools_config:_DEFAULT_OFF_TOOLSETS"));
+    let rare = json!(Object::name(
+        "hermes_cli.tools_config:_DEFAULT_OFF_TOOLSETS"
+    ));
     let rare = texts(rare).await?;
     let all = "hermes_cli.tools_config:_get_effective_configurable_toolsets";
     let mut shown = Vec::new();
@@ -632,7 +665,7 @@ async fn configure(request: &Request<'_>) -> Done<Value> {
 }
 
 /// Changes the settings of the page. A client can say which version it saw. When one of them is old, nothing changes.
-async fn set_page(applied: &Live<'_>, folder: &Path, params: &Value) -> Done<()> {
+async fn set_page(applied: &Live<'_>, folder: &Path, params: &Params) -> Done<()> {
     applied.put("", "ui_meta", false).await?;
     let work = Box::pin(change_page(applied, folder, params));
     if except(work.await)?.is_err() {
@@ -641,7 +674,7 @@ async fn set_page(applied: &Live<'_>, folder: &Path, params: &Value) -> Done<()>
     Ok(())
 }
 
-async fn change_page(applied: &Live<'_>, folder: &Path, params: &Value) -> Done<()> {
+async fn change_page(applied: &Live<'_>, folder: &Path, params: &Params) -> Done<()> {
     let error = |text: &str| HermesError::new("builtins:ValueError", text);
     let new_ones = params.get("ui_meta").and_then(Value::as_object);
     let new_ones = new_ones.ok_or_else(|| error("ui_meta must be an object"))?;
@@ -721,7 +754,11 @@ async fn change_page(applied: &Live<'_>, folder: &Path, params: &Value) -> Done<
             // Another computer can write a wrong title of a bot here. This line helps to find it.
             let mut name = text_of(params, "name");
             if name.is_empty() {
-                name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                name = folder
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned();
             }
             let (old, new) = (str_of(&old_title), str_of(&new_title));
             tracing::info!(
@@ -745,11 +782,7 @@ async fn title(page: &Live<'_>) -> Done<Value> {
 }
 
 /// The longest chat of a room with this bot, whose model would change.
-async fn largest<'a>(
-    near: &Live<'a>,
-    folder: &Value,
-    model: &Value,
-) -> Done<Option<Live<'a>>> {
+async fn largest<'a>(near: &Live<'a>, folder: &Value, model: &Value) -> Done<Option<Live<'a>>> {
     let home = json!({"home": made("pathlib:Path", &[folder])});
     let scope = near.other("persistence_assembly:profile_scope");
     let scope = scope.part_of_named("", (), home).await?;
@@ -767,18 +800,12 @@ async fn largest<'a>(
     store.leave(done).await
 }
 
-async fn longest<'a>(
-    near: &Live<'a>,
-    store: &Live<'_>,
-    model: &Value,
-) -> Done<Option<Live<'a>>> {
+async fn longest<'a>(near: &Live<'a>, store: &Live<'_>, model: &Value) -> Done<Option<Live<'a>>> {
     let of_rooms = json!({"sources": Tuple { items: ["bot_room"] }, "include_hidden": true});
     let query = near.other("persistence.conversation.sessions:SessionQuery");
     let query = query.part_of_named("", (), of_rooms).await?;
     let window = near.other("persistence.conversation.sessions:SessionWindow");
-    let window = window
-        .part_of_named("", (), json!({"limit": null}))
-        .await?;
+    let window = window.part_of_named("", (), json!({"limit": null})).await?;
     let rows = json!({"compact_rows": true});
     let rows = store.part_of_named("sessions.list_sessions", (query, window), rows);
     let model: Value = near.function("copy:copy", [model]).await?;
@@ -834,7 +861,7 @@ async fn pin_model(
 async fn set_model<'a>(
     applied: &Live<'a>,
     folder: &HermesPath,
-    params: &Value,
+    params: &Params,
 ) -> Done<Option<Live<'a>>> {
     let (model, provider) = (text_of(params, "model"), text_of(params, "provider"));
     if model.is_empty() || provider.is_empty() {
@@ -909,7 +936,9 @@ async fn switch_servers(
             && is_dict(&entry).await?
         {
             let name: Value = name.field("").await?;
-            let is_on = name.as_str().is_some_and(|name| names.iter().any(|on| on == name));
+            let is_on = name
+                .as_str()
+                .is_some_and(|name| names.iter().any(|on| on == name));
             write.make("", (entry, is_on)).await?;
         }
     }
@@ -923,7 +952,7 @@ async fn switch_servers(
 }
 
 /// The skills, the groups of tools and the servers of the page.
-async fn set_sections(applied: &Live<'_>, folder: &HermesPath, params: &Value) -> Done<()> {
+async fn set_sections(applied: &Live<'_>, folder: &HermesPath, params: &Params) -> Done<()> {
     let list = |name: &str| params.get(name).filter(|list| list.is_array());
     let mut launch = new(applied, "builtins:dict").await?;
     if list("enabled_mcp_servers").is_some() {
@@ -1038,7 +1067,8 @@ async fn switches(servers: &Live<'_>) -> Done<Value> {
         if let Some(entry) = entry
             && is_dict(&entry).await?
         {
-            let get = |args: &[&str]| run_in(&entry, "get", args.iter().map(|arg| json!(arg)).collect());
+            let get =
+                |args: &[&str]| run_in(&entry, "get", args.iter().map(|arg| json!(arg)).collect());
             let row = Tuple {
                 items: (get(&["enabled"]), get(&["disabled", "<absent>"])),
             };
@@ -1048,9 +1078,13 @@ async fn switches(servers: &Live<'_>) -> Done<Value> {
     Ok(json!(state))
 }
 
-fn asset(params: &Value) -> String {
+fn asset(params: &Params) -> String {
     let name = text_of(params, "asset").to_lowercase();
-    if name.is_empty() { "avatar".to_owned() } else { name }
+    if name.is_empty() {
+        "avatar".to_owned()
+    } else {
+        name
+    }
 }
 
 /// The names that a picture can have. There is one file for each picture.
@@ -1059,7 +1093,9 @@ fn files(folder: &Path, asset: &str) -> [PathBuf; 3] {
 }
 
 fn remove_pictures(folder: &Path, asset: &str) -> Done<usize> {
-    let there = files(folder, asset).into_iter().filter(|file| file.is_file());
+    let there = files(folder, asset)
+        .into_iter()
+        .filter(|file| file.is_file());
     let mut count = 0;
     for file in there {
         fs::remove_file(&file).map_err(|error| HermesError::os(&error))?;
