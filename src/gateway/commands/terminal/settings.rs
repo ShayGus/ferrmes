@@ -374,12 +374,10 @@ impl Read<'_> {
             return Err(refusal("invalid_params"));
         }
         let args = (client, &self.chat, &self.policy);
-        let tier: Value = tiers(client, "current_tier").call("", &args).await?;
+        let tier: Value = tiers(client, "current_tier").call("", args).await?;
         let word = "agent.fast_mode:service_tier_word";
         let word: Value = client.function(word, [tier]).await?;
-        let options: Value = tiers(client, "service_tier_options")
-            .call("", &args)
-            .await?;
+        let options: Value = tiers(client, "service_tier_options").call("", args).await?;
         Ok(json!({"value": word, "options": options}))
     }
 

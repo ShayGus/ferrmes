@@ -81,7 +81,7 @@ def clean(value):
         return list(map(clean, value))
     if type(value) is str:
         for new, name in ((r"\d{8}_\d{6}_[0-9a-f]+", "<chat>"), (r"\b20\d\d(\\?-\d\d){2}[ T]\d\d:\d\d(:\d\d(\.\d+)?)?", "<time>"),
-                          (r"\b(ea|sc):(\w+):\d+", r"\1:\2:<id>"), (r"(?<=✦ Tip: ).*", "<tip>"),
+                          (r"\b(ea|sc):(\w+):\d+", r"\1:\2:<id>"), (r"\bcl:[0-9a-f]+:", "cl:<id>:"), (r"(?<=✦ Tip: ).*", "<tip>"),
                           (r"(?<=127\\.0\\.0\\.1:)\d+", "<port>"), (r"\b[0-9a-f]{12}\b", "<job>"), (r"\b[A-Z2-9]{8}\b", "<code>"), (r'(?<="created": )\d+', "<time>")):
             value = re.sub(new, name, value)
     return value

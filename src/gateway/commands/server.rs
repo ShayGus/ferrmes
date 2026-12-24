@@ -41,14 +41,14 @@ pub(super) const OF_SMALL: &[Rule] = small::RULES;
 pub(super) const OF_TREES: &[Rule] = trees::RULES;
 
 /// A request of a terminal.
-struct Request<'a> {
-    any: Live<'a>,
-    id: Value,
+pub(in crate::gateway) struct Request<'a> {
+    pub(in crate::gateway) any: Live<'a>,
+    pub(in crate::gateway) id: Value,
     params: Map<String, Value>,
 }
 
 impl<'a> Request<'a> {
-    fn of(call: &'a Call) -> Option<Self> {
+    pub(in crate::gateway) fn of(call: &'a Call) -> Option<Self> {
         let Plain(Value::Object(params)) = call.get("params")? else {
             return None;
         };
@@ -57,12 +57,12 @@ impl<'a> Request<'a> {
         Some(Self { any, id, params })
     }
 
-    fn get(&self, name: &str) -> &Value {
+    pub(in crate::gateway) fn get(&self, name: &str) -> &Value {
         self.params.get(name).unwrap_or(&Value::Null)
     }
 
     /// The text without the space around it, and an empty one where there is none.
-    fn text(&self, name: &str) -> String {
+    pub(in crate::gateway) fn text(&self, name: &str) -> String {
         let value = self.get(name);
         let value = if is_true(value) {
             python::str_of(value)
@@ -72,12 +72,12 @@ impl<'a> Request<'a> {
         python::strip(&value).to_owned()
     }
 
-    fn is_set(&self, name: &str) -> bool {
+    pub(in crate::gateway) fn is_set(&self, name: &str) -> bool {
         is_true(self.get(name))
     }
 
     /// The whole number in the request, or `other` if it is empty or 0.
-    fn number(&self, name: &str, other: i64) -> Step<i64> {
+    pub(in crate::gateway) fn number(&self, name: &str, other: i64) -> Step<i64> {
         let value = self.get(name);
         if is_true(value) {
             whole(value)
@@ -86,15 +86,15 @@ impl<'a> Request<'a> {
         }
     }
 
-    fn server(&self, name: &str) -> Live<'a> {
+    pub(in crate::gateway) fn server(&self, name: &str) -> Live<'a> {
         self.any.other(&format!("tui_gateway.server:{name}"))
     }
 
-    fn ok(&self, result: impl Serialize) -> Value {
+    pub(in crate::gateway) fn ok(&self, result: impl Serialize) -> Value {
         json!({"jsonrpc": "2.0", "id": self.id, "result": json!(result)})
     }
 
-    fn no(&self, code: i64, text: impl Into<Value>) -> Value {
+    pub(in crate::gateway) fn no(&self, code: i64, text: impl Into<Value>) -> Value {
         json!({"jsonrpc": "2.0", "id": self.id, "error": {"code": code, "message": text.into()}})
     }
 }
