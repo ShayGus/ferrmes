@@ -1834,6 +1834,8 @@ dependencies = [
  "ferrmes-relay",
  "ferrmes-slack",
  "ferrmes-stdlib",
+ "ferrmes-storage",
+ "ferrmes-talk",
  "ferrmes-teams",
  "ferrmes-telegram",
  "ferrmes-turn",
