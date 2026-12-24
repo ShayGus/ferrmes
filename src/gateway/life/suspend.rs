@@ -32,7 +32,7 @@ use crate::gateway::{
         macros::{answer, flow, plain},
         values::{HermesPath, Items, Object, Truth, Tuple, to_text},
     },
-    time::seconds_of,
+    time::changed_at,
 };
 
 const MODULE: &str = "gateway.scale_to_zero";
@@ -206,9 +206,8 @@ pub(super) const RULES: &[Rule] = &[
                 None => near.call("", ()).await?,
             };
             let path = beat_file(&near, path).await?;
-            let time = fs::metadata(path).and_then(|file| file.modified());
-            Ok::<_, HermesError>(match time {
-                Ok(time) => Some(seconds_of(time.into()).min(now)),
+            Ok::<_, HermesError>(match fs::metadata(path) {
+                Ok(file) => Some(changed_at(&file).min(now)),
                 Err(error) if error.kind() == io::ErrorKind::NotFound => None,
                 Err(_) => Some(now),
             })
