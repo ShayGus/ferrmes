@@ -759,7 +759,7 @@ fn delete_chat(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_9 = block(async {
+        block(async {
             if world.is_true(&last).await? && !world.is_true(&deleted).await? {
                 world
                     .call(&set_run, "__call__", Args::new([Val::Bool(true)]))
@@ -768,16 +768,7 @@ fn delete_chat(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_9 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_8? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_8?;
         if !world.is_true(&deleted).await? {
             return Ok(Val::Bool(false));
         }
@@ -1143,9 +1134,8 @@ fn observe_tool_result(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_5? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(result.clone())
     })

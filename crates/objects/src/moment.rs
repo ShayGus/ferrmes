@@ -1,6 +1,9 @@
 //! `datetime.datetime`, and its zones.
 
-use std::{fmt::Write, sync::Arc};
+use std::{
+    fmt::Write,
+    sync::{Arc, OnceLock},
+};
 
 use chrono::{DateTime as Exact, Datelike, NaiveDateTime, TimeDelta, Timelike, Utc};
 use ferrmes_base::time::{Moment, clock_text};
@@ -32,6 +35,9 @@ pub struct DateTime {
     pub zone: Option<Arc<dyn Zone>>,
     /// `fold`.
     pub is_second: bool,
+    /// The seconds of a time from the storage of Hermes, with all their digits. A `datetime` has only microseconds, so
+    /// `_StoredInstant` keeps them in `_stored_epoch`.
+    pub stored: OnceLock<f64>,
 }
 
 impl DateTime {
@@ -40,6 +46,7 @@ impl DateTime {
             clock,
             zone,
             is_second: false,
+            stored: OnceLock::new(),
         }
     }
 
@@ -171,8 +178,16 @@ impl Object for DateTime {
                 Some(zone) => Val::Object(Arc::clone(zone) as _),
                 None => Val::None,
             },
+            "_stored_epoch" => (*self.stored.get()?).into(),
             _ => return None,
         })
+    }
+
+    fn set(&self, name: &str, value: Val) -> bool {
+        name == "_stored_epoch"
+            && value
+                .number()
+                .is_some_and(|seconds| self.stored.set(seconds).is_ok())
     }
 
     fn text(&self) -> Option<String> {

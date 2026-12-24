@@ -303,9 +303,8 @@ fn invalid_response_failure_reason(mut locals: Locals) -> BoxFuture<'static, Res
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

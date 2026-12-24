@@ -45,12 +45,7 @@ fn freeze_entries(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_3, done_4).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            leave(world, &scope_3, done_4).await?;
             let mut each_6 = Each::of(world, &entries).await?;
             while let Some(thing_7) = each_6.next(world).await? {
                 entry = thing_7;

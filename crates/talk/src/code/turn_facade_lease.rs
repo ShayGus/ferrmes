@@ -138,11 +138,7 @@ fn durable_turn_lease_build_threads(mut locals: Locals) -> BoxFuture<'static, Re
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let turn_liveness = world.look_up("agent.turn_liveness").await?;
         let [part_4, part_5] = unpack(
             world,
@@ -213,11 +209,7 @@ fn durable_turn_lease_start(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         world
             .call(
                 &world.get(&this, "agent").await?,
@@ -286,11 +278,7 @@ fn durable_turn_lease_stop_refresher(mut locals: Locals) -> BoxFuture<'static, R
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -372,11 +360,7 @@ Ok(Flow::Next)
 }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if equal(
             world,
             &call(
@@ -454,9 +438,8 @@ fn durable_turn_lease_retry_release(mut locals: Locals) -> BoxFuture<'static, Re
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world
             .call(
@@ -484,9 +467,8 @@ fn durable_turn_lease_is_turn_active(mut locals: Locals) -> BoxFuture<'static, R
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -570,18 +552,13 @@ fn durable_turn_lease_interrupt_turn(mut locals: Locals) -> BoxFuture<'static, R
                     .await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_3?;
             Ok(Flow::Next)
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -635,9 +612,8 @@ fn durable_turn_lease_commit_liveness_abort(mut locals: Locals) -> BoxFuture<'st
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let scope_3 = world.get(&this, "_lock").await?;
         enter(world, &scope_3).await?;
@@ -659,9 +635,8 @@ fn durable_turn_lease_commit_liveness_abort(mut locals: Locals) -> BoxFuture<'st
         })
         .await;
         match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut published = Val::None;
         let mut done_5 = block(async {
@@ -698,11 +673,7 @@ fn durable_turn_lease_commit_liveness_abort(mut locals: Locals) -> BoxFuture<'st
                 .await;
             }
         }
-        match done_5? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_5?;
         if matches!(published.clone(), Val::Bool(false)) {
             return Ok(Val::Bool(false));
         }
@@ -715,11 +686,7 @@ fn durable_turn_lease_commit_liveness_abort(mut locals: Locals) -> BoxFuture<'st
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_7, done_8).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_7, done_8).await?;
         Ok(Val::Bool(true))
     })
 }
@@ -808,9 +775,8 @@ fn durable_turn_lease_clear_interrupt(mut locals: Locals) -> BoxFuture<'static, 
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1008,9 +974,8 @@ Ok(Flow::Next)
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(false))
     })
@@ -1059,9 +1024,8 @@ Ok(Flow::Next)
                 }
             }
             match done_1? {
-                Flow::Next => {}
                 Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
         }
         op(
@@ -1112,9 +1076,8 @@ return Ok(Flow::Return(Val::None));
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1506,9 +1469,8 @@ Ok(Flow::Next)
             }
         }
         match done_10? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         world.set(&admission, "lease", lease.clone()).await?;
         Ok(admission.clone())
@@ -1800,11 +1762,7 @@ fn lease_not_acquired_result(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_5?;
             return Ok(result.clone());
         }
         let timeout_msg = text(
@@ -1844,11 +1802,7 @@ fn lease_not_acquired_result(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_7? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_7?;
         Ok({
             let new_9 = NewDict::default();
             new_9.put(text("final_response"), timeout_msg.clone());

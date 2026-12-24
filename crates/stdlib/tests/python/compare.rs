@@ -42,9 +42,9 @@ pub(crate) async fn compare(own: &Path) {
     }
     for (name, value) in [
         ("HOME", "/home/somebody"),
+        ("LANG", "C.UTF-8"),
         ("PATH", "/usr/bin:/bin"),
         ("TZ", "UTC"),
-        ("LANG", "C.UTF-8"),
     ] {
         ferrmes_stdlib::environ::set(name, Some(value));
     }

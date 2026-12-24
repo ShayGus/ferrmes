@@ -106,6 +106,14 @@ pub(super) const RULES: &[Rule] = &[
         let result = in_table(&Live::argument(&call, "params")).await;
         result.map(|result| json!({"jsonrpc": "2.0", "id": id, "result": result}))
     }),
+    function!(
+        "tui_gateway.methods_onboarding:register.<locals>.<lambda>:386",
+        |call| {
+            let ended = Live::argument(&call, "ended");
+            let tell = ended.other("tui_gateway.server:_broadcast_global_event");
+            tell.make("", ("onboarding.ended", &ended)).await
+        }
+    ),
 ];
 
 const NO_PROJECTS: i64 = 5061;

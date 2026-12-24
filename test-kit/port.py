@@ -25,6 +25,7 @@ name without a value is `None` and no `NameError`.
 """
 import ast
 import builtins
+import functools
 import importlib
 import inspect
 import json
@@ -218,6 +219,7 @@ class Module:
         self.package = name if self.path.name == "__init__.py" else name.rpartition(".")[0]
         self.functions, self.taken = [], set()
         self.written = {}  # the Rust names of the functions, a line can ask for one two times
+        self.places = {}  # the end of the names in `hermes.json`, for the Rust names of inner functions without a name
 
     def read(self):
         self.walk(self.tree.body, "", None)
@@ -230,7 +232,10 @@ class Module:
         for _, _, code in self.used_functions():
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")
-        lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in self.functions if "<locals>" not in name]
+        for name, rust, code in self.functions:
+            name += self.places.get(rust, "")
+            if "<locals>" not in name or is_called(name, code):
+                lines.append(f"    code!({rust_text(name)}, {rust}),")
         lines += ["];", ""]
         return "\n".join(lines)
 
@@ -278,11 +283,15 @@ class Module:
         """The functions without a name outside of all functions. They have the names of `snapshot.py`."""
         for node in nodes:
             for part in self.outer_lambdas(node):
-                line = [other for other in ast.walk(self.tree) if isinstance(other, ast.Lambda) and other.lineno == part.lineno]
-                place = sorted(line, key=lambda other: other.col_offset).index(part) + 1
-                name = f"{self.name}:{owner}<lambda>:{part.lineno}" + (f":{place}" if place > 1 else "")
+                name = f"{self.name}:{owner}<lambda>{self.place(part)}"
                 if name not in self.done:
                     self.function(part, name, klass, None)
+
+    def place(self, node):
+        """The end of the name of a `lambda`: its line, and which one it is there."""
+        line = [other for other in ast.walk(self.tree) if isinstance(other, ast.Lambda) and other.lineno == node.lineno]
+        place = sorted(line, key=lambda other: other.col_offset).index(node) + 1
+        return f":{node.lineno}" + (f":{place}" if place > 1 else "")
 
     def outer_lambdas(self, node):
         if isinstance(node, ast.Lambda):
@@ -307,6 +316,8 @@ class Module:
         if node in self.written:
             return self.written[node]
         rust = self.written[node] = self.rust_name(name)
+        if around and isinstance(node, ast.Lambda):
+            self.places[rust] = self.place(node)
         place = len(self.functions)
         self.functions.append(None)
         try:
@@ -1294,6 +1305,22 @@ def real_name(name):
     except (AttributeError, ImportError, ValueError):
         return name
     return f"{getattr(thing, '__module__', module)}:{getattr(thing, '__qualname__', path)}"
+
+
+@functools.cache
+def known_functions():
+    """All functions of `hermes.json`, and the names of those that decorators put around other ones."""
+    known = json.loads((KIT.parent / "crates/objects/src/hermes.json").read_text())["functions"]
+    return known, {kind.removeprefix("in ") for entry in known.values() for kind in entry["is"] if kind.startswith("in ")}
+
+
+def is_called(name, code):
+    """Whether the store calls this inner function by its name: a module or a class has it, such as the result of a decorator.
+    The store has the values that such a function shares with the function around it. For a decorator with
+    `functools.wraps`, it has only the function inside."""
+    known, arounds = known_functions()
+    shares = set(re.findall(r'locals\.shared\("(\w+)"\)', code))
+    return name in known and (name not in arounds or shares <= {param[0] for param in known[name]["params"]})
 
 
 def leave_out(modules, folder):

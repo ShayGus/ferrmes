@@ -59,11 +59,7 @@ fn stream_diag_capture_response(mut locals: Locals) -> BoxFuture<'static, Result
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let mut done_3 = block(async {
             let headers = {
                 let first_4 = call(
@@ -125,10 +121,8 @@ fn stream_diag_capture_response(mut locals: Locals) -> BoxFuture<'static, Result
                     }
                 }
                 match done_7? {
-                    Flow::Next => {}
-                    flow @ Flow::Return(_) => return Ok(flow),
-                    Flow::Break => break,
                     Flow::Continue => continue,
+                    Flow::Next | Flow::Return(_) | Flow::Break => {}
                 }
             }
             put_item(world, &diag, &text("headers"), captured.clone()).await?;
@@ -141,11 +135,7 @@ fn stream_diag_capture_response(mut locals: Locals) -> BoxFuture<'static, Result
                 done_3 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_3? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_3?;
         Ok(Val::None)
     })
 }
@@ -249,9 +239,8 @@ fn best_effort_wrap_guarded(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -319,11 +308,7 @@ fn current_timing(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if !owned.is_none() && (!is_same(&owned, &timing)) {
             return Ok(Val::None);
         }
@@ -385,11 +370,7 @@ fn api_timed_open(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            match leave(world, &scope_1, done_2).await? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            leave(world, &scope_1, done_2).await?;
         }
         let opened = world
             .call(
@@ -591,11 +572,7 @@ fn bind_turn_trace(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_1? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_1?;
         }
         Ok(
             if is_same(
@@ -1133,11 +1110,7 @@ fn diag_fields(mut locals: Locals) -> BoxFuture<'static, Result> {
                     done_3 = block(async { Ok(Flow::Next) }).await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_3?;
         }
         Ok(Val::tuple([
             http_status.clone(),
@@ -1178,11 +1151,7 @@ Ok(Flow::Next)
 }).await;
 }
 }
-match done_2? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_2?;
 if world.is_true(&summary).await? && (ordered(world, &call(world, "builtins:len", Args::new([summary.clone()])).await?, &Val::Int(240), std::cmp::Ordering::is_gt).await?) {
 summary = op(world, Op::Add, &item(world, &summary, &slice(world, Val::None, Val::Int(240), Val::None).await?).await?, &text("…")).await?;
 }
@@ -1200,11 +1169,7 @@ Ok(Flow::Next)
 }).await;
 }
 }
-match done_4? {
-Flow::Next => {}
-flow @ Flow::Return(_) => return Ok(flow),
-flow => return Ok(flow),
-}
+done_4?;
 world.call(&world.look_up("agent.stream_diag:logger").await?, "warning", Args::new([text("Stream %s on attempt %s/%s — retrying. subagent_id=%s depth=%s provider=%s base_url=%s error_type=%s error=%s chain=%s http_status=%s bytes=%d chunks=%d elapsed=%.2fs ttfb=%s serving_provider=%s finish_reason_seen=%s upstream=[%s]"), kind.clone(), attempt.clone(), max_attempts.clone(), { let first_6 = call(world, "builtins:getattr", Args::new([agent.clone(), text("_subagent_id"), Val::None])).await?;
 if world.is_true(&first_6).await? { first_6 } else { text("-") } }, call(world, "builtins:getattr", Args::new([agent.clone(), text("_delegate_depth"), Val::Int(0)])).await?, { let first_7 = world.get(&agent, "provider").await?;
 if world.is_true(&first_7).await? { first_7 } else { text("-") } }, { let first_8 = world.get(&agent, "base_url").await?;
@@ -1230,11 +1195,7 @@ Ok(Flow::Next)
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -1325,11 +1286,7 @@ fn emit_stream_drop(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_2 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         let mut done_5 = block(async {
             world
                 .call(
@@ -1403,11 +1360,7 @@ fn emit_stream_drop(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_5 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_5? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_5?;
         Ok(Val::None)
     })
 }
@@ -1449,12 +1402,7 @@ fn failed_request(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
-                Flow::Continue => continue,
-            }
+            done_3?;
             if !request.is_none() {
                 return Ok(request.clone());
             }
@@ -1721,12 +1669,12 @@ fn buffer_connect_exhausted_notice(mut locals: Locals) -> BoxFuture<'static, Res
                 let [part_6, part_7] = unpack(world, &thing_4).await?;
                 let _kind = part_6;
                 let msg = part_7;
-                if (equal(
+                if equal(
                     world,
                     &call(world, "builtins:str", Args::new([msg.clone()])).await?,
                     &text_,
                 )
-                .await?)
+                .await?
                 {
                     found_1 = true;
                     break 'search_2;

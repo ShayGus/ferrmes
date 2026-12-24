@@ -109,7 +109,7 @@ fn without_data_use(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let m = thing_4;
-                if (world
+                if world
                     .is_instance(&m, &world.look_up("agent.message_metadata:Mapping").await?)
                     .await?
                     && (contains(
@@ -117,7 +117,7 @@ fn without_data_use(mut locals: Locals) -> BoxFuture<'static, Result> {
                         &m,
                         &world.look_up("agent.message_metadata:DATA_USE").await?,
                     )
-                    .await?))
+                    .await?)
                 {
                     found_1 = true;
                     break 'search_2;
@@ -256,13 +256,13 @@ fn without_withheld_prompts(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_3 = Each::of(world, &messages).await?;
                 'search_2: while let Some(thing_4) = each_3.next(world).await? {
                     let m = thing_4;
-                    if (!call(
+                    if !call(
                         world,
                         "agent.message_metadata:withheld_prompt_text",
                         Args::new([m.clone()]),
                     )
                     .await?
-                    .is_none())
+                    .is_none()
                     {
                         found_1 = true;
                         break 'search_2;
@@ -1188,7 +1188,7 @@ fn turn_token_scope(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_2 = block(async {
+        block(async {
             world
                 .call(
                     &world
@@ -1201,16 +1201,7 @@ fn turn_token_scope(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_2 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }

@@ -941,9 +941,8 @@ fn build_nous_credits_snapshot(mut locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1006,9 +1005,8 @@ fn nous_logged_in(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1098,7 +1096,7 @@ fn fetch_portal_account(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        let end_3 = block(async {
+        block(async {
             world
                 .call(
                     &pool,
@@ -1109,15 +1107,9 @@ fn fetch_portal_account(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_3 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1403,7 +1395,7 @@ fn apply_header_gauge(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_17 = Each::of(world, &details).await?;
                 'search_16: while let Some(thing_18) = each_17.next(world).await? {
                     let line = thing_18;
-                    if (world
+                    if world
                         .is_true(
                             &world
                                 .call(
@@ -1417,7 +1409,7 @@ fn apply_header_gauge(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 )
                                 .await?,
                         )
-                        .await?)
+                        .await?
                     {
                         found_15 = true;
                         break 'search_16;
@@ -1560,11 +1552,7 @@ fn nous_account_view(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let mut snapshot = Val::None;
         if !fixture.is_none() {
             snapshot = call(
@@ -1683,9 +1671,8 @@ fn nous_account_view(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_4? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1747,9 +1734,8 @@ fn nous_credits_usage_fields(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         lines = if world.is_true(&nous_route).await? || !world.is_true(&lines).await? {
             lines.clone()
@@ -2205,9 +2191,8 @@ fn snapshot_from_credits_state(mut locals: Locals) -> BoxFuture<'static, Result>
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2292,9 +2277,8 @@ fn build_credits_view(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if account.is_none()
             || !(world

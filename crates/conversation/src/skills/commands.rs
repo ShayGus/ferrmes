@@ -155,10 +155,14 @@ pub const RULES: &[Rule] = &[
             .map(|commands| json!(commands))
     }),
     function!("agent.skill_commands:_scan_plugin_skill_commands", |call| {
-        let (metadata, tag): (Vec<Fields>, Value) = (call.get("metadata")?, call.get("tag")?);
-        scan_plugins(&near(&call), &metadata, &tag)
-            .await
-            .map(|commands| json!(commands))
+        let tag: Value = call.get("tag")?;
+        // The list belongs to the plugins, so it can be an object of the Python program.
+        async {
+            let metadata: Vec<Fields> = Live::argument(&call, "metadata").field("").await?;
+            let commands = scan_plugins(&near(&call), &metadata, &tag).await?;
+            Step::Ok(json!(commands))
+        }
+        .await
     }),
     function!(
         "agent.skill_commands:_merge_interactive_skill_commands",

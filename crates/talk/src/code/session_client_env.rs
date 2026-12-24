@@ -85,12 +85,12 @@ fn travels(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_3 = Each::of(world, &secret).await?;
                 'search_2: while let Some(thing_4) = each_3.next(world).await? {
                     let s = thing_4;
-                    if (contains(
+                    if contains(
                         world,
                         &world.call(&name, "upper", Args::default()).await?,
                         &s,
                     )
-                    .await?)
+                    .await?
                     {
                         found_1 = true;
                         break 'search_2;
@@ -295,9 +295,8 @@ fn retry_matches(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool(
             equal(

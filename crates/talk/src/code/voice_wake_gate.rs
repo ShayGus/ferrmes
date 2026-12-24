@@ -232,11 +232,7 @@ fn wake_gate_active(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_2? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_2?;
         Ok(Val::Bool(
             ordered(world, &n, &Val::Int(2), std::cmp::Ordering::is_ge).await?,
         ))

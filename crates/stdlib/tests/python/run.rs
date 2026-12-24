@@ -392,9 +392,12 @@ pub(crate) async fn run(tree: &[Value], folder: &str) -> Option<String> {
         let (last, body) = tree.split_last().unwrap();
         block(body, &scope).await?;
         if last["_"] == "Expr" {
-            return eval(&last["value"], &scope)
-                .await
-                .map(|value| Some(value.repr()));
+            let value = eval(&last["value"], &scope).await?;
+            // An object of the Python program behind the gateway has its text there.
+            let text = WORLD.call(&value, "__repr__", Args::default()).await;
+            return Ok(Some(
+                text.map_or_else(|_| value.repr(), |text| text.to_text()),
+            ));
         }
         statement(last, &scope).await.map(|_| None)
     };
@@ -657,7 +660,8 @@ async fn check(tree: &Value, scope: &Arc<Scope>) -> Result<()> {
     let sides = [&test["left"], &test["comparators"][0]];
     if test["_"] == "Compare" {
         for side in sides {
-            text += &format!("\n    {}", eval(side, scope).await?.repr());
+            text.push_str("\n    ");
+            text.push_str(&eval(side, scope).await?.repr());
         }
     }
     Err(Error::new("builtins:AssertionError", text))
@@ -986,10 +990,11 @@ pub(crate) fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
             "JoinedStr" => {
                 let mut text = String::new();
                 for part in lines(&tree["values"]) {
-                    text += &match part["_"].as_str().unwrap() {
+                    let part = match part["_"].as_str().unwrap() {
                         "Constant" => constant(part).to_text(),
                         _ => shown(part, scope).await?,
                     };
+                    text.push_str(&part);
                 }
                 text.into()
             }

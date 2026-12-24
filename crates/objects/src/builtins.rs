@@ -79,7 +79,11 @@ async fn all_items(args: &Args, world: &World) -> Result<Vec<Val>> {
 
 /// `hash(value)`.
 pub(crate) fn hash(value: &Val) -> i64 {
-    if let Some(number) = value.int() {
+    let key = match value {
+        Val::Object(object) => object.key(),
+        _ => None,
+    };
+    if let Some(number) = key.as_ref().unwrap_or(value).int() {
         return i64::try_from(number).unwrap_or_default();
     }
     let mut state = DefaultHasher::new();
@@ -178,6 +182,10 @@ const OWN: Names = &[
                 world.text(&value).await?.into()
             })
         }),
+    ),
+    (
+        "builtins:str.__new__",
+        work!(|args, world| crate::classes::new_text(args, world).await),
     ),
     (
         "builtins:bytes",
@@ -524,7 +532,14 @@ const OWN: Names = &[
         work!(|args, world| {
             let mut sum = given(&args, 1, "start").unwrap_or_else(|| 0.into());
             for item in world.items(&first(&args)).await? {
-                sum = world.call(&sum, "__add__", Args::new([item])).await?;
+                // A number does not know how to add an amount, but the amount does.
+                let is_turned =
+                    !matches!(sum, Val::Object(_)) && has_method(&item, "__radd__", world).await;
+                sum = if is_turned {
+                    world.call(&item, "__radd__", Args::new([sum])).await?
+                } else {
+                    world.call(&sum, "__add__", Args::new([item])).await?
+                };
             }
             Ok(sum)
         }),
@@ -552,7 +567,17 @@ const OWN: Names = &[
         "builtins:abs",
         work!(|args, world| world.call(&first(&args), "__abs__", Args::default()).await),
     ),
-    ("builtins:round", work!(|args, _| round(&args))),
+    (
+        "builtins:round",
+        work!(|args, world| {
+            let value = first(&args);
+            if has_method(&value, "__round__", world).await {
+                let places = args.get(1, "ndigits").cloned();
+                return world.call(&value, "__round__", Args::new(places)).await;
+            }
+            round(&args)
+        }),
+    ),
     (
         "builtins:divmod",
         work!(|args, world| {
@@ -735,7 +760,7 @@ pub(crate) async fn is_instance(value: &Val, class: &Val, world: &World) -> Resu
                         || world.class_of(value) == "builtins:coroutine")
             }
             "collections.abc:Hashable" => !matches!(value, Val::List(_) | Val::Dict(_)),
-            "types:NoneType" => value.is_none(),
+            "types:NoneType" | "builtins:NoneType" => value.is_none(),
             "types:ModuleType" => world.is_a(value, "builtins:module"),
             "types:FunctionType" => world.is_a(value, "builtins:function"),
             "types:MethodType" => world.is_a(value, "builtins:method"),
@@ -940,6 +965,11 @@ async fn best(args: Args, is_max: bool, world: &World) -> Result {
         )
     };
     found.map(|(_, item)| item).or(default).ok_or_else(empty)
+}
+
+/// Whether this is an object with its own way to do it, such as an amount of money.
+async fn has_method(value: &Val, name: &str, world: &World) -> bool {
+    matches!(value, Val::Object(_)) && world.has(value, name).await
 }
 
 fn round(args: &Args) -> Result {

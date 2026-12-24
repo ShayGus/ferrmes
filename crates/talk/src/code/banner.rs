@@ -34,9 +34,8 @@ fn quiet(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -170,7 +169,9 @@ fn memo(mut locals: Locals) -> BoxFuture<'static, Result> {
         }
         let cached = item(
             world,
-            &world.look_up("hermes_cli.banner:__dict__").await?,
+            &world
+                .get(&world.name("hermes_cli.banner")?, "__dict__")
+                .await?,
             &cache_name,
         )
         .await?;
@@ -182,7 +183,9 @@ fn memo(mut locals: Locals) -> BoxFuture<'static, Result> {
             let new_1 = Val::tuple([value.clone()]);
             put_item(
                 world,
-                &world.look_up("hermes_cli.banner:__dict__").await?,
+                &world
+                    .get(&world.name("hermes_cli.banner")?, "__dict__")
+                    .await?,
                 &cache_name,
                 new_1,
             )
@@ -810,9 +813,8 @@ fn format_banner_version_label(locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_7? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !equal(world, &channel, &text("main")).await? {
             let head = world
@@ -2021,7 +2023,7 @@ fn compute_toolset_availability(mut locals: Locals) -> BoxFuture<'static, Result
                 let mut all_7 = Vec::new();
                 let mut each_8 = Each::of(world, &unavailable_toolsets).await?;
                 while let Some(thing_9) = each_8.next(world).await? {
-                    let item__2 = thing_9;
+                    let item_2 = thing_9;
                     if !(contains(
                         world,
                         &enabled_ts,
@@ -2030,13 +2032,13 @@ fn compute_toolset_availability(mut locals: Locals) -> BoxFuture<'static, Result
                             "builtins:str",
                             Args::new([world
                                 .call(
-                                    &item__2,
+                                    &item_2,
                                     "get",
                                     Args::new([
                                         text("id"),
                                         world
                                             .call(
-                                                &item__2,
+                                                &item_2,
                                                 "get",
                                                 Args::new([text("name"), text("")]),
                                             )
@@ -2051,7 +2053,7 @@ fn compute_toolset_availability(mut locals: Locals) -> BoxFuture<'static, Result
                     {
                         continue;
                     }
-                    all_7.push(item__2.clone());
+                    all_7.push(item_2.clone());
                 }
                 all_7
             });

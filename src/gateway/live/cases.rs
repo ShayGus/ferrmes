@@ -28,14 +28,14 @@ use ferrmes_agent::{Agent, launch};
 use ferrmes_objects::{Names, World};
 use tokio::runtime::Runtime;
 
-use super::Val;
+use super::{Val, environ, pieces};
 
 const KIT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/test-kit");
 
-/// The store has the names of all packages itself. The Python program is behind it, as in a real gateway: it answers for
+/// The Python program is behind it, as in a real gateway: it answers for
 /// the helpers that Rust does not have.
-fn world(_: impl Iterator<Item = Names>) -> World {
-    let world = super::world();
+fn world(names: impl Iterator<Item = Names>) -> World {
+    let world = World::with_rules(names, pieces::with_helpers(), environ::get);
     world.set_root(&format!("{KIT}/hermes"));
     world.connect(Arc::new(Agent::new(|| {
         let hermes = Path::new(KIT).join("venv/bin/hermes");
@@ -48,7 +48,7 @@ fn world(_: impl Iterator<Item = Names>) -> World {
 }
 
 fn names() -> impl Iterator<Item = Names> {
-    super::names()
+    super::names().chain([compare::fixed::NAMES])
 }
 
 /// `test-kit/stdlib.py src/gateway/live` makes the results first. The pieces change the folder and the environment of the

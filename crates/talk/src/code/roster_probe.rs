@@ -83,9 +83,8 @@ fn swallow(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -274,7 +273,7 @@ fn any_managed(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let [part_5, part_6] = unpack(world, &thing_4).await?;
                 let _n = part_5;
                 let d = part_6;
-                if (world
+                if world
                     .is_true(
                         &call(
                             world,
@@ -283,7 +282,7 @@ fn any_managed(mut locals: Locals) -> BoxFuture<'static, Result> {
                         )
                         .await?,
                     )
-                    .await?)
+                    .await?
                 {
                     found_1 = true;
                     break 'search_2;
@@ -1464,9 +1463,8 @@ fn get_bot_mode_protocol_section(mut locals: Locals) -> BoxFuture<'static, Resul
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1645,7 +1643,7 @@ fn capability_fingerprint(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await;
-            let end_4 = block(async {
+            block(async {
                 world
                     .call(
                         &reset_hermes_home_override,
@@ -1656,16 +1654,7 @@ fn capability_fingerprint(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Ok(Flow::Next)
             })
             .await?;
-            match end_4 {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
-            match done_2? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_2?;
             let skills_cfg = if world
                 .is_instance(
                     &world.call(&cfg, "get", Args::new([text("skills")])).await?,
@@ -1800,11 +1789,7 @@ fn capability_fingerprint(mut locals: Locals) -> BoxFuture<'static, Result> {
                 done_1 = block(async { Ok(Flow::Next) }).await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         let soul = world.closure(
             "bots.roster_probe:capability_fingerprint.<locals>._soul",
             &[],
@@ -1925,11 +1910,7 @@ fn capability_fingerprint(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_19? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_19?;
         let new_35 = world
             .look_up("bots.roster_probe:_BOT_MODE_PROTOCOL_VERSION")
             .await?;
@@ -2298,11 +2279,7 @@ fn reset_cache_for_tests(locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }

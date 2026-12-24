@@ -461,7 +461,8 @@ fn float_modulo(a: f64, b: f64) -> f64 {
 /// A member of an enumeration of numbers or texts, as its number or text.
 fn plain(value: &Val) -> Option<Val> {
     match value {
-        Val::Object(object) => object.key().filter(|key| {
+        // An amount of money is no number for the other ones.
+        Val::Object(object) if object.class() != "decimal:Decimal" => object.key().filter(|key| {
             matches!(
                 key,
                 Val::Int(_) | Val::Bool(_) | Val::Float(_) | Val::Text(_)

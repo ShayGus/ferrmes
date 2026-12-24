@@ -332,6 +332,8 @@ class Values(Codec):
             return {"$rs": number}
         if value is self.line.loop:
             return {"$loop": True}
+        if kind is getattr(sys.modules.get("decimal"), "Decimal", None):
+            return {"$decimal": str(value)}
         if isinstance(value, type):
             return {"$class": self.name(value)} if can_find(value) else self.keep(value)
         if kind is types.ModuleType and value.__name__.startswith(("gateway.", "tui_gateway.", "plugins.platforms.")):
@@ -403,6 +405,13 @@ class Values(Codec):
             return node_of(thing, self.dec(value["state"])) if "state" in value else thing
         if "$name" in value:
             return named(value["$name"])
+        if "$decimal" in value:
+            return named("decimal:Decimal")(value["$decimal"])
+        if "$text" in value:  # an object of a class that comes from `str`
+            made = str.__new__(named(value["class"]), value["$text"])
+            for name, field in self.dec(value["f"]).items():
+                setattr(made, name, field)
+            return made
         if "$loop" in value:
             return self.line.loop
         if "$module" in value:

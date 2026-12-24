@@ -392,6 +392,12 @@ impl World {
             // A method of a class of a library, such as `str.strip`. The first argument is the object.
             let object = args.items.remove(0);
             if method != "__init__" {
+                // `__str__ = str.__str__` in a class that comes from `str` is about the text in the object.
+                let content = object
+                    .as_object::<Instance>()
+                    .filter(|_| class != "object")
+                    .and_then(|instance| instance.content());
+                let object = content.unwrap_or(object);
                 return self.call(&object, method, args).await;
             }
             if let Some(instance) = object.as_object::<Instance>() {
@@ -681,7 +687,7 @@ impl World {
                 None => self.function(name),
             },
             "$class" => self.class_value(name),
-            "$module" => self.name(name).unwrap_or_default(),
+            "$module" | "$name" => self.name(name).unwrap_or_default(),
             "$method" => Val::object(Method {
                 of: self.read(&fields["of"]),
                 name: name.to_owned(),
@@ -708,7 +714,13 @@ impl World {
                     Args::new([pattern, self.read(&fields["flags"])]),
                 )
             }
-            "$type" => Val::object(TypeName(name.to_owned())),
+            "$type" => Val::object(TypeName {
+                text: name.to_owned(),
+                args: fields.get("args").map(|args| {
+                    let args = args.as_array().into_iter().flatten();
+                    Val::tuple(args.map(|item| self.read(item)))
+                }),
+            }),
             "$changes" => at_the_start(name),
             _ => {
                 tracing::error!(tag, "a value of Hermes is not known");
@@ -1296,7 +1308,15 @@ impl World {
             return Ok(order);
         }
         let is_less = |a: Val, b: Val| async move {
-            Ok::<_, Error>(self.call(&a, "__lt__", Args::new([b])).await?.is_true())
+            // A number does not know its order with an amount of money, but the amount does.
+            let is_turned = matches!((&a, &b), (Val::Int(_) | Val::Float(_), Val::Object(_)))
+                && self.has(&b, "__gt__").await;
+            let answer = if is_turned {
+                self.call(&b, "__gt__", Args::new([a])).await?
+            } else {
+                self.call(&a, "__lt__", Args::new([b])).await?
+            };
+            Ok::<_, Error>(answer.is_true())
         };
         if is_less(a.clone(), b.clone()).await? {
             return Ok(Ordering::Less);
@@ -1415,15 +1435,23 @@ impl Wake for Unpark {
 }
 
 /// A type that only a reader of the code needs, such as `typing.Any`.
-struct TypeName(String);
+struct TypeName {
+    text: String,
+    /// The types of `A | B`.
+    args: Option<Val>,
+}
 
 impl Object for TypeName {
     fn class(&self) -> &'static str {
         "typing:Any"
     }
 
+    fn get(&self, name: &str) -> Option<Val> {
+        self.args.clone().filter(|_| name == "__args__")
+    }
+
     fn repr(&self) -> Option<String> {
-        Some(self.0.clone())
+        Some(self.text.clone())
     }
 }
 

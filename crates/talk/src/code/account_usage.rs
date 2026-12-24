@@ -114,11 +114,7 @@ fn account_usage_rate_limited_init(mut locals: Locals) -> BoxFuture<'static, Res
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         world
             .call(
                 &call(
@@ -408,9 +404,8 @@ fn parse_dt(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -599,9 +594,8 @@ fn reset_phrase(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -935,9 +929,8 @@ fn declared_account_usage_policy(mut locals: Locals) -> BoxFuture<'static, Resul
             }
         }
         match done_2? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1718,12 +1711,7 @@ fn render_usage_window_lines(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_10? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_10?;
                 base = if world.is_true(&bar).await? {
                     {
                         let mut shown_17 = String::new();
@@ -2036,11 +2024,7 @@ fn resolve_codex_usage_credentials(mut locals: Locals) -> BoxFuture<'static, Res
                     .await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_3?;
             if !equal(world, &singleton_key, &explicit_key).await? {
                 load_pool = world.look_up("agent.credential_pool:load_pool").await?;
                 entry = world
@@ -2187,11 +2171,7 @@ fn resolve_codex_usage_credentials(mut locals: Locals) -> BoxFuture<'static, Res
                     .await;
                 }
             }
-            match done_10? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_10?;
             return Ok(Flow::Return(Val::tuple([
                 item(world, &creds, &text("api_key")).await?,
                 world
@@ -2245,9 +2225,8 @@ fn resolve_codex_usage_credentials(mut locals: Locals) -> BoxFuture<'static, Res
             }
         }
         match done_8? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         load_pool = world.look_up("agent.credential_pool:load_pool").await?;
         let pool = world
@@ -2429,11 +2408,7 @@ fn get_json(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok({
             let first_4 = world.call(&response, "json", Args::default()).await?;
             if world.is_true(&first_4).await? {
@@ -2689,9 +2664,8 @@ fn fetch_codex_account_usage_impl(mut locals: Locals) -> BoxFuture<'static, Resu
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let mut payload = Val::None;
         let mut done_6 = block(async {
@@ -2821,11 +2795,7 @@ fn fetch_codex_account_usage_impl(mut locals: Locals) -> BoxFuture<'static, Resu
                 .await;
             }
         }
-        match done_6? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_6?;
         let rate_limit = {
             let first_11 = world
                 .call(&payload, "get", Args::new([text("rate_limit")]))
@@ -3349,11 +3319,7 @@ fn codex_reset_outcome(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_5? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_5?;
             let raw = world
                 .call(&body, "get", Args::new([text("windows_reset")]))
                 .await?;
@@ -3426,9 +3392,8 @@ return Ok(Flow::Return(call(world, "agent.account_usage:_unavailable", Args::new
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let redeem_request_id = call(
             world,
@@ -3552,9 +3517,8 @@ return Ok(Flow::Return(call(world, "agent.account_usage:_unavailable", Args::new
                     })
                     .await;
                     match leave(world, &scope_13, done_14).await? {
-                        Flow::Next => {}
                         flow @ Flow::Return(_) => return Ok(flow),
-                        flow => return Ok(flow),
+                        Flow::Next | Flow::Break | Flow::Continue => {}
                     }
                     return Ok(Flow::Break);
                 })
@@ -3620,21 +3584,16 @@ return Ok(Flow::Return(call(world, "agent.account_usage:_unavailable", Args::new
                                     .await;
                                 }
                             }
-                            match done_21? {
-                                Flow::Next => {}
-                                flow @ Flow::Return(_) => return Ok(flow),
-                                flow => return Ok(flow),
-                            }
+                            done_21?;
                             Ok(Flow::Next)
                         })
                         .await;
                     }
                 }
                 match done_12? {
-                    Flow::Next => {}
                     flow @ Flow::Return(_) => return Ok(flow),
                     Flow::Break => break,
-                    Flow::Continue => continue,
+                    Flow::Next | Flow::Continue => {}
                 }
             }
             Ok(Flow::Next)
@@ -3691,9 +3650,8 @@ Val::from(shown_28) }])).await?));
             }
         }
         match done_6? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         call(
             world,
@@ -3867,9 +3825,8 @@ fn refresh_anthropic_usage_token(mut locals: Locals) -> BoxFuture<'static, Resul
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let token = if world.is_true(&entry).await? {
             world
@@ -4135,11 +4092,7 @@ fn fetch_anthropic_account_usage(mut locals: Locals) -> BoxFuture<'static, Resul
                 .await;
             }
         }
-        match done_5? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_5?;
         let windows = call(
             world,
             "agent.account_usage:_usage_windows",
@@ -4436,19 +4389,11 @@ fn fetch_openrouter_account_usage(mut locals: Locals) -> BoxFuture<'static, Resu
                     .await;
                 }
             }
-            match done_8? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_8?;
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_5, done_6).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_5, done_6).await?;
         let balance = op(
             world,
             Op::Sub,
@@ -5190,9 +5135,8 @@ return Ok(Flow::Return(Val::None));
             }
         }
         match done_3? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !world.is_true(&opaque).await? {
             world

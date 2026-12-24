@@ -268,9 +268,8 @@ fn parse_json(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(if world.is_instance(&raw, &kind).await? {
             raw.clone()
@@ -448,11 +447,7 @@ fn insights_engine_analytics(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -712,11 +707,7 @@ fn insights_engine_get_sessions(mut locals: Locals) -> BoxFuture<'static, Result
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let mut col = Val::None;
         let mut each_4 = Each::of(world, &rows).await?;
         while let Some(thing_5) = each_4.next(world).await? {
@@ -782,11 +773,7 @@ fn insights_engine_get_tool_usage(mut locals: Locals) -> BoxFuture<'static, Resu
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let by_session_tool = call(world, "agent.insights:Counter", Args::default()).await?;
         let mut row = Val::None;
         let mut each_4 = Each::of(world, &tool_names).await?;
@@ -880,10 +867,8 @@ fn insights_engine_get_tool_usage(mut locals: Locals) -> BoxFuture<'static, Resu
                 }
             }
             match done_10? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
         }
         let tool_counts = call(world, "agent.insights:Counter", Args::default()).await?;
@@ -986,11 +971,7 @@ fn insights_engine_get_skill_usage(mut locals: Locals) -> BoxFuture<'static, Res
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         let mut func = Val::None;
         let mut tool_name = Val::None;
         let mut skill_name = Val::None;
@@ -1130,9 +1111,8 @@ fn insights_engine_get_message_stats(mut locals: Locals) -> BoxFuture<'static, R
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -1163,9 +1143,8 @@ fn insights_engine_get_model_usage(mut locals: Locals) -> BoxFuture<'static, Res
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

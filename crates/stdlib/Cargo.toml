@@ -16,6 +16,7 @@ base16ct.workspace = true
 base64.workspace = true
 chrono.workspace = true
 fallible-iterator.workspace = true
+dec.workspace = true
 dns-lookup.workspace = true
 fancy-regex.workspace = true
 form_urlencoded.workspace = true

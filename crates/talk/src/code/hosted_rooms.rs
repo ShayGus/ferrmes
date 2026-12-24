@@ -155,7 +155,7 @@ fn exact_fields(mut locals: Locals) -> BoxFuture<'static, Result> {
         }
         let keys = call(world, "builtins:frozenset", Args::new([value.clone()])).await?;
         let missing = op(world, Op::Sub, &required, &keys).await?;
-        let unknown = op(
+        let unknown_ = op(
             world,
             Op::Sub,
             &op(world, Op::Sub, &keys, &required).await?,
@@ -195,7 +195,7 @@ fn exact_fields(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await);
         }
-        if world.is_true(&unknown).await? {
+        if world.is_true(&unknown_).await? {
             return Err(raised(
                 world,
                 &world
@@ -215,7 +215,7 @@ fn exact_fields(mut locals: Locals) -> BoxFuture<'static, Result> {
                                             Args::new([call(
                                                 world,
                                                 "builtins:sorted",
-                                                Args::new([unknown.clone()]),
+                                                Args::new([unknown_.clone()]),
                                             )
                                             .await?]),
                                         )
@@ -396,11 +396,7 @@ fn canonical_json(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         if ordered(
             world,
             &call(
@@ -768,9 +764,8 @@ fn legacy_members_match(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if !(world
             .is_instance(&existing, &world.name("builtins:list")?)
@@ -1019,7 +1014,7 @@ fn check_member_edit(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let [part_17, part_18] = unpack(world, &thing_16).await?;
                 let member_id_2 = part_17;
                 let member_2 = part_18;
-                if ((equal(
+                if (equal(
                     world,
                     &world
                         .call(
@@ -1040,7 +1035,7 @@ fn check_member_edit(mut locals: Locals) -> BoxFuture<'static, Result> {
                     &text("peer"),
                 )
                 .await?)
-                    && (!contains(world, &proposed, &member_id_2).await?))
+                    && (!contains(world, &proposed, &member_id_2).await?)
                 {
                     found_13 = true;
                     break 'search_14;
@@ -1264,7 +1259,7 @@ fn validate_actor(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await);
         }
-        let unknown = op(
+        let unknown_ = op(
             world,
             Op::Sub,
             &call(world, "builtins:set", Args::new([value.clone()])).await?,
@@ -1273,7 +1268,7 @@ fn validate_actor(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await?,
         )
         .await?;
-        if world.is_true(&unknown).await? {
+        if world.is_true(&unknown_).await? {
             return Err(raised(
                 world,
                 &call(
@@ -1291,7 +1286,7 @@ fn validate_actor(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     Args::new([call(
                                         world,
                                         "builtins:sorted",
-                                        Args::new([unknown.clone()]),
+                                        Args::new([unknown_.clone()]),
                                     )
                                     .await?]),
                                 )
@@ -3571,11 +3566,7 @@ fn validate_stored(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(record.clone())
     })
 }
@@ -3630,7 +3621,7 @@ fn validate_provenance(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_7 = Each::of(world, &spans).await?;
                 'search_6: while let Some(thing_8) = each_7.next(world).await? {
                     let s = thing_8;
-                    if (('compare: {
+                    if ('compare: {
                         let side_11 = world.get(&s, "gateway_id").await?;
                         let side_9 = item(world, &receipt, &text("home_install_id")).await?;
                         if !(equal(world, &side_11, &side_9).await?) {
@@ -3646,7 +3637,7 @@ fn validate_provenance(mut locals: Locals) -> BoxFuture<'static, Result> {
                         &world.get(&s, "epoch").await?,
                         &item(world, &receipt, &text("authority_epoch")).await?,
                     )
-                    .await?))
+                    .await?)
                     {
                         found_5 = true;
                         break 'search_6;

@@ -426,7 +426,7 @@ fn is_paraphrased_handoff_head(mut locals: Locals) -> BoxFuture<'static, Result>
                 .await?;
                 'search_3: while let Some(thing_5) = each_4.next(world).await? {
                     let token = thing_5;
-                    if (contains(world, &window, &token).await?) {
+                    if contains(world, &window, &token).await? {
                         found_2 = true;
                         break 'search_3;
                     }
@@ -2178,9 +2178,8 @@ fn json_or(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -2809,7 +2808,7 @@ fn count_unnamed_row(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await?;
                 'search_4: while let Some(thing_6) = each_5.next(world).await? {
                     let row = thing_6;
-                    if (world
+                    if world
                         .is_true(
                             &world
                                 .call(
@@ -2821,7 +2820,7 @@ fn count_unnamed_row(mut locals: Locals) -> BoxFuture<'static, Result> {
                                 )
                                 .await?,
                         )
-                        .await?)
+                        .await?
                     {
                         found_3 = true;
                         break 'search_4;
@@ -2942,7 +2941,7 @@ fn remember_own_row(mut locals: Locals) -> BoxFuture<'static, Result> {
                 let mut each_5 = Each::of(world, &recorded).await?;
                 'search_4: while let Some(thing_6) = each_5.next(world).await? {
                     let row = thing_6;
-                    if (world
+                    if world
                         .is_instance(&row, &world.name("builtins:dict")?)
                         .await?
                         && world
@@ -2957,7 +2956,7 @@ fn remember_own_row(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     )
                                     .await?,
                             )
-                            .await?)
+                            .await?
                     {
                         found_3 = true;
                         break 'search_4;
@@ -3745,7 +3744,7 @@ fn content_has_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_3 = Each::of(world, &content).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let block_ = thing_4;
-                if (world
+                if world
                     .is_true(&if world
                         .is_instance(&block_, &world.name("builtins:dict")?)
                         .await?
@@ -3792,7 +3791,7 @@ fn content_has_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
                     } else {
                         call(world, "builtins:bool", Args::new([block_.clone()])).await?
                     })
-                    .await?)
+                    .await?
                 {
                     found_1 = true;
                     break 'search_2;
@@ -4043,11 +4042,7 @@ fn registered_auto_load_tail(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(if best.is_none() {
             Val::None
         } else {

@@ -961,8 +961,20 @@ async fn write_lines(args: Args, world: &World) -> Result<()> {
 }
 
 fn enter(args: &Args) -> Result<Val> {
-    args.me::<File>()?.check()?;
+    if let Some(file) = file_of(args)? {
+        file.check()?;
+    }
     Ok(args.items[0].clone())
+}
+
+/// The file of a method, or nothing for an object of a class of Hermes that starts from `io.TextIOBase`: that one has no
+/// file, and the methods here have only the answers of `io.IOBase` for it.
+fn file_of(args: &Args) -> Result<Option<Arc<File>>> {
+    match args.me::<File>() {
+        Ok(file) => Ok(Some(file)),
+        Err(_) if matches!(args.items.first(), Some(Val::Object(_))) => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// `io.StringIO(initial_value, newline)`.
@@ -1088,11 +1100,11 @@ pub(crate) static NAMES: Names = &[
     ("io:IOBase.writelines", calls!(write_lines)),
     (
         "io:IOBase.flush",
-        slow!(|args: &Args| args.me::<File>()?.flush()),
+        slow!(|args: &Args| file_of(args)?.map_or(Ok(()), |file| file.flush())),
     ),
     (
         "io:IOBase.close",
-        slow!(|args: &Args| args.me::<File>()?.close()),
+        slow!(|args: &Args| file_of(args)?.map_or(Ok(()), |file| file.close())),
     ),
     (
         "io:IOBase.seek",
@@ -1125,12 +1137,15 @@ pub(crate) static NAMES: Names = &[
     ),
     (
         "io:IOBase.fileno",
-        quick!(|args: &Args| args.me::<File>()?.fileno()),
+        quick!(|args: &Args| file_of(args)?
+            .map_or_else(|| Err(unsupported("fileno")), |file| file.fileno())),
     ),
     (
         "io:IOBase.isatty",
         quick!(|args: &Args| {
-            let file = args.me::<File>()?;
+            let Some(file) = file_of(args)? else {
+                return Ok(false);
+            };
             file.check()?;
             Ok(file
                 .number
@@ -1141,21 +1156,27 @@ pub(crate) static NAMES: Names = &[
     (
         "io:IOBase.readable",
         quick!(|args: &Args| {
-            let file = args.me::<File>()?;
+            let Some(file) = file_of(args)? else {
+                return Ok(false);
+            };
             file.check().map(|()| file.can_read)
         }),
     ),
     (
         "io:IOBase.writable",
         quick!(|args: &Args| {
-            let file = args.me::<File>()?;
+            let Some(file) = file_of(args)? else {
+                return Ok(false);
+            };
             file.check().map(|()| file.can_write)
         }),
     ),
     (
         "io:IOBase.seekable",
         quick!(|args: &Args| {
-            let file = args.me::<File>()?;
+            let Some(file) = file_of(args)? else {
+                return Ok(false);
+            };
             file.check()?;
             Ok(lock(&file.state).store.seek(SeekFrom::Current(0)).is_ok())
         }),
@@ -1164,6 +1185,6 @@ pub(crate) static NAMES: Names = &[
     ("io:IOBase.__enter__", quick!(enter)),
     (
         "io:IOBase.__exit__",
-        slow!(|args: &Args| args.me::<File>()?.close()),
+        slow!(|args: &Args| file_of(args)?.map_or(Ok(()), |file| file.close())),
     ),
 ];

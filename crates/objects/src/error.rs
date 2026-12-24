@@ -151,6 +151,7 @@ impl Error {
         let is_c = [
             "collections.deque",
             "datetime.",
+            "decimal.",
             "functools.",
             "itertools.",
             "operator.",

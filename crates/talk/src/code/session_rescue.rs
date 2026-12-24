@@ -101,11 +101,7 @@ fn divert_session_transcript_jsonl(mut locals: Locals) -> BoxFuture<'static, Res
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_3, done_4).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_3, done_4).await?;
         Ok(path.clone())
     })
 }

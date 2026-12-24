@@ -59,11 +59,7 @@ fn adjust(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -111,7 +107,7 @@ fn drained_for(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let mut each_9 = Each::of(world, &mine).await?;
                     'search_8: while let Some(thing_10) = each_9.next(world).await? {
                         let m = thing_10;
-                        if (is_same(&evt, &m)) {
+                        if is_same(&evt, &m) {
                             found_7 = true;
                             break 'search_8;
                         }
@@ -131,7 +127,7 @@ fn drained_for(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await;
-        let end_11 = block(async {
+        block(async {
             call(
                 world,
                 "agent.completion_notices.awaiting:release",
@@ -141,16 +137,7 @@ fn drained_for(mut locals: Locals) -> BoxFuture<'static, Result> {
             Ok(Flow::Next)
         })
         .await?;
-        match end_11 {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
-        match done_1? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_1?;
         Ok(Val::None)
     })
 }
@@ -240,12 +227,8 @@ return Ok(Val::Bool(true));
                             .await?;
                     while let Some(thing_11) = each_10.next(world).await? {
                         let s = thing_11;
-                        if ((contains(
-                            world,
-                            &owners.get(),
-                            &world.get(&s, "owner_task_id").await?,
-                        )
-                        .await?)
+                        if (contains(world, &owners.get(), &world.get(&s, "owner_task_id").await?)
+                            .await?)
                             && world
                                 .is_true(&world.get(&s, "notify_on_complete").await?)
                                 .await?
@@ -260,7 +243,7 @@ return Ok(Val::Bool(true));
                                         )
                                         .await?,
                                 )
-                                .await?))
+                                .await?)
                         {
                             found_6 = true;
                             break 'search_7;
@@ -275,9 +258,8 @@ return Ok(Val::Bool(true));
         })
         .await;
         match leave(world, &scope_4, done_5).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         let queue = world.get(&registry, "completion_queue").await?;
         let scope_12 = world.get(&queue, "mutex").await?;
@@ -293,7 +275,7 @@ return Ok(Val::Bool(true));
                     let mut each_18 = Each::of(world, &owners.get()).await?;
                     'search_17: while let Some(thing_19) = each_18.next(world).await? {
                         let o = thing_19;
-                        if (world
+                        if world
                             .is_true(
                                 &world
                                     .call(
@@ -305,7 +287,7 @@ return Ok(Val::Bool(true));
                                     )
                                     .await?,
                             )
-                            .await?)
+                            .await?
                         {
                             found_16 = true;
                             break 'search_17;
@@ -319,16 +301,15 @@ return Ok(Val::Bool(true));
             })
             .await;
             match leave(world, &scope_14, done_15).await? {
-                Flow::Next => {}
                 flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
+                Flow::Next | Flow::Break | Flow::Continue => {}
             }
             return Ok(Flow::Return(Val::Bool({
                 let mut found_20 = false;
                 let mut each_22 = Each::of(world, &world.get(&queue, "queue").await?).await?;
                 'search_21: while let Some(thing_23) = each_22.next(world).await? {
                     let evt = thing_23;
-                    if (contains(
+                    if contains(
                         world,
                         &owners.get(),
                         &call(
@@ -338,7 +319,7 @@ return Ok(Val::Bool(true));
                         )
                         .await?,
                     )
-                    .await?)
+                    .await?
                     {
                         found_20 = true;
                         break 'search_21;
@@ -349,9 +330,8 @@ return Ok(Val::Bool(true));
         })
         .await;
         match leave(world, &scope_12, done_13).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

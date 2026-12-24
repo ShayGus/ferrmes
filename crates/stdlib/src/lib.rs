@@ -19,6 +19,7 @@ mod collections;
 mod contextlib;
 mod copy;
 mod datetime;
+mod decimal;
 mod descriptors;
 pub mod environ;
 mod errors;
@@ -77,6 +78,7 @@ pub static NAMES: &[Names] = &[
     contextlib::NAMES,
     copy::NAMES,
     datetime::NAMES,
+    decimal::NAMES,
     environ::NAMES,
     faulthandler::NAMES,
     fcntl::NAMES,

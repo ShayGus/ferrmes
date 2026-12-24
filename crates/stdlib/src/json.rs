@@ -631,6 +631,9 @@ fn known(value: &Val) -> Option<Val> {
     let Val::Object(object) = value else {
         return None;
     };
+    if object.class() == "decimal:Decimal" {
+        return None;
+    }
     object
         .key()
         .filter(|key| matches!(key, Val::Text(_) | Val::Int(_) | Val::Float(_)))

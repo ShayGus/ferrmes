@@ -82,9 +82,8 @@ fn import_int_or_none(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -277,11 +276,7 @@ fn import_json_object_or_none(mut locals: Locals) -> BoxFuture<'static, Result> 
                     .await;
                 }
             }
-            match done_2? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break | Flow::Continue => {}
-            }
+            done_2?;
             if !(world
                 .is_instance(&parsed, &world.name("builtins:dict")?)
                 .await?)
@@ -389,9 +384,8 @@ fn import_json_object_or_none(mut locals: Locals) -> BoxFuture<'static, Result> 
             }
         }
         match done_8? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })
@@ -600,12 +594,7 @@ fn normalize_import_message(mut locals: Locals) -> BoxFuture<'static, Result> {
                         .await;
                     }
                 }
-                match done_11? {
-                    Flow::Next => {}
-                    Flow::Return(value) => return Ok(value),
-                    Flow::Break => break,
-                    Flow::Continue => continue,
-                }
+                done_11?;
             } else if !json_value.is_none() {
                 non_finite = call(
                     world,
@@ -1048,10 +1037,8 @@ fn validate_import_payload(mut locals: Locals) -> BoxFuture<'static, Result> {
                 }
             }
             match done_7? {
-                Flow::Next => {}
-                Flow::Return(value) => return Ok(value),
-                Flow::Break => break,
                 Flow::Continue => continue,
+                Flow::Next | Flow::Return(_) | Flow::Break => {}
             }
             world
                 .call(&seen_ids, "add", Args::new([session_id.clone()]))
@@ -1113,7 +1100,7 @@ fn validate_import_session(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_3 = Each::of(world, &session_id).await?;
             'search_2: while let Some(thing_4) = each_3.next(world).await? {
                 let char = thing_4;
-                if ((ordered(
+                if (ordered(
                     world,
                     &call(world, "builtins:ord", Args::new([char.clone()])).await?,
                     &Val::Int(32),
@@ -1131,7 +1118,7 @@ fn validate_import_session(mut locals: Locals) -> BoxFuture<'static, Result> {
                             break 'compare false;
                         }
                         true
-                    }))
+                    })
                 {
                     found_1 = true;
                     break 'search_2;
@@ -1213,9 +1200,9 @@ fn validate_import_session(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_11 = Each::of(world, &messages).await?;
             'search_10: while let Some(thing_12) = each_11.next(world).await? {
                 let msg = thing_12;
-                if (!(world
+                if !(world
                     .is_instance(&msg, &world.name("builtins:dict")?)
-                    .await?))
+                    .await?)
                 {
                     found_9 = true;
                     break 'search_10;
@@ -1301,11 +1288,7 @@ fn validate_import_session(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await;
             }
         }
-        match done_13? {
-            Flow::Next => {}
-            Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
-        }
+        done_13?;
         if ordered(
             world,
             &session_bytes,

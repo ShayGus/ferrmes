@@ -290,11 +290,7 @@ fn set_run(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await;
                 }
             }
-            match done_3? {
-                Flow::Next => {}
-                flow @ Flow::Return(_) => return Ok(flow),
-                flow => return Ok(flow),
-            }
+            done_3?;
             if !(world
                 .is_true(
                     &call(
@@ -382,9 +378,8 @@ fn set_run(mut locals: Locals) -> BoxFuture<'static, Result> {
                     }
                 }
                 match done_5? {
-                    Flow::Next => {}
                     flow @ Flow::Return(_) => return Ok(flow),
-                    flow => return Ok(flow),
+                    Flow::Next | Flow::Break | Flow::Continue => {}
                 }
             } else {
                 world
@@ -399,9 +394,8 @@ fn set_run(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         match leave(world, &scope_1, done_2).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         if world.is_true(&pinned_notices).await? {
             let defer_startup_notice = world

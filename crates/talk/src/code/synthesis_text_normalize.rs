@@ -628,9 +628,9 @@ fn is_dense_identifier(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let mut each_3 = Each::of(world, &token).await?;
                     'search_2: while let Some(thing_4) = each_3.next(world).await? {
                         let char = thing_4;
-                        if (world
+                        if world
                             .is_true(&world.call(&char, "isdigit", Args::default()).await?)
-                            .await?)
+                            .await?
                         {
                             found_1 = true;
                             break 'search_2;
@@ -694,9 +694,9 @@ fn is_dense_identifier(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut each_7 = Each::of(world, &token).await?;
             'search_6: while let Some(thing_8) = each_7.next(world).await? {
                 let char = thing_8;
-                if (world
+                if world
                     .is_true(&world.call(&char, "isdigit", Args::default()).await?)
-                    .await?)
+                    .await?
                 {
                     found_5 = true;
                     break 'search_6;

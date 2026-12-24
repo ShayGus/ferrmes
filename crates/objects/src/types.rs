@@ -122,15 +122,32 @@ const TEXT: &[&str] = &[
 const BYTES: &[&str] = &[
     "__add__",
     "__getitem__",
+    "count",
     "decode",
     "endswith",
     "find",
     "hex",
+    "index",
     "join",
+    "ljust",
+    "lower",
+    "lstrip",
+    "partition",
+    "removeprefix",
+    "removesuffix",
     "replace",
+    "rfind",
+    "rindex",
+    "rjust",
+    "rpartition",
+    "rsplit",
+    "rstrip",
     "split",
+    "splitlines",
     "startswith",
     "strip",
+    "upper",
+    "zfill",
 ];
 const LIST: &[&str] = &[
     "__add__",
@@ -378,7 +395,7 @@ fn whole(value: &Val) -> Result<i128> {
 
 fn short(value: &Val) -> String {
     match value {
-        Val::Object(object) => crate::classes::short(object.class()).to_owned(),
+        Val::Object(object) => Error::shown_class(object.class()),
         other => crate::classes::short(class(other)).to_owned(),
     }
 }
@@ -540,7 +557,7 @@ pub(crate) fn call<'a>(
         }
         match value {
             Val::Text(text) => text_method(text, name, args, world).await,
-            Val::Bytes(bytes) => bytes_method(bytes, name, &args, world).await,
+            Val::Bytes(bytes) => bytes_method(bytes, name, args, world).await,
             Val::List(list) => list_method(value, list, name, args, world).await,
             Val::Tuple(items) => tuple_method(items, name, &args, world).await,
             Val::Dict(dict) => dict_method(value, dict, name, args, world).await,
@@ -1293,26 +1310,10 @@ async fn text_method(text: &Arc<str>, name: &str, args: Args, world: &World) -> 
             let (codec, errors) = coding(&args)?;
             codec.encode(text, &errors)?.into_owned().into()
         }
-        "format" => format::fill(text, &args, world).await?.into(),
+        "format" => format::fill(text, &args, None, world).await?.into(),
         "format_map" => {
-            let named = match first() {
-                Val::Dict(dict) => dict
-                    .items()
-                    .iter()
-                    .map(|(name, value)| (name.0.to_text(), value.clone()))
-                    .collect(),
-                _ => Vec::new(),
-            };
-            format::fill(
-                text,
-                &Args {
-                    items: Vec::new(),
-                    named,
-                },
-                world,
-            )
-            .await?
-            .into()
+            let table = first();
+            format::fill(text, &args, Some(&table), world).await?.into()
         }
         "ljust" | "rjust" | "center" | "zfill" => {
             let width = count_of(0)
@@ -1487,54 +1488,31 @@ fn lines(text: &str, keep: bool) -> Vec<String> {
     lines
 }
 
-async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World) -> Result {
+async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: Args, world: &World) -> Result {
     let first = args.items.first().cloned().unwrap_or_default();
     let part = first.bytes().unwrap_or_default();
-    let find = |bytes: &[u8]| {
-        bytes
-            .windows(part.len().max(1))
-            .position(|window| window == part)
-    };
     Ok(match name {
         "decode" => {
-            let (codec, errors) = coding(args)?;
+            let (codec, errors) = coding(&args)?;
             codec.decode(bytes, &errors)?.into()
         }
         "hex" => base16(bytes).into(),
-        "startswith" => bytes.starts_with(part).into(),
-        "endswith" => bytes.ends_with(part).into(),
-        "find" => find(bytes).map_or_else(|| (-1_i32).into(), Val::from),
+        "lower" => bytes.to_ascii_lowercase().into(),
+        "upper" => bytes.to_ascii_uppercase().into(),
         "__contains__" => first
             .int()
             .map_or_else(
-                || part.is_empty() || find(bytes).is_some(),
+                || part.is_empty() || bytes.windows(part.len()).any(|window| window == part),
                 |byte| bytes.iter().any(|own| i128::from(*own) == byte),
             )
             .into(),
-        "strip" => bytes.trim_ascii().to_vec().into(),
         "__add__" => [&**bytes, part].concat().into(),
         "join" => {
             let items = world.items(&first).await?;
             let parts: Vec<_> = items.iter().filter_map(Val::bytes).collect();
             parts.join(&**bytes).into()
         }
-        "split" | "replace" => {
-            let mut parts = Vec::new();
-            let mut rest = &**bytes;
-            while let Some(place) = find(rest) {
-                parts.push(rest[..place].to_vec());
-                rest = &rest[place + part.len()..];
-            }
-            parts.push(rest.to_vec());
-            if name == "split" {
-                return Ok(parts.into_iter().collect());
-            }
-            parts
-                .join(args.items.get(1).and_then(Val::bytes).unwrap_or_default())
-                .into()
-        }
-        // "__getitem__"
-        _ => {
+        "__getitem__" => {
             let all: Vec<Val> = bytes.iter().map(|&byte| byte.into()).collect();
             item(&all, &first, "index", |items| {
                 items
@@ -1544,7 +1522,47 @@ async fn bytes_method(bytes: &Arc<[u8]>, name: &str, args: &Args, world: &World)
                     .into()
             })?
         }
+        // The others do the same as those of a text whose letters are the bytes.
+        _ => {
+            let mut args = args;
+            for value in &mut args.items {
+                *value = letters(value);
+            }
+            if name.ends_with("strip") && args.items.is_empty() {
+                args.items.push(" \t\n\r\u{b}\u{c}".into());
+            }
+            let Val::Text(text) = letters(&Val::Bytes(Arc::clone(bytes))) else {
+                return Ok(Val::None);
+            };
+            in_bytes(text_method(&text, name, args, world).await?)
+        }
     })
+}
+
+/// Bytes as a text with a letter for each byte, also inside a tuple.
+fn letters(value: &Val) -> Val {
+    match value {
+        Val::Bytes(bytes) => bytes
+            .iter()
+            .map(|&byte| char::from(byte))
+            .collect::<String>()
+            .into(),
+        Val::Tuple(items) => Val::tuple(items.iter().map(letters)),
+        other => other.clone(),
+    }
+}
+
+/// The way back from [`letters`].
+fn in_bytes(value: Val) -> Val {
+    match value {
+        Val::Text(text) => {
+            let bytes = text.chars().filter_map(|letter| u8::try_from(letter).ok());
+            bytes.collect::<Vec<_>>().into()
+        }
+        Val::Tuple(items) => Val::tuple(items.iter().cloned().map(in_bytes)),
+        Val::List(list) => list.items().iter().cloned().map(in_bytes).collect(),
+        other => other,
+    }
 }
 
 /// Work that somebody holds for a generator of values, such as `map`.

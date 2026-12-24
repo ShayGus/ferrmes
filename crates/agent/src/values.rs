@@ -163,6 +163,18 @@ impl<'a> Writer<'a> {
                 }
             }
         }
+        if let Some(text) = value.content().filter(|content| content.text().is_some()) {
+            let class = self.world.class_of(value);
+            // The agent does not know the classes of the gateway.
+            if ["gateway.", "tui_gateway.", "plugins."]
+                .iter()
+                .any(|name| class.starts_with(name))
+            {
+                return self.value(&text);
+            }
+            let fields = self.now(value, "__dict__").unwrap_or_default();
+            return json!({"$text": self.value(&text), "class": class, "f": self.value(&fields)});
+        }
         if let Some(path) = Path::get(value) {
             return json!({"$path": path});
         }
@@ -171,6 +183,7 @@ impl<'a> Writer<'a> {
                 return json!({"$time": text});
             }
             "asyncio.events:AbstractEventLoop" => return json!({"$loop": true}),
+            "decimal:Decimal" => return json!({"$decimal": value.to_text()}),
             "builtins:module" => {
                 let name = self.now(value, "__name__").map(|name| name.to_text());
                 return json!({"$module": name});
@@ -352,6 +365,12 @@ impl Reader<'_> {
             "$class" => Some(self.world.class_value(text()?)),
             "$name" | "$module" => self.world.name(text()?).ok(),
             "$loop" => self.world.name("asyncio:LOOP").ok(),
+            "$decimal" => {
+                let class = self.world.name("decimal:Decimal").ok()?;
+                let args = Args::new([text()?.into()]);
+                let made = self.world.call(&class, "__call__", args);
+                made.now_or_never()?.ok()
+            }
             "$enum" => {
                 let name = fields.remove("n").map(Val::from_json);
                 let value = self.value(fields.remove("v")?);
