@@ -10,7 +10,7 @@ use ferrmes_clients::clients;
 use ferrmes_commands::commands;
 use ferrmes_conversation as conversation;
 use ferrmes_delivery::delivery;
-use ferrmes_helpers::{helpers, secrets, settings};
+use ferrmes_helpers::{helpers, redact, secrets, settings, start};
 use ferrmes_life::life;
 use ferrmes_pm as pm;
 use ferrmes_profiles::profiles;
@@ -64,8 +64,10 @@ static HELPERS: &[&&[&[Rule]]] = &[
     &conversation::RULES,
     &helpers::RULES,
     &pm::RULES,
+    &redact::RULES,
     &secrets::RULES,
     &settings::RULES,
+    &start::RULES,
 ];
 
 /// The functions of the gateway. The Python program can ask for these.

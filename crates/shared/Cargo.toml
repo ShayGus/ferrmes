@@ -1,0 +1,14 @@
+[package]
+name = "ferrmes-shared"
+description = "A part of ferrmes. The helpers of Hermes that the gateway shares with the agent: settings, folders, profiles and services."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-objects.workspace = true
+ferrmes-stdlib.workspace = true

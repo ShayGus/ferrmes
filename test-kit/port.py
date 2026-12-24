@@ -46,7 +46,7 @@ OWN_WORDS = {"world", "locals", "args", "text", "call", "item", "slice", "list",
 OPERATORS = {ast.Add: "Add", ast.Sub: "Sub", ast.Mult: "Mul", ast.Div: "Div", ast.FloorDiv: "Floor", ast.Mod: "Mod",
              ast.Pow: "Pow", ast.BitOr: "Or", ast.BitAnd: "And", ast.BitXor: "Xor", ast.LShift: "Left", ast.RShift: "Right"}
 ORDERS = {ast.Lt: "is_lt", ast.LtE: "is_le", ast.Gt: "is_gt", ast.GtE: "is_ge"}
-ALLOWED = ["unused_assignments", "unused_parens"]
+ALLOWED = ["unused_assignments", "unused_parens", "unused_variables"]
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
@@ -215,7 +215,7 @@ class Module:
     def write(self):
         """The Rust code of all functions, and their names."""
         lines = [f"//! `{self.name}` of Hermes, written by `test-kit/port.py`.", "", f"use ferrmes_stdlib::{'{code, code::*}' if self.functions else 'code::*'};", ""]
-        for _, _, code in self.functions:
+        for _, _, code in self.used_functions():
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")
         lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in self.functions if "<locals>" not in name]
@@ -230,6 +230,17 @@ class Module:
             yield node
             if not isinstance(node, (*FUNCTIONS, ast.ClassDef)):
                 todo += ast.iter_child_nodes(node)
+
+    def used_functions(self):
+        """All functions but the inner ones that no other one names. A condition in Python can come out twice, with its
+        `lambda`, and then only the second one stays."""
+        functions = self.functions
+        while True:
+            words = Counter(word for *_, code in functions for word in set(re.findall(r"\w+", code)))
+            used = [function for function in functions if "<locals>" not in function[0] or words[function[1]] > 1]
+            if len(used) == len(functions):
+                return used
+            functions = used
 
     def walk(self, body, owner, klass):
         for node in body:
@@ -472,7 +483,9 @@ class Function:
             lines.append("flow @ Flow::Return(_) => return Ok(flow),")
         else:
             lines.append("Flow::Return(value) => return Ok(value),")
-        if in_loop:
+        if in_loop and self.end == "continue":
+            lines.append("Flow::Break | Flow::Continue => continue,")
+        elif in_loop:
             lines += [f"Flow::Break => {self.end},", "Flow::Continue => continue,"]
         elif back:
             lines.append(f"flow => {back},")
@@ -1271,6 +1284,8 @@ def leave_out(modules, folder):
             todo.update(classes.get(name, ()), (f"{base.__module__}:{base.__qualname__}" for base in thing.__mro__))
     for module in modules:
         module.functions = [part for part in module.functions if part[0].split(".<locals>")[0] in kept]
+def file_name(module):
+    return re.sub(r"_+", "_", module.replace(".", "_")).strip("_")
 
 
 def main():
@@ -1285,8 +1300,11 @@ def main():
     modules = [Module(name, done).read() for name in names]
     if is_asked:
         leave_out(modules, folder)
+    short = Counter(file_name(name.split(".", 1)[-1]) for name in names)
     for module in modules:
-        file = folder / (re.sub(r"_+", "_", module.name.split(".", 1)[-1].replace(".", "_")).strip("_") + ".rs")
+        name = file_name(module.name.split(".", 1)[-1])
+        # Two modules can have the same last part, such as `hermes_cli.config` and `terminal_backends.config`.
+        file = folder / f"{name if short[name] == 1 else file_name(module.name)}.rs"
         if module.functions:
             file.write_text(module.write())
         else:
