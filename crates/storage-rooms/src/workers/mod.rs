@@ -4,12 +4,15 @@
 
 #![allow(
     unused_assignments,
+    unused_parens,
     reason = "a script writes these files, line by line from Python"
 )]
 
 mod housekeeping_maintenance;
 mod housekeeping_profile_identity;
 mod housekeeping_state_meta;
+mod persistence_sqlite_workers_executions;
+mod persistence_sqlite_workers_executions_too;
 mod sqlite_housekeeping_maintenance;
 mod sqlite_housekeeping_portability;
 mod sqlite_housekeeping_profile_identity;
@@ -18,7 +21,6 @@ mod sqlite_housekeeping_settled_results;
 mod sqlite_housekeeping_state_meta;
 mod sqlite_workers_compression;
 mod sqlite_workers_context;
-mod sqlite_workers_executions;
 mod sqlite_workers_gateway;
 mod sqlite_workers_lifecycle;
 mod sqlite_workers_receipt;
@@ -39,6 +41,8 @@ pub static NAMES: &[Names] = &[
     housekeeping_maintenance::NAMES,
     housekeeping_profile_identity::NAMES,
     housekeeping_state_meta::NAMES,
+    persistence_sqlite_workers_executions::NAMES,
+    persistence_sqlite_workers_executions_too::NAMES,
     sqlite_housekeeping_maintenance::NAMES,
     sqlite_housekeeping_portability::NAMES,
     sqlite_housekeeping_profile_identity::NAMES,
@@ -47,7 +51,6 @@ pub static NAMES: &[Names] = &[
     sqlite_housekeeping_state_meta::NAMES,
     sqlite_workers_compression::NAMES,
     sqlite_workers_context::NAMES,
-    sqlite_workers_executions::NAMES,
     sqlite_workers_gateway::NAMES,
     sqlite_workers_lifecycle::NAMES,
     sqlite_workers_receipt::NAMES,

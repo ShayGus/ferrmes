@@ -521,7 +521,7 @@ fn check_storage_io(mut locals: Locals) -> BoxFuture<'static, Result> {
             Args::default(),
         )
         .await?;
-        let unknown = list({
+        let unknown_ = list({
             let mut all_1 = Vec::new();
             let mut each_2 = Each::of(
                 world,
@@ -542,7 +542,7 @@ fn check_storage_io(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
             all_1
         });
-        if !world.is_true(&unknown).await? {
+        if !world.is_true(&unknown_).await? {
             return Ok(Val::None);
         }
         let message = {
@@ -553,7 +553,7 @@ fn check_storage_io(mut locals: Locals) -> BoxFuture<'static, Result> {
             shown_4 += &shown(
                 world,
                 &world
-                    .call(&text("; "), "join", Args::new([unknown.clone()]))
+                    .call(&text("; "), "join", Args::new([unknown_.clone()]))
                     .await?,
                 ' ',
                 "",
@@ -581,7 +581,7 @@ fn check_storage_io(mut locals: Locals) -> BoxFuture<'static, Result> {
         let done_6 = block(async {
             fresh = list({
                 let mut all_7 = Vec::new();
-                let mut each_8 = Each::of(world, &unknown).await?;
+                let mut each_8 = Each::of(world, &unknown_).await?;
                 while let Some(thing_9) = each_8.next(world).await? {
                     let section = thing_9;
                     if !(!contains(

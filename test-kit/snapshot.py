@@ -382,6 +382,12 @@ class Snapshot:
                 importlib.import_module(name)
             except (Exception, SystemExit) as error:
                 broken[name] = repr(error)
+        # `persistence.sqlite` makes its names, and loads all parts of the storage, when somebody asks for one of them.
+        for name in modules():
+            module = sys.modules.get(name)
+            if hasattr(module, "__getattr__"):
+                for word in getattr(module, "__all__", ()):
+                    getattr(module, word)
         self.find_requests()
         for name in modules():
             if module := sys.modules.get(name):

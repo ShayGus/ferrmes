@@ -4,6 +4,7 @@
 
 #![allow(
     unused_assignments,
+    unused_parens,
     reason = "a script writes these files, line by line from Python"
 )]
 
@@ -13,6 +14,8 @@ mod authority_coordination;
 mod authority_runtime;
 mod authority_subagents;
 mod authority_vocabulary;
+mod persistence_sqlite_authority_runtime;
+mod persistence_sqlite_authority_runtime_too;
 mod sqlite_authority_admission_media;
 mod sqlite_authority_admission_owner;
 mod sqlite_authority_admission_store;
@@ -26,7 +29,6 @@ mod sqlite_authority_local_migration;
 mod sqlite_authority_mutation;
 mod sqlite_authority_mutation_publish;
 mod sqlite_authority_queue_hold;
-mod sqlite_authority_runtime;
 mod sqlite_authority_runtime_ends;
 mod sqlite_authority_runtime_guards;
 mod sqlite_authority_runtime_picks;
@@ -44,6 +46,8 @@ pub static NAMES: &[Names] = &[
     authority_runtime::NAMES,
     authority_subagents::NAMES,
     authority_vocabulary::NAMES,
+    persistence_sqlite_authority_runtime::NAMES,
+    persistence_sqlite_authority_runtime_too::NAMES,
     sqlite_authority_admission_media::NAMES,
     sqlite_authority_admission_owner::NAMES,
     sqlite_authority_admission_store::NAMES,
@@ -57,7 +61,6 @@ pub static NAMES: &[Names] = &[
     sqlite_authority_mutation::NAMES,
     sqlite_authority_mutation_publish::NAMES,
     sqlite_authority_queue_hold::NAMES,
-    sqlite_authority_runtime::NAMES,
     sqlite_authority_runtime_ends::NAMES,
     sqlite_authority_runtime_guards::NAMES,
     sqlite_authority_runtime_picks::NAMES,

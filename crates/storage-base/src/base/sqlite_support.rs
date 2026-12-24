@@ -2331,9 +2331,7 @@ fn log_once(mut locals: Locals) -> BoxFuture<'static, Result> {
         let message = part_4;
         let seen = item(
             world,
-            &world
-                .get(&world.name("sqlite_support")?, "__dict__")
-                .await?,
+            &world.look_up("sqlite_support:__dict__").await?,
             &set_name,
         )
         .await?;

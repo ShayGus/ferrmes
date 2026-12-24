@@ -2074,7 +2074,7 @@ fn held_store_refusal(mut locals: Locals) -> BoxFuture<'static, Result> {
             .look_up("persistence.sqlite._state.errors:STORAGE_RECOVERY_DOCS_URL")
             .await?;
         let by_pid = NewDict::default().done();
-        let unknown = list(vec![]);
+        let unknown_ = list(vec![]);
         let mut each_1 = Each::of(world, &holders).await?;
         while let Some(thing_2) = each_1.next(world).await? {
             let [part_3, part_4] = unpack(world, &thing_2).await?;
@@ -2090,7 +2090,7 @@ fn held_store_refusal(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await?
             {
                 world
-                    .call(&unknown, "append", Args::new([target.clone()]))
+                    .call(&unknown_, "append", Args::new([target.clone()]))
                     .await?;
             } else {
                 world
@@ -2190,7 +2190,7 @@ fn held_store_refusal(mut locals: Locals) -> BoxFuture<'static, Result> {
             }),
         )
         .await?;
-        if world.is_true(&unknown).await? {
+        if world.is_true(&unknown_).await? {
             world
                 .call(
                     &lines,
@@ -2204,7 +2204,7 @@ fn held_store_refusal(mut locals: Locals) -> BoxFuture<'static, Result> {
                             world,
                             &item(
                                 world,
-                                &item(world, &unknown, &Val::Int(0)).await?,
+                                &item(world, &unknown_, &Val::Int(0)).await?,
                                 &slice(world, Val::None, Val::Int(120), Val::None).await?,
                             )
                             .await?,

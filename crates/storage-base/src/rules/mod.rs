@@ -4,6 +4,7 @@
 
 #![allow(
     unused_assignments,
+    unused_parens,
     reason = "a script writes these files, line by line from Python"
 )]
 

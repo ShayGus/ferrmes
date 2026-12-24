@@ -44,6 +44,12 @@ pub async fn call(world: &World, name: &str, args: Args) -> Result {
     world.call(&function, "__call__", args).await
 }
 
+/// A name that the module does not have on this system.
+pub fn unknown(name: &str) -> Result {
+    let text = format!("name '{name}' is not defined");
+    Err(Error::new("builtins:NameError", text))
+}
+
 /// `name = value` for a name of the module.
 pub async fn put_global(world: &World, module: &str, name: &str, value: Val) -> Result<()> {
     world.set(&world.name(module)?, name, value).await

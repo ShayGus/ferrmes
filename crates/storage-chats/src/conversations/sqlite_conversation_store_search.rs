@@ -721,8 +721,8 @@ fn search_message_fields(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await);
         }
         let requested = call(world, "builtins:set", Args::new([fields.clone()])).await?;
-        let unknown = world.call(&requested, "difference", Args::new([world.look_up("persistence.sqlite.conversation._store.search:_SEARCH_MESSAGE_RESULT_FIELDS").await?])).await?;
-        if world.is_true(&unknown).await? {
+        let unknown_ = world.call(&requested, "difference", Args::new([world.look_up("persistence.sqlite.conversation._store.search:_SEARCH_MESSAGE_RESULT_FIELDS").await?])).await?;
+        if world.is_true(&unknown_).await? {
             return Err(raised(
                 world,
                 &call(
@@ -740,7 +740,7 @@ fn search_message_fields(mut locals: Locals) -> BoxFuture<'static, Result> {
                                     Args::new([call(
                                         world,
                                         "builtins:sorted",
-                                        Args::new([unknown.clone()]),
+                                        Args::new([unknown_.clone()]),
                                     )
                                     .await?]),
                                 )

@@ -695,7 +695,7 @@ fn prune_filter_where(mut locals: Locals) -> BoxFuture<'static, Result> {
         let lineage_tips_only = locals.take("lineage_tips_only");
         let include_open = locals.take("include_open");
         let filters = locals.take("filters");
-        let unknown = op(
+        let unknown_ = op(
             world,
             Op::Sub,
             &call(world, "builtins:set", Args::new([filters.clone()])).await?,
@@ -704,10 +704,10 @@ fn prune_filter_where(mut locals: Locals) -> BoxFuture<'static, Result> {
                 .await?,
         )
         .await?;
-        if world.is_true(&unknown).await? {
+        if world.is_true(&unknown_).await? {
             return Err(raised(world, &call(world, "builtins:TypeError", Args::new([{ let mut shown_1 = String::new();
 shown_1.push_str("SessionMaintenanceMixin._prune_filter_where() got an unexpected keyword argument ");
-shown_1 += &shown(world, &call(world, "builtins:min", Args::new([unknown.clone()])).await?, 'r', "").await?;
+shown_1 += &shown(world, &call(world, "builtins:min", Args::new([unknown_.clone()])).await?, 'r', "").await?;
 Val::from(shown_1) }])).await?).await);
         }
         let clauses = if world.is_true(&include_open).await? {

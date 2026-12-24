@@ -11,4 +11,7 @@ workspace = true
 
 [dependencies]
 ferrmes-objects.workspace = true
-ferrmes-stdlib.workspace = true
+ferrmes-storage-authority.workspace = true
+ferrmes-storage-base.workspace = true
+ferrmes-storage-chats.workspace = true
+ferrmes-storage-rooms.workspace = true

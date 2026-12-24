@@ -121,9 +121,7 @@ fn getattr(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
             put_item(
                 world,
-                &world
-                    .get(&world.name("persistence.sqlite")?, "__dict__")
-                    .await?,
+                &world.look_up("persistence.sqlite:__dict__").await?,
                 &public,
                 new_11,
             )
@@ -131,9 +129,7 @@ fn getattr(mut locals: Locals) -> BoxFuture<'static, Result> {
         }
         item(
             world,
-            &world
-                .get(&world.name("persistence.sqlite")?, "__dict__")
-                .await?,
+            &world.look_up("persistence.sqlite:__dict__").await?,
             &name,
         )
         .await
