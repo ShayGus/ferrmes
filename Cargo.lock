@@ -1944,11 +1944,15 @@ dependencies = [
  "form_urlencoded",
  "futures-util",
  "glob",
+ "hmac",
+ "html-escape",
  "idna",
  "indexmap 2.15.0",
+ "ipnet",
  "itertools 0.16.0",
  "jiff 1.1.1",
  "libc",
+ "md-5",
  "path-clean",
  "pathdiff",
  "percent-encoding",
@@ -1959,8 +1963,11 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha1",
+ "sha2 0.11.3",
  "signal-hook",
  "socket2",
+ "subtle",
  "tempfile",
  "tokio",
  "tracing",
@@ -2672,6 +2679,12 @@ dependencies = [
  "x25519-dalek",
  "zeroize",
 ]
+
+[[package]]
+name = "html-escape"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d45ed4d99334da2a2f221504e8ffc8ad09baf2a452b154465a976bfde697b004"
 
 [[package]]
 name = "html5ever"
