@@ -18,6 +18,7 @@ base64.workspace = true
 chrono.workspace = true
 encoding_rs.workspace = true
 futures-util.workspace = true
+http-body-util.workspace = true
 hyper.workspace = true
 idna.workspace = true
 ipnet.workspace = true

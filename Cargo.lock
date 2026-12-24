@@ -1613,6 +1613,7 @@ dependencies = [
  "ferrmes-objects",
  "ferrmes-stdlib",
  "futures-util",
+ "http-body-util",
  "hyper",
  "idna",
  "ipnet",

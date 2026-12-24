@@ -31,18 +31,18 @@ pub use axum;
 use axum::{
     Router,
     body::{Body, BodyDataStream, Bytes},
-    extract::Request,
+    extract::{ConnectInfo, Request, connect_info::Connected},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::{Next, from_fn},
     response::{IntoResponse, Response},
-    serve::ListenerExt as _,
+    serve::{IncomingStream, Listener},
 };
 use futures_util::{StreamExt, future::BoxFuture, stream};
 use hyper::{ext::ReasonPhrase, upgrade::OnUpgrade};
 use hyper_util::rt::TokioIo;
 use serde::Serialize;
 use socket2::{Domain, Socket as RawSocket, Type};
-use tokio::{sync::mpsc, time::timeout};
+use tokio::{net::TcpStream, sync::mpsc, time::timeout};
 use tokio_tungstenite::tungstenite::{handshake::derive_accept_key, protocol::Role};
 use tokio_util::{
     sync::{CancellationToken, DropGuard},
@@ -70,14 +70,14 @@ pub async fn start(app: Router, host: Option<&str>, port: u16) -> io::Result<Ser
 
 /// The same for ports that are open already.
 pub fn serve(app: Router, listeners: Vec<TcpListener>) -> io::Result<Server> {
-    let (quiet, end, tasks) = (
-        CancellationToken::new(),
-        CancellationToken::new(),
-        TaskTracker::new(),
-    );
-    let (work, stop) = (tasks.clone(), end.clone());
+    let server = Server::new();
+    let (work, stop) = (server.tasks.clone(), server.end.clone());
     // The work goes on when the client leaves, as in `aiohttp`.
-    let detached = from_fn(move |request: Request, next: Next| {
+    let detached = from_fn(move |mut request: Request, next: Next| {
+        let ends = request.extensions().get::<ConnectInfo<Ends>>();
+        if let Some(client) = ends.map(|ConnectInfo(ends)| ends.client) {
+            request.extensions_mut().insert(ConnectInfo(client));
+        }
         let accept = request.headers().get(header::ACCEPT).cloned();
         let answer = work.spawn(stop.clone().run_until_cancelled_owned(next.run(request)));
         async move {
@@ -92,27 +92,32 @@ pub fn serve(app: Router, listeners: Vec<TcpListener>) -> io::Result<Server> {
     });
     let app = app
         .layer(detached)
-        .layer(SetResponseHeaderLayer::if_not_present(header::SERVER, NAME))
-        .into_make_service_with_connect_info::<SocketAddr>();
-    let mut addresses = Vec::new();
-    for listener in listeners {
-        listener.set_nonblocking(true)?;
-        addresses.push(listener.local_addr()?);
-        let listener = tokio::net::TcpListener::from_std(listener)?.tap_io(|wire| {
-            wire.set_nodelay(true).ok();
-        });
-        let quiet = quiet.clone().cancelled_owned();
-        let server = axum::serve(listener, app.clone()).with_graceful_shutdown(quiet);
-        tasks.spawn(end.clone().run_until_cancelled_owned(server.into_future()));
+        .layer(SetResponseHeaderLayer::if_not_present(header::SERVER, NAME));
+    server.open(app, listeners)
+}
+
+/// The same without the rules of `aiohttp`: the handler stops when its client leaves, and nobody adds a header. The two
+/// ends of the connection are there as `ConnectInfo<Ends>`.
+pub fn serve_plain(app: Router, listeners: Vec<TcpListener>) -> io::Result<Server> {
+    Server::new().open(app, listeners)
+}
+
+/// The two ends of a connection.
+#[derive(Clone, Copy, Debug)]
+pub struct Ends {
+    /// The address of the client.
+    pub client: SocketAddr,
+    /// The address that the client asked. `None` when the connection has ended already.
+    pub own: Option<SocketAddr>,
+}
+
+impl Connected<IncomingStream<'_, Port>> for Ends {
+    fn connect_info(stream: IncomingStream<'_, Port>) -> Self {
+        Self {
+            client: *stream.remote_addr(),
+            own: stream.io().local_addr().ok(),
+        }
     }
-    let guards = [quiet.clone().drop_guard(), end.clone().drop_guard()];
-    Ok(Server {
-        addresses,
-        quiet,
-        end,
-        tasks,
-        _guards: guards,
-    })
 }
 
 /// A server that runs. It stops when nobody has it any more.
@@ -128,6 +133,32 @@ pub struct Server {
 }
 
 impl Server {
+    fn new() -> Self {
+        let (quiet, end) = (CancellationToken::new(), CancellationToken::new());
+        Self {
+            addresses: Vec::new(),
+            tasks: TaskTracker::new(),
+            _guards: [quiet.clone().drop_guard(), end.clone().drop_guard()],
+            quiet,
+            end,
+        }
+    }
+
+    fn open(mut self, app: Router, listeners: Vec<TcpListener>) -> io::Result<Self> {
+        let app = app.into_make_service_with_connect_info::<Ends>();
+        for listener in listeners {
+            listener.set_nonblocking(true)?;
+            self.addresses.push(listener.local_addr()?);
+            let listener = Port(tokio::net::TcpListener::from_std(listener)?);
+            let server = axum::serve(listener, app.clone())
+                .with_graceful_shutdown(self.quiet.clone().cancelled_owned());
+            let end = self.end.clone();
+            self.tasks
+                .spawn(end.run_until_cancelled_owned(server.into_future()));
+        }
+        Ok(self)
+    }
+
     pub fn addresses(&self) -> &[SocketAddr] {
         &self.addresses
     }
@@ -149,6 +180,25 @@ impl Server {
             self.end.cancel();
             self.tasks.wait().await;
         }
+    }
+}
+
+/// A port whose connections send each piece at once.
+#[derive(Debug)]
+struct Port(tokio::net::TcpListener);
+
+impl Listener for Port {
+    type Io = TcpStream;
+    type Addr = SocketAddr;
+
+    async fn accept(&mut self) -> (TcpStream, SocketAddr) {
+        let (wire, client) = Listener::accept(&mut self.0).await;
+        wire.set_nodelay(true).ok();
+        (wire, client)
+    }
+
+    fn local_addr(&self) -> io::Result<SocketAddr> {
+        self.0.local_addr()
     }
 }
 
