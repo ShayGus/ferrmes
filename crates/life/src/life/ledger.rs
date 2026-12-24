@@ -145,7 +145,7 @@ fn begin(call: &Call, life: &Life) -> Option<Map<String, Value>> {
     crash
 }
 
-/// The text is from Hermes (MIT, see test-kit/HERMES-LICENSE). With the report it is
+/// The text is from Hermes (MIT, see HERMES-LICENSE). With the report it is
 /// `gateway.lifecycle_ledger:_report_unclean_exit` of Hermes.
 fn warn(crash: &Map<String, Value>) {
     let known = |name: &str| str_of(crash.get(name).unwrap_or(&Value::Null));

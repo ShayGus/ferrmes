@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+"""Writes what the modules of the gateway hold after their import: classes, functions with their parameters, and values.
+
+usage: snapshot.py [--check]
+
+The store of ferrmes (`crates/objects`) starts from this file in place of an import. It is JSON in
+`crates/objects/src/hermes.json`:
+
+- `modules`: for each module its names. A name of another module is there too, as in Python.
+- `classes`: `bases` in the order in which Python looks for a method, `fields` of a dataclass with their default,
+  `members` of an enumeration, and `names`: the methods and values of the class itself.
+- `functions`: `params` as `[name, kind, default]`, and `is`: what the function is, such as `async` or `scope`.
+- `objects`: everything that can change or that is only equal to itself, such as a dictionary or a lock. Two names of
+  one dictionary have the same number.
+
+A value has the format of `wire.py`, and: `{"$obj": 5}` is an object of the list, `{"$fn": name}` a function,
+`{"$class": name}` a class, `{"$module": name}` a module. In `objects`: `{"make": name, "args": [...]}` is the result of
+this call, and `{"class": name, "fields": {...}}` is an object of a class of Hermes.
+
+The script imports all modules two times, with another home and another environment. What is different then depends on
+the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, and for another value the file has
+`{"$changes": true}`: Rust has to make it itself.
+"""
+import argparse
+import asyncio
+import collections
+import contextvars
+import dataclasses
+import enum
+import functools
+import importlib
+import inspect
+import itertools
+import json
+import logging
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import types
+import weakref
+from pathlib import Path, PurePath
+
+KIT = Path(__file__).resolve().parent
+HERMES, PYTHON, TARGET = KIT / "hermes", KIT / "venv/bin/python", KIT.parent / "crates/objects/src/hermes.json"
+FOLDERS = ("gateway", "tui_gateway", "plugins/platforms")
+KINDS = {inspect.Parameter.POSITIONAL_ONLY: "/", inspect.Parameter.POSITIONAL_OR_KEYWORD: "", inspect.Parameter.VAR_POSITIONAL: "*",
+         inspect.Parameter.KEYWORD_ONLY: "=", inspect.Parameter.VAR_KEYWORD: "**"}
+PLAIN = (type(None), bool, int, float, str)
+
+
+def modules():
+    for folder in FOLDERS:
+        for path in sorted((HERMES / folder).rglob("*.py")):
+            yield path.relative_to(HERMES).as_posix().removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+
+
+def is_ours(name):
+    return (name or "").startswith(("gateway.", "tui_gateway.", "plugins.platforms.")) or name in ("gateway", "tui_gateway")
+
+
+@functools.cache
+def is_hermes(name):
+    file = getattr(sys.modules.get(name), "__file__", None)
+    return bool(file) and Path(file).is_relative_to(HERMES)
+
+
+class Snapshot:
+    def __init__(self):
+        self.modules, self.classes, self.functions, self.objects = {}, {}, {}, []
+        self.numbers, self.kept = {}, []  # the number of each object, and the objects, so that Python does not use an id again
+        self.unknown = collections.Counter()
+
+    @staticmethod
+    def name(thing):
+        return f"{thing.__module__}:{thing.__qualname__}"
+
+    def value(self, value):
+        kind = type(value)
+        if isinstance(value, enum.Enum):
+            self.cls(kind)
+            return {"$enum": self.name(kind), "v": self.value(value.value)}
+        if kind in PLAIN:
+            if kind is float and value in (float("inf"), float("-inf")) or value != value:
+                return {"$float": repr(value)}
+            return {"$int": str(value)} if kind is int and not -(1 << 63) <= value < 1 << 64 else value
+        if kind is bytes:
+            return {"$hex": value.hex()}
+        if kind is tuple:
+            return {"$tuple": [self.value(item) for item in value]}
+        if isinstance(value, PurePath):
+            return {"$path": str(value)}
+        if kind is re.Pattern:
+            pattern = value.pattern if isinstance(value.pattern, str) else {"$hex": value.pattern.hex()}
+            return {"$re": pattern, "flags": value.flags}
+        if isinstance(value, types.ModuleType):
+            return {"$module": value.__name__}
+        if isinstance(value, type):
+            self.cls(value)
+            return {"$class": self.name(value)}
+        if isinstance(value, (types.FunctionType, functools._lru_cache_wrapper)):
+            return {"$fn": self.function(value)}
+        if isinstance(value, (types.BuiltinFunctionType, types.MethodDescriptorType, types.WrapperDescriptorType)):
+            return {"$fn": f"{getattr(value, '__module__', None) or 'builtins'}:{value.__qualname__}"}
+        if kind is types.MethodType:
+            return {"$method": value.__func__.__name__, "of": self.value(value.__self__)}
+        if getattr(value, "__module__", None) == "typing" or kind.__module__ == "typing" or isinstance(value, (types.GenericAlias, types.UnionType)):
+            return {"$type": str(value)}
+        return {"$obj": self.object(value)}
+
+    def object(self, value):
+        if id(value) in self.numbers:
+            return self.numbers[id(value)]
+        number = self.numbers[id(value)] = len(self.objects)
+        self.kept.append(value)
+        self.objects.append(None)
+        self.objects[number] = self.content(value)
+        return number
+
+    def content(self, value):
+        kind = type(value)
+        items = lambda: [self.value(item) for item in list(value)]
+        pairs = lambda: [[self.value(key), self.value(item)] for key, item in list(value.items())]
+        if kind is list:
+            return {"list": items()}
+        if kind in (set, frozenset):
+            return {"set": sorted(items(), key=json.dumps), "frozen": kind is frozenset}
+        if kind in (dict, types.MappingProxyType):
+            return {"dict": pairs()}
+        if kind is collections.OrderedDict:
+            return {"make": "collections:OrderedDict", "args": [], "dict": pairs()}
+        if kind is collections.defaultdict:
+            return {"make": "collections:defaultdict", "args": [self.value(value.default_factory)], "dict": pairs()}
+        if kind is collections.deque:
+            return {"make": "collections:deque", "args": [None, value.maxlen], "list": items()}
+        if isinstance(value, logging.Logger):
+            return {"make": "logging:getLogger", "args": [value.name]}
+        if kind is contextvars.ContextVar:
+            empty = object()
+            default = contextvars.Context().run(value.get, empty)
+            named = {} if default is empty else {"default": self.value(default)}
+            return {"make": "contextvars:ContextVar", "args": [value.name], "named": named}
+        if kind is object:
+            return {"make": "builtins:object", "args": []}
+        if kind is functools.partial:
+            return {"make": "functools:partial", "args": [self.value(value.func), *map(self.value, value.args)],
+                    "named": {key: self.value(item) for key, item in value.keywords.items()}}
+        if kind in (weakref.WeakKeyDictionary, weakref.WeakValueDictionary, weakref.WeakSet):
+            return {"make": self.name(kind).replace("_weakrefset", "weakref"), "args": []}
+        if isinstance(value, itertools.count):
+            return {"make": "itertools:count", "args": [int(re.search(r"\d+", repr(value))[0])]}
+        if kind is types.SimpleNamespace:
+            return {"make": "types:SimpleNamespace", "args": [], "fields": self.fields(value)}
+        if kind.__module__ in ("_thread", "threading", "asyncio.locks", "_contextvars", "queue", "asyncio.queues", "_queue"):
+            name = {"lock": "threading:Lock", "RLock": "threading:RLock", "_thread._local": "threading:local", "_local": "threading:local"}
+            fallback = self.name(kind).replace("asyncio.locks", "asyncio").replace("asyncio.queues", "asyncio").replace("_queue:", "queue:")
+            return {"make": name.get(kind.__name__, fallback), "args": []}
+        if isinstance(value, tuple) and hasattr(value, "_fields"):
+            self.cls(kind)
+            return {"class": self.name(kind), "fields": {name: self.value(getattr(value, name)) for name in value._fields}}
+        self.cls(kind)
+        if not is_hermes(kind.__module__):
+            self.unknown[self.name(kind)] += 1
+            return {"class": self.name(kind)}
+        content = {"class": self.name(kind), "fields": self.fields(value)}
+        if isinstance(value, dict):
+            content["dict"] = pairs()
+        elif isinstance(value, (list, collections.deque)):
+            content["list"] = items()
+        return content
+
+    def fields(self, value):
+        names = dict(getattr(value, "__dict__", {}))
+        for cls in type(value).__mro__:
+            slots = cls.__dict__.get("__slots__", ())
+            for slot in (slots,) if isinstance(slots, str) else slots:
+                if slot not in ("__dict__", "__weakref__") and not slot.startswith("__") and hasattr(value, slot):
+                    names[slot] = getattr(value, slot)
+        return {name: self.value(item) for name, item in names.items()}
+
+    def function(self, function):
+        """The name of a function. A decorator of Hermes gives another function: then `inside` is the one with the name."""
+        inner = inspect.unwrap(function)
+        name = self.name(inner) if hasattr(inner, "__qualname__") else str(inner)
+        if not is_ours(inner.__module__) or name in self.functions or not isinstance(inner, types.FunctionType):
+            return name
+        entry = self.functions[name] = {}
+        kinds = [word for word, test in (("async", inspect.iscoroutinefunction), ("steps", inspect.isgeneratorfunction),
+                                         ("async steps", inspect.isasyncgenfunction)) if test(inner)]
+        around = function
+        while around is not inner:
+            code = getattr(around, "__code__", None)
+            if isinstance(around, functools._lru_cache_wrapper):
+                kinds.append("cache")
+            elif code and code.co_filename.endswith("contextlib.py"):
+                kinds.append("scope")
+            elif code:
+                kinds.append(f"in {around.__module__}:{code.co_qualname}")
+            around = around.__wrapped__
+        entry["is"] = kinds
+        entry["params"] = [[p.name, KINDS[p.kind]] + ([] if p.default is p.empty else [self.value(p.default)])
+                           for p in inspect.signature(inner, follow_wrapped=False).parameters.values()]
+        if inner.__closure__:
+            entry["around"] = {name: self.cell(cell) for name, cell in zip(inner.__code__.co_freevars, inner.__closure__) if name != "__class__"}
+        return name
+
+    def cell(self, cell):
+        try:
+            return self.value(cell.cell_contents)
+        except ValueError:
+            return None
+
+    def cls(self, cls):
+        name = self.name(cls)
+        if name in self.classes or cls.__module__ in ("builtins",):
+            return
+        entry = self.classes[name] = {"bases": [self.name(base) for base in cls.__mro__[1:-1]]}
+        for base in cls.__mro__[1:-1]:
+            if is_hermes(base.__module__):
+                self.cls(base)
+        if dataclasses.is_dataclass(cls) and "__dataclass_fields__" in vars(cls):
+            options = cls.__dataclass_params__
+            entry["record"] = {"frozen": options.frozen, "eq": options.eq, "order": options.order}
+            fields = []
+            for field in cls.__dataclass_fields__.values():
+                line = {"name": field.name}
+                if field._field_type is dataclasses._FIELD_CLASSVAR:
+                    continue
+                if field._field_type is dataclasses._FIELD_INITVAR:
+                    line["only init"] = True
+                if field.default is not dataclasses.MISSING:
+                    line["default"] = self.value(field.default)
+                if field.default_factory is not dataclasses.MISSING:
+                    line["make"] = self.value(field.default_factory)
+                line |= {word: False for word, is_on in (("init", field.init), ("repr", field.repr), ("compare", field.compare)) if not is_on}
+                if field.kw_only is True:
+                    line["named"] = True
+                fields.append(line)
+            entry["fields"] = fields
+        if issubclass(cls, enum.Enum):
+            entry["members"] = [[key, self.value(member.value)] for key, member in cls.__members__.items()]
+        if issubclass(cls, tuple) and hasattr(cls, "_fields"):
+            entry["tuple"] = list(cls._fields)
+            entry["defaults"] = {key: self.value(item) for key, item in cls._field_defaults.items()}
+        if not is_hermes(cls.__module__) or any(base.__module__ == "pydantic.main" for base in cls.__mro__):
+            return
+        names = entry["names"] = {}
+        for key, value in list(vars(cls).items()):
+            if key in ("__module__", "__dict__", "__weakref__", "__doc__", "__annotations__", "__annotate_func__", "__annotations_cache__",
+                       "__firstlineno__", "__static_attributes__", "__qualname__", "__slots__", "__parameters__", "__orig_bases__",
+                       "__abstractmethods__", "_abc_impl", "__dataclass_fields__", "__dataclass_params__", "__match_args__",
+                       "__classdictcell__", "__conditional_annotations__"):
+                continue
+            if isinstance(value, enum.Enum) and issubclass(cls, enum.Enum) or issubclass(cls, enum.Enum) and key.startswith(("_", "__")) and not isinstance(value, types.FunctionType):
+                continue
+            if isinstance(value, (types.MemberDescriptorType, types.GetSetDescriptorType)) or type(value).__name__ == "_tuplegetter":
+                continue
+            if isinstance(value, types.FunctionType) and inspect.unwrap(value).__code__.co_filename.startswith("<"):
+                continue  # `dataclass` wrote it
+            names[key] = self.of_class(value)
+
+    def of_class(self, value):
+        for kind, word in ((staticmethod, "static"), (classmethod, "class")):
+            if isinstance(value, kind):
+                return {"is": word, "fn": self.value(value.__func__)}
+        if isinstance(value, property):
+            return {"is": "property", "fn": self.value(value.fget)} | ({"set": self.value(value.fset)} if value.fset else {})
+        if isinstance(value, functools.cached_property):
+            return {"is": "cached", "fn": self.value(value.func)}
+        if isinstance(value, (types.FunctionType, functools._lru_cache_wrapper)):
+            return {"is": "method", "fn": self.value(value)}
+        return {"is": "value", "value": self.value(value)}
+
+    def take(self):
+        broken = {}
+        for name in modules():
+            try:
+                importlib.import_module(name)
+            except (Exception, SystemExit) as error:
+                broken[name] = repr(error)
+        for name in modules():
+            if module := sys.modules.get(name):
+                self.modules[name] = {key: self.value(value) for key, value in list(vars(module).items())
+                                      if not key.startswith("__") and not isinstance(value, types.ModuleType) and key != "annotations"
+                                      or isinstance(value, types.ModuleType) and is_ours(value.__name__) and value.__name__ != f"{name}.{key}"}
+        return {"modules": self.modules, "classes": self.classes, "functions": self.functions, "objects": self.objects,
+                "broken": broken, "unknown": self.unknown}
+
+
+def run(folder, user):
+    home = Path(folder) / user
+    home.mkdir()
+    environment = {"PATH": f"/usr/bin:/bin:/{user}", "HOME": str(home), "HERMES_HOME": str(home / ".hermes"), "USER": user, "LANG": "C.UTF-8",
+                   "PYTHONHASHSEED": "0", "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(home)}
+    code = f"import sys; sys.argv = ['hermes']; sys.path.insert(0, {str(KIT)!r}); import snapshot; snapshot.write()"
+    subprocess.run([PYTHON, "-c", code], env=environment, cwd=home, check=True)
+    return json.loads((home / "snapshot.json").read_text())
+
+
+def write():
+    logging.disable()
+    Path("snapshot.json").write_text(json.dumps(Snapshot().take()))
+    os._exit(0)  # without the work that some modules do at the end
+
+
+def joined(one, other, path, changes):
+    """The first value, with a mark in each place where the second one is different."""
+    if type(one) is not type(other):
+        changes.append(path)
+        return {"$changes": True}
+    if isinstance(one, dict) and one.keys() == other.keys():
+        return {key: joined(value, other[key], f"{path}/{key}", changes) for key, value in one.items()}
+    if isinstance(one, list) and len(one) == len(other):
+        return [joined(a, b, f"{path}/{number}", changes) for number, (a, b) in enumerate(zip(one, other))]
+    if one != other:
+        for folder, word in ((".hermes", "$HERMES_HOME"), ("", "$HOME")):
+            if isinstance(one, str) and (text := in_home(one, "ada", folder, word)) == in_home(other, "bob", folder, word):
+                return text
+        changes.append(path)
+        return {"$changes": True}
+    return one
+
+
+def in_home(text, user, folder, word):
+    """A path in the home of the run, with the name of its variable. It counts as a value that is the same."""
+    return re.sub(rf"^/\S*/{user}(?=/|$)" + (rf"/{re.escape(folder)}" if folder else ""), word, text)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--check", action="store_true", help="only say whether the file is up to date")
+    options = parser.parse_args()
+    with tempfile.TemporaryDirectory() as folder:
+        one, other = run(folder, "ada"), run(folder, "bob")
+    changes = []
+    content = joined(one, other, "", changes)
+    for name, error in content.pop("broken").items():
+        print(f"{name} does not load: {error}")
+    print("objects of other libraries:", content.pop("unknown"))
+    print(f"{len(changes)} values depend on the computer:", *changes, sep="\n  ")
+    text = json.dumps(content, ensure_ascii=False, separators=(",", ":")) + "\n"
+    if options.check:
+        sys.exit(TARGET.read_text() != text)
+    TARGET.write_text(text)
+    print({key: len(value) for key, value in content.items()}, f"{len(text):,} bytes")
+
+
+if __name__ == "__main__":
+    main()

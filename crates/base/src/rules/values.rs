@@ -18,9 +18,9 @@ use crate::python::{self, is_exact, str_of};
 pub static SECRET: LazyLock<String> = LazyLock::new(|| format!(" {}", Uuid::new_v4().simple()));
 /// `{NEW: "aiohttp.web:Response", "args": [...], "named": {...}}` is what this call gives.
 pub static NEW: LazyLock<String> = LazyLock::new(|| format!("$new{}", *SECRET));
-static ARGUMENT: LazyLock<String> = LazyLock::new(|| format!("$arg{}", *SECRET));
-static NAME: LazyLock<String> = LazyLock::new(|| format!("$name{}", *SECRET));
-static NEED: LazyLock<String> = LazyLock::new(|| format!("$need{}", *SECRET));
+pub static ARGUMENT: LazyLock<String> = LazyLock::new(|| format!("$arg{}", *SECRET));
+pub static NAME: LazyLock<String> = LazyLock::new(|| format!("$name{}", *SECRET));
+pub static NEED: LazyLock<String> = LazyLock::new(|| format!("$need{}", *SECRET));
 
 /// An object that stays in Python. Rust can call its methods with [`super::Call::python`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
