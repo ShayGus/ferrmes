@@ -14,6 +14,7 @@ use tokio_tungstenite::tungstenite::{
 
 use super::{
     client::{Client, Request, Timeouts},
+    deflate,
     error::{ErrorKind, Library, WebError},
     socket::{Socket, SocketOptions},
 };
@@ -111,6 +112,9 @@ impl SocketRequest {
             .header("Connection", "Upgrade")
             .header("Sec-WebSocket-Version", "13")
             .header("Sec-WebSocket-Key", &key);
+        if options.compresses {
+            request = request.header("Sec-WebSocket-Extensions", deflate::OFFER);
+        }
         if !protocols.is_empty() {
             let comma = if library == Library::Websockets {
                 ", "
@@ -169,6 +173,12 @@ impl SocketRequest {
                 "invalid Sec-WebSocket-Accept header",
             ));
         }
+        let deflate = match library {
+            Library::Websockets => deflate::agree(options.compresses, answer.headers()),
+            // `aiohttp` asks for nothing, and does not look at it.
+            Library::Aiohttp | Library::Httpx => Ok(None),
+        };
+        let deflate = deflate.map_err(|why| WebError::new(library, ErrorKind::Extension, why))?;
         let chosen = answer
             .headers()
             .get(header::SEC_WEBSOCKET_PROTOCOL)
@@ -181,6 +191,6 @@ impl SocketRequest {
             let why = "The connection did not switch";
             refused(why, why).because(error)
         })?;
-        Ok(Socket::open(Box::new(wire), Role::Client, protocol, options).await)
+        Ok(Socket::open(Box::new(wire), Role::Client, protocol, options, deflate).await)
     }
 }

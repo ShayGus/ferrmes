@@ -53,6 +53,6 @@ pub async fn open(
         .await
         .map_err(io::Error::other)?;
     let wire = Box::new(TokioIo::new(wire));
-    let socket = Socket::open(wire, Role::Client, None, options).await;
+    let socket = Socket::open(wire, Role::Client, None, options, None).await;
     Ok((answer, Some(socket)))
 }
