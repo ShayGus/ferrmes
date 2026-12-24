@@ -97,6 +97,7 @@ k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs", "builder", "hostname", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
 mail-parser = { version = "1.0.6", features = ["full_encoding"] }
 md-5 = "0.11.0"
+matchit = "0.8.4"
 percent-encoding = "2.3.2"
 rand = "0.10.5"
 regex = "1.13.2"
@@ -115,7 +116,7 @@ tokio-io-timeout = "1.2.1"
 tokio-rustls = "0.26.6"
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
-tower-http = { version = "0.7.1", features = ["set-header"] }
+tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
 tower-service = "0.3.3"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
