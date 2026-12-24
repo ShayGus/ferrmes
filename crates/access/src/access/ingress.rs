@@ -222,8 +222,9 @@ async fn listen<'a>(call: &'a Call) -> Result<Option<Live<'a>>, HermesError> {
         return Err(error);
     }
     // With the port 0, the system chose one.
-    let places: Vec<Value> = server.field("addresses").await?;
-    let real = places.iter().find_map(|place| place["$tuple"].get(1));
+    let places: Value = server.field("addresses").await?;
+    let mut places = places.as_array().into_iter().flatten();
+    let real = places.find_map(|place| place["$tuple"].get(1));
     let port = real.cloned().unwrap_or(port);
     let base: Value = mine("listener_base_url").call("", (host, port)).await?;
     adapter.set("_bound_listener_base", &base).await?;

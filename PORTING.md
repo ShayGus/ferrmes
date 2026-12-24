@@ -175,6 +175,11 @@ A library does the work wherever one can. Each library here was tried with a sma
 | SimpleX | `simploxide-ws-core` 0.4 | It sends no ping, so it does not notice a silent program. It drops an event with an empty `corrId` |
 | SMS | `twilio-openapi` 1.2 | It works. It needs a second and old copy of `reqwest` (0.11) for one request, and that request is one call of `reqwest` |
 | IRC | `irc` 1.1 | It works when we do its login ourselves and give it a list of 1,000 names. The answers to the server are then inside the library, and the Hermes tests check them one by one, so the lines are ours |
+| Web requests of `crates/discord` | `twilight-http` 0.18, `serenity` 0.12 | `twilight-http` has no proxy and repeats without an end after a ban of Cloudflare. The errors of `serenity` lose the text of a page that is not JSON, and Hermes shows it. The limits come from `twilight-http-ratelimiting` |
+| Objects of `discord.py` that Hermes uses, such as buttons and forms | `twilight-model`, `serenity` | They have the data of Discord, and Hermes also needs the methods and the errors of `discord.py` |
+| `crates/discord/src/bridge.rs` | `twilight-gateway` 0.18, `songbird` 0.6 | They do the live connection and the voice, but they open their own web socket without a proxy. So it goes through an address in our program |
+| `vendor/songbird` | `songbird` 0.6.1 | It is this crate with two small changes, see `CHANGES.md` there: it takes the address of our bridge, and it tells us about sound of a person without a name |
+| Mixer and listening part for voice in `crates/discord` | `songbird` 0.6 | Its mixer has no loop that gets quiet during speech. It says who speaks only after Discord named them, and Hermes also finds them in another way |
 | Kinds of files | `mime_guess` 2.0 | 39 of 154 endings have another kind than in Python, and it knows kinds that Python does not have. Hermes chooses voice, music or file with the kind |
 
 `crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
@@ -185,6 +190,7 @@ These parts are our own code, although a library has something like it:
 | Own code | Why |
 | --- | --- |
 | `helpers/yaml`: what a text such as `yes`, `010` or `1:30` means in YAML | The crates for YAML follow version 1.2 of YAML, and Hermes version 1.1, where these texts have another meaning |
+| `secrets/dotenv.rs`: the file with the secrets (`.env`) | `dotenvy` stops at the first wrong line and puts in the values of other names. Hermes keeps the other lines and the text as it is |
 | `helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` also takes `${NAME:-other}`, which Hermes leaves as it is |
 | `delivery/voice/alike.rs`: how alike two texts are | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
 | `delivery/media/kinds.rs`: file endings for kinds of files | Hermes has a short list of its own, and the result is the name of a file that people see |
