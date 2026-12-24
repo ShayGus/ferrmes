@@ -16,15 +16,15 @@ A gateway that works is not a finished port. ferrmes runs together with the Pyth
 | Piece | Hermes files | Lines | Functions | In Rust | A gateway can reach | In Rust |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Delivery and live text | 74 | 23,546 | 1,249 | 1,159 | 1,245 | 1,159 |
-| Queue and turns | 94 | 44,066 | 1,969 | 1,303 | 1,813 | 1,300 |
+| Queue and turns | 94 | 44,066 | 1,969 | 1,664 | 1,794 | 1,658 |
 | Who may write, and which chat | 50 | 18,531 | 1,050 | 900 | 1,038 | 900 |
-| Commands and chat control | 177 | 60,150 | 2,406 | 1,199 | 1,770 | 1,195 |
+| Commands and chat control | 177 | 60,150 | 2,406 | 1,346 | 1,760 | 1,342 |
 | Chat apps | 183 | 62,909 | 3,318 | 0 | 3,318 | 0 |
 | Profiles and HTTP | 58 | 26,041 | 1,330 | 808 | 1,308 | 808 |
 | Relay | 20 | 6,970 | 320 | 0 | 310 | 0 |
 | Life of the gateway | 62 | 18,298 | 880 | 39 | 880 | 39 |
-| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 1 | 1,270 | 1 |
-| **All** | 793 | 285,706 | 13,898 | 5,409 | 12,952 | 5,402 |
+| Rooms, workers and timed jobs | 75 | 25,195 | 1,376 | 195 | 1,270 | 195 |
+| **All** | 793 | 285,706 | 13,898 | 6,111 | 12,923 | 6,101 |
 <!-- end of the table -->
 
 The first number counts all functions. The second one leaves out the functions that a running gateway cannot reach, and the ones without code (`...`). `python3 test-kit/pieces.py --write` counts again. `test-kit/lists/pieces.tsv` gives each Hermes module to one piece, and `python3 test-kit/pieces.py --files "Queue and turns"` prints the modules of a piece.
@@ -84,14 +84,14 @@ The older terminal server of Hermes (`tui_gateway`) can also run as a program of
 
 **It needs an open chat of the older server, and a gateway has none there.**
 
+- `tui_gateway._stdin_recovery`: _stdin_nonblock, _stdin_sockopt, diagnose_stdin_state, handle_spurious_eof
 - `tui_gateway.agent_callbacks`: _agent_cbs, _agent_notice_update, _agent_presentation_enabled, _agent_status_update, _agent_thinking_update, _apply_personality_to_session, _apply_project_workspace, _available_personalities, _child_run_active, _emit_reasoning_delta, _load_prefill_messages, _mirror_subagent_to_child, _parse_tui_skills_env, _rebuild_session_agent, _reset_session_agent, _save_login_from, _sync_agent_fallback_with_config, _validate_personality, _vault_answer, _wire_callbacks
 - `tui_gateway.agent_factory`: _coerce_statusbar, _config_model_target, _is_routable_provider, _load_approval_mode, _load_memory_notifications, _load_provider_routing, _load_service_tier, _load_show_reasoning, _load_tool_progress_mode, _make_agent, _overrides_have_routable_provider, _persist_live_session_runtime, _rederive_per_model_route, _resolve_agent_model_runtime, _resolve_runtime_with_fallback, _resolve_startup_runtime, _runtime_model_config, _scoped_session_provider, _session_route_view, _session_show_reasoning, _session_tool_progress_mode, _session_verbose, _startup_system_prompt, _tool_lifecycle_required_for_ui, _tool_progress_enabled
-- `tui_gateway.checkpoints`: undo_rollback_hint_for
+- `tui_gateway.checkpoints`: _load_checkpoints_enabled, resolve_checkpoints_enabled, undo_rollback_hint_for
 - `tui_gateway.compute_host`: ComputeHost.__init__, ComputeHost._build_server_session, ComputeHost._control_ack, ComputeHost._emit_turn_activity, ComputeHost._ensure_server_session, ComputeHost._guarded, ComputeHost._heartbeat_loop, ComputeHost._live_turns, ComputeHost._parent_guard_loop, ComputeHost._reply, ComputeHost._run_real_turn, ComputeHost._track_turn_future, ComputeHost._untrack_turn_future, ComputeHost.close, ComputeHost.emit, ComputeHost.flush_all_sessions, ComputeHost.handle_frame, _HostTransport.__init__, _HostTransport.close, _HostTransport.write, _default_workers, _history_meta, _rss_mb, now_ns
 - `tui_gateway.compute_host_bridge`: _active_session_lease_vouch, _adopt_late_compute_host_compress_ack, _apply_compute_host_metadata_mirror, _compute_host_ack_error, _compute_host_adopt_frame_meta, _compute_host_compress_wait_seconds, _compute_host_session_info, _compute_host_turn_frame, _history_lock, _metadata_mirror, _on_compute_host_turn_done, _open_request_matches, _scrub_preview_vault_reply, _send_claimed_compute_host_control, _send_compute_host_control, _session_uses_compute_host, _submit_prompt_to_compute_host, _turn_isolation_enabled
-- `tui_gateway.entry`: join_mcp_discovery, mcp_discovery_in_flight, wait_for_mcp_discovery
+- `tui_gateway.entry`: _has_configured_mcp_servers, _mcp_startup_call, _spawn_discovery, ensure_mcp_discovery_started, join_mcp_discovery, mcp_discovery_in_flight, wait_for_mcp_discovery
 - `tui_gateway.free_tier_task_done`: is_clean_task, note_task_done
-- `tui_gateway.hosted_room_server_rpc`: HostedRoomSessionError.__init__
 - `tui_gateway.methods_config_set`: _.config.set, _cfgset_await_agent, _cfgset_model_ok, _emit_all_session_info, _emit_session_info, _kv, _raw_word, _refuse_managed_keys, _refuse_managed_model_pick, _set_approval_mode, _set_busy, _set_cwd, _set_daybreak, _set_details_section, _set_display_toggle, _set_fast, _set_focus, _set_model, _set_personality, _set_prompt, _set_reasoning, _set_skin, _set_toggle, _set_verbose, _set_word, _set_yolo, _stash_pending_model_switch, _toggle_setters, _word, _word_setters, _write_display_sections
 - `tui_gateway.methods_onboarding`: _setup_beat_request, _stage_onboarding_turn_note
 - `tui_gateway.methods_prompt`: _attached_image_result, _load_durable_truncation_history, _message_row_id, _pdf_attach_source, _pdf_page_range, _pending_reaction_notes, _reopen_if_finalized
@@ -109,7 +109,7 @@ The older terminal server of Hermes (`tui_gateway`) can also run as a program of
 - `tui_gateway.prompt_attachments`: _decode_attach_payload, _queue_attached_image, _session_images_dir
 - `tui_gateway.prompt_turn`: _absorb_turn_result, _active_goal_manager, _admit_prompt_turn, _adopt_out_of_band_turns, _adopt_store_tail_without_row_ids, _after_complete_turn, _bot_mode_delivery_text, _commit_turn_history, _complete_turn_payload, _dispatch_followup_turn, _goal_followup_after_turn, _hook_failure, _install_has_prior_sessions, _invoke_agent, _is_bot_mode_session, _is_successful_goal_turn, _pause_mark, _persisted_turn_receipt, _plan_goal_compression_recovery, _post_turn_housekeeping, _prepare_turn_input, _rebuild_for_user_device, _record_turn_marker, _recover_turn_exception, _release_turn_scopes, _reopen_routed_session_row, _result_status, _retain_refused_turn, _routing_provenance_db, _run_post_turn_followups, _run_prompt_submit, _stage_first_contact_onboarding_note, _stamp_turn_display_fields, _start_turn_voice, _sync_agent_daybreak, _turn_outcome, _turn_owned_user_row, _unsaved_marks
 - `tui_gateway.render`: make_stream_renderer, render_message
-- `tui_gateway.server`: _append_model_switch_marker, _approval_request_payload, _clarify_block, _clarify_timeout_seconds, _clear_pending, _compute_mcp_rev, _emit_approval_request, _emit_session_info_for_session, _fast_tier_applies, _finish_reload, _get_usage, _hydrate_session_cwd, _image_meta, _is_model_switch_marker, _is_pivot_marker, _live_session_agent_db, _load_busy_input_mode, _load_interim_assistant_messages, _open_profile_session_db, _pending_approval_request_payload, _persist_live_session_system_prompt, _preview_action_request, _probe_config_health, _probe_credentials, _resolve_name, _restart_slash_worker, _schedule_mcp_late_refresh, _session_info, _session_usage_snapshot, _start_usage_ticker, _status_update, _tour_request, _transfer_db_to_agent, _turn_started_at, _write_config_key, _write_config_keys
+- `tui_gateway.server`: _append_model_switch_marker, _approval_request_payload, _clarify_block, _clarify_timeout_seconds, _clear_pending, _compute_mcp_rev, _emit_approval_request, _emit_session_info_for_session, _fast_tier_applies, _finish_reload, _get_usage, _hydrate_session_cwd, _image_meta, _is_model_switch_marker, _is_pivot_marker, _live_session_agent_db, _load_busy_input_mode, _load_interim_assistant_messages, _open_profile_session_db, _persist_live_session_system_prompt, _preview_action_request, _probe_config_health, _probe_credentials, _resolve_name, _restart_slash_worker, _schedule_mcp_late_refresh, _session_info, _session_usage_snapshot, _start_usage_ticker, _status_update, _tour_request, _transfer_db_to_agent, _turn_started_at, _write_config_key, _write_config_keys
 - `tui_gateway.server_requests`: pending_kind, send_async
 - `tui_gateway.session_auto_continue`: _ac_batch_text, _ac_claim_batch, _ac_inflight_original, _ac_resolve_batch, _ac_set_queue, _deactivate_accept_time_row, _drain_queued_prompt, _drop_queued_duplicates_of_inflight_user, _emit_terminal_turn_error, _enqueue_prompt, _has_reply_target, _inflight_snapshot, _persist_queued_user_row, _queued_prompt_snapshot, _replace_batch_user_rows, _replace_queued_user_row_for_turn, _resolved_resume_text, _restore_agent_history_after_turn_error, _retire_turn_marker, _sanitize_queued_entry_vs_inflight_user, _session_compression_in_flight, _session_home
 - `tui_gateway.session_compression`: CompressionLockHeld.__init__, _apply_live_compression_config, _apply_pending_model_switch, _compress_session_history, _compressor_ctor_default, _default_threshold_tokens_cap, _derived_default_threshold_percent, _manual_compress_turn, _sync_agent_compression_with_config, _sync_session_key_after_compress, _tui_compression_config_signature
@@ -120,6 +120,7 @@ The older terminal server of Hermes (`tui_gateway`) can also run as a program of
 - `tui_gateway.session_registry`: _announce_built_agent, _attach_built_agent, _await_resume_history, _deferred_build_agent_kwargs, _find_live_session_by_key, _finish_agent_build, _init_session, _live_profile_matches, _session_live_item, _session_live_status, _session_live_title, _session_lookup_key, _session_pending_kind, _start_agent_build, _start_session_services, _wait_agent, _wire_session_agent, _with_checkpoints
 - `tui_gateway.session_transports`: _attach_session_transport, _session_auth_user_id, _session_transport_contains, _transport_auth_user_id, _warn_foreign_login
 - `tui_gateway.session_workdir`: _adopt_submit_user_row, _context_cwd_is_launch_artifact, _display_session_cwd, _emit_settled_session_info, _ensure_session_db_row, _heal_dead_cwd, _history_without_ephemeral_scaffolding, _host_cwd_is_terminal_cwd, _is_hermes_owned_cwd, _is_launch_dir, _is_other_profiles_cwd, _is_remote_launch_cwd, _new_message, _persist_branch_seed, _persist_session_cwd_and_schedule_git_meta, _persist_session_git_meta, _persist_submit_user_row, _persisted_session_cwd, _reconcile_session_cwd_from_terminal, _register_session_cwd, _resumable_stored_cwd, _rewind_active_session_history, _schedule_row_git_meta, _session_is_local_backend, _store_error_text, _submit_row_owner_key, _submit_row_target_key, _terminal_task_cwd_with_source, _workdir_reraise_disk_full, _workdir_row_model_config, _workdir_valid_generation, _write_submit_user_row
+- `tui_gateway.slash_worker`: _prepare_slash_worker_runtime, _reply, _start_legacy_parent_watchdog, _sw_log, main
 - `tui_gateway.slash_worker_client`: _SlashWorker.__init__, _SlashWorker._drain_stderr, _SlashWorker._drain_stdout, _SlashWorker.close, _SlashWorker.pop_seed, _SlashWorker.run, _prepend_tool_paths, _stop_worker_group
 - `tui_gateway.store_handles`: _launch_persistence, _persistence_beside, _release_persistence
 - `tui_gateway.synthetic_turn`: SyntheticHeavyAgent.__init__, SyntheticHeavyAgent._has_stream_consumers, SyntheticHeavyAgent._parse_spec, SyntheticHeavyAgent.clear_interrupt, SyntheticHeavyAgent.run_conversation, maybe_build_synthetic_agent, synth_turn_armed
@@ -150,14 +151,14 @@ The older terminal server of Hermes (`tui_gateway`) can also run as a program of
 - `tui_gateway.methods_session_seed`: _discard_unadmitted, _persist_branch, _seed_branch_row, _seed_row
 - `tui_gateway.methods_slash`: _usage_nous_fields
 - `tui_gateway.methods_subagents`: _.subagent.interrupt, _.subagent.list, _.subagent.tail, _child_session_id, _failed_delegations, _owned_subagent_record, _visible_subagent_records
-- `tui_gateway.methods_tools`: _.commands.catalog, _.list, _.process.kill, _.rollback.diff, _.rollback.list, _.rollback.restore, _.shell.exec, _.skills.reload, _.slash.exec, _.tools.show, _cmd_exec_session, _notify_catalog_refreshed, _profile_skill_command, _skill_dispatch_or_refuse, _slash_worker_for, _worker_refused_skill
+- `tui_gateway.methods_tools`: _.commands.catalog, _.process.kill, _.rollback.diff, _.rollback.list, _.rollback.restore, _.shell.exec, _.skills.reload, _.slash.exec, _.tools.show, _cmd_exec_session, _notify_catalog_refreshed, _profile_skill_command, _skill_dispatch_or_refuse, _slash_worker_for, _worker_refused_skill
 - `tui_gateway.methods_voice`: _.client.activity, _.client.capabilities, _.ping
 - `tui_gateway.model_switch`: _lazy_info_route
 - `tui_gateway.owner_forward`: _Relay.__init__, _Relay._pending, _Relay._relay, _Relay._run, _Relay._submit, _Relay.run, _payload_for, discover_owner, forward_prompt, forwardable
 - `tui_gateway.profile_roster_cache`: cached_session_fields, cached_ui_meta_fields, profile_yaml_signature
 - `tui_gateway.prompt_attachments`: _allowed_image_extensions
 - `tui_gateway.rpc_dispatch`: _undo_target_error
-- `tui_gateway.server`: _default_session_cwd, _enable_gateway_prompts, _live_session_identity, _open_requests, _pending_connection_request_payload
+- `tui_gateway.server`: _default_session_cwd, _enable_gateway_prompts, _live_session_identity, _open_requests, _pending_approval_request_payload, _pending_connection_request_payload
 - `tui_gateway.server_requests`: lock_answer
 - `tui_gateway.session_auto_continue`: _ac_try_correction, _auto_continue_config, _auto_continue_note, _handle_busy_submit, _interrupt_busy_session, _maybe_schedule_auto_continue
 - `tui_gateway.session_history`: _coerce_seed_history, _expand_skill_invocation_for_replay, _history_text_only_part, _is_text_only_busy_payload
@@ -176,18 +177,25 @@ The older terminal server of Hermes (`tui_gateway`) can also run as a program of
 - `tui_gateway.agent_callbacks`: _prompt_text
 - `tui_gateway.change_notice_log`: read_session_fingerprints
 - `tui_gateway.change_watcher`: _reset_change_notice_state
-- `tui_gateway.checkpoints`: _load_checkpoints_enabled, resolve_checkpoints_enabled
 - `tui_gateway.command_discovery`: clear_command_catalog_cache
 - `tui_gateway.contracts.registry`: assert_complete
+- `tui_gateway.entry`: _claim_launch_home, _close_rpc_stdin_on_exec, _install_sidecar_publisher, _log_exit, _private_rpc_stdin_windows, _serve, _write_or_exit
+- `tui_gateway.event_publisher`: WsPublisherTransport.__init__, WsPublisherTransport._drain, WsPublisherTransport.close, WsPublisherTransport.write
 - `tui_gateway.event_replay`: reset_replay_state
 - `tui_gateway.host_supervisor`: append_log_record
 - `tui_gateway.hosted_room_peer_transport`: FailoverHostedRoomPeerClient.__init__, FailoverHostedRoomPeerClient._call, FailoverHostedRoomPeerClient.active_link, FailoverHostedRoomPeerClient.bind_room_scope
-- `tui_gateway.mcp_rpc_helpers`: summarize_server
+- `tui_gateway.hosted_room_server_rpc`: HostedRoomSessionError.__init__
 - `tui_gateway.methods_bot_relay`: _roster_root
 - `tui_gateway.methods_groups`: start_hosted_room_service
 - `tui_gateway.methods_profiles`: _live_count_field
+- `tui_gateway.plugin_inject`: clear_tui_message_injector, inject_tui_session_message, install_tui_message_injector
 - `tui_gateway.project_tree_paging`: clear_snapshots
 - `tui_gateway.session_lifecycle`: _ws_session_is_orphaned
+- `tui_gateway.transport`: TeeTransport.__init__, TeeTransport.close, TeeTransport.write
+
+**It is the program of the older server alone, and Hermes starts it only in tests.**
+
+- `tui_gateway.entry`: main
 
 **It is for the group chats of the older server, and a gateway has its own.**
 
