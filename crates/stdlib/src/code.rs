@@ -234,8 +234,8 @@ pub async fn remove_item(world: &World, value: &Val, index: &Val) -> Result<()> 
 }
 
 /// `a:b:c` between brackets.
-pub async fn slice(world: &World, start: Val, stop: Val, step: Val) -> Result {
-    call(world, "builtins:slice", Args::new([start, stop, step])).await
+pub async fn slice(world: &World, first: Val, end: Val, step: Val) -> Result {
+    call(world, "builtins:slice", Args::new([first, end, step])).await
 }
 
 /// `del value.name`.
@@ -306,7 +306,7 @@ impl Each {
     pub async fn of(world: &World, value: &Val) -> Result<Self> {
         Ok(match value {
             Val::List(list) => Self::List(Arc::clone(list), 0),
-            Val::Tuple(items) => Self::Known(items.to_vec().into_iter()),
+            Val::Tuple(items) => Self::Known(Vec::from(&**items).into_iter()),
             Val::Object(_) => Self::Steps(world.iterator(value).await?),
             _ => Self::Known(world.items(value).await?.into_iter()),
         })

@@ -17,7 +17,7 @@ async fn write(file: &Val, world: &World) -> Result<()> {
         .items(&world.run(&all, Args::default()).await?)
         .await?
     {
-        text += &format!("  {}\n", world.text(&task).await?);
+        text.extend(["  ", &world.text(&task).await?, "\n"]);
     }
     world.call(file, "write", Args::new([text.into()])).await?;
     world.call(file, "flush", Args::default()).await.map(drop)

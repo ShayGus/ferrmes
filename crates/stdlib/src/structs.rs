@@ -199,8 +199,10 @@ impl Part {
         match (self.code, bytes) {
             ('?', bytes) => (bytes[0] != 0).into(),
             ('c', bytes) => bytes.to_vec().into(),
-            ('f', &[a, b, c, d]) => f64::from(f32::from_le_bytes([a, b, c, d])).into(),
-            ('d', &[a, b, c, d, e, f, g, h]) => f64::from_le_bytes([a, b, c, d, e, f, g, h]).into(),
+            ('f', bytes) => {
+                f64::from(f32::from_le_bytes(bytes.try_into().unwrap_or_default())).into()
+            }
+            ('d', bytes) => f64::from_le_bytes(bytes.try_into().unwrap_or_default()).into(),
             (code, bytes) => {
                 let number = bytes
                     .iter()
