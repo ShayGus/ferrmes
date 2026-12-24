@@ -42,7 +42,6 @@ mod re;
 mod record;
 mod shutil;
 mod signal;
-mod socket;
 pub mod socket;
 mod sqlite3;
 mod stat;
