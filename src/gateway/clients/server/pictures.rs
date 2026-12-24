@@ -1,4 +1,5 @@
-//! The requests that add a picture, a sound, a video or the pages of a PDF to the next message of a chat.
+//! The requests of a person who writes a message: a picture, a sound, a video or the pages of a PDF for it, and the
+//! answer to a question.
 
 use std::path::{Path, PathBuf};
 
@@ -42,6 +43,10 @@ pub(super) const RULES: &[Rule] = &[
         |call| async { find_dropped(&read(call)?).await }
     ),
     flow!(
+        "tui_gateway.methods_prompt:_.request.answer",
+        |call| async { answer(&read(call)?).await }
+    ),
+    flow!(
         "tui_gateway.methods_prompt:_queue_attached_media",
         |call, kind: String, extra: Value| async {
             let chat = Live::argument(call, "session");
@@ -61,6 +66,30 @@ pub(super) const RULES: &[Rule] = &[
 
 fn read(call: &Call) -> Step<Request<'_>> {
     Request::of(call).ok_or_else(for_python)
+}
+
+/// The answer to a question of the agent, from a window that did not get the question itself. The question can have
+/// ended before.
+async fn answer(request: &Request<'_>) -> Step<Value> {
+    let id = request.get("id");
+    let id = if is_true(id) {
+        str_of(id)
+    } else {
+        String::new()
+    };
+    let result = request.get("result");
+    if id.is_empty() || !result.is_object() {
+        return Ok(request.no(4002, "id and an object result required"));
+    }
+    let frame = json!({"jsonrpc": "2.0", "id": id, "result": result});
+    let here = request
+        .any
+        .other("tui_gateway.server_requests:resolve_response");
+    let elsewhere = request.server("_relay_compute_host_response");
+    let is_taken = here.part_of("", [&frame]).await?.is_true().await?
+        || elsewhere.part_of("", [&frame]).await?.is_true().await?;
+    let status = if is_taken { "ok" } else { "expired" };
+    Ok(request.ok(json!({"status": status})))
 }
 
 /// The chat of the request, or the answer that refuses it. `_sess_building` also starts the agent of the chat.

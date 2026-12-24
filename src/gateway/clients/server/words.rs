@@ -95,7 +95,7 @@ pub(super) const RULES: &[Rule] = &[
                 folder => {
                     let folder = folder?;
                     let is_folder = Path::new(&folder).is_dir();
-                    Ok(Some(folder).filter(|_| is_folder).unwrap_or_default())
+                    Ok(if is_folder { folder } else { String::new() })
                 }
             }
         }

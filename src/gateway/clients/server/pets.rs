@@ -55,7 +55,7 @@ pub(super) const RULES: &[Rule] = &[
             .await?;
         let pet = if is_on {
             let name = settings.get("slug").filter(|name| is_true(name));
-            let name = name.map(str_of).unwrap_or_default();
+            let name = name.map_or_else(String::new, str_of);
             any.other("agent.pet.store:resolve_active_pet")
                 .make("", [name])
                 .await?
@@ -248,6 +248,7 @@ async fn small_picture(path: &Live<'_>, most: u32) -> Step<String> {
 async fn example<'a>(folder: &Live<'a>, address: &str) -> Step<[Live<'a>; 1]> {
     static FORM: LazyLock<Regex> =
         LazyLock::new(|| pattern(r"(?s)^data:image/([a-zA-Z0-9.+-]+);base64,(.*)$"));
+    static NO_FORM: LazyLock<Regex> = LazyLock::new(|| pattern("^$"));
     let refused = |text: &str| HermesError::new("builtins:ValueError", text);
     let too_large = || refused("reference image too large");
     let found = FORM.captures(address);
@@ -260,7 +261,6 @@ async fn example<'a>(folder: &Live<'a>, address: &str) -> Step<[Live<'a>; 1]> {
     if text.chars().count() * 3 / 4 > most {
         return Err(too_large());
     }
-    static NO_FORM: LazyLock<Regex> = LazyLock::new(|| pattern("^$"));
     let bytes = match payload(folder, &text, &NO_FORM, usize::MAX, "").await {
         Err(error) if is_a(folder, &error, &["builtins:ValueError"]).await? => {
             return Err(refused("invalid reference image data").because(&error));
