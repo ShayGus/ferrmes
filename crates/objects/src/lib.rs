@@ -8,6 +8,7 @@
 mod asyncio;
 mod builtins;
 mod classes;
+pub mod codec;
 mod context;
 mod error;
 mod format;
@@ -19,6 +20,7 @@ mod modules;
 pub mod moment;
 mod object;
 mod path;
+mod percent;
 mod records;
 mod steps;
 mod table;
