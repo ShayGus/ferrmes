@@ -8,7 +8,7 @@ use std::{
 use futures_util::future::BoxFuture;
 
 use crate::{
-    Args, Error, Object, Result, Table, Val, World,
+    Args, Dict, Error, Object, Result, Table, Val, World,
     enumeration::{Members, not_valid},
     function::{Bound, Function},
     hermes::{self, ClassText, FieldText, Kind, RecordText},
@@ -119,6 +119,21 @@ impl Class {
         (kind == Kind::Property && !function.is_null()).then(|| world.read(function))
     }
 
+    /// An object in the class that reads and writes the field of its objects, see `__get__` in Python.
+    pub(crate) fn descriptor(
+        self: &Arc<Self>,
+        name: &str,
+        method: &str,
+        world: &World,
+    ) -> Option<Val> {
+        let (_, kind) = self.owner(name, world)?;
+        let value = (kind == Kind::Value).then(|| self.value(name, world))??;
+        let has = value
+            .as_object::<Instance>()
+            .is_some_and(|value| value.class.has(method, world));
+        has.then_some(value)
+    }
+
     /// The value with this name in the class or in one that it comes from.
     fn value(self: &Arc<Self>, name: &str, world: &World) -> Option<Val> {
         let (owner, _) = self.owner(name, world)?;
@@ -192,7 +207,8 @@ impl Class {
 /// An object of a class of Hermes.
 pub(crate) struct Instance {
     pub(crate) class: Arc<Class>,
-    fields: Mutex<Table>,
+    /// Its `__dict__`.
+    fields: Arc<Dict>,
     /// The content of an object whose class comes from `dict`, `list` or a class of a library.
     pub(crate) content: Mutex<Option<Val>>,
 }
@@ -201,13 +217,13 @@ impl Instance {
     pub(crate) fn empty(class: &Arc<Class>) -> Arc<Self> {
         Arc::new(Self {
             class: Arc::clone(class),
-            fields: Mutex::default(),
+            fields: Arc::default(),
             content: Mutex::default(),
         })
     }
 
     pub(crate) fn fields(&self) -> std::sync::MutexGuard<'_, Table> {
-        lock(&self.fields)
+        self.fields.items()
     }
 
     pub(crate) fn field(&self, name: &str) -> Option<Val> {
@@ -268,6 +284,11 @@ impl Object for Instance {
                     .await
                     .map(Some);
             }
+            if let Some(field) = self.class.descriptor(name, "__get__", world) {
+                let class = Val::object(ClassObject(Arc::clone(&self.class)));
+                let args = Args::new([Val::Object(self), class]);
+                return world.call(&field, "__get__", args).await.map(Some);
+            }
             if let Some(value) = self.field(name) {
                 return Ok(Some(value));
             }
@@ -299,14 +320,7 @@ impl Object for Instance {
             }
             match name {
                 "__class__" => return Ok(Some(Val::object(ClassObject(Arc::clone(&self.class))))),
-                "__dict__" => {
-                    let fields = self
-                        .fields()
-                        .iter()
-                        .map(|(name, value)| (name.0.clone(), value.clone()))
-                        .collect();
-                    return Ok(Some(fields));
-                }
+                "__dict__" => return Ok(Some(Val::Dict(Arc::clone(&self.fields)))),
                 "_fields" => {
                     return Ok(Some(Val::tuple(
                         self.class

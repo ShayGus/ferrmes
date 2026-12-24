@@ -19,7 +19,7 @@ use tokio::{
 };
 
 use crate::{
-    Args, Context, Error, Names, Native, Object, Result, Table, Val, World,
+    Args, Context, Dict, Error, Names, Native, Object, Result, Val, World,
     asyncio::seconds,
     builtins::{class, work},
     classes::Instance,
@@ -386,6 +386,53 @@ impl Object for Gate {
     }
 }
 
+const NAMED_LOCK: &str = "persistence.core.io_guard:MemoryLock";
+
+/// `persistence.core.io_guard.MemoryLock`: a lock with a name, around another lock. The one of Hermes also writes down
+/// who has it, for a test that looks for slow work under a lock.
+struct NamedLock {
+    name: String,
+    inner: Val,
+}
+
+impl Object for NamedLock {
+    fn class(&self) -> &'static str {
+        NAMED_LOCK
+    }
+
+    fn get(&self, name: &str) -> Option<Val> {
+        match name {
+            "name" => Some(self.name.as_str().into()),
+            "_inner" => Some(self.inner.clone()),
+            _ => None,
+        }
+    }
+
+    fn has(&self, name: &str) -> bool {
+        ["__enter__", "__exit__", "acquire", "locked", "release"].contains(&name)
+    }
+
+    fn repr(&self) -> Option<String> {
+        Some(format!("<MemoryLock {} {}>", self.name, self.inner.repr()))
+    }
+
+    fn call<'a>(
+        self: Arc<Self>,
+        name: &'a str,
+        args: Args,
+        world: &'a World,
+    ) -> BoxFuture<'a, Result> {
+        Box::pin(async move {
+            match name {
+                "__enter__" => world.call(&self.inner, "acquire", args).await,
+                "__exit__" => world.call(&self.inner, "release", Args::default()).await,
+                "acquire" | "locked" | "release" => world.call(&self.inner, name, args).await,
+                _ => world.common(&Val::Object(self), name, args).await,
+            }
+        })
+    }
+}
+
 /// `threading.RLock`: the thread that has it can take it again.
 #[derive(Default)]
 struct OwnGate {
@@ -617,9 +664,16 @@ impl Object for Condition {
     }
 }
 
-/// `threading.local`.
+/// `threading.local`: each thread has its own `__dict__`.
 #[derive(Default)]
-struct Local(Mutex<HashMap<u64, Table>>);
+struct Local(Mutex<HashMap<u64, Arc<Dict>>>);
+
+impl Local {
+    fn own(&self) -> Arc<Dict> {
+        let mut all = lock(&self.0);
+        Arc::clone(all.entry(task::here().thread).or_default())
+    }
+}
 
 impl Object for Local {
     fn class(&self) -> &'static str {
@@ -627,31 +681,21 @@ impl Object for Local {
     }
 
     fn get(&self, name: &str) -> Option<Val> {
-        let all = lock(&self.0);
-        let own = all.get(&task::here().thread);
+        let own = self.own();
         if name == "__dict__" {
-            let own = own
-                .into_iter()
-                .flatten()
-                .map(|(name, value)| (name.0.clone(), value.clone()));
-            return Some(own.collect());
+            return Some(Val::Dict(own));
         }
-        of_name(own?, name).cloned()
+        of_name(&own.items(), name).cloned()
     }
 
     fn set(&self, name: &str, value: Val) -> bool {
-        lock(&self.0)
-            .entry(task::here().thread)
-            .or_default()
-            .insert(name.into(), value);
+        self.own().put(name, value);
         true
     }
 
     fn remove(&self, name: &str) -> bool {
         let key = crate::Key::from(name);
-        lock(&self.0)
-            .get_mut(&task::here().thread)
-            .is_some_and(|own| own.shift_remove(&key).is_some())
+        self.own().items().shift_remove(&key).is_some()
     }
 }
 
@@ -866,6 +910,15 @@ fn main_thread() -> Val {
 }
 
 pub(crate) const NAMES: Names = &[
+    (
+        NAMED_LOCK,
+        class!([], |args, _| {
+            let name = args.text(0, "name")?.to_owned();
+            let inner = args.get(1, "inner").cloned();
+            let inner = inner.unwrap_or_else(|| Gate::of("threading:Lock", 1));
+            Ok(Val::object(NamedLock { name, inner }))
+        }),
+    ),
     (
         "threading:Lock",
         class!([], |_, _| Ok(Gate::of("threading:Lock", 1))),

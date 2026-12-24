@@ -157,9 +157,13 @@ impl Socket {
     }
 }
 
-/// The socket of a connection on this computer that somebody else reads and writes.
-pub(crate) fn of_connection(file: OwnedFd) -> Val {
-    Val::object(Socket::new(file, libc::AF_UNIX, libc::SOCK_STREAM, 0))
+/// The object for a socket that is open already.
+pub(crate) fn of_file(file: OwnedFd) -> Result<Val> {
+    let known = SockRef::from(&file);
+    let family = known.domain().here()?.into();
+    let (kind, protocol) = (known.r#type().here()?, known.protocol().here()?);
+    let protocol = protocol.map_or(0, i32::from);
+    Ok(Val::object(Socket::new(file, family, kind.into(), protocol)))
 }
 
 /// Waits until the system can read or write.
@@ -314,7 +318,7 @@ fn shown(address: &SockAddr) -> Val {
         .into()
 }
 
-fn tuple_of(address: SocketAddr) -> Val {
+pub(crate) fn tuple_of(address: SocketAddr) -> Val {
     let port = Val::Int(address.port().into());
     match address {
         SocketAddr::V4(address) => Val::tuple([address.ip().to_string().into(), port]),

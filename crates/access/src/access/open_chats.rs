@@ -265,14 +265,14 @@ pub(super) const RULES: &[Rule] = &[
         "gateway.session_routing_state:_StateField.__get__",
         &["name"],
         |call| {
+            let Some(store) = Live::optional(&call, "obj") else {
+                return Some(Answer::from(json!(Object::argument("self"))));
+            };
             let name: String = call.need("name")?;
-            match Live::optional(&call, "obj") {
-                Some(owner) => owner
-                    .child(&format!("_state.{name}"))
-                    .await
-                    .map(|part| json!(part)),
-                None => Ok(json!(Object::argument("self"))),
-            }
+            store
+                .child(&format!("_state.{name}"))
+                .await
+                .map(|value| json!(value))
         }
     ),
     function!(

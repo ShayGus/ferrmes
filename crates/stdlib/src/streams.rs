@@ -1,473 +1,578 @@
-//! `asyncio.start_unix_server` and its streams. tokio has the sockets, and this gives them the names of Python.
+//! `asyncio.start_server`, `asyncio.start_unix_server`, `asyncio.open_connection` and their streams.
 
 use std::{
-    fs, io,
-    os::{fd::AsFd, unix::fs::FileTypeExt},
-    path::{Path, PathBuf},
-    sync::{Arc, Mutex},
-    time::Duration,
+    io,
+    net::SocketAddr,
+    os::fd::{AsFd, OwnedFd},
+    path::PathBuf,
 };
 
-use ferrmes_objects::{Args, Context, Error, Names, Native, Object, Result, Val, World};
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::{
-        UnixListener, UnixStream,
-        unix::{OwnedReadHalf, OwnedWriteHalf},
-    },
-    sync::{Mutex as AsyncMutex, mpsc, watch},
-    task::AbortHandle,
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+    net::{TcpListener, TcpStream, UnixListener, UnixStream},
+    sync::{Mutex as Waiting, mpsc, watch},
+    task::JoinHandle,
 };
 
-use crate::{
-    arguments::{Arguments, int_of, lock, text_of},
-    errors::{InPython, io_error, os_error, os_error_as, type_error, value_error},
-    forms::{class, later, quick, quickly},
-    socket,
-};
+use crate::{errors::InPython, prelude::*, socket};
 
-/// The longest line of a reader, unless the caller gives another number.
-const LIMIT: usize = 64 * 1024;
+/// The most bytes that `readline` takes, as in Python.
+const LIMIT: usize = 1 << 16;
+const READER: &str = "asyncio.streams:StreamReader";
+const WRITER: &str = "asyncio.streams:StreamWriter";
+const SERVER: &str = "asyncio.base_events:Server";
 
-/// So much can wait for the other side before `drain` waits too.
-const HIGH: usize = 64 * 1024;
+/// `asyncio.StreamReader`. The bytes that came stay here when somebody ends a call that waits.
+struct Reader {
+    source: Waiting<Source>,
+    limit: usize,
+}
 
-// The server.
+struct Source {
+    stream: Box<dyn AsyncRead + Send + Unpin>,
+    came: Vec<u8>,
+    is_at_end: bool,
+}
 
-/// The server of `asyncio.start_unix_server`.
+impl Source {
+    /// Waits for more bytes. `false` means that no more come.
+    async fn more(&mut self) -> Result<bool> {
+        if !self.is_at_end {
+            self.is_at_end = self.stream.read_buf(&mut self.came).await.here()? == 0;
+        }
+        Ok(!self.is_at_end)
+    }
+
+    fn take(&mut self, length: usize) -> Vec<u8> {
+        let rest = self.came.split_off(length.min(self.came.len()));
+        std::mem::replace(&mut self.came, rest)
+    }
+
+    /// Everything up to the mark, and the mark.
+    async fn until(&mut self, mark: &[u8], limit: usize) -> Result<Vec<u8>> {
+        loop {
+            let place = self
+                .came
+                .windows(mark.len())
+                .position(|part| part == mark)
+                .map(|place| place + mark.len());
+            match place {
+                Some(end) if end - mark.len() > limit => {
+                    let text = "Separator is found, but chunk is longer than limit";
+                    return Err(too_long(text, end));
+                }
+                Some(end) => return Ok(self.take(end)),
+                None if self.came.len() > limit + mark.len() => {
+                    let text = "Separator is not found, and chunk exceed the limit";
+                    return Err(too_long(text, self.came.len()));
+                }
+                None => {}
+            }
+            if !self.more().await? {
+                let rest = self.take(usize::MAX);
+                return Err(incomplete(rest, None));
+            }
+        }
+    }
+}
+
+fn too_long(text: &str, consumed: usize) -> Error {
+    Error::new("asyncio.exceptions:LimitOverrunError", text).with("consumed", consumed)
+}
+
+fn incomplete(partial: Vec<u8>, expected: Option<usize>) -> Error {
+    let wanted = expected.map_or_else(|| "undefined".to_owned(), |number| number.to_string());
+    let text = format!(
+        "{} bytes read on a total of {wanted} expected bytes",
+        partial.len()
+    );
+    Error::new("asyncio.exceptions:IncompleteReadError", text)
+        .with("partial", partial)
+        .with("expected", expected.map_or(Val::None, Val::from))
+}
+
+impl Object for Reader {
+    fn class(&self) -> &'static str {
+        READER
+    }
+}
+
+impl Reader {
+    fn new(stream: impl AsyncRead + Send + Unpin + 'static, limit: usize) -> Val {
+        let source = Source {
+            stream: Box::new(stream),
+            came: Vec::new(),
+            is_at_end: false,
+        };
+        Val::object(Self {
+            source: Waiting::new(source),
+            limit,
+        })
+    }
+
+    async fn read_line(&self) -> Result<Vec<u8>> {
+        let mut source = self.source.lock().await;
+        match source.until(b"\n", self.limit).await {
+            Err(error) if error.class() == "asyncio.exceptions:IncompleteReadError" => Ok(error
+                .field("partial")
+                .and_then(|rest| rest.bytes().map(<[u8]>::to_vec))
+                .unwrap_or_default()),
+            Err(error) if error.class() == "asyncio.exceptions:LimitOverrunError" => {
+                source.came.clear();
+                Err(value_error(error.to_string()))
+            }
+            done => done,
+        }
+    }
+
+    async fn read(&self, length: Option<usize>) -> Result<Vec<u8>> {
+        let mut source = self.source.lock().await;
+        match length {
+            Some(0) => {}
+            Some(_) if !source.came.is_empty() => {}
+            Some(_) => {
+                source.more().await?;
+            }
+            None => while source.more().await? {},
+        }
+        Ok(source.take(length.unwrap_or(usize::MAX)))
+    }
+
+    async fn read_exactly(&self, length: usize) -> Result<Vec<u8>> {
+        let mut source = self.source.lock().await;
+        while source.came.len() < length {
+            if !source.more().await? {
+                return Err(incomplete(source.take(usize::MAX), Some(length)));
+            }
+        }
+        Ok(source.take(length))
+    }
+}
+
+/// What the task behind a writer has to do.
+enum Work {
+    Bytes(Vec<u8>),
+    /// No more bytes come, but the other side can still answer.
+    End,
+}
+
+/// `asyncio.StreamWriter`. `write` never waits: a task sends the bytes.
+struct Writer {
+    work: Mutex<Option<mpsc::UnboundedSender<Work>>>,
+    /// How many bytes were given, and how many of them left.
+    given: Mutex<usize>,
+    left: watch::Receiver<Progress>,
+    socket: Val,
+    peer: Val,
+    own: Val,
+}
+
+#[derive(Clone, Default)]
+struct Progress {
+    bytes: usize,
+    error: Option<Error>,
+    is_closed: bool,
+}
+
+impl Object for Writer {
+    fn class(&self) -> &'static str {
+        WRITER
+    }
+}
+
+impl Writer {
+    fn new(
+        mut stream: impl AsyncWrite + Send + Unpin + 'static,
+        socket: Val,
+        peer: Val,
+        own: Val,
+    ) -> Val {
+        let (sender, mut work) = mpsc::unbounded_channel();
+        let (progress, left) = watch::channel(Progress::default());
+        tokio::spawn(async move {
+            while let Some(part) = work.recv().await {
+                let done = match &part {
+                    Work::Bytes(bytes) => stream.write_all(bytes).await,
+                    Work::End => stream.shutdown().await,
+                };
+                progress.send_modify(|progress| match done.here() {
+                    Ok(()) => {
+                        if let Work::Bytes(bytes) = part {
+                            progress.bytes += bytes.len();
+                        }
+                    }
+                    Err(error) => {
+                        progress.error.get_or_insert(error);
+                    }
+                });
+            }
+            stream.shutdown().await.ok();
+            progress.send_modify(|progress| progress.is_closed = true);
+        });
+        Val::object(Self {
+            work: Mutex::new(Some(sender)),
+            given: Mutex::default(),
+            left,
+            socket,
+            peer,
+            own,
+        })
+    }
+
+    fn send(&self, work: Work) {
+        if let Work::Bytes(bytes) = &work {
+            *lock(&self.given) += bytes.len();
+        }
+        if let Some(sender) = &*lock(&self.work) {
+            sender.send(work).ok();
+        }
+    }
+
+    async fn wait(&self, is_done: impl Fn(&Progress) -> bool) -> Result<()> {
+        let mut left = self.left.clone();
+        let progress = left
+            .wait_for(|progress| progress.error.is_some() || is_done(progress))
+            .await;
+        let error = progress.ok().and_then(|progress| progress.error.clone());
+        error.map_or(Ok(()), Err)
+    }
+
+    async fn drain(&self) -> Result<()> {
+        let given = *lock(&self.given);
+        self.wait(|progress| progress.is_closed || progress.bytes >= given)
+            .await
+    }
+
+    fn extra(&self, name: &str) -> Option<Val> {
+        match name {
+            "socket" => Some(self.socket.clone()),
+            "peername" => Some(self.peer.clone()),
+            "sockname" => Some(self.own.clone()),
+            _ => None,
+        }
+    }
+}
+
+fn bytes_of(args: &Args) -> Result<Vec<u8>> {
+    let value = args.need(1, "data")?;
+    value
+        .bytes()
+        .map(<[u8]>::to_vec)
+        .ok_or_else(|| type_error("data argument must be a bytes-like object".to_owned()))
+}
+
+/// `asyncio.Server`.
 struct Server {
-    listen: AbortHandle,
-    /// The file of the socket, when `close` has to remove it.
-    file: Mutex<Option<PathBuf>>,
-    /// The number of open connections, and whether the server is closed.
-    state: watch::Sender<(usize, bool)>,
+    sockets: Mutex<Vec<Val>>,
+    listeners: Mutex<Vec<JoinHandle<()>>>,
+    is_closed: watch::Sender<bool>,
+    /// The file of a Unix socket that goes away with the server.
+    file: Option<PathBuf>,
 }
 
 impl Object for Server {
     fn class(&self) -> &'static str {
-        "asyncio.base_events:Server"
+        SERVER
+    }
+
+    fn get(&self, name: &str) -> Option<Val> {
+        (name == "sockets").then(|| Val::tuple(lock(&self.sockets).clone()))
     }
 }
 
 impl Server {
     fn close(&self) {
-        self.listen.abort();
-        self.state.send_modify(|(_, is_closed)| *is_closed = true);
-        if let Some(file) = lock(&self.file).take()
-            && let Err(error) = fs::remove_file(&file)
-        {
-            tracing::debug!(%error, file = %file.display(), "the socket is not there any more");
+        for listener in lock(&self.listeners).drain(..) {
+            listener.abort();
         }
-    }
-
-    async fn wait_closed(&self) {
-        let mut state = self.state.subscribe();
-        // The sender is in this object, so an error cannot come.
-        drop(
-            state
-                .wait_for(|(open, is_closed)| *is_closed && *open == 0)
-                .await,
-        );
+        lock(&self.sockets).clear();
+        if !self.is_closed.send_replace(true)
+            && let Some(file) = &self.file
+        {
+            std::fs::remove_file(file).ok();
+        }
     }
 }
 
 impl Drop for Server {
     fn drop(&mut self) {
-        self.close();
+        for listener in lock(&self.listeners).drain(..) {
+            listener.abort();
+        }
     }
 }
 
-/// `start_unix_server(client_connected_cb, path, *, limit, cleanup_socket)`
-async fn start_unix_server(args: Args, world: World) -> Result {
-    let connected = args.given(0, "client_connected_cb").cloned();
-    let connected = connected.ok_or_else(|| type_error("a server needs a function"))?;
-    let path = args.path(1, "path")?;
-    let option = |name: &str| args.given(usize::MAX, name);
-    let limit = option("limit")
-        .and_then(int_of)
+/// A connection that came or that the gateway opened.
+trait Connection: AsyncRead + AsyncWrite + Send + Unpin + Sized + 'static {
+    fn socket(&self) -> Result<Val>;
+
+    fn places(&self) -> (Val, Val);
+
+    fn streams(self, limit: usize) -> Result<[Val; 2]> {
+        let (socket, (own, peer)) = (self.socket()?, self.places());
+        let (read, write) = tokio::io::split(self);
+        Ok([
+            Reader::new(read, limit),
+            Writer::new(write, socket, peer, own),
+        ])
+    }
+}
+
+/// A second number for the same open file.
+fn copy(file: &impl AsFd) -> Result<OwnedFd> {
+    file.as_fd().try_clone_to_owned().here()
+}
+
+impl Connection for UnixStream {
+    fn socket(&self) -> Result<Val> {
+        socket::of_file(copy(self)?)
+    }
+
+    fn places(&self) -> (Val, Val) {
+        let name = |address: io::Result<tokio::net::unix::SocketAddr>| {
+            let address = address.ok();
+            let path = address.as_ref().and_then(|address| address.as_pathname());
+            Val::from(path.map_or_else(String::new, |path| path.to_string_lossy().into_owned()))
+        };
+        (name(self.local_addr()), name(self.peer_addr()))
+    }
+}
+
+impl Connection for TcpStream {
+    fn socket(&self) -> Result<Val> {
+        socket::of_file(copy(self)?)
+    }
+
+    fn places(&self) -> (Val, Val) {
+        let name = |address: io::Result<SocketAddr>| address.map_or(Val::None, socket::tuple_of);
+        (name(self.local_addr()), name(self.peer_addr()))
+    }
+}
+
+/// Gives a connection to the function of Hermes, which can be `async`.
+fn begin(connection: impl Connection, function: &Val, limit: usize, world: &World) {
+    let (function, own) = (function.clone(), world.clone());
+    world.start_on_loop(async move {
+        let streams = connection.streams(limit)?;
+        let done = own.run(&function, Args::new(streams)).await;
+        if let Err(error) = &done
+            && error.class() != "asyncio.exceptions:CancelledError"
+        {
+            tracing::error!(
+                target: "asyncio",
+                "Unhandled exception in client_connected_cb: {error}"
+            );
+        }
+        done
+    });
+}
+
+fn limit_of(args: &Args) -> Result<usize> {
+    let limit = args.whole(usize::MAX, "limit")?;
+    Ok(limit
         .and_then(|limit| usize::try_from(limit).ok())
-        .unwrap_or(LIMIT);
-    let is_removed = option("cleanup_socket").is_none_or(Val::is_true);
-    remove_old(&path);
-    let listener = UnixListener::bind(&path).map_err(|error| refused(&error, &path))?;
-    let state = watch::Sender::new((0, false));
-    let (own, context) = (state.clone(), Context::copy());
-    let listen = tokio::spawn(async move {
+        .unwrap_or(LIMIT))
+}
+
+fn server(sockets: Vec<Val>, listeners: Vec<JoinHandle<()>>, file: Option<PathBuf>) -> Val {
+    Val::object(Server {
+        sockets: Mutex::new(sockets),
+        listeners: Mutex::new(listeners),
+        is_closed: watch::Sender::new(false),
+        file,
+    })
+}
+
+/// How long the server waits when the computer has no place for one more connection, as in Python.
+const NO_PLACE: std::time::Duration = std::time::Duration::from_secs(1);
+
+async fn start_unix_server(args: Args, world: World) -> Result {
+    let function = args.need(0, "client_connected_cb")?.clone();
+    let limit = limit_of(&args)?;
+    let path = args.path(1, "path")?;
+    // An old socket with this name goes away, as in Python. Another file stays, and then `bind` fails.
+    if let Ok(known) = std::fs::symlink_metadata(&path)
+        && std::os::unix::fs::FileTypeExt::is_socket(&known.file_type())
+    {
+        std::fs::remove_file(&path).here()?;
+    }
+    let listener = UnixListener::bind(&path).map_err(|error| match error.kind() {
+        io::ErrorKind::AddrInUse => {
+            let text = format!("Address {} is already in use", Val::from(path.to_string_lossy().as_ref()).repr());
+            Error::with_args("builtins:OSError", vec![rustix::io::Errno::ADDRINUSE.raw_os_error().into(), text.into()])
+        }
+        _ => io_error(&error, &[]),
+    })?;
+    let own = socket::of_file(copy(&listener)?)?;
+    let task = tokio::spawn(async move {
         loop {
             match listener.accept().await {
-                Ok((stream, _)) => {
-                    own.send_modify(|(open, _)| *open += 1);
-                    let end = own.clone();
-                    let (reader, writer) = streams(stream, limit, move || {
-                        end.send_modify(|(open, _)| *open -= 1);
-                    });
-                    let (own, connected) = (world.clone(), connected.clone());
-                    let work = async move {
-                        let streams = Args::new([Val::Object(reader), Val::Object(writer.clone())]);
-                        let done = own.run(&connected, streams).await;
-                        if let Err(error) = &done {
-                            tracing::error!(%error, "Unhandled exception in client_connected_cb");
-                            writer.close();
-                        }
-                        done
-                    };
-                    Arc::clone(&context).sync_scope(|| world.start_on_loop(work));
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "a server did not get a connection");
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                }
+                Ok((stream, _)) => begin(stream, &function, limit, &world),
+                Err(_) => tokio::time::sleep(NO_PLACE).await,
             }
         }
     });
-    Ok(Val::object(Server {
-        listen: listen.abort_handle(),
-        file: Mutex::new(is_removed.then_some(path)),
-        state,
-    }))
+    let file = args.flag(usize::MAX, "cleanup_socket", true).then_some(path);
+    Ok(server(vec![own], vec![task], file))
 }
 
-/// A socket of an earlier server at this place. Python removes it too, and all other errors come from `bind`.
-fn remove_old(path: &Path) {
-    let is_socket = |file: fs::Metadata| file.file_type().is_socket();
-    if fs::metadata(path).is_ok_and(is_socket) {
-        fs::remove_file(path).ok();
+async fn start_server(args: Args, world: World) -> Result {
+    let function = args.need(0, "client_connected_cb")?.clone();
+    let limit = limit_of(&args)?;
+    if args.named("ssl").is_some() {
+        return Err(Error::new(
+            "builtins:NotImplementedError",
+            "a server with TLS is not in Rust yet",
+        ));
     }
-}
-
-fn refused(error: &io::Error, path: &Path) -> Error {
-    if error.kind() == io::ErrorKind::AddrInUse {
-        let path = Val::from(path.to_string_lossy().into_owned());
-        let text = format!("Address {} is already in use", path.repr());
-        let number = error.raw_os_error().unwrap_or_default();
-        return os_error_as("builtins:OSError", number, text, &[]);
-    }
-    io_error(error, &[])
-}
-
-// The streams.
-
-/// `asyncio.StreamReader`
-struct Reader {
-    stream: AsyncMutex<Input>,
-    limit: usize,
-}
-
-struct Input {
-    half: OwnedReadHalf,
-    /// What came and nobody read yet. It stays here when somebody stops to wait for a line.
-    kept: Vec<u8>,
-    is_ended: bool,
-}
-
-/// `asyncio.StreamWriter`
-struct Writer {
-    /// `None` after `close`.
-    bytes: Mutex<Option<mpsc::UnboundedSender<Vec<u8>>>>,
-    /// What the other side did not take yet, and the error or the end of the connection.
-    state: watch::Sender<Sent>,
-    socket: Val,
-}
-
-#[derive(Default)]
-struct Sent {
-    waiting: usize,
-    error: Option<i32>,
-    is_ended: bool,
-}
-
-impl Object for Reader {
-    fn class(&self) -> &'static str {
-        "asyncio.streams:StreamReader"
-    }
-}
-
-impl Object for Writer {
-    fn class(&self) -> &'static str {
-        "asyncio.streams:StreamWriter"
-    }
-}
-
-fn streams(
-    stream: UnixStream,
-    limit: usize,
-    at_end: impl FnOnce() + Send + 'static,
-) -> (Arc<Reader>, Arc<Writer>) {
-    let socket = stream.as_fd().try_clone_to_owned();
-    let socket = socket.map_or(Val::None, socket::of_connection);
-    let (half, mut output) = stream.into_split();
-    let (bytes, mut waiting) = mpsc::unbounded_channel::<Vec<u8>>();
-    let state = watch::Sender::new(Sent::default());
-    let own = state.clone();
-    tokio::spawn(async move {
-        while let Some(bytes) = waiting.recv().await {
-            if let Err(error) = output.write_all(&bytes).await {
-                own.send_modify(|sent| sent.error = error.raw_os_error().or(Some(0)));
-                break;
-            }
-            own.send_modify(|sent| sent.waiting -= bytes.len());
-        }
-        end(output).await;
-        own.send_modify(|sent| sent.is_ended = true);
-        at_end();
-    });
-    let reader = Reader {
-        stream: AsyncMutex::new(Input {
-            half,
-            kept: Vec::new(),
-            is_ended: false,
-        }),
-        limit,
-    };
-    let writer = Writer {
-        bytes: Mutex::new(Some(bytes)),
-        state,
-        socket,
-    };
-    (Arc::new(reader), Arc::new(writer))
-}
-
-async fn end(mut output: OwnedWriteHalf) {
-    if let Err(error) = output.shutdown().await {
-        tracing::debug!(%error, "the other side is gone");
-    }
-}
-
-impl Input {
-    /// Reads more. Without more, it is at its end.
-    async fn more(&mut self) -> Result<()> {
-        let count = self.half.read_buf(&mut self.kept).await.here()?;
-        self.is_ended = count == 0;
-        Ok(())
-    }
-
-    fn take(&mut self, count: usize) -> Val {
-        let rest = self.kept.split_off(count.min(self.kept.len()));
-        std::mem::replace(&mut self.kept, rest).into()
-    }
-}
-
-impl Reader {
-    async fn line(&self) -> Result {
-        let mut stream = self.stream.lock().await;
-        let mut seen = 0;
-        loop {
-            let new = stream.kept.iter().skip(seen);
-            if let Some(end) = new.copied().position(|byte| byte == b'\n') {
-                let end = seen + end;
-                if end <= self.limit {
-                    return Ok(stream.take(end + 1));
+    let port = u16::try_from(args.whole(2, "port")?.unwrap_or_default())
+        .map_err(|_| Error::new("builtins:OverflowError", "port must be 0-65535."))?;
+    let host = args.maybe_text(1, "host").filter(|host| !host.is_empty());
+    let hosts = host.map_or_else(|| vec!["0.0.0.0".to_owned(), "::".to_owned()], |host| vec![host]);
+    let (mut sockets, mut tasks) = (Vec::new(), Vec::new());
+    for host in hosts {
+        let listener = TcpListener::bind((host.as_str(), port)).await.here()?;
+        sockets.push(socket::of_file(copy(&listener)?)?);
+        let (function, world) = (function.clone(), world.clone());
+        tasks.push(tokio::spawn(async move {
+            loop {
+                match listener.accept().await {
+                    Ok((stream, _)) => begin(stream, &function, limit, &world),
+                    Err(_) => tokio::time::sleep(NO_PLACE).await,
                 }
-                stream.take(end + 1);
-                let text = "Separator is found, but chunk is longer than limit";
-                return Err(value_error(text));
             }
-            seen = stream.kept.len();
-            if seen > self.limit {
-                stream.kept.clear();
-                let text = "Separator is not found, and chunk exceed the limit";
-                return Err(value_error(text));
-            }
-            if stream.is_ended {
-                return Ok(stream.take(seen));
-            }
-            stream.more().await?;
-        }
+        }));
     }
-
-    /// `read(n=-1)`: what is there, at most this many bytes, or all up to the end.
-    async fn read(&self, count: Option<usize>) -> Result {
-        let mut stream = self.stream.lock().await;
-        while !stream.is_ended && (count.is_none() || stream.kept.is_empty()) && count != Some(0) {
-            stream.more().await?;
-        }
-        Ok(stream.take(count.unwrap_or(usize::MAX)))
-    }
-
-    async fn exactly(&self, count: usize) -> Result {
-        let mut stream = self.stream.lock().await;
-        while !stream.is_ended && stream.kept.len() < count {
-            stream.more().await?;
-        }
-        if stream.kept.len() >= count {
-            return Ok(stream.take(count));
-        }
-        let partial = stream.take(count);
-        let text = format!(
-            "{} bytes read on a total of {count} expected bytes",
-            partial.bytes().map_or(0, <[u8]>::len)
-        );
-        let error = Error::new("asyncio.exceptions:IncompleteReadError", text);
-        let expected = i64::try_from(count).unwrap_or(i64::MAX);
-        Err(error
-            .with("partial", partial)
-            .with("expected", Val::Int(expected.into())))
-    }
+    Ok(server(sockets, tasks, None))
 }
 
-impl Writer {
-    fn write(&self, bytes: &[u8]) {
-        self.state.send_modify(|sent| sent.waiting += bytes.len());
-        if let Some(sender) = &*lock(&self.bytes) {
-            // Without a connection, `drain` gives the error.
-            sender.send(bytes.to_vec()).ok();
-        }
-    }
-
-    fn close(&self) {
-        lock(&self.bytes).take();
-    }
-
-    async fn drain(&self) -> Result<()> {
-        let mut state = self.state.subscribe();
-        let sent = state.wait_for(|sent| sent.is_ended || sent.waiting <= HIGH);
-        let error = sent.await.ok().and_then(|sent| {
-            let lost = sent.is_ended && sent.waiting > 0;
-            sent.error.or(lost.then_some(0))
-        });
-        match error {
-            None => Ok(()),
-            Some(0) => {
-                let class = "builtins:ConnectionResetError";
-                Err(Error::new(class, "Connection lost"))
-            }
-            Some(number) => Err(os_error(number, &[])),
-        }
-    }
-
-    async fn wait_closed(&self) {
-        let mut state = self.state.subscribe();
-        drop(state.wait_for(|sent| sent.is_ended).await);
-    }
-
-    fn extra(&self, args: &Args) -> Val {
-        let name = args.given(1, "name").and_then(text_of);
-        match name.as_deref() {
-            Some("socket") => self.socket.clone(),
-            Some("peername" | "sockname") => String::new().into(),
-            _ => args.given(2, "default").cloned().unwrap_or_default(),
-        }
-    }
+async fn open_unix_connection(args: Args, _: World) -> Result {
+    let stream = UnixStream::connect(args.path(0, "path")?).await.here()?;
+    Ok(Val::tuple(stream.streams(limit_of(&args)?)?))
 }
 
-fn count(args: &Args) -> Result<Option<usize>> {
-    Ok(args
-        .whole(1, "n")?
-        .and_then(|count| usize::try_from(count).ok()))
+/// One place of a connection: its reader and its writer.
+fn number(args: &Args, place: usize, name: &str) -> Result<Option<usize>> {
+    let number = args.whole(place, name)?;
+    // `-1` means everything.
+    Ok(number.and_then(|number| usize::try_from(number).ok()))
 }
 
-fn bytes_of(args: &Args) -> Result<&[u8]> {
-    let bytes = args.given(1, "data").and_then(Val::bytes);
-    bytes.ok_or_else(|| type_error("data argument must be a bytes-like object"))
-}
-
-fn never(name: &str) -> Error {
-    type_error(format!("only a server makes a {name}"))
-}
-
-pub(crate) const NAMES: Names = &[
+pub(crate) static NAMES: Names = &[
     ("asyncio:start_unix_server", later!(start_unix_server)),
-    (
-        "asyncio.streams:start_unix_server",
-        Native::Same("asyncio:start_unix_server"),
-    ),
-    (
-        "asyncio.base_events:Server",
-        class!(&[], quickly!(|_: &Args| Err::<Val, _>(never("Server")))),
-    ),
-    (
-        "asyncio.base_events:Server.close",
-        quick!(|args: &Args| args.me::<Server>().map(|server| server.close())),
-    ),
-    (
-        "asyncio.base_events:Server.is_serving",
-        quick!(|args: &Args| args.me::<Server>().map(|server| !server.state.borrow().1)),
-    ),
-    (
-        "asyncio.base_events:Server.wait_closed",
-        later!(async |args: Args, _: World| {
-            args.me::<Server>()?.wait_closed().await;
-            Ok(())
-        }),
-    ),
-    (
-        "asyncio.streams:StreamReader",
-        class!(
-            &[],
-            quickly!(|_: &Args| Err::<Val, _>(never("StreamReader")))
-        ),
-    ),
-    (
-        "asyncio:StreamReader",
-        Native::Same("asyncio.streams:StreamReader"),
-    ),
+    ("asyncio:start_server", later!(start_server)),
+    ("asyncio:open_unix_connection", later!(open_unix_connection)),
+    ("asyncio:StreamReader", Native::Same(READER)),
+    ("asyncio:StreamWriter", Native::Same(WRITER)),
+    ("asyncio:IncompleteReadError", Native::Same("asyncio.exceptions:IncompleteReadError")),
+    ("asyncio.exceptions:IncompleteReadError", Native::Error(&["builtins:EOFError"])),
+    ("asyncio:LimitOverrunError", Native::Same("asyncio.exceptions:LimitOverrunError")),
+    ("asyncio.exceptions:LimitOverrunError", Native::Error(&[])),
     (
         "asyncio.streams:StreamReader.readline",
-        later!(async |args: Args, _: World| args.me::<Reader>()?.line().await),
+        later!(|args: Args, _| async move { args.me::<Reader>()?.read_line().await }),
     ),
     (
         "asyncio.streams:StreamReader.read",
-        later!(async |args: Args, _: World| args.me::<Reader>()?.read(count(&args)?).await),
+        later!(|args: Args, _| async move {
+            args.me::<Reader>()?.read(number(&args, 1, "n")?).await
+        }),
     ),
     (
         "asyncio.streams:StreamReader.readexactly",
-        later!(async |args: Args, _: World| {
-            let count = count(&args)?;
-            let count =
-                count.ok_or_else(|| value_error("readexactly size can not be less than zero"))?;
-            args.me::<Reader>()?.exactly(count).await
+        later!(|args: Args, _| async move {
+            let length = number(&args, 1, "n")?.unwrap_or_default();
+            args.me::<Reader>()?.read_exactly(length).await
+        }),
+    ),
+    (
+        "asyncio.streams:StreamReader.readuntil",
+        later!(|args: Args, _| async move {
+            let own = args.me::<Reader>()?;
+            let mark = args.given(1, "separator").and_then(|mark| mark.bytes().map(<[u8]>::to_vec));
+            let mark = mark.unwrap_or_else(|| b"\n".to_vec());
+            own.source.lock().await.until(&mark, own.limit).await
         }),
     ),
     (
         "asyncio.streams:StreamReader.at_eof",
         quick!(|args: &Args| {
-            let reader = args.me::<Reader>()?;
-            let stream = reader.stream.try_lock();
-            Ok(stream.is_ok_and(|stream| stream.is_ended && stream.kept.is_empty()))
+            let own = args.me::<Reader>()?;
+            Ok(own.source.try_lock().is_ok_and(|source| source.is_at_end && source.came.is_empty()))
         }),
-    ),
-    (
-        "asyncio.streams:StreamWriter",
-        class!(
-            &[],
-            quickly!(|_: &Args| Err::<Val, _>(never("StreamWriter")))
-        ),
-    ),
-    (
-        "asyncio:StreamWriter",
-        Native::Same("asyncio.streams:StreamWriter"),
     ),
     (
         "asyncio.streams:StreamWriter.write",
         quick!(|args: &Args| {
-            args.me::<Writer>()?.write(bytes_of(args)?);
+            args.me::<Writer>()?.send(Work::Bytes(bytes_of(args)?));
             Ok(())
         }),
     ),
     (
+        "asyncio.streams:StreamWriter.write_eof",
+        quick!(|args: &Args| {
+            args.me::<Writer>()?.send(Work::End);
+            Ok(())
+        }),
+    ),
+    ("asyncio.streams:StreamWriter.can_write_eof", quick!(|_: &Args| Ok(true))),
+    (
         "asyncio.streams:StreamWriter.drain",
-        later!(async |args: Args, _: World| args.me::<Writer>()?.drain().await),
+        later!(|args: Args, _| async move { args.me::<Writer>()?.drain().await }),
     ),
     (
         "asyncio.streams:StreamWriter.close",
-        quick!(|args: &Args| args.me::<Writer>().map(|writer| writer.close())),
-    ),
-    (
-        "asyncio.streams:StreamWriter.is_closing",
         quick!(|args: &Args| {
-            let writer = args.me::<Writer>()?;
-            Ok(lock(&writer.bytes).is_none() || writer.state.borrow().is_ended)
+            lock(&args.me::<Writer>()?.work).take();
+            Ok(())
         }),
     ),
     (
+        "asyncio.streams:StreamWriter.is_closing",
+        quick!(|args: &Args| Ok(lock(&args.me::<Writer>()?.work).is_none())),
+    ),
+    (
         "asyncio.streams:StreamWriter.wait_closed",
-        later!(async |args: Args, _: World| {
-            args.me::<Writer>()?.wait_closed().await;
-            Ok(())
+        later!(|args: Args, _| async move {
+            args.me::<Writer>()?.wait(|progress| progress.is_closed).await
         }),
     ),
     (
         "asyncio.streams:StreamWriter.get_extra_info",
-        quick!(|args: &Args| Ok(args.me::<Writer>()?.extra(args))),
+        quick!(|args: &Args| {
+            let own = args.me::<Writer>()?;
+            let found = own.extra(args.text(1, "name")?);
+            Ok(found.or_else(|| args.get(2, "default").cloned()).unwrap_or_default())
+        }),
+    ),
+    (
+        "asyncio.base_events:Server.close",
+        quick!(|args: &Args| {
+            args.me::<Server>()?.close();
+            Ok(())
+        }),
+    ),
+    (
+        "asyncio.base_events:Server.is_serving",
+        quick!(|args: &Args| Ok(!lock(&args.me::<Server>()?.listeners).is_empty())),
+    ),
+    (
+        "asyncio.base_events:Server.wait_closed",
+        later!(|args: Args, _| async move {
+            let mut closed = args.me::<Server>()?.is_closed.subscribe();
+            closed.wait_for(|closed| *closed).await.ok();
+            Ok(())
+        }),
+    ),
+    (
+        "asyncio.base_events:Server.__aenter__",
+        later!(|args: Args, _| async move { Ok(args.items.first().cloned().unwrap_or_default()) }),
+    ),
+    (
+        "asyncio.base_events:Server.__aexit__",
+        later!(|args: Args, _| async move {
+            args.me::<Server>()?.close();
+            Ok(())
+        }),
     ),
 ];
