@@ -24,6 +24,7 @@ mod swap;
 mod text;
 mod time;
 mod turn;
+mod web;
 
 use std::{ffi::OsString, process::ExitStatus};
 
