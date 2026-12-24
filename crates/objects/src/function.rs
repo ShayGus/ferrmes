@@ -133,7 +133,17 @@ impl Object for Function {
             if name == "__signature__" {
                 return Ok(signature(&self, world));
             }
-            Ok(world.name(&format!("{}.{name}", self.name)).ok())
+            if name == "__globals__" {
+                let module = self.name.split(':').next().unwrap_or_default();
+                return world.look_up(&format!("{module}:__dict__")).await.map(Some);
+            }
+            Ok(
+                if self.is_class || world.is_native(&format!("{}.{name}", self.name)) {
+                    world.name(&format!("{}.{name}", self.name)).ok()
+                } else {
+                    None
+                },
+            )
         })
     }
 

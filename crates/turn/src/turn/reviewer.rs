@@ -27,28 +27,7 @@ async fn parent(call: &Call) -> Done<()> {
             (&runner, &source),
         )
         .await?;
-    let mut owner = None;
-    let (config, platform): (_, Value) = if let Some(own) = &own {
-        owner = runner
-            .made_by("gateway.session_authorities:active_authority", [&runner])
-            .await?;
-        let config = own
-            .part_of_named("config", [&owner], json!({"secrets": false}))
-            .await?;
-        (config, own.field("platform").await?)
-    } else {
-        let config = runner
-            .other("gateway.run:_load_gateway_config")
-            .part_of("", ())
-            .await?;
-        let platform = [inside(&source, "platform")];
-        (
-            config,
-            runner
-                .function("gateway.run:_platform_config_key", platform)
-                .await?,
-        )
-    };
+    let (owner, config, platform) = settings(&runner, own.as_ref()).await?;
     let tools = runner
         .part_of("_resolve_turn_toolsets", (&config, &source, &platform))
         .await?;
@@ -86,18 +65,10 @@ async fn parent(call: &Call) -> Done<()> {
     };
     let skills = Some(skills).filter(crate::python::is_true);
     let work = async {
-        let named = json!({"source": &source, "session_key": &key, "user_config": &config});
-        let chosen = runner
-            .part_of_named("_resolve_session_agent_runtime", (), named)
-            .await?;
-        let part = |place| made("operator:getitem", &(&chosen, place));
-        let args = ("", part(0), part(1));
-        let route =
-            runner.part_of_named("_resolve_turn_agent_config", args, json!({"tier": &tier}));
-        let route = route.await?;
+        let (model, route) = model(&runner, &source, &key, &config, &tier).await?;
         // The login of the model is in here, so it stays an object of Python.
         let login = named_of(&route.part_of("__getitem__", ["runtime"]).await?).await?;
-        let thinking = json!({"source": &source, "session_key": &key, "model": part(0)});
+        let thinking = json!({"source": &source, "session_key": &key, "model": model});
         let thinking = runner
             .make_named("_resolve_session_reasoning_config", (), thinking)
             .await?;
@@ -144,4 +115,42 @@ async fn parent(call: &Call) -> Done<()> {
     };
     let scope = runner.other("gateway.session_policy:policy_scope");
     Box::pin(scope.within_named("", [&own], json!({"authority": &owner}), work)).await
+}
+
+/// The authority that has the profile, the settings of the turn, and the name of the chat app in them.
+async fn settings<'a>(
+    runner: &Live<'a>,
+    own: Option<&Live<'a>>,
+) -> Done<(Option<Live<'a>>, Live<'a>, Value)> {
+    let Some(own) = own else {
+        let load = runner.other("gateway.run:_load_gateway_config");
+        let platform = [given("source.platform")];
+        let platform = runner.function("gateway.run:_platform_config_key", platform);
+        return Ok((None, load.part_of("", ()).await?, platform.await?));
+    };
+    let owner = runner
+        .made_by("gateway.session_authorities:active_authority", [runner])
+        .await?;
+    let config = own
+        .part_of_named("config", [&owner], json!({"secrets": false}))
+        .await?;
+    Ok((owner, config, own.field("platform").await?))
+}
+
+/// The model of the chat, and the way to it.
+async fn model<'a>(
+    runner: &Live<'a>,
+    source: &Live<'_>,
+    key: &Value,
+    config: &Live<'_>,
+    tier: &Value,
+) -> Done<(Value, Live<'a>)> {
+    let named = json!({"source": source, "session_key": key, "user_config": config});
+    let chosen = runner
+        .part_of_named("_resolve_session_agent_runtime", (), named)
+        .await?;
+    let part = |place| made("operator:getitem", &(&chosen, place));
+    let args = ("", part(0), part(1));
+    let route = runner.part_of_named("_resolve_turn_agent_config", args, json!({"tier": tier}));
+    Ok((part(0), route.await?))
 }

@@ -2,6 +2,7 @@
 //! other, so a slow or a broken one never holds a question. They see the question without its secrets, and never the
 //! answer.
 
+use serde::de::IgnoredAny;
 use serde_json::{Map, Value, json};
 
 use super::super::{
@@ -11,6 +12,7 @@ use super::super::{
 use crate::rules::{
     HermesError, Rule,
     live::Live,
+    macros::inner,
     values::{Tuple, is_true, members},
 };
 
@@ -58,6 +60,9 @@ pub(super) const RULES: &[Rule] = &[
         ]);
         tell_later(&any, args).await.map(|()| Value::Null)
     }),
+    inner!("gateway.session_prompt_hooks:_drain", |call| async {
+        work(&Live::name(call, "gateway.session_prompt_hooks:_calls")).await
+    }),
     function!(RUN, |call| {
         let any = Live::name(&call, "hermes_cli.lifecycle:invoke_hook");
         let (hook, payload): (String, _) = (call.get("hook_name")?, call.get("payload")?);
@@ -80,6 +85,21 @@ pub(super) const RULES: &[Rule] = &[
         without_secrets(&any, call.get("value")?).await
     }),
 ];
+
+/// The work of the thread: it runs the plugins, one call after the other.
+async fn work(calls: &Live<'_>) -> Step<()> {
+    loop {
+        let next = calls.part_of("get", ()).await?;
+        let place = next.part_of("__getitem__", [0]).await?;
+        let args = (
+            calls.other(RUN),
+            next.item(1).await?,
+            next.item(2).await?,
+            next.item(3).await?,
+        );
+        place.call::<IgnoredAny>("run", args).await?;
+    }
+}
 
 const TELL: &str = "gateway.session_prompt_hooks:_enqueue";
 const RUN: &str = "gateway.session_prompt_hooks:_dispatch";

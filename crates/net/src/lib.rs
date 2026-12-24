@@ -31,6 +31,7 @@ pub mod body;
 pub mod client;
 pub mod connect;
 mod decode;
+pub mod environment;
 pub mod error;
 mod pool;
 pub mod proxy;

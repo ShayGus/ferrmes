@@ -35,13 +35,12 @@ pub(super) const RULES: &[Rule] = &[
         |call| async { process_home(&Live::name(call, "builtins:str"), MODULE).await }
     ),
     flow!("gateway.shutdown_watchdog:_home", |call| async {
-        match Live::optional(call, "home") {
-            Some(home) => Ok(home),
-            None => {
-                own(&Live::name(call, "builtins:str"), "_process_hermes_home")
-                    .part_of("", ())
-                    .await
-            }
+        if let Some(home) = Live::optional(call, "home") {
+            Ok(home)
+        } else {
+            own(&Live::name(call, "builtins:str"), "_process_hermes_home")
+                .part_of("", ())
+                .await
         }
     }),
     flow!(
@@ -557,13 +556,12 @@ async fn end_a_long_stop(done: &Live<'_>, delay: f64) -> Step<()> {
             }
         }),
     };
-    let path = match done.given("dump_path").child("").await? {
-        Some(path) => path,
-        None => {
-            own(done, "get_shutdown_watchdog_dump_path")
-                .part_of("", ())
-                .await?
-        }
+    let path = if let Some(path) = done.given("dump_path").child("").await? {
+        path
+    } else {
+        own(done, "get_shutdown_watchdog_dump_path")
+            .part_of("", ())
+            .await?
     };
     let about = json!({"delay_s": delay, "snapshot": snapshot});
     let write = own(done, "_write_watchdog_dump");

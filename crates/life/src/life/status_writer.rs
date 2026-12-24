@@ -56,7 +56,7 @@ pub(super) const RULES: &[Rule] = &[
         |call, timeout: Value| async {
             let this = Live::argument(call, "self");
             let last = this.field::<i64>("_submitted_generation");
-            let last = this.hold("_condition", async { last.await }).await?;
+            let last = this.hold("_condition", last).await?;
             if last == 0 {
                 return Ok(json!(true));
             }
@@ -289,15 +289,15 @@ async fn running(find: &Live<'_>, does_clean: &Value, most: f64) -> Step<Value> 
                 .await?,
         );
     }
-    let look = async || {
+    let state = async || {
         let mut items = Vec::new();
         for file in &files {
-            let look = "gateway.status:_file_cache_signature";
-            items.push(find.function::<Value>(look, [file]).await?);
+            let signature = "gateway.status:_file_cache_signature";
+            items.push(find.function::<Value>(signature, [file]).await?);
         }
         Ok::<_, HermesError>(json!(Tuple { items }))
     };
-    let seen = look().await?;
+    let seen = state().await?;
     let key = Tuple {
         items: (path.path.display().to_string(), is_true(does_clean), is_own),
     };
@@ -319,7 +319,7 @@ async fn running(find: &Live<'_>, does_clean: &Value, most: f64) -> Step<Value> 
         return Ok(pid);
     }
     let pid = ask().await?;
-    let seen = look().await?;
+    let seen = state().await?;
     let note = async {
         let items = (clock.call::<f64>("", ()).await?, seen, &pid);
         known.put("", &key, Tuple { items }).await

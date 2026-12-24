@@ -223,7 +223,7 @@ pub(super) async fn held<'a>(authority: &Live<'a>, scope: &str) -> Step<Live<'a>
 }
 
 /// Whether a person looks at the chat of these connections now.
-async fn is_viewed(authority: &Live<'_>, of: &str) -> Step<bool> {
+pub(super) async fn is_viewed(authority: &Live<'_>, of: &str) -> Step<bool> {
     let Some(chats) = authority.child("sessions").await? else {
         return Ok(false);
     };
@@ -241,7 +241,11 @@ async fn is_viewed(authority: &Live<'_>, of: &str) -> Step<bool> {
 }
 
 /// The places of the servers that have a connection now.
-async fn connected(find: &Live<'_>, names: Vec<(i64, String)>, scope: &Value) -> Step<Vec<i64>> {
+pub(super) async fn connected(
+    find: &Live<'_>,
+    names: Vec<(i64, String)>,
+    scope: &Value,
+) -> Step<Vec<i64>> {
     let wanted: Vec<_> = names.iter().map(|(_, name)| name).collect();
     let live: Vec<String> = find.call("", (wanted, scope)).await?;
     let is_live = |(index, name): (i64, String)| live.contains(&name).then_some(index);
