@@ -218,6 +218,27 @@ impl MonkeyPatch {
         }
     }
 
+    pub(crate) async fn remember_field(&self, own: &Val, name: &str) {
+        let before = field(own, name).await.ok();
+        self.remember(Before::Field(own.clone(), name.to_owned(), before));
+    }
+
+    /// `setitem(own, key, value)`, or `delitem` without a value.
+    pub(crate) async fn put_item(&self, args: Args, world: &World) -> Result<()> {
+        let (own, key) = (args.items[0].clone(), args.items[1].clone());
+        let get = Args::new([key.clone()]);
+        let before = world.call(&own, "__getitem__", get).await.ok();
+        self.remember(Before::Item(own.clone(), key.clone(), before));
+        let more = args.items.get(2).cloned();
+        let name = if more.is_some() {
+            "__setitem__"
+        } else {
+            "__delitem__"
+        };
+        let args = Args::new([key].into_iter().chain(more));
+        world.call(&own, name, args).await.map(drop)
+    }
+
     /// `setattr(own, name, value)` or `setattr("module.name", value)`.
     async fn put(&self, args: &Args) -> Result<()> {
         let mut items = args.items.clone();
@@ -246,18 +267,15 @@ impl MonkeyPatch {
             environ::set("HOME", Some(&home));
             return Ok(());
         }
-        let before = field(&own, &name).await.ok();
-        self.remember(Before::Field(own.clone(), name.clone(), before));
+        self.remember_field(&own, &name).await;
         put_field(&own, &name, value).await
     }
 }
 
 /// The module or the class with this name.
-async fn named(path: &str) -> Result {
-    let import = WORLD.look_up("importlib:import_module").await?;
+pub(crate) async fn named(path: &str) -> Result {
     let mut parts = path.split('.');
     let first = parts.next().unwrap_or_default();
-    let _ = import;
     let mut value = Val::object(Named::module(first));
     for part in parts {
         value = field(&value, part).await?;
@@ -270,8 +288,8 @@ impl Object for MonkeyPatch {
         "_pytest.monkeypatch:MonkeyPatch"
     }
 
-    fn has(&self, _: &str) -> bool {
-        true
+    fn has(&self, name: &str) -> bool {
+        !name.starts_with("__") || ["__enter__", "__exit__"].contains(&name)
     }
 
     fn call<'a>(
@@ -286,8 +304,7 @@ impl Object for MonkeyPatch {
                 "delattr" => {
                     let own = args.items[0].clone();
                     let name = args.items[1].to_text();
-                    let before = field(&own, &name).await.ok();
-                    self.remember(Before::Field(own.clone(), name.clone(), before));
+                    self.remember_field(&own, &name).await;
                     world
                         .call(&own, "__delattr__", Args::new([name.as_str().into()]))
                         .await?;
@@ -301,27 +318,15 @@ impl Object for MonkeyPatch {
                     let value = args.get(1, "value").filter(|_| name == "setenv");
                     environ::set(variable, value.map(Val::to_text).as_deref());
                 }
-                "setitem" | "delitem" => {
-                    let (own, key) = (args.items[0].clone(), args.items[1].clone());
-                    let get = Args::new([key.clone()]);
-                    let before = world.call(&own, "__getitem__", get).await.ok();
-                    self.remember(Before::Item(own.clone(), key.clone(), before));
-                    let more = args.items.get(2).cloned();
-                    let name = if name == "setitem" {
-                        "__setitem__"
-                    } else {
-                        "__delitem__"
-                    };
-                    let args = Args::new([key].into_iter().chain(more));
-                    world.call(&own, name, args).await?;
-                }
+                "setitem" | "delitem" => self.put_item(args, world).await?,
                 "chdir" => {
                     self.remember(Before::Folder(std::env::current_dir().unwrap()));
                     std::env::set_current_dir(world.text(&args.items[0]).await?).unwrap();
                 }
-                "undo" => self.undo().await,
-                "context" | "__enter__" => return Ok(Val::Object(self)),
-                "__exit__" | "syspath_prepend" => {}
+                "undo" | "__exit__" => self.undo().await,
+                "context" => return Ok(Val::object(Self::default())),
+                "__enter__" => return Ok(Val::Object(self)),
+                "syspath_prepend" => {}
                 _ => return Err(Error::no_field(self.class(), name)),
             }
             Ok(Val::None)
