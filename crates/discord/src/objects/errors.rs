@@ -1,9 +1,57 @@
 //! The errors of Discord as errors of the gateway.
 
 use crate::error::{Error, Refusal};
-use ferrmes_objects::{self as objects, Args, Object, Val, World};
+use ferrmes_objects::{self as objects, Args, Names, Native, Object, Val, World};
 use futures_util::future::BoxFuture;
 use std::sync::Arc;
+
+const ALL: &str = "discord.errors:DiscordException";
+const CLIENT: &str = "discord.errors:ClientException";
+const HTTP: &str = "discord.errors:HTTPException";
+const COMMAND: &str = "discord.app_commands.errors:AppCommandError";
+
+pub const NAMES: Names = &[
+    (ALL, Native::Error(&["builtins:Exception"])),
+    (CLIENT, Native::Error(&[ALL])),
+    (HTTP, Native::Error(&[ALL])),
+    ("discord.errors:Forbidden", Native::Error(&[HTTP])),
+    ("discord.errors:NotFound", Native::Error(&[HTTP])),
+    ("discord.errors:DiscordServerError", Native::Error(&[HTTP])),
+    ("discord.errors:RateLimited", Native::Error(&[ALL])),
+    ("discord.errors:GatewayNotFound", Native::Error(&[ALL])),
+    ("discord.errors:InvalidData", Native::Error(&[CLIENT])),
+    ("discord.errors:LoginFailure", Native::Error(&[CLIENT])),
+    ("discord.errors:ConnectionClosed", Native::Error(&[CLIENT])),
+    (
+        "discord.errors:PrivilegedIntentsRequired",
+        Native::Error(&[CLIENT]),
+    ),
+    (
+        "discord.errors:InteractionResponded",
+        Native::Error(&[CLIENT]),
+    ),
+    (
+        "discord.errors:MissingApplicationID",
+        Native::Error(&[CLIENT]),
+    ),
+    (COMMAND, Native::Error(&[ALL])),
+    (
+        "discord.app_commands.errors:CommandAlreadyRegistered",
+        Native::Error(&[COMMAND]),
+    ),
+    (
+        "discord.app_commands.errors:CommandLimitReached",
+        Native::Error(&[COMMAND]),
+    ),
+    (
+        "discord.app_commands.errors:CommandNotFound",
+        Native::Error(&[COMMAND]),
+    ),
+    (
+        "discord.app_commands.errors:CommandSignatureMismatch",
+        Native::Error(&[COMMAND]),
+    ),
+];
 
 impl From<Error> for objects::Error {
     fn from(error: Error) -> Self {
@@ -85,7 +133,7 @@ impl Object for Headers {
                 "__getitem__" => found.ok_or_else(|| {
                     objects::Error::new("builtins:KeyError", args.text(0, "key").unwrap_or(""))
                 }),
-                _ => Err(super::no_method(self.class(), name)),
+                _ => super::no_method(self.class(), name),
             }
         })
     }

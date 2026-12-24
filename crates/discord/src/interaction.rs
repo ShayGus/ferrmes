@@ -11,7 +11,7 @@ use crate::{
     ui::{EPHEMERAL_TIME, View},
 };
 use serde_json::{Map, Value, json};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 /// The kinds of answers, with the numbers of Discord.
 mod answer {
@@ -44,6 +44,8 @@ pub struct Interaction {
     /// The kind of the first answer.
     answered: Mutex<Option<u64>>,
     core: Arc<Core>,
+    /// This object itself, for its parts.
+    pub(crate) me: Weak<Self>,
 }
 
 impl std::fmt::Debug for Interaction {
@@ -78,7 +80,7 @@ impl Interaction {
             let user = data.get("user").filter(|user| user.is_object());
             user.map(|user| Person::User(core.user(user, true)))
         };
-        Arc::new(Self {
+        Arc::new_cyclic(|me| Self {
             id: id_in(data, "id").unwrap_or_default(),
             kind: data["type"].as_u64().unwrap_or(0),
             data: data["data"].clone(),
@@ -91,6 +93,7 @@ impl Interaction {
             user,
             answered: Mutex::default(),
             core: Arc::clone(core),
+            me: Weak::clone(me),
         })
     }
 

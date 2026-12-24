@@ -11,7 +11,7 @@ use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
 use regex::Regex;
 use serde_json::{Map, Value, json};
-use std::sync::{Arc, LazyLock, PoisonError, RwLock};
+use std::sync::{Arc, LazyLock, PoisonError, RwLock, Weak};
 
 const MOST: usize = 100;
 
@@ -184,9 +184,21 @@ pub struct Tree {
     /// Where one can install the bot, and where one can use its commands. `None` is what Discord has as default.
     pub installs: Cell<Option<Vec<u8>>>,
     pub contexts: Cell<Option<Vec<u8>>>,
+    core: Weak<Core>,
 }
 
 impl Tree {
+    pub(crate) fn new(core: &Weak<Core>) -> Arc<Self> {
+        Arc::new(Self {
+            core: Weak::clone(core),
+            ..Self::default()
+        })
+    }
+
+    pub(crate) fn core(&self) -> Option<Arc<Core>> {
+        self.core.upgrade()
+    }
+
     pub fn add(&self, command: Arc<Command>) -> objects::Result<()> {
         let mut commands = self
             .commands

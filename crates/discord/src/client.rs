@@ -177,6 +177,8 @@ pub struct Core {
     chunks: Mutex<Vec<Chunk>>,
     voice: Mutex<HashMap<Id, mpsc::UnboundedSender<VoiceNews>>>,
     closed: watch::Sender<bool>,
+    /// This object itself, for its parts.
+    pub(crate) me: Weak<Self>,
 }
 
 impl std::fmt::Debug for Core {
@@ -194,11 +196,12 @@ impl Core {
                 "Guilds intent seems to be disabled. This may cause state related issues."
             );
         }
-        Ok(Arc::new(Self {
-            http: Http::new(&settings.http)?,
+        let http = Http::new(&settings.http)?;
+        Ok(Arc::new_cyclic(|me| Self {
+            http,
             allowed_mentions: settings.allowed_mentions,
             views: Arc::default(),
-            tree: Arc::default(),
+            tree: Tree::new(me),
             intents: settings.intents,
             gateway: settings.gateway,
             cache: Mutex::default(),
@@ -212,6 +215,7 @@ impl Core {
             chunks: Mutex::default(),
             voice: Mutex::default(),
             closed: watch::Sender::new(false),
+            me: Weak::clone(me),
         }))
     }
 
@@ -418,6 +422,11 @@ impl Core {
 
     pub fn is_ready(&self) -> bool {
         *self.ready.borrow()
+    }
+
+    pub async fn until_ready(&self) {
+        // The sender lives as long as this object, so the wait cannot fail.
+        drop(self.ready.subscribe().wait_for(|ready| *ready).await);
     }
 
     pub fn is_closed(&self) -> bool {

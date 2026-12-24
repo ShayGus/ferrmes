@@ -707,6 +707,7 @@ dependencies = [
  "indexmap",
  "percent-encoding",
  "regex",
+ "rustix",
  "serde_json",
  "tokio",
  "tokio-tungstenite",
