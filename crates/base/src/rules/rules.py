@@ -24,7 +24,8 @@ to Python   {"id": 1, "ok": value, "set": {...}}   the answer. `set` has new val
                                           `"leave": number` comes, with the `error` that ends it, or until the
                                           function ends.
             {"id": 1, "call": 7, "yield": value, "set": {...}}   the function is a generator and gives a value to its
-                                          caller. The answer is what the caller sends or throws into it.
+                                          caller. The answer is what the caller sends or throws into it. Without it,
+                                          the answer of the function is a list of all its values.
             {"id": 1, "stop": 7}          Rust does not wait for this call any more, so it is cancelled
             {"id": 1, "cancelled": true}  the end of a call that Python cancelled
 to Rust     {"id": 1, "result": 7, "ok": value, "needs": {...}}   or   "error": {...} in place of "ok"
@@ -386,11 +387,12 @@ class Rules:
             return (yield from self.not_in_rust(name, args, home))
         values = Values(args, home)
         with Shared(self) as way:  # it can wait for its caller for a long time, so it takes no connection for itself
-            number = self._start(name, args, values, way)
+            number, gave = self._start(name, args, values, way), False
             while "call" in (message := way.get()):
                 try:
                     if "yield" in message:
                         self._change(name, values, message)
+                        gave = True
                         value = yield values.dec(message["yield"])
                     else:
                         value = self._do(name, values, message, enter)
@@ -402,17 +404,21 @@ class Rules:
                 self._leave(values, {**message, "leave": scope})
         if "python" in message:
             return (yield from self.not_in_rust(name, args, home))
-        return self._end(name, args, values, message)
+        value = self._end(name, args, values, message)
+        if gave or value is None:
+            return value
+        yield from value  # Rust can also answer with a list of all values
 
     async def async_steps(self, name, args, home):
         """The same for an `async` generator. It works in step with the event loop."""
         values = Values(args, home)
         with Shared(self) as way:
-            number = self._start(name, args, values, way)
+            number, gave = self._start(name, args, values, way), False
             while "call" in (message := way.get()):
                 try:
                     if "yield" in message:
                         self._change(name, values, message)
+                        gave = True
                         value = yield values.dec(message["yield"])
                     else:
                         value = self._do(name, values, message, enter_async)
@@ -431,7 +437,10 @@ class Rules:
             async for value in self.not_in_rust(name, args, home):
                 yield value
             return
-        self._end(name, args, values, message)
+        values = self._end(name, args, values, message)
+        if not gave:
+            for value in values or ():
+                yield value
 
     async def ask_async(self, name, args, home):
         """The call of an `async` function. Rust can have more than one Python function at work at the same time."""
