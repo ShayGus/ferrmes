@@ -597,6 +597,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "91f31660ea130ce1816a0025f078cc9805aa40e6d4bf9e6f464effaea7c4c6fc"
 
 [[package]]
+name = "caseless"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b6fd507454086c8edfd769ca6ada439193cdb209c7681712ef6275cccbfe5d8"
+dependencies = [
+ "unicode-normalization",
+]
+
+[[package]]
 name = "cbc"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1832,6 +1841,7 @@ dependencies = [
  "ferrmes-objects",
  "ferrmes-profiles",
  "ferrmes-relay",
+ "ferrmes-shared",
  "ferrmes-slack",
  "ferrmes-stdlib",
  "ferrmes-teams",
@@ -2192,16 +2202,19 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "blake2",
+ "caseless",
  "ferrmes-access",
  "ferrmes-base",
  "ferrmes-commands",
  "libyaml-safer",
  "nix",
+ "percent-encoding",
  "regex",
  "rustix",
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "shlex",
  "tempfile",
  "tracing",
 ]
@@ -2366,6 +2379,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrmes-shared"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
 name = "ferrmes-slack"
 version = "0.1.0"
 dependencies = [
@@ -2397,6 +2418,7 @@ dependencies = [
  "fancy-regex",
  "ferrmes-base",
  "ferrmes-objects",
+ "ferrmes-storage",
  "form_urlencoded",
  "futures-util",
  "glob",
@@ -2432,6 +2454,14 @@ dependencies = [
  "uuid",
  "uzers",
  "which",
+]
+
+[[package]]
+name = "ferrmes-storage"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
 ]
 
 [[package]]

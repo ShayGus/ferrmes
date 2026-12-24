@@ -82,6 +82,7 @@ ferrmes-profiles = { path = "crates/profiles" }
 ferrmes-web = { path = "crates/web" }
 ferrmes-life = { path = "crates/life" }
 ferrmes-helpers = { path = "crates/helpers" }
+ferrmes-shared = { path = "crates/shared" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
@@ -211,6 +212,7 @@ ferrmes-profiles.workspace = true
 ferrmes-web.workspace = true
 ferrmes-life.workspace = true
 ferrmes-helpers.workspace = true
+ferrmes-shared.workspace = true
 ferrmes-clients.workspace = true
 ferrmes-automation.workspace = true
 ferrmes-apps.workspace = true

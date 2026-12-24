@@ -45,7 +45,7 @@ OWN_WORDS = {"world", "locals", "args", "text", "call", "item", "slice", "list",
 OPERATORS = {ast.Add: "Add", ast.Sub: "Sub", ast.Mult: "Mul", ast.Div: "Div", ast.FloorDiv: "Floor", ast.Mod: "Mod",
              ast.Pow: "Pow", ast.BitOr: "Or", ast.BitAnd: "And", ast.BitXor: "Xor", ast.LShift: "Left", ast.RShift: "Right"}
 ORDERS = {ast.Lt: "is_lt", ast.LtE: "is_le", ast.Gt: "is_gt", ast.GtE: "is_ge"}
-ALLOWED = ["unused_assignments"]
+ALLOWED = ["unused_assignments", "unused_parens", "unused_variables"]
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
@@ -210,12 +210,23 @@ class Module:
         """The Rust code of all functions, and their names."""
         self.walk(self.tree.body, "", None)
         lines = [f"//! `{self.name}` of Hermes, written by `test-kit/port.py`.", "", "use ferrmes_stdlib::{code, code::*};", ""]
-        for _, _, code in self.functions:
+        for _, _, code in self.used_functions():
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")
         lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in self.functions if "<locals>" not in name]
         lines += ["];", ""]
         return "\n".join(lines)
+
+    def used_functions(self):
+        """All functions but the inner ones that no other one names. A condition in Python can come out twice, with its
+        `lambda`, and then only the second one stays."""
+        functions = self.functions
+        while True:
+            words = Counter(word for *_, code in functions for word in set(re.findall(r"\w+", code)))
+            used = [function for function in functions if "<locals>" not in function[0] or words[function[1]] > 1]
+            if len(used) == len(functions):
+                return used
+            functions = used
 
     def walk(self, body, owner, klass):
         for node in body:
@@ -455,7 +466,9 @@ class Function:
             lines.append("flow @ Flow::Return(_) => return Ok(flow),")
         else:
             lines.append("Flow::Return(value) => return Ok(value),")
-        if in_loop:
+        if in_loop and self.end == "continue":
+            lines.append("Flow::Break | Flow::Continue => continue,")
+        elif in_loop:
             lines += [f"Flow::Break => {self.end},", "Flow::Continue => continue,"]
         elif back:
             lines.append(f"flow => {back},")
@@ -565,6 +578,8 @@ class Function:
         lines = []
         for target in node.targets:
             if isinstance(target, ast.Name):
+                if self.find(target.id)[1].startswith("_"):  # a parameter that nobody reads
+                    continue
                 lines += self.assign(target, "Val::None")
             elif isinstance(target, ast.Attribute):
                 lines.append(f"remove_field(world, {self.ref(target.value)}, {rust_text(self.field(target.attr))}).await?;")
@@ -591,6 +606,8 @@ class Function:
         """A loop. `else` of a loop runs when no `break` ended it."""
         label = "'" + self.new("whole") if node.orelse else None
         before, self.end = self.end, f"break {label} false" if label else "break"
+        if head == "loop" and not self.has_break(node.body):
+            self.end = "continue"  # Rust must see that this loop has no end.
         body, _ = self.body(node.body)
         self.end = before
         lines = [f"{head} {{", *start, *body, "}"]
@@ -692,7 +709,7 @@ class Function:
                 self.errors.append(error)
                 if self.places.pop(id(handler), None):
                     self.fresh[handler.name] = Names.of(*handler.body).stores[handler.name] > 0
-                start = self.assign(ast.Name(handler.name, ast.Store()), f"{error}.clone().into()") if handler.name else []
+                start = self.assign(ast.Name(handler.name, ast.Store()), f"Val::from({error}.clone())") if handler.name else []
                 code = "\n".join([*start, f"{done} = block(async {{\n{self.inner_block(handler.body)}\n}}).await;"])
                 self.errors.pop()
                 parts.append((test, code))
@@ -1205,6 +1222,10 @@ class Function:
         return f"list({self.collect(node)})" if isinstance(node, ast.GeneratorExp) else self.value(node)
 
 
+def file_name(module):
+    return re.sub(r"_+", "_", module.replace(".", "_")).strip("_")
+
+
 def main():
     folder, *names = sys.argv[1:]
     if not names:
@@ -1213,9 +1234,11 @@ def main():
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     files, done = {}, pieces.in_rust(without=folder.resolve())
+    short = Counter(file_name(name.split(".", 1)[-1]) for name in names)
     for name in names:
-        file = re.sub(r"_+", "_", name.split(".", 1)[-1].replace(".", "_")).strip("_")
-        files[file] = Module(name, done).write()
+        file = file_name(name.split(".", 1)[-1])
+        # Two modules can have the same last part, such as `hermes_cli.config` and `terminal_backends.config`.
+        files[file if short[file] == 1 else file_name(name)] = Module(name, done).write()
     for file, code in files.items():
         (folder / f"{file}.rs").write_text(code)
     known = sorted(path.stem for path in folder.glob("*.rs") if path.stem != "mod")

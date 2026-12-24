@@ -287,9 +287,16 @@ pub enum Each {
     /// A list can change while the loop runs.
     List(Arc<List>, usize),
     Steps(Val),
+    /// The steps of `async for`.
+    Later(Val),
 }
 
 impl Each {
+    pub async fn of_async(world: &World, value: &Val) -> Result<Self> {
+        let steps = world.call(value, "__aiter__", Args::default()).await?;
+        Ok(Self::Later(steps))
+    }
+
     pub async fn of(world: &World, value: &Val) -> Result<Self> {
         Ok(match value {
             Val::List(list) => Self::List(Arc::clone(list), 0),
@@ -308,6 +315,23 @@ impl Each {
                 Ok(item)
             }
             Self::Steps(steps) => world.next(steps).await,
+            Self::Later(steps) => {
+                let step = async {
+                    let step = world.call(steps, "__anext__", Args::default()).await?;
+                    world.wait(step).await
+                };
+                match step.await {
+                    Err(error) => {
+                        let end = world.name("builtins:StopAsyncIteration")?;
+                        if takes(world, &error, &end).await? {
+                            Ok(None)
+                        } else {
+                            Err(error)
+                        }
+                    }
+                    item => item.map(Some),
+                }
+            }
         }
     }
 }
