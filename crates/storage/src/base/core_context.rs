@@ -388,43 +388,41 @@ fn profile_scope_post_init(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await);
         }
-        world
-            .call(
-                &world.name("builtins:object")?,
-                "__setattr__",
-                Args::new([
-                    this.clone(),
-                    text("profile_dir"),
-                    call(
+        call(
+            world,
+            "builtins:object.__setattr__",
+            Args::new([
+                this.clone(),
+                text("profile_dir"),
+                call(
+                    world,
+                    "persistence.core.context:_canonical_dir",
+                    Args::new([world.get(&this, "profile_dir").await?]),
+                )
+                .await?,
+            ]),
+        )
+        .await?;
+        call(
+            world,
+            "builtins:object.__setattr__",
+            Args::new([
+                this.clone(),
+                text("hermes_home_key"),
+                call(
+                    world,
+                    "posixpath:normcase",
+                    Args::new([call(
                         world,
-                        "persistence.core.context:_canonical_dir",
+                        "builtins:str",
                         Args::new([world.get(&this, "profile_dir").await?]),
                     )
-                    .await?,
-                ]),
-            )
-            .await?;
-        world
-            .call(
-                &world.name("builtins:object")?,
-                "__setattr__",
-                Args::new([
-                    this.clone(),
-                    text("hermes_home_key"),
-                    call(
-                        world,
-                        "posixpath:normcase",
-                        Args::new([call(
-                            world,
-                            "builtins:str",
-                            Args::new([world.get(&this, "profile_dir").await?]),
-                        )
-                        .await?]),
-                    )
-                    .await?,
-                ]),
-            )
-            .await?;
+                    .await?]),
+                )
+                .await?,
+            ]),
+        )
+        .await?;
         Ok(Val::None)
     })
 }

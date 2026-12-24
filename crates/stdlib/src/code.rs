@@ -82,7 +82,10 @@ impl MoreArgs for Args {
 async fn pairs(world: &World, value: &Val) -> Result<Vec<(Val, Val)>> {
     if let Val::Dict(dict) = value {
         let items = dict.items().clone();
-        return Ok(items.into_iter().map(|(key, value)| (key.0, value)).collect());
+        return Ok(items
+            .into_iter()
+            .map(|(key, value)| (key.0, value))
+            .collect());
     }
     let mut pairs = Vec::new();
     let keys = world.call(value, "keys", Args::default()).await?;

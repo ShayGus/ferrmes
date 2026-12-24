@@ -1140,6 +1140,8 @@ class Function:
                 self.fail(node, f"`{function.id}()`")
             return f"call(world, {rust_text(f'builtins:{function.id}')}, {self.args(node)}).await?"
         if isinstance(function, ast.Attribute):
+            if ast.unparse(function.value) == "object" and self.find("object")[0] == "global":
+                return f"call(world, {rust_text(f'builtins:object.{function.attr}')}, {self.args(node)}).await?"
             if name := self.real(function):
                 return f"call(world, {rust_text(name)}, {self.args(node)}).await?"
             return f"world.call({self.ref(function.value)}, {rust_text(self.field(function.attr))}, {self.args(node)}).await?"

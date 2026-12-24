@@ -5,8 +5,10 @@
 //! object of a class of Hermes has its fields in a table, and its methods are the rules. An object of a library, such as
 //! a connection to Telegram, is a Rust type with [`Object`].
 
+mod above;
 mod asyncio;
 mod builtins;
+mod calls;
 mod classes;
 mod code;
 pub mod codec;
@@ -33,6 +35,7 @@ mod types;
 mod value;
 mod world;
 
+pub use calls::frame;
 pub use code::{Body, Locals, Param, Shared};
 pub use context::{Context, NAMES as CONTEXT_NAMES, Variable};
 pub use error::Error;

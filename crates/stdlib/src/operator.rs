@@ -566,19 +566,24 @@ pub(crate) fn is_same(a: &Val, b: &Val) -> bool {
 
 /// `a == b`, also for an object whose class has its own `__eq__`.
 pub(crate) async fn equal(a: &Val, b: &Val, world: &World) -> Result<bool> {
-    if let Val::Object(object) = a
-        && object.has("__eq__")
-    {
-        return Ok(world
-            .call(a, "__eq__", Args::new([b.clone()]))
-            .await?
-            .is_true());
+    let nothing = world.name("builtins:NotImplemented")?;
+    for (a, b) in [(a, b), (b, a)] {
+        if matches!(a, Val::Object(_)) && world.has(a, "__eq__").await {
+            let answer = world.call(a, "__eq__", Args::new([b.clone()])).await?;
+            if !is_same(&answer, &nothing) {
+                return world.is_true(&answer).await;
+            }
+        }
     }
     Ok(a.is_equal(b))
 }
 
 /// `a < b` for sets is about their content.
-pub(crate) async fn ordered(args: &Args, world: &World, fits: fn(std::cmp::Ordering) -> bool) -> Result<bool> {
+pub(crate) async fn ordered(
+    args: &Args,
+    world: &World,
+    fits: fn(std::cmp::Ordering) -> bool,
+) -> Result<bool> {
     let (a, b) = two(args)?;
     if let (Val::Set(x), Val::Set(y)) = (a, b) {
         let (x, y) = (x.items().clone(), y.items().clone());

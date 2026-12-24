@@ -378,6 +378,10 @@ fn bind_to(name: &str, params: &[Bind<'_>], args: Args) -> Result<IndexMap<Strin
     }
     let mut bound = IndexMap::new();
     let mut rest = None;
+    if let Some(text) = too_many(params, given.len()) {
+        return Err(wrong(text));
+    }
+    let mut missing = Vec::new();
     for param in params {
         let mut take = || {
             named
@@ -405,19 +409,10 @@ fn bind_to(name: &str, params: &[Bind<'_>], args: Args) -> Result<IndexMap<Strin
             },
         };
         let value = value.or_else(|| param.default.clone());
-        let value = value.ok_or_else(|| {
-            wrong(format!(
-                "missing 1 required positional argument: '{}'",
-                param.name
-            ))
-        })?;
-        bound.insert(param.name.to_owned(), value);
-    }
-    if given.next().is_some() {
-        return Err(wrong(format!(
-            "takes {} positional arguments but more were given",
-            params.len()
-        )));
+        match value {
+            Some(value) => drop(bound.insert(param.name.to_owned(), value)),
+            None => missing.push(param),
+        }
     }
     match (rest, named.first()) {
         (Some(rest), _) => {
@@ -430,7 +425,59 @@ fn bind_to(name: &str, params: &[Bind<'_>], args: Args) -> Result<IndexMap<Strin
         }
         (None, None) => {}
     }
+    if let Some(first) = missing.first() {
+        // Python names the positional ones first, and the others only when none of those is missing.
+        let kind = |param: &Bind<'_>| param.kind == "=";
+        let is_named = missing.iter().all(|param| kind(param));
+        let names = missing
+            .iter()
+            .filter(|param| kind(param) == is_named)
+            .map(|param| format!("'{}'", param.name))
+            .collect::<Vec<_>>();
+        let kind = if is_named {
+            "keyword-only"
+        } else {
+            "positional"
+        };
+        let names = match names.as_slice() {
+            [] => format!("'{}'", first.name),
+            [one] => one.clone(),
+            [one, two] => format!("{one} and {two}"),
+            [some @ .., last] => format!("{}, and {last}", some.join(", ")),
+        };
+        let count = missing
+            .iter()
+            .filter(|param| (param.kind == "=") == is_named)
+            .count();
+        let end = if count == 1 { "" } else { "s" };
+        return Err(wrong(format!(
+            "missing {count} required {kind} argument{end}: {names}"
+        )));
+    }
     Ok(bound)
+}
+
+/// What Python says when a call has more values than the function has places.
+fn too_many(params: &[Bind<'_>], given: usize) -> Option<String> {
+    if params.iter().any(|param| param.kind == "*") {
+        return None;
+    }
+    let places = params
+        .iter()
+        .filter(|param| ["", "/"].contains(&param.kind));
+    let (all, least) = places.fold((0, 0), |(all, least), param| {
+        (all + 1, least + usize::from(param.default.is_none()))
+    });
+    (given > all).then(|| {
+        let takes = if least < all {
+            format!("from {least} to {all}")
+        } else {
+            all.to_string()
+        };
+        let end = if all == 1 { "" } else { "s" };
+        let were = if given == 1 { "was" } else { "were" };
+        format!("takes {takes} positional argument{end} but {given} {were} given")
+    })
 }
 
 /// What a call of a function gives at once.
@@ -473,11 +520,7 @@ pub(crate) async fn run(
             kind: param.kind,
             default: param.default.clone(),
         });
-        bound.extend(bind_to(
-            &function.name,
-            &params.collect::<Vec<_>>(),
-            args,
-        )?);
+        bound.extend(bind_to(&function.name, &params.collect::<Vec<_>>(), args)?);
     } else if let Some(parameters) = &function.parameters {
         if parameters.first().is_some_and(|name| name == ALL) {
             let named = args.named.into_iter().collect::<Val>();
@@ -494,7 +537,8 @@ pub(crate) async fn run(
         }
         bound.extend(bind(&function.name, &text.params, args, world)?);
     }
-    let is_kept = text.kinds.iter().any(|kind| kind == "cache") || function.kinds.contains(&"cache");
+    let is_kept =
+        text.kinds.iter().any(|kind| kind == "cache") || function.kinds.contains(&"cache");
     let key = is_kept.then(|| Key(Val::tuple(bound.values().cloned())));
     if let Some(key) = &key
         && let Some(value) = world.remembered(&function.name, key)

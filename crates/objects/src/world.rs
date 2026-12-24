@@ -24,7 +24,7 @@ use tokio::{
 };
 
 use crate::{
-    Args, Body, Error, Key, Names, Native, Object, Path, Result, Val, builtins,
+    Args, Body, Error, Key, Names, Native, Object, Path, Result, Val, builtins, calls,
     classes::{Class, ClassObject, Instance},
     error::ErrorObject,
     function::{self, Bound, Function, Method, Remembered},
@@ -332,7 +332,9 @@ impl World {
     pub(crate) async fn call_function(&self, function: &Arc<Function>, mut args: Args) -> Result {
         let name = function.name.as_str();
         if function.is_made() {
-            return function::run(function, &FunctionText::default(), args, self).await;
+            let text = FunctionText::default();
+            let work = function::run(function, &text, args, self);
+            return calls::run(function, work).await;
         }
         match self.0.natives.get(name) {
             Some(Native::Function(work) | Native::Class { make: work, .. }) => {
@@ -357,7 +359,7 @@ impl World {
                 let around = Arc::new(Function::new(around));
                 return Box::pin(self.call_function(&around, args)).await;
             }
-            return function::run(function, &text, args, self).await;
+            return calls::run(function, function::run(function, &text, args, self)).await;
         }
         let (module, path) = name.split_once(':').unwrap_or(("", name));
         if let Some((class, method)) = path.rsplit_once('.')
@@ -574,6 +576,13 @@ impl World {
     /// Says where the installed Hermes is. Some values of its modules are paths in there.
     pub fn set_root(&self, folder: &str) {
         self.0.root.set(folder.to_owned()).ok();
+    }
+
+    /// The file of a module of Hermes, when it is known where Hermes is.
+    pub(crate) fn file_of(&self, module: &str) -> Option<String> {
+        let place = format!("{}/{}", self.0.root.get()?, module.replace('.', "/"));
+        let is_folder = std::path::Path::new(&place).is_dir();
+        Some(place + if is_folder { "/__init__.py" } else { ".py" })
     }
 
     pub(crate) fn python(&self) -> Option<&dyn Outside> {

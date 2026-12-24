@@ -13,12 +13,8 @@ use futures_util::{
 };
 
 use crate::{
-    Args, Error, Object, Result, Val, World,
-    error::ErrorObject,
-    code::Gate,
-    frame::Work,
-    task::Coroutine,
-    value::lock,
+    Args, Error, Object, Result, Val, World, code::Gate, error::ErrorObject, frame::Work,
+    task::Coroutine, value::lock,
 };
 
 /// A function that works until it gives a value, and goes on when the caller wants the next one.
