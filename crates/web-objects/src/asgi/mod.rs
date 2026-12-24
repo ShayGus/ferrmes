@@ -205,7 +205,7 @@ fn scope_of(request: &Request, ends: &Ends, is_socket: bool) -> Arc<Dict> {
     let pairs = headers.iter().map(|(name, value)| {
         Val::tuple([bytes(name.as_str().as_bytes()), bytes(value.as_bytes())])
     });
-    let version = if request.version() == Version::HTTP_10 {
+    let version = if ends.is_old() || request.version() == Version::HTTP_10 {
         "1.0"
     } else {
         "1.1"

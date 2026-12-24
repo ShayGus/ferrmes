@@ -74,6 +74,7 @@ pub(super) async fn build(args: Args, world: &World) -> Result {
             ping_after: pings.map(|(after, _)| after),
             ping_wait: pings.map(|(_, wait)| wait),
             lost_pings: lost_pings(pings),
+            explains_bad_text: false,
             ..SocketOptions::new(Library::Websockets)
         },
         last_answers: last_answers.map_or(Some(Duration::from_secs(3)), seconds),

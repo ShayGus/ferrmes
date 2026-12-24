@@ -43,6 +43,8 @@ pub struct SocketOptions {
     pub close_wait: Duration,
     /// Give the pings and pongs to the reader too. Each ping gets its answer without that.
     pub shows_pings: bool,
+    /// Tell the other side why its text is not UTF-8. `uvicorn` only sends the code.
+    pub explains_bad_text: bool,
     pub library: Library,
 }
 
@@ -57,6 +59,7 @@ impl SocketOptions {
             lost_pings: 1,
             close_wait: Duration::from_secs(10),
             shows_pings: false,
+            explains_bad_text: true,
             library,
         }
     }
@@ -555,6 +558,7 @@ impl Worker {
                 1009,
                 format!("frame with {size} bytes exceeds limit of {max_size} bytes"),
             ),
+            Error::Utf8(_) if !self.options.explains_bad_text => (1007, String::new()),
             Error::Utf8(_) if is_aiohttp => (1007, "Invalid UTF-8 text message".to_owned()),
             Error::Utf8(why) => (1007, why),
             Error::Protocol(ProtocolError::InvalidOpcode(code)) if is_aiohttp => {

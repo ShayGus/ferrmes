@@ -32,6 +32,7 @@ pub mod client;
 pub mod connect;
 pub mod environment;
 pub mod error;
+mod plain;
 pub mod proxy;
 pub mod reply;
 pub mod server;

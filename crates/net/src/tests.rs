@@ -513,7 +513,7 @@ mod server {
     use axum::{
         Router,
         body::Body,
-        extract::{Path, Request},
+        extract::{ConnectInfo, Path, Request},
         response::{IntoResponse, Response},
         routing::{any, get, post},
     };
@@ -527,7 +527,7 @@ mod server {
     use crate::{
         client::Options,
         error::Library,
-        server::{self, Writer},
+        server::{self, Ends, Writer},
         socket::{Frame, SocketOptions},
     };
 
@@ -644,6 +644,49 @@ mod server {
         );
         let hook = "POST /hooks/a%20b HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: 3\r\n\r\nabc";
         assert!(ask(port, hook).await.ends_with("a b 3"));
+    }
+
+    #[tokio::test]
+    async fn an_old_or_a_wrong_request_gets_the_answer_of_uvicorn() {
+        let answer = async |ConnectInfo(ends): ConnectInfo<Ends>| {
+            let closes = ends
+                .is_old()
+                .then_some([(axum::http::header::CONNECTION, "close")]);
+            (closes, format!("old: {}", ends.is_old())).into_response()
+        };
+        let listeners = server::listen(Some("127.0.0.1"), 0, true).await.unwrap();
+        let server = server::serve_plain(Router::new().fallback(answer), listeners).unwrap();
+        // The first line can come in pieces.
+        let mut stream = TcpStream::connect(server.addresses()[0]).await.unwrap();
+        stream.write_all(b"GET /a HTTP/1").await.unwrap();
+        sleep(Duration::from_millis(50)).await;
+        stream.write_all(b".0\r\n\r\n").await.unwrap();
+        let mut old = String::new();
+        stream.read_to_string(&mut old).await.unwrap();
+        assert!(old.starts_with("HTTP/1.1 200 OK\r\n"), "{old}");
+        assert!(old.contains("\r\nconnection: close\r\n"), "{old}");
+        assert!(old.ends_with("\r\n\r\nold: true"), "{old}");
+        let new = "GET / HTTP/1.1\r\nhost: a\r\nconnection: close\r\n\r\n";
+        assert!(ask(server.port(), new).await.ends_with("old: false"));
+
+        let wrong = ask(server.port(), "NONSENSE\r\n\r\n").await;
+        let (head, body) = wrong.split_once("\r\n\r\n").unwrap();
+        let lines: Vec<_> = head
+            .lines()
+            .filter(|line| !line.starts_with("date: "))
+            .collect();
+        let wanted = [
+            "HTTP/1.1 400 Bad Request",
+            "server: uvicorn",
+            "content-type: text/plain; charset=utf-8",
+            "content-length: 30",
+            "connection: close",
+        ];
+        assert_eq!(
+            (&lines[..], body),
+            (&wanted[..], "Invalid HTTP request received.")
+        );
+        server.stop().await;
     }
 
     #[tokio::test]
