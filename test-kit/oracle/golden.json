@@ -2994,27 +2994,6 @@
     },
     {
      "do": "voice",
-     "kind": "speaking",
-     "speaking": 0,
-     "delay": 0,
-     "ssrc": 1001
-    },
-    {
-     "do": "voice",
-     "kind": "speaking",
-     "speaking": 1,
-     "delay": 0,
-     "ssrc": 1001
-    },
-    {
-     "do": "voice",
-     "kind": "speaking",
-     "speaking": 0,
-     "delay": 0,
-     "ssrc": 1001
-    },
-    {
-     "do": "voice",
      "guild_id": 700000000000000010,
      "channel_id": null,
      "self_mute": false,
@@ -3800,7 +3779,7 @@
     "enforce_nonce": true,
     "message_reference": {
      "type": 0,
-     "message_id": "<2>",
+     "message_id": "<1>",
      "channel_id": 700000000000000003,
      "fail_if_not_exists": false
     },
@@ -3947,7 +3926,7 @@
     "enforce_nonce": true,
     "message_reference": {
      "type": 0,
-     "message_id": "<6>",
+     "message_id": "<4>",
      "channel_id": 700000000000000003,
      "fail_if_not_exists": false
     },
@@ -3998,7 +3977,7 @@
     "enforce_nonce": true,
     "message_reference": {
      "type": 0,
-     "message_id": "<21>",
+     "message_id": "<12>",
      "channel_id": 700000000000000003,
      "fail_if_not_exists": false
     },
@@ -4012,49 +3991,49 @@
    }
   ],
   "signs": {
-   "PUT channels/700000000000000003/messages/<2>/reactions/%F0%9F%91%80/@me": [
+   "PUT channels/700000000000000003/messages/<1>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "PUT channels/<hex>/messages/<2>/reactions/%F0%9F%91%80/@me"
+     "do": "PUT channels/<hex>/messages/<1>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "DELETE channels/700000000000000003/messages/<2>/reactions/%F0%9F%91%80/@me": [
+   "DELETE channels/700000000000000003/messages/<1>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "DELETE channels/<hex>/messages/<2>/reactions/%F0%9F%91%80/@me"
+     "do": "DELETE channels/<hex>/messages/<1>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "PUT channels/700000000000000003/messages/<2>/reactions/%E2%9C%85/@me": [
+   "PUT channels/700000000000000003/messages/<1>/reactions/%E2%9C%85/@me": [
     {
-     "do": "PUT channels/<hex>/messages/<2>/reactions/%E2%9C%85/@me"
+     "do": "PUT channels/<hex>/messages/<1>/reactions/%E2%9C%85/@me"
     }
    ],
-   "PUT channels/700000000000000003/messages/<6>/reactions/%F0%9F%91%80/@me": [
+   "PUT channels/700000000000000003/messages/<4>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "PUT channels/<hex>/messages/<6>/reactions/%F0%9F%91%80/@me"
+     "do": "PUT channels/<hex>/messages/<4>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "DELETE channels/700000000000000003/messages/<6>/reactions/%F0%9F%91%80/@me": [
+   "DELETE channels/700000000000000003/messages/<4>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "DELETE channels/<hex>/messages/<6>/reactions/%F0%9F%91%80/@me"
+     "do": "DELETE channels/<hex>/messages/<4>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "PUT channels/700000000000000003/messages/<6>/reactions/%E2%9C%85/@me": [
+   "PUT channels/700000000000000003/messages/<4>/reactions/%E2%9C%85/@me": [
     {
-     "do": "PUT channels/<hex>/messages/<6>/reactions/%E2%9C%85/@me"
+     "do": "PUT channels/<hex>/messages/<4>/reactions/%E2%9C%85/@me"
     }
    ],
-   "PUT channels/700000000000000003/messages/<21>/reactions/%F0%9F%91%80/@me": [
+   "PUT channels/700000000000000003/messages/<12>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "PUT channels/<hex>/messages/<21>/reactions/%F0%9F%91%80/@me"
+     "do": "PUT channels/<hex>/messages/<12>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "DELETE channels/700000000000000003/messages/<21>/reactions/%F0%9F%91%80/@me": [
+   "DELETE channels/700000000000000003/messages/<12>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "DELETE channels/<hex>/messages/<21>/reactions/%F0%9F%91%80/@me"
+     "do": "DELETE channels/<hex>/messages/<12>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "PUT channels/700000000000000003/messages/<21>/reactions/%E2%9C%85/@me": [
+   "PUT channels/700000000000000003/messages/<12>/reactions/%E2%9C%85/@me": [
     {
-     "do": "PUT channels/<hex>/messages/<21>/reactions/%E2%9C%85/@me"
+     "do": "PUT channels/<hex>/messages/<12>/reactions/%E2%9C%85/@me"
     }
    ]
   },
@@ -10241,7 +10220,7 @@
   "messages": [
    {
     "do": "send",
-    "place": "<71>",
+    "place": "<5>",
     "content": "📬 No home channel is set for Discord. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip.",
     "components": [],
     "enforce_nonce": true,
@@ -10255,14 +10234,14 @@
    },
    {
     "do": "send",
-    "place": "<71>",
+    "place": "<5>",
     "content": "Hi there.",
     "components": [],
     "enforce_nonce": true,
     "message_reference": {
      "type": 0,
-     "message_id": "<71>",
-     "channel_id": "<71>",
+     "message_id": "<5>",
+     "channel_id": "<5>",
      "guild_id": 700000000000000010,
      "fail_if_not_exists": false
     },
@@ -10276,14 +10255,14 @@
    },
    {
     "do": "send",
-    "place": "<71>",
+    "place": "<5>",
     "content": "I read them.",
     "components": [],
     "enforce_nonce": true,
     "message_reference": {
      "type": 0,
-     "message_id": "<74>",
-     "channel_id": "<71>",
+     "message_id": "<8>",
+     "channel_id": "<5>",
      "guild_id": 700000000000000010,
      "fail_if_not_exists": false
     },
@@ -10297,7 +10276,7 @@
    },
    {
     "do": "send",
-    "place": "<71>",
+    "place": "<5>",
     "content": "💻 terminal\n```\nsleep 1 && printf 'a,b\\n1,2\\n' > ~/ta...\n```",
     "components": [],
     "enforce_nonce": true,
@@ -10311,14 +10290,14 @@
    },
    {
     "do": "send",
-    "place": "<71>",
+    "place": "<5>",
     "content": "Here it is.",
     "components": [],
     "enforce_nonce": true,
     "message_reference": {
      "type": 0,
-     "message_id": "<78>",
-     "channel_id": "<71>",
+     "message_id": "<12>",
+     "channel_id": "<5>",
      "guild_id": 700000000000000010,
      "fail_if_not_exists": false
     },
@@ -10332,7 +10311,7 @@
    },
    {
     "do": "send",
-    "place": "<71>",
+    "place": "<5>",
     "content": null,
     "components": [],
     "enforce_nonce": true,
@@ -10353,14 +10332,14 @@
    },
    {
     "do": "send",
-    "place": "<71>",
+    "place": "<5>",
     "content": "# The story\n\nIt has **two** parts, and a [link](https://example.com/a?b=1&c=2).\n\n```python\nprint('line 0')\nprint('line 1')\nprint('line 2')\nprint('line 3')\nprint('line 4')\nprint('line 5')\nprint('line 6')\nprint('line 7')\nprint('line 8')\nprint('line 9')\nprint('line 10')\nprint('line 11')\nprint('line 12')\nprint('line 13')\nprint('line 14')\nprint('line 15')\nprint('line 16')\nprint('line 17')\nprint('line 18')\nprint('line 19')\nprint('line 20')\nprint('line 21')\nprint('line 22')\nprint('line 23')\nprint('line 24')\nprint('line 25')\nprint('line 26')\nprint('line 27')\nprint('line 28')\nprint('line 29')\nprint('line 30')\nprint('line 31')\nprint('line 32')\nprint('line 33')\nprint('line 34')\nprint('line 35')\nprint('line 36')\nprint('line 37')\nprint('line 38')\nprint('line 39')\nprint('line 40')\nprint('line 41')\nprint('line 42')\nprint('line 43')\nprint('line 44')\nprint('line 45')\nprint('line 46')\nprint('line 47')\nprint('line 48')\nprint('line 49')\nprint('line 50')\nprint('line 51')\nprint('line 52')\nprint('line 53')\nprint('line 54')\nprint('line 55')\nprint('line 56')\nprint('line 57')\nprint('line 58')\nprint('line 59')\nprint('line 60')\nprint('line 61')\nprint('line 62')\nprint('line 63')\nprint('line 64')\nprint('line 65')\nprint('line 66')\nprint('line 67')\nprint('line 68')\nprint('line 69')\nprint('line 70')\nprint('line 71')\nprint('line 72')\nprint('line 73')\nprint('line 74')\nprint('line 75')\nprint('line 76')\nprint('line 77')\nprint('line 78')\nprint('line 79')\nprint('line 80')\nprint('line 81')\nprint('line 82')\nprint('line 83')\nprint('line 84')\nprint('line 85')\nprint('line 86')\nprint('line 87')\nprint('line 88')\nprint('line 89')\nprint('line 90')\nprint('line 91')\nprint('line 92')\nprint('line 93')\nprint('line 94')\nprint('line 95')\nprint('line 96')\nprint('line 97')\nprint('line 98')\nprint('line 99')\nprint('line 100')\nprint('line 101')\nprint('line 102')\nprint('line 103')\nprint('line 104')\nprint('line 105')\nprint('line 106')\nprint('line 107')\nprint('line 108')\nprint('line 109')\nprint('line 110')\n``` (1/5)",
     "components": [],
     "enforce_nonce": true,
     "message_reference": {
      "type": 0,
-     "message_id": "<83>",
-     "channel_id": "<71>",
+     "message_id": "<17>",
+     "channel_id": "<5>",
      "guild_id": 700000000000000010,
      "fail_if_not_exists": false
     },
@@ -10374,7 +10353,7 @@
    },
    {
     "do": "send",
-    "place": "<71>",
+    "place": "<5>",
     "content": "```python\nprint('line 111')\nprint('line 112')\nprint('line 113')\nprint('line 114')\nprint('line 115')\nprint('line 116')\nprint('line 117')\nprint('line 118')\nprint('line 119')\n```\n\n**one**\n• Number: 1\n\n**two**\n• Number: 2\n\nWord0 and _that_ was `not` all <yet> & more. Word1 and _that_ was `not` all <yet> & more. Word2 and _that_ was `not` all <yet> & more. Word3 and _that_ was `not` all <yet> & more. Word4 and _that_ was `not` all <yet> & more. Word5 and _that_ was `not` all <yet> & more. Word6 and _that_ was (2/5)",
     "components": [],
     "enforce_nonce": true,
@@ -10388,7 +10367,7 @@
    },
    {
     "do": "send",
-    "place": "<71>",
+    "place": "<5>",
     "content": "`not` all <yet> & more. Word7 and _that_ was `not` all <yet> & more. Word8 and _that_ was `not` all <yet> & more. Word9 and _that_ was `not` all <yet> & more. Word10 and _that_ was `not` all <yet> & more. Word11 and _that_ was `not` all <yet> & more. Word12 and _that_ was `not` all <yet> & more. Word13 and _that_ was `not` all <yet> & more. Word14 and _that_ was `not` all <yet> & more. Word15 and _that_ was `not` all <yet> & more. Word16 and _that_ was `not` all <yet> & more. Word17 and _that_ was `not` all <yet> & more. Word18 and _that_ was `not` all <yet> & more. Word19 and _that_ was `not` all <yet> & more. Word20 and _that_ was `not` all <yet> & more. Word21 and _that_ was `not` all <yet> & more. Word22 and _that_ was `not` all <yet> & more. Word23 and _that_ was `not` all <yet> & more. Word24 and _that_ was `not` all <yet> & more. Word25 and _that_ was `not` all <yet> & more. Word26 and _that_ was `not` all <yet> & more. Word27 and _that_ was `not` all <yet> & more. Word28 and _that_ was `not` all <yet> & more. Word29 and _that_ was `not` all <yet> & more. Word30 and _that_ was `not` all <yet> & more. Word31 and _that_ was `not` all <yet> & more. Word32 and _that_ was `not` all <yet> & more. Word33 and _that_ was `not` all <yet> & more. Word34 and _that_ was `not` all <yet> & more. Word35 and _that_ was `not` all <yet> & more. Word36 and _that_ was `not` all <yet> & more. Word37 and _that_ was `not` all <yet> & more. Word38 and _that_ was `not` all <yet> & more. Word39 and _that_ was `not` all <yet> & more. Word40 and _that_ was `not` all <yet> & more. Word41 and _that_ was `not` all <yet> & more. Word42 and _that_ was `not` all <yet> & more. Word43 and _that_ was `not` all <yet> & more. Word44 and _that_ was `not` all <yet> & more. Word45 and _that_ was `not` all <yet> & more. Word46 and _that_ was `not` all <yet> & more. Word47 and _that_ was `not` all <yet> & more. Word48 and _that_ was `not` all <yet> & more. Word49 and _that_ was `not` (3/5)",
     "components": [],
     "enforce_nonce": true,
@@ -10402,7 +10381,7 @@
    },
    {
     "do": "send",
-    "place": "<71>",
+    "place": "<5>",
     "content": "all <yet> & more. Word50 and _that_ was `not` all <yet> & more. Word51 and _that_ was `not` all <yet> & more. Word52 and _that_ was `not` all <yet> & more. Word53 and _that_ was `not` all <yet> & more. Word54 and _that_ was `not` all <yet> & more. Word55 and _that_ was `not` all <yet> & more. Word56 and _that_ was `not` all <yet> & more. Word57 and _that_ was `not` all <yet> & more. Word58 and _that_ was `not` all <yet> & more. Word59 and _that_ was `not` all <yet> & more. Word60 and _that_ was `not` all <yet> & more. Word61 and _that_ was `not` all <yet> & more. Word62 and _that_ was `not` all <yet> & more. Word63 and _that_ was `not` all <yet> & more. Word64 and _that_ was `not` all <yet> & more. Word65 and _that_ was `not` all <yet> & more. Word66 and _that_ was `not` all <yet> & more. Word67 and _that_ was `not` all <yet> & more. Word68 and _that_ was `not` all <yet> & more. Word69 and _that_ was `not` all <yet> & more. Word70 and _that_ was `not` all <yet> & more. Word71 and _that_ was `not` all <yet> & more. Word72 and _that_ was `not` all <yet> & more. Word73 and _that_ was `not` all <yet> & more. Word74 and _that_ was `not` all <yet> & more. Word75 and _that_ was `not` all <yet> & more. Word76 and _that_ was `not` all <yet> & more. Word77 and _that_ was `not` all <yet> & more. Word78 and _that_ was `not` all <yet> & more. Word79 and _that_ was `not` all <yet> & more. Word80 and _that_ was `not` all <yet> & more. Word81 and _that_ was `not` all <yet> & more. Word82 and _that_ was `not` all <yet> & more. Word83 and _that_ was `not` all <yet> & more. Word84 and _that_ was `not` all <yet> & more. Word85 and _that_ was `not` all <yet> & more. Word86 and _that_ was `not` all <yet> & more. Word87 and _that_ was `not` all <yet> & more. Word88 and _that_ was `not` all <yet> & more. Word89 and _that_ was `not` all <yet> & more. Word90 and _that_ was `not` all <yet> & more. Word91 and _that_ was `not` all <yet> & more. Word92 and _that_ was `not` all (4/5)",
     "components": [],
     "enforce_nonce": true,
@@ -10416,7 +10395,7 @@
    },
    {
     "do": "send",
-    "place": "<71>",
+    "place": "<5>",
     "content": "<yet> & more. Word93 and _that_ was `not` all <yet> & more. Word94 and _that_ was `not` all <yet> & more. Word95 and _that_ was `not` all <yet> & more. Word96 and _that_ was `not` all <yet> & more. Word97 and _that_ was `not` all <yet> & more. Word98 and _that_ was `not` all <yet> & more. Word99 and _that_ was `not` all <yet> & more. Word100 and _that_ was `not` all <yet> & more. Word101 and _that_ was `not` all <yet> & more. Word102 and _that_ was `not` all <yet> & more. Word103 and _that_ was `not` all <yet> & more. Word104 and _that_ was `not` all <yet> & more. Word105 and _that_ was `not` all <yet> & more. Word106 and _that_ was `not` all <yet> & more. Word107 and _that_ was `not` all <yet> & more. Word108 and _that_ was `not` all <yet> & more. Word109 and _that_ was `not` all <yet> & more. Word110 and _that_ was `not` all <yet> & more. Word111 and _that_ was `not` all <yet> & more. Word112 and _that_ was `not` all <yet> & more. Word113 and _that_ was `not` all <yet> & more. Word114 and _that_ was `not` all <yet> & more. Word115 and _that_ was `not` all <yet> & more. Word116 and _that_ was `not` all <yet> & more. Word117 and _that_ was `not` all <yet> & more. Word118 and _that_ was `not` all <yet> & more. Word119 and _that_ was `not` all <yet> & more.\n\n- one\n- two\n  - three\n\n> The end (5/5)",
     "components": [],
     "enforce_nonce": true,
@@ -10430,14 +10409,14 @@
    },
    {
     "do": "send",
-    "place": "<71>",
+    "place": "<5>",
     "content": "The end.",
     "components": [],
     "enforce_nonce": true,
     "message_reference": {
      "type": 0,
-     "message_id": "<89>",
-     "channel_id": "<71>",
+     "message_id": "<23>",
+     "channel_id": "<5>",
      "guild_id": 700000000000000010,
      "fail_if_not_exists": false
     },
@@ -10455,123 +10434,123 @@
     {
      "do": "thread",
      "place": "<hex>",
-     "message": "<71>",
+     "message": "<5>",
      "name": "Hello bot",
      "auto_archive_duration": 1440,
      "rate_limit_per_user": null
     }
    ],
-   "PUT channels/700000000000000003/messages/<71>/reactions/%F0%9F%91%80/@me": [
+   "PUT channels/700000000000000003/messages/<5>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "PUT channels/<hex>/messages/<71>/reactions/%F0%9F%91%80/@me"
+     "do": "PUT channels/<hex>/messages/<5>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "PATCH channels/<71>": [
+   "PATCH channels/<5>": [
     {
-     "do": "PATCH channels/<71>",
+     "do": "PATCH channels/<5>",
      "name": "Side answer"
     }
    ],
-   "DELETE channels/700000000000000003/messages/<71>/reactions/%F0%9F%91%80/@me": [
+   "DELETE channels/700000000000000003/messages/<5>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "DELETE channels/<hex>/messages/<71>/reactions/%F0%9F%91%80/@me"
+     "do": "DELETE channels/<hex>/messages/<5>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "PUT channels/700000000000000003/messages/<71>/reactions/%E2%9C%85/@me": [
+   "PUT channels/700000000000000003/messages/<5>/reactions/%E2%9C%85/@me": [
     {
-     "do": "PUT channels/<hex>/messages/<71>/reactions/%E2%9C%85/@me"
+     "do": "PUT channels/<hex>/messages/<5>/reactions/%E2%9C%85/@me"
     }
    ],
    "history": [
     {
      "do": "history",
-     "place": "<71>",
-     "before": "<74>",
+     "place": "<5>",
+     "before": "<8>",
      "limit": "50"
     },
     {
      "do": "history",
-     "place": "<71>",
-     "before": "<78>",
+     "place": "<5>",
+     "before": "<12>",
      "limit": "50"
     },
     {
      "do": "history",
-     "place": "<71>",
-     "before": "<83>",
+     "place": "<5>",
+     "before": "<17>",
      "limit": "50"
     },
     {
      "do": "history",
-     "place": "<71>",
-     "before": "<89>",
+     "place": "<5>",
+     "before": "<23>",
      "limit": "50"
     },
     {
      "do": "history",
-     "place": "<71>",
+     "place": "<5>",
      "before": "<?>",
      "limit": "10"
     }
    ],
-   "PUT channels/<71>/messages/<74>/reactions/%F0%9F%91%80/@me": [
+   "PUT channels/<5>/messages/<8>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "PUT channels/<71>/messages/<74>/reactions/%F0%9F%91%80/@me"
+     "do": "PUT channels/<5>/messages/<8>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "DELETE channels/<71>/messages/<74>/reactions/%F0%9F%91%80/@me": [
+   "DELETE channels/<5>/messages/<8>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "DELETE channels/<71>/messages/<74>/reactions/%F0%9F%91%80/@me"
+     "do": "DELETE channels/<5>/messages/<8>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "PUT channels/<71>/messages/<74>/reactions/%E2%9C%85/@me": [
+   "PUT channels/<5>/messages/<8>/reactions/%E2%9C%85/@me": [
     {
-     "do": "PUT channels/<71>/messages/<74>/reactions/%E2%9C%85/@me"
+     "do": "PUT channels/<5>/messages/<8>/reactions/%E2%9C%85/@me"
     }
    ],
-   "PUT channels/<71>/messages/<78>/reactions/%F0%9F%91%80/@me": [
+   "PUT channels/<5>/messages/<12>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "PUT channels/<71>/messages/<78>/reactions/%F0%9F%91%80/@me"
+     "do": "PUT channels/<5>/messages/<12>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "DELETE channels/<71>/messages/<78>/reactions/%F0%9F%91%80/@me": [
+   "DELETE channels/<5>/messages/<12>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "DELETE channels/<71>/messages/<78>/reactions/%F0%9F%91%80/@me"
+     "do": "DELETE channels/<5>/messages/<12>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "PUT channels/<71>/messages/<78>/reactions/%E2%9C%85/@me": [
+   "PUT channels/<5>/messages/<12>/reactions/%E2%9C%85/@me": [
     {
-     "do": "PUT channels/<71>/messages/<78>/reactions/%E2%9C%85/@me"
+     "do": "PUT channels/<5>/messages/<12>/reactions/%E2%9C%85/@me"
     }
    ],
-   "PUT channels/<71>/messages/<83>/reactions/%F0%9F%91%80/@me": [
+   "PUT channels/<5>/messages/<17>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "PUT channels/<71>/messages/<83>/reactions/%F0%9F%91%80/@me"
+     "do": "PUT channels/<5>/messages/<17>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "DELETE channels/<71>/messages/<83>/reactions/%F0%9F%91%80/@me": [
+   "DELETE channels/<5>/messages/<17>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "DELETE channels/<71>/messages/<83>/reactions/%F0%9F%91%80/@me"
+     "do": "DELETE channels/<5>/messages/<17>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "PUT channels/<71>/messages/<83>/reactions/%E2%9C%85/@me": [
+   "PUT channels/<5>/messages/<17>/reactions/%E2%9C%85/@me": [
     {
-     "do": "PUT channels/<71>/messages/<83>/reactions/%E2%9C%85/@me"
+     "do": "PUT channels/<5>/messages/<17>/reactions/%E2%9C%85/@me"
     }
    ],
-   "PUT channels/<71>/messages/<89>/reactions/%F0%9F%91%80/@me": [
+   "PUT channels/<5>/messages/<23>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "PUT channels/<71>/messages/<89>/reactions/%F0%9F%91%80/@me"
+     "do": "PUT channels/<5>/messages/<23>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "DELETE channels/<71>/messages/<89>/reactions/%F0%9F%91%80/@me": [
+   "DELETE channels/<5>/messages/<23>/reactions/%F0%9F%91%80/@me": [
     {
-     "do": "DELETE channels/<71>/messages/<89>/reactions/%F0%9F%91%80/@me"
+     "do": "DELETE channels/<5>/messages/<23>/reactions/%F0%9F%91%80/@me"
     }
    ],
-   "PUT channels/<71>/messages/<89>/reactions/%E2%9C%85/@me": [
+   "PUT channels/<5>/messages/<23>/reactions/%E2%9C%85/@me": [
     {
-     "do": "PUT channels/<71>/messages/<89>/reactions/%E2%9C%85/@me"
+     "do": "PUT channels/<5>/messages/<23>/reactions/%E2%9C%85/@me"
     }
    ]
   },

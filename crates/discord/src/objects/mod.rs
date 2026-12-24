@@ -21,7 +21,7 @@ use futures_util::future::BoxFuture;
 use std::sync::Arc;
 
 pub use parts::Permissions;
-pub use sends::{changes, draft, view_of};
+pub use sends::{changes, draft, message, view_of};
 
 /// The names of `discord.py` that are Rust.
 pub const NAMES: &[Names] = &[
