@@ -1,4 +1,8 @@
 # test-kit/not_reached.py writes this list: functions that run only when the older terminal server is its own program.
+tui_gateway._stdin_recovery:_stdin_nonblock	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway._stdin_recovery:_stdin_sockopt	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway._stdin_recovery:diagnose_stdin_state	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway._stdin_recovery:handle_spurious_eof	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.agent_callbacks:_agent_cbs	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.agent_callbacks:_agent_notice_update	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.agent_callbacks:_agent_presentation_enabled	It needs an open chat of the older server, and a gateway has none there.
@@ -56,8 +60,8 @@ tui_gateway.agent_factory:_tool_lifecycle_required_for_ui	It needs an open chat 
 tui_gateway.agent_factory:_tool_progress_enabled	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.change_notice_log:read_session_fingerprints	Only tests of Hermes call it, or a program that is no gateway.
 tui_gateway.change_watcher:_reset_change_notice_state	Only tests of Hermes call it, or a program that is no gateway.
-tui_gateway.checkpoints:_load_checkpoints_enabled	Only tests of Hermes call it, or a program that is no gateway.
-tui_gateway.checkpoints:resolve_checkpoints_enabled	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.checkpoints:_load_checkpoints_enabled	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.checkpoints:resolve_checkpoints_enabled	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.checkpoints:undo_hint_fields	Only the older server alone answers session.undo.
 tui_gateway.checkpoints:undo_rollback_hint_for	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.command_discovery:clear_command_catalog_cache	Only tests of Hermes call it, or a program that is no gateway.
@@ -107,9 +111,25 @@ tui_gateway.compute_host_bridge:_session_uses_compute_host	It needs an open chat
 tui_gateway.compute_host_bridge:_submit_prompt_to_compute_host	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.compute_host_bridge:_turn_isolation_enabled	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.contracts.registry:assert_complete	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.entry:_claim_launch_home	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.entry:_close_rpc_stdin_on_exec	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.entry:_has_configured_mcp_servers	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.entry:_install_sidecar_publisher	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.entry:_log_exit	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.entry:_mcp_startup_call	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.entry:_private_rpc_stdin_windows	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.entry:_serve	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.entry:_spawn_discovery	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.entry:_write_or_exit	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.entry:ensure_mcp_discovery_started	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.entry:join_mcp_discovery	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.entry:main	It is the program of the older server alone, and Hermes starts it only in tests.
 tui_gateway.entry:mcp_discovery_in_flight	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.entry:wait_for_mcp_discovery	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.event_publisher:WsPublisherTransport.__init__	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.event_publisher:WsPublisherTransport._drain	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.event_publisher:WsPublisherTransport.close	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.event_publisher:WsPublisherTransport.write	Only tests of Hermes call it, or a program that is no gateway.
 tui_gateway.event_replay:reset_replay_state	Only tests of Hermes call it, or a program that is no gateway.
 tui_gateway.free_tier_task_done:is_clean_task	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.free_tier_task_done:note_task_done	It needs an open chat of the older server, and a gateway has none there.
@@ -130,8 +150,7 @@ tui_gateway.hosted_room_server_rpc:HostedRoomServerRPC.interrupt	It is for the g
 tui_gateway.hosted_room_server_rpc:HostedRoomServerRPC.resolve_exact	It is for the group chats of the older server, and a gateway has its own.
 tui_gateway.hosted_room_server_rpc:HostedRoomServerRPC.resume	It is for the group chats of the older server, and a gateway has its own.
 tui_gateway.hosted_room_server_rpc:HostedRoomServerRPC.submit	It is for the group chats of the older server, and a gateway has its own.
-tui_gateway.hosted_room_server_rpc:HostedRoomSessionError.__init__	It needs an open chat of the older server, and a gateway has none there.
-tui_gateway.mcp_rpc_helpers:summarize_server	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.hosted_room_server_rpc:HostedRoomSessionError.__init__	Only tests of Hermes call it, or a program that is no gateway.
 tui_gateway.methods_bot_relay:_.bot_delivery.list	Only the older server alone answers bot_delivery.list.
 tui_gateway.methods_bot_relay:_.bot_relay.deliver	Only the older server alone answers bot_relay.deliver.
 tui_gateway.methods_bot_relay:_.bot_relay.outbox.drain	Only the older server alone answers bot_relay.outbox.drain.
@@ -423,7 +442,6 @@ tui_gateway.methods_subagents:_owned_subagent_record	Only the older server alone
 tui_gateway.methods_subagents:_visible_subagent_records	Only the older server alone answers subagent.list.
 tui_gateway.methods_tools:_.command.dispatch	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.methods_tools:_.commands.catalog	Only the older server alone answers commands.catalog.
-tui_gateway.methods_tools:_.list	Only the older server alone answers agents.list.
 tui_gateway.methods_tools:_.process.kill	Only the older server alone answers process.kill.
 tui_gateway.methods_tools:_.reload.mcp	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.methods_tools:_.rollback.diff	Only the older server alone answers rollback.diff.
@@ -508,6 +526,9 @@ tui_gateway.owner_forward:_payload_for	Only the older server alone answers onboa
 tui_gateway.owner_forward:discover_owner	Only the older server alone answers approval.pending, approval.received and more.
 tui_gateway.owner_forward:forward_prompt	Only the older server alone answers onboarding.start, prompt.submit.
 tui_gateway.owner_forward:forwardable	Only the older server alone answers onboarding.start, prompt.submit.
+tui_gateway.plugin_inject:clear_tui_message_injector	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.plugin_inject:inject_tui_session_message	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.plugin_inject:install_tui_message_injector	Only tests of Hermes call it, or a program that is no gateway.
 tui_gateway.profile_roster_cache:cached_session_fields	Only the older server alone answers profiles.list.
 tui_gateway.profile_roster_cache:cached_ui_meta_fields	Only the older server alone answers profiles.list.
 tui_gateway.profile_roster_cache:profile_yaml_signature	Only the older server alone answers profiles.list.
@@ -580,7 +601,7 @@ tui_gateway.server:_load_busy_input_mode	It needs an open chat of the older serv
 tui_gateway.server:_load_interim_assistant_messages	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.server:_open_profile_session_db	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.server:_open_requests	Only the older server alone answers onboarding.start, session.activate and more.
-tui_gateway.server:_pending_approval_request_payload	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.server:_pending_approval_request_payload	Only the older server alone answers onboarding.start, session.activate and more.
 tui_gateway.server:_pending_connection_request_payload	Only the older server alone answers onboarding.start, session.activate and more.
 tui_gateway.server:_persist_live_session_system_prompt	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.server:_preview_action_request	It needs an open chat of the older server, and a gateway has none there.
@@ -837,6 +858,11 @@ tui_gateway.session_workdir:_workspace_cwd	Only the older server alone answers s
 tui_gateway.session_workdir:_write_submit_user_row	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.side_attachments:check_session_files	Only the older server alone answers prompt.background, prompt.btw.
 tui_gateway.side_attachments:parse_side_attachments	Only the older server alone answers prompt.background, prompt.btw.
+tui_gateway.slash_worker:_prepare_slash_worker_runtime	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.slash_worker:_reply	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.slash_worker:_start_legacy_parent_watchdog	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.slash_worker:_sw_log	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.slash_worker:main	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.slash_worker_client:_SlashWorker.__init__	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.slash_worker_client:_SlashWorker._drain_stderr	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.slash_worker_client:_SlashWorker._drain_stdout	It needs an open chat of the older server, and a gateway has none there.
@@ -881,6 +907,9 @@ tui_gateway.tool_progress:_tool_args_text	It needs an open chat of the older ser
 tui_gateway.tool_progress:_tool_labels	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.tool_progress:_tool_result_needs_user	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.tool_progress:_tool_summary	It needs an open chat of the older server, and a gateway has none there.
+tui_gateway.transport:TeeTransport.__init__	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.transport:TeeTransport.close	Only tests of Hermes call it, or a program that is no gateway.
+tui_gateway.transport:TeeTransport.write	Only tests of Hermes call it, or a program that is no gateway.
 tui_gateway.turn_marker:_cross_process_lock	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.turn_marker:_load	It needs an open chat of the older server, and a gateway has none there.
 tui_gateway.turn_marker:_prune	It needs an open chat of the older server, and a gateway has none there.

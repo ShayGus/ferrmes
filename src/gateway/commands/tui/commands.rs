@@ -35,7 +35,8 @@ pub(super) const RULES: &[Rule] = &[
         let known = Live::argument(&call, "skills");
         let modules = Live::argument(&call, "module_loader");
         skills(&list, &known, &modules).await
-    }),
+    })
+    .alone(),
 ];
 
 /// The modes of `/verbose` that only a terminal has.

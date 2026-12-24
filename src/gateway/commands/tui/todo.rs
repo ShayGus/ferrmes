@@ -182,7 +182,7 @@ async fn result_text(result: &Live<'_>) -> Step<String> {
 }
 
 /// The last lines of a long text, with a note about the lines before them.
-fn end_of(text: &str) -> String {
+pub(super) fn end_of(text: &str) -> String {
     const LETTERS: usize = 1000;
     const LINES: usize = 16;
     let length = text.chars().count();
@@ -270,6 +270,8 @@ impl Helper {
     }
 }
 
+/// How the server changes a field, or none for another value. They are `tui_gateway.tool_progress:_not_none`,
+/// `tui_gateway.tool_progress:_str_list` and `tui_gateway.tool_progress:_int_or_skip` of Hermes.
 enum Kind {
     Text,
     Texts,

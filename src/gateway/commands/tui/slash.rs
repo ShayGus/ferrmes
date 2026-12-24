@@ -26,7 +26,8 @@ pub(super) const RULES: &[Rule] = &[
         let typed: String = call.get("text")?;
         let scope = Live::optional(&call, "scope");
         offers(&any, &typed, scope.as_ref()).await
-    }),
+    })
+    .alone(),
     function!(
         "tui_gateway.command_discovery:_rank_slash_completions",
         |call| {
