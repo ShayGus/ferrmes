@@ -99,8 +99,8 @@ class Fresh:
     process does. So this remembers the names of each helper module just after it loaded, and puts them back."""
 
     # Other modules put themselves into these while they load.
-    STAYS = {("agent.onboarding_record", "_ended_listeners"), ("persistence.sqlite._backend", "_REPOSITORY_FACTORIES"),
-             ("persistence.sqlite._backend", "_CAPABILITY_OVERRIDES"), ("persistence.sqlite._holder", "_token_delta_applier")}
+    STAYS = {("agent.onboarding_record", "_ended_listeners"), ("persistence.sqlite._backend", "_CAPABILITY_OVERRIDES"),
+             ("persistence.sqlite._backend", "_REPOSITORY_FACTORIES"), ("persistence.sqlite._holder", "_token_delta_applier")}
 
     def __init__(self):
         self.modules = {}
@@ -442,12 +442,15 @@ class Snapshot:
         broken, fresh = {}, Fresh()
         for name in modules():
             try:
-                module = importlib.import_module(name)
-                if "__getattr__" in vars(module):  # it takes its public names from other modules at their first use
-                    for public in getattr(module, "__all__", ()):
-                        getattr(module, public)
+                importlib.import_module(name)
             except (Exception, SystemExit) as error:
                 broken[name] = repr(error)
+        # `persistence.sqlite` makes its names, and loads all parts of the storage, when somebody asks for one of them.
+        for name in modules():
+            module = sys.modules.get(name)
+            if hasattr(module, "__getattr__"):
+                for word in getattr(module, "__all__", ()):
+                    getattr(module, word)
         self.find_requests()
         fresh.put_back()
         # The log as a new process has it.

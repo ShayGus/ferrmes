@@ -92,6 +92,10 @@ impl Object for ModuleNames {
         "builtins:dict"
     }
 
+    fn has(&self, name: &str) -> bool {
+        types::has(&Val::Dict(Arc::default()), name)
+    }
+
     fn call<'a>(
         self: Arc<Self>,
         name: &'a str,
@@ -206,7 +210,7 @@ impl Object for Modules {
     }
 
     fn has(&self, name: &str) -> bool {
-        name == "__contains__" || types::has(&Val::Dict(Arc::default()), name)
+        types::has(&Val::Dict(Arc::default()), name)
     }
 
     fn call<'a>(

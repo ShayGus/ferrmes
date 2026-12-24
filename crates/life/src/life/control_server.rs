@@ -79,9 +79,9 @@ pub(super) const RULES: &[Rule] = &[
     ),
     flow!(
         "gateway.control_socket:GatewayControlServer.handle_request_line",
-        |call, raw: Request, peer_subject: Option<String>| async {
+        |call, raw: Bytes, peer_subject: Option<String>| async {
             let server = Live::argument(call, "self");
-            answer(&server, &raw.0, peer_subject.as_deref())
+            answer(&server, raw, peer_subject.as_deref())
                 .await
                 .map(Bytes)
         }
@@ -220,19 +220,30 @@ async fn text_of(near: &Live<'_>, error: &HermesError) -> Step<String> {
     near.function("builtins:str", [error]).await
 }
 
-/// A line with a dictionary in JSON. Python answers any other one, because it names the fault.
-struct Request(Record);
-
-impl<'de> serde::Deserialize<'de> for Request {
-    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
-        let Bytes(line) = Bytes::deserialize(from)?;
-        let request = String::from_utf8(line)
-            .ok()
-            .and_then(|line| python::parse(&line).ok());
-        match request {
-            Some(Value::Object(request)) => Ok(Self(request)),
-            _ => Err(serde::de::Error::custom("this is no request")),
+/// Reads a line with a dictionary in JSON.
+async fn request_of(server: &Live<'_>, line: Bytes) -> Step<Record> {
+    let known = str::from_utf8(&line.0)
+        .ok()
+        .and_then(|line| python::parse(line).ok());
+    let request = match known {
+        Some(request) => request,
+        // The errors of these two name the fault.
+        None => {
+            let line: Option<Live<'_>> = server
+                .other("builtins:str")
+                .make("", (line, "utf-8"))
+                .await?;
+            server
+                .function("gateway.control_socket:json.loads", [line])
+                .await?
         }
+    };
+    match request {
+        Value::Object(request) => Ok(request),
+        _ => Err(HermesError::new(
+            "builtins:ValueError",
+            "request must be a JSON object",
+        )),
     }
 }
 
@@ -576,10 +587,16 @@ async fn clean(server: &Live<'_>) -> Step<()> {
 }
 
 /// Answers a request with one line. It never fails.
-async fn answer(server: &Live<'_>, request: &Record, peer: Option<&str>) -> Step<Vec<u8>> {
-    let id = request.get("id").filter(|id| !id.is_null());
+async fn answer(server: &Live<'_>, line: Bytes, peer: Option<&str>) -> Step<Vec<u8>> {
+    let request = except(request_of(server, line).await)?;
+    let id = request.as_ref().ok().and_then(|request| request.get("id"));
+    let id = id.filter(|id| !id.is_null());
     let json = server.other("gateway.control_socket:json.dumps");
-    let mut response = match except(result(server, request, peer).await)? {
+    let done = match &request {
+        Ok(request) => except(result(server, request, peer).await)?,
+        Err(error) => Err(error.clone()),
+    };
+    let mut response = match done {
         Ok(Reply::Unknown { verb, known }) => json!({
             "ok": false, "error": format!("unknown verb: {}", repr(&verb)), "protocol": PROTOCOL,
             "supported_verbs": known,

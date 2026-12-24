@@ -9,7 +9,9 @@ use std::{
     },
 };
 
-use ferrmes_objects::{Args, Context, Dict, Error, Form, Key, Place, Result, Val, World};
+use ferrmes_objects::{
+    Args, Context, Dict, Error, Form, Key, Place, Result, Val, World, on_a_thread,
+};
 use futures_util::FutureExt;
 use serde_json::{Map, Value, json};
 use tokio::{
@@ -476,13 +478,13 @@ impl Line {
                 |place| place.number(),
             );
             let work = world.on_thread(number, work);
-            tokio::spawn(async move {
+            on_a_thread(async move {
                 answer(work.await);
                 drop(place);
             });
         } else if is_nested && !is_async {
             let work = world.on_thread(1, work);
-            tokio::spawn(async move { answer(work.await) });
+            on_a_thread(async move { answer(work.await) });
         } else {
             let task = world.start_on_loop(work);
             if is_async {

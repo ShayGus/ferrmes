@@ -5,6 +5,10 @@
 
 #[path = "../../../crates/stdlib/tests/python/compare.rs"]
 #[expect(
+    dead_code,
+    reason = "the store of the gateway has the real time, and other packages use the fixed one"
+)]
+#[expect(
     clippy::unwrap_used,
     reason = "this runs the pieces of the test, and a piece that does not work must stop it"
 )]
