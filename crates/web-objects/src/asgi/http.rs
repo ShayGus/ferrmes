@@ -152,11 +152,6 @@ impl Exchange for Http {
 }
 
 impl Http {
-    /// The client is gone, or it has its answer.
-    pub(crate) fn is_over(&self) -> bool {
-        self.over.is_cancelled()
-    }
-
     /// The application ended.
     pub(crate) async fn end(&self, is_failed: bool) {
         let answer = std::mem::replace(&mut *lock(&self.answer), Answer::Done);

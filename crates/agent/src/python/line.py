@@ -76,11 +76,13 @@ def follow(content, path):
 def named(name):
     """The object with this name, such as `agent.i18n:t`."""
     module, _, path = name.partition(":")
-    module, first = module_of(module), path.partition(".")[0]
+    module = module_of(module)
     if not path:
         return module
-    # The module of a chat app has nothing itself, see `AdapterOfRust`.
-    return follow(vars(module) if first in vars(module) else {first: getattr(module, first)}, path)
+    names, first = vars(module), path.partition(".")[0]
+    if first not in names and "__getattr__" in names:  # a module that imports its parts at their first use
+        names = {first: names["__getattr__"](first)}
+    return follow(names, path)
 
 
 def name_of(thing):
@@ -202,7 +204,7 @@ class FromRust:
         if make := value.get("make"):  # the real object of a library, for the plugin of a person
             values = Values(self.line)
             return named(make[0])(*map(values.dec, make[1]), **{key: values.dec(item) for key, item in make[2].items()})
-        if name in ("builtins:function", "builtins:method"):
+        if name in ("builtins:builtin_function_or_method", "builtins:function", "builtins:method"):
             return function_of_rust(self.line, number, value)
         if name == "builtins:coroutine":
             return coroutine_of_rust(self.line, number)

@@ -21,12 +21,12 @@ pub(super) fn world() -> World {
 fn names() -> impl Iterator<Item = Names> {
     [
         CONTEXT_NAMES,
-        ferrmes_agent::NAMES,
         ferrmes_email::NAMES,
         ferrmes_slack::objects::NAMES,
         ferrmes_telegram::live::NAMES,
     ]
     .into_iter()
+    .chain(ferrmes_agent::NAMES.iter().copied())
     .chain(ferrmes_stdlib::NAMES.iter().copied())
     .chain(ferrmes_web_objects::names())
     .chain(ferrmes_discord::objects::NAMES.iter().copied())
