@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model. It has no tools, no memory and no database. This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
+**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model. It has no tools, no memory and no database. The first part of the [database](#the-database-today) works alone, and the gateway does not use it yet. This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 
@@ -13,6 +13,7 @@ The goal is a program that does what the Hermes command line program does, with 
 | Path | What it is |
 | --- | --- |
 | `src/`, `tests/` | The `ferrmes` library, a thin program, and their tests |
+| `crates/storage/` | The `ferrmes-storage` library: the database of a Hermes home |
 | [`test-kit/`](test-kit/README.md) | Runs the original Hermes tests and recorded sessions against another gateway or store |
 | [`AGENTS.md`](AGENTS.md) | Rules for work on the code, for people and AI agents |
 
@@ -33,7 +34,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 These things are not ported:
 
 - Tools, skills, plugins, MCP, memory, the system prompt, `SOUL.md`, images, chat apps and timed jobs. The model gets only the text of the chat.
-- The database. Chats live in the memory of the gateway. They end when it stops, and `hermes sessions list` and `hermes --resume` do not find them.
+- The use of the database. Chats live in the memory of the gateway. They end when it stops, and `hermes sessions list` and `hermes --resume` do not find them.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
@@ -42,6 +43,23 @@ These things are not ported:
 The short check of the test kit passes 0 of 101 gateway tests and 0 of 4 recorded sessions. Almost all of them need tools, the system prompt or the database.
 
 The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and-the-storage) runs unchanged Hermes tests against Rust. Its saved results and limitations are documented there; the tool does not establish parity with Hermes.
+
+## The database today
+
+`crates/storage` reads and writes `state.db`, the database of Hermes v1.0.8. Python Hermes can use a file that Rust made, and Rust can use a file of Hermes. The library makes a new file, saves a chat, adds messages to it one by one or as a group, and reads all of it back. It follows the rules of Hermes for this, such as:
+
+- A second save of a chat fills only the values that are missing. A deleted chat does not come back.
+- Each message and each tool call gets a fixed name, and a tool result gets the name of its call.
+- A group of messages is saved completely or not at all.
+- A damaged value in the file does not hide the rest of the chat.
+
+The other functions of the Hermes storage are not ported: titles and lists of chats, search, repair and removal of messages, shorter copies of long chats, routes, tasks and locks. Known differences from Hermes:
+
+- A new file always gets a write-ahead log, a second file for the newest changes. Hermes does not use one on a network disk, or on a Windows disk in WSL, because it can damage the file there. ferrmes does not check the disk yet, and does not read the `database` settings of `config.yaml`.
+- A file of an older Hermes is refused with a clear message. Hermes itself changes such a file to the new form at its next start.
+- Two kinds of user messages are stored without `display_identity`, the check sum that finds copies of a message: the summary of a chat that Hermes made shorter, and a message into a running turn that has its own text for the model. Hermes adds a missing check sum itself.
+- Half of a surrogate pair (a broken Unicode character) in stored JSON is read as U+FFFD. An integer above 64 bits is read as a floating point number. JSON with `NaN`, or with more than 127 levels, counts as damaged.
+- A cell with a value of the wrong type, such as a text in place of a time, is read as empty. Python gives the wrong value back.
 
 ## Contract of the program today
 
@@ -106,10 +124,11 @@ hermes gateway stop
 | Check the library | `cargo check --locked --lib` |
 | Run one unit test | `cargo test --locked --lib a_ticket_works_one_time` |
 | Run one program test | `cargo test --locked --test gateway half_a_surrogate_pair` |
+| Test the database | `cargo test --locked -p ferrmes-storage` |
 | Build with full debug symbols | `cargo build --profile debug --locked` |
 
 Follow the [verification requirements](AGENTS.md#verification) and [pull request workflow](AGENTS.md#pull-requests).
 
 ## License
 
-The recorded sessions in the test kit and some messages in `src/gateway/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `src/gateway/`, and the tables and one statement in `crates/storage/src/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).

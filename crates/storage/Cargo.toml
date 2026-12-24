@@ -1,0 +1,29 @@
+[package]
+name = "ferrmes-storage"
+version.workspace = true
+edition.workspace = true
+description = "The database of ferrmes: `state.db`, in the form of Hermes Agent v1.0.8."
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base16ct.workspace = true
+chrono.workspace = true
+rusqlite = { version = "0.44.0", features = ["bundled", "fallible_uint"] }
+rustix = { workspace = true, features = ["process"] }
+serde.workspace = true
+# Hermes keeps the order of the names in an object, so the same must hold here.
+serde_json = { workspace = true, features = ["preserve_order"] }
+sha2.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+unicode-general-category = "1.1.0"
+uuid.workspace = true
+
+[dev-dependencies]
+assert-json-diff = "2.0.2"
+tempfile.workspace = true
+tracing-subscriber.workspace = true

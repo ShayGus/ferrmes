@@ -1,0 +1,269 @@
+[
+ {"name": "a new chat keeps each value", "read": ["full", "bare", "missing"], "steps": [
+  {"create": {"session_id": "full", "source": "telegram", "user_id": "u1", "session_key": "agent:main:telegram:dm:c1", "chat_id": "c1", "chat_type": "dm", "thread_id": "t1", "display_name": "Ada Ümläut", "origin": {"platform": "telegram", "chat_id": "c1", "name": "Zoë 🙂", "level": 1.0}, "model": "m1", "model_config": {"z": 1, "a": {"temperature": 0.7, "big": 1e16, "small": 1.5e-5}, "text": "é"}, "system_prompt": "You are Hermes.\r\n\tÉ 🙂", "cwd": "/work/a", "git_repo_root": "/work", "profile_name": "writer", "transport_profile": "main"}},
+  {"create": {"session_id": "bare", "source": "cli", "origin": {}, "model_config": {}, "profile_name": " \u001c "}}
+ ]},
+ {"name": "a second create keeps what is there and fills what is missing", "read": ["s", "late"], "steps": [
+  {"create": {"session_id": "s", "source": "cli", "model": "m1", "cwd": "/first", "user_id": "u1", "display_name": ""}},
+  {"create": {"session_id": "s", "source": "telegram", "model": "m2", "cwd": "/second", "user_id": "u2", "display_name": "Bob", "chat_id": "c9", "origin": {"platform": "x"}, "system_prompt": "late prompt", "model_config": {"late": 2}}},
+  {"create": {"session_id": "s", "source": "discord", "chat_id": "c10", "origin": {"platform": "y"}, "system_prompt": "other", "model_config": {"late": 3}, "git_repo_root": "/repo", "transport_profile": "p"}},
+  {"create": {"session_id": "late", "source": "cli"}},
+  {"create": {"session_id": "late", "source": "cli", "model": "late-model", "user_id": "late-user", "session_key": "k", "chat_type": "dm", "thread_id": "t", "profile_name": "p"}}
+ ]},
+ {"name": "a real source replaces a placeholder, and `local` replaces nothing", "read": ["counted", "routed", "frozen", "unset"], "steps": [
+  {"create": {"session_id": "counted", "source": "unknown"}},
+  {"create": {"session_id": "counted", "source": "local"}},
+  {"create": {"session_id": "routed", "source": "unknown"}},
+  {"create": {"session_id": "routed", "source": "cli"}},
+  {"create": {"session_id": "routed", "source": "local"}},
+  {"create": {"session_id": "frozen", "source": "local"}},
+  {"create": {"session_id": "frozen", "source": "cli"}},
+  {"create": {"session_id": "frozen", "source": "telegram"}},
+  {"create": {"session_id": "unset", "source": "cli"}},
+  {"sql": "UPDATE sessions SET created_source = NULL WHERE id = 'unset'"},
+  {"create": {"session_id": "unset", "source": "telegram"}}
+ ]},
+ {"name": "a second create keeps empty settings", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "unknown"}},
+  {"sql": "UPDATE sessions SET model_config = '{}' WHERE id = 's'"},
+  {"create": {"session_id": "s", "source": "cli", "model_config": {"late": 2}}}
+ ]},
+ {"name": "a chat that replaced another one is the chat itself", "read": ["reset", "route", "no-route", "more"], "steps": [
+  {"create": {"session_id": "reset", "source": "cli", "model_config": {"_reset_from": "old"}}},
+  {"create": {"session_id": "reset", "source": "cli", "model_config": {"model": "m", "_delegate_from": "boss", "_reset_from": "other"}}},
+  {"create": {"session_id": "more", "source": "cli", "model_config": {"_reset_from": "old", "x": 1}}},
+  {"create": {"session_id": "more", "source": "cli", "model_config": {"model": "m"}}},
+  {"create": {"session_id": "route", "source": "cli", "session_key": "k", "model_config": {"_delegate_from": "boss", "a": 1, "_reset_from": "old", "b": 2}}},
+  {"create": {"session_id": "no-route", "source": "cli", "session_key": "", "model_config": {"_delegate_from": "boss", "_reset_from": "old"}}}
+ ]},
+ {"name": "each system prompt is stored one time", "read": ["a", "b", "c", "old", "empty"], "steps": [
+  {"create": {"session_id": "a", "source": "cli", "system_prompt": "shared prompt"}},
+  {"create": {"session_id": "b", "source": "cli", "system_prompt": "shared prompt"}},
+  {"create": {"session_id": "a", "source": "cli", "system_prompt": "a prompt that nobody uses"}},
+  {"create": {"session_id": "c", "source": "cli"}},
+  {"create": {"session_id": "old", "source": "cli"}},
+  {"sql": "UPDATE sessions SET system_prompt = 'a prompt of an old Hermes' WHERE id IN ('old', 'c')"},
+  {"create": {"session_id": "c", "source": "cli", "system_prompt": "a new prompt"}},
+  {"create": {"session_id": "empty", "source": "cli", "system_prompt": ""}}
+ ]},
+ {"name": "damaged settings are known as damaged", "read": ["half", "blank", "list", "text", "null"], "steps": [
+  {"create": {"session_id": "half", "source": "cli", "model_config": {"model": "before"}, "origin": {"platform": "x"}}},
+  {"create": {"session_id": "blank", "source": "cli"}},
+  {"create": {"session_id": "list", "source": "cli"}},
+  {"create": {"session_id": "text", "source": "cli"}},
+  {"create": {"session_id": "null", "source": "cli"}},
+  {"sql": "UPDATE sessions SET model_config = '{\"model\": ', origin_json = '{broken' WHERE id = 'half'"},
+  {"sql": "UPDATE sessions SET model_config = ' ' || char(10), origin_json = '' WHERE id = 'blank'"},
+  {"sql": "UPDATE sessions SET model_config = '[1]', origin_json = '[1]' WHERE id = 'list'"},
+  {"sql": "UPDATE sessions SET model_config = '\"x\"', origin_json = 'null' WHERE id = 'text'"},
+  {"sql": "UPDATE sessions SET model_config = 'null' WHERE id = 'null'"}
+ ]},
+ {"name": "a time that makes no sense is not used", "read": ["bad", "early", "good", "edge"], "steps": [
+  {"create": {"session_id": "bad", "source": "cli"}},
+  {"create": {"session_id": "early", "source": "cli"}},
+  {"create": {"session_id": "good", "source": "cli"}},
+  {"create": {"session_id": "edge", "source": "cli"}},
+  {"sql": "UPDATE sessions SET started_at = 'not-a-timestamp', ended_at = 8.4e252 WHERE id = 'bad'"},
+  {"sql": "UPDATE sessions SET started_at = -1, ended_at = 1798040474654 WHERE id = 'early'"},
+  {"sql": "UPDATE sessions SET started_at = 1798040474.654014, ended_at = 1798040475.1, end_reason = 'idle' WHERE id = 'good'"},
+  {"sql": "UPDATE sessions SET started_at = 4200000000, ended_at = 0 WHERE id = 'edge'"}
+ ]},
+ {"name": "a deleted chat does not come back", "read": ["gone", "alive"], "steps": [
+  {"sql": "INSERT INTO state_meta (key, value) VALUES ('gateway.retired_session.v1.gone', '{}'), ('gateway.retired_session.v1.alive', '{}')"},
+  {"create": {"session_id": "gone", "source": "cli", "system_prompt": "nobody uses this"}},
+  {"append": {"chat": "gone", "message": {"role": "user", "content": "hello", "timestamp": 1.0}}},
+  {"sql": "INSERT INTO sessions (id, source, started_at) VALUES ('alive', 'cli', 5.0)"},
+  {"create": {"session_id": "alive", "source": "cli", "model": "m"}}
+ ]},
+ {"name": "a turn with a tool, one message after the other", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "question", "timestamp": 1798040474.654014, "platform_message_id": "p-1"}}},
+  {"append": {"chat": "s", "message": {"role": "assistant", "content": "let me check", "timestamp": 1798040475.0, "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "terminal", "arguments": "{\"command\": \"ls é\"}"}}, {"id": "call_2", "type": "function", "function": {"name": "read", "arguments": "{}"}}], "reasoning_content": "thinking...", "finish_reason": "tool_calls", "token_count": 12}}},
+  {"append": {"chat": "s", "message": {"role": "tool", "content": "tool output", "timestamp": 1798040476.25, "tool_name": "terminal", "tool_call_id": "call_1", "effect_disposition": "unknown"}}},
+  {"append": {"chat": "s", "message": {"role": "assistant", "content": "answer", "timestamp": 1798040477.125, "finish_reason": "stop"}}}
+ ]},
+ {"name": "the same turn as a group", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append_batch": {"chat": "s", "messages": [
+   {"role": "user", "content": "question", "timestamp": 1798040474.654014, "platform_message_id": "p-1"},
+   {"role": "assistant", "content": "let me check", "timestamp": 1798040475.0, "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "terminal", "arguments": "{\"command\": \"ls é\"}"}}, {"id": "call_2", "type": "function", "function": {"name": "read", "arguments": "{}"}}], "reasoning_content": "thinking...", "finish_reason": "tool_calls", "token_count": 12},
+   {"role": "tool", "content": "tool output", "timestamp": 1798040476.25, "tool_name": "terminal", "tool_call_id": "call_1", "effect_disposition": "unknown"},
+   {"role": "assistant", "content": "answer", "timestamp": 1798040477.125, "finish_reason": "stop"}
+  ]}},
+  {"append_batch": {"chat": "s", "messages": [{"role": "tool", "content": "late result", "timestamp": 1798040478.0, "tool_name": "read", "tool_call_id": "call_2"}]}}
+ ]},
+ {"name": "each kind of content", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": null, "timestamp": 1.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "", "timestamp": 2.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": [{"type": "text", "text": "look é 🙂 / \"x\" \\ \u007f"}, {"type": "image_url", "image_url": {"url": "data:x"}}], "timestamp": 3.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": {"b": 1, "a": [1.0, 1e16, 1e-5, 0.0001, 123456789.125, true, null, -7, 9007199254740993, 18446744073709551615]}, "timestamp": 4.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": [], "timestamp": 5.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "\u0000json:[1, 2]", "timestamp": 6.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "a \u0000json: in the middle", "timestamp": 7.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": 0, "timestamp": 8.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": 1.25, "timestamp": 9.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": 0.1, "timestamp": 10.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": 1e100, "timestamp": 11.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": false, "timestamp": 12.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": true, "timestamp": 13.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": 1798040474.654014, "timestamp": 14.0}}}
+ ]},
+ {"name": "the check sum of each text is that of Python", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "it's", "timestamp": 1.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "it's \"x\"", "timestamp": 1.5}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "say \"x\"", "timestamp": 1e-5}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "\\ \t\n\r\u0007\u007f\u0085\u00a0\u00ad\u200b\u2028\ue000", "timestamp": 1798040474.000001}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "é ש 漢 🙂 👩‍💻 \ud83e\udeea \ud803\udec2 \u0558 \ud83e\udec6", "timestamp": 3.0}}},
+  {"append": {"chat": "s", "message": {"role": "tool", "content": "x", "timestamp": 4.0, "tool_call_id": "it's", "tool_name": "a\nb"}}},
+  {"append": {"chat": "s", "message": {"role": "strange", "content": "x", "timestamp": 5.0}}}
+ ]},
+ {"name": "the check sum of tool calls", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append": {"chat": "s", "message": {"role": "assistant", "content": "c", "timestamp": 1.0, "tool_calls": [{"id": "one"}]}}},
+  {"append": {"chat": "s", "message": {"role": "assistant", "content": "c", "timestamp": 1.0, "tool_calls": [{"id": "one"}, {"id": "two", "call_id": " c2|r2 "}, {"id": "| x"}]}}},
+  {"append": {"chat": "s", "message": {"role": "assistant", "content": "c", "timestamp": 1.0, "tool_calls": [{"id": "one"}, {"name": "terminal"}]}}},
+  {"append": {"chat": "s", "message": {"role": "assistant", "content": "c", "timestamp": 1.0, "tool_calls": ["text", 7]}}},
+  {"append": {"chat": "s", "message": {"role": "assistant", "content": null, "timestamp": 1.0, "tool_calls": [{"id": 7}]}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "c", "timestamp": 1.0, "tool_calls": [{"id": "one"}]}}}
+ ]},
+ {"name": "the thinking of the model", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append": {"chat": "s", "message": {"role": "assistant", "content": "a", "timestamp": 1.0, "reasoning": "r é", "reasoning_content": "", "reasoning_details": [{"type": "x", "n": 1.0}], "codex_reasoning_items": "[{\"already\":\"text\"}]", "codex_message_items": {"k": "é"}}}},
+  {"append": {"chat": "s", "message": {"role": "tool", "content": "b", "timestamp": 2.0, "reasoning": "kept", "reasoning_content": "kept", "reasoning_details": [], "codex_reasoning_items": "", "codex_message_items": 0}}},
+  {"append": {"chat": "s", "message": {"role": "tool", "content": "b", "timestamp": 2.0, "reasoning_details": false, "codex_reasoning_items": true, "codex_message_items": 1.5}}},
+  {"append_batch": {"chat": "s", "messages": [
+   {"role": "assistant", "content": "a", "timestamp": 3.0, "reasoning": "kept", "reasoning_details": {}, "codex_reasoning_items": [{"a": 1}]},
+   {"role": "tool", "content": "b", "timestamp": 4.0, "reasoning": "x", "reasoning_content": "x", "reasoning_details": [1], "codex_reasoning_items": [1], "codex_message_items": [1]}
+  ]}}
+ ]},
+ {"name": "the data for the view of a person", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "event text", "timestamp": 1.0, "display_kind": "async_delegation_complete", "display_metadata": {"task_count": 2, "delegation_id": "é"}, "api_content": "what the model got", "observed": true, "data_use": ["dropped"]}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "x", "timestamp": 2.0, "display_kind": "", "display_metadata": {}, "api_content": "", "platform_message_id": ""}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "x", "timestamp": 2.5, "display_kind": "steer"}}},
+  {"append": {"chat": "s", "message": {"role": "assistant", "content": "x", "timestamp": 2.75, "compressed_summary": true, "token_count": 0}}},
+  {"append_batch": {"chat": "s", "messages": [
+   {"role": "assistant", "content": "a", "timestamp": 3.0, "display_metadata": {"m": 1, "data_use": ["old"], "n": 2}, "data_use": ["d", "e"]},
+   {"role": "assistant", "content": "b", "timestamp": 4.0, "data_use": ["d"]},
+   {"role": "assistant", "content": "c", "timestamp": 5.0, "display_metadata": {}}
+  ]}},
+  {"sql": "INSERT INTO messages (session_id, role, content, timestamp, display_metadata) VALUES ('s', 'user', 'two times', 6.0, '\"{\\\"a\\\": 1}\"'), ('s', 'user', 'three times', 7.0, '\"\\\"{}\\\"\"'), ('s', 'user', 'broken', 8.0, '{'), ('s', 'user', 'list', 9.0, '[1]'), ('s', 'user', 'null', 10.0, 'null'), ('s', 'user', 'empty', 11.0, '')"}
+ ]},
+ {"name": "fixed names", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "a", "timestamp": 1.0, "message_uid": "mine", "absorbed_message_uids": ["dropped"]}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "a", "timestamp": 1.0, "message_uid": ""}}},
+  {"append": {"chat": "s", "message": {"role": "assistant", "content": "a", "timestamp": 1.0, "tool_calls": [{"id": "z"}, {"id": "a"}, {"id": "z"}], "tool_call_uids": {"z": "dropped"}}}},
+  {"append": {"chat": "s", "message": {"role": "tool", "content": "a", "timestamp": 1.0, "tool_call_id": "z", "tool_call_uid": "dropped"}}},
+  {"append_batch": {"chat": "s", "messages": [
+   {"role": "user", "content": "a", "timestamp": 2.0, "message_uid": "mine too", "absorbed_message_uids": ["b", "a", "", "b"]},
+   {"role": "assistant", "content": "a", "timestamp": 3.0, "tool_calls": [{"id": "z"}, {"id": "a"}, {"id": "z"}, {"id": "n"}], "tool_call_uids": {"z": ["z1", "z2"], "a": "a1", "": "x", "gone": "g", "e": "", "f": [], "h": ["x", ""]}},
+   {"role": "tool", "content": "r", "timestamp": 4.0, "tool_call_id": "z"},
+   {"role": "tool", "content": "r", "timestamp": 5.0, "tool_call_id": "a", "tool_call_uid": "given"},
+   {"role": "tool", "content": "r", "timestamp": 6.0, "tool_call_id": "a", "tool_call_uid": ""},
+   {"role": "user", "content": "r", "timestamp": 7.0, "tool_call_uid": "given", "tool_call_uids": {"x": "y"}}
+  ]}}
+ ]},
+ {"name": "a result finds its call", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append_batch": {"chat": "s", "messages": [
+   {"role": "user", "content": "q", "timestamp": 1.0},
+   {"role": "assistant", "content": "", "timestamp": 2.0, "tool_calls": [{"id": "call_1", "function": {"name": "t"}}]},
+   {"role": "assistant", "content": "", "timestamp": 3.0, "tool_calls": [{"id": "fc_2", "call_id": "call_2"}, {"id": "call_3|fc_3"}, {"id": "x4", "response_item_id": "fc_4"}]},
+   {"role": "tool", "content": "not the nearest answer", "timestamp": 4.0, "tool_call_id": "call_1"},
+   {"role": "tool", "content": "by the other id", "timestamp": 5.0, "tool_call_id": "fc_2"},
+   {"role": "tool", "content": "by both ids", "timestamp": 6.0, "tool_call_id": "call_2|fc_2"},
+   {"role": "tool", "content": "by the second part", "timestamp": 7.0, "tool_call_id": " fc_3 "},
+   {"role": "tool", "content": "by the item", "timestamp": 8.0, "tool_call_id": "fc_4"},
+   {"role": "tool", "content": "by an unknown id", "timestamp": 9.0, "tool_call_id": "nobody"},
+   {"role": "tool", "content": "by no id", "timestamp": 10.0},
+   {"role": "tool", "content": "by an empty id", "timestamp": 10.5, "tool_call_id": ""},
+   {"role": "assistant", "content": "", "timestamp": 11.0, "tool_calls": [{"id": "call_1"}, {"id": "call_1"}]},
+   {"role": "tool", "content": "the id is used again", "timestamp": 12.0, "tool_call_id": "call_1"},
+   {"role": "tool", "content": "two calls with one id", "timestamp": 13.0, "tool_call_id": "call_1"},
+   {"role": "user", "content": "q2", "timestamp": 14.0},
+   {"role": "tool", "content": "after the user", "timestamp": 15.0, "tool_call_id": "call_1"}
+  ]}}
+ ]},
+ {"name": "two calls with one id have two names", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append_batch": {"chat": "s", "messages": [
+   {"role": "assistant", "content": "", "timestamp": 1.0, "tool_calls": [{"id": "z", "response_item_id": "r1"}, {"id": "z", "response_item_id": "r2"}, {"id": "z", "response_item_id": "r3"}], "tool_call_uids": {"z": ["z1", "z2"]}},
+   {"role": "tool", "content": "first", "timestamp": 2.0, "tool_call_id": "r1"},
+   {"role": "tool", "content": "second", "timestamp": 3.0, "tool_call_id": "r2"},
+   {"role": "tool", "content": "without a name", "timestamp": 4.0, "tool_call_id": "r3"},
+   {"role": "tool", "content": "both", "timestamp": 5.0, "tool_call_id": "z"}
+  ]}}
+ ]},
+ {"name": "only the newest checkpoint stays", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append": {"chat": "s", "message": {"role": "assistant", "content": "1", "timestamp": 1.0, "codex_reasoning_items": [{"type": "reasoning", "id": "é"}, {"type": "compaction", "encrypted_content": "old"}]}}},
+  {"append": {"chat": "s", "message": {"role": "assistant", "content": "2", "timestamp": 2.0, "codex_reasoning_items": [{"type": "compaction", "encrypted_content": "old"}]}}},
+  {"append": {"chat": "s", "message": {"role": "tool", "content": "no answer", "timestamp": 2.5, "codex_reasoning_items": [{"type": "compaction", "encrypted_content": "old"}]}}},
+  {"append": {"chat": "s", "message": {"role": "assistant", "content": "broken", "timestamp": 2.75, "codex_reasoning_items": "[{\"type\": \"compaction\""}}},
+  {"append": {"chat": "s", "message": {"role": "assistant", "content": "in a text", "timestamp": 2.8, "codex_reasoning_items": [{"type": "reasoning", "text": "\"compaction\""}, {"kind": "compaction"}]}}},
+  {"append_batch": {"chat": "s", "messages": [{"role": "assistant", "content": "empty", "timestamp": 3.0, "codex_reasoning_items": [{"type": "compaction", "encrypted_content": " "}]}]}},
+  {"create": {"session_id": "other", "source": "cli"}},
+  {"append_batch": {"chat": "other", "messages": [{"role": "assistant", "content": "another chat", "timestamp": 3.5, "codex_reasoning_items": [{"type": "compaction", "encrypted_content": "x"}]}]}},
+  {"append_batch": {"chat": "s", "messages": [
+   {"role": "assistant", "content": "4", "timestamp": 4.0, "codex_reasoning_items": [{"type": "compaction", "encrypted_content": "new"}]},
+   {"role": "assistant", "content": "5", "timestamp": 5.0, "codex_reasoning_items": [{"type": "compaction", "encrypted_content": "newest"}, {"type": "reasoning"}]},
+   {"role": "user", "content": "6", "timestamp": 6.0}
+  ]}}
+ ]},
+ {"name": "the checkpoint of the first group stays", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append_batch": {"chat": "s", "messages": [{"role": "assistant", "content": "good", "timestamp": 1.0, "codex_reasoning_items": [{"type": "compaction", "encrypted_content": "good"}]}]}},
+  {"append_batch": {"chat": "s", "messages": [{"role": "assistant", "content": "empty", "timestamp": 2.0, "codex_reasoning_items": [{"type": "compaction", "encrypted_content": ""}, {"type": "compaction"}]}]}}
+ ]},
+ {"name": "the time of a message", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "no time"}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "milliseconds", "timestamp": 1798040474654.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "before 1970", "timestamp": -1.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "minus zero", "timestamp": -0.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "zero", "timestamp": 0.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "the last second", "timestamp": 4200000000.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "after it", "timestamp": 4200000000.5}}},
+  {"append_batch": {"chat": "s", "messages": [
+   {"role": "user", "content": "a", "timestamp": 4000000000.0},
+   {"role": "user", "content": "just after the one before"},
+   {"role": "user", "content": "and after that", "timestamp": -5.0},
+   {"role": "user", "content": "an old one", "timestamp": 5.0},
+   {"role": "user", "content": "after the newest one"}
+  ]}}
+ ]},
+ {"name": "a missing chat gets no messages", "read": ["absent", "s"], "steps": [
+  {"append": {"chat": "absent", "message": {"role": "user", "content": "orphan", "timestamp": 1.0}}},
+  {"append_batch": {"chat": "absent", "messages": [{"role": "user", "content": "orphan", "timestamp": 1.0}]}},
+  {"append_batch": {"chat": "absent", "messages": []}},
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append_batch": {"chat": "s", "messages": []}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "the first row", "timestamp": 1.0}}}
+ ]},
+ {"name": "a chat that Hermes made shorter is closed", "read": ["closed", "ended"], "steps": [
+  {"create": {"session_id": "closed", "source": "cli"}},
+  {"append": {"chat": "closed", "message": {"role": "user", "content": "before", "timestamp": 1.0}}},
+  {"sql": "UPDATE sessions SET ended_at = 5.0, end_reason = 'compression' WHERE id = 'closed'"},
+  {"append": {"chat": "closed", "message": {"role": "user", "content": "after", "timestamp": 6.0}}},
+  {"append_batch": {"chat": "closed", "messages": [{"role": "user", "content": "after", "timestamp": 6.0}]}},
+  {"append_batch": {"chat": "closed", "messages": []}},
+  {"create": {"session_id": "ended", "source": "cli"}},
+  {"sql": "UPDATE sessions SET ended_at = 5.0, end_reason = 'idle' WHERE id = 'ended'"},
+  {"append": {"chat": "ended", "message": {"role": "user", "content": "after", "timestamp": 6.0}}}
+ ]},
+ {"name": "a damaged message does not hide the others", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"sql": "INSERT INTO messages (session_id, role, content, timestamp, tool_calls) VALUES ('s', 'user', char(0) || 'json:[broken', 1.0, NULL), ('s', 'assistant', 'calls', 2.0, '[{'), ('s', 'user', char(0) || 'json:7', 5.0, '[]')"},
+  {"sql": "INSERT INTO messages (session_id, role, content, timestamp, active, compacted) VALUES ('s', 'user', 'taken back', 6.0, 0, 0), ('s', 'user', 'in the summary', 7.0, 0, 1), ('s', '', 'no role', 8.0, 1, 0)"},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "good", "timestamp": 9.0}}}
+ ]},
+ {"name": "two equal messages stay two messages", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "same", "timestamp": 1.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "same", "timestamp": 1.0}}},
+  {"append_batch": {"chat": "s", "messages": [{"role": "user", "content": "same", "timestamp": 1.0}, {"role": "user", "content": "same", "timestamp": 1.0}]}}
+ ]}
+]
