@@ -137,7 +137,7 @@ async fn a_large_body_is_an_error_that_hermes_can_catch() {
     let catches = |world: World, request: Val, next: Val| -> Work {
         Box::pin(async move {
             let error = world.run(&next, Args::new([request])).await.err().unwrap();
-            assert!(world.comes_from(error.class(), "aiohttp.web:HTTPException"));
+            assert!(world.comes_from(error.class(), "aiohttp.web_exceptions:HTTPException"));
             let text = field(&error.into(), "text");
             make(
                 &world,
@@ -189,5 +189,8 @@ async fn a_handler_sees_that_the_client_left() {
         .await
         .unwrap();
     let error = lock(&SEEN).take().unwrap();
-    assert_eq!(error.class(), "aiohttp:ClientConnectionResetError");
+    assert_eq!(
+        error.class(),
+        "aiohttp.client_exceptions:ClientConnectionResetError"
+    );
 }

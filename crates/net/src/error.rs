@@ -1,6 +1,6 @@
 //! What can go wrong with a connection, in the words of the Python libraries that Hermes uses.
 
-use std::{error::Error, fmt};
+use std::{error::Error, fmt, io, iter::successors};
 
 /// The Python library whose behavior a client has: its headers, time limits, redirects and errors.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,25 +121,29 @@ impl ErrorKind {
                 Self::TooLarge | Self::Other => "builtins:ValueError",
             },
             Library::Aiohttp => match self {
-                Self::Address => "aiohttp:InvalidUrlClientError",
-                Self::Scheme => "aiohttp:NonHttpUrlClientError",
-                Self::PoolTimeout | Self::ConnectTimeout => "aiohttp:ConnectionTimeoutError",
-                Self::WriteTimeout | Self::ReadTimeout => "aiohttp:SocketTimeoutError",
+                Self::Address => "aiohttp.client_exceptions:InvalidUrlClientError",
+                Self::Scheme => "aiohttp.client_exceptions:NonHttpUrlClientError",
+                Self::PoolTimeout | Self::ConnectTimeout => {
+                    "aiohttp.client_exceptions:ConnectionTimeoutError"
+                }
+                Self::WriteTimeout | Self::ReadTimeout => {
+                    "aiohttp.client_exceptions:SocketTimeoutError"
+                }
                 Self::TotalTimeout => "builtins:TimeoutError",
-                Self::Resolve => "aiohttp:ClientConnectorDNSError",
-                Self::Connect | Self::Blocked => "aiohttp:ClientConnectorError",
-                Self::Tls => "aiohttp:ClientConnectorSSLError",
-                Self::Certificate => "aiohttp:ClientConnectorCertificateError",
-                Self::ProxyConnect => "aiohttp:ClientProxyConnectionError",
-                Self::Proxy => "aiohttp:ClientHttpProxyError",
-                Self::SocksConnect => "aiohttp_socks:ProxyConnectionError",
-                Self::Socks => "aiohttp_socks:ProxyError",
-                Self::Write | Self::Read => "aiohttp:ClientOSError",
-                Self::Disconnected => "aiohttp:ServerDisconnectedError",
-                Self::Protocol => "aiohttp:ClientResponseError",
-                Self::Incomplete | Self::Decode => "aiohttp:ClientPayloadError",
-                Self::TooManyRedirects => "aiohttp:TooManyRedirects",
-                Self::Handshake => "aiohttp:WSServerHandshakeError",
+                Self::Resolve => "aiohttp.client_exceptions:ClientConnectorDNSError",
+                Self::Connect | Self::Blocked => "aiohttp.client_exceptions:ClientConnectorError",
+                Self::Tls => "aiohttp.client_exceptions:ClientConnectorSSLError",
+                Self::Certificate => "aiohttp.client_exceptions:ClientConnectorCertificateError",
+                Self::ProxyConnect => "aiohttp.client_exceptions:ClientProxyConnectionError",
+                Self::Proxy => "aiohttp.client_exceptions:ClientHttpProxyError",
+                Self::SocksConnect => "aiohttp_socks._errors:ProxyConnectionError",
+                Self::Socks => "aiohttp_socks._errors:ProxyError",
+                Self::Write | Self::Read => "aiohttp.client_exceptions:ClientOSError",
+                Self::Disconnected => "aiohttp.client_exceptions:ServerDisconnectedError",
+                Self::Protocol => "aiohttp.client_exceptions:ClientResponseError",
+                Self::Incomplete | Self::Decode => "aiohttp.client_exceptions:ClientPayloadError",
+                Self::TooManyRedirects => "aiohttp.client_exceptions:TooManyRedirects",
+                Self::Handshake => "aiohttp.client_exceptions:WSServerHandshakeError",
                 Self::TooLarge | Self::Other => "builtins:ValueError",
             },
             Library::Websockets => match self {
@@ -213,14 +217,7 @@ impl WebError {
 
     /// The number of the system for this error (`errno`).
     pub fn number(&self) -> Option<i32> {
-        let mut next = self.source();
-        while let Some(error) = next {
-            if let Some(error) = error.downcast_ref::<std::io::Error>() {
-                return error.raw_os_error();
-            }
-            next = error.source();
-        }
-        None
+        causes(self).find_map(|cause| cause.downcast_ref::<io::Error>()?.raw_os_error())
     }
 
     /// The Python class of this error, such as `httpx:ConnectError`.
@@ -253,4 +250,17 @@ impl Error for WebError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         Some(&**self.source.as_ref()?)
     }
+}
+
+/// The error and what is behind it.
+pub(super) fn causes<'a>(
+    error: &'a (dyn Error + 'static),
+) -> impl Iterator<Item = &'a (dyn Error + 'static)> {
+    successors(Some(error), |&error| {
+        // An error of the system hides the one that it carries.
+        let inner = error
+            .downcast_ref::<io::Error>()
+            .and_then(io::Error::get_ref);
+        inner.map_or_else(|| error.source(), |inner| Some(inner))
+    })
 }

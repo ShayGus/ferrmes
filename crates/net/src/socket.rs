@@ -5,6 +5,7 @@ use std::{fmt, time::Duration};
 use futures_util::{SinkExt, StreamExt};
 use hyper::body::Bytes;
 use tokio::{
+    io::{AsyncRead, AsyncWrite},
     sync::{mpsc, oneshot, watch},
     time::{Instant, sleep_until, timeout},
 };
@@ -18,7 +19,11 @@ use tokio_tungstenite::{
 };
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-use super::{connect::BoxedWire, error::Library};
+use super::error::Library;
+
+pub(super) trait Wire: AsyncRead + AsyncWrite + Send + Unpin {}
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> Wire for T {}
+pub(super) type BoxedWire = Box<dyn Wire>;
 
 /// So many frames wait for a slow reader. Then the other side has to wait too.
 const WAITING: usize = 16;
@@ -32,6 +37,8 @@ pub struct SocketOptions {
     pub ping_after: Option<Duration>,
     /// So long the other side can take for its answer to a ping.
     pub ping_wait: Option<Duration>,
+    /// So many pings in a row can stay without an answer. Then the connection ends.
+    pub lost_pings: u8,
     /// So long the other side can take to close.
     pub close_wait: Duration,
     /// Give the pings and pongs to the reader too. Each ping gets its answer without that.
@@ -47,6 +54,7 @@ impl SocketOptions {
             max_message: Some(if is_aiohttp { 4 << 20 } else { 1 << 20 }),
             ping_after: pings,
             ping_wait: pings,
+            lost_pings: 1,
             close_wait: Duration::from_secs(10),
             shows_pings: false,
             library,
@@ -298,11 +306,16 @@ impl Sender {
         Err(self.closed().await)
     }
 
-    /// Says goodbye, and waits until the other side does too, for not longer than `close_wait`.
-    pub async fn close(&self, code: u16, reason: &str) -> Closed {
+    /// Says goodbye, and does not wait for the other side.
+    pub async fn say_goodbye(&self, code: u16, reason: &str) {
         // An error means that the connection is already at its end.
         let order = Order::Close(code, reason.to_owned());
         self.orders.send(order).await.ok();
+    }
+
+    /// Says goodbye, and waits until the other side does too, for not longer than `close_wait`.
+    pub async fn close(&self, code: u16, reason: &str) -> Closed {
+        self.say_goodbye(code, reason).await;
         self.closed().await
     }
 
@@ -355,6 +368,7 @@ impl Worker {
         let mut ping_at = after.map(|after| Instant::now() + after);
         // Until then, the answer to a ping must come.
         let mut pong_by: Option<Instant> = None;
+        let mut lost_pings = 0;
         // Until then, the other side must close too.
         let mut end_by: Option<Instant> = None;
         // The reader has no room for this frame yet.
@@ -392,6 +406,7 @@ impl Worker {
                     };
                     if pings_when_quiet || matches!(message, Message::Pong(_)) {
                         pong_by = None;
+                        lost_pings = 0;
                     }
                     if pings_when_quiet {
                         ping_at = after.map(|after| Instant::now() + after);
@@ -403,20 +418,7 @@ impl Worker {
                         Message::Pong(bytes) => Frame::Pong(bytes),
                         Message::Close(end) => {
                             let end = end.map(|end| (u16::from(end.code), end.reason.as_str().to_owned()));
-                            let known = end.clone().unwrap_or((1005, String::new()));
-                            if self.closed.sent.is_none() {
-                                // The library sends the same code back.
-                                self.closed.sent = Some(known.clone());
-                                self.closed.by_other = true;
-                            }
-                            self.closed.received = Some(known);
-                            let wait = if self.options.library == Library::Aiohttp {
-                                // `aiohttp` answers, and does not wait for the server to go.
-                                timeout(self.options.close_wait, self.stream.flush()).await.ok();
-                                Duration::ZERO
-                            } else {
-                                self.options.close_wait
-                            };
+                            let wait = self.hear_goodbye(end.clone()).await;
                             end_by.get_or_insert(Instant::now() + wait);
                             Frame::Close(end)
                         }
@@ -443,6 +445,15 @@ impl Worker {
                     ping_at = after.map(|after| Instant::now() + after);
                 }
                 () = until(pong_by), if !is_closing => {
+                    lost_pings += 1;
+                    if lost_pings < self.options.lost_pings {
+                        // A computer that slept answers this one.
+                        if !self.write(Message::Ping(Bytes::new())).await {
+                            return;
+                        }
+                        pong_by = self.options.ping_wait.map(|wait| Instant::now() + wait);
+                        continue;
+                    }
                     if pings_when_quiet {
                         let wait = self.options.ping_wait.unwrap_or_default().as_secs_f64();
                         self.closed.error = Some(format!("No PONG received after {wait:?} seconds"));
@@ -457,6 +468,26 @@ impl Worker {
         // The reader still gets the last frame.
         if let Some(frame) = held {
             frames.send(frame).await.ok();
+        }
+    }
+
+    /// The other side says goodbye. The result is the time that it has to go.
+    async fn hear_goodbye(&mut self, end: Option<(u16, String)>) -> Duration {
+        let known = end.unwrap_or((1005, String::new()));
+        if self.closed.sent.is_none() {
+            // The library sends the same code back.
+            self.closed.sent = Some(known.clone());
+            self.closed.by_other = true;
+        }
+        self.closed.received = Some(known);
+        if self.options.library == Library::Aiohttp {
+            // `aiohttp` answers, and does not wait for the server to go.
+            timeout(self.options.close_wait, self.stream.flush())
+                .await
+                .ok();
+            Duration::ZERO
+        } else {
+            self.options.close_wait
         }
     }
 

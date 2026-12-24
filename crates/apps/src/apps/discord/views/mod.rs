@@ -58,7 +58,14 @@ macro_rules! button {
     };
 }
 
-use {button, view};
+/// The functions of a class under the name that it has inside of the function that makes it.
+macro_rules! inside {
+    ($rules:expr, $class:literal, [$($name:literal),+ $(,)?]) => {
+        $crate::rules::called($rules, [$(concat!($class, ".", $name)),+])
+    };
+}
+
+use {button, inside, view};
 
 pub(super) const COMMON: &[Rule] = &[
     function!(
@@ -122,6 +129,23 @@ pub(super) const COMMON: &[Rule] = &[
             .map(drop)
     }),
 ];
+
+/// The same functions under the name that the class of all cards has in itself.
+pub(super) static COMMON_INSIDE: [Rule; 9] = inside!(
+    COMMON,
+    "plugins.platforms.discord.adapter:_define_discord_view_classes.<locals>._HermesView",
+    [
+        "__init__",
+        "_check_auth",
+        "_gate",
+        "_disable_all",
+        "_first_embed",
+        "_expire_embed",
+        "_finalize_embed",
+        "_localize_buttons",
+        "on_timeout",
+    ]
+);
 
 /// The buttons and the lists of a card.
 async fn parts<'a>(me: &Live<'a>) -> Step<Vec<Live<'a>>> {

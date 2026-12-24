@@ -133,10 +133,13 @@ pub(super) const RULES: &[Rule] = &[
             ) {
                 return Ok(());
             }
-            work.set("_update_hook_installed", true).await?;
+            // `Live::set` is for objects. Python sets a field of a class in another way.
+            let set = work.other("builtins:setattr");
+            set.call::<()>("", (&work, "_update_hook_installed", true))
+                .await?;
             let tell = work.other("tui_gateway.server:_connection_update");
-            work.set("on_change", new("builtins:staticmethod", [tell], json!({})))
-                .await
+            let tell = new("builtins:staticmethod", [tell], json!({}));
+            set.call("", (&work, "on_change", tell)).await
         }
     ),
 ];

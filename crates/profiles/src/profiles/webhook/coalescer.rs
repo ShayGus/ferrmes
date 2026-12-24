@@ -66,7 +66,8 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
                     Err(error)
                 };
             }
-            tell(&this, "_timers.pop", (&group_key, Value::Null)).await?;
+            // This is the task that runs here, so a wait for it never ends.
+            this.later("_timers.pop", (&group_key, Value::Null)).await?;
             let entry = this.make("_pending.pop", (&group_key, Value::Null)).await?;
             if let Some(entry) = entry {
                 this.later("_settle", (&group_key, &entry)).await?;

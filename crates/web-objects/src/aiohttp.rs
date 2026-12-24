@@ -38,69 +38,96 @@ const LIBRARY: Library = Library::Aiohttp;
 
 pub(crate) const NAMES: Names = &[
     (
-        "aiohttp:ClientSession",
+        "aiohttp.client:ClientSession",
         Native::Class {
             bases: &[],
             make: |args, _| Box::pin(async move { Session::make(&args) }),
         },
     ),
     (
-        "aiohttp:ClientTimeout",
+        "aiohttp.client:ClientTimeout",
         Native::Class {
             bases: &[],
             make: |args, _| Box::pin(async move { Ok(client_timeout(&args)) }),
         },
     ),
     (
-        "aiohttp:ClientWSTimeout",
+        "aiohttp.client_ws:ClientWSTimeout",
         Native::Class {
             bases: &[],
             make: |args, _| Box::pin(async move { Ok(socket_timeout(&args)) }),
         },
     ),
     (
-        "aiohttp:FormData",
+        "aiohttp.formdata:FormData",
         Native::Class {
             bases: &[],
             make: |args, _| Box::pin(async move { Ok(FormData::make(&args)) }),
         },
     ),
     (
-        "aiohttp:TCPConnector",
+        "aiohttp.connector:TCPConnector",
         Native::Class {
             bases: &[],
             make: |args, _| Box::pin(async move { Ok(connector(&args)) }),
         },
     ),
     (
-        "aiohttp:BasicAuth",
+        "aiohttp.helpers:BasicAuth",
         Native::Class {
             bases: &[],
             make: |args, _| Box::pin(async move { Ok(login(&args)) }),
         },
     ),
     (
-        "aiohttp_socks:ProxyConnector.from_url",
+        "aiohttp_socks.connector:ProxyConnector.from_url",
         Native::Function(|args, _| Box::pin(async move { socks_connector(&args) })),
     ),
-    ("aiohttp:WSMsgType.CONTINUATION", Native::Value(|| 0.into())),
-    ("aiohttp:WSMsgType.TEXT", Native::Value(|| 1.into())),
-    ("aiohttp:WSMsgType.BINARY", Native::Value(|| 2.into())),
-    ("aiohttp:WSMsgType.CLOSE", Native::Value(|| 8.into())),
-    ("aiohttp:WSMsgType.PING", Native::Value(|| 9.into())),
-    ("aiohttp:WSMsgType.PONG", Native::Value(|| 10.into())),
-    ("aiohttp:WSMsgType.CLOSING", Native::Value(|| 256.into())),
-    ("aiohttp:WSMsgType.CLOSED", Native::Value(|| 257.into())),
-    ("aiohttp:WSMsgType.ERROR", Native::Value(|| 258.into())),
     (
-        "aiohttp:ClientResponse",
+        "aiohttp._websocket.models:WSMsgType.CONTINUATION",
+        Native::Value(|| 0.into()),
+    ),
+    (
+        "aiohttp._websocket.models:WSMsgType.TEXT",
+        Native::Value(|| 1.into()),
+    ),
+    (
+        "aiohttp._websocket.models:WSMsgType.BINARY",
+        Native::Value(|| 2.into()),
+    ),
+    (
+        "aiohttp._websocket.models:WSMsgType.CLOSE",
+        Native::Value(|| 8.into()),
+    ),
+    (
+        "aiohttp._websocket.models:WSMsgType.PING",
+        Native::Value(|| 9.into()),
+    ),
+    (
+        "aiohttp._websocket.models:WSMsgType.PONG",
+        Native::Value(|| 10.into()),
+    ),
+    (
+        "aiohttp._websocket.models:WSMsgType.CLOSING",
+        Native::Value(|| 256.into()),
+    ),
+    (
+        "aiohttp._websocket.models:WSMsgType.CLOSED",
+        Native::Value(|| 257.into()),
+    ),
+    (
+        "aiohttp._websocket.models:WSMsgType.ERROR",
+        Native::Value(|| 258.into()),
+    ),
+    (
+        "aiohttp.client_reqrep:ClientResponse",
         Native::Class {
             bases: &[],
             make: |_, _| Box::pin(async { Err(only_inside("ClientResponse")) }),
         },
     ),
     (
-        "aiohttp:ClientWebSocketResponse",
+        "aiohttp.client_ws:ClientWebSocketResponse",
         Native::Class {
             bases: &[],
             make: |_, _| Box::pin(async { Err(only_inside("ClientWebSocketResponse")) }),
@@ -120,7 +147,7 @@ fn taken(args: &Args, place: usize, name: &'static str) -> (&'static str, Val) {
 fn client_timeout(args: &Args) -> Val {
     let names = ["total", "connect", "sock_read", "sock_connect"];
     Record::of(
-        "aiohttp:ClientTimeout",
+        "aiohttp.client:ClientTimeout",
         names
             .into_iter()
             .enumerate()
@@ -131,7 +158,7 @@ fn client_timeout(args: &Args) -> Val {
 fn socket_timeout(args: &Args) -> Val {
     let close = given(args, "ws_close").cloned().unwrap_or(Val::Float(10.0));
     Record::of(
-        "aiohttp:ClientWSTimeout",
+        "aiohttp.client_ws:ClientWSTimeout",
         [taken(args, 0, "ws_receive"), ("ws_close", close)],
     )
 }
@@ -140,7 +167,7 @@ fn connector(args: &Args) -> Val {
     let ssl = given(args, "ssl").cloned().unwrap_or(Val::Bool(true));
     let limit = given(args, "limit").cloned().unwrap_or_else(|| 100.into());
     Record::of(
-        "aiohttp:TCPConnector",
+        "aiohttp.connector:TCPConnector",
         [
             ("ssl", ssl),
             ("limit", limit),
@@ -160,7 +187,7 @@ fn socks_connector(args: &Args) -> Result {
         ("proxy", url.clone()),
         ("closed", false.into()),
     ];
-    Ok(Record::of("aiohttp_socks:ProxyConnector", fields))
+    Ok(Record::of("aiohttp_socks.connector:ProxyConnector", fields))
 }
 
 fn login(args: &Args) -> Val {
@@ -169,7 +196,7 @@ fn login(args: &Args) -> Val {
         .cloned()
         .unwrap_or_else(|| "".into());
     Record::of(
-        "aiohttp:BasicAuth",
+        "aiohttp.helpers:BasicAuth",
         [taken(args, 0, "login"), ("password", password)],
     )
 }
@@ -268,6 +295,10 @@ impl Session {
                     Val::object(Headers::new("multidict:CIMultiDict", headers.clone())),
                 ),
                 ("trust_env", trusts_environment.into()),
+                (
+                    "_default_proxy",
+                    named("proxy").cloned().unwrap_or_default(),
+                ),
                 ("connector", connector),
                 ("timeout", shown),
             ],
@@ -305,9 +336,9 @@ impl Session {
         let url = text_of(args.need(place, "url")?);
         match &self.base {
             Some(base) if !url.contains("://") => {
-                let joined = base
-                    .join(&url)
-                    .map_err(|error| Error::new("aiohttp:InvalidURL", error.to_string()))?;
+                let joined = base.join(&url).map_err(|error| {
+                    Error::new("aiohttp.client_exceptions:InvalidURL", error.to_string())
+                })?;
                 Ok(joined.into())
             }
             _ => Ok(url),
@@ -410,7 +441,7 @@ async fn with_data(request: Request, data: &Val, world: &World) -> Result<Reques
 
 impl Object for Session {
     fn class(&self) -> &'static str {
-        "aiohttp:ClientSession"
+        "aiohttp.client:ClientSession"
     }
 
     fn get(&self, name: &str) -> Option<Val> {
@@ -583,7 +614,7 @@ impl Opening {
 
 impl Object for Opening {
     fn class(&self) -> &'static str {
-        "aiohttp:_RequestContextManager"
+        "aiohttp.client:_BaseRequestContextManager"
     }
 
     fn has(&self, name: &str) -> bool {
@@ -638,7 +669,7 @@ impl Response {
                 ("status", usize::from(status.as_u16()).into()),
                 ("url", url.as_str().into()),
             ];
-            Record::of("aiohttp:ClientResponse", fields)
+            Record::of("aiohttp.client_reqrep:ClientResponse", fields)
         });
         Self {
             status: reply.status(),
@@ -666,7 +697,7 @@ impl Response {
     fn info(&self) -> Val {
         let url = Val::from(self.url.as_str());
         Record::of(
-            "aiohttp:RequestInfo",
+            "aiohttp.client_reqrep:RequestInfo",
             [
                 ("url", url.clone()),
                 ("real_url", url),
@@ -699,7 +730,10 @@ impl Response {
         if self.is_ok() {
             Ok(())
         } else {
-            Err(self.error("aiohttp:ClientResponseError", &self.reason))
+            Err(self.error(
+                "aiohttp.client_exceptions:ClientResponseError",
+                &self.reason,
+            ))
         }
     }
 
@@ -715,7 +749,7 @@ impl Response {
         if body.is_none() {
             if self.is_closed.load(Relaxed) {
                 return Err(Error::new(
-                    "aiohttp:ClientConnectionError",
+                    "aiohttp.client_exceptions:ClientConnectionError",
                     "Connection closed",
                 ));
             }
@@ -751,7 +785,7 @@ impl Response {
         if !is_wanted {
             let kind = self.headers.value("content-type").unwrap_or_default();
             let message = format!("Attempt to decode JSON with unexpected mimetype: {kind}");
-            return Err(self.error("aiohttp:ContentTypeError", &message));
+            return Err(self.error("aiohttp.client_exceptions:ContentTypeError", &message));
         }
         let text = decoded(
             &bytes,
@@ -770,7 +804,7 @@ impl Response {
 
 impl Object for Response {
     fn class(&self) -> &'static str {
-        "aiohttp:ClientResponse"
+        "aiohttp.client_reqrep:ClientResponse"
     }
 
     fn get(&self, name: &str) -> Option<Val> {
@@ -953,7 +987,7 @@ impl FormData {
 
 impl Object for FormData {
     fn class(&self) -> &'static str {
-        "aiohttp:FormData"
+        "aiohttp.formdata:FormData"
     }
 
     fn has(&self, name: &str) -> bool {

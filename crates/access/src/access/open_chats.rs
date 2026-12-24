@@ -262,6 +262,20 @@ pub(super) const RULES: &[Rule] = &[
         }
     ),
     function!(
+        "gateway.session_routing_state:_StateField.__get__",
+        &["name"],
+        |call| {
+            let Some(store) = Live::optional(&call, "obj") else {
+                return Some(Answer::from(json!(Object::argument("self"))));
+            };
+            let name: String = call.need("name")?;
+            store
+                .child(&format!("_state.{name}"))
+                .await
+                .map(|value| json!(value))
+        }
+    ),
+    function!(
         "gateway.session_routing_state:_StateField.__set__",
         &["name"],
         |call| {

@@ -16,6 +16,7 @@ mod orders;
 mod outgoing;
 mod run;
 mod settings;
+mod setup;
 mod standalone;
 
 use crate::rules::{Rule, live::Live};
@@ -77,6 +78,7 @@ pub static RULES: &[&[Rule]] = &[
     outgoing::RULES,
     run::RULES,
     settings::RULES,
+    setup::RULES,
     standalone::RULES,
 ];
 

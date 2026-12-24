@@ -17,21 +17,21 @@ use crate::{
 
 pub(crate) const NAMES: Names = &[
     (
-        "aiohttp.web:Application",
+        "aiohttp.web_app:Application",
         Native::Class {
             bases: &[],
             make: |args, _| Box::pin(async move { Ok(app::application(&args)) }),
         },
     ),
     (
-        "aiohttp.web:AppRunner",
+        "aiohttp.web_runner:AppRunner",
         Native::Class {
-            bases: &["aiohttp.web:BaseRunner"],
+            bases: &["aiohttp.web_runner:BaseRunner"],
             make: |args, world| Box::pin(async move { app::runner(&args, world) }),
         },
     ),
     (
-        "aiohttp.web:TCPSite",
+        "aiohttp.web_runner:TCPSite",
         Native::Class {
             bases: &[],
             make: |args, _| Box::pin(async move { app::site(&args) }),
@@ -39,13 +39,13 @@ pub(crate) const NAMES: Names = &[
     ),
     // Hermes marks each of its functions between the server and a handler with it.
     (
-        "aiohttp.web:middleware",
+        "aiohttp.web_middlewares:middleware",
         Native::Function(|args, _| {
             Box::pin(async move { Ok(args.get(0, "f").cloned().unwrap_or_default()) })
         }),
     ),
     (
-        "aiohttp.web:Request",
+        "aiohttp.web_request:Request",
         Native::Class {
             bases: &[],
             make: |_, _| {
@@ -57,73 +57,73 @@ pub(crate) const NAMES: Names = &[
         },
     ),
     (
-        "aiohttp.web:StreamResponse",
+        "aiohttp.web_response:StreamResponse",
         Native::Class {
             bases: &[],
             make: |args, _| Box::pin(async move { answer::stream(&args) }),
         },
     ),
     (
-        "aiohttp.web:Response",
+        "aiohttp.web_response:Response",
         Native::Class {
-            bases: &["aiohttp.web:StreamResponse"],
+            bases: &["aiohttp.web_response:StreamResponse"],
             make: |args, _| Box::pin(async move { answer::whole(&args) }),
         },
     ),
     (
-        "aiohttp.web:FileResponse",
+        "aiohttp.web_fileresponse:FileResponse",
         Native::Class {
-            bases: &["aiohttp.web:StreamResponse"],
+            bases: &["aiohttp.web_response:StreamResponse"],
             make: |args, _| Box::pin(async move { answer::file(&args) }),
         },
     ),
     (
-        "aiohttp.web:json_response",
+        "aiohttp.web_response:json_response",
         Native::Function(|args, world| Box::pin(answer::json(args, world))),
     ),
     (
-        "aiohttp.web:HTTPException",
-        Native::Error(&["aiohttp.web:Response", "builtins:Exception"]),
+        "aiohttp.web_exceptions:HTTPException",
+        Native::Error(&["aiohttp.web_response:Response", "builtins:Exception"]),
     ),
     (
-        "aiohttp.web:HTTPError",
-        Native::Error(&["aiohttp.web:HTTPException"]),
+        "aiohttp.web_exceptions:HTTPError",
+        Native::Error(&["aiohttp.web_exceptions:HTTPException"]),
     ),
     (
-        "aiohttp.web:HTTPClientError",
-        Native::Error(&["aiohttp.web:HTTPError"]),
+        "aiohttp.web_exceptions:HTTPClientError",
+        Native::Error(&["aiohttp.web_exceptions:HTTPError"]),
     ),
     (
-        "aiohttp.web:HTTPServerError",
-        Native::Error(&["aiohttp.web:HTTPError"]),
+        "aiohttp.web_exceptions:HTTPServerError",
+        Native::Error(&["aiohttp.web_exceptions:HTTPError"]),
     ),
     (
-        "aiohttp.web:HTTPNotFound",
+        "aiohttp.web_exceptions:HTTPNotFound",
         Native::Class {
-            bases: &["aiohttp.web:HTTPClientError"],
+            bases: &["aiohttp.web_exceptions:HTTPClientError"],
             make: |args, _| Box::pin(async move { Ok(refused(404, &args).into()) }),
         },
     ),
     (
-        "aiohttp.web:HTTPMethodNotAllowed",
+        "aiohttp.web_exceptions:HTTPMethodNotAllowed",
         Native::Class {
-            bases: &["aiohttp.web:HTTPClientError"],
+            bases: &["aiohttp.web_exceptions:HTTPClientError"],
             make: |args, _| Box::pin(async move { Ok(refused(405, &args).into()) }),
         },
     ),
     (
-        "aiohttp.web:HTTPRequestEntityTooLarge",
+        "aiohttp.web_exceptions:HTTPRequestEntityTooLarge",
         Native::Class {
-            bases: &["aiohttp.web:HTTPClientError"],
+            bases: &["aiohttp.web_exceptions:HTTPClientError"],
             make: |args, _| {
                 Box::pin(async move { Ok(too_large(args.need(0, "max_size")?).into()) })
             },
         },
     ),
     (
-        "aiohttp.web:HTTPServiceUnavailable",
+        "aiohttp.web_exceptions:HTTPServiceUnavailable",
         Native::Class {
-            bases: &["aiohttp.web:HTTPServerError"],
+            bases: &["aiohttp.web_exceptions:HTTPServerError"],
             make: |args, _| Box::pin(async move { Ok(refused(503, &args).into()) }),
         },
     ),
@@ -140,10 +140,10 @@ pub(crate) const NAMES: Names = &[
 /// An answer as an error, with the arguments `text`, `reason` and `headers`.
 fn refused(status: u16, args: &Args) -> Error {
     let class = match status {
-        404 => "aiohttp.web:HTTPNotFound",
-        405 => "aiohttp.web:HTTPMethodNotAllowed",
-        413 => "aiohttp.web:HTTPRequestEntityTooLarge",
-        _ => "aiohttp.web:HTTPServiceUnavailable",
+        404 => "aiohttp.web_exceptions:HTTPNotFound",
+        405 => "aiohttp.web_exceptions:HTTPMethodNotAllowed",
+        413 => "aiohttp.web_exceptions:HTTPRequestEntityTooLarge",
+        _ => "aiohttp.web_exceptions:HTTPServiceUnavailable",
     };
     let text = |name| {
         given(args, name)

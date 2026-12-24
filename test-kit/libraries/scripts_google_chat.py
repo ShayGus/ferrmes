@@ -225,6 +225,15 @@ def who_calls(chat):
     return IMPORTS + "".join(f"id_token.verify_oauth2_token({token!r}, gar.Request(), 'me')\n" for token in tokens)
 
 
+class GoogleBehindAProxy(Google):
+    """Pub/Sub too is behind the proxy, under its real name."""
+
+    def __init__(self):
+        super().__init__()
+        del self.env["PUBSUB_EMULATOR_HOST"]
+        self.env["GRPC_DEFAULT_SSL_ROOTS_FILE_PATH"] = self.env["SSL_CERT_FILE"]
+
+
 LISTS = "projects/project-1/subscriptions/"
 
 
@@ -247,3 +256,13 @@ listener = Listener('nack', 'ack')
 reading = sub.subscribe('{LISTS}chat', callback=listener, flow_control=pubsub_v1.types.FlowControl(max_messages=1, max_bytes=16777216))
 calls = listener.calls(4)
 """ + "".join(f"calls[{place}][0].data\ncalls[{place}][0].attributes['ce-type']\n" for place in range(4)) + "reading.done()\nreading.cancel()\nsub.close()\n"
+
+
+@case("google_chat", GoogleBehindAProxy)
+def lists_of_events_through_a_proxy(chat):
+    return lists_of_events(chat)
+
+
+@case("google_chat", GoogleBehindAProxy)
+def events_through_a_proxy(chat):
+    return events(chat)
