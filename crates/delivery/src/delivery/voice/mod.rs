@@ -1,6 +1,7 @@
 //! The part of the gateway around voice: when it speaks an answer, and a call in a voice channel of Discord. The
 //! engines that hear and speak are the ones of Hermes.
 
+mod alike;
 mod channel;
 mod clips;
 mod hand_off;

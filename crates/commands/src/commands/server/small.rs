@@ -64,6 +64,13 @@ pub(super) const RULES: &[Rule] = &[
     function!("tui_gateway.methods_tools:_.learning.edit", |call| {
         learned(&Request::of(&call)?, "edit_node", &["id", "content"]).await
     }),
+    function!("tui_gateway.methods_machine:_.machine.facts", |call| {
+        computer(&Request::of(&call)?).await
+    }),
+    function!(
+        "tui_gateway.methods_session:_.session.events.stats",
+        |call| { kept_events(&Request::of(&call)?).await }
+    ),
     function!(
         "tui_gateway.methods_shared_metrics:_.shared_metrics.slash_command",
         |call| { count_command(&Request::of(&call)?).await }
@@ -75,6 +82,20 @@ pub(super) const RULES: &[Rule] = &[
 ];
 
 const PLUGINS: &str = "hermes_cli.plugins:discover_plugins";
+
+/// The computer of the gateway. The name of the person is left out: only the first start shows it.
+async fn computer(request: &Request<'_>) -> Step<Value> {
+    let read = "hermes_platform.host.summary:summary";
+    let mut facts: Map<String, Value> = request.any.function(read, ()).await?;
+    facts.shift_remove("full_name");
+    Ok(request.ok(facts))
+}
+
+/// How many of the newest events the gateway keeps for a client that comes back.
+async fn kept_events(request: &Request<'_>) -> Step<Value> {
+    let read = request.any.other("tui_gateway.event_replay:replay_stats");
+    Ok(request.ok(read.make("", ()).await?))
+}
 
 /// The width of the terminal has changed.
 async fn resize(request: &Request<'_>, session: &Live<'_>) -> Step<Value> {

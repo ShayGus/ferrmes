@@ -3,8 +3,10 @@
 //! A change of the settings starts, restarts or stops only the bots that it is about. The bot of the profile that started
 //! the gateway is a primary one, and the other ones are secondary.
 
+pub(super) mod batch;
 pub(super) mod environment;
 pub(super) mod ledger;
+pub(super) mod native;
 pub(super) mod plan;
 pub(super) mod plugins;
 pub(super) mod primary;

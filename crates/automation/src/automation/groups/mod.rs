@@ -2,6 +2,7 @@
 
 pub(super) mod control;
 pub(super) mod disk;
+pub(super) mod envelope;
 pub(super) mod peers;
 pub(super) mod room;
 pub(super) mod roster;

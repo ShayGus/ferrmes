@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use super::{
-    super::step::{Step, except, new},
+    super::step::{Step, except, log_error, new},
     Request,
 };
 use crate::{
@@ -30,6 +30,9 @@ pub(super) const RULES: &[Rule] = &[
         "tui_gateway.methods_session:_.verification.status",
         |call| { checked(&Request::of(&call)?).await }
     ),
+    function!("tui_gateway.methods_session:_.project.facts", |call| {
+        of_project(&Request::of(&call)?).await
+    }),
 ];
 
 /// The most chats that count for the numbers.
@@ -152,6 +155,21 @@ async fn checked(request: &Request<'_>) -> Step<Value> {
         json!({"status": "unknown", "evidence": null})
     });
     Ok(request.ok(json!({"verification": found})))
+}
+
+/// What the agent knows about the code in a folder, or `null` for a folder without code.
+async fn of_project(request: &Request<'_>) -> Step<Value> {
+    let read = request.any.other("agent.coding_context:project_facts_for");
+    let facts = read.make("", [request.given("cwd")]).await;
+    let facts = match except(facts)? {
+        Ok(facts) => facts,
+        Err(error) => {
+            let text = "project.facts failed";
+            log_error(&read, "tui_gateway.server", "error", text, &error).await?;
+            None
+        }
+    };
+    Ok(request.ok(json!({"facts": facts})))
 }
 
 #[cfg(test)]

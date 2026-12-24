@@ -861,35 +861,13 @@ fn is_plain(home: &str) -> bool {
         .is_some_and(|rest| rest.split('/').all(|part| !matches!(part, "" | "." | "..")))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_home_has_one_name() {
-        assert!(is_plain("/home/user/.hermes"));
-        for home in [
-            "",
-            "/",
-            "home",
-            "/home//user",
-            "/home/",
-            "/home/../x",
-            "/./home",
-        ] {
-            assert!(!is_plain(home), "{home}");
-        }
-    }
-}
-
 /// Sets the fields of a new server.
 async fn set_up(server: &Live<'_>) -> Step<()> {
-    let home = match server.given("home").child("").await? {
-        Some(home) => home,
-        None => {
-            let home = server.other("gateway.status:_get_process_hermes_home");
-            home.part_of("", ()).await?
-        }
+    let home = if let Some(home) = server.given("home").child("").await? {
+        home
+    } else {
+        let home = server.other("gateway.status:_get_process_hermes_home");
+        home.part_of("", ()).await?
     };
     // A client refuses a path with a link in it.
     let path = server.other("gateway.control_socket:Path");
@@ -925,4 +903,25 @@ async fn set_up(server: &Live<'_>) -> Step<()> {
             .await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_home_has_one_name() {
+        assert!(is_plain("/home/user/.hermes"));
+        for home in [
+            "",
+            "/",
+            "home",
+            "/home//user",
+            "/home/",
+            "/home/../x",
+            "/./home",
+        ] {
+            assert!(!is_plain(home), "{home}");
+        }
+    }
 }

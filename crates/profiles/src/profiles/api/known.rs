@@ -20,6 +20,8 @@ use crate::{
     turn::tools::{all_of, each_of, given, inside, made_with, refusal, set_all, tell},
 };
 
+use super::steps::store_of;
+
 macro_rules! known {
     ($name:literal) => {
         concat!("gateway.platforms.api_server_response_admissions:", $name)
@@ -51,7 +53,7 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
     .keeps(&["found"]),
     flow!(known!("_lookup_call"), |call| async {
         let adapter = Live::argument(call, "adapter");
-        let open = given("adapter._ensure_store");
+        let open = store_of(&adapter);
         let owner = "gateway.session_authorities:require_active_authority";
         let owner = adapter
             .other(owner)

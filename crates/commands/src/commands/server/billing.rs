@@ -567,6 +567,8 @@ async fn show_account(request: &Request<'_>) -> Step<Value> {
     Ok(request.ok(except(work.await)?.unwrap_or(none)))
 }
 
+/// The view of the money, and `show_plan` the one of the plan. Both together are
+/// `tui_gateway.methods_session:_billing_view` of Hermes.
 async fn show_bars(request: &Request<'_>) -> Step<Value> {
     let work = async {
         let model = request
@@ -624,7 +626,8 @@ fn invalid(request: &Request<'_>, text: &str) -> Value {
     request.ok(json!({"ok": false, "error": "invalid_request", "message": text}))
 }
 
-/// It is `tui_gateway.methods_session:_billing_route` of Hermes: asks the website.
+/// It is `tui_gateway.methods_session:_billing_route` of Hermes: asks the website. Who calls it takes the fields for the
+/// client out of the answer, as `tui_gateway.billing_view:_billing_pick` of Hermes does.
 async fn ask(request: &Request<'_>, what: &str, args: impl Serialize, named: Value) -> Step<Value> {
     let ask = request
         .any

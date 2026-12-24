@@ -1,5 +1,6 @@
 //! The start and the end of the gateway program, and the settings that go into its environment.
 
+use clap::{Arg, ArgAction, Command};
 use rustix::fs::OFlags;
 use serde_json::{Value, json};
 
@@ -14,7 +15,7 @@ use crate::{
     rules::{HermesError, Rule, live::Live, macros::flow, values::Object},
 };
 
-use super::tools::{given, or_log, quiet, run_in, set_all, start_as, tell};
+use super::tools::{arguments, given, or_log, quiet, run_in, set_all, start_as, tell};
 
 macro_rules! run {
     ($name:literal) => {
@@ -184,7 +185,7 @@ async fn bridge_tasks(near: &Live<'_>, tasks: &Dictionary) -> Done<()> {
         let Some(task) = tasks.named(&name).and_then(Dictionary::of) else {
             continue;
         };
-        let text = |key| strip(&task.named(key).map(to_text).unwrap_or_default()).to_owned();
+        let text = |key| strip(&task.named(key).map_or_default(to_text)).to_owned();
         let provider = text("provider");
         let provider = if provider == "auto" {
             String::new()
@@ -412,23 +413,23 @@ async fn main(start: &Live<'_>) -> Done<()> {
         "boot bootstrap failed",
     )?;
 
-    let parser = json!({"description": "Hermes Gateway - Multi-platform messaging"});
-    let parser = start
-        .other("argparse:ArgumentParser")
-        .part_of_named("", (), parser)
-        .await?;
-    let file = json!({"help": "Path to gateway config file"});
-    parser
-        .call_named::<Value>("add_argument", ("--config", "-c"), file)
-        .await?;
-    let more = json!({"action": "store_true", "help": "Verbose output"});
-    parser
-        .call_named::<Value>("add_argument", ("--verbose", "-v"), more)
-        .await?;
-    let args = parser.part_of("parse_args", ()).await?;
+    let command = Command::new("run.py")
+        .about("Hermes Gateway - Multi-platform messaging")
+        .args([
+            Arg::new("config")
+                .long("config")
+                .short('c')
+                .help("Path to gateway config file"),
+            Arg::new("verbose")
+                .long("verbose")
+                .short('v')
+                .action(ArgAction::SetTrue)
+                .help("Verbose output"),
+        ]);
+    let args = arguments(&start, command, None).await?;
     let mut config = None;
-    let file: Value = args.field("config").await?;
-    if is_true(&file) {
+    let file = args.get_one::<String>("config");
+    if let Some(file) = file.filter(|file| !file.is_empty()) {
         config = start
             .made_by("gateway.config_loader:load_gateway_config_file", [file])
             .await?;

@@ -266,7 +266,7 @@ class Rules:
         changed = []
         for name in self.of_modules.get(module, ()):
             path, setter, _ = name.partition(":")[2].partition(".setter")  # both functions of a property have one name
-            if "<locals>" in path:  # a function in a function, see `inner`
+            if "<locals>" in path or "<lambda>" in path:  # a function in a function or without a name, see `inner`
                 self.python[name] = None, content
                 continue
             function = handler(content, path[2:]) if path.startswith("_.") else follow(content, path)
@@ -570,7 +570,7 @@ class Rules:
         if "leave" in message:
             return self._leave(values, message)
         on = values.dec(message["on"])
-        value = functools.reduce(getattr, filter(None, message["do"].split(".")), on)
+        value = functools.reduce(part_of, filter(None, message["do"].split(".")), on)
         if "args" in message:
             value = value(*map(values.dec, message["args"]), **{key: values.dec(v) for key, v in message["named"].items()})
         if message.get("as") == "scope":
@@ -660,6 +660,13 @@ def follow(content, path):
     """The object at the end of `path`. The first name is a key of `content`, and the others are fields."""
     first, *rest = path.split(".")
     return functools.reduce(getattr, rest, content[first])
+
+
+def part_of(thing, name):
+    """`thing.name`. A class has `__setattr__` only for its objects, so its own fields need `setattr`."""
+    if name == "__setattr__" and isinstance(thing, type):
+        return functools.partial(setattr, thing)
+    return getattr(thing, name)
 
 
 def fields_of(thing, names):
