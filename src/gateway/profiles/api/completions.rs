@@ -22,7 +22,7 @@ use super::{
 use crate::gateway::{
     profiles::{
         headers::Headers,
-        http::{Halt, Made, ask, finish, is_a, or_python, part_of, tell, text_of},
+        http::{Halt, Made, ask, finish, is_a, log_error, or_python, part_of, tell, text_of},
     },
     python::is_true,
     rules::{
@@ -331,8 +331,8 @@ impl Once<'_> {
         if is_a(call, &error, Object::name(REFUSED)).await {
             return Err(store_refused(call, &error).await.into());
         }
-        let why = text_of(call, &error).await;
-        tracing::error!("Error running agent for {}: {why}", self.label);
+        let form = "Error running agent for %s: %s";
+        log_error(call, (form, self.label, &error), &error).await?;
         if *error.field(MUTE) == Value::Bool(true) {
             let named = json!({"err_type": "server_error"});
             return Err(refused(500, "", named).into());

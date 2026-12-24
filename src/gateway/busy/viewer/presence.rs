@@ -47,6 +47,7 @@ struct Seen {
 type Idle = Tuple<(f64, String, Option<bool>)>;
 
 /// A report that came after a newer one.
+/// It is `gateway.session_presence:_is_stale` of Hermes.
 fn is_old(known: Option<&Seen>, reported_at: Option<f64>) -> bool {
     let known = known.and_then(|known| known.reported_at);
     known.is_some_and(|known| reported_at.is_some_and(|now| now < known))
@@ -164,6 +165,7 @@ impl Presence {
             .map(|(_, seen)| seen)
     }
 
+    /// It is `gateway.session_presence:ClientPresence._keep` of Hermes.
     fn keep(&mut self, chat: Chat, seen: Seen) {
         self.chats.retain(|(known, _)| *known != chat);
         let is_report = chat.is_report;
@@ -223,6 +225,7 @@ impl Presence {
     }
 
     /// Takes a report. It replaces the last report and never what the gateway saw itself.
+    /// It is `gateway.session_presence:ClientPresence._apply_client_report` of Hermes.
     fn report(&mut self, report: &Report) {
         if let Some(at) = report.reported_at {
             if self.is_late(at, "report") {
@@ -343,6 +346,7 @@ impl Presence {
 }
 
 /// The newer one of what the gateway saw and what the client told.
+/// It is `gateway.session_presence:_read_pair` of Hermes.
 fn newest(seen: Option<&Seen>, report: Option<&Seen>, now: f64) -> Option<Idle> {
     let (newest, can_alert) = match (seen, report) {
         (None, None) => return None,

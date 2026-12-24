@@ -28,6 +28,10 @@ pub(super) const RULES: &[Rule] = &[
     function!("tui_gateway.methods_tools:_.system.battery", |call| {
         battery(&Request::of(&call)?).await
     }),
+    function!("tui_gateway.methods_session:_.terminal.resize", |call| {
+        let session = Live::argument(&call, "session");
+        resize(&Request::of(&call)?, &session).await
+    }),
     function!("tui_gateway.methods_session:_.delegation.status", |call| {
         helpers(&Request::of(&call)?).await
     }),
@@ -71,6 +75,14 @@ pub(super) const RULES: &[Rule] = &[
 ];
 
 const PLUGINS: &str = "hermes_cli.plugins:discover_plugins";
+
+/// The width of the terminal has changed.
+async fn resize(request: &Request<'_>, session: &Live<'_>) -> Step<Value> {
+    let width = request.params.get("cols").cloned().unwrap_or(80.into());
+    let width: Value = session.function("builtins:int", [width]).await?;
+    session.put("", "cols", &width).await?;
+    Ok(request.ok(json!({"cols": width})))
+}
 
 /// The battery of the computer, for the status line. A computer without one gives an answer too.
 async fn battery(request: &Request<'_>) -> Step<Value> {

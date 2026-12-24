@@ -83,6 +83,25 @@ pub(super) const RULES: &[Rule] = &[
             .await
         }
     ),
+    function!("tui_gateway.methods_connectors:_session_owner", |call| {
+        let owner = Live::argument(&call, "owner");
+        owner_chat(&owner, &call.get("rid")?).await
+    }),
+    function!("tui_gateway.methods_connectors:_operation_params", |call| {
+        let any = Live::argument(&call, "params");
+        let model =
+            any.other("tui_gateway.contracts.connectors_operation:ConnectionOperationParams");
+        let ask = any.other("tui_gateway.server:_connector_params");
+        ask.call::<Value>("", (call.get::<Value>("rid")?, &any, model))
+            .await
+    }),
+    function!("tui_gateway.methods_connectors:_connector_params", |call| {
+        let (any, model) = (
+            Live::argument(&call, "params"),
+            Live::argument(&call, "model"),
+        );
+        with_chat(&any, &model, &call.get("rid")?).await
+    }),
     function!("tui_gateway.methods_connectors:_.connectors.list", |call| {
         let request = of_account(&call)?;
         list(&request).await
@@ -267,6 +286,88 @@ fn of_account(call: &crate::gateway::rules::Call) -> Option<Request<'_>> {
     let request = Request::of(call)?;
     let is_chat = request.get("owner")["type"] == "session";
     (!is_chat).then_some(request)
+}
+
+/// The chat of a request, or the error if this client does not have it.
+async fn owner_chat(owner: &Live<'_>, id: &Value) -> Step<Value> {
+    let server = |name: &str| owner.other(&format!("tui_gateway.server:{name}"));
+    let chat: Value = owner.field("session_id").await?;
+    let found = server("_current_session_steer_authority")
+        .part_of("", [chat])
+        .await?;
+    let found = found.item(1).await?;
+    let first = server("_connector_rpc_origin").make("get", ()).await?;
+    let session = match (found, first) {
+        (Some(session), first) => {
+            let ended: Value = session.call("get", ["_finalized"]).await?;
+            let home: Value = session.call("get", ["profile_home"]).await?;
+            let is_same = match first {
+                Some(first) => {
+                    let own = first.item(0).await?;
+                    let is_own = match own {
+                        Some(own) => own.same(&session).await?,
+                        None => false,
+                    };
+                    is_own && first.value::<Value>(1).await? == home
+                }
+                None => true,
+            };
+            (!is_true(&ended) && is_same).then_some(session)
+        }
+        (None, _) => None,
+    };
+    let Some(session) = session else {
+        let error = (
+            4001,
+            "NOT_OWNER",
+            "session not found or not owned by this transport",
+        );
+        return Ok(json!(Tuple {
+            items: (Value::Null, no(id, error))
+        }));
+    };
+    let is_elsewhere: Value = server("_session_uses_compute_host")
+        .call("", [&session])
+        .await?;
+    let error = is_true(&is_elsewhere).then(|| {
+        let text = "Connectors must be managed on the session's compute host.";
+        no(id, (5033, "UNSUPPORTED_RUNTIME", text))
+    });
+    let session = error.is_none().then_some(session);
+    Ok(json!(Tuple {
+        items: (session, error)
+    }))
+}
+
+/// The checked request, its chat if it is about one, and the error.
+async fn with_chat(params: &Live<'_>, model: &Live<'_>, id: &Value) -> Step<Value> {
+    let server = |name: &str| params.other(&format!("tui_gateway.server:{name}"));
+    let checked = server("_parse_params")
+        .part_of("", (id, params, model))
+        .await?;
+    let error: Value = checked.value(1).await?;
+    let request = checked.item(0).await?;
+    let request = match request {
+        Some(request) if !is_true(&error) => request,
+        _ => {
+            return Ok(json!(Tuple {
+                items: (Value::Null, Value::Null, error)
+            }));
+        }
+    };
+    if request.field::<Value>("owner.type").await? == "account" {
+        return Ok(json!(Tuple {
+            items: (request, Value::Null, Value::Null)
+        }));
+    }
+    let owner = request.part("owner").await?;
+    let found = server("_session_owner").part_of("", (id, owner)).await?;
+    let items = (
+        request,
+        found.item(0).await?,
+        found.value::<Value>(1).await?,
+    );
+    Ok(json!(Tuple { items }))
 }
 
 /// It is `tui_gateway.methods_connectors:_parse_params` of Hermes: checks the request.

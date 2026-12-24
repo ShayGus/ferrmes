@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::gateway::rules::{
     Answer, Call, HermesError,
+    live::Live,
     values::{Member, Object, PlainRef, Tuple},
 };
 
@@ -209,6 +210,18 @@ pub(super) async fn is_a(call: &Call, error: &HermesError, classes: impl Seriali
 pub(super) async fn text_of(call: &Call, error: &HermesError) -> String {
     let text = ask(call, "builtins:str", json!([error])).await;
     text.unwrap_or_else(|_| error.text())
+}
+
+/// A line in the log about an error that nobody expected, with the place where it happened.
+pub(super) async fn log_error(
+    call: &Call,
+    line: impl Serialize,
+    error: &HermesError,
+) -> Result<(), HermesError> {
+    let named = json!({"exc_info": error});
+    Live::name(call, "gateway.platforms.api_server:logger")
+        .call_named("error", line, named)
+        .await
 }
 
 /// The names of the profiles that this gateway serves.

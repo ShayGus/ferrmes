@@ -226,8 +226,7 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
             if !is_true(&task_id) {
                 return Ok(());
             }
-            let (folder, terminal): (String, String) =
-                crate::gateway::busy::fields(&policy, &["cwd", "terminal_json"]).await?;
+            let terminal: String = policy.field("terminal_json").await?;
             let Ok(Value::Object(terminal)) = parse(&terminal) else {
                 return Err(for_python());
             };
@@ -243,6 +242,7 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
                 .await?;
             let is_same =
                 |name: &str, value: &str| known.get(name).and_then(Value::as_str) == Some(value);
+            let folder: String = policy.field("cwd").await?;
             if is_same("cwd", &folder) && is_same("cwd_source", "session") {
                 return Ok(()); // the agent can have changed to another folder, and that stays
             }

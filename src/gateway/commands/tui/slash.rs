@@ -303,6 +303,7 @@ fn fitting(found: Vec<Offer>, all: Vec<Offer>, word: &str) -> Vec<Offer> {
 }
 
 /// 0 is the same name, 1 is the start of a name, 2 is a part of it. The description gives 3 more.
+/// It is `tui_gateway.slash_fuzzy:_score_fields` of Hermes.
 fn score(name: &str, meta: &str, word: &str) -> Option<u8> {
     let of = |text: &str| {
         let parts = parts(text);

@@ -301,7 +301,7 @@ impl<'a> Apps<'a> {
         };
         let Truth(has_one_owner) = entry.field("credential_exclusive").await?;
         if let Some(adapter) = adapter.as_ref().filter(|_| !has_one_owner) {
-            adapter.set("credential_exclusive", &json!(false)).await?;
+            adapter.set("credential_exclusive", json!(false)).await?;
         }
         Ok(adapter)
     }
