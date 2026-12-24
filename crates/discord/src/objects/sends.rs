@@ -67,14 +67,14 @@ pub fn changes(args: &Args) -> Result<Draft> {
                     .iter()
                     .map(|embed| as_a(embed, "embeds"))
                     .collect::<Result<_>>()?,
-            )
+            );
         }
         (None, None)
             if given(args, "embed")
                 .or_else(|| given(args, "embeds"))
                 .is_some() =>
         {
-            draft.embeds = Some(Vec::new())
+            draft.embeds = Some(Vec::new());
         }
         (None, None) => {}
     }

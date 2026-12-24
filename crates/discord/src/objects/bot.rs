@@ -119,9 +119,9 @@ impl Object for Intents {
         };
         self.0.write(|all| {
             if value.is_true() {
-                *all |= bits
+                *all |= bits;
             } else {
-                *all &= !bits
+                *all &= !bits;
             }
         });
         true

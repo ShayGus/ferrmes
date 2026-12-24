@@ -26,13 +26,13 @@ impl Object for Ear {
     }
 }
 
-struct Bot {
+struct Setup {
     world: World,
     bot: Val,
     server: Server,
 }
 
-impl Bot {
+impl Setup {
     /// A bot that is in one server, with a false Discord behind it.
     async fn start() -> Self {
         let server = Server::start(|line, _| match line {
@@ -103,7 +103,7 @@ fn message(id: &str, content: &str, author: &Value) -> Value {
 
 #[tokio::test]
 async fn a_message_comes_in_and_the_answer_goes_out() {
-    let bot = Bot::start().await;
+    let bot = Setup::start().await;
     let ear = Arc::new(Ear::default());
     let function = Val::Object(Arc::clone(&ear) as Arc<dyn Object>);
     bot.call(
@@ -131,7 +131,7 @@ async fn a_message_comes_in_and_the_answer_goes_out() {
         "channel.guild.name",
         "channel.topic",
     ];
-    let texts = texts.map(|path| Bot::get(&heard, path).to_text());
+    let texts = texts.map(|path| Setup::get(&heard, path).to_text());
     assert_eq!(
         texts,
         [
@@ -147,10 +147,10 @@ async fn a_message_comes_in_and_the_answer_goes_out() {
     );
     assert!(
         bot.world
-            .is_a(&Bot::get(&heard, "channel"), "discord.abc:Messageable")
+            .is_a(&Setup::get(&heard, "channel"), "discord.abc:Messageable")
     );
-    assert_eq!(Bot::get(&heard, "type").to_text(), "MessageType.default");
-    assert_eq!(Bot::get(&heard, "channel.type").to_text(), "text");
+    assert_eq!(Setup::get(&heard, "type").to_text(), "MessageType.default");
+    assert_eq!(Setup::get(&heard, "channel.type").to_text(), "text");
 
     let reference = bot
         .call(
@@ -171,8 +171,8 @@ async fn a_message_comes_in_and_the_answer_goes_out() {
         .with("content", "yes")
         .with("reference", reference)
         .with("embed", embed);
-    let sent = bot.call(&Bot::get(&heard, "channel"), "send", args).await;
-    assert_eq!(Bot::get(&sent, "id").int(), Some(900));
+    let sent = bot.call(&Setup::get(&heard, "channel"), "send", args).await;
+    assert_eq!(Setup::get(&sent, "id").int(), Some(900));
     let request = bot.server.seen().pop().unwrap();
     let mut body: Value = serde_json::from_slice(&request.body).unwrap();
     assert!(body["nonce"].take().is_string());
@@ -184,7 +184,7 @@ async fn a_message_comes_in_and_the_answer_goes_out() {
 
 #[tokio::test]
 async fn a_thread_knows_its_channel() {
-    let bot = Bot::start().await;
+    let bot = Setup::start().await;
     let thread = bot
         .call(&bot.bot, "get_channel", Args::new([30.into()]))
         .await;
@@ -192,8 +192,8 @@ async fn a_thread_knows_its_channel() {
         bot.world.is_a(&thread, "discord:Thread")
             && !bot.world.is_a(&thread, "discord:TextChannel")
     );
-    assert_eq!(Bot::get(&thread, "parent.name").to_text(), "general");
-    assert_eq!(Bot::get(&thread, "owner_id").int(), Some(5));
+    assert_eq!(Setup::get(&thread, "parent.name").to_text(), "general");
+    assert_eq!(Setup::get(&thread, "owner_id").int(), Some(5));
     let forum = bot
         .call(&bot.bot, "get_channel", Args::new([21.into()]))
         .await;
