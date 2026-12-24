@@ -64,8 +64,6 @@ import hermes_platform.host.facts
 import hermes_platform.resolver.app
 import hermes_platform.resolver.core
 import hermes_platform.resolver.git
-import hermes_plugins.platforms__matrix.gateway_env
-import hermes_plugins.platforms__sms.gateway_env
 import hermes_scope
 import hermes_startup_watchdog
 import hermes_state_loop_guard
@@ -4026,15 +4024,11 @@ hermes_cli.profile_channels._cred_row_envs(gateway.platform_env.EnvCred(platform
 
 hermes_cli.profile_channels._cred_row_envs(gateway.platform_env.EnvCred(platform=gateway.config.Platform.TELEGRAM, creds=('TELEGRAM_BOT_TOKEN',), token='TELEGRAM_BOT_TOKEN', fixed=(), optional=(), optional_stripped=(), warn_missing=None, then=None, home=None, home_strip=False))
 
-hermes_cli.profile_channels._cred_row_envs(gateway.platform_env.EnvCred(platform=gateway.config.Platform.SMS, creds=('TWILIO_ACCOUNT_SID',), token=None, fixed=(), optional=(), optional_stripped=(), warn_missing=None, then=hermes_plugins.platforms__sms.gateway_env._api_key, home=None, home_strip=False))
-
 hermes_cli.profile_channels._cred_row_envs(gateway.platform_env.EnvCred(platform=gateway.config.Platform.MATTERMOST, creds=('MATTERMOST_TOKEN',), token='MATTERMOST_TOKEN', fixed=(('url', 'MATTERMOST_URL'),), optional=(), optional_stripped=(), warn_missing=('MATTERMOST_URL', 'MATTERMOST_TOKEN set but MATTERMOST_URL is missing'), then=None, home=None, home_strip=False))
 
 hermes_cli.profile_channels._cred_row_envs(gateway.platform_env.EnvCred(platform=gateway.config.Platform.EMAIL, creds=('EMAIL_ADDRESS', 'EMAIL_PASSWORD', 'EMAIL_IMAP_HOST', 'EMAIL_SMTP_HOST'), token=None, fixed=(('address', 'EMAIL_ADDRESS'), ('imap_host', 'EMAIL_IMAP_HOST'), ('smtp_host', 'EMAIL_SMTP_HOST')), optional=(), optional_stripped=(), warn_missing=None, then=None, home=None, home_strip=False))
 
 hermes_cli.profile_channels._cred_row_envs(gateway.platform_env.EnvCred(platform=gateway.config.Platform.SIGNAL, creds=('SIGNAL_HTTP_URL', 'SIGNAL_ACCOUNT'), token=None, fixed=(('http_url', 'SIGNAL_HTTP_URL'), ('account', 'SIGNAL_ACCOUNT'), ('ignore_stories', 'SIGNAL_IGNORE_STORIES', 'true', utils.env.is_truthy_value)), optional=(), optional_stripped=(), warn_missing=None, then=None, home=None, home_strip=False))
-
-hermes_cli.profile_channels._cred_row_envs(gateway.platform_env.EnvCred(platform=gateway.config.Platform.MATRIX, creds=(('MATRIX_ACCESS_TOKEN', 'MATRIX_PASSWORD'),), token='MATRIX_ACCESS_TOKEN', fixed=(('homeserver', 'MATRIX_HOMESERVER'),), optional=(('user_id', 'MATRIX_USER_ID'), ('password', 'MATRIX_PASSWORD')), optional_stripped=(), warn_missing=('MATRIX_HOMESERVER', 'MATRIX_ACCESS_TOKEN/MATRIX_PASSWORD set but MATRIX_HOMESERVER is missing'), then=hermes_plugins.platforms__matrix.gateway_env._e2ee, home=None, home_strip=False))
 
 hermes_cli.profile_channels._env_key_of_line('')
 

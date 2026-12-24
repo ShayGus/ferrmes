@@ -393,7 +393,7 @@ pub(crate) async fn run(tree: &[Value], folder: &str) -> Option<String> {
         block(body, &scope).await?;
         if last["_"] == "Expr" {
             let value = eval(&last["value"], &scope).await?;
-            return shown(&value).await.map(Some);
+            return repr_of(&value).await.map(Some);
         }
         statement(last, &scope).await.map(|_| None)
     };
@@ -402,7 +402,7 @@ pub(crate) async fn run(tree: &[Value], folder: &str) -> Option<String> {
 }
 
 /// `repr(value)`. A value that has objects of the Python program in it goes there for it.
-async fn shown(value: &Val) -> Result<String> {
+async fn repr_of(value: &Val) -> Result<String> {
     let own = value.repr();
     if !own.contains(" object at 0x") {
         return Ok(own);

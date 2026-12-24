@@ -73,7 +73,7 @@ def run(first, piece, folder):
 
 def results_of(file):
     # The Python program behind the gateway does not see that the gateway goes to another folder.
-    stays = file.parent.parent == ROOT / PLACES[1]
+    stays = file.parent.parent == ROOT / PLACES[-1]
     first, *pieces = re.split(r"\n\s*\n(?=\S)", file.read_text().strip())
     for piece in pieces:
         with tempfile.TemporaryDirectory(prefix="stdlib-") as folder:
