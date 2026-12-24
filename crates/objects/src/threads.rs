@@ -385,53 +385,6 @@ impl Object for Gate {
     }
 }
 
-const NAMED_LOCK: &str = "persistence.core.io_guard:MemoryLock";
-
-/// `persistence.core.io_guard.MemoryLock`: a lock with a name, around another lock. The one of Hermes also writes down
-/// who has it, for a test that looks for slow work under a lock.
-struct NamedLock {
-    name: String,
-    inner: Val,
-}
-
-impl Object for NamedLock {
-    fn class(&self) -> &'static str {
-        NAMED_LOCK
-    }
-
-    fn get(&self, name: &str) -> Option<Val> {
-        match name {
-            "name" => Some(self.name.as_str().into()),
-            "_inner" => Some(self.inner.clone()),
-            _ => None,
-        }
-    }
-
-    fn has(&self, name: &str) -> bool {
-        ["__enter__", "__exit__", "acquire", "locked", "release"].contains(&name)
-    }
-
-    fn repr(&self) -> Option<String> {
-        Some(format!("<MemoryLock {} {}>", self.name, self.inner.repr()))
-    }
-
-    fn call<'a>(
-        self: Arc<Self>,
-        name: &'a str,
-        args: Args,
-        world: &'a World,
-    ) -> BoxFuture<'a, Result> {
-        Box::pin(async move {
-            match name {
-                "__enter__" => world.call(&self.inner, "acquire", args).await,
-                "__exit__" => world.call(&self.inner, "release", Args::default()).await,
-                "acquire" | "locked" | "release" => world.call(&self.inner, name, args).await,
-                _ => world.common(&Val::Object(self), name, args).await,
-            }
-        })
-    }
-}
-
 /// `threading.RLock`: the thread that has it can take it again.
 #[derive(Default)]
 struct OwnGate {
@@ -910,15 +863,6 @@ fn main_thread() -> Val {
 }
 
 pub(crate) const NAMES: Names = &[
-    (
-        NAMED_LOCK,
-        class!([], |args, _| {
-            let name = args.text(0, "name")?.to_owned();
-            let inner = args.get(1, "inner").cloned();
-            let inner = inner.unwrap_or_else(|| Gate::of("threading:Lock", 1));
-            Ok(Val::object(NamedLock { name, inner }))
-        }),
-    ),
     (
         "threading:Lock",
         class!([], |_, _| Ok(Gate::of("threading:Lock", 1))),

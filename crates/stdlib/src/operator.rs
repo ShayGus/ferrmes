@@ -297,20 +297,20 @@ pub(crate) async fn contains(value: &Val, thing: &Val, world: &World) -> Result<
 }
 
 /// The name of a method for an operator, the one for its other side, and its sign.
-type Operator = (&'static str, &'static str, &'static str);
+pub(crate) type Operator = (&'static str, &'static str, &'static str);
 
 pub(crate) const ADD: Operator = ("__add__", "__radd__", "+");
-const SUBTRACT: Operator = ("__sub__", "__rsub__", "-");
-const TIMES: Operator = ("__mul__", "__rmul__", "*");
-const DIVIDE: Operator = ("__truediv__", "__rtruediv__", "/");
-const FLOOR: Operator = ("__floordiv__", "__rfloordiv__", "//");
-const MODULO: Operator = ("__mod__", "__rmod__", "%");
-const POWER: Operator = ("__pow__", "__rpow__", "** or pow()");
-const OR: Operator = ("__or__", "__ror__", "|");
-const AND: Operator = ("__and__", "__rand__", "&");
-const XOR: Operator = ("__xor__", "__rxor__", "^");
-const LEFT: Operator = ("__lshift__", "__rlshift__", "<<");
-const RIGHT: Operator = ("__rshift__", "__rrshift__", ">>");
+pub(crate) const SUBTRACT: Operator = ("__sub__", "__rsub__", "-");
+pub(crate) const TIMES: Operator = ("__mul__", "__rmul__", "*");
+pub(crate) const DIVIDE: Operator = ("__truediv__", "__rtruediv__", "/");
+pub(crate) const FLOOR: Operator = ("__floordiv__", "__rfloordiv__", "//");
+pub(crate) const MODULO: Operator = ("__mod__", "__rmod__", "%");
+pub(crate) const POWER: Operator = ("__pow__", "__rpow__", "** or pow()");
+pub(crate) const OR: Operator = ("__or__", "__ror__", "|");
+pub(crate) const AND: Operator = ("__and__", "__rand__", "&");
+pub(crate) const XOR: Operator = ("__xor__", "__rxor__", "^");
+pub(crate) const LEFT: Operator = ("__lshift__", "__rlshift__", "<<");
+pub(crate) const RIGHT: Operator = ("__rshift__", "__rrshift__", ">>");
 
 /// The same things again and again.
 fn many(items: &[Val], times: usize) -> Vec<Val> {
@@ -566,19 +566,24 @@ pub(crate) fn is_same(a: &Val, b: &Val) -> bool {
 
 /// `a == b`, also for an object whose class has its own `__eq__`.
 pub(crate) async fn equal(a: &Val, b: &Val, world: &World) -> Result<bool> {
-    if let Val::Object(object) = a
-        && object.has("__eq__")
-    {
-        return Ok(world
-            .call(a, "__eq__", Args::new([b.clone()]))
-            .await?
-            .is_true());
+    let nothing = world.name("builtins:NotImplemented")?;
+    for (a, b) in [(a, b), (b, a)] {
+        if matches!(a, Val::Object(_)) && world.has(a, "__eq__").await {
+            let answer = world.call(a, "__eq__", Args::new([b.clone()])).await?;
+            if !is_same(&answer, &nothing) {
+                return world.is_true(&answer).await;
+            }
+        }
     }
     Ok(a.is_equal(b))
 }
 
 /// `a < b` for sets is about their content.
-async fn ordered(args: &Args, world: &World, fits: fn(std::cmp::Ordering) -> bool) -> Result<bool> {
+pub(crate) async fn ordered(
+    args: &Args,
+    world: &World,
+    fits: fn(std::cmp::Ordering) -> bool,
+) -> Result<bool> {
     let (a, b) = two(args)?;
     if let (Val::Set(x), Val::Set(y)) = (a, b) {
         let (x, y) = (x.items().clone(), y.items().clone());
@@ -689,7 +694,7 @@ fn getter(class: &'static str, args: &Args) -> Result<Val> {
     }
 }
 
-fn negative(args: &Args) -> Result<Val> {
+pub(crate) fn negative(args: &Args) -> Result<Val> {
     let value = args.need(0, "a")?;
     match value {
         Val::Float(number) => Ok((-number).into()),

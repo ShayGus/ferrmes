@@ -80,8 +80,9 @@ HELPERS = frozenset("""
     hermes_cli.security_audit_startup hermes_cli.status_report hermes_cli.terminal_env hermes_cli.timefmt hermes_cli.update_lock
     hermes_cli.update_proxy_env hermes_cli.version_info hermes_constants hermes_dir_acl hermes_logging
     hermes_platform.declaration hermes_platform.host.facts hermes_platform.resolver.core hermes_platform.resolver.git
-    hermes_scope hermes_startup_watchdog hermes_state_loop_guard hermes_time hermes_yaml pm.environments_adopt
-    pm.extras pm.filesystem pm.paths process_identity session_keys storage_errors storage_limits storage_space
+    hermes_scope hermes_startup_watchdog hermes_state_loop_guard hermes_time hermes_yaml persistence.core.canonical
+    persistence.core.context persistence.core.errors persistence.core.io_guard persistence.core.keys
+    persistence.sqlite._state.keys pm.environments_adopt pm.extras pm.filesystem pm.paths process_identity session_keys storage_errors storage_limits storage_space
     storage_user_copy terminal_backends.config terminal_backends.credential_files terminal_backends.env_passthrough
     terminal_backends.hosted_scope terminal_backends.local terminal_backends.local_env_policy
     terminal_backends.path_utils terminal_backends.terminal_scope utils utils.atomic_rename utils.env utils.files

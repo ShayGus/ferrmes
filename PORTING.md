@@ -90,7 +90,7 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `k256` | The login of Buzz. The server wants a Schnorr signature (BIP 340) from the key of the bot. Hermes has its own code for that. This library is the usual one in Rust, from the makers of `sha2` |
 | `libyaml-safer` | Reads the settings files (YAML). It is libyaml, which Hermes uses too, in Rust |
 | `nix` | The rights and the owner of files |
-| `procfs` | What Linux says about a program: its start, its parent, its memory |
+| `procfs` | What Linux says about a program: its start, its parent, its memory and its connections (`psutil`) |
 | `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
 | `image`, `jpeg-encoder` | To make pictures smaller for Telegram and SimpleX. Hermes uses Pillow |
 | `sha1` | To check the signature of an SMS |
@@ -103,9 +103,8 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `jiff` | `datetime`, `zoneinfo` and `time`: time zones, `strftime` and `strptime` |
 | `path-clean`, `pathdiff` | `os.path.normpath` and `os.path.relpath` |
 | `process-wrap` | `subprocess`: a program with a session of its own |
-| `procfs` | `psutil`: the running programs, their memory and their connections |
 | `rustpython-format`, `num-bigint` | `text % values` |
-| `sha1`, `sha2`, `md-5` | `hashlib` |
+| `sha1`, `sha2`, `md-5` | `hashlib`, and the signature of an SMS |
 | `tempfile`, `which`, `uzers` | Files and folders for a short time, `shutil.which`, and the names of users |
 | `signal-hook` | The signals that stop or restart the gateway |
 | `unicode-normalization`, `unicode-width` | To compare names in two spellings, and the width of a text on the screen |
