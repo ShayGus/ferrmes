@@ -92,6 +92,7 @@ indexmap = "2.15.0"
 itertools = "0.16.0"
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
+process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
 percent-encoding = "2.3.2"
 rand = "0.10.5"
 regex = "1.13.2"
