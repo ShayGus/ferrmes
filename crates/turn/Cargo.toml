@@ -1,0 +1,26 @@
+[package]
+name = "ferrmes-turn"
+description = "A part of ferrmes. One turn of the agent."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-base.workspace = true
+ferrmes-delivery.workspace = true
+ferrmes-access.workspace = true
+ferrmes-commands.workspace = true
+ferrmes-busy.workspace = true
+base16ct.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

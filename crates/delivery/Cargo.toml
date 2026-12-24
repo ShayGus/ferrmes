@@ -1,0 +1,31 @@
+[package]
+name = "ferrmes-delivery"
+description = "A part of ferrmes. How an answer gets to a chat app: its text, its files, its buttons and its voice."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-base.workspace = true
+ferrmes-commands.workspace = true
+base16ct.workspace = true
+base64.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+percent-encoding.workspace = true
+regex.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+unicode-normalization.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

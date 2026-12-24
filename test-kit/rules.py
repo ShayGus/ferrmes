@@ -7,6 +7,8 @@ A name such as `gateway.chat_mute` takes all test files that name this module. T
 `hermes` must be there (see README.md). A test is right when it ends as it ended on Hermes. The list at the end shows
 which functions Rust answered, how often Python had to answer for them, and which ones no test called.
 
+`rules.py changed` runs our own tests in `changed/`. Each of them must pass.
+
 With `--strict` no Python code of the gateway or the storage runs, as in parity.sh. Only a test that passes so counts
 as ported.
 """
@@ -24,6 +26,7 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
 HERMES, VENV = KIT / "hermes", KIT / "venv-rules"
+CHANGED = "tests/gateway/test_in_another_way.py"  # its place in the checkout, for the fixtures of that folder
 LIMIT = 900  # seconds for one file
 
 
@@ -76,17 +79,24 @@ def main():
     options = parser.parse_args()
     results = make_environment()
     results.write_text("")
-    files = files_of(options.names)
+    files = files_of(name for name in options.names if name != "changed")
+    if "changed" in options.names:
+        shutil.copy(KIT / "changed" / Path(CHANGED).name, HERMES / CHANGED)
+        files[CHANGED] = [CHANGED]
     with gzip.open(KIT / "results" / "hermes.json.gz", "rt") as file:
         hermes = json.load(file)
-    with concurrent.futures.ThreadPoolExecutor(options.j) as pool:
-        outputs = dict(zip(files, pool.map(lambda names: run(names, options.strict), files.values())))
+    try:
+        with concurrent.futures.ThreadPoolExecutor(options.j) as pool:
+            outputs = dict(zip(files, pool.map(lambda names: run(names, options.strict), files.values())))
+    finally:
+        (HERMES / CHANGED).unlink(missing_ok=True)
     rows = {row["id"]: row for row in map(json.loads, results.read_text().splitlines())}
     known = {test: hermes[test]["result"] for test in rows if test in hermes}
     expected = {test for test in hermes if any(test == name or test.startswith((f"{name}::", f"{name}["))
                                                for names in files.values() for name in names)}
     other = [test for test, result in known.items() if result == "passed" and rows[test]["result"] != "passed"]
     other += sorted(expected - set(rows))
+    other += [test for test, row in rows.items() if test.startswith(CHANGED) and row["result"] != "passed"]
     for test in other:
         print(f"OTHER {test}\n      {rows.get(test, {'why': 'it did not run'})['why'][:400]}")
     for file, output in outputs.items():

@@ -1,4 +1,4 @@
-"""Storage switch: the contract tests of Hermes run on a store in another program (see `src/gateway/rules/wire.py` for the format).
+"""Storage switch: the contract tests of Hermes run on a store in another program (see `crates/base/src/rules/wire.py` for the format).
 
 The test side. The product verbs (`store.sessions.create(...)`) go to the program over a Unix socket. The test's own
 helpers, which write rows with SQL, stay in Python and use the same state.db file.
