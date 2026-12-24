@@ -1313,18 +1313,15 @@ impl World {
         }
         if let Some(module) = value.as_object::<Library>() {
             let whole = format!("{}:{name}", module.0);
-            let Some(outside) = self
-                .python()
-                .filter(|_| !self.0.natives.contains_key(whole.as_str()))
-            else {
+            if self.0.natives.contains_key(whole.as_str()) || self.python().is_none() {
                 lock(&self.0.values).insert(whole, new);
                 return Ok(());
-            };
-            // The Python program has this module, and its own code must see the new value.
-            let set = format!("{}:__setattr__", module.0);
-            let args = Some(Args::new([name.into(), new]));
-            let done = outside.ask(None, &set, args, Form::Value, self);
-            return done.await.map(drop);
+            }
+            if let Some(outside) = self.python() {
+                let args = Some(Args::new([value.clone(), name.into(), new]));
+                let done = outside.ask(None, "builtins:setattr", args, Form::Value, self);
+                return done.await.map(drop);
+            }
         }
         match value {
             Val::Object(object) if object.set(name, new) => Ok(()),
