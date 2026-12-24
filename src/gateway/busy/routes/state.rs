@@ -181,7 +181,8 @@ async fn keys_of(this: &Live<'_>, ids: &HashSet<String>) -> Step<Vec<String>> {
         .function("builtins:list", [this.part("entries").await?])
         .await?;
     let mut keys = Vec::new();
-    let rows: Vec<(String, Value)> = fields_of(&entries, &["session_id", "session_key"]).await?;
+    // For one name, Python does not make a tuple.
+    let rows: Vec<(String, Value)> = fields_of(&entries, &["session_id"; 2]).await?;
     for (key, (id, _)) in known.0.into_iter().zip(rows) {
         if ids.contains(&id) {
             keys.push(key);

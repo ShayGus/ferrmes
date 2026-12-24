@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::path_of;
-use crate::gateway::files::resolve;
+use crate::gateway::{files::resolve, time};
 
 /// The part of a file that is in memory at one time.
 const PART: usize = 1024 * 1024;
@@ -124,13 +124,7 @@ pub(super) fn identity(path: &Path) -> io::Result<(u64, u64)> {
 
 /// The time of the last change, in seconds.
 pub(super) fn changed_at(path: &Path) -> io::Result<f64> {
-    let known = fs::symlink_metadata(path)?;
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "`st_mtime` of Python is a float too"
-    )]
-    let (seconds, parts) = (known.mtime() as f64, known.mtime_nsec() as f64);
-    Ok(parts.mul_add(1e-9, seconds))
+    Ok(time::changed_at(&fs::symlink_metadata(path)?))
 }
 
 /// All files two levels below a folder.

@@ -153,6 +153,22 @@ class RulesTest(unittest.TestCase):
         self.rust = lambda message: [{"ok": half, "set": {}}]
         self.assertEqual(self.counter.count(), fractions.Fraction(1, 2))
 
+    def test_an_error_whose_class_has_no_name_stays_the_same_error(self):
+        class Flood(Exception):
+            wait = 30
+
+        self.counter.number = Flood("slow down")
+
+        def rust(message):
+            if "name" in message:
+                yield {"call": 1, "on": {"$name": "builtins:getattr"}, "do": "__call__",
+                       "args": [message["needs"]["number"], "wait", None], "named": {}}
+            else:
+                yield {"ok": message["ok"], "set": {}}
+
+        self.rust = rust
+        self.assertEqual(self.counter.count(), 30)
+
     def test_a_text_from_outside_cannot_make_python_do_something(self):
         """JSON from a chat app can look like a value of the wire."""
         self.rules.trust(" secret")

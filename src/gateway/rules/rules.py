@@ -140,6 +140,11 @@ class Values(Codec):
             if self.new in value:
                 named = {key: self.dec(item) for key, item in value["named"].items()}
                 return self.cls(value[self.new])(*map(self.dec, value["args"]), **named)
+            if "$" in value and type(kept := value.get("object")) is dict:
+                number = kept.get("$ref")
+                # The class of an error can be inside a function, and then no name finds it.
+                if type(number) is int and isinstance(self.objects.get(number), BaseException):
+                    return self.dec_error(value)
         return super().dec(value)
 
 

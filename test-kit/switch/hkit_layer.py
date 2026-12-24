@@ -63,7 +63,7 @@ def turn_on(log):
     if mode != new:
         mode = new
         MONITOR.restart_events()
-    for name, (function, *_) in BRIDGE.rules.python.items():
+    for name, (function, *_) in [*BRIDGE.rules.python.items()]:  # another thread can import a file now
         if BRIDGE.rules.table[name]["alone"]:
             hkit_replaced.parts(function)  # now, because the test can change them
     BRIDGE.log = log
