@@ -208,7 +208,7 @@ class Email(SmallApp):
         for line in self.server.stdout:
             sent = json.loads(line)
             mail = email.message_from_string(sent.pop("mail"), policy=email.policy.default)
-            head = {name: str(value) for name, value in mail.items()}
+            head = {name: str(value) for name, value in sorted(mail.items())}  # their order has no meaning (RFC 5322, 3.6)
             head["Date"] = str(email.utils.parsedate_to_datetime(head["Date"]).utcoffset())
             head["Content-Type"] = re.sub(r'boundary=".*"', "boundary", head["Content-Type"])
             parts = [[part["content-type"], part["content-transfer-encoding"], part.get_content()] for part in mail.iter_parts()]

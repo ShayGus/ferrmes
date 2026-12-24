@@ -2,7 +2,7 @@
 
 use std::io;
 
-use ferrmes_email::NAMES;
+use ferrmes_email::names;
 use ferrmes_objects::{Args, Error, Val, World};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -64,7 +64,7 @@ async fn a_mail_comes_out_of_a_mailbox() -> Result<(), Box<dyn std::error::Error
         "* BYE out\r\n{tag} OK done\r\n",
     ])
     .await?;
-    let world = World::new([NAMES]);
+    let world = World::new(names());
     let imap = make(&world, "imaplib:IMAP4", port).await?;
     let order = async |name: &str, args: &[&str]| {
         let args = Args::new(args.iter().map(|part| Val::from(*part)));
@@ -113,7 +113,7 @@ async fn a_lost_connection_is_no_empty_mailbox() -> Result<(), Box<dyn std::erro
         "{tag} NO later\r\n",
     ])
     .await?;
-    let world = World::new([NAMES]);
+    let world = World::new(names());
     let imap = make(&world, "imaplib:IMAP4", port).await?;
     let order = async |name: &str, args: &[Val]| {
         let args = Args::new(args.iter().cloned());
@@ -138,7 +138,7 @@ async fn a_server_refuses_a_login() -> Result<(), Box<dyn std::error::Error>> {
         "535 don't\r\n",
     ])
     .await?;
-    let world = World::new([NAMES]);
+    let world = World::new(names());
     let smtp = make(&world, "plugins.platforms.email.adapter:_IPv4SMTP", port).await?;
     assert!(world.is_a(&smtp, "smtplib:SMTP"));
     let args = Args::new(["me".into(), "secret".into()]);

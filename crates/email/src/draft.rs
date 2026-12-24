@@ -97,9 +97,10 @@ impl Draft {
             Ok::<_, Error>(SinglePart::builder().header(kind))
         };
         match &inside.content {
-            Content::Text(text, form) => {
-                Ok(kind(&format!("text/{form}; charset=utf-8"))?.body(text.clone()))
-            }
+            // As bytes, because `lettre` changes the line breaks of a text.
+            Content::Text(text, form) => Ok(kind(&format!("text/{form}; charset=utf-8"))?
+                .header(ContentTransferEncoding::Base64)
+                .body(text.clone().into_bytes())),
             Content::File(bytes, form) => {
                 let name = inside
                     .headers
