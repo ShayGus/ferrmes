@@ -103,12 +103,10 @@ impl<'a> Live<'a> {
     /// `object.path = value`.
     pub fn set(&self, path: &str, value: impl Serialize) -> Reading<'a, ()> {
         let (object, field) = path.rsplit_once('.').unwrap_or(("", path));
-        let set = if object.is_empty() {
-            "__setattr__"
-        } else {
-            &format!("{object}.__setattr__")
-        };
-        self.call(set, (field, value))
+        if object.is_empty() {
+            return self.function("builtins:setattr", (self, field, value));
+        }
+        self.call(&format!("{object}.__setattr__"), (field, value))
     }
 
     /// `object.path[key] = value`. An empty path is the object itself.
