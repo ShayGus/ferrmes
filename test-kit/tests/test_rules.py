@@ -75,6 +75,22 @@ class Counter:
         return Scope(self)
 
 
+def twice(times):
+    def around(function):
+        def both(*args):
+            return [function(*args)] * times
+        return both
+    return around
+
+
+@twice(2)
+def read(text):
+    return text
+
+
+table = {"read": (read, lambda text: f"{text}!")}
+
+
 class Scope:
     def __init__(self, counter):
         self.counter = counter
@@ -387,6 +403,20 @@ class RulesTest(unittest.TestCase):
         self.rust = lambda message: [{"ok": None, "set": {}}]
         self.assertEqual(list(self.counter.give()), [])
         self.assertEqual(asyncio.run(read()), [])
+
+    def test_a_function_without_a_name_of_its_own_goes_to_rust_with_its_variables(self):
+        line = self.hermes.table["read"][1].__code__.co_firstlineno
+        both, mark = "hermes_part:twice.<locals>.around.<locals>.both", f"hermes_part:<lambda>:{line}"
+        table = {name: {"needs": [], "in_step": False, "alone": False, "kept": []} for name in (both, mark)}
+        self.hermes.__file__ = "<string>"
+        self.rules = rules.Rules(table, self.take)
+        self.rules.install("hermes_part", vars(self.hermes))
+        self.rust = lambda message: [{"ok": message["name"], "set": {}}]
+        self.assertEqual([function("a") for function in self.hermes.table["read"]], [both, mark])
+        self.assertEqual(self.sent[0]["args"]["times"], 2)
+        self.assertEqual(self.sent[0]["args"]["args"], {"$tuple": ["a"]})
+        self.rust = lambda message: [{"python": True, "set": {}}]
+        self.assertEqual([function("a") for function in self.hermes.table["read"]], [["a", "a"], "a!"])
 
     def test_an_exit_of_the_program_goes_to_the_caller_and_not_to_the_event_loop(self):
         async def run():

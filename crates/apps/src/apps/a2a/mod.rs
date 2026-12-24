@@ -1,6 +1,4 @@
 //! A2A: other agents write to this one, and its tools write to them. It is `plugins/platforms/a2a` of Hermes.
-//!
-//! The server and the client of the library of Python stay. The rules of the protocol around them are here.
 
 mod agents;
 mod client;
@@ -13,6 +11,7 @@ mod queries;
 mod run;
 mod security;
 mod server;
+mod setup;
 mod signature;
 mod tasks;
 mod turns;
@@ -50,6 +49,7 @@ pub static RULES: &[&[Rule]] = &[
     run::RULES,
     security::RULES,
     server::RULES,
+    setup::RULES,
     signature::RULES,
     tasks::RULES,
     turns::RULES,

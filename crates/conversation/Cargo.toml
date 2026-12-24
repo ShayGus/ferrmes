@@ -1,0 +1,19 @@
+[package]
+name = "ferrmes-conversation"
+description = "A part of ferrmes. The helpers of Hermes for a conversation: its commands, its rules and its texts."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-base.workspace = true
+ferrmes-commands.workspace = true
+indexmap.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true

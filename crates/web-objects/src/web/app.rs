@@ -71,7 +71,7 @@ impl Application {
 
 impl Object for Application {
     fn class(&self) -> &'static str {
-        "aiohttp.web:Application"
+        "aiohttp.web_app:Application"
     }
 
     fn get(&self, name: &str) -> Option<Val> {
@@ -259,7 +259,7 @@ impl Runner {
 
 impl Object for Runner {
     fn class(&self) -> &'static str {
-        "aiohttp.web:AppRunner"
+        "aiohttp.web_runner:AppRunner"
     }
 
     fn get(&self, name: &str) -> Option<Val> {
@@ -377,7 +377,7 @@ impl Site {
 
 impl Object for Site {
     fn class(&self) -> &'static str {
-        "aiohttp.web:TCPSite"
+        "aiohttp.web_runner:TCPSite"
     }
 
     fn get(&self, name: &str) -> Option<Val> {

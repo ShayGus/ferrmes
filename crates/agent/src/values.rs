@@ -9,7 +9,10 @@ use ferrmes_objects::{
 use futures_util::FutureExt;
 use serde_json::{Map, Number, Value, json};
 
-use crate::objects::{IN_PYTHON, Objects, Remote};
+use crate::{
+    objects::{IN_PYTHON, Objects, Remote},
+    scope,
+};
 
 /// The methods with two underscores that a stand-in in Python can have.
 const SPECIAL: [&str; 27] = [
@@ -134,6 +137,9 @@ impl<'a> Writer<'a> {
             };
         }
         if let Some(record) = self.world.record(value) {
+            if record.class == scope::NODE {
+                return scope::write(record, self, |writer| writer.keep(object, value));
+            }
             match record.kind {
                 RecordKind::Member => {
                     let value = record.fields.iter().find(|(name, _)| name == "_value_");
@@ -298,7 +304,11 @@ impl Reader<'_> {
                 let value = fields.remove("value").map(|value| self.value(value));
                 let class = fields.get("class").and_then(Value::as_str);
                 let is_async = fields.contains_key("async");
-                Some(self.objects.take(content.as_u64()?, class, is_async, value))
+                let object = self.objects.take(content.as_u64()?, class, is_async, value);
+                Some(match fields.remove("state") {
+                    Some(state) => scope::read(object, self.value(state), self.world),
+                    None => object,
+                })
             }
             "$rs" => self.objects.own(content.as_u64()?),
             "$tuple" => Some(Val::tuple(self.list(content))),

@@ -1,19 +1,11 @@
 //! The fields and the files of a request, in the form that Telegram reads.
 
 use bytes::{BufMut, Bytes, BytesMut};
-use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
+use url::form_urlencoded;
 use uuid::Uuid;
 
 use ferrmes_base::{mimes, python::json_dumps};
-
-/// These letters stay in a field, as with `quote_plus` of Python.
-const IN_FIELD: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'_')
-    .remove(b'.')
-    .remove(b'-')
-    .remove(b'~')
-    .remove(b' ');
 
 /// The name of a part or of a file, without the letters that would break its line.
 fn in_quotes(name: &str) -> String {
@@ -137,7 +129,9 @@ impl Form {
     pub(crate) fn encode(&self) -> (String, Bytes) {
         if self.files.is_empty() {
             let kind = "application/x-www-form-urlencoded".to_owned();
-            return (kind, self.as_address().into());
+            let mut fields = form_urlencoded::Serializer::new(String::new());
+            fields.extend_pairs(&self.fields);
+            return (kind, fields.finish().into());
         }
         let border = Uuid::new_v4().simple().to_string();
         let size: usize = self.files.iter().map(|(_, file)| file.content.len()).sum();
@@ -167,17 +161,6 @@ impl Form {
             format!("multipart/form-data; boundary={border}"),
             body.freeze(),
         )
-    }
-
-    fn as_address(&self) -> String {
-        let quote = |text: &str| {
-            utf8_percent_encode(text, IN_FIELD)
-                .to_string()
-                .replace(' ', "+")
-        };
-        let fields = self.fields.iter();
-        let fields = fields.map(|(name, value)| format!("{}={}", quote(name), quote(value)));
-        fields.collect::<Vec<_>>().join("&")
     }
 }
 
@@ -212,7 +195,7 @@ mod tests {
         assert_eq!(kind, "application/x-www-form-urlencoded");
         assert_eq!(
             body,
-            "chat_id=-100&text=a+b+%26+%C3%BC~&silent=true&reply_parameters=%7B%22message_id%22%3A+7%7D"
+            "chat_id=-100&text=a+b+%26+%C3%BC%7E&silent=true&reply_parameters=%7B%22message_id%22%3A+7%7D"
         );
     }
 

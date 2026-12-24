@@ -15,7 +15,7 @@ use crate::{
         Rule,
         live::Live,
         macros::{flow, for_python, plain},
-        values::{Bytes, Plain, Tuple},
+        values::{Bytes, Plain, Tuple, dumped},
     },
 };
 
@@ -149,10 +149,11 @@ fn thaw(event: &[u8], number: i64) -> Option<Plain> {
 
 /// Gives an event its number and keeps it. The result is the line for the client, if the message has only the usual
 /// parts. A message that is no event of a chat gets no number.
-async fn stamp(frame: &Live<'_>, content: Option<Plain>) -> Step<Option<String>> {
-    let Some(Plain(content)) = content else {
+async fn stamp(frame: &Live<'_>, content: Option<Value>) -> Step<Option<String>> {
+    let Some(content) = content else {
         return Err(for_python());
     };
+    let content = dumped(content)?;
     let (method, params) = (content.get("method"), content.get("params"));
     let (Some("event"), Some(Value::Object(params))) = (method.and_then(Value::as_str), params)
     else {

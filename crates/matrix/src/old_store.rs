@@ -3,17 +3,17 @@
 
 use std::{error::Error, path::Path, time::SystemTime};
 
-use matrix_sdk_crypto::{
+use matrix_sdk::ruma::{
+    DeviceId, DeviceKeyAlgorithm, MilliSecondsSinceUnixEpoch, OwnedUserId, RoomId,
+    SecondsSinceUnixEpoch, UserId,
+};
+use matrix_sdk_base::crypto::{
     olm::{
         Account, InboundGroupSession, PickledAccount, PickledInboundGroupSession, PickledSession,
         SenderData, Session,
     },
     types::{EventEncryptionAlgorithm, SigningKey, SigningKeys},
     vodozemac::{Curve25519PublicKey, Ed25519PublicKey, megolm, olm},
-};
-use ruma::{
-    DeviceId, DeviceKeyAlgorithm, MilliSecondsSinceUnixEpoch, OwnedUserId, RoomId,
-    SecondsSinceUnixEpoch, UserId,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use sha2::{Digest, Sha256};
