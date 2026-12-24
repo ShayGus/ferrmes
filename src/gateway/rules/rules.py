@@ -384,6 +384,7 @@ class Rules:
                     self.send({"id": number, "cancel": True})  # the second one ends the work at once
                     raise
                 if "cancelled" in message:
+                    message["error"] = {"$": "asyncio:CancelledError", "args": []}  # for the open scopes
                     # As in Python, the end of a function comes after the end of the ones that it waited for.
                     for task in tasks.values():
                         if not task.cancelling():

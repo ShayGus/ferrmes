@@ -2,20 +2,20 @@
 //!
 //! The libraries of Python keep the connections and read the form of a mail (MIME). The rules around them are here.
 
-pub(super) mod incoming;
-pub(super) mod mailbox;
-pub(super) mod outgoing;
-pub(super) mod run;
-pub(super) mod sender;
-pub(super) mod servers;
-pub(super) mod standalone;
-pub(super) mod text;
+mod incoming;
+mod mailbox;
+mod outgoing;
+mod run;
+mod sender;
+mod servers;
+mod standalone;
+mod text;
 
 use serde_json::Value;
 
 use crate::gateway::{
     commands::step::Step,
-    rules::{HermesError, live::Live},
+    rules::{HermesError, Rule, live::Live},
 };
 
 /// A function of the chat app.
@@ -45,6 +45,17 @@ macro_rules! file {
 }
 
 use {app, file};
+
+pub(in crate::gateway) const RULES: &[&[Rule]] = &[
+    incoming::RULES,
+    mailbox::RULES,
+    outgoing::RULES,
+    run::RULES,
+    sender::RULES,
+    servers::RULES,
+    standalone::RULES,
+    text::RULES,
+];
 
 /// A name that the file of Hermes sees.
 fn own<'a>(any: &Live<'a>, name: &str) -> Live<'a> {

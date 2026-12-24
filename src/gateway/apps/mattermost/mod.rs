@@ -1,11 +1,11 @@
 //! Mattermost. It is `plugins/platforms/mattermost` of Hermes.
 
-pub(super) mod files;
-pub(super) mod incoming;
-pub(super) mod listen;
-pub(super) mod outgoing;
-pub(super) mod server;
-pub(super) mod standalone;
+mod files;
+mod incoming;
+mod listen;
+mod outgoing;
+mod server;
+mod standalone;
 
 use serde_json::{Value, json};
 
@@ -25,6 +25,17 @@ macro_rules! app {
 }
 
 use app;
+
+use crate::gateway::rules::Rule;
+
+pub(in crate::gateway) const RULES: &[&[Rule]] = &[
+    files::RULES,
+    incoming::RULES,
+    listen::RULES,
+    outgoing::RULES,
+    server::RULES,
+    standalone::RULES,
+];
 
 /// A name that the file of Hermes sees.
 fn own<'a>(any: &Live<'a>, name: &str) -> Live<'a> {

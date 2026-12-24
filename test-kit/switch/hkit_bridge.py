@@ -34,7 +34,7 @@ class Bridge:
 
     def __init__(self):
         # Python can collect garbage while this thread has the lock, and `weakref.finalize` can then call Rust.
-        self.lock, self.pid, self.lines, self.rules = threading.RLock(), None, None, None
+        self.lock, self.pid, self.connection, self.rules = threading.RLock(), None, None, None
         self.accounts = tempfile.TemporaryDirectory(prefix="hka.")
         self.log = None  # the file that gets the name of each function that is called, see `write_log`
 
@@ -45,10 +45,10 @@ class Bridge:
             self._start()
 
     def send(self, message):
+        line = (dumps(message) + "\n").encode()
         with self.lock:
             self._start()
-            self.lines.write(dumps(message) + "\n")
-            self.lines.flush()
+            self.connection.sendall(line)
 
     def write_log(self, sign, name):
         """`+` is a call that Rust answered, and `-` a call of a function that Rust does not have. `=` is a call that
@@ -70,7 +70,7 @@ class Bridge:
             connection, _ = listener.accept()
         connection.settimeout(None)
         answers = connection.makefile("r", encoding="utf-8")
-        self.lines, self.pid = connection.makefile("w", encoding="utf-8"), getpid()
+        self.connection, self.pid = connection, getpid()
         self.rules.table = loads(answers.readline())["table"]
         start_new_thread(self._read, (connection,))
 

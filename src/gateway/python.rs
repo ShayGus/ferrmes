@@ -638,6 +638,8 @@ mod tests {
             (json!("0"), true),
             (json!([[]]), true),
             (json!({}), false),
+            (json!({"$set": []}), false),
+            (json!({"$tuple": [0]}), true),
         ] {
             assert_eq!(is_true(&value), truth, "{value}");
         }

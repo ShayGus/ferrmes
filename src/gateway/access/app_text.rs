@@ -14,10 +14,10 @@ use sha2::Sha256;
 use tempfile::Builder;
 use unicode_width::UnicodeWidthChar;
 
+pub(in crate::gateway) use super::event::is_command;
 use super::{
     adapters::text,
     ask::{Done, is_a, must},
-    event::is_command,
 };
 use crate::gateway::{
     delivery::{chunks::Measure, python_text::lines},
@@ -199,7 +199,7 @@ pub(super) const RULES: &[Rule] = &[
 
 /// The columns of the text on a screen. A letter of Chinese, Japanese or Korean takes two. An app cuts the text of a
 /// button at the same place.
-fn width(text: &str) -> i64 {
+pub(in crate::gateway) fn width(text: &str) -> i64 {
     let wide = |letter: char| {
         // Python counts these marks as wide too, also when they sit on the letter before.
         matches!(
@@ -214,8 +214,29 @@ fn width(text: &str) -> i64 {
 /// The answers that a person can choose, without the space around them.
 struct Answers<'a> {
     texts: Vec<Vec<char>>,
-    /// Makes the signs of an app harmless.
-    escape: Option<Live<'a>>,
+    escape: Escape<'a>,
+}
+
+/// Makes the signs of an app harmless.
+enum Escape<'a> {
+    None,
+    Python(Live<'a>),
+    Rust(fn(&str) -> String),
+}
+
+/// The answers to a question with their numbers, for an app that Rust writes to. `None` means that each one fits on
+/// its button.
+pub(in crate::gateway) async fn numbered(
+    answers: &[String],
+    widest: i64,
+    most: i64,
+    escape: fn(&str) -> String,
+) -> Done<Option<String>> {
+    let answers = Answers {
+        texts: answers.iter().map(|text| text.chars().collect()).collect(),
+        escape: Escape::Rust(escape),
+    };
+    answers.numbered(widest, Some(most), Measure::Letters).await
 }
 
 impl<'a> Answers<'a> {
@@ -224,6 +245,7 @@ impl<'a> Answers<'a> {
         for choice in choices {
             texts.push(strip(&text(near, choice).await?).chars().collect());
         }
+        let escape = escape.map_or(Escape::None, Escape::Python);
         Ok(Self { texts, escape })
     }
 
@@ -260,11 +282,12 @@ impl<'a> Answers<'a> {
         for (index, text) in texts.iter().enumerate() {
             let number = index + 1;
             lines.push(match &self.escape {
-                Some(escape) => {
+                Escape::Python(escape) => {
                     let text: Value = escape.call("", (text,)).await?;
                     format!("{number}. {}", str_of(&text))
                 }
-                None => format!("{number}. {text}"),
+                Escape::Rust(escape) => format!("{number}. {}", escape(text)),
+                Escape::None => format!("{number}. {text}"),
             });
         }
         Ok(lines.join("\n"))
@@ -281,7 +304,7 @@ impl<'a> Answers<'a> {
     ) -> Done<(String, bool)> {
         let plain = Self {
             texts: self.texts.clone(),
-            escape: None,
+            escape: Escape::None,
         };
         if plain.numbered(widest, None, measure).await?.is_none() {
             return Ok((cut(head, most, measure), false));
@@ -383,7 +406,13 @@ fn cut(text: &str, most: i64, measure: Measure) -> String {
 
 /// The line about a file that is too large to load, so that the agent knows about it. A name with `@` must not look
 /// like a reference to another file.
-fn not_loaded(app: &str, label: &str, size: &Value, limit: &Value, kind: &str) -> String {
+pub(in crate::gateway) fn not_loaded(
+    app: &str,
+    label: &str,
+    size: &Value,
+    limit: &Value,
+    kind: &str,
+) -> String {
     let limit = bytes(limit);
     let has_size = is_true(size);
     let known = if has_size {
@@ -424,7 +453,7 @@ fn bytes(size: &Value) -> String {
 
 /// The text without the signs of Markdown, for an app that shows them as they are. With `has_targets`, the address of
 /// a link stays below its text, because some apps make a plain address a link.
-fn plain_text(text: &str, has_targets: bool) -> String {
+pub(in crate::gateway) fn plain_text(text: &str, has_targets: bool) -> String {
     static RULES: [(Pattern, bool); 7] = [
         (Pattern::new(r"\*\*(.+?)\*\*", "s"), true),
         (Pattern::new(r"\*(.+?)\*", "s"), true),

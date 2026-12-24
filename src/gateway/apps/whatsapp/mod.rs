@@ -3,9 +3,25 @@
 //! (`plugins/platforms/whatsapp_cloud`, see [`super::whatsapp_cloud`]).
 
 pub(super) mod bridge;
-pub(super) mod format;
-pub(super) mod gate;
-pub(super) mod incoming;
-pub(super) mod outgoing;
-pub(super) mod standalone;
-pub(super) mod version;
+mod format;
+mod gate;
+mod incoming;
+mod outgoing;
+mod standalone;
+mod version;
+
+use crate::gateway::rules::Rule;
+
+pub(in crate::gateway) const RULES: &[&[Rule]] = &[
+    bridge::ports::RULES,
+    bridge::process::RULES,
+    bridge::start::RULES,
+    bridge::state::RULES,
+    bridge::token::RULES,
+    format::RULES,
+    gate::RULES,
+    incoming::RULES,
+    outgoing::RULES,
+    standalone::RULES,
+    version::RULES,
+];

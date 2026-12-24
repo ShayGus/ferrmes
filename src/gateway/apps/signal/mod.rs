@@ -1,10 +1,23 @@
 //! Signal, through the program `signal-cli` that has the account. It is `plugins/platforms/signal` of Hermes.
 
-pub(super) mod files;
-pub(super) mod incoming;
-pub(super) mod limits;
-pub(super) mod listen;
-pub(super) mod outgoing;
-pub(super) mod people;
-pub(super) mod standalone;
-pub(super) mod text;
+mod files;
+mod incoming;
+mod limits;
+mod listen;
+mod outgoing;
+mod people;
+mod standalone;
+mod text;
+
+use crate::gateway::rules::Rule;
+
+pub(in crate::gateway) const RULES: &[&[Rule]] = &[
+    files::RULES,
+    incoming::RULES,
+    limits::RULES,
+    listen::RULES,
+    outgoing::RULES,
+    people::RULES,
+    standalone::RULES,
+    text::RULES,
+];
