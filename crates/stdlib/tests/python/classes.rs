@@ -61,7 +61,7 @@ pub(super) async fn make(tree: &Value, scope: &Arc<Scope>) -> Result {
         if super::WORLD.comes_from(&name, "builtins:BaseException") {
             return Ok(base);
         }
-        if super::is_class_of_hermes(&name) {
+        if super::is_class_of_hermes(&name) || name == "datetime:datetime" {
             of_hermes = Some(name);
         } else if !EMPTY.contains(&name.as_str()) {
             let text = format!("the runner has no class of {name}");
@@ -119,6 +119,23 @@ pub(super) async fn make(tree: &Value, scope: &Arc<Scope>) -> Result {
     // For `super()`.
     names.put(OWN, own.clone());
     Ok(own)
+}
+
+/// `type(name, bases, names)`.
+pub(super) fn of_parts(name: &str, names: &Val) -> Val {
+    let own = Scope::new(None);
+    if let Val::Dict(names) = names {
+        for (name, value) in names.items().iter() {
+            own.put(&name.0.to_text(), value.clone());
+        }
+    }
+    Val::object(Class {
+        name: name.to_owned(),
+        module: "test".to_owned(),
+        bases: Vec::new(),
+        of_hermes: None,
+        names: own,
+    })
 }
 
 /// The name of the class in the scope of its methods.

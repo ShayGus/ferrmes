@@ -6,7 +6,7 @@ use ferrmes_objects::{Args, Form, Outside, Result, Val, World};
 use futures_util::future::BoxFuture;
 
 /// Hermes answers for what Rust does not have, such as the agent, as it does behind the gateway.
-const PYTHON: &str = concat!(
+pub(crate) const PYTHON: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../test-kit/venv/bin/python"
 );

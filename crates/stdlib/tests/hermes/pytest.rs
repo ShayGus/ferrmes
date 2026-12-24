@@ -189,6 +189,8 @@ impl Object for Request {
 enum Before {
     Field(Val, String, Option<Val>),
     Item(Val, Val, Option<Val>),
+    /// A name of a module of the Python program.
+    Python(Val, String, Val),
     Variable(String, Option<String>),
     Folder(std::path::PathBuf),
 }
@@ -221,20 +223,43 @@ impl MonkeyPatch {
                     let args = Args::new([key].into_iter().chain(more));
                     WORLD.call(&own, name, args).await.ok();
                 }
+                Before::Python(own, name, value) => {
+                    set_in_python(&own, &name, value).await.ok();
+                }
                 Before::Variable(name, value) => environ::set(&name, value.as_deref()),
                 Before::Folder(folder) => std::env::set_current_dir(folder).unwrap(),
             }
         }
     }
 
-    pub(crate) async fn remember_field(&self, own: &Val, name: &str) {
+    /// `own.name = value`. The Python program gets the value too, as it does some functions of the timed jobs, and they
+    /// read the names of its own modules.
+    pub(crate) async fn put_field(&self, own: &Val, name: &str, value: Val) -> Result<()> {
         let before = field(own, name).await.ok();
         self.remember(Before::Field(own.clone(), name.to_owned(), before));
+        put_field(own, name, value.clone()).await?;
+        let own = own.as_object::<Named>().map(|own| own.name.as_str());
+        if let Some(module) = own.filter(|own| is_in_both(own)) {
+            let import = WORLD.name("importlib:import_module")?;
+            let module = in_python([import, module.into()]).await?;
+            let get = WORLD.name("builtins:getattr")?;
+            if let Ok(before) = in_python([get, module.clone(), name.into()]).await {
+                set_in_python(&module, name, value).await?;
+                self.remember(Before::Python(module, name.to_owned(), before));
+            }
+        }
+        Ok(())
     }
 
     /// `setitem(own, key, value)`, or `delitem` without a value.
     pub(crate) async fn put_item(&self, args: Args, world: &World) -> Result<()> {
-        let (own, key) = (args.items[0].clone(), args.items[1].clone());
+        let (mut own, key) = (args.items[0].clone(), args.items[1].clone());
+        // Only Python can put a module into `sys.modules`.
+        if is_modules(&own, world) {
+            let import = world.name("importlib:import_module")?;
+            let python = in_python([import, "sys".into()]).await?;
+            own = world.get(&python, "modules").await?;
+        }
         let get = Args::new([key.clone()]);
         let before = world.call(&own, "__getitem__", get).await.ok();
         self.remember(Before::Item(own.clone(), key.clone(), before));
@@ -276,8 +301,37 @@ impl MonkeyPatch {
             environ::set("HOME", Some(&home));
             return Ok(());
         }
-        self.remember_field(&own, &name).await;
-        put_field(&own, &name, value).await
+        self.put_field(&own, &name, value).await
+    }
+}
+
+/// Whether the store and the Python program each have this module.
+fn is_in_both(name: &str) -> bool {
+    let first = name.split('.').next().unwrap_or_default();
+    !name.contains(':')
+        && ["agent", "cron", "hermes_cli"].contains(&first)
+        && !crate::is_left_out(name)
+}
+
+/// The Python program calls the first value with the others.
+async fn in_python<const N: usize>(items: [Val; N]) -> Result {
+    let call = WORLD.look_up("_operator:call").await?;
+    WORLD.call(&call, "__call__", Args::new(items)).await
+}
+
+async fn set_in_python(own: &Val, name: &str, value: Val) -> Result<()> {
+    let set = WORLD.name("builtins:setattr")?;
+    in_python([set, own.clone(), name.into(), value])
+        .await
+        .map(drop)
+}
+
+/// Whether this is the `sys.modules` of the store.
+fn is_modules(value: &Val, world: &World) -> bool {
+    let modules = world.name("sys:modules");
+    match (value, modules) {
+        (Val::Object(value), Ok(Val::Object(modules))) => Arc::ptr_eq(value, &modules),
+        _ => false,
     }
 }
 

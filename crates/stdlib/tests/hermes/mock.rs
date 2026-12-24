@@ -10,7 +10,7 @@ use futures_util::future::BoxFuture;
 
 use crate::{
     pytest::{MonkeyPatch, named},
-    run::{field, put_field},
+    run::field,
 };
 
 pub(crate) const NAMES: Names = &[
@@ -272,8 +272,9 @@ impl Change {
             return Ok(self.own.clone());
         }
         field(&self.own, &self.name).await?;
-        self.before.remember_field(&self.own, &self.name).await;
-        put_field(&self.own, &self.name, self.new.clone()).await?;
+        self.before
+            .put_field(&self.own, &self.name, self.new.clone())
+            .await?;
         Ok(self.new.clone())
     }
 }

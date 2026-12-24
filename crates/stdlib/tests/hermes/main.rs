@@ -16,11 +16,19 @@ mod mock;
 mod pytest;
 mod python;
 
-use std::{collections::HashMap, env, fs, mem, panic::AssertUnwindSafe, sync::Arc, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    env, fs, mem,
+    panic::AssertUnwindSafe,
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
 
 use ferrmes_base::rules::Rule;
-use ferrmes_objects::{Args, Error, Form, Names, Outside, Result, Val, World};
-use ferrmes_stdlib::environ;
+use ferrmes_objects::{
+    Args, Error, Form, Names, Native, Outside, Result, Val, World, is_method_of_data,
+};
+use ferrmes_stdlib::{environ, sys};
 use futures_util::FutureExt;
 use serde::Deserialize;
 use serde_json::Value;
@@ -51,12 +59,49 @@ static RULES: &[&&[&[Rule]]] = &[
 fn world(names: impl Iterator<Item = Names>) -> World {
     let rules = RULES.iter().copied().flat_map(|part| part.iter());
     let rules = rules.copied().flatten();
+    let is_here =
+        |(name, native): &&(&str, Native)| !matches!(native, Native::Code(_)) || !is_left_out(name);
+    let names = names.flatten().filter(is_here);
     World::without(is_left_out, names, rules, environ::get)
 }
 
-/// These modules write YAML files that keep their comments. Only `ruamel.yaml` does that, so they stay in Python.
-fn is_left_out(module: &str) -> bool {
-    ["hermes_yaml", "utils.files"].contains(&module)
+/// The modules of the timed jobs with `HERMES_ONLY_JOBS`. Then the Python program does the other parts, as in a gateway with
+/// `FERRMES_PARTS=jobs`.
+static JOBS: LazyLock<Option<HashSet<&str>>> = LazyLock::new(|| {
+    env::var_os("HERMES_ONLY_JOBS")?;
+    let jobs = ferrmes_background::NAMES.iter().copied().flatten();
+    let names = jobs.copied().flatten();
+    Some(
+        names
+            .filter_map(|(name, _)| Some(name.split_once(':')?.0))
+            .collect(),
+    )
+});
+
+/// The modules beside the gateway that the store always has.
+const WITH_THE_GATEWAY: &[&str] = &[
+    "agent.secret_scope",
+    "hermes_cli.config_backend_selection",
+    "hermes_cli.config_model_section",
+    "hermes_cli.config_read_errors",
+    "hermes_cli.profile_env",
+    "logging",
+    "logging.handlers",
+];
+
+/// Whether the Python program has this module or function of Hermes.
+fn is_left_out(name: &str) -> bool {
+    let module = name.split(':').next().unwrap_or_default();
+    // They write YAML files that keep their comments. Only `ruamel.yaml` does that.
+    if ["hermes_yaml", "utils.files"].contains(&module) {
+        return true;
+    }
+    let first = module.split('.').next().unwrap_or_default();
+    let is_here = ["gateway", "tui_gateway", "plugins"].contains(&first)
+        || name.contains("<locals>")
+        || is_method_of_data(name)
+        || WITH_THE_GATEWAY.contains(&module);
+    !is_here && JOBS.as_ref().is_some_and(|jobs| !jobs.contains(module))
 }
 
 /// The names that `port.py` wrote, and the ones of pytest.
@@ -118,7 +163,13 @@ async fn file(name: &str) -> Arc<Scope> {
 
 async fn call(function: &Val, args: Vec<Val>) -> Result {
     let value = WORLD.call(function, "__call__", Args::new(args)).await?;
-    WORLD.wait(value).await
+    // Only a function with `async` runs on an event loop.
+    let is_async = WORLD.get(function, "__is_async__").await;
+    if !is_async.is_ok_and(|is_async| is_async.is_true()) {
+        return WORLD.wait(value).await;
+    }
+    let run = WORLD.look_up("asyncio:run").await?;
+    WORLD.call(&run, "__call__", Args::new([value])).await
 }
 
 async fn run_test(test: &Test, own: &HashMap<&str, Val>) -> Result<()> {
@@ -215,6 +266,7 @@ async fn the_tests_of_hermes_pass() {
         )
         .await
         .unwrap();
+    sys::set("executable", python::PYTHON.into());
     run::SOURCES.set(mem::take(&mut tests.files)).ok();
     let only = env::var("HERMES_TEST").unwrap_or_default();
     let (mut count, mut bad) = (0, 0);

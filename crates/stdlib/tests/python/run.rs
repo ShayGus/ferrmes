@@ -963,6 +963,10 @@ pub(crate) fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
             "Call" if tree["func"]["id"] == "super" && lines(&tree["args"]).is_empty() => {
                 classes::above(scope).unwrap()
             }
+            "Call" if tree["func"]["id"] == "type" && lines(&tree["args"]).len() == 3 => {
+                let args = many(&tree["args"], scope).await?;
+                classes::of_parts(&args[0].to_text(), &args[2])
+            }
             "Call" => {
                 let function = eval(&tree["func"], scope).await?;
                 let mut args = Args::new(many(&tree["args"], scope).await?);
