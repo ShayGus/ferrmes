@@ -1,5 +1,7 @@
-//! The chat app IRC. The connection and the passwords stay in Python, and Rust reads the lines and decides what the bot
-//! does.
+//! The chat app IRC.
+
+mod connect;
+mod setup;
 
 use serde::de::IgnoredAny;
 use serde_json::{Map, Value, json};
@@ -19,7 +21,9 @@ use crate::{
     rules::{Rule, live::Live, values::members},
 };
 
-pub static RULES: &[&[Rule]] = &[&[
+pub static RULES: &[&[Rule]] = &[MESSAGES, connect::RULES, setup::RULES];
+
+const MESSAGES: &[Rule] = &[
     Rule::plain(
         "plugins.platforms.irc.adapter:_parse_irc_message",
         &[],
@@ -125,7 +129,7 @@ pub static RULES: &[&[Rule]] = &[&[
         "plugins.platforms.irc.adapter:IRCAdapter._dispatch_message",
         |call| { dispatch(&Live::argument(&call, "self")).await }
     ),
-]];
+];
 
 /// The module with the adapter. In a running gateway it has another name, see `rules/rules.py`.
 const HERE: &str = "plugins.platforms.irc.adapter:";

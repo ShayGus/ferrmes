@@ -8,7 +8,7 @@ use base64::{
 };
 use ferrmes_objects::{Args, Error, Names, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
-use matrix_sdk_crypto::{AttachmentDecryptor, AttachmentEncryptor, MediaEncryptionInfo};
+use matrix_sdk_base::crypto::{AttachmentDecryptor, AttachmentEncryptor, MediaEncryptionInfo};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;

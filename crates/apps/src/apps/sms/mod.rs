@@ -1,5 +1,6 @@
-//! The chat app SMS, with the service Twilio. The web server, the sessions and the key stay in Python, and Rust decides
-//! what the bot does with the messages.
+//! The chat app SMS, with the service Twilio.
+
+mod setup;
 
 use std::collections::HashMap;
 
@@ -25,7 +26,9 @@ use crate::{
     },
 };
 
-pub static RULES: &[&[Rule]] = &[&[
+pub static RULES: &[&[Rule]] = &[MESSAGES, setup::RULES];
+
+const MESSAGES: &[Rule] = &[
     function!("plugins.platforms.sms.adapter:_twiml_response", |call| {
         let status: u16 = call.get("status")?;
         nothing_to_say(&Live::argument(&call, "status"), status).await
@@ -102,7 +105,7 @@ pub static RULES: &[&[Rule]] = &[&[
         &[],
         |call| Some(without_marks(&call.get::<String>("message")?).into()),
     ),
-]];
+];
 
 /// The module with the adapter. In a running gateway it has another name, see `rules/rules.py`.
 const HERE: &str = "plugins.platforms.sms.adapter:";

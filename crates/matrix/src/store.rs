@@ -10,13 +10,13 @@ use std::{
 
 use ferrmes_objects::{Args, Error, Names, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
-use matrix_sdk_crypto::store::{
+use matrix_sdk::ruma::UserId;
+use matrix_sdk_base::crypto::store::{
     CryptoStore,
     types::{Changes, PendingChanges},
 };
 use matrix_sdk_sqlite::SqliteCryptoStore;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
-use ruma::UserId;
 
 use crate::{
     errors::value,
@@ -263,7 +263,7 @@ impl Object for Keys {
                     if device.as_ref().is_some_and(|device| !device.is_empty()) {
                         *own = device;
                     }
-                    Ok(own.clone().into())
+                    Ok(own.clone().unwrap_or_default().into())
                 }),
                 "put_device_id" => {
                     let device = args.need(0, "device_id")?.to_text();

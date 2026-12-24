@@ -276,10 +276,21 @@ fn a_thread_forgets_a_turn() {
         let threads: Vec<_> = kept.iter().map(|answer| answer.to_json()).collect();
         let next = world.new_thread();
         kept.push(world.on_thread(next.number(), keep("four")).await?);
-        assert_eq!(kept.last().unwrap().to_json().unwrap()[0], threads[0].as_ref().unwrap()[0]);
+        assert_eq!(
+            kept.last().unwrap().to_json().unwrap()[0],
+            threads[0].as_ref().unwrap()[0]
+        );
         Ok(kept.into_iter().collect())
     });
     let kept = result.to_json().unwrap();
-    let before: Vec<_> = kept.as_array().unwrap().iter().map(|answer| &answer[1]).collect();
-    assert_eq!(before, [&json!(null), &json!("one"), &json!(null), &json!(null)]);
+    let before: Vec<_> = kept
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|answer| &answer[1])
+        .collect();
+    assert_eq!(
+        before,
+        [&json!(null), &json!("one"), &json!(null), &json!(null)]
+    );
 }

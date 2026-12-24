@@ -5,7 +5,7 @@
 use serde::de::IgnoredAny;
 use serde_json::{Value, json};
 
-use super::{BASE, cut_text, passes, start_card, view, whisper};
+use super::{BASE, cut_text, inside, passes, start_card, view, whisper};
 use crate::{
     apps::discord::{
         HERE,
@@ -27,7 +27,7 @@ const HINT: usize = 300;
 const SUBMIT: &str =
     "plugins.platforms.discord.adapter:VaultCodeView.build_modal.<locals>.VaultCodeModal.on_submit";
 
-pub(in crate::apps::discord) const RULES: &[Rule] = &[
+pub(in crate::apps::discord) const CARD: &[Rule] = &[
     function!(
         "plugins.platforms.discord.adapter:VaultCodeView.__init__",
         |call| {
@@ -71,17 +71,6 @@ pub(in crate::apps::discord) const RULES: &[Rule] = &[
             .await
             .map(|form| json!(form))
     ),
-    flow!(
-        "plugins.platforms.discord.adapter:VaultCodeView.build_modal.<locals>.VaultCodeModal.on_submit",
-        |call| async {
-            let me = Live::argument(call, "view");
-            let code: Option<Value> = me.given("code.value").field("").await?;
-            let code = code.filter(is_true).map_or_default(|code| str_of(&code));
-            me.call::<IgnoredAny>("submit_code", (me.given("interaction"), code))
-                .await
-                .map(drop)
-        }
-    ),
     view!("VaultCodeView.submit_code", |me, _call| {
         let code: String = me.given("code").field("").await?;
         if is_open(&me).await? {
@@ -98,6 +87,33 @@ pub(in crate::apps::discord) const RULES: &[Rule] = &[
         }
         Ok(())
     }),
+];
+
+/// The same functions under the name that the class of the card has in itself.
+pub(in crate::apps::discord) static INSIDE: [Rule; 5] = inside!(
+    CARD,
+    "plugins.platforms.discord.adapter_vault_code:build_vault_code_view.<locals>.VaultCodeView",
+    [
+        "__init__",
+        "_check_auth",
+        "build_modal",
+        "submit_code",
+        "enter_code",
+    ]
+);
+
+pub(in crate::apps::discord) const RULES: &[Rule] = &[
+    flow!(
+        "plugins.platforms.discord.adapter:VaultCodeView.build_modal.<locals>.VaultCodeModal.on_submit",
+        |call| async {
+            let me = Live::argument(call, "view");
+            let code: Option<Value> = me.given("code.value").field("").await?;
+            let code = code.filter(is_true).map_or_default(|code| str_of(&code));
+            me.call::<IgnoredAny>("submit_code", (me.given("interaction"), code))
+                .await
+                .map(drop)
+        }
+    ),
     function!(
         "plugins.platforms.discord.adapter_vault_code:DiscordVaultCodeMixin.send_vault_code_prompt",
         |call| ask(&Live::argument(&call, "self")).await

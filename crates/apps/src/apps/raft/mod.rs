@@ -1,5 +1,8 @@
 //! The chat app Raft. A program of Raft on this computer tells the bot that new messages wait, and the agent reads and
-//! answers them with the commands of Raft. The process, the token and the lists of what the agent does stay in Python.
+//! answers them with the commands of Raft.
+
+mod reports;
+mod setup;
 
 use chrono::{SecondsFormat, Utc};
 use serde::de::IgnoredAny;
@@ -20,7 +23,9 @@ use crate::{
     },
 };
 
-pub static RULES: &[&[Rule]] = &[&[
+pub static RULES: &[&[Rule]] = &[MESSAGES, reports::RULES, setup::RULES];
+
+const MESSAGES: &[Rule] = &[
     Rule::plain(
         "plugins.platforms.raft.adapter:_has_content_field",
         &[],
@@ -182,7 +187,7 @@ pub static RULES: &[&[Rule]] = &[&[
             .await
         }
     ),
-]];
+];
 
 /// The module with the adapter. In a running gateway it has another name, see `rules/rules.py`.
 const HERE: &str = "plugins.platforms.raft.adapter:";

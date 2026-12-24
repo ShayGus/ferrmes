@@ -421,33 +421,18 @@ impl Client {
         Ok(content)
     }
 
-    /// All people who must get the keys of a room.
-    pub(crate) async fn members(&self, room: &str, world: &World) -> Result<Vec<String>> {
-        if let Some(members) = self.rooms.all_members(room) {
-            return Ok(members);
-        }
-        let at = path(&["rooms", room, "joined_members"]);
-        let answer = self.api.get(world, &at).await?;
-        let joined = answer["joined"]
-            .as_object()
-            .ok_or_else(|| missing("joined"))?;
-        self.rooms.set_joined(room, joined);
-        Ok(joined.keys().cloned().collect())
-    }
-
     /// Sends an event, with encryption when the room has it. Reactions stay readable, as in the library.
     async fn send(&self, room: &str, event: &str, content: Value, world: &World) -> Result {
         if room.is_empty() {
             return Err(errors::value("Room ID not given"));
         }
         let machine = self.lock().machine.clone();
-        let (event, content) = match machine {
-            Some(machine) if event != "m.reaction" && self.is_encrypted(room, world).await? => {
-                let content = machine.encrypt(room, event, content, world).await?;
-                ("m.room.encrypted", content)
-            }
-            _ => (event, content),
-        };
+        if let Some(machine) = machine
+            && event != "m.reaction"
+            && self.is_encrypted(room, world).await?
+        {
+            return Ok(machine.send(room, event, content).await?.into());
+        }
         let at = path(&["rooms", room, "send", event, &self.api.new_message()]);
         wanted(self.api.put(world, &at, content).await?, "event_id")
     }
@@ -465,10 +450,10 @@ impl Client {
 
     /// `handle_sync`: gives all events of an answer to the functions of Hermes. The value is the work that the next
     /// question waits for.
-    fn take_all(self: &Arc<Self>, mut data: Value, world: &World) -> Val {
+    fn take_all(self: &Arc<Self>, data: Value, world: &World) -> Val {
         let mut tasks = Vec::new();
         let mut locked = Vec::new();
-        let rooms = data.get_mut("rooms").map_or_default(Value::take);
+        let rooms = &data["rooms"];
         for (place, class) in [
             ("account_data", Class::Account),
             ("ephemeral", Class::Ephemeral),
@@ -514,7 +499,7 @@ impl Client {
         if let Some(machine) = machine {
             let (this, near) = (Arc::clone(self), world.clone());
             tasks.push(world.start(async move {
-                this.unlock(&machine, &data, locked, &near).await;
+                this.unlock(&machine, data, locked, &near).await;
                 Ok(Val::None)
             }));
         }
@@ -582,11 +567,11 @@ impl Client {
     async fn unlock(
         self: &Arc<Self>,
         machine: &Arc<Machine>,
-        data: &Value,
+        data: Value,
         locked: Vec<Arc<Event>>,
         world: &World,
     ) {
-        machine.take(data, world).await;
+        machine.take(data).await;
         let mut tasks = Vec::new();
         for event in locked {
             match machine.decrypt(&event).await {
@@ -596,9 +581,9 @@ impl Client {
                 }
             }
         }
-        let (machine, near) = (Arc::clone(machine), world.clone());
+        let machine = Arc::clone(machine);
         world.start(async move {
-            machine.send_waiting(&near).await;
+            machine.send_waiting().await;
             Ok(Val::None)
         });
     }

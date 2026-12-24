@@ -27,6 +27,7 @@ use tokio::{
     sync::{mpsc, oneshot, watch},
     task::AbortHandle,
 };
+use twilight_gateway::queue::InMemoryQueue;
 
 /// The bits of what a bot wants to hear.
 pub mod intents {
@@ -470,9 +471,11 @@ impl Core {
     }
 
     async fn connect(self: &Arc<Self>) -> Result<()> {
-        let (mut backoff, mut known, mut first) = (Backoff::default(), None, true);
+        let (mut backoff, mut known) = (Backoff::default(), None);
+        // It makes each new session wait until 5 seconds after the last one.
+        let queue = InMemoryQueue::default();
         loop {
-            let error = match self.listen_to_link(known.take(), &mut first).await {
+            let error = match self.listen_to_link(known.take(), queue.clone()).await {
                 End::Again { resume } => {
                     self.tell(&Happened::Disconnected);
                     known = resume.then(|| self.session()).flatten();
@@ -511,7 +514,7 @@ impl Core {
     }
 
     /// One connection, from its start to its end.
-    async fn listen_to_link(self: &Arc<Self>, known: Option<Session>, first: &mut bool) -> End {
+    async fn listen_to_link(self: &Arc<Self>, known: Option<Session>, queue: InMemoryQueue) -> End {
         let token = self.http.token().unwrap_or_default();
         let open = Link::open(
             self.http.net(),
@@ -519,19 +522,17 @@ impl Core {
             &token,
             self.intents,
             known,
-            *first,
+            queue,
         );
         let link = match tokio::time::timeout(OPEN_TIME, open).await {
             Ok(Ok(link)) => link,
             Ok(Err(end)) => return end,
             Err(_) => return End::Failed(Error::new(Kind::Timeout, "")),
         };
-        *first = false;
         *lock(&self.link) = Some(Arc::clone(&link));
         loop {
             match link.next().await {
-                Ok(Some(event)) => self.take(&event).await,
-                Ok(None) => {}
+                Ok(event) => self.take(&event).await,
                 Err(end) => return end,
             }
         }
@@ -705,7 +706,7 @@ impl Core {
         };
         if let Some(nonce) = nonce
             && let Some(link) = self.link()
-            && let Err(error) = link.ask_for_members(guild.id, &nonce).await
+            && let Err(error) = link.ask_for_members(guild.id, &nonce)
         {
             tracing::warn!(
                 "Could not ask for the members of guild ID {}: {error}",
