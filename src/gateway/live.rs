@@ -105,6 +105,8 @@ fn run_gateway(runtime: &Runtime, arguments: Vec<OsString>, wanted: Wanted) -> R
 }
 
 #[cfg(test)]
+mod cases;
+#[cfg(test)]
 mod plugin;
 #[cfg(test)]
 mod turn;

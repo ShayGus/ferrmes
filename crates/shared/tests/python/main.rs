@@ -7,22 +7,20 @@
     reason = "this runs the pieces of the test, and a piece with other parts of Python must stop it"
 )]
 
-#[path = "../../../stdlib/tests/python/compare.rs"]
-mod compare;
 #[path = "../../../stdlib/tests/python/run.rs"]
 mod run;
 
-use std::sync::LazyLock;
+use std::path::Path;
 
 use ferrmes_base::rules::Rule;
 use ferrmes_objects::{CONTEXT_NAMES, Names, World};
 use ferrmes_stdlib::environ;
 
-static WORLD: LazyLock<World> = LazyLock::new(|| {
+fn world() -> World {
     let world = World::with_rules(names(), rules(), environ::get);
     world.set_root(HERMES);
     world
-});
+}
 
 const HERMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-kit/hermes");
 
@@ -47,5 +45,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn each_result_is_the_one_of_python() {
-    compare::compare().await;
+    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/results.json");
+    let bad = run::compare(&here, false).await;
+    assert!(bad.is_empty(), "{bad}");
 }

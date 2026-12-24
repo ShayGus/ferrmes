@@ -7,18 +7,11 @@
     reason = "this runs the pieces of the test, and a piece with other parts of Python must stop it"
 )]
 
-mod compare;
 mod run;
 
-use std::sync::LazyLock;
+use std::path::Path;
 
 use ferrmes_objects::{CONTEXT_NAMES, Names, Native, World};
-
-static WORLD: LazyLock<World> = LazyLock::new(|| {
-    let world = World::new(names());
-    world.set_root(HERMES);
-    world
-});
 
 const HERMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-kit/hermes");
 
@@ -35,7 +28,16 @@ fn names() -> impl Iterator<Item = Names> {
         .chain(ferrmes_storage::NAMES.iter().copied())
 }
 
+fn world() -> World {
+    let world = World::new(names());
+    world.set_root(HERMES);
+    world
+}
+
+/// Runs all pieces, or the ones of the file in `STDLIB_CASES`.
 #[tokio::test(flavor = "multi_thread")]
 async fn each_result_is_the_one_of_python() {
-    compare::compare().await;
+    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/python/results.json");
+    let bad = run::compare(&here, false).await;
+    assert!(bad.is_empty(), "{bad}");
 }

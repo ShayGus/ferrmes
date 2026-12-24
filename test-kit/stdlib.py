@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Asks Python 3.14 for the right results of `crates/stdlib` and `crates/shared`.
+"""Asks Python 3.14 for the right results of `crates/stdlib`, and Hermes for the ones of the gateway.
 
-    test-kit/venv/bin/python test-kit/stdlib.py
+    test-kit/venv/bin/python test-kit/stdlib.py [FOLDER]
 
-`crates/*/tests/python/cases/NAME.py` has small pieces of Python with a blank line between them. The first one runs
+`cases/NAME.py` in each of the folders has small pieces of Python with a blank line between them. The first one runs
 before each of the others. The value of the last line is the result, or the error that comes. `T` is an empty folder.
-This program runs all pieces and writes their results to `results.json`, together with the pieces as trees. The Rust test
-`crates/*/tests/python` runs the trees with the functions in Rust and compares.
+This program runs all pieces and writes their results to `results.json`, together with the pieces as trees. The Rust tests
+`crates/*/tests/python` and `src/gateway/live/cases.rs` run the trees with the functions in Rust and compare.
 """
 
 import ast
@@ -20,7 +20,8 @@ import sys
 import tempfile
 import warnings
 
-CRATES = pathlib.Path(__file__).resolve().parent.parent / "crates"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PLACES = ["crates/stdlib/tests/python", "crates/shared/tests/python", "src/gateway/live"]
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parent / "hermes"))
 
 
@@ -38,7 +39,6 @@ def tree(node):
 
 
 def run(first, piece, folder):
-    os.chdir(folder)
     before = dict(os.environ)
     names = {"T": folder, "__name__": "__main__"}
     code = ast.parse(first + "\n" + piece)
@@ -67,29 +67,29 @@ def run(first, piece, folder):
     return result if result is None else result.replace(folder, "$T")
 
 
+def results_of(file):
+    # The Python program behind the gateway does not see that the gateway goes to another folder.
+    stays = file.parent.parent == ROOT / PLACES[1]
+    first, *pieces = re.split(r"\n\s*\n(?=\S)", file.read_text().strip())
+    for piece in pieces:
+        with tempfile.TemporaryDirectory(prefix="stdlib-") as folder:
+            os.chdir("/" if stays else folder)
+            result = run(first, piece, os.path.realpath(folder))
+            os.chdir("/")
+        yield {"file": file.stem, "piece": piece, "result": result, "tree": tree(ast.parse(first + "\n" + piece).body)}
+
+
 def main():
-    environment = {"HOME": "/home/somebody", "PATH": "/usr/bin:/bin", "TZ": "UTC", "LANG": "C.UTF-8"}
+    environment = {"HOME": "/home/somebody", "LANG": "C.UTF-8", "PATH": "/usr/bin:/bin", "TZ": "UTC"}
     if dict(os.environ) != environment:
         # Python reads some of them only when it starts.
         os.execve(sys.executable, [sys.executable, *sys.argv], environment)
     warnings.simplefilter("ignore")
-    for name in ("stdlib", "shared"):
-        ask(CRATES / name / "tests/python")
-
-
-def ask(here):
-    results = []
-    for file in sorted((here / "cases").glob("*.py")):
-        first, *pieces = re.split(r"\n\s*\n(?=\S)", file.read_text().strip())
-        for piece in pieces:
-            with tempfile.TemporaryDirectory(prefix="stdlib-") as folder:
-                result = run(first, piece, os.path.realpath(folder))
-                os.chdir("/")
-            body = tree(ast.parse(first + "\n" + piece).body)
-            results.append({"file": file.stem, "piece": piece, "result": result, "tree": body})
-    lines = ",\n".join(json.dumps(result, ensure_ascii=False, separators=(",", ":")) for result in results)
-    (here / "results.json").write_text(f"[\n{lines}\n]\n")
-    print(here.parent.parent.name, len(results), "pieces", file=sys.stderr)
+    for place in sys.argv[1:] or PLACES:
+        results = [result for file in sorted((ROOT / place / "cases").glob("*.py")) for result in results_of(file)]
+        lines = ",\n".join(json.dumps(result, ensure_ascii=False, separators=(",", ":")) for result in results)
+        (ROOT / place / "results.json").write_text(f"[\n{lines}\n]\n")
+        print(place, len(results), "pieces", file=sys.stderr)
 
 
 if __name__ == "__main__":

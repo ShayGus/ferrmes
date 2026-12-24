@@ -2,22 +2,115 @@
 //! names.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
+    fs,
     path::Path,
     sync::{Arc, LazyLock, Mutex},
+    time::Duration,
 };
 
 use ferrmes_objects::{Args, Error, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
+use serde::Deserialize;
 use serde_json::Value;
+use tokio::time::timeout;
 
-use crate::{HERMES, WORLD, names};
+#[derive(Deserialize)]
+struct Piece {
+    file: String,
+    #[serde(rename = "piece")]
+    text: String,
+    result: Option<String>,
+    tree: Vec<Value>,
+}
+
+const LONGEST: Duration = Duration::from_secs(20);
+
+/// Runs the pieces of this file, or only the ones with the name in `STDLIB_CASES`. `stays` is for a store with a Python
+/// program, which does not see that this process goes to another folder. Gives what differs.
+pub(crate) async fn compare(results: &Path, stays: bool) -> String {
+    let pieces: Vec<Piece> = serde_json::from_slice(&fs::read(results).unwrap()).unwrap();
+    let only = std::env::var("STDLIB_CASES")
+        .ok()
+        .filter(|only| !only.is_empty());
+    let (mut count, mut bad) = (0, Vec::new());
+    for (name, _) in ferrmes_stdlib::environ::all() {
+        ferrmes_stdlib::environ::set(&name, None);
+    }
+    for (name, value) in [
+        ("HOME", "/home/somebody"),
+        ("LANG", "C.UTF-8"),
+        ("PATH", "/usr/bin:/bin"),
+        ("TZ", "UTC"),
+    ] {
+        ferrmes_stdlib::environ::set(name, Some(value));
+    }
+    let before = ferrmes_stdlib::environ::all();
+    for piece in pieces {
+        if only.as_ref().is_some_and(|only| *only != piece.file) {
+            continue;
+        }
+        count += 1;
+        if only.is_some() {
+            eprintln!("{}", piece.text);
+        }
+        let folder = tempfile::Builder::new()
+            .prefix("stdlib-")
+            .tempdir()
+            .unwrap();
+        let place = fs::canonicalize(folder.path())
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        if !stays {
+            std::env::set_current_dir(&place).unwrap();
+        }
+        let result = timeout(LONGEST, run(&piece.tree, &place)).await;
+        let result = result.unwrap_or_else(|_| Some("it did not end".to_owned()));
+        let result = result.map(|text| text.replace(&place, "$T"));
+        std::env::set_current_dir("/").unwrap();
+        for (name, _) in ferrmes_stdlib::environ::all() {
+            ferrmes_stdlib::environ::set(&name, None);
+        }
+        for (name, value) in &before {
+            ferrmes_stdlib::environ::set(name, Some(value));
+        }
+        if result != piece.result {
+            let (file, text, right) = (&piece.file, &piece.text, piece.result.as_deref());
+            bad.push(format!(
+                "--- {file}\n{text}\nPython: {right:?}\nRust:   {:?}\n",
+                result.as_deref()
+            ));
+        }
+    }
+    assert!(count > 0, "no pieces");
+    if bad.is_empty() {
+        return String::new();
+    }
+    let (some, all) = (bad.len(), bad.join("\n"));
+    format!("{some} of {count} results differ:\n{all}")
+}
+
+/// `repr(value)`. A value that has objects of the Python program in it goes there for it.
+async fn shown(value: &Val) -> Result<String> {
+    let own = value.repr();
+    if !own.contains(" object at 0x") {
+        return Ok(own);
+    }
+    let Ok(call) = WORLD.look_up("_operator:call").await else {
+        return Ok(own);
+    };
+    let args = Args::new([WORLD.name("builtins:repr")?, value.clone()]);
+    Ok(WORLD.call(&call, "__call__", args).await?.to_text())
+}
 
 type Later<'a, T = Val> = BoxFuture<'a, Result<T>>;
 
+pub(crate) static WORLD: LazyLock<World> = LazyLock::new(super::world);
+
 /// The classes that a class comes from.
 static BASES: LazyLock<HashMap<&str, &[&str]>> = LazyLock::new(|| {
-    names()
+    super::names()
         .flatten()
         .filter_map(|(name, native)| match native {
             Native::Class { bases, .. } | Native::Error(bases) => Some((*name, *bases)),
@@ -102,20 +195,20 @@ fn named(name: String, is_module: bool) -> Val {
     Val::object(Named { name, is_module })
 }
 
+/// The modules that a piece imported.
+static IMPORTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
 fn is_module(name: &str) -> bool {
-    let mut all = names()
+    let is_one = |module: &str| {
+        let rest = module.strip_prefix(name);
+        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    };
+    let mut all = super::names()
         .flatten()
         .map(|(name, _)| name.split_once(':').unwrap_or_default().0);
-    let file = Path::new(HERMES).join(name.replace('.', "/"));
     name == "builtins"
-        || file.is_dir()
-        || file.with_extension("py").is_file()
-        || all.any(|module| {
-            module == name
-                || module
-                    .strip_prefix(name)
-                    .is_some_and(|rest| rest.starts_with('.'))
-        })
+        || IMPORTED.lock().unwrap().iter().any(|module| is_one(module))
+        || all.any(is_one)
 }
 
 /// `value.name`: a field, a part of a module, or a method.
@@ -170,10 +263,7 @@ pub(crate) async fn field(value: &Val, name: &str) -> Result {
 }
 
 async fn module_value(name: &str) -> Result {
-    match WORLD.name(name) {
-        Ok(value) => Ok(value),
-        Err(_) => WORLD.look_up(name).await,
-    }
+    WORLD.look_up(name).await
 }
 
 /// `object.name` for a method.
@@ -316,16 +406,15 @@ enum Flow {
     Continue,
 }
 
-pub(crate) async fn run(tree: &[Value], folder: &str) -> Option<String> {
+async fn run(tree: &[Value], folder: &str) -> Option<String> {
     let scope = Scope::new(None);
     scope.put("T", folder.into());
     let done = async {
         let (last, body) = tree.split_last().unwrap();
         block(body, &scope).await?;
         if last["_"] == "Expr" {
-            return eval(&last["value"], &scope)
-                .await
-                .map(|value| Some(value.repr()));
+            let value = eval(&last["value"], &scope).await?;
+            return shown(&value).await.map(Some);
         }
         statement(last, &scope).await.map(|_| None)
     };
@@ -357,6 +446,7 @@ fn statement<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a, Flow> {
                 for name in lines(&tree["names"]) {
                     let module = name["name"].as_str().unwrap();
                     let first = module.split('.').next().unwrap();
+                    IMPORTED.lock().unwrap().insert(module.to_owned());
                     let (own, module) = name["asname"]
                         .as_str()
                         .map_or((first, first), |own| (own, module));
@@ -799,10 +889,11 @@ fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
             "JoinedStr" => {
                 let mut text = String::new();
                 for part in lines(&tree["values"]) {
-                    text += &match part["_"].as_str().unwrap() {
-                        "Constant" => constant(part).to_text(),
-                        _ => eval(&part["value"], scope).await?.to_text(),
+                    let part = match part["_"].as_str().unwrap() {
+                        "Constant" => constant(part),
+                        _ => eval(&part["value"], scope).await?,
                     };
+                    text.push_str(&part.to_text());
                 }
                 text.into()
             }

@@ -1070,6 +1070,7 @@ impl World {
         // A module without a text has rules only for some of its functions, and its values are in Python.
         let is_here = function.parameters.is_some()
             || self.0.natives.contains_key(name)
+            || self.0.code.contains_key(name)
             || (self.0.rules.contains_key(name) && self.function_text(name).is_some())
             || hermes::is_gateway(module_of(name));
         if is_here { None } else { self.0.outside.get() }

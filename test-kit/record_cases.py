@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Makes pieces for `stdlib.py` from the calls that Hermes's own tests do.
 
-    test-kit/venv/bin/python test-kit/record_cases.py crates/talk/src/code talk [TEST ...]
+    test-kit/venv/bin/python test-kit/record_cases.py FOLDER[,FOLDER ...] NAME [TEST ...]
 
-The functions that `port.py` writes run only in the store, so the tests of Hermes cannot call them. This program runs
+The tests of Hermes cannot call functions that run only in the store of the gateway. This program runs
 the tests of Hermes without Rust, writes down with which plain arguments they call the functions of this folder, and
 keeps some calls of each function: the ones with different results first. `stdlib.py` then asks Python again, and the
-Rust test `crates/*/tests/python` compares. Without `TEST`, it takes the test files that name the modules of
+Rust test `src/gateway/live/cases.rs` compares. Without `TEST`, it takes the test files that name the modules of
 the folder most often. A function that ends a process, starts one or deletes something is left out.
 """
 
@@ -228,7 +228,8 @@ def tests_of(modules):
         if package:
             wanted.append(rf"from\s+{re.escape(package)}\s+import\s+(?:\([^)]*|[^\n(]*)\b{name}\b")
         wanted = re.compile("|".join(wanted))
-        counts = {file: len(wanted.findall(text)) + 5 * (name in file) for file, text in texts.items() if wanted.search(text)}
+        counts = {file: len(wanted.findall(text)) + 5 * (name in file) for file, text in texts.items()
+                  if name in text and wanted.search(text)}
         found.update(sorted(counts, key=lambda file: (-counts[file], file))[:FILES])
     return sorted(found)
 
@@ -240,7 +241,7 @@ def run_tests(tests, out):
                    "LANG": "C.UTF-8", "PYTHONHASHSEED": "0", OUT: out, "PYTHONPATH": str(KIT)}
     try:
         subprocess.run([sys.executable, "-m", "pytest", *tests, "-q", "--tb=no", "-m", "", "-p", "no:cacheprovider", "-p", "record_cases",
-                        f"--basetemp={home}/p"], cwd=HERMES, env=environment, timeout=900, stdout=subprocess.DEVNULL,
+                        f"--basetemp={home}/p"], cwd=HERMES, env=environment, timeout=300, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=False)
     except subprocess.TimeoutExpired:
         print("too slow:", *tests, file=sys.stderr)
@@ -249,38 +250,78 @@ def run_tests(tests, out):
 
 
 def main():
-    folder, name, *tests = sys.argv[1:]
-    text = "\n".join(file.read_text() for file in pathlib.Path(folder).glob("*.rs"))
-    names = sorted(set(re.findall(r'code!\(\s*"([^"<]+:[^"<]+)"', text)))
+    folders, name, *tests = sys.argv[1:]
+    text = "\n".join(file.read_text() for folder in folders.split(",") for file in pathlib.Path(folder).rglob("*.rs"))
+    names = sorted(set(re.findall(r'\b(?:code|plain|inner|flow|function)!\(\s*"([^"<]+:[^"<]+)"', text)))
     modules = {name.partition(":")[0] for name in names}
     tests = tests or tests_of(modules)
     print(len(names), "functions,", len(tests), "test files", file=sys.stderr)
-    calls = collections.defaultdict(dict)
     with tempfile.TemporaryDirectory(prefix="cases-") as out:
         (pathlib.Path(out) / "names").write_text(json.dumps(names))
         with concurrent.futures.ThreadPoolExecutor(3) as pool:
-            parts = [tests[start::24] for start in range(24)]
+            parts = [tests[start::40] for start in range(40)]
             list(pool.map(lambda part: part and run_tests(part, out), parts))
-        for file in sorted(pathlib.Path(out).glob("*.json")):
-            for module, path, found in json.loads(file.read_text()):
-                calls[f"{module}:{path}"] |= found
-    imports, pieces = set(), []
+        choose(name, names, pathlib.Path(out))
+
+
+def choose(name, names, out):
+    """Writes the pieces from the calls in this folder."""
+    calls = collections.defaultdict(dict)
+    for file in sorted(out.glob("*.json")):
+        for module, path, found in json.loads(file.read_text()):
+            calls[f"{module}:{path}"] |= found
+    pieces = []
     for function in names:
         kinds = collections.defaultdict(list)
         for text, (needs, shape) in sorted(calls.get(function, {}).items(), key=lambda item: len(item[0])):
-            kinds[shape].append((text, needs))
-        chosen = [some.pop(0) for some in kinds.values()][:CALLS]
-        rest = [call for some in kinds.values() for call in some]
-        chosen += rest[:max(0, CALLS - len(chosen)) // 2]
-        for text, needs in chosen:
-            pieces.append(text)
-            imports.update(needs)
+            if "object at" not in shape:
+                kinds[shape].append(f"import {', '.join(needs)}\n{text}")
+        pieces += [some.pop(0) for some in kinds.values()][:CALLS]
+        pieces += [call for some in kinds.values() for call in some][:max(0, CALLS - len(kinds)) // 2]
+    package = KIT.parent / "crates" / name / "tests/python/cases"
+    folder = package if package.exists() else KIT.parent / "src/gateway/live/cases"
+    target = folder / f"{name}.py"
+    target.parent.mkdir(exist_ok=True)
+    print(len(pieces), "pieces before the check", file=sys.stderr)
+    write(target, stable(target, pieces))
     done = {name for name in names if calls.get(name)}
-    lines = [f"import {module}" for module in sorted(imports)]
-    own, library = (KIT.parent / "crates" / package / "tests/python/cases" for package in (name, "stdlib"))
-    target = (own if own.is_dir() else library) / f"{name}.py"
-    target.write_text("\n".join(lines) + "\n\n" + "\n\n".join(pieces) + "\n")
-    print(len(pieces), "pieces for", len(done), "functions. No plain call for:", *sorted(set(names) - done), sep="\n", file=sys.stderr)
+    print("No plain call for:", *sorted(set(names) - done), sep="\n", file=sys.stderr)
+
+
+def write(target, pieces):
+    head = '"""The calls that tests of Hermes do. `test-kit/record_cases.py` writes this file."""'
+    target.write_text("\n\n".join([head, *pieces]) + "\n")
+
+
+def stable(target, pieces):
+    """The pieces that have the same result two times, and soon."""
+    write(target, pieces)
+    seen = [collections.defaultdict(list) for _ in range(2)]
+    for results in seen:
+        done = subprocess.run([sys.executable, "-c", CHECK, str(KIT), str(target)], stdout=subprocess.PIPE, text=True, check=True)
+        for line in done.stdout.splitlines():
+            if line.startswith('["piece", '):
+                _, piece, result, seconds = json.loads(line)
+                if seconds < 1 and " at 0x" not in (result or ""):
+                    results[piece].append(result)
+    return [piece for piece in pieces if seen[0][piece] and seen[0][piece] == seen[1][piece]]
+
+
+CHECK = """
+import json, os, pathlib, sys, time
+kit, target = sys.argv[1:]
+environment = {"HOME": "/home/somebody", "LANG": "C.UTF-8", "PATH": "/usr/bin:/bin", "TZ": "UTC"}
+if dict(os.environ) != environment:
+    os.execve(sys.executable, [sys.executable, "-c", open("/proc/self/cmdline").read().split("\\0")[2], kit, target], environment)
+sys.path.insert(0, kit)
+import stdlib
+out = os.fdopen(os.dup(1), "w")
+before = time.monotonic()
+for result in stdlib.results_of(pathlib.Path(target)):
+    now = time.monotonic()
+    print(json.dumps(["piece", result["piece"], result["result"], now - before]), file=out, flush=True)
+    before = now
+"""
 
 
 if __name__ == "__main__":
