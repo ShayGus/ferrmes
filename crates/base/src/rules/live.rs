@@ -269,6 +269,14 @@ impl<'a> Live<'a> {
         })
     }
 
+    /// The same as [`Call::give`] for a caller that sends an object back.
+    pub fn give(&self, value: impl Serialize) -> Later<'a, Option<Self>> {
+        let request = serde_json::to_value(value)
+            .map(|value| json!({"yield": value, "as": "ref"}))
+            .map_err(|error| HermesError::new("builtins:TypeError", error.to_string()));
+        self.object("yield", request)
+    }
+
     /// Whether both are the same object, as with `is`.
     pub fn same(&self, other: &Self) -> Reading<'a, bool> {
         self.function("operator:is_", (self, other))

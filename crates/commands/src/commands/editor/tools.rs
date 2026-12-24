@@ -134,12 +134,12 @@ pub(super) const RULES: &[Rule] = &[
 
 const REBIND: &str = "gateway.session_local_mcp:rebind_editor_mcp";
 const PROBE: &str = "gateway.session_local_mcp:_refreeze.<locals>.probe";
-const BORROW: &str = "gateway.session_local_mcp:_borrowed";
+pub(super) const BORROW: &str = "gateway.session_local_mcp:_borrowed";
 /// The field of the owner with the lists of servers. They are only in the memory.
 const LISTS: &str = "_local_editor_mcp";
 
 /// The tools of the editor in the settings of a chat.
-async fn kept(policy: &Live<'_>) -> Step<Option<(Value, Kept)>> {
+pub(super) async fn kept(policy: &Live<'_>) -> Step<Option<(Value, Kept)>> {
     let text: Option<String> = policy.field("editor_mcp_json").await?;
     let Some(text) = text.filter(|text| !text.is_empty()) else {
         return Ok(None);
@@ -265,7 +265,7 @@ async fn discover(
 }
 
 /// The tools of the open connections, and the places of the servers.
-async fn borrowed(both: &Live<'_>) -> Step<(Value, Vec<usize>)> {
+pub(super) async fn borrowed(both: &Live<'_>) -> Step<(Value, Vec<usize>)> {
     let Plain(tools) = both.value(0).await?;
     Ok((tools, both.value(1).await?))
 }
@@ -300,7 +300,7 @@ async fn put(authority: &Live<'_>, scope: &str, servers: &Value) -> Step<()> {
 }
 
 /// The list of servers for these tools, if an editor gave it since the start of the gateway.
-async fn list_of(authority: &Live<'_>, kept: &Kept) -> Step<Option<Value>> {
+pub(super) async fn list_of(authority: &Live<'_>, kept: &Kept) -> Step<Option<Value>> {
     let Some(lists) = authority.child(LISTS).await? else {
         return Ok(None);
     };

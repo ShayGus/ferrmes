@@ -36,22 +36,21 @@ pub(super) const RULES: &[Rule] = &[
         "gateway.status_report.reporter:StatusReporter._become_sender",
         |call| async {
             let this = Live::argument(call, "self");
-            let question = match open_question(&this).await? {
-                Some(question) => question,
-                None => {
-                    let events = own(&this, "asyncio.get_running_loop")
-                        .part_of("", ())
-                        .await?;
-                    let work = this.later("_confirm", ()).await?;
-                    let question = events.later("create_task", [work]).await?;
-                    let question = question.ok_or_else(nothing)?;
-                    this.set("_confirming", &question).await?;
-                    let read = own(&this, "consume_detached_task_result");
-                    question
-                        .call::<IgnoredAny>("add_done_callback", [read])
-                        .await?;
-                    question
-                }
+            let question = if let Some(question) = open_question(&this).await? {
+                question
+            } else {
+                let events = own(&this, "asyncio.get_running_loop")
+                    .part_of("", ())
+                    .await?;
+                let work = this.later("_confirm", ()).await?;
+                let question = events.later("create_task", [work]).await?;
+                let question = question.ok_or_else(nothing)?;
+                this.set("_confirming", &question).await?;
+                let read = own(&this, "consume_detached_task_result");
+                question
+                    .call::<IgnoredAny>("add_done_callback", [read])
+                    .await?;
+                question
             };
             own(&this, "asyncio.shield")
                 .call::<Value>("", [question])

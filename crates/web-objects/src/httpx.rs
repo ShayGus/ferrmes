@@ -11,6 +11,7 @@ use std::{
 use ferrmes_net::{
     body::{Body, Form},
     client::{self, OnRedirect, Options, Redirect, Request as Sending, Timeouts, basic_login},
+    connect::{Guard, Lookup},
     error::{Library, WebError},
     proxy::Proxies,
     reply::Reply,
@@ -33,7 +34,7 @@ use crate::{
 };
 
 const LIBRARY: Library = Library::Httpx;
-const HEADERS: &str = "httpx:Headers";
+pub(crate) const HEADERS: &str = "httpx:Headers";
 
 /// `httpx.get(...)` and so on: a client for one request.
 macro_rules! once {
@@ -202,6 +203,17 @@ fn authorization(value: &Val) -> Option<String> {
     }
 }
 
+/// A client of Hermes that goes only where the guard lets it.
+pub(crate) fn guarded_client(
+    args: &Args,
+    world: &World,
+    is_async: bool,
+    guard: Arc<dyn Guard>,
+) -> Result {
+    let client = Client::with(args, world, is_async, Lookup::Guarded(guard))?;
+    Ok(Val::Object(client))
+}
+
 /// `httpx.AsyncClient` and `httpx.Client`
 struct Client {
     is_async: bool,
@@ -219,6 +231,10 @@ struct Client {
 
 impl Client {
     fn make(args: &Args, world: &World, is_async: bool) -> Result<Arc<Self>> {
+        Self::with(args, world, is_async, Lookup::System)
+    }
+
+    fn with(args: &Args, world: &World, is_async: bool, lookup: Lookup) -> Result<Arc<Self>> {
         let named = |name| args.named(name);
         let hooks = |name| match named("event_hooks") {
             Some(Val::Dict(hooks)) => match hooks.get(name) {
@@ -258,6 +274,7 @@ impl Client {
             timeouts: timeouts(&shown),
             proxies: proxy_of(LIBRARY, named("proxy"))?.unwrap_or(environment),
             trust: trust_of(named("verify")).unwrap_or_default(),
+            lookup,
             max_connections: limit("max_connections", 100),
             max_idle: limit("max_keepalive_connections", 20),
             idle_for: limits.map_or(Some(Duration::from_secs(5)), |limits| {

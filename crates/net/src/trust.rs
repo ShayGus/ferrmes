@@ -21,6 +21,8 @@ use tokio_rustls::rustls::{
     server::ParsedCertificate,
 };
 
+use super::environment::var;
+
 /// Where the systems keep their certificates.
 const FILES: [&str; 6] = [
     "/etc/ssl/cert.pem",
@@ -87,10 +89,10 @@ impl Trust {
             Some(file) => vec![file.to_owned()],
             None => in_folder(Path::new(FOLDER)),
         };
-        if let Some(folders) = env::var_os("SSL_CERT_DIR") {
+        if let Some(folders) = var("SSL_CERT_DIR") {
             files.extend(env::split_paths(&folders).flat_map(|folder| in_folder(&folder)));
         }
-        let more = env::var("SSL_CERT_FILE").unwrap_or_default();
+        let more = var("SSL_CERT_FILE").unwrap_or_default();
         files.extend(Some(PathBuf::from(more.trim())).filter(|file| file.is_file()));
         files.extend_from_slice(&self.also);
         files

@@ -1,5 +1,6 @@
 //! The model of a chat, for the settings page of a chat app. It has no keys and no secret part of an address.
 
+use serde::de::IgnoredAny;
 use serde_json::{Map, Value, json};
 
 use super::{
@@ -7,12 +8,20 @@ use super::{
     step::{Step, is_a, new, read},
 };
 use crate::rules::{
-    Rule,
+    Call, Rule,
     live::Live,
+    macros::inner,
     values::{Tuple, is_true},
 };
 
 pub(super) const RULES: &[Rule] = &[
+    inner!(
+        "gateway.platforms.session_model:_SessionModelSettingsMixin._session_model_settings_context",
+        |call| async {
+            let app = Live::argument(call, "self");
+            give_settings(call, &app, &Live::argument(call, "source")).await
+        }
+    ),
     function!(
         "gateway.platforms.session_model:_display_base_url",
         |call| {
@@ -51,6 +60,61 @@ pub(super) const RULES: &[Rule] = &[
         }
     ),
 ];
+
+/// The settings of the chat and the configuration of its profile, or `None` when there is no gateway or no such profile.
+async fn give_settings(call: &Call, app: &Live<'_>, source: &Live<'_>) -> Step<()> {
+    let nothing = async || call.give::<IgnoredAny>(Value::Null).await.map(drop);
+    let Some(gateway) = app.child("gateway_runner").await? else {
+        return nothing().await;
+    };
+    let of_gateway = |name| app.other(&format!("gateway.run:{name}"));
+    let source = app.other("copy:copy").part_of("", [source]).await?;
+    app.call::<IgnoredAny>("_canonicalize", [&source]).await?;
+    if known(&source, "profile_route_rejected").await? {
+        return nothing().await;
+    }
+    let person = app
+        .made_by("gateway.session_identity:identity_of", [&source])
+        .await?;
+    let is_other = person.is_some() || known(&gateway, "config.multiplex_profiles").await?;
+    let home = if is_other {
+        gateway
+            .part_of("_resolve_profile_home_for_source", [&source])
+            .await?
+    } else {
+        of_gateway("_hermes_home")
+    };
+    let give = async {
+        let file = home.part_of("joinpath", ["config.yaml"]).await?;
+        let read = of_gateway("_load_gateway_config");
+        let config = read
+            .make_named("", (), json!({"config_path": file}))
+            .await?;
+        let config = match config {
+            Some(config) => config,
+            None => app.other("builtins:dict").part_of("", ()).await?,
+        };
+        let find = "gateway.platforms.session_model:_resolve_session_model_settings";
+        let settings = app
+            .other(find)
+            .part_of("", (&gateway, &source, &config))
+            .await?;
+        let items = (settings, config);
+        call.give::<IgnoredAny>(Tuple { items }).await.map(drop)
+    };
+    if is_other {
+        of_gateway("_profile_runtime_scope")
+            .within("", [&home], give)
+            .await
+    } else {
+        give.await
+    }
+}
+
+async fn known(thing: &Live<'_>, field: &str) -> Step<bool> {
+    let value: Option<Value> = thing.known_field(field).await?;
+    Ok(value.is_some_and(|value| is_true(&value)))
+}
 
 /// The address without a name, a password and a query. A wrong address is empty, because it can have a key in it.
 async fn shown(any: &Live<'_>, address: &Value) -> Step<Value> {
