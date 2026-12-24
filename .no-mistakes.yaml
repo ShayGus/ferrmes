@@ -25,9 +25,6 @@ review:
         A difference is allowed only when the intent names it and says why.
 test:
   instructions: |
-    When the change touches ported behavior, compare ferrmes with the original Hermes v1.0.8.
-    test-kit/README.md shows how to get, install and run Hermes.
-    Drive the same scenarios with both programs. Compare the output, the exit code, the files and their
-    permissions. Report each difference that the intent does not name.
-    Use a new temporary HERMES_HOME and a fake model server for both. Never use the Hermes home, the keys
-    or the running gateway of this computer. Of the test kit, run quick.sh for the changed part only.
+    Hermes v1.0.8 does not change, and its answers are saved in the repository.
+    `cargo test` compares ferrmes with them. Do not install or run Hermes.
+    If a changed behavior has no saved answer, report that as a finding.
