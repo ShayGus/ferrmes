@@ -14,7 +14,7 @@ use crate::{
         Call, HermesError, Rule,
         live::Live,
         macros::{flow, inner},
-        values::{Items, Object, Tuple, is_word},
+        values::{Object, Tuple, is_word},
     },
     turn::tools::{give_this, given, inside, is_dict, named_of, tell, with_all},
 };
@@ -90,7 +90,7 @@ pub(in crate::automation) const RULES: &[Rule] = &[
     flow!(kanban!("_run_worker_turns"), |call| async {
         let frame = Live::argument(call, "frame");
         match task_of(&frame).await? {
-            Some(task) => run_task(&frame, &task).await.map(Some),
+            Some(task) => run_task(&frame, &task).await,
             None => run_chat(&frame).await,
         }
     })
@@ -139,8 +139,12 @@ pub(in crate::automation) const RULES: &[Rule] = &[
                 items: (context.value("task_id"), context.value("run_id")),
             };
             let row = board.part_of("execute", (BOUND, args)).await?;
-            let row: Option<Items<String>> = row.call("fetchone", ()).await?;
-            let bound = row.and_then(|row| serde_json::from_str::<Dictionary>(row.0.first()?).ok());
+            // It can be a `sqlite3.Row`, so it stays in Python.
+            let text: Option<String> = match row.make("fetchone", ()).await? {
+                Some(row) => row.value(0).await?,
+                None => None,
+            };
+            let bound = text.and_then(|text| serde_json::from_str::<Dictionary>(&text).ok());
             let bound = bound.unwrap_or_default();
             let is_own = bound.value("pid") == pid(&board).await?;
             Ok(is_own && bound.value("claim_lock") == context.value("claim_lock"))
@@ -553,22 +557,24 @@ async fn failure_code(near: &Live<'_>, error: impl serde::Serialize) -> Done<Val
     near.other(EXIT).call_named("", [Value::Null], named).await
 }
 
-async fn exit_code(result: &Live<'_>) -> Done<Value> {
+async fn exit_code(near: &Live<'_>, result: Option<&Live<'_>>) -> Done<Value> {
     let named = json!({"kanban_worker": true});
-    result.other(EXIT).call_named("", [result], named).await
+    near.other(EXIT).call_named("", [result], named).await
 }
 
 /// All rounds of a task, and the event with the end of the worker.
-async fn run_task<'a>(frame: &Live<'a>, task: &Dictionary) -> Done<Live<'a>> {
+async fn run_task<'a>(frame: &Live<'a>, task: &Dictionary) -> Done<Option<Live<'a>>> {
     let (mut code, mut last, mut steer) = (json!(1), String::new(), Value::Null);
     let run = async {
         let args = (given("agent"), frame, given("history"), task);
         let result = frame
             .other(kanban!("_run_task_turns"))
-            .part_of("", args)
+            .make("", args)
             .await?;
-        code = exit_code(&result).await?;
-        if is_dict(&result).await? {
+        code = exit_code(frame, result.as_ref()).await?;
+        if let Some(result) = &result
+            && is_dict(result).await?
+        {
             // The secrets go out before the cut. A cut through a key leaves a part that nobody knows as a key.
             let words = async |key: &str| {
                 let text: Value = result.call("get", [key]).await?;
@@ -595,7 +601,7 @@ async fn run_task<'a>(frame: &Live<'a>, task: &Dictionary) -> Done<Live<'a>> {
         }
         Ok(result)
     };
-    let done: Done<Live<'a>> = run.await;
+    let done: Done<Option<Live<'a>>> = run.await;
     if let Err(error) = &done
         && !error.is_cancel()
     {
@@ -693,7 +699,7 @@ async fn task_turns<'a>(call: &'a Call, task: Dictionary) -> Done<Live<'a>> {
     // Only a turn that ended well may go on to the rounds of the goal.
     if agent.function(HOLDS, [&result]).await?
         || !is_true(&task.value("goal_mode"))
-        || exit_code(&result).await? != 0
+        || exit_code(&result, Some(&result)).await? != 0
     {
         return Ok(result);
     }
