@@ -11,6 +11,7 @@ pub(crate) mod machine;
 pub(crate) mod paths;
 pub(crate) mod reasoning;
 pub(crate) mod scope;
+pub(crate) mod write;
 
 use super::rules::Rule;
 
@@ -21,4 +22,5 @@ pub static RULES: &[&[Rule]] = &[
     machine::RULES,
     reasoning::RULES,
     scope::RULES,
+    write::RULES,
 ];

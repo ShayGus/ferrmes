@@ -1024,8 +1024,10 @@ dependencies = [
  "libyaml-safer",
  "nix",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "tracing",
 ]
