@@ -1071,6 +1071,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dns-lookup"
+version = "4.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "263c0ccfc6b3b6a93e959edad4f985779e76c0b36dbb2e13e3d27c690974adf1"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "socket2",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "document-features"
 version = "0.2.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1854,6 +1866,7 @@ dependencies = [
  "base16ct",
  "base64 0.22.1",
  "chrono",
+ "dns-lookup",
  "fallible-iterator",
  "fancy-regex",
  "ferrmes-base",
@@ -1861,9 +1874,11 @@ dependencies = [
  "form_urlencoded",
  "futures-util",
  "glob",
+ "idna",
  "indexmap 2.15.0",
  "itertools 0.16.0",
  "jiff 1.1.1",
+ "libc",
  "path-clean",
  "pathdiff",
  "percent-encoding",
@@ -1875,6 +1890,7 @@ dependencies = [
  "serde",
  "serde_json",
  "signal-hook",
+ "socket2",
  "tempfile",
  "tokio",
  "tracing",
