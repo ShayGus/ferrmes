@@ -89,7 +89,7 @@ fn given(Plain(value): Plain) -> Job {
 /// `with use_cron_store(home):` for the part of the caller.
 async fn with_store(call: &Call, AnyPath(home): AnyPath) -> Done<()> {
     let near = near!(call);
-    let AnyText(home) = ask(&near, "os.path:expanduser", [home]).await?;
+    let AnyText(home) = ask(&near, "os.path:expanduser", json!([home])).await?;
     let folder = files::resolve(home.as_ref()).join("cron");
     let folder = HermesPath { path: folder };
     let store = near.other("cron.jobs:_CronStorePaths");
