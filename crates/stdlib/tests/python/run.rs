@@ -657,7 +657,7 @@ async fn check(tree: &Value, scope: &Arc<Scope>) -> Result<()> {
     let sides = [&test["left"], &test["comparators"][0]];
     if test["_"] == "Compare" {
         for side in sides {
-            text += &format!("\n    {}", eval(side, scope).await?.repr());
+            text.push_str(&format!("\n    {}", eval(side, scope).await?.repr()));
         }
     }
     Err(Error::new("builtins:AssertionError", text))
@@ -986,10 +986,10 @@ pub(crate) fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
             "JoinedStr" => {
                 let mut text = String::new();
                 for part in lines(&tree["values"]) {
-                    text += &match part["_"].as_str().unwrap() {
+                    text.push_str(&match part["_"].as_str().unwrap() {
                         "Constant" => constant(part).to_text(),
                         _ => shown(part, scope).await?,
-                    };
+                    });
                 }
                 text.into()
             }
