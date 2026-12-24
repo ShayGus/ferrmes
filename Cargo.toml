@@ -199,6 +199,7 @@ ferrmes-clients.workspace = true
 ferrmes-automation.workspace = true
 ferrmes-apps.workspace = true
 ferrmes-relay.workspace = true
+ferrmes-slack.workspace = true
 ferrmes-web-objects.workspace = true
 ferrmes-stdlib.workspace = true
 ferrmes-telegram.workspace = true
