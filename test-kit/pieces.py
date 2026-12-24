@@ -63,7 +63,9 @@ def method(node):
     """The name of a function `_` of the terminal server: with the method that it answers, as in a rule."""
     calls = (line.args[0] for line in node.decorator_list if isinstance(line, ast.Call) and line.args)
     names = [name.value for name in calls if isinstance(name, ast.Constant) and isinstance(name.value, str)]
-    return ".".join(["_", *names[:1]])
+    # This decorator has only the last part of the name.
+    first = "mcp.servers." if any(ast.unparse(line).startswith("_mcp_rpc(") for line in node.decorator_list) else ""
+    return ".".join(["_", *(first + name for name in names[:1])])
 
 
 def macros(path):

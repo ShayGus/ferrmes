@@ -24,6 +24,8 @@ calls it, and a rare path, an error or a client of another kind never hides one.
   does a call from outside of `tui_gateway`. The word for such a call is `f({})`.
 - A gateway has an owner of its chats before it starts its group chats and its website (`gateway/run_runtime.py`). So
   the ways to start these without an owner (`NO_GATEWAY`) do not run.
+- `tui_gateway/entry.py` and `tui_gateway/slash_worker.py` are programs of their own (`PROGRAMS`). The rest of Hermes has
+  their names only in a list of processes that it does not stop.
 - Two classes use a request whose name they get while they run, and this does not follow them. `HostedRoomServerRPC` is
   for the group chats of the older server, and a gateway has its own (`gateway/session_hosted_rpc.py`). `ComputeHost` is
   a helper program for the turns of an open chat of the older server.
@@ -50,6 +52,11 @@ NO_CHAT = "It needs an open chat of the older server, and a gateway has none the
 NOT_FOLLOWED = {
     "ComputeHost": NO_CHAT,
     "HostedRoomServerRPC": "It is for the group chats of the older server, and a gateway has its own",
+}
+# Each of these is a program of its own: its `main` runs only with `python -m`.
+PROGRAMS = {
+    "tui_gateway.entry": "It is the program of the older server alone, and Hermes starts it only in tests",
+    "tui_gateway.slash_worker": NO_CHAT,
 }
 # These answer `session, error`, and the error is always there without an open chat.
 ASK_FOR_CHAT = {"_sess", "_sess_nowait", "_sess_building"}
@@ -294,6 +301,9 @@ class Part:
     with_chat: set
     stops: str = ""  # why a gateway cannot call it, although its name is there
 
+    def can_run(self, with_chat):
+        return not self.stops or with_chat and self.stops == NO_CHAT
+
 
 def takes_chat(node):
     """The name of the parameter for an open chat, and whether nobody can call the function without one."""
@@ -351,7 +361,7 @@ def read(path, parts, requests):
         node = todo.pop()
         if isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'":
             found = words(node.body, {"main": f"{module}:main"})
-            parts[f"{module}.__main__"].append(Part([], found, found))
+            parts[f"{module}.__main__"].append(Part([], found, found, PROGRAMS.get(module, "")))
         elif isinstance(node, (*FUNCTIONS, ast.ClassDef)):
             own.append(node)
             code += node.decorator_list
@@ -375,6 +385,11 @@ def read(path, parts, requests):
 
     found = words(code, known)
     add([module, last], Part([], found, found))
+    # Another module can use the word that `import f as word` makes here, because it works with the names of the server.
+    for name in (name for node in code if isinstance(node, ast.ImportFrom) for name in node.names if name.asname):
+        if ours := known.get(name.asname):
+            add([name.asname], Part([], {ours}, {ours}))
+            add([f"{name.asname}({{}})"], Part([], {f"{ours}({{}})"}, {f"{ours}({{}})"}))
     for node in own:
         if name := is_table(node):
             found = words([node.value], known)
@@ -392,8 +407,7 @@ def read(path, parts, requests):
             continue
         runs = whole if last in OTHER_SESSIONS else words([trimmed(node)], meaning)
         if request := method(node).partition("_.")[2]:
-            # Some requests have only the last part of their name here.
-            request = next((known for known in requests if f".{known}".endswith(f".{request}")), None)
+            request = request if request in requests else None
             if request is None and node.name == "_":
                 raise ValueError(f"{module} answers a request that Hermes does not list: {method(node)}")
             name = method(node) if node.name == "_" else node.name
@@ -402,6 +416,7 @@ def read(path, parts, requests):
             continue
         chat, needs = takes_chat(node)
         short, stops = [node.name, f"{module}:{node.name}"], NO_CHAT if needs and last not in WITH_STORED_CHATS else ""
+        stops = PROGRAMS.get(module, stops) if node.name == "main" else stops
         add(short, Part([f"{module}:{node.name}"], runs, whole, stops))
         if chat:
             runs = words([trimmed(node)], meaning, new=chat)
@@ -414,7 +429,7 @@ def reached(parts, start, with_chat=False):
     while todo:
         word = todo.popleft()
         for part in parts.get(word, ()):
-            if with_chat or not part.stops:
+            if part.can_run(with_chat):
                 for name in sorted((part.with_chat if with_chat else part.words) - set(ways)):
                     ways[name] = word
                     todo.append(name)
@@ -422,7 +437,7 @@ def reached(parts, start, with_chat=False):
 
 
 def functions(parts, ways, with_chat=False):
-    return {name for word in ways for part in parts.get(word, ()) if with_chat or not part.stops for name in part.names}
+    return {name for word in ways for part in parts.get(word, ()) if part.can_run(with_chat) for name in part.names}
 
 
 def main():
