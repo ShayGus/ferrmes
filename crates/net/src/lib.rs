@@ -37,6 +37,7 @@ pub mod reply;
 pub mod server;
 pub mod socket;
 pub mod trust;
+pub mod unix;
 pub mod upgrade;
 
 #[cfg(test)]
