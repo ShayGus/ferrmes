@@ -124,3 +124,9 @@ s = io.StringIO("abc")
 s.seek(1, 1)
 
 [isinstance(io.StringIO(), io.TextIOBase), isinstance(io.BytesIO(), io.IOBase), isinstance(open("a", "w"), io.TextIOWrapper), isinstance(open("a", "wb"), io.BufferedIOBase), issubclass(io.UnsupportedOperation, OSError) if False else io.DEFAULT_BUFFER_SIZE > 0, io.SEEK_SET, io.SEEK_END]
+
+half = b"a\xe9\xc3\xbc\nb".decode("ascii", "surrogateescape")
+paper = io.StringIO()
+paper.write(half)
+paper.seek(0)
+[paper.readline() + paper.read() == half, paper.getvalue().encode("ascii", "surrogateescape"), io.StringIO(half).read(4).encode("ascii", "surrogateescape")]

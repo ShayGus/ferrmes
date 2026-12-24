@@ -242,7 +242,8 @@ impl Drop for State {
 /// How the bytes of a file are a text.
 #[derive(Clone)]
 struct Form {
-    codec: Codec,
+    /// `StringIO` has none. It keeps each letter, also the half ones that no encoding takes.
+    codec: Option<Codec>,
     encoding: String,
     errors: String,
     /// `newline`: `None` turns each line break into `\n`.
@@ -270,7 +271,10 @@ impl Form {
     }
 
     fn read(&self, bytes: &[u8]) -> Result<String> {
-        let text = self.codec.decode(bytes, &self.errors)?;
+        let text = match self.codec {
+            Some(codec) => codec.decode(bytes, &self.errors)?,
+            None => String::from_utf8_lossy(bytes).into_owned(),
+        };
         Ok(if self.newline.is_none() && text.contains('\r') {
             text.replace("\r\n", "\n").replace('\r', "\n")
         } else {
@@ -283,12 +287,15 @@ impl Form {
             Some(newline @ ("\r" | "\r\n")) => &text.replace('\n', newline),
             _ => text,
         };
-        Ok(self.codec.encode(text, &self.errors)?.into_owned())
+        Ok(match self.codec {
+            Some(codec) => codec.encode(text, &self.errors)?.into_owned(),
+            None => text.as_bytes().to_vec(),
+        })
     }
 
     /// The length of the first `count` letters.
     fn length_of(&self, bytes: &[u8], count: usize) -> Option<usize> {
-        let is_single = !matches!(self.codec, Codec::Utf8 | Codec::Utf8Sig);
+        let is_single = !matches!(self.codec, None | Some(Codec::Utf8 | Codec::Utf8Sig));
         let (mut at, mut left) = (0, count);
         while left > 0 {
             let first = *bytes.get(at)?;
@@ -788,7 +795,7 @@ impl Options {
         let encoding = encoding.unwrap_or("UTF-8");
         let form = (!is_bytes).then(|| {
             Ok(Form {
-                codec: Codec::named(encoding)?,
+                codec: Some(Codec::named(encoding)?),
                 encoding: encoding.to_owned(),
                 errors: errors.unwrap_or("strict").to_owned(),
                 newline: newline.map(str::to_owned),
@@ -983,7 +990,7 @@ fn string_io(args: &Args) -> Result<Val> {
         Some(newline) => text_of(newline),
     };
     let form = Form {
-        codec: Codec::Utf8,
+        codec: None,
         encoding: "utf-8".to_owned(),
         errors: "strict".to_owned(),
         newline,
@@ -1013,6 +1020,10 @@ pub(crate) static NAMES: Names = &[
     ("os:fdopen", calls!(open)),
     ("io:open", calls!(open)),
     ("builtins:open", Native::Same("io:open")),
+    // The names that the classes have themselves, so `from io import StringIO` in a module of Hermes gives these.
+    ("_io:BytesIO", Native::Same("io:BytesIO")),
+    ("_io:StringIO", Native::Same("io:StringIO")),
+    ("_io:TextIOWrapper", Native::Same("io:TextIOWrapper")),
     (
         "io:text_encoding",
         quick!(|args: &Args| {

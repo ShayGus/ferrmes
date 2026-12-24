@@ -20,3 +20,11 @@ b.index(b"x")
 [b.startswith((b"x", b"1")), b.endswith((b"x", b"y")), b.removeprefix(b"12"), b.removesuffix(b" 2"), b.removesuffix(b"x"), 49 in b, b"(a" in b, b"" in b""]
 
 ["a.b.a".find("a", 1), "a.b.a".find("a", 1, 4), "a.b.a".find("a", -1), "a.b.a".rfind("a", 0, 4), "éa.b.a".find("a", -3), "a.b.a".index("b", 0, 3), "abc".find("c", 0, -1)]
+
+["a;b;c".count(";", 0, 2), "a;b;c".count(";", 2), "éa;b".count("a", 1, 2), "abc".count("", 1), "abc".count("a", 9), "ab".count("b", -1), b.count(b")", 6), b.count(b")", 0, 5), b"ab".count(b"b", 5)]
+
+["a.b".startswith("b", 2), "a.b".startswith(("x", "."), 1), "a.b".startswith("a", 1), "éa".startswith("a", 1), "abc".endswith("b", 0, 2), "abc".endswith("c", 0, -1), "abc".startswith("", 3), "abc".startswith("", 4), b.startswith(b"(a", 3), b.endswith(b"12", 0, 2)]
+
+["abc".find("", 4), "abc".find("", 3), "abc".rfind("b", 2), "abc".find("b", 2, 1), b"abc".find(b"", 4)]
+
+["aé€😀\\".encode("raw-unicode-escape"), b"\xe9 \xc3\xbc".decode("ascii", "surrogateescape").encode("raw-unicode-escape")]
