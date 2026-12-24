@@ -437,6 +437,15 @@ impl Object for Loop {
     }
 }
 
+/// `signal.SIGTERM` is a member of an enumeration of whole numbers.
+fn signal_number(args: &Args) -> Result<i128> {
+    let number = match args.need(0, "sig")? {
+        Val::Object(member) => member.key().and_then(|value| value.int()),
+        number => number.int(),
+    };
+    number.ok_or_else(|| Error::new("builtins:TypeError", "sig must be an int"))
+}
+
 /// The function for each signal.
 static HANDLERS: Mutex<Vec<(i128, (Val, Args))>> = Mutex::new(Vec::new());
 

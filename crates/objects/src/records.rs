@@ -19,6 +19,7 @@ struct Field {
     name: String,
     is_init: bool,
     is_shown: bool,
+    is_compared: bool,
     default: Val,
 }
 
@@ -32,6 +33,7 @@ impl Object for Field {
             "name" => Some(self.name.as_str().into()),
             "init" => Some(self.is_init.into()),
             "repr" => Some(self.is_shown.into()),
+            "compare" => Some(self.is_compared.into()),
             "default" => Some(self.default.clone()),
             _ => None,
         }
@@ -160,6 +162,7 @@ pub(crate) const NAMES: Names = &[
                     name: field.name.clone(),
                     is_init: field.init,
                     is_shown: field.repr,
+                    is_compared: field.compare,
                     default,
                 })
             })))
