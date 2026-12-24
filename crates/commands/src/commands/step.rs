@@ -82,9 +82,19 @@ pub fn new(class: &str, args: impl Serialize, named: impl Serialize) -> Value {
 
 /// The whole work of a scope that gives a context variable another value for its time.
 pub async fn bound(call: &Call, variable: &str, value: impl Serialize) -> Step<()> {
+    bound_with(call, variable, value, Value::Null).await
+}
+
+/// The same for a scope that gives something, as after the word `as`.
+pub async fn bound_with(
+    call: &Call,
+    variable: &str,
+    value: impl Serialize,
+    gives: impl Serialize,
+) -> Step<()> {
     let variable = Live::name(call, variable);
     let token = variable.part_of("set", [value]).await?;
-    let done = call.give::<IgnoredAny>(Value::Null).await;
+    let done = call.give::<IgnoredAny>(gives).await;
     variable.call::<IgnoredAny>("reset", [token]).await?;
     done.map(drop)
 }

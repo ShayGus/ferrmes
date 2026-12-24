@@ -276,8 +276,9 @@ impl Helper {
     }
 }
 
-/// How the server changes a field, or none for another value. They are `tui_gateway.tool_progress:_not_none`,
-/// `tui_gateway.tool_progress:_str_list` and `tui_gateway.tool_progress:_int_or_skip` of Hermes.
+/// How the server changes a field, or none for another value.
+/// It is `tui_gateway.tool_progress:_not_none` of Hermes, `tui_gateway.tool_progress:_str_list` of Hermes and
+/// `tui_gateway.tool_progress:_int_or_skip` of Hermes.
 enum Kind {
     Text,
     Texts,

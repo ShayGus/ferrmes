@@ -306,6 +306,7 @@ impl Page {
             }
             lane.is_git.get_or_insert(true);
         }
+        // It is `tui_gateway.project_tree_paging:_collect_returned_session_ids` of Hermes.
         let mut known = HashSet::new();
         let shown = rows
             .iter()
@@ -408,6 +409,7 @@ impl<'a> Reader<'a> {
             Value::Null => None,
             limit => Some(super::super::server::whole(limit)?),
         };
+        // It is `tui_gateway.project_tree_paging:_normalize_id_set` of Hermes.
         let pinned = request.get("pinned_ids").as_array();
         let pinned = pinned
             .into_iter()
@@ -455,6 +457,7 @@ impl<'a> Reader<'a> {
             only,
             is_paged: true,
         };
+        // It is `tui_gateway.project_tree_paging:_server_build_project_tree` of Hermes.
         let mut built = build::tree(&self.any, &self.db, wanted).await?;
         let time = Instant::now();
         let mut ordered: HashMap<_, _> = built.tree.ordered.drain(..).collect();
@@ -511,8 +514,9 @@ pub(super) async fn all(request: &super::Request<'_>, db: Live<'_>) -> Step<Valu
     }))))
 }
 
-/// `projects.project_sessions` with pages. It is `tui_gateway.project_tree_paging:handle_project_sessions_paged` of
-/// Hermes and `tui_gateway.project_tree_paging:build_paged_project_sessions` of Hermes.
+/// `projects.project_sessions` with pages.
+/// It is `tui_gateway.project_tree_paging:handle_project_sessions_paged` of Hermes and
+/// `tui_gateway.project_tree_paging:build_paged_project_sessions` of Hermes.
 pub(super) async fn one(request: &super::Request<'_>, db: Live<'_>, project: &str) -> Step<Value> {
     let reader = Reader::new(request, db).await?;
     let cursor = match request.get("cursor") {
