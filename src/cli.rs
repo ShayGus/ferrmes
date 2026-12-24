@@ -89,17 +89,10 @@ impl Cli {
 
     /// Runs the gateway until it ends.
     ///
-    /// It is not `async`, because a program that waits for a future of this library gets all the code of that future
-    /// a second time, and the release build then needs more than 16 GB of memory.
-    ///
     /// # Errors
     ///
     /// Returns a [`GatewayError`] when the gateway cannot start.
     pub fn run(self, runtime: &Runtime) -> Result<ExitStatus, GatewayError> {
-        runtime.block_on(self.serve())
-    }
-
-    async fn serve(self) -> Result<ExitStatus, GatewayError> {
         let own_lines = tracing_subscriber::fmt::layer()
             .with_writer(io::stderr)
             .with_ansi(false)
@@ -110,6 +103,6 @@ impl Cli {
             .with(own_lines)
             .with(gateway::lines_for_hermes())
             .init();
-        gateway::run(env::args_os().skip(1).collect()).await
+        gateway::run(runtime, env::args_os().skip(1).collect())
     }
 }

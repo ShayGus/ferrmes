@@ -3,8 +3,6 @@
 //! ferrmes and this program are one gateway. ferrmes is the process that others know, and it answers the calls of the
 //! functions that it has. The program runs the original `hermes gateway run`, see `program/host.py`.
 
-pub(super) mod launch;
-
 use std::{
     collections::HashMap,
     env,
@@ -30,7 +28,7 @@ use tokio::{
 
 use super::pieces;
 use super::rules::{PYTHON, Rules, Which, channel, values::SECRET};
-use launch::{Launch, LaunchError};
+use ferrmes_agent::launch::{self, Launch, LaunchError};
 
 const HOST: &str = include_str!("program/host.py");
 /// The modules of the gateway of Hermes v1.0.8, each with a check sum. `test-kit/pieces.py` writes it.
