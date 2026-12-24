@@ -60,6 +60,8 @@ The other functions of the Hermes storage are not ported: titles and lists of ch
 
 - A new file always gets a write-ahead log, a second file for the newest changes. Hermes does not use one on a network disk, or on a Windows disk in WSL, because it can damage the file there. ferrmes does not check the disk yet, and does not read the `database` settings of `config.yaml`.
 - Hermes also switches existing files to a write-ahead log on supported disks. ferrmes keeps their journal mode.
+- Hermes keeps separate connections for readers and logs their statistics every minute. It warns when one program opens the same file more than four times.
+- Hermes lists the table columns in `cache/schema_columns.json` in the home folder.
 - Hermes finds the profile name from the file path. ferrmes takes it from the caller.
 - Hermes can create a chat with a parent for a branch, compression or a task.
 - Hermes can lease a turn, repair or adopt the row of a repeated message, and save a large group in chunks.
@@ -69,7 +71,7 @@ The other functions of the Hermes storage are not ported: titles and lists of ch
 - Hermes does more when it opens a file. It makes the folder, moves a file aside that is empty or no database, repairs a damaged one, and sees when another program replaces the file. ferrmes needs the folder and refuses a file that it cannot use.
 - Hermes does maintenance while it writes: after each 50 writes it copies the write-ahead log into the file, and after each 1000 writes it joins parts of the search index.
 
-One difference stays: Python stops at JSON with too many levels. The number depends on the size of its stack, and it was about 65,000 in a test. ferrmes reads each number of levels.
+Two differences remain. Python stops at JSON with too many levels. The number depends on the size of its stack, and it was about 65,000 in a test. ferrmes reads any number of levels. In JSON encoded twice, Python can keep the two halves of a surrogate pair as separate characters. ferrmes joins them into one.
 
 ## Contract of the program today
 

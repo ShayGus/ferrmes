@@ -10,8 +10,9 @@ use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 
 use crate::{StoreError, lock_holders::log_write_lock_holders, private_file::make_private, schema};
 
-/// How long an open and a write wait for another program that writes to the file, as in Hermes.
+/// How long opens, reads and writes wait for another program that writes to the file, as in Hermes.
 const WAIT_TO_OPEN: Duration = Duration::from_secs(20);
+const WAIT_TO_READ: Duration = Duration::from_secs(5);
 const WAIT_TO_WRITE: Duration = Duration::from_mins(1);
 
 /// An open `state.db`.
@@ -19,7 +20,7 @@ const WAIT_TO_WRITE: Duration = Duration::from_mins(1);
 /// Each call waits for the file, so an async program must call it on a thread for blocking work.
 #[derive(Debug)]
 pub struct Store {
-    pub(crate) conn: Connection,
+    conn: Connection,
     /// The profile that this home belongs to, if it is one.
     pub(crate) profile: Option<String>,
 }
@@ -63,8 +64,12 @@ impl Store {
             })?;
         }
         schema::check_version(&store.conn)?;
-        store.conn.busy_timeout(WAIT_TO_WRITE)?;
         Ok(store)
+    }
+
+    pub(crate) fn reader(&self) -> Result<&Connection, StoreError> {
+        self.conn.busy_timeout(WAIT_TO_READ)?;
+        Ok(&self.conn)
     }
 
     /// Does work that changes the file. All of its changes stay, or none of them.
@@ -72,10 +77,19 @@ impl Store {
         &mut self,
         work: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
+        self.write_with_timeout(WAIT_TO_WRITE, work)
+    }
+
+    fn write_with_timeout<T>(
+        &mut self,
+        wait: Duration,
+        work: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        self.conn.busy_timeout(wait)?;
         let result = self.write_quietly(work);
         if let Err(StoreError::Locked) = result {
             let path = self.conn.path().unwrap_or_default();
-            log_write_lock_holders(Path::new(path), WAIT_TO_WRITE);
+            log_write_lock_holders(Path::new(path), wait);
         }
         result
     }
@@ -148,16 +162,44 @@ mod tests {
     }
 
     #[test]
+    fn reads_time_out_under_an_exclusive_lock_and_recover() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        drop(Store::open(&path, None).unwrap());
+        let other = Connection::open(&path).unwrap();
+        other.execute_batch("PRAGMA journal_mode=DELETE").unwrap();
+        let mut store = Store::open(&path, None).unwrap();
+        let id = SessionId::new("s").unwrap();
+        let session = NewSession::new(id.clone(), Source::new("cli").unwrap());
+        store.create_session(&session).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        assert!(matches!(store.session(&id), Err(StoreError::Locked)));
+        other.execute_batch("COMMIT").unwrap();
+        assert!(store.session(&id).unwrap().is_some());
+
+        let timeout = |store: &Store| {
+            store
+                .conn
+                .pragma_query_value(None, "busy_timeout", |row| row.get::<_, u32>(0))
+                .unwrap()
+        };
+        assert_eq!(timeout(&store), 5_000);
+        store.create_session(&session).unwrap();
+        assert_eq!(timeout(&store), 60_000);
+        assert!(store.messages(&id).unwrap().is_empty());
+        assert_eq!(timeout(&store), 5_000);
+    }
+
+    #[test]
     fn a_write_that_cannot_get_the_file_says_so() {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let mut store = Store::open(&path, None).unwrap();
-        store.conn.busy_timeout(Duration::ZERO).unwrap();
         let session = NewSession::new(SessionId::new("s").unwrap(), Source::new("cli").unwrap());
         let other = Connection::open(&path).unwrap();
         other.execute_batch("BEGIN IMMEDIATE").unwrap();
         assert!(matches!(
-            store.create_session(&session),
+            store.write_with_timeout(Duration::ZERO, |_| Ok(())),
             Err(StoreError::Locked)
         ));
         other.execute_batch("COMMIT").unwrap();

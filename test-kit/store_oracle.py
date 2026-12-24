@@ -2,7 +2,7 @@
 
     store_oracle.py HERMES schema              prints the statements that make the tables of a new state.db
     store_oracle.py HERMES answers STEPS       does the steps of a JSON file, and prints what is stored and read
-    store_oracle.py HERMES read STATE_DB ID    prints a chat of a file that another program wrote
+    store_oracle.py HERMES read HOME ID        prints a chat from HOME/state.db
 
 HERMES is the folder with the source of Hermes. Run it with the Python of the test environment (see README.md) and with
 HERMES_HOME set to an empty folder.
@@ -219,9 +219,9 @@ elif WORK == "answers":
     scenarios = json.loads(Path(ARGUMENTS[0]).read_text())
     print("[", ",\n".join(json.dumps(answer(scenario)) for scenario in scenarios), "]", sep="\n")
 elif WORK == "read":
-    path, chat = Path(ARGUMENTS[0]), ARGUMENTS[1]
-    store = open_persistence(profile_scope(home=path.parent), eager=True)
-    print(json.dumps({"stored": stored(path), "read": read(store, [chat])}, indent=1))
+    home, chat = Path(ARGUMENTS[0]), ARGUMENTS[1]
+    store = open_persistence(profile_scope(home=home), eager=True)
+    print(json.dumps({"stored": stored(home / "state.db"), "read": read(store, [chat])}, indent=1))
     store.close()
 else:
     sys.exit(__doc__)

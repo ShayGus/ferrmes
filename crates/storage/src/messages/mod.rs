@@ -110,7 +110,7 @@ impl Store {
     /// If the file does not work, or if it has a value that Hermes cannot read either: a text that is not UTF-8, or a
     /// whole number with more than 4300 digits in JSON.
     pub fn messages(&self, session: &SessionId) -> Result<Vec<StoredMessage>, StoreError> {
-        let mut query = self.conn.prepare_cached(
+        let mut query = self.reader()?.prepare_cached(
             "SELECT * FROM messages WHERE session_id = ? AND active = 1 ORDER BY id",
         )?;
         let mut rows = query.query([session.as_str()])?;
