@@ -99,7 +99,7 @@ The table counts each of these as not in Rust. Their pieces have no other work l
 - **The signal handlers of `tui_gateway.entry`**: Python calls them between two steps of any other function. A message to Rust can wait there forever.
 - **Empty bodies of interfaces**, for example `Transport.write` and `RoutingLock.acquire`. The classes that implement them have the code.
 - **The connection of a chat app that a Python library holds**: `connect`, `disconnect`, the loops that listen, the watchdogs, and the functions that the library calls. The libraries are for example `slack_bolt`, `discord.py`, `mautrix` and `google-cloud-pubsub`. What a message means, who may send it, and what the bot answers is Rust.
-- **Functions that hold a token, a password or a secret for signatures.** These values do not go through the messages between the two programs.
+- **Most functions that only read, make or check a token, a password or a secret for signatures.** When a function of Rust sends such a value, it only names the object, and Python puts the value in.
 - **Constructors and tables that hold Python objects**, for example `SlackAdapter.__init__`, `platform_registry` and `session_context`. The agent and the adapters use the same objects.
 - **What runs once, before the gateway starts or outside of it**: `register`, the checks of the settings and of the installed packages, and the setup questions.
 - **Requests that only the Desktop app sends.** The Desktop app is not a goal of this port.

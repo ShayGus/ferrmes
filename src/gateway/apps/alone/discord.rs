@@ -371,12 +371,16 @@ fn seconds(value: &Value) -> f64 {
 /// How long Discord wants the bot to wait.
 async fn retry_after(answer: &Live<'_>, headers: &Live<'_>) -> Step<Value> {
     let in_headers: Value = headers.call("get", ["Retry-After"]).await?;
-    let bytes = match read(answer, MOST_OF_REFUSAL).await? {
+    let known = match read(answer, MOST_OF_REFUSAL).await? {
         Body::Cut(_) => return Ok(in_headers),
-        Body::Whole(bytes) => json!(bytes),
-        Body::Unknown => json!(answer.make("read", ()).await?),
+        Body::Whole(bytes) => Some(json!(bytes)),
+        Body::Unknown => None,
     };
     let work = async {
+        let bytes = match known {
+            Some(bytes) => bytes,
+            None => json!(answer.make("read", ()).await?),
+        };
         let has_text = answer.function("builtins:bool", [&bytes]).await?;
         let text = if has_text { bytes } else { "{}".into() };
         let data = answer.other("json:loads").part_of("", [text]).await?;
