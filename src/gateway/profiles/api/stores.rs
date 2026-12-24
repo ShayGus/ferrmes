@@ -98,6 +98,25 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         |call| Box::pin(async move { Some(answer(persistence(&call).await)) }),
     ),
     Rule::flow(
+        "gateway.platforms.api_server_store:authority_store",
+        &[],
+        |call| {
+            Box::pin(async move {
+                let find = Live::name(&call, "gateway.session_persistence:authority_persistence");
+                let found = find.make("", [Object::argument("authority")]).await;
+                let none = || {
+                    let text = "the authority has no storage interface handle";
+                    HermesError::new("persistence:StoreUnavailable", text)
+                };
+                Some(Answer::result(
+                    found
+                        .and_then(|store| store.ok_or_else(none))
+                        .map(|store| json!(store)),
+                ))
+            })
+        },
+    ),
+    Rule::flow(
         "gateway.platforms.api_server_store:close_cached_stores",
         &[],
         |call| Box::pin(async move { Some(Answer::result(close(&call).await)) }),

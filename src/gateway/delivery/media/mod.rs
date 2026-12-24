@@ -1,6 +1,7 @@
 //! The files that go between the agent and the chat apps: which files the agent names in its text, which of them may
 //! leave this computer, and where the files of the user wait for the agent.
 
+mod data_urls;
 mod docker;
 mod kinds;
 mod logs;
@@ -21,7 +22,8 @@ use crate::gateway::rules::{HermesError, Rule, live::Live, values::AnyText};
 
 type Result<T> = std::result::Result<T, HermesError>;
 
-pub(super) const RULES: [&[Rule]; 14] = [
+pub(super) const RULES: [&[Rule]; 15] = [
+    data_urls::RULES,
     docker::RULES,
     kinds::RULES,
     logs::RULES,

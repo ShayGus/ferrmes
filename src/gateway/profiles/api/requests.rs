@@ -245,6 +245,7 @@ pub(super) fn chat_messages(
 }
 
 /// A client sends the thoughts of an answer back with the next request. They are no message.
+/// `gateway.platforms.api_server_openai_routes:_is_reasoning_input_item` of Hermes.
 fn is_thought(item: &Value) -> bool {
     item.get("type").is_some_and(|kind| kind == "reasoning")
 }

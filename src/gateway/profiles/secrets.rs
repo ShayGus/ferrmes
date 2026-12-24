@@ -27,6 +27,7 @@ pub(in crate::gateway) fn hmac_sha256(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
 }
 
 /// The same as lower case hexadecimal text.
+/// `gateway.platforms.webhook:_hex_hmac` of Hermes.
 pub(in crate::gateway) fn hex_hmac(key: &[u8], parts: &[&[u8]]) -> String {
     lower::encode_string(&hmac_sha256(key, parts))
 }

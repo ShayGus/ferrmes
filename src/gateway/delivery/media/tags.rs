@@ -49,7 +49,7 @@ static ANY_ENDING: LazyLock<String> = LazyLock::new(|| {
 });
 
 /// A tag with a known kind of file.
-static TAG: LazyLock<Pattern> = LazyLock::new(|| {
+pub(super) static TAG: LazyLock<Pattern> = LazyLock::new(|| {
     let known = format!(
         r"(?:~/|/|[A-Za-z]:[/\\])(?:(?!MEDIA:)\S)+?(?:[^\S\n]+(?:(?!MEDIA:)\S)+?)*?\.(?:{})",
         *ANY_ENDING
@@ -325,7 +325,7 @@ fn is_unknown_kind(path: &str) -> bool {
 }
 
 /// The place of the signs `<|eos|>` at the end of the text.
-fn end_sign(text: &str) -> Option<Range<usize>> {
+pub(super) fn end_sign(text: &str) -> Option<Range<usize>> {
     let all = rstrip(text);
     let rest = all.trim_end_matches(END_SIGN);
     (rest.len() < all.len()).then_some(rest.len()..all.len())
@@ -387,11 +387,11 @@ async fn masked(any: &Live<'_>, text: &str) -> Result<String> {
 }
 
 /// The real path of a file that may go out.
-async fn may_send(any: &Live<'_>, path: &str) -> Result<Option<String>> {
+pub(super) async fn may_send(any: &Live<'_>, path: &str) -> Result<Option<String>> {
     any.function(CHECK, [path]).await
 }
 
-fn path_in<'t>(found: &Captures<'t>) -> &'t str {
+pub(super) fn path_in<'t>(found: &Captures<'t>) -> &'t str {
     group(found, 1).unwrap_or_default()
 }
 

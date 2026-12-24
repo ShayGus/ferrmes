@@ -172,6 +172,7 @@ async fn answer(call: &Call) -> Result<Value, Halt> {
     let store = Store::of(call).await?;
     let own: Value = or_python(call.need(OWN_NAME))?;
     let mut model = body.get("model").cloned().unwrap_or(own);
+    // `gateway.platforms.api_server_openai_routes:_response_identity` of Hermes.
     let (id, created) = if let Some(Named { key, .. }) = &named {
         model = store
             .call("request_model", vec![json!(key), json!(PlainRef(&model))])

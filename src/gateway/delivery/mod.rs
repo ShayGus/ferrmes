@@ -166,6 +166,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     media::RULES[11],
     media::RULES[12],
     media::RULES[13],
+    media::RULES[14],
     message_times::RULES,
     mirror::RULES,
     progress::RULES[0],

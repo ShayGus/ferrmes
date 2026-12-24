@@ -143,6 +143,7 @@ fn until(call: &Call, name: &str) -> Option<f64> {
 }
 
 /// Runs one change. It is saved as a whole, or not at all. `None` is a store that is only in the memory of Python.
+/// `gateway.platforms.api_server_run_idempotency:RunIdempotencyStore._immediate_txn` of Hermes.
 fn change<T: Into<Value>>(
     call: &Call,
     work: impl FnOnce(&Store<'_>) -> Result<T, Problem>,
@@ -237,12 +238,14 @@ impl Saved {
         })
     }
 
+    /// `gateway.platforms.api_server_run_idempotency:_record` of Hermes.
     fn run(self) -> Result<Map<String, Value>, Problem> {
         let state = parse(&self.state).map_err(|_: NoValue| Problem::OnlyPython)?;
         Ok(Run { state, ..self.run }.fields())
     }
 
     /// Whether the key belongs to the same request.
+    /// `gateway.platforms.api_server_run_idempotency:_outcome` of Hermes.
     fn outcome(self, sum: &str) -> Result<Value, Problem> {
         let is_same = is_same(self.sum.as_bytes(), sum.as_bytes());
         let outcome = if is_same { "reused" } else { "conflict" };
@@ -351,6 +354,7 @@ impl Store<'_> {
     }
 
     /// Removes the old keys of runs that are over. A long run can live longer than its key.
+    /// `gateway.platforms.api_server_run_idempotency:RunIdempotencyStore._prune_stale_terminal_locked` of Hermes.
     fn remove_old(&self) -> Result<(), Problem> {
         let mut old = self.change.prepare(
             "SELECT scope, idempotency_key, status_json FROM run_idempotency WHERE acknowledged_at <= ? OR \
