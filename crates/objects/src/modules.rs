@@ -6,7 +6,8 @@ use futures_util::future::BoxFuture;
 use serde_json::{Map, Value};
 
 use crate::{
-    Args, Error, Key, Names, Native, Object, Result, Table, Val, World, value::lock, world::Form,
+    Args, Error, Key, Names, Native, Object, Result, Table, Val, World, types, value::lock,
+    world::Form,
 };
 
 /// A module of Hermes. The store makes a name of it when somebody needs it.

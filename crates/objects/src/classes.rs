@@ -11,7 +11,7 @@ use crate::{
     Args, Dict, Error, Object, Result, Table, Val, World,
     enumeration::{Members, not_valid},
     function::{Bound, Function},
-    hermes::{ClassText, FieldText, Kind, NameText, RecordText},
+    hermes::{self, ClassText, FieldText, Kind, NameText, RecordText},
     mixins,
     steps::Items,
     table::of_name,
@@ -33,15 +33,15 @@ pub(crate) struct Class {
 }
 
 impl Class {
-    pub(crate) fn read(name: &str, text: ClassText) -> Arc<Self> {
-        Arc::new(Self {
+    pub(crate) fn read(name: &str) -> Option<Arc<Self>> {
+        Some(Arc::new(Self {
             name: name.to_owned(),
-            text,
+            text: hermes::class(name)?,
             line: OnceLock::new(),
             values: Mutex::default(),
             members: OnceLock::new(),
             is_outside: false,
-        })
+        }))
     }
 
     /// A class of the Python program with the agent. Rust knows only its fields.

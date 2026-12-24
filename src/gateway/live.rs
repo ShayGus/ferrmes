@@ -69,19 +69,21 @@ fn is_here(part: &str) -> bool {
     chosen() == "all" || chosen().split(',').any(|chosen| chosen == part)
 }
 
-/// The modules beside the gateway that the store always has.
-const WITH_THE_GATEWAY: [&str; 7] = [
+/// The modules and functions beside the gateway that the store always has.
+const WITH_THE_GATEWAY: [&str; 9] = [
     "agent.secret_scope",
     "hermes_cli.config_backend_selection",
     "hermes_cli.config_model_section",
     "hermes_cli.config_read_errors",
+    "hermes_cli.observability.shared_metrics_gateway:records_delivery.<locals>.wrapper",
+    "hermes_cli.observability.shared_metrics_gateway:stops_reply_clock.<locals>.wrapper",
     "hermes_cli.profile_env",
     "logging",
     "logging.handlers",
 ];
 
-/// Whether the Python program has this module of Hermes with its functions and values.
-fn is_left_out(module: &str) -> bool {
+/// Whether the Python program has this module or function of Hermes.
+fn is_left_out(name: &str) -> bool {
     static PART_OF: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
         let names = parts().into_iter().flat_map(|(part, lists)| {
             let functions = lists.into_iter().flatten();
@@ -91,11 +93,14 @@ fn is_left_out(module: &str) -> bool {
         });
         names.collect()
     });
+    let module = name.split(':').next().unwrap_or_default();
     let is_of_gateway = ["gateway", "tui_gateway", "plugins"]
         .contains(&module.split('.').next().unwrap_or_default());
     chosen() != "all"
         && !is_of_gateway
-        && !WITH_THE_GATEWAY.contains(&module)
+        && ![name, module]
+            .iter()
+            .any(|name| WITH_THE_GATEWAY.contains(name))
         && !PART_OF.get(module).is_some_and(|part| is_here(part))
 }
 
@@ -171,9 +176,9 @@ fn run_gateway(runtime: &Runtime, arguments: Vec<OsString>, wanted: Wanted) -> R
     world.block_on(runtime, work).map(drop)
 }
 
+mod callback;
 #[cfg(test)]
 mod cases;
-mod callback;
 mod hermes;
 #[cfg(test)]
 mod plugin;

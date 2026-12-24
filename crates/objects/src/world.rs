@@ -48,7 +48,7 @@ struct Inner {
     code: HashMap<&'static str, Body>,
     /// Reads a variable of the environment.
     variable: fn(&str) -> Option<String>,
-    /// The modules of Hermes that stay in the Python program with their functions and values.
+    /// The names of modules and functions of Hermes that stay in the Python program.
     is_left_out: fn(&str) -> bool,
     /// The values and functions that the store made already, by their name.
     values: Mutex<HashMap<String, Val>>,
@@ -203,7 +203,8 @@ impl World {
         Self::without(|_| false, names, rules, variable)
     }
 
-    /// The same, but the modules that are left out stay in the Python program with their functions and values.
+    /// The same, but the modules and functions that are left out stay in the Python program. The store still knows the
+    /// classes of such a module, because the gateway makes many objects of them.
     pub fn without(
         is_left_out: fn(&str) -> bool,
         names: impl IntoIterator<Item = Names>,
@@ -524,7 +525,10 @@ impl World {
         let mut functions = lock(&self.0.functions);
         functions
             .entry(name.to_owned())
-            .or_insert_with(|| self.text_of(name, hermes::function).map(Arc::new))
+            .or_insert_with(|| {
+                let text = hermes::function(name).filter(|_| !(self.0.is_left_out)(name));
+                text.map(Arc::new)
+            })
             .clone()
     }
 
@@ -636,7 +640,7 @@ impl World {
     pub(crate) fn class(&self, name: &str) -> Option<Arc<Class>> {
         lock(&self.0.classes)
             .entry(name.to_owned())
-            .or_insert_with(|| Some(Class::read(name, self.text_of(name, hermes::class)?)))
+            .or_insert_with(|| Class::read(name))
             .clone()
     }
 
@@ -667,11 +671,6 @@ impl World {
     /// Whether the store has this module of Hermes.
     pub(crate) fn has_module(&self, name: &str) -> bool {
         hermes::has_module(name) && !(self.0.is_left_out)(name)
-    }
-
-    /// What the list of Hermes says about the name, when the store has its module.
-    fn text_of<T>(&self, name: &str, read: fn(&str) -> Option<T>) -> Option<T> {
-        read(name).filter(|_| !(self.0.is_left_out)(module_of(name)))
     }
 
     /// The Python program, for a function that the gateway shares with the agent.
