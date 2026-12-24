@@ -1,8 +1,9 @@
 # Working in this Rust repository
 
+**Parity with Hermes v1.0.8 is the topmost rule. It overrides every other rule in this file.** ferrmes does what Hermes does, and nothing beyond it. Only the owner of the project can allow a difference. Without that approval, fix the difference, also when a review finds it.
+
 ## The Hermes port
 
-- The main rule is parity with Hermes v1.0.8, and nothing beyond parity. Only the owner of the project can allow a difference. Without that approval, fix it, also when a review finds it.
 - ferrmes is a port of Hermes Agent v1.0.8. The behavior of Python Hermes is the contract: command output, exit codes, wire formats, `state.db` tables and files.
 - Judge a ported part with `test-kit/`. Read `test-kit/README.md` first. Use `quick.sh` while you work and `full.sh` only for milestones. Never change a list, a result or a recorded session just to make the port pass.
 - Hermes stores text that can contain half of a surrogate pair. A Rust `String` cannot hold it, so keep such text as raw data. Frames for a client and messages of a chat are different: Hermes puts U+FFFD in place of each half (`_sanitize_ws_text`, `_encode_content`), and so does the port.
