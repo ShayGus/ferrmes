@@ -1,11 +1,13 @@
 //! What happens to a message while the chat has a turn.
 
 mod ack;
+mod agent;
 mod answer;
 mod carry;
 mod chats;
 mod closes;
 mod cold_review;
+mod command;
 mod confirm;
 mod controls;
 mod dispatch;
@@ -18,10 +20,12 @@ mod idle;
 mod ingress;
 mod lease;
 mod owner;
+mod policy;
 mod queue;
 mod reply;
 mod resume;
 mod retire;
+mod routes;
 mod running;
 mod settings;
 mod slots;
@@ -36,11 +40,13 @@ use super::rules::{HermesError, Rule, live::Live, values::Tuple};
 
 pub(super) const RULES: &[&[Rule]] = &[
     ack::RULES,
+    agent::RULES,
     answer::RULES,
     carry::RULES,
     chats::RULES,
     closes::RULES,
     cold_review::RULES,
+    command::RULES,
     confirm::RULES,
     controls::RULES,
     dispatch::RULES,
@@ -73,6 +79,15 @@ pub(super) const RULES: &[&[Rule]] = &[
     owner::start::RULES,
     owner::state::RULES,
     owner::stop::RULES,
+    policy::create::RULES,
+    policy::keys::RULES,
+    policy::read::RULES,
+    policy::refresh::RULES,
+    policy::restore::RULES,
+    policy::route::RULES,
+    policy::secrets::RULES,
+    policy::tools::RULES,
+    policy::turn::RULES,
     queue::batch::RULES,
     queue::complete::RULES,
     queue::hold::RULES,
@@ -86,6 +101,14 @@ pub(super) const RULES: &[&[Rule]] = &[
     reply::RULES,
     resume::RULES,
     retire::RULES,
+    routes::lifecycle::RULES,
+    routes::load::RULES,
+    routes::prune::RULES,
+    routes::recovery::RULES,
+    routes::save::RULES,
+    routes::state::RULES,
+    routes::store::RULES,
+    routes::stores::RULES,
     running::RULES,
     settings::RULES,
     slots::RULES,
@@ -99,6 +122,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     viewer::hooks::RULES,
     viewer::inbox::RULES,
     viewer::labels::RULES,
+    viewer::presence::RULES,
     viewer::requests::RULES,
     viewer::side::control::RULES,
     viewer::side::file::RULES,

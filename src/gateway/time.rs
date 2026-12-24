@@ -94,7 +94,7 @@ pub(super) fn iso(time: DateTime<Utc>) -> String {
     clock_text(time.naive_utc()) + "+00:00"
 }
 
-fn clock_text(clock: NaiveDateTime) -> String {
+pub(super) fn clock_text(clock: NaiveDateTime) -> String {
     let format = if clock.nanosecond() / 1000 == 0 {
         "%Y-%m-%dT%H:%M:%S"
     } else {

@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 use super::{
     loose::Items,
     picker::{has, is_history, is_native},
-    step::{Step, is_a, reason, refusal},
+    step::{Explain, Step, is_a, reason, refusal},
 };
 use crate::gateway::rules::{
     Call, HermesError, Rule,
@@ -306,6 +306,7 @@ impl<'a> Change<'a> {
     /// project too, when its own is gone.
     async fn run(&self) -> Step<Value> {
         let payload = self.params.get("payload");
+        // It is `gateway.session_mutations:_assigns_project` of Hermes.
         let goes_to_project = self.operation() == "sidebar"
             && payload.is_some_and(|payload| payload.get("project_membership").is_some());
         if !goes_to_project {
@@ -350,6 +351,8 @@ impl<'a> Change<'a> {
     ///
     /// The project is the one that the database has now. The request can be an old one that comes a second time. The
     /// answer is the new state of the chat, or `None` when it did not move.
+    ///
+    /// It is `gateway.session_mutations:_rehome_gone_workspace` of Hermes.
     async fn follow_project(&self, owner: &Live<'a>, result: &Value) -> Step<Option<Value>> {
         let authority = &self.authority;
         let store = authority.part("persistence").await?;
@@ -430,6 +433,8 @@ impl<'a> Change<'a> {
     }
 
     /// The change without anything else that works on the same chat.
+    ///
+    /// It is `gateway.session_mutations:_owned_mutation` of Hermes.
     async fn run_alone(&self) -> Step<Value> {
         let operation = self.operation();
         let is_policy = POLICY.contains(&operation);
@@ -608,8 +613,8 @@ impl<'a> Change<'a> {
         }
         let id = super::loose::text(&id);
         Err(refusal("invalid_project")
-            .with("field", "project_id")
-            .with("detail", format!("unknown or archived project: {id}")))
+            .at("project_id")
+            .explain(format!("unknown or archived project: {id}")))
     }
 
     /// The part of the change that takes old chats over, or that brings new ones.

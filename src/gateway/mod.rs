@@ -10,6 +10,7 @@ mod automation;
 #[cfg(test)]
 mod bridge;
 mod busy;
+mod clients;
 mod commands;
 mod delivery;
 mod files;

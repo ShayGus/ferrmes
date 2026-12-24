@@ -108,14 +108,14 @@ def on_import(code, _offset, _value):
 
 
 class TestRules(Rules):
-    def ask(self, name, args):
-        return self.not_in_rust(name, args) if self.is_replaced(name) else super().ask(name, args)
+    def ask(self, name, args, home):
+        return self.not_in_rust(name, args, home) if self.is_replaced(name) else super().ask(name, args, home)
 
-    async def ask_async(self, name, args):
-        return await (self.not_in_rust(name, args) if self.is_replaced(name) else super().ask_async(name, args))
+    async def ask_async(self, name, args, home):
+        return await (self.not_in_rust(name, args, home) if self.is_replaced(name) else super().ask_async(name, args, home))
 
-    async def ask_in_step(self, name, args):
-        return await (self.not_in_rust(name, args) if self.is_replaced(name) else super().ask_in_step(name, args))
+    async def ask_in_step(self, name, args, home):
+        return await (self.not_in_rust(name, args, home) if self.is_replaced(name) else super().ask_in_step(name, args, home))
 
     def is_replaced(self, name):
         """Whether the test put something else in the place of a part of this function. Rust does not see that."""
@@ -139,9 +139,9 @@ class TestRules(Rules):
             BRIDGE.write_log(("=" if mode == "mixed" else "-") if "python" in message else "+", name)
         return super()._end(name, args, values, message)
 
-    def not_in_rust(self, name, args):
+    def not_in_rust(self, name, args, home):
         if mode == "mixed":
-            return super().not_in_rust(name, args)
+            return super().not_in_rust(name, args, home)
         stop_soon(name)
         raise NotPorted(name, pytrace=False)
 
@@ -150,7 +150,7 @@ class TestRules(Rules):
         if name not in self.table:
             BRIDGE.write_log("-", name)
             return False
-        return self.ask(name, {}) == value
+        return self.ask(name, {}, {}) == value
 
 
 def stop_soon(name, seconds=1):

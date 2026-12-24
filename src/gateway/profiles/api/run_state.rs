@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 
 use super::{completions::PROFILE, results::fields, run_admissions::show};
 use crate::gateway::{
-    profiles::http::{Halt, ask, finish, or_python, tell},
+    profiles::http::{Halt, ask, finish, or_python, readable, tell},
     python::{is_true, str_of},
     rules::{
         Answer, Call, HermesError, Rule,
@@ -42,7 +42,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
         &[],
         |call| {
             let Plain(claims) = call.get("claims")?;
-            Some(sum(&member(&claims)?).into())
+            Some(room_scope(&claims)?.into())
         },
     ),
     Rule::flow(
@@ -133,7 +133,7 @@ async fn scope(call: &Call) -> Result<String, Halt> {
         let Plain(claims) = read.call_named("", json!([own, request]), named).await?;
         let keep = "gateway.platforms.api_server_runs:_remember_room_retention";
         ask::<Value>(call, keep, json!([request, PlainRef(&claims)])).await?;
-        return Ok(sum(&or_python(member(&claims))?));
+        return or_python(room_scope(&claims));
     }
     let profile: Option<String> = or_python(call.need(PROFILE))?;
     let profile = profile.filter(|name| !name.is_empty());
@@ -165,6 +165,11 @@ fn right_for(path: &str, method: &str) -> &'static str {
     } else {
         "dispatch"
     }
+}
+
+/// The name of a room member as the owner of its runs.
+pub(super) fn room_scope(claims: &Value) -> Option<String> {
+    Some(sum(&member(claims)?))
 }
 
 /// The name of a room member, which is the same with each of its rights.
@@ -248,7 +253,7 @@ async fn is_alive(call: &Call, owner: i64, started: i64) -> Result<bool, HermesE
 async fn read(call: &Call, id: &str) -> Result<Option<Value>, Halt> {
     let own = Live::argument(call, "self");
     let shown = show(call, &own, id).await?;
-    let Plain(known) = own.call("_run_statuses.get", json!([id])).await?;
+    let Plain(known) = readable(own.call("_run_statuses.get", json!([id])).await)?;
     if !shown.is_null() {
         // The owner of the chat does not know what the client asked for.
         let mut state = fields(json!({"object": "hermes.run"}));
@@ -282,7 +287,7 @@ async fn read(call: &Call, id: &str) -> Result<Option<Value>, Halt> {
     let scope = scope.await?;
     let named = json!({"retention_until": ask::<f64>(call, until, request).await?});
     let find = "_run_idempotency_store.status_for_run";
-    let Plain(saved) = own.call_named(find, json!([scope, id]), named).await?;
+    let Plain(saved) = readable(own.call_named(find, json!([scope, id]), named).await)?;
     if saved.is_null() {
         return Ok(None);
     }

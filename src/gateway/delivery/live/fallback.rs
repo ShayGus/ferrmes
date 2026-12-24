@@ -700,7 +700,8 @@ impl LiveText<'_> {
         }
         let result = async {
             let result = self.edit(&text, false).await?;
-            // The adapter had no time for it. It always does a last edit.
+            // The adapter had no time for it. It always does a last edit. The sign for it is
+            // `gateway.stream_consumer_fallback:_edit_skipped` of Hermes.
             let result = if result.has("skipped") {
                 self.edit(&text, true).await?
             } else {

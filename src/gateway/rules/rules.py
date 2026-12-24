@@ -12,7 +12,7 @@ to Python   {"id": 1, "ok": value, "set": {...}}   the answer. `set` has new val
                                           "event" is the content of a dictionary or of a list.
             {"id": 1, "error": {"$": "builtins:OSError", "args": ["text"]}, "set": {...}}   the function raises it
                                           `log` is next to `set`: [["warning", "text"], ...] for the logger of the
-                                          module
+                                          module, or for the one with its name
             {"id": 1, "python": true}     Rust does not have the function for these arguments, so Python runs it
             {"id": 1, "call": 7, "on": {"$ref": 5}, "do": "send", "args": [...], "named": {...}, "set": {...}}
                                           Rust calls a method of an object, or the object itself. `set` comes
@@ -44,6 +44,7 @@ import itertools
 import json
 import logging
 import os
+import re
 import socket
 import sys
 import types
@@ -51,16 +52,18 @@ import types
 from os import environ, getpid, getpid as here
 from queue import SimpleQueue
 
-from ferrmes_wire import Codec
+from ferrmes_wire import Codec, module as module_of
 
+HALF = re.compile("[\ud800-\udfff]")  # half of a surrogate pair
 RULES = None  # the `Rules` of this process
 
 
 class Values(Codec):
     """The values of one call."""
 
-    def __init__(self, args):
-        self.args, self.objects, self.found = args, {}, {}
+    def __init__(self, args, home):
+        """`home` has the names that the function sees."""
+        self.args, self.home, self.objects, self.found = args, home, {}, {}
         self.scopes = {}  # the open ones, by the number of the call that entered them
         self.entering = None
         self.is_answer = False
@@ -71,11 +74,18 @@ class Values(Codec):
         return {"$ref": id(value)}
 
     def enc_error(self, error):
-        """Rust can raise the same error again, not only an equal one."""
-        return {**super().enc_error(error), "object": self.keep(error)}
+        """Rust can raise the same error again, not only an equal one. Rust reads all other parts of an error at once,
+        so a text with half of a surrogate pair has U+FFFD there."""
+        parts = json.dumps(super().enc_error(error), ensure_ascii=False)
+        return {**json.loads(HALF.sub("\ufffd", parts)), "object": self.keep(error)}
 
     def dec_error(self, value):
-        return self.dec(value["object"]) if value.get("object") else super().dec_error(value)
+        if not value.get("object"):
+            return super().dec_error(value)
+        error = self.dec(value["object"])
+        if value.get("cause") and error.__cause__ is None:  # Rust gave it one
+            error.__cause__ = self.dec_error(value["cause"])
+        return error
 
     def result(self, message, value):
         """What Rust gets for one of its calls."""
@@ -86,6 +96,13 @@ class Values(Codec):
 
     def _load(self):
         self._name(object)  # the name of a class has its module here, so there is nothing to look up
+
+    def cls(self, name):
+        module, _, path = name.partition(":")
+        if module == self.home.get("__name__") and path.partition(".")[0] in self.home:
+            # A test can load a module again, and then its functions are there two times.
+            return follow(self.home, path)
+        return super().cls(name)
 
     def enc(self, value):
         if type(value) is str:
@@ -179,13 +196,12 @@ class Rules:
             if "<locals>" in path:  # a function in a function, see `inner`
                 self.python[name] = None, None, content
                 continue
-            function = follow(content, path)
+            function = handler(content, path[2:]) if path.startswith("_.") else follow(content, path)
             function = function.fget if isinstance(function, property) else function
+            function = function.func if isinstance(function, functools.cached_property) else function
             function = inspect.unwrap(getattr(function, "__func__", function))
             old, new = function.__code__, new_code(function, name, self.table[name]["in_step"])
-            copy = types.FunctionType(old, function.__globals__, function.__name__, function.__defaults__, function.__closure__)
-            copy.__kwdefaults__ = function.__kwdefaults__
-            self.python[name] = copy, inspect.signature(function), function.__globals__
+            self.python[name] = with_names(function, function.__globals__), inspect.signature(function), function.__globals__
             function.__code__ = new
             changed.append((function, old, new))
         return changed
@@ -200,10 +216,16 @@ class Rules:
         def args(given, named):
             return {**known, **dict(zip(parameters, given)), **named}
 
-        async def wait(*given, **named):
-            return await self.ask_in_step(name, args(given, named))
+        home = self.python[name][2]
 
-        return wait if self.table[name]["in_step"] else lambda *given, **named: self.ask(name, args(given, named))
+        async def wait(*given, **named):
+            return await self.ask_in_step(name, args(given, named), home)
+
+        function = wait if self.table[name]["in_step"] else lambda *given, **named: self.ask(name, args(given, named), home)
+        # Hermes looks at the names of the arguments before it calls some functions.
+        kind = inspect.Parameter.POSITIONAL_OR_KEYWORD
+        function.__signature__ = inspect.Signature([inspect.Parameter(name, kind) for name in parameters])
+        return function
 
     def leave(self):
         """From now on, the functions run their own Python code."""
@@ -223,14 +245,14 @@ class Rules:
         except IndexError:
             return Shared(self)
 
-    def ask(self, name, args):
-        """The call of a plain function."""
-        values = Values(args)
+    def ask(self, name, args, home):
+        """The call of a plain function. `home` has the names that it sees."""
+        values = Values(args, home)
         with self.way() as way:
             number = self._start(name, args, values, way)
             while "call" in (message := way.get()):
                 try:
-                    answer = {"ok": values.result(message, self._do(name, values, message))}
+                    answer = {"ok": values.result(message, self._do(name, values, message, enter))}
                 except BaseException as error:  # Rust ends the function with it, also when it is a `SystemExit`
                     answer = {"error": values.enc_error(error)}
                 self._answer(way, number, name, values, message, answer)
@@ -238,17 +260,19 @@ class Rules:
                 self._leave(values, {**message, "leave": scope})
         return self._end(name, args, values, message)
 
-    async def ask_in_step(self, name, args):
+    async def ask_in_step(self, name, args, home):
         """The call of an `async` function that works in step with the event loop: other code runs only while Rust waits
         for something of Python that waits too."""
-        values = Values(args)
+        values = Values(args, home)
         with self.way() as way:
             number = self._start(name, args, values, way)
             while "call" in (message := way.get()):
                 try:
-                    value = self._do(name, values, message)
+                    value = self._do(name, values, message, enter_async)
                     answer = {"ok": values.result(message, await value if waits(message, value) else value)}
                 except BaseException as error:  # Rust ends the function with it, also when it is a cancel
+                    if sys.is_finalizing():  # Python has ended, and nothing reads the answers of Rust any more
+                        raise
                     answer = {"error": values.enc_error(error)}
                 self._answer(way, number, name, values, message, answer)
             for scope in reversed([*values.scopes]):
@@ -258,16 +282,16 @@ class Rules:
         value = self._end(name, args, values, message)
         return await value if "python" in message else value
 
-    async def ask_async(self, name, args):
+    async def ask_async(self, name, args, home):
         """The call of an `async` function. Rust can have more than one Python function at work at the same time."""
-        box, loop, tasks, values = asyncio.Queue(), asyncio.get_running_loop(), {}, Values(args)
-        message = {"error": {"$": "asyncio:CancelledError", "args": []}}
+        box, loop, tasks, values = asyncio.Queue(), asyncio.get_running_loop(), {}, Values(args, home)
+        message, is_late = {"error": {"$": "asyncio:CancelledError", "args": []}}, False
         way = Shared(self, lambda message: loop.call_soon_threadsafe(box.put_nowait, message))
         number = self._start(name, args, values, way)
 
         async def do(message):
             try:
-                value = self._do(name, values, message)
+                value = self._do(name, values, message, enter_async)
                 answer = {"ok": values.result(message, await value if waits(message, value) else value)}
             except (Exception, SystemExit, asyncio.CancelledError) as error:  # Hermes also catches a `SystemExit`
                 answer = {"error": values.enc_error(error)}
@@ -305,6 +329,7 @@ class Rules:
                     if tasks:
                         await asyncio.wait([*tasks.values()])
                     raise
+                is_late = "told" not in message
         finally:
             del self.calls[number]
             for task in tasks.values():
@@ -314,6 +339,10 @@ class Rules:
                 if inspect.isawaitable(value):
                     await value
         value = self._end(name, args, values, message)
+        if is_late:
+            # Rust was ready before the cancel. So it comes at the next place where this task waits, as in Python.
+            asyncio.current_task().uncancel()
+            asyncio.current_task().cancel()
         return await value if inspect.isawaitable(value) else value
 
     def _start(self, name, args, values, way):
@@ -331,7 +360,7 @@ class Rules:
         needs = {}
         for need in self.table[name]["needs"]:
             try:
-                values.found[need] = self._look_up(name, values.args, need)
+                values.found[need] = self._look_up(values, need)
                 needs[need] = values.enc(values.found[need])
             except (AttributeError, KeyError):
                 pass  # an object of a test does not always have all fields
@@ -343,17 +372,18 @@ class Rules:
             answer["needs"] = {need: value for need, value in values.needs.items() if need not in old or old[need] != value}
         way.send({"id": number, "result": message["call"], **answer})
 
-    def _look_up(self, name, args, need):
+    @staticmethod
+    def _look_up(values, need):
         module, colon, path = need.removesuffix("()").rpartition(":")
         if module == "$env":
             return os.environ[path]
         if not colon:
-            value = follow(args, path[1:] if path.startswith(".") else f"self.{path}")
+            value = follow(values.args, path[1:] if path.startswith(".") else f"self.{path}")
         else:
-            value = follow(vars(importlib.import_module(module)) if module else self.python[name][2], path)
+            value = follow(vars(module_of(module)) if module else values.home, path)
         return value() if need.endswith("()") else value
 
-    def _do(self, name, values, message):
+    def _do(self, name, values, message, enter):
         self._change(name, values, message)
         if "leave" in message:
             return self._leave(values, message)
@@ -362,21 +392,19 @@ class Rules:
         if "args" in message:
             value = value(*map(values.dec, message["args"]), **{key: values.dec(v) for key, v in message["named"].items()})
         if message.get("as") == "scope":
-            values.entering = value
-            value = value.__aenter__() if hasattr(value, "__aenter__") else value.__enter__()
+            values.entering, value = enter(value)
         return value
 
     @staticmethod
     def _leave(values, message):
-        scope = values.scopes.pop(message["leave"])
+        leave = values.scopes.pop(message["leave"])
         error = values.dec_error(message["error"]) if message.get("error") else None
-        leave = scope.__aexit__ if hasattr(scope, "__aexit__") else scope.__exit__
         return leave(type(error) if error else None, error, None)
 
     def _end(self, name, args, values, message):
         try:
             if "python" in message:
-                return self.not_in_rust(name, args)
+                return self.not_in_rust(name, args, values.home)
             self._change(name, values, message)
             if "error" in message:
                 raise values.dec_error(message["error"])
@@ -396,15 +424,14 @@ class Rules:
                 owner.clear()
                 owner.update(value)
         for level, text in message.get("log", ()):
-            module = self.python[name][2]
-            logger = module.get("logger") or logging.getLogger(module["__name__"])
+            logger = values.home.get("logger") or logging.getLogger(values.home["__name__"])
             getattr(logger, level)("%s", text)
 
-    def not_in_rust(self, name, args):
+    def not_in_rust(self, name, args, home):
         """Runs the function with its own Python code."""
         function, signature, _ = self.python[name]
         bound = inspect.BoundArguments(signature, args)
-        return function(*bound.args, **bound.kwargs)
+        return with_names(function, home)(*bound.args, **bound.kwargs)
 
 
 class Callback:
@@ -427,6 +454,16 @@ def only_objects():
     return http + ((chats.LiveSession,) if hasattr(chats, "LiveSession") else ())
 
 
+def enter(scope):
+    """Enters a scope as `with` does. Returns the function for its end and the value of its start."""
+    return scope.__exit__, scope.__enter__()
+
+
+def enter_async(scope):
+    """The same in an `async` function, for `with` and for `async with`. Some scopes, such as `nullcontext`, have both."""
+    return (scope.__aexit__, scope.__aenter__()) if hasattr(scope, "__aenter__") else enter(scope)
+
+
 def waits(message, value):
     """Whether Rust wants the result of an `async` function, and not the function that works. A task in a field stays a
     task."""
@@ -438,6 +475,27 @@ def follow(content, path):
     """The object at the end of `path`. The first name is a key of `content`, and the others are fields."""
     first, *rest = path.split(".")
     return functools.reduce(getattr, rest, content[first])
+
+
+def handler(content, method):
+    """The function that answers a method of the terminal server. Most of these functions have the name `_`, so a rule
+    has the name of the method too: `tui_gateway.methods_tools:_.skills.manage`."""
+    def inner(function):
+        if function.__name__ in ("_", "body"):
+            return function
+        # A decorator of the module made a function around it.
+        parts = [cell.cell_contents for cell in function.__closure__ or ()]
+        return next(filter(None, (inner(part) for part in parts if isinstance(part, types.FunctionType))), None)
+
+    return inner(dict(content["_registry"]._pending)[method])
+
+
+def with_names(function, names):
+    """A copy of the function that sees these names. The older terminal server has such copies of the functions of other
+    modules, so that they see its own names. A test can also load a module two times."""
+    copy = types.FunctionType(function.__code__, names, function.__name__, function.__defaults__, function.__closure__)
+    copy.__kwdefaults__ = function.__kwdefaults__
+    return copy
 
 
 def new_code(function, name, in_step):
@@ -452,7 +510,7 @@ def new_code(function, name, in_step):
 {wait}def body{signature.replace(parameters=plain, return_annotation=signature.empty)}:
     ferrmes_args = locals()
     import ferrmes_rules
-    return {"await " if wait else ""}ferrmes_rules.RULES.{ask}({name!r}, ferrmes_args)
+    return {"await " if wait else ""}ferrmes_rules.RULES.{ask}({name!r}, ferrmes_args, globals())
 """
     names = {}
     exec(compile(source, "<ferrmes>", "exec"), names)

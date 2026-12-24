@@ -7,5 +7,6 @@ pub(super) mod hello;
 pub(super) mod hooks;
 pub(super) mod inbox;
 pub(super) mod labels;
+pub(super) mod presence;
 pub(super) mod requests;
 pub(super) mod side;

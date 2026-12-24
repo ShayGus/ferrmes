@@ -331,8 +331,8 @@ impl Once<'_> {
         if is_a(call, &error, Object::name(REFUSED)).await {
             return Err(store_refused(call, &error).await.into());
         }
-        let kind = error.class_name();
-        tracing::error!("Error running agent for {}: {kind}", self.label);
+        let why = text_of(call, &error).await;
+        tracing::error!("Error running agent for {}: {why}", self.label);
         if *error.field(MUTE) == Value::Bool(true) {
             let named = json!({"err_type": "server_error"});
             return Err(refused(500, "", named).into());
