@@ -75,7 +75,7 @@ pub(in crate::busy) const RULES: &[Rule] = &[
     }),
     inner!(RETRY_TELL, |call| async {
         let done = Live::argument(call, "done");
-        if done.call("done", ()).await? {
+        if done.says("done", ()).await? {
             return Ok(());
         }
         match Live::optional(call, "error") {
@@ -400,7 +400,7 @@ async fn end_retry(call: &Call) -> Step<()> {
         .await
     };
     let (pending, info): (bool, bool) = live.hold("event_stream.lock", work).await?;
-    if !task.call::<bool>("cancelled", ()).await?
+    if !task.says("cancelled", ()).await?
         && let Some(error) = task.make("exception", ()).await?
     {
         let error: String = owner.function("builtins:repr", [error]).await?;
@@ -622,7 +622,7 @@ async fn settle_cancelled(call: &Call, id: &Value, outcome: Value) -> Step<()> {
     let drop_turn = "gateway.session_authority:drop_producer_turn";
     owner.function::<Value>(drop_turn, (&owner, id)).await?;
     if let Some(waiter) = owner.later("waiters.pop", (id, Value::Null)).await?
-        && !waiter.call::<bool>("done", ()).await?
+        && !waiter.says("done", ()).await?
     {
         waiter.call::<()>("set_result", [Value::Null]).await?;
     }

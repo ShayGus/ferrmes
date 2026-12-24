@@ -518,7 +518,7 @@ impl<'a> Adapter<'a> {
             let before = running.later("get", [&own]).await?;
             running.put("", &own, &this).await?;
             if let Some(before) = before
-                && !before.call::<bool>("done", ()).await?
+                && !before.says("done", ()).await?
             {
                 near.function::<()>("asyncio:wait", [json!({"$set": [before]})])
                     .await?;

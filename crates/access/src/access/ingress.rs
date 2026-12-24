@@ -187,7 +187,7 @@ async fn publish(
 
 /// Starts the web server of a bot. In a profile without a port of its own, the server of the default profile gets the
 /// web program, and this function gives nothing.
-async fn listen<'a>(call: &'a Call) -> Result<Option<Live<'a>>, HermesError> {
+async fn listen(call: &Call) -> Result<Option<Live<'_>>, HermesError> {
     let adapter = Live::argument(call, "adapter");
     let app = adapter.given("app");
     let mine = |name: &str| adapter.other(&format!("gateway.platforms.shared_ingress:{name}"));
@@ -235,7 +235,7 @@ async fn listen<'a>(call: &'a Call) -> Result<Option<Live<'a>>, HermesError> {
 }
 
 /// Gives a request for `/p/<profile>/<path>` to the bot of this profile that has the path.
-async fn pass_on<'a>(call: &'a Call) -> Result<Option<Live<'a>>, HermesError> {
+async fn pass_on(call: &Call) -> Result<Option<Live<'_>>, HermesError> {
     let runner = Live::argument(call, "runner");
     let request = runner.given("request");
     let profile: Option<String> = call.get("profile").unwrap_or_default();

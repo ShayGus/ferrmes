@@ -1,6 +1,12 @@
 //! `persistence.core.canonical` of Hermes, written by `test-kit/port.py`.
 
-use ferrmes_stdlib::{code, code::*};
+use ferrmes_stdlib::{
+    code,
+    code::{
+        Args, BoxFuture, Flow, Locals, Names, Result, Val, block, call, raised, raised_from, takes,
+        text,
+    },
+};
 
 /// `persistence.core.canonical:canonical_dumps`
 fn canonical_dumps(mut locals: Locals) -> BoxFuture<'static, Result> {

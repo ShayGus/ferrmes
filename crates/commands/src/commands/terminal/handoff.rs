@@ -226,7 +226,7 @@ impl<'a> Request<'a> {
         let live = live.part_of("__getitem__", [&id]).await?;
         let task = live.later("__getattribute__", ["task"]).await?;
         if let Some(task) = task
-            && !task.call::<bool>("done", ()).await?
+            && !task.says("done", ()).await?
         {
             return Err(refused("session_busy", BUSY.to_owned(), None));
         }

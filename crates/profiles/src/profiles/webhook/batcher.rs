@@ -126,22 +126,27 @@ async fn number(this: &Live<'_>, kind: &str, value: Option<&Value>, default: f64
 async fn add(this: &Live<'_>, key: &Value, event: &Name, settings: &Dictionary) -> Done<Value> {
     const NAMES: [&str; 3] = ["max_events", "window_seconds", "max_wait_seconds"];
     const DEFAULTS: [f64; 3] = [20.0, 30.0, 300.0];
-    let batch = match this.make("_pending.get", [key]).await? {
-        Some(batch) => batch,
-        None => {
-            let now: Value = this.call("_clock", ()).await?;
-            let new = this.other("gateway.platforms.webhook_batch:_Batch");
-            let new = new.part_of_named("", (), json!({"first_at": now})).await?;
-            this.put("_pending", key, &new).await?;
-            new
-        }
+    let batch = if let Some(batch) = this.make("_pending.get", [key]).await? {
+        batch
+    } else {
+        let now: Value = this.call("_clock", ()).await?;
+        let new = this.other("gateway.platforms.webhook_batch:_Batch");
+        let new = new.part_of_named("", (), json!({"first_at": now})).await?;
+        this.put("_pending", key, &new).await?;
+        new
     };
     let events: Vec<Record<Name>> = batch.field("events").await?;
     if events.iter().any(|held| held.fields == *event) {
         return state(this, key, json!({"queued": false})).await;
     }
     let [most, window, longest] = NAMES.map(|name| settings.named(name));
-    let most = number(this, "builtins:int", most, DEFAULTS[0]).await? as usize;
+    let most = number(this, "builtins:int", most, DEFAULTS[0]).await?;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "Hermes made an `int` of it, and a number below zero is 0 here"
+    )]
+    let most = most as usize;
     if events.len() >= most {
         // The batch is full and waits for the one that runs. It does not grow without a limit.
         return state(this, key, json!({"queued": false, "full": true})).await;
@@ -170,7 +175,7 @@ async fn add(this: &Live<'_>, key: &Value, event: &Name, settings: &Dictionary) 
 
 /// Cancels a task that still runs.
 async fn stop(task: &Live<'_>) -> Done<()> {
-    if !task.call::<bool>("done", ()).await? {
+    if !task.says("done", ()).await? {
         tell(task, "cancel", ()).await?;
     }
     Ok(())

@@ -143,7 +143,7 @@ fn folder(root: &Path) -> PathBuf {
 /// `str(value or "")`.
 fn or_empty(value: Option<&Value>) -> String {
     let value = value.filter(|value| is_true(value));
-    value.map(str_of).unwrap_or_default()
+    value.map_or_default(str_of)
 }
 
 /// The first of these fields that says something, for a line that a person reads.
@@ -330,7 +330,7 @@ async fn write_list(near: &Live<'_>, root: &Path, rows: Value, mine: &str) -> St
     let base = make(near, root).await?;
     let now = now(near).await?;
     let mut own: IndexMap<(String, String), Letter> = IndexMap::new();
-    let rows = rows.as_array().map(Vec::as_slice).unwrap_or_default();
+    let rows = rows.as_array().map_or_default(Vec::as_slice);
     for row in rows.iter().filter_map(|row| known_row(row, Some(mine))) {
         let key = ["connection_id", "profile"].map(|name| text_of(&row, name).to_owned());
         own.entry(key.into()).or_insert(row);

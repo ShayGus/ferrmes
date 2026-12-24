@@ -61,7 +61,7 @@ pub(in crate::automation) const RULES: &[Rule] = &[
     inner!(FINISHED, |call| async {
         let done = Live::argument(call, "done");
         tell(&Live::argument(call, "tasks"), "discard", [&done]).await?;
-        if !done.call::<bool>("cancelled", ()).await? {
+        if !done.says("cancelled", ()).await? {
             done.make("exception", ()).await?; // the one who waited can be away already
         }
         let count = workers!("persist_work_count");
@@ -96,8 +96,7 @@ pub(in crate::automation) const RULES: &[Rule] = &[
     .keeps(KEPT),
     inner!(LATE, |call| async {
         let done = Live::argument(call, "done");
-        if !done.call::<bool>("cancelled", ()).await? && done.make("exception", ()).await?.is_none()
-        {
+        if !done.says("cancelled", ()).await? && done.make("exception", ()).await?.is_none() {
             let result = made(
                 "operator:call",
                 &[made("builtins:getattr", &(&done, "result"))],
@@ -179,7 +178,7 @@ async fn executing(call: &Call) -> Done<()> {
         let task = live.child("task").await?;
         if let Some(task) = task
             && !number.is_null()
-            && !task.call::<bool>("done", ()).await?
+            && !task.says("done", ()).await?
         {
             give_this(
                 call,

@@ -1,6 +1,12 @@
 //! `persistence.core.context` of Hermes, written by `test-kit/port.py`.
 
-use ferrmes_stdlib::{code, code::*};
+use ferrmes_stdlib::{
+    code,
+    code::{
+        Args, BoxFuture, Each, Flow, Locals, Names, Op, Result, Val, block, call, equal, item, op,
+        ordered, put_item, raised, takes, text, unpack,
+    },
+};
 
 /// `persistence.core.context:_still_canonical`
 fn still_canonical(mut locals: Locals) -> BoxFuture<'static, Result> {
@@ -45,10 +51,7 @@ fn still_canonical(mut locals: Locals) -> BoxFuture<'static, Result> {
                 )
                 .await?
                 {
-                    done_6 = block(async {
-                        return Ok(Flow::Return(Val::Bool(false)));
-                    })
-                    .await;
+                    done_6 = block(async { Ok(Flow::Return(Val::Bool(false))) }).await;
                 }
             }
             match done_6? {
@@ -231,8 +234,7 @@ fn canonical_dir(mut locals: Locals) -> BoxFuture<'static, Result> {
             .await?;
         if !hit.is_none()
             && (equal(world, &item(world, &hit, &Val::Int(0)).await?, &identity).await?)
-        {
-            if world
+            && world
                 .is_true(
                     &call(
                         world,
@@ -242,9 +244,8 @@ fn canonical_dir(mut locals: Locals) -> BoxFuture<'static, Result> {
                     .await?,
                 )
                 .await?
-            {
-                return item(world, &hit, &Val::Int(1)).await;
-            }
+        {
+            return item(world, &hit, &Val::Int(1)).await;
         }
         let resolved = call(
             world,
@@ -275,10 +276,7 @@ fn canonical_dir(mut locals: Locals) -> BoxFuture<'static, Result> {
         if let Err(error_4) = &done_3 {
             let error_4 = error_4.clone();
             if takes(world, &error_4, &world.name("builtins:OSError")?).await? {
-                done_3 = block(async {
-                    return Ok(Flow::Return(resolved.clone()));
-                })
-                .await;
+                done_3 = block(async { Ok(Flow::Return(resolved.clone())) }).await;
             }
         }
         match done_3? {
@@ -442,7 +440,7 @@ fn profile_scope_eq(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?)
         {
-            return Ok(world.name("builtins:NotImplemented")?);
+            return world.name("builtins:NotImplemented");
         }
         Ok(Val::Bool(
             equal(

@@ -160,7 +160,9 @@ pub(super) const RULES: &[Rule] = &[
             let (current, before) = (table.this.given("current"), table.this.given("previous"));
             let current = (current.item(0).await?, current.item(1).await?);
             // Somebody else changed the row since the plugin came. That row stays.
-            if !is_same(&now.0, &current.0).await? || !is_same(&now.1, &current.1).await? {
+            if !is_same(now.0.as_ref(), current.0.as_ref()).await?
+                || !is_same(now.1.as_ref(), current.1.as_ref()).await?
+            {
                 return Ok(false);
             }
             let rows = table.rows(key.scope(), false).await?;
@@ -727,7 +729,7 @@ async fn keys(table: &Live<'_>) -> Done<Vec<Key>> {
     Ok(keys.into_iter().map(Key).collect())
 }
 
-async fn is_same(one: &Option<Live<'_>>, other: &Option<Live<'_>>) -> Done<bool> {
+async fn is_same(one: Option<&Live<'_>>, other: Option<&Live<'_>>) -> Done<bool> {
     match (one, other) {
         (Some(one), Some(other)) => one.same(other).await,
         (one, other) => Ok(one.is_none() && other.is_none()),

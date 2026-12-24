@@ -206,7 +206,9 @@ async fn give_back(this: &Live<'_>) -> Done<()> {
                 continue;
             }
             let is_old = now - entry.value::<f64>(2).await? > longest;
-            if is_old || entries.length().await? as f64 > most {
+            #[expect(clippy::cast_precision_loss, reason = "it counts open chats")]
+            let count = entries.length().await? as f64;
+            if is_old || count > most {
                 let home = entry.item(1).await?;
                 tell(&entries, "__delitem__", [&key]).await?;
                 old.push((other, home));

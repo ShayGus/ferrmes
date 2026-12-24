@@ -330,7 +330,7 @@ async fn quiet_turn(call: &Call, near: &Live<'_>) -> Step<()> {
             Some(value) => agent.set(name, value).await?,
             None => {
                 near.function::<()>("builtins:delattr", (&agent, name))
-                    .await?
+                    .await?;
             }
         }
     }

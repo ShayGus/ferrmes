@@ -102,7 +102,7 @@ pub(super) const RULES: &[Rule] = &[
                 return Ok(false);
             }
             if let Some(task) = own.child("_task").await?
-                && !is_true(&task.call("done", ()).await?)
+                && !task.says("done", ()).await?
             {
                 return Ok(true);
             }

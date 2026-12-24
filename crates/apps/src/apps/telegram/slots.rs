@@ -204,7 +204,7 @@ async fn with_limit<'a>(call: &'a Call, limit: f64, label: &str) -> Done<Option<
         leave().await?;
         return Err(error);
     }
-    if task.call::<bool>("done", ()).await? {
+    if task.says("done", ()).await? {
         return task.make("result", ()).await;
     }
     leave().await?;

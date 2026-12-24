@@ -543,6 +543,7 @@ fn addresses(has_cron: bool) -> Value {
 }
 
 /// The settings of the interface, and everything empty that it holds while it runs.
+#[expect(clippy::too_many_lines, reason = "it is one list of fields")]
 async fn start(this: &Live<'_>) -> Done<()> {
     let config = this.given("config");
     let app = json!(Object::name(api!("Platform.API_SERVER")));
@@ -708,7 +709,7 @@ async fn fire(own: &Live<'_>) -> Done<Value> {
     let begin: f64 = clock.call("time", ()).await?;
     let request = own.given("request");
     let login: String = request.call("headers.get", ("Authorization", "")).await?;
-    let token = login.strip_prefix("Bearer ").map(strip).unwrap_or_default();
+    let token = login.strip_prefix("Bearer ").map_or_default(strip);
     let verify = |name: &str| own.other(&format!("plugins.cron_providers.chronos.verify:{name}"));
     let verifier = verify("get_fire_verifier").make("", ()).await?;
     let mut named = Dictionary::default();

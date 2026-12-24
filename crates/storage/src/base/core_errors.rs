@@ -1,6 +1,12 @@
 //! `persistence.core.errors` of Hermes, written by `test-kit/port.py`.
 
-use ferrmes_stdlib::{code, code::*};
+use ferrmes_stdlib::{
+    code,
+    code::{
+        Args, BoxFuture, Each, Locals, MoreArgs, Names, Result, Val, call, item, list, shown,
+        slice, text,
+    },
+};
 
 /// `persistence.core.errors:NotFound.__init__`
 fn not_found_init(mut locals: Locals) -> BoxFuture<'static, Result> {
@@ -26,7 +32,7 @@ fn not_found_init(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Args::new([{
                     let mut shown_1 = String::new();
                     shown_1 += &shown(world, &entity, ' ', "").await?;
-                    shown_1.push_str(" ");
+                    shown_1.push(' ');
                     shown_1 += &shown(world, &entity_id, 'r', "").await?;
                     shown_1.push_str(" not found in scope");
                     Val::from(shown_1)
@@ -109,7 +115,7 @@ fn conflict_init(mut locals: Locals) -> BoxFuture<'static, Result> {
                     let mut shown_1 = String::new();
                     shown_1.push_str("conflicting concurrent state on ");
                     shown_1 += &shown(world, &entity, ' ', "").await?;
-                    shown_1.push_str(" ");
+                    shown_1.push(' ');
                     shown_1 += &shown(world, &entity_id, 'r', "").await?;
                     Val::from(shown_1)
                 }]),
@@ -149,9 +155,7 @@ fn session_conflict_init(mut locals: Locals) -> BoxFuture<'static, Result> {
             .set(
                 &this,
                 "args",
-                Val::tuple([if !message.is_none() {
-                    message.clone()
-                } else {
+                Val::tuple([if message.is_none() {
                     world
                         .call(
                             &world.get(&this, "default_message").await?,
@@ -163,6 +167,8 @@ fn session_conflict_init(mut locals: Locals) -> BoxFuture<'static, Result> {
                             ),
                         )
                         .await?
+                } else {
+                    message.clone()
                 }]),
             )
             .await?;

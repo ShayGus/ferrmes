@@ -189,7 +189,7 @@ pub(super) async fn end(bot: &Live<'_>, task: &str, state: &str, text: &Value) -
     let Some(future) = entry.item(1).await? else {
         return Ok(false);
     };
-    if future.call("done", ()).await? {
+    if future.says("done", ()).await? {
         return Ok(false);
     }
     set_result(&future, state, text).await?;

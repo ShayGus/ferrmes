@@ -92,7 +92,7 @@ pub(super) const RULES: &[Rule] = &[
     }),
     file!("_standalone_token_from_record", |near, port: Value| async {
         let record: Option<Plain> = own(near, "_read_runtime_record").call("", ()).await?;
-        let record = record.map(|Plain(record)| record).unwrap_or_default();
+        let record = record.map_or_default(|Plain(record)| record);
         let mut hint = String::new();
         if let Some(token) = record.get("token").filter(|token| is_true(token)) {
             let pid = record.get("pid").unwrap_or(&Value::Null);

@@ -33,7 +33,7 @@ pub const RULES: &[Rule] = &[
     function!("bots.desktop.placement:_setting", |call| {
         settings(&near(&call)).await.map(|settings| {
             let kind = settings.get("placement").filter(|kind| is_true(kind));
-            let kind = kind.map(to_text).unwrap_or_default();
+            let kind = kind.map_or_default(to_text);
             let kind = strip(&kind).to_lowercase();
             match kind.as_str() {
                 TERMINAL | GATEWAY => kind,

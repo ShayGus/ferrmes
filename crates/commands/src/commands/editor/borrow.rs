@@ -310,8 +310,7 @@ async fn ask_all(held: &Live<'_>) -> Step<Value> {
     waited?;
     let mut answers = Vec::new();
     for (server, task) in tasks {
-        let is_settled =
-            task.call("done", ()).await? && !task.call::<bool>("cancelled", ()).await?;
+        let is_settled = task.says("done", ()).await? && !task.says("cancelled", ()).await?;
         let error = if is_settled {
             task.make("exception", ()).await?
         } else {

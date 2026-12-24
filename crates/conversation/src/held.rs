@@ -114,15 +114,12 @@ pub fn fill(template: &str, values: &[(&str, &str)]) -> String {
             let after = after.strip_prefix(name)?.strip_prefix('}')?;
             Some((after, value))
         });
-        match known {
-            Some((after, value)) => {
-                text.push_str(value);
-                rest = after;
-            }
-            None => {
-                text.push('{');
-                rest = after;
-            }
+        if let Some((after, value)) = known {
+            text.push_str(value);
+            rest = after;
+        } else {
+            text.push('{');
+            rest = after;
         }
     }
     text.push_str(rest);

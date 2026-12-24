@@ -178,7 +178,7 @@ pub(super) const RULES: &[Rule] = &[
     }),
     inner!(FINISHED, |call| async {
         let done = Live::argument(call, "done");
-        if !done.call::<bool>("cancelled", ()).await? {
+        if !done.says("cancelled", ()).await? {
             // A look at the error, or Python writes a warning about it.
             done.make("exception", ()).await?;
         }

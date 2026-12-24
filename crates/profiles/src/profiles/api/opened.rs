@@ -69,12 +69,11 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         let mut args = vec![given("self.atomically"), given("fn")];
         args.extend(each_of(&this.given("args")).await?);
         let named = all_of(call, "kwargs").await?.into();
-        match this.child("_drain_gate").await? {
-            Some(gate) => gate.make_named("to_thread", args, named).await,
-            None => {
-                let run = this.other("gateway.platforms.api_server_drain:to_thread");
-                run.make_named("", args, named).await
-            }
+        if let Some(gate) = this.child("_drain_gate").await? {
+            gate.make_named("to_thread", args, named).await
+        } else {
+            let run = this.other("gateway.platforms.api_server_drain:to_thread");
+            run.make_named("", args, named).await
         }
     }),
     flow!(answers!("ResponseStore.close"), |call| async {

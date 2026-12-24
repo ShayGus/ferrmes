@@ -118,7 +118,7 @@ pub(super) const RULES: &[Rule] = &[
                 Err(error) if crate::step::is_a(&near, &error, &["builtins:OSError"]).await? => Vec::new(),
                 Err(error) => return Err(error),
             };
-            let now = now.map_or_else(seconds, |now| now);
+            let now = now.unwrap_or_else(seconds);
             let is_old = |path: &AnyPath| {
                 fs::metadata(&path.0).is_ok_and(|facts| {
                     let changed = facts.modified().map_or(0.0, since_start);

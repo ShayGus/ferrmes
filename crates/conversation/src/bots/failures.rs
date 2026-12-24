@@ -44,7 +44,7 @@ pub const RULES: &[Rule] = &[
         &[],
         |call, text: Value| {
             let text = Some(text).filter(is_true);
-            reason_of(&text.as_ref().map(str_of).unwrap_or_default())
+            reason_of(&text.as_ref().map_or_default(str_of))
         }
     ),
 ];
