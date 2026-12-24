@@ -17,6 +17,8 @@ use tokio::{
     time::sleep,
 };
 
+mod extensions;
+
 const OK: &str = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
 
 /// Reads one request. `None` is a connection without one more.

@@ -25,12 +25,13 @@ A function that another function made has `<locals>` in its name, and many funct
 has copies of the functions of the other modules.
 
 The script imports all modules two times, with another home and another environment. What is different then depends on
-the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, and for another value the file has
+the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, one of Hermes itself with `$HERMES`, and for another value the file has
 `{"$changes": place}`: Rust has to make it itself.
 """
 import argparse
 import asyncio
 import collections
+import contextlib
 import contextvars
 import dataclasses
 import enum
@@ -50,22 +51,69 @@ import types
 import weakref
 from pathlib import Path, PurePath
 
+import pieces
+
 KIT = Path(__file__).resolve().parent
-HERMES, PYTHON, TARGET = KIT / "hermes", KIT / "venv/bin/python", KIT.parent / "crates/objects/src/hermes.json"
+HERMES, PYTHON, TARGET = (KIT / "hermes").resolve(), KIT / "venv/bin/python", KIT.parent / "crates/objects/src/hermes.json"
 FOLDERS = ("gateway", "tui_gateway", "plugins/platforms")
+# The helpers that the gateway shares with the agent. See `helpers`.
+HELPERS = frozenset("""
+    agent.async_utils agent.deadline agent.estop agent.file_safety agent.i18n agent.i18n_languages
+    agent.interrupt_compat agent.monitoring.gateway_health agent.monitoring.gateway_health_export agent.proxy_bypass
+    agent.redact agent.redact_phone_policy agent.retry_utils agent.runtime_cwd agent.runtime_scope
+    agent.safe_worker_policy agent.secret_scope hermes_cli._startup_fast hermes_cli._subprocess_compat
+    hermes_cli.active_sessions hermes_cli.approval_mode hermes_cli.cli_config_load hermes_cli.config
+    hermes_cli.config_backend hermes_cli.config_backend_selection hermes_cli.config_backups
+    hermes_cli.config_credential_values hermes_cli.config_effective hermes_cli.config_env_refs hermes_cli.config_home
+    hermes_cli.config_migrations hermes_cli.config_providers hermes_cli.config_read_errors hermes_cli.config_schema
+    hermes_cli.config_secret_display hermes_cli.config_store hermes_cli.config_strict_read hermes_cli.dotenv_parser
+    hermes_cli.env_loader hermes_cli.gateway hermes_cli.gateway_client hermes_cli.gateway_lock_repair
+    hermes_cli.gateway_migrate hermes_cli.gateway_migrate_guards hermes_cli.gateway_multiplex_mode
+    hermes_cli.gateway_multiplex_served hermes_cli.gateway_runtime hermes_cli.gateway_runtime_attach
+    hermes_cli.gateway_runtime_discovery hermes_cli.gateway_runtime_multiplex hermes_cli.home_data_layout
+    hermes_cli.home_layout hermes_cli.install_identity hermes_cli.isolated_scope hermes_cli.lifecycle
+    hermes_cli.managed_scope hermes_cli.mem_trim hermes_cli.process_identity hermes_cli.profile_channels
+    hermes_cli.profile_env hermes_cli.profiles hermes_cli.profiles_run_elsewhere hermes_cli.reasoning_persistent
+    hermes_cli.resource_limits hermes_cli.runtime_readiness hermes_cli.secret_snapshot hermes_cli.security_advisories
+    hermes_cli.security_audit_startup hermes_cli.status_report hermes_cli.timefmt hermes_cli.update_lock
+    hermes_cli.update_proxy_env hermes_cli.version_info hermes_constants hermes_dir_acl hermes_logging
+    hermes_platform.declaration hermes_platform.host.facts hermes_platform.resolver.core hermes_platform.resolver.git
+    hermes_scope hermes_startup_watchdog hermes_state_loop_guard hermes_time hermes_yaml pm.environments_adopt
+    pm.extras pm.filesystem pm.paths process_identity session_keys storage_errors storage_limits storage_space
+    storage_user_copy terminal_backends.config terminal_backends.credential_files terminal_backends.env_passthrough
+    terminal_backends.hosted_scope terminal_backends.local terminal_backends.local_env_policy
+    terminal_backends.path_utils terminal_backends.terminal_scope utils utils.atomic_rename utils.env utils.files
+    utils.text utils.urls
+""".split())
 KINDS = {inspect.Parameter.POSITIONAL_ONLY: "/", inspect.Parameter.POSITIONAL_OR_KEYWORD: "", inspect.Parameter.VAR_POSITIONAL: "*",
          inspect.Parameter.KEYWORD_ONLY: "=", inspect.Parameter.VAR_KEYWORD: "**"}
 PLAIN = (type(None), bool, int, float, str)
+
+
+@functools.cache
+def helpers():
+    """The modules of `HELPERS` that Rust has with all their functions. Until then a module stays in the Python program with
+    its values, because the store would not find its other functions."""
+    done = pieces.in_rust()
+
+    def is_done(module):
+        path = HERMES / (module.replace(".", "/") + ".py")
+        names = pieces.functions(path if path.exists() else path.with_suffix("") / "__init__.py")
+        return names and done.issuperset(f"{module}:{name}" for name in names)
+
+    return frozenset(filter(is_done, HELPERS))
 
 
 def modules():
     for folder in FOLDERS:
         for path in sorted((HERMES / folder).rglob("*.py")):
             yield path.relative_to(HERMES).as_posix().removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+    yield from sorted(helpers())
 
 
 def is_ours(name):
-    return (name or "").startswith(("gateway.", "tui_gateway.", "plugins.platforms.")) or name in ("gateway", "tui_gateway")
+    return ((name or "").startswith(("gateway.", "tui_gateway.", "plugins.platforms."))
+            or name in ("gateway", "tui_gateway") or name in helpers())
 
 
 @functools.cache
@@ -124,7 +172,12 @@ class Snapshot:
         if isinstance(value, (types.FunctionType, functools._lru_cache_wrapper)):
             return self.function(value)
         if isinstance(value, (types.BuiltinFunctionType, types.MethodDescriptorType, types.WrapperDescriptorType)):
-            return {"$fn": f"{getattr(value, '__module__', None) or 'builtins'}:{value.__qualname__}"}
+            owner = getattr(value, "__self__", None)
+            if owner is None or isinstance(owner, types.ModuleType):
+                return {"$fn": f"{getattr(value, '__module__', None) or 'builtins'}:{value.__qualname__}"}
+            if isinstance(owner, type):
+                return {"$fn": f"{owner.__module__}:{value.__qualname__}"}
+            return {"$method": value.__name__, "of": self.value(owner)}
         if kind is types.MethodType:
             return {"$method": value.__func__.__name__, "of": self.value(value.__self__)}
         if getattr(value, "__module__", None) == "typing" or kind.__module__ == "typing" or isinstance(value, (types.GenericAlias, types.UnionType)):
@@ -159,9 +212,9 @@ class Snapshot:
         if isinstance(value, logging.Logger):
             return {"make": "logging:getLogger", "args": [value.name]}
         if kind is contextvars.ContextVar:
-            empty = object()
-            default = contextvars.Context().run(value.get, empty)
-            named = {} if default is empty else {"default": self.value(default)}
+            named = {}
+            with contextlib.suppress(LookupError):  # `get(other)` would not give the default of the variable
+                named["default"] = self.value(contextvars.Context().run(value.get))
             return {"make": "contextvars:ContextVar", "args": [value.name], "named": named}
         if kind is object:
             return {"make": "builtins:object", "args": []}
@@ -323,7 +376,7 @@ class Snapshot:
                        "__abstractmethods__", "_abc_impl", "__dataclass_fields__", "__dataclass_params__", "__match_args__",
                        "__classdictcell__", "__conditional_annotations__"):
                 continue
-            if isinstance(value, enum.Enum) and issubclass(cls, enum.Enum) or issubclass(cls, enum.Enum) and key.startswith(("_", "__")) and not isinstance(value, types.FunctionType):
+            if isinstance(value, enum.Enum) and issubclass(cls, enum.Enum) or issubclass(cls, enum.Enum) and key.startswith("_") and not isinstance(value, (types.FunctionType, classmethod, staticmethod, property)):
                 continue
             if isinstance(value, (types.MemberDescriptorType, types.GetSetDescriptorType)) or type(value).__name__ == "_tuplegetter":
                 continue
@@ -367,7 +420,9 @@ class Snapshot:
 def run(folder, user):
     home = Path(folder) / user
     home.mkdir()
-    environment = {"PATH": f"/usr/bin:/bin:/{user}", "HOME": str(home), "HERMES_HOME": str(home / ".hermes"), "USER": user, "LANG": "C.UTF-8",
+    # The path of a program is another one in each run, so Rust looks for it.
+    programs = {"ada": "/usr/bin:/bin", "bob": "/bin:/usr/bin"}[user]
+    environment = {"PATH": programs, "HOME": str(home), "HERMES_HOME": str(home / ".hermes"), "USER": user, "LANG": "C.UTF-8",
                    "PYTHONHASHSEED": "0", "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(home)}
     code = f"import sys; sys.argv = ['hermes']; sys.path.insert(0, {str(KIT)!r}); import snapshot; snapshot.write()"
     subprocess.run([PYTHON, "-c", code], env=environment, cwd=home, check=True)
@@ -389,6 +444,8 @@ def joined(one, other, path, changes):
         return {key: joined(value, other[key], f"{path}/{key}", changes) for key, value in one.items()}
     if isinstance(one, list) and len(one) == len(other):
         return [joined(a, b, f"{path}/{number}", changes) for number, (a, b) in enumerate(zip(one, other))]
+    if isinstance(one, str) and one == other:
+        return re.sub(rf"^{re.escape(str(HERMES))}(?=/|$)", "$HERMES", one)
     if one != other:
         for folder, word in ((".hermes", "$HERMES_HOME"), ("", "$HOME")):
             if isinstance(one, str) and (text := in_home(one, "ada", folder, word)) == in_home(other, "bob", folder, word):

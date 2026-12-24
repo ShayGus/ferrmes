@@ -8,7 +8,6 @@ use std::{
 use ferrmes_objects::{Args, Error, Names, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
 use indexmap::IndexMap;
-use serde_json::Value;
 
 use crate::{content::Content, events::Event};
 
@@ -51,16 +50,6 @@ impl Member {
         }
     }
 
-    /// A person of the list of all people who are in a room.
-    fn joined(member: &Value) -> Self {
-        let text = |name: &str| Some(member[name].as_str().unwrap_or_default().to_owned());
-        Self {
-            membership: "join".to_owned(),
-            name: text("display_name"),
-            picture: text("avatar_url"),
-        }
-    }
-
     fn is_near(&self) -> bool {
         ["join", "invite"].contains(&self.membership.as_str())
     }
@@ -84,8 +73,6 @@ impl Object for Member {
 #[derive(Default)]
 struct Room {
     members: IndexMap<String, Member>,
-    /// The list has all people of the room.
-    is_full: bool,
     /// The content of `m.room.encryption`, once it is known.
     encryption: Option<Arc<Content>>,
 }
@@ -131,24 +118,6 @@ impl Rooms {
         });
     }
 
-    /// The list of all people who are in a room, from the server.
-    pub(crate) fn set_joined(&self, room: &str, joined: &serde_json::Map<String, Value>) {
-        self.change(room, |room| {
-            room.members.retain(|_, member| member.membership != "join");
-            for (person, member) in joined {
-                room.members.insert(person.clone(), Member::joined(member));
-            }
-            room.is_full = true;
-        });
-    }
-
-    /// The people who are in a room or have an invitation, when all of them are known.
-    pub(crate) fn all_members(&self, room: &str) -> Option<Vec<String>> {
-        let rooms = self.lock();
-        let room = rooms.get(room).filter(|room| room.is_full)?;
-        Some(near(room))
-    }
-
     pub(crate) fn encryption(&self, room: &str) -> Option<Arc<Content>> {
         self.lock().get(room)?.encryption.clone()
     }
@@ -168,7 +137,6 @@ impl Object for Rooms {
         [
             "get_member",
             "get_members",
-            "has_full_member_list",
             "is_encrypted",
             "get_encryption_info",
             "set_encryption_info",
@@ -200,7 +168,6 @@ impl Object for Rooms {
                     .map_or_default(near)
                     .into_iter()
                     .collect(),
-                "has_full_member_list" => self.all_members(&room).is_some().into(),
                 // `None` means that nobody asked the server yet.
                 "is_encrypted" => match self.encryption(&room) {
                     Some(_) => true.into(),

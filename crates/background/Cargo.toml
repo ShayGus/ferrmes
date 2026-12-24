@@ -1,0 +1,29 @@
+[package]
+name = "ferrmes-background"
+description = "A part of ferrmes. What the gateway does again and again without a message: timed jobs, boards and counters."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-base.workspace = true
+ferrmes-access.workspace = true
+chrono.workspace = true
+croner.workspace = true
+fastrand.workspace = true
+jiff.workspace = true
+regex.workspace = true
+rusqlite.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true

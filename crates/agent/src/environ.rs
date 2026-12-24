@@ -1,11 +1,20 @@
 //! The environment, which is the same in both programs. The start of the `hermes` command in Python changes it too.
+//! Also the few variables of modules that say which profile the process is for. Only Rust changes these.
 
 use std::{collections::HashMap, sync::Mutex};
 
+use ferrmes_objects::World;
 use ferrmes_stdlib::environ;
 use serde_json::{Map, Value};
 
 use crate::objects::lock;
+
+/// The variables of modules, and what they are when Python starts.
+const GLOBALS: [(&str, Value); 3] = [
+    ("agent.secret_scope:_AUTO_PINNED_HOME", Value::Null),
+    ("agent.secret_scope:_MULTIPLEX_ACTIVE", Value::Bool(false)),
+    ("hermes_constants:_PINNED_PROCESS_HERMES_HOME", Value::Null),
+];
 
 /// The variables as Python knows them.
 pub(crate) struct Environ(Mutex<Known>);
@@ -14,6 +23,7 @@ struct Known {
     values: HashMap<String, String>,
     /// The number of changes in Rust until now.
     changes: u64,
+    globals: [(&'static str, Value); GLOBALS.len()],
 }
 
 impl Environ {
@@ -22,7 +32,21 @@ impl Environ {
         Self(Mutex::new(Known {
             changes: environ::changes(),
             values: environ::all().into_iter().collect(),
+            globals: GLOBALS,
         }))
+    }
+
+    /// The variables of modules that Rust changed since the last time.
+    pub(crate) fn globals(&self, world: &World) -> Map<String, Value> {
+        let mut news = Map::new();
+        for (name, known) in &mut lock(&self.0).globals {
+            let value = world.name(name).ok().and_then(|value| value.to_json());
+            if let Some(value) = value.filter(|value| value != known) {
+                news.insert((*name).to_owned(), value.clone());
+                *known = value;
+            }
+        }
+        news
     }
 
     /// What Rust changed since the last time.
@@ -40,10 +64,8 @@ impl Environ {
                 news.insert(name.clone(), value.as_str().into());
             }
         }
-        *known = Known {
-            values: now,
-            changes,
-        };
+        known.values = now;
+        known.changes = changes;
         news
     }
 

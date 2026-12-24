@@ -72,35 +72,35 @@ macro_rules! errors {
     };
 }
 
-const AIOHTTP: Names = errors! { "aiohttp":
+const AIOHTTP: Names = errors! { "aiohttp.client_exceptions":
     "ClientError" of "builtins:Exception";
-    "ClientResponseError" of "aiohttp:ClientError";
-    "ContentTypeError" of "aiohttp:ClientResponseError";
-    "WSServerHandshakeError" of "aiohttp:ClientResponseError";
-    "ClientHttpProxyError" of "aiohttp:ClientResponseError";
-    "TooManyRedirects" of "aiohttp:ClientResponseError";
-    "ClientConnectionError" of "aiohttp:ClientError";
-    "ClientConnectionResetError" of "aiohttp:ClientConnectionError", "builtins:ConnectionResetError";
-    "ClientOSError" of "aiohttp:ClientConnectionError", "builtins:OSError";
-    "ClientConnectorError" of "aiohttp:ClientOSError";
-    "ClientConnectorDNSError" of "aiohttp:ClientConnectorError";
-    "ClientProxyConnectionError" of "aiohttp:ClientConnectorError";
-    "ServerConnectionError" of "aiohttp:ClientConnectionError";
-    "ServerDisconnectedError" of "aiohttp:ServerConnectionError";
-    "ServerTimeoutError" of "aiohttp:ServerConnectionError", "builtins:TimeoutError";
-    "ConnectionTimeoutError" of "aiohttp:ServerTimeoutError";
-    "SocketTimeoutError" of "aiohttp:ServerTimeoutError";
-    "ClientPayloadError" of "aiohttp:ClientError";
-    "InvalidURL" of "aiohttp:ClientError", "builtins:ValueError";
-    "InvalidUrlClientError" of "aiohttp:InvalidURL";
-    "NonHttpUrlClientError" of "aiohttp:ClientError";
-    "ClientSSLError" of "aiohttp:ClientConnectorError";
-    "ClientConnectorSSLError" of "aiohttp:ClientSSLError", "ssl:SSLError";
-    "ClientConnectorCertificateError" of "aiohttp:ClientSSLError", "ssl:CertificateError";
+    "ClientResponseError" of "aiohttp.client_exceptions:ClientError";
+    "ContentTypeError" of "aiohttp.client_exceptions:ClientResponseError";
+    "WSServerHandshakeError" of "aiohttp.client_exceptions:ClientResponseError";
+    "ClientHttpProxyError" of "aiohttp.client_exceptions:ClientResponseError";
+    "TooManyRedirects" of "aiohttp.client_exceptions:ClientResponseError";
+    "ClientConnectionError" of "aiohttp.client_exceptions:ClientError";
+    "ClientConnectionResetError" of "aiohttp.client_exceptions:ClientConnectionError", "builtins:ConnectionResetError";
+    "ClientOSError" of "aiohttp.client_exceptions:ClientConnectionError", "builtins:OSError";
+    "ClientConnectorError" of "aiohttp.client_exceptions:ClientOSError";
+    "ClientConnectorDNSError" of "aiohttp.client_exceptions:ClientConnectorError";
+    "ClientProxyConnectionError" of "aiohttp.client_exceptions:ClientConnectorError";
+    "ServerConnectionError" of "aiohttp.client_exceptions:ClientConnectionError";
+    "ServerDisconnectedError" of "aiohttp.client_exceptions:ServerConnectionError";
+    "ServerTimeoutError" of "aiohttp.client_exceptions:ServerConnectionError", "builtins:TimeoutError";
+    "ConnectionTimeoutError" of "aiohttp.client_exceptions:ServerTimeoutError";
+    "SocketTimeoutError" of "aiohttp.client_exceptions:ServerTimeoutError";
+    "ClientPayloadError" of "aiohttp.client_exceptions:ClientError";
+    "InvalidURL" of "aiohttp.client_exceptions:ClientError", "builtins:ValueError";
+    "InvalidUrlClientError" of "aiohttp.client_exceptions:InvalidURL";
+    "NonHttpUrlClientError" of "aiohttp.client_exceptions:ClientError";
+    "ClientSSLError" of "aiohttp.client_exceptions:ClientConnectorError";
+    "ClientConnectorSSLError" of "aiohttp.client_exceptions:ClientSSLError", "ssl:SSLError";
+    "ClientConnectorCertificateError" of "aiohttp.client_exceptions:ClientSSLError", "ssl:SSLCertVerificationError";
     "WSMessageTypeError" of "builtins:TypeError";
 };
 
-const SOCKS: Names = errors! { "aiohttp_socks":
+const SOCKS: Names = errors! { "aiohttp_socks._errors":
     "ProxyError" of "builtins:Exception";
     "ProxyConnectionError" of "builtins:OSError";
     "ProxyTimeoutError" of "builtins:TimeoutError";
@@ -160,8 +160,6 @@ const WEBSOCKETS: Names = errors! { "websockets.exceptions":
 const SSL: Names = errors! { "ssl":
     "SSLError" of "builtins:OSError";
     "SSLCertVerificationError" of "ssl:SSLError", "builtins:ValueError";
-    // The same class with its old name.
-    "CertificateError" of "ssl:SSLCertVerificationError";
     "SSLEOFError" of "ssl:SSLError";
     "SSLZeroReturnError" of "ssl:SSLError";
 };

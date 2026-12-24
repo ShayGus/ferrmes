@@ -13,9 +13,10 @@ use rustix::{
     io::Errno,
 };
 
+use ferrmes_objects::codec::Codec;
+
 use crate::{
     arguments::class_name,
-    codec::Codec,
     descriptors::{self, Descriptor},
     errors::InPython,
     forms::apart,
@@ -843,6 +844,24 @@ impl Options {
             (false, false) => "rb",
         };
         Self::new(mode, encoding, errors, None)
+    }
+
+    /// `bufsize` of `subprocess.Popen`.
+    pub(crate) const fn buffer(&mut self, has_lines: bool, is_unbuffered: bool) {
+        self.has_lines = has_lines;
+        self.is_unbuffered = is_unbuffered;
+    }
+
+    /// The text of all bytes of a file.
+    pub(crate) fn read(&self, bytes: &[u8]) -> Result<String> {
+        let form = self.form.as_ref();
+        form.map_or_else(|| Ok(String::new()), |form| form.read(bytes))
+    }
+
+    /// The bytes of a text.
+    pub(crate) fn write(&self, text: &str) -> Result<Vec<u8>> {
+        let form = self.form.as_ref();
+        form.map_or_else(|| Ok(text.into()), |form| form.write(text))
     }
 }
 

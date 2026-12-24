@@ -70,6 +70,12 @@ fn unset() -> Value {
     json!({"$unset": true})
 }
 
+/// The variable that both programs have with this name.
+pub(crate) fn variable(name: &str, world: &World) -> Option<Arc<Variable>> {
+    let (_, place) = names::VARIABLES.iter().find(|(known, _)| *known == name)?;
+    world.name(place).ok()?.as_object::<Variable>()
+}
+
 impl Contexts {
     pub(crate) fn new() -> Self {
         Self {
@@ -226,11 +232,7 @@ impl Contexts {
         world: &World,
     ) {
         for (name, value) in news.variables {
-            let place = names::VARIABLES.iter().find(|(known, _)| *known == name);
-            let Some(variable) = place
-                .and_then(|(_, place)| world.name(place).ok())
-                .and_then(|variable| variable.as_object::<Variable>())
-            else {
+            let Some(variable) = variable(&name, world) else {
                 continue;
             };
             if let Some(known) = number

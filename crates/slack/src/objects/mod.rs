@@ -39,18 +39,25 @@ pub static NAMES: Names = &[
         Native::Error(&["builtins:Exception"]),
     ),
     (
-        "slack_bolt.async_app:AsyncApp",
+        bot::APP,
         Native::Class {
             bases: &[],
             make: |args, world| Box::pin(bot::Bot::make(args, world)),
         },
     ),
+    ("slack_bolt.async_app:AsyncApp", Native::Same(bot::APP)),
     (
-        "slack_bolt.adapter.socket_mode.async_handler:AsyncSocketModeHandler",
+        bot::HANDLER,
         Native::Class {
-            bases: &[],
+            bases: &[
+                "slack_bolt.adapter.socket_mode.async_base_handler:AsyncBaseSocketModeHandler",
+            ],
             make: |args, _| Box::pin(async move { bot::Handler::make(&args) }),
         },
+    ),
+    (
+        "slack_bolt.adapter.socket_mode.async_handler:AsyncSocketModeHandler",
+        Native::Same(bot::HANDLER),
     ),
 ];
 

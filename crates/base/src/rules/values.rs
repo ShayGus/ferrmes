@@ -13,6 +13,8 @@ use uuid::Uuid;
 
 use crate::python::{self, is_exact, str_of};
 
+use super::HermesError;
+
 /// The end of the names of [`NEW`] and its like. Nobody outside of this process knows it. So a JSON text from outside
 /// that goes through Rust cannot make Python call a function.
 pub static SECRET: LazyLock<String> = LazyLock::new(|| format!(" {}", Uuid::new_v4().simple()));
@@ -298,6 +300,53 @@ impl Serialize for PlainRef<'_> {
             }
             other => other.serialize(to),
         }
+    }
+}
+
+/// A value of Python for a JSON text, as `json.dumps` reads it: a tuple is a list, a member of an enumeration is its
+/// value, and each key is a text. `json.dumps` refuses all other values that JSON does not have.
+pub fn dumped(value: Value) -> Result<Value, HermesError> {
+    let refused = |class: &str| {
+        let class = class.rsplit([':', '.']).next().unwrap_or_default();
+        let text = format!("Object of type {class} is not JSON serializable");
+        HermesError::new("builtins:TypeError", text)
+    };
+    match value {
+        Value::Array(items) => items.into_iter().map(dumped).collect(),
+        Value::Object(content) => {
+            let Some(tag) = content.keys().next().filter(|tag| tag.starts_with('$')) else {
+                let parts = content
+                    .into_iter()
+                    .map(|(key, value)| Ok((key, dumped(value)?)));
+                return parts
+                    .collect::<Result<Map<_, _>, HermesError>>()
+                    .map(Value::Object);
+            };
+            match (tag.as_str(), &content[tag]) {
+                ("$tuple", Value::Array(items)) => items.iter().cloned().map(dumped).collect(),
+                ("$map", Value::Array(pairs)) => {
+                    let pairs = pairs.iter().map(|pair| {
+                        let key = match dumped(pair[0].clone())? {
+                            Value::String(key) => key,
+                            Value::Null => "null".to_owned(),
+                            Value::Bool(key) => key.to_string(),
+                            key @ Value::Number(_) => str_of(&key),
+                            _ => return Err(refused("tuple")),
+                        };
+                        Ok((key, dumped(pair[1].clone())?))
+                    });
+                    pairs.collect::<Result<Map<_, _>, _>>().map(Value::Object)
+                }
+                ("$enum", _) => dumped(content["v"].clone()),
+                ("$", class) => Err(refused(class.as_str().unwrap_or_default())),
+                ("$time", _) => Err(refused("datetime")),
+                ("$path", _) => Err(refused("PosixPath")),
+                ("$bytes", _) => Err(refused("bytes")),
+                ("$set", _) => Err(refused("set")),
+                _ => Err(refused("object")),
+            }
+        }
+        other => Ok(other),
     }
 }
 

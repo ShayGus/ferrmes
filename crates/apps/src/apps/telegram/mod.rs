@@ -50,6 +50,8 @@ mod routes;
 mod send;
 mod sent;
 mod settings;
+mod setup;
+mod slots;
 mod stars;
 mod start;
 mod state;
@@ -115,6 +117,8 @@ pub static RULES: &[&[Rule]] = &[
     routes::RULES,
     send::RULES,
     settings::RULES,
+    setup::RULES,
+    slots::RULES,
     start::RULES,
     state::RULES,
     stop::RULES,
