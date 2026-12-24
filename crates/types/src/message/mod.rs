@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use crate::{
     JsonObject, MessageId, MessageUid, PlatformMessageId, Timestamp, ToolCallId, ToolCallUid,
-    UnusualValues,
+    UnusualValues, Wtf8Buf,
 };
 
 pub use assistant::{AssistantMessage, ProviderJson, Reasoning, ToolCall};
@@ -178,7 +178,7 @@ pub struct BatchMessage {
     /// The links that the caller already knows. The store makes the missing ones.
     pub links: MessageLinks,
     /// What the message says about the use of data. The database has it in the display metadata.
-    pub data_use: Vec<String>,
+    pub data_use: Vec<Wtf8Buf>,
 }
 
 impl<T: Into<NewMessage>> From<T> for BatchMessage {

@@ -645,5 +645,9 @@
   {"append": {"chat": "s", "message": {"role": "user", "content": "bad id", "message_uid": {"$json": "\"\\ud800\""}}}},
   {"append_batch": {"chat": "s", "messages": [{"role": "tool", "content": "bad reply", "tool_call_uid": {"$json": "\"\\ud800\""}}]}},
   {"append_batch": {"chat": "s", "messages": [{"role": "assistant", "content": "call", "tool_calls": [{"id": "z"}], "tool_call_uids": {"$json": "{\"z\": \"\\ud800\"}"}}, {"role": "tool", "tool_call_id": "z", "content": "paired reply"}]}}
+ ]},
+ {"name": "data use keeps a surrogate half in display metadata", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append_batch": {"chat": "s", "messages": [{"role": "assistant", "content": "answer", "timestamp": 1.0, "data_use": {"$json": "[\"\\ud800\"]"}}]}}
  ]}
 ]

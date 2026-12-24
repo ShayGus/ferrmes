@@ -174,8 +174,7 @@ struct MessageStep {
     display_kind: Option<String>,
     display_metadata: Option<Given>,
     message_uid: Option<Given>,
-    #[serde(default)]
-    data_use: Vec<String>,
+    data_use: Option<Given>,
     absorbed_message_uids: Option<Given>,
     tool_call_uids: Option<Given>,
     tool_call_uid: Option<Given>,
@@ -241,7 +240,15 @@ impl MessageStep {
                     .tool_call_uid
                     .and_then(|uid| ToolCallUid::new(uid.json().to_text()?).ok()),
             },
-            data_use: self.data_use,
+            data_use: self.data_use.map_or_else(Vec::new, |values| {
+                values
+                    .json()
+                    .to_items()
+                    .unwrap()
+                    .iter()
+                    .map(|value| value.to_text().unwrap())
+                    .collect()
+            }),
         }
     }
 }

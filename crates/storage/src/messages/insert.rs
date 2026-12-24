@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use ferrmes_types::{
     Effect, Json, MessageDetails, MessageId, MessageLinks, MessageUid, PlatformMessageId,
-    ProviderJson, Reasoning, SessionId, Timestamp, ToolCall, Wtf8,
+    ProviderJson, Reasoning, SessionId, Timestamp, ToolCall, Wtf8, Wtf8Buf,
 };
 use rusqlite::{Transaction, ffi, named_params};
 
@@ -23,7 +23,7 @@ pub(super) struct NewRow<'a> {
     pub(super) session: &'a SessionId,
     pub(super) fields: Fields<'a>,
     pub(super) details: &'a MessageDetails,
-    pub(super) data_use: &'a [String],
+    pub(super) data_use: &'a [Wtf8Buf],
     pub(super) timestamp: Timestamp,
     pub(super) uid: &'a MessageUid,
     pub(super) links: &'a MessageLinks,
@@ -95,7 +95,7 @@ impl NewRow<'_> {
     fn display_metadata(&self) -> Option<Json> {
         let mut metadata = Cow::Borrowed(&self.details.display_metadata);
         if !self.data_use.is_empty() {
-            let data_use = self.data_use.iter().map(|text| Json::from(text.as_str()));
+            let data_use = self.data_use.iter().map(|text| Json::from(&**text));
             metadata.to_mut().insert(DATA_USE, data_use.collect());
         }
         json::object_if_any(&metadata)
@@ -111,6 +111,7 @@ fn take_own_place(tx: &Transaction<'_>, id: i64) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// Python’s `sqlite3` rejects lone surrogate halves in `SQLite` text.
 fn sql_text(text: &Wtf8) -> Result<&str, StoreError> {
     text.as_str().map_err(|_| StoreError::HalfCharacter)
 }

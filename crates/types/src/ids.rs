@@ -38,24 +38,7 @@ macro_rules! non_empty_ids {
                 Self::new(text)
             }
         }
-
-        non_empty_ids!(@extra $name, $access);
     )*};
-    (@extra $name:ident, as_str) => {
-        impl fmt::Display for $name {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str(&self.0)
-            }
-        }
-    };
-    (@extra $name:ident, as_wtf8) => {
-        impl $name {
-            #[must_use]
-            pub fn random() -> Self {
-                Self(Uuid::new_v4().simple().to_string().into())
-            }
-        }
-    };
 }
 
 non_empty_ids! {
@@ -74,6 +57,26 @@ non_empty_ids! {
     MessageUid,
     /// The id of a tool call that stays the same. Two calls never share one, unlike a [`ToolCallId`].
     ToolCallUid,
+}
+
+impl fmt::Display for SessionId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl MessageUid {
+    #[must_use]
+    pub fn random() -> Self {
+        Self(Uuid::new_v4().simple().to_string().into())
+    }
+}
+
+impl ToolCallUid {
+    #[must_use]
+    pub fn random() -> Self {
+        Self(Uuid::new_v4().simple().to_string().into())
+    }
 }
 
 /// The id that a model provider gave to a tool call. A provider can use it again for a later call, or leave it empty.
