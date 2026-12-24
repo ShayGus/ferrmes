@@ -3,7 +3,7 @@
 use serde::de::IgnoredAny;
 use serde_json::{Map, Value, json};
 
-use super::{HERE, cards::say, settings::is_closed};
+use super::{HERE, cards::say};
 use crate::{
     apps::text::text_of,
     commands::{
