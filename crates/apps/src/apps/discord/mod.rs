@@ -3,12 +3,14 @@
 mod access;
 mod alerts;
 mod bridge;
+mod call;
 mod cards;
 mod connect;
 mod context;
 mod events;
 mod files;
 mod gates;
+mod grok;
 mod inbound;
 mod life;
 mod missed;
@@ -19,6 +21,7 @@ mod send;
 mod settings;
 mod signs;
 mod slash;
+mod speak;
 mod state;
 mod sync;
 mod tasks;
@@ -43,12 +46,14 @@ pub static RULES: &[&[Rule]] = &[
     access::RULES,
     alerts::RULES,
     bridge::RULES,
+    call::RULES,
     cards::RULES,
     connect::RULES,
     context::RULES,
     events::RULES,
     files::RULES,
     gates::RULES,
+    grok::RULES,
     inbound::RULES,
     life::RULES,
     missed::RULES,
@@ -59,6 +64,7 @@ pub static RULES: &[&[Rule]] = &[
     settings::RULES,
     signs::RULES,
     slash::RULES,
+    speak::RULES,
     state::RULES,
     sync::RULES,
     threads::RULES,

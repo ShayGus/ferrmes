@@ -430,7 +430,7 @@ impl Object for Requests {
 struct Line(Arc<Link>);
 
 /// `time.perf_counter()` of Python for a moment of this program.
-fn counter(at: tokio::time::Instant) -> f64 {
+pub(super) fn counter(at: tokio::time::Instant) -> f64 {
     let now = clock_gettime(ClockId::Monotonic);
     let now = Duration::try_from(now).unwrap_or_default();
     now.saturating_sub(at.elapsed()).as_secs_f64()

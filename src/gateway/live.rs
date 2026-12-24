@@ -15,13 +15,14 @@ use super::{GatewayProblem, pieces};
 
 /// The store with all functions of Rust.
 pub(super) fn world() -> World {
-    World::with_rules(names(), pieces::all(), environ::get)
+    World::with_rules(names(), pieces::with_helpers(), environ::get)
 }
 
 fn names() -> impl Iterator<Item = Names> {
     [
         CONTEXT_NAMES,
         ferrmes_agent::NAMES,
+        ferrmes_email::NAMES,
         ferrmes_slack::objects::NAMES,
         ferrmes_telegram::live::NAMES,
     ]
@@ -30,6 +31,8 @@ fn names() -> impl Iterator<Item = Names> {
     .chain(ferrmes_web_objects::names())
     .chain(ferrmes_discord::objects::NAMES.iter().copied())
     .chain(ferrmes_google_chat::NAMES.iter().copied())
+    .chain(ferrmes_matrix::NAMES.iter().copied())
+    .chain(ferrmes_teams::NAMES.iter().copied())
 }
 
 /// Runs `hermes` with these arguments. Its Python code starts, and it asks for the gateway when it is ready for it. Then
