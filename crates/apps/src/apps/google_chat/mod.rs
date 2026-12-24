@@ -1,9 +1,11 @@
-//! The chat app Google Chat. The libraries of Google, the login and the stream of new messages stay in Python, and Rust
-//! decides what the bot does with the messages.
+//! The chat app Google Chat. `ferrmes_google_chat` does the work of the libraries of Google.
 
+mod begin;
 mod cards;
+mod connection;
 mod files;
 mod inbound;
+mod login;
 mod problems;
 mod send;
 mod settings;
@@ -14,9 +16,12 @@ mod typing;
 use crate::rules::Rule;
 
 pub static RULES: &[&[Rule]] = &[
+    begin::RULES,
     cards::RULES,
+    connection::RULES,
     files::RULES,
     inbound::RULES,
+    login::RULES,
     problems::RULES,
     send::RULES,
     settings::RULES,

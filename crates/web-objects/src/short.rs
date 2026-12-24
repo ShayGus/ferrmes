@@ -53,6 +53,10 @@ pub(crate) const NAMES: Names = &[
     ),
     ("aiohttp.web:Request", Same("aiohttp.web_request:Request")),
     (
+        "aiohttp.web_request:RequestKey",
+        Same("aiohttp.helpers:RequestKey"),
+    ),
+    (
         "aiohttp.web:Response",
         Same("aiohttp.web_response:Response"),
     ),

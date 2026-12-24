@@ -23,7 +23,8 @@ use tokio_rustls::rustls::{
 
 use super::environment::var;
 
-/// Where the systems keep their certificates.
+/// Where the systems keep their certificates: the list of `truststore`, which Hermes uses. `openssl-probe` has another
+/// order, and gives the file of `SSL_CERT_FILE` instead of the one of the system.
 const FILES: [&str; 6] = [
     "/etc/ssl/cert.pem",
     "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
