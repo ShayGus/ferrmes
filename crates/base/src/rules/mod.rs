@@ -420,7 +420,13 @@ impl Call {
     /// Python does not have it.
     pub fn need<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
         self.check(name);
-        serde_json::from_str(self.needs.get(name)?.get()).ok()
+        let Some(value) = self.needs.get(name) else {
+            tracing::debug!(name, "Python does not have this");
+            return None;
+        };
+        let read = serde_json::from_str(value.get());
+        read.inspect_err(|error| tracing::debug!(name, %error, "this has another type"))
+            .ok()
     }
 
     /// A need that the rule does not list looks like one that Python does not have, so a test must find it.

@@ -150,6 +150,14 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         ["self", "now"],
         []
     ),
+    flow!(
+        "gateway.platforms.api_server_openai_routes:_ResponsesStream._item_id",
+        |call| async {
+            let to = "gateway.platforms.api_server_response_identity:next_item_id";
+            let args = ["self.response_id", "self._identity_counts", "kind"];
+            pass_on(call, to, &args, names(&["call_id", "commentary"])).await
+        }
+    ),
 ];
 
 fn names(names: &[&str]) -> Map<String, Value> {

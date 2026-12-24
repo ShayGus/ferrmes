@@ -241,6 +241,7 @@ ferrmes-google-chat.workspace = true
 ferrmes-matrix.workspace = true
 ferrmes-teams.workspace = true
 clap.workspace = true
+futures-util.workspace = true
 rustix.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

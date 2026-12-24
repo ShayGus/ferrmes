@@ -24,6 +24,7 @@ pub(super) fn world() -> World {
 fn names() -> impl Iterator<Item = Names> {
     [
         CONTEXT_NAMES,
+        callback::NAMES,
         hermes::NAMES,
         ferrmes_contracts::NAMES,
         ferrmes_email::NAMES,
@@ -170,6 +171,7 @@ fn run_gateway(runtime: &Runtime, arguments: Vec<OsString>, wanted: Wanted) -> R
 
 #[cfg(test)]
 mod cases;
+mod callback;
 mod hermes;
 #[cfg(test)]
 mod plugin;

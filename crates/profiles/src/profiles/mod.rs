@@ -27,7 +27,12 @@ mod webhook;
 use super::rules::Rule;
 
 /// Only for a gateway without Python.
-pub static PASSED_ON: &[&[Rule]] = &[api::passed_on::RULES];
+pub static PASSED_ON: &[&[Rule]] = &[
+    api::passed_on::RULES,
+    api::runs::HISTORY,
+    api::saver::RULES,
+    webhook::adapter::REFUSAL,
+];
 
 pub static RULES: &[&[Rule]] = &[
     api::adapter::RULES,
