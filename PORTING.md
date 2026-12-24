@@ -119,6 +119,7 @@ These parts are our own code, although a library has something like it:
 | `helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` also takes `${NAME:-other}`, which Hermes leaves as it is |
 | `delivery/voice/alike.rs`: how alike two texts are | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
 | `delivery/media/kinds.rs`: file endings for kinds of files | Hermes has a short list of its own, and the result is the name of a file that people see |
+`crates/slack` is own code, because no ready crate can take the place of `slack_bolt` and `slack_sdk`. The live connection of `slack-morphism` 2.35.0 has no proxy, its events lose the fields that it does not know, it writes the secret address into the log, and it does not give the headers of an answer. `slack-web-api` and `slack-volt` have no live connection.
 ## Own code where a library exists
 
 A library does the work wherever one can. Here it cannot give the same behavior as Hermes, so the code is ours:

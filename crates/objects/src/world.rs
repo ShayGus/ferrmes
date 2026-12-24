@@ -114,6 +114,20 @@ pub trait Outside: Send + Sync {
     fn end_thread(&self, number: u64);
 }
 
+fn module_of(name: &str) -> &str {
+    name.split_once(':').map_or("", |(module, _)| module)
+}
+
+/// Whether the function is one that the gateway shares with the agent. While Rust does not have it, Python does its
+/// work. All others belong to the gateway, and there is no gateway in Python.
+fn is_helper(name: &str) -> bool {
+    let module = module_of(name);
+    let package = module.split('.').next().unwrap_or_default();
+    hermes::has_module(module)
+        && !["gateway", "tui_gateway"].contains(&package)
+        && !module.starts_with("plugins.platforms.")
+}
+
 /// The kinds of plain data with fields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecordKind {
@@ -337,9 +351,13 @@ impl World {
             }
             _ => {}
         }
-        if let Some(text) = self.function_text(name)
-            && self.outside_function(function).is_none()
+        if self.rule(name).is_none()
+            && is_helper(name)
+            && let Some(outside) = self.0.outside.get()
         {
+            return outside.ask(None, name, Some(args), Form::Later, self).await;
+        }
+        if let Some(text) = self.function_text(name) {
             // A decorator of Hermes: Rust has the function around, with the function in it as the first argument.
             let mut around = text
                 .kinds
@@ -930,14 +948,12 @@ impl World {
 
     /// The Python program, when it has this function.
     fn outside_function(&self, function: &Function) -> Option<&Arc<dyn Outside>> {
-        let module = function
-            .name
-            .split_once(':')
-            .map_or("", |(module, _)| module);
+        let name = function.name.as_str();
+        // A module without a text has rules only for some of its functions, and its values are in Python.
         let is_here = function.parameters.is_some()
-            || self.0.natives.contains_key(function.name.as_str())
-            || self.0.rules.contains_key(function.name.as_str())
-            || hermes::is_gateway(module);
+            || self.0.natives.contains_key(name)
+            || (self.rule(name).is_some() && self.function_text(name).is_some())
+            || (hermes::has_module(module_of(name)) && !is_helper(name));
         if is_here { None } else { self.0.outside.get() }
     }
 
