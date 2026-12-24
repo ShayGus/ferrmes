@@ -42,9 +42,9 @@ const OF_THE_FILES: &[Rule] = &[
 /// Gives all names of a file to the older terminal server.
 async fn publish(call: &Call, file: &str, named: Value) -> Step<()> {
     let server = Live::argument(call, "server");
-    let names = server.other(&format!("{file}:register.__globals__"));
+    let all = server.other(&format!("{file}:register.__globals__"));
     let bind = server.other(&format!("{file}:bind_module"));
-    bind.call_named("", (names, &server), named).await
+    bind.call_named("", (all, &server), named).await
 }
 
 const BEFORE: &str = "tui_gateway.server";

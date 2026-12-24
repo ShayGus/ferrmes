@@ -81,6 +81,7 @@ hmac = "0.13.0"
 indexmap = "2.15.0"
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 percent-encoding = "2.3.2"
+procfs = { version = "0.18.0", default-features = false }
 regex = "1.13.2"
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "time"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
