@@ -7,7 +7,10 @@
     reason = "this runs the pieces of the test, and a piece with other parts of Python must stop it"
 )]
 
+#[expect(dead_code, reason = "`tests/hermes` uses the other functions")]
 mod run;
+
+const OWN: ferrmes_objects::Names = &[];
 
 use std::{fs, path::Path};
 
