@@ -2,6 +2,24 @@
 
 use ferrmes_stdlib::{code, code::*};
 
+/// `cron.scheduler_provider:_profile_entry`
+fn profile_entry(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let entry = locals.take("entry");
+        Ok(
+            if world
+                .is_instance(&entry, &world.name("builtins:tuple")?)
+                .await?
+            {
+                entry.clone()
+            } else {
+                Val::tuple([Val::None, entry.clone()])
+            },
+        )
+    })
+}
+
 /// `cron.scheduler_provider:CronScheduler.name`
 fn cron_scheduler_name(_: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move { Ok(Val::None) })
@@ -323,7 +341,72 @@ fn provider_supports_split_fire_overrides(mut locals: Locals) -> BoxFuture<'stat
     })
 }
 
+/// `cron.scheduler_provider:_misfire_grace_minutes`
+fn misfire_grace_minutes(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let mut done_1 = block(async {
+            let cfg_get = world.look_up("hermes_cli.config:cfg_get").await?;
+            let load_config = world.look_up("hermes_cli.config:load_config").await?;
+            let config = world
+                .call(&load_config, "__call__", Args::default())
+                .await?;
+            return Ok(Flow::Return(
+                call(
+                    world,
+                    "builtins:float",
+                    Args::new([world
+                        .call(
+                            &cfg_get,
+                            "__call__",
+                            Args::new([
+                                config.clone(),
+                                text("cron"),
+                                text("misfire_grace_minutes"),
+                            ])
+                            .with(
+                                "default",
+                                world
+                                    .look_up(
+                                        "cron.scheduler_provider:DEFAULT_MISFIRE_GRACE_MINUTES",
+                                    )
+                                    .await?,
+                            ),
+                        )
+                        .await?]),
+                )
+                .await?,
+            ));
+        })
+        .await;
+        if let Err(error_2) = &done_1 {
+            let error_2 = error_2.clone();
+            if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
+                done_1 = block(async {
+                    return Ok(Flow::Return(
+                        call(
+                            world,
+                            "builtins:float",
+                            Args::new([world
+                                .look_up("cron.scheduler_provider:DEFAULT_MISFIRE_GRACE_MINUTES")
+                                .await?]),
+                        )
+                        .await?,
+                    ));
+                })
+                .await;
+            }
+        }
+        match done_1? {
+            Flow::Return(value) => return Ok(value),
+            Flow::Next | Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::None)
+    })
+}
+
 pub(super) static NAMES: Names = &[
+    code!("cron.scheduler_provider:_profile_entry", profile_entry),
     code!(
         "cron.scheduler_provider:CronScheduler.name",
         cron_scheduler_name
@@ -381,7 +464,7 @@ pub(super) static NAMES: Names = &[
         provider_supports_split_fire
     ),
     code!(
-        "cron.scheduler_provider:provider_supports_split_fire.<locals>.overrides",
-        provider_supports_split_fire_overrides
+        "cron.scheduler_provider:_misfire_grace_minutes",
+        misfire_grace_minutes
     ),
 ];

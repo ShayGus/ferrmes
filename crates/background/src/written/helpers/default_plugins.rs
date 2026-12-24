@@ -2230,14 +2230,6 @@ pub(super) static NAMES: Names = &[
         forget_unfinished
     ),
     code!("hermes_cli.default_plugins:_phase_timer", phase_timer),
-    code!(
-        "hermes_cli.default_plugins:_phase_timer.<locals>.on_step",
-        phase_timer_on_step
-    ),
-    code!(
-        "hermes_cli.default_plugins:_phase_timer.<locals>.report",
-        phase_timer_report
-    ),
     code!("hermes_cli.default_plugins:_invoke_install", invoke_install),
     code!("hermes_cli.default_plugins:fetch_policy", fetch_policy),
     code!("hermes_cli.default_plugins:fetch_allowed", fetch_allowed),

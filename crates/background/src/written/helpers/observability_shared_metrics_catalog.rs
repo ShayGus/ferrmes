@@ -634,6 +634,44 @@ fn safe(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `hermes_cli.observability.shared_metrics_catalog:skill_metric_name`
+fn skill_metric_name(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let raw = locals.take("raw");
+        let name = call(
+            world,
+            "hermes_cli.observability.shared_metrics_catalog:_norm",
+            Args::new([raw.clone()]),
+        )
+        .await?;
+        Ok(
+            if contains(
+                world,
+                &call(
+                    world,
+                    "hermes_cli.observability.shared_metrics_catalog:_safe",
+                    Args::new([world
+                        .look_up(
+                            "hermes_cli.observability.shared_metrics_catalog:bundled_skill_names",
+                        )
+                        .await?]),
+                )
+                .await?,
+                &name,
+            )
+            .await?
+            {
+                name.clone()
+            } else {
+                world
+                    .look_up("hermes_cli.observability.shared_metrics_catalog:CUSTOM")
+                    .await?
+            },
+        )
+    })
+}
+
 /// `hermes_cli.observability.shared_metrics_catalog:provider_metric_name`
 fn provider_metric_name(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -788,6 +826,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.observability.shared_metrics_catalog:_safe",
         safe
+    ),
+    code!(
+        "hermes_cli.observability.shared_metrics_catalog:skill_metric_name",
+        skill_metric_name
     ),
     code!(
         "hermes_cli.observability.shared_metrics_catalog:provider_metric_name",

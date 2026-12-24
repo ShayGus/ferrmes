@@ -5,6 +5,8 @@ use std::{collections::HashMap, sync::LazyLock};
 
 use serde_json::{Map, Value};
 
+use crate::html::with_tags;
+
 /// The classes and their fields, from the library. `test-kit/telegram_types.py` writes this file.
 const TYPES: &str = include_str!("types.tsv");
 
@@ -245,6 +247,11 @@ impl Thing {
             "id" if self.is("Message") => return self.part("message_id"),
             "chat_id" if self.is("Message") => return self.child("chat")?.part("id"),
             "link" if self.is("Message") => Part::text(self.address()),
+            "text_html" if self.is("Message") => {
+                let marks = self.data.get("entities").and_then(Value::as_array);
+                let marks = marks.map_or(&[][..], Vec::as_slice);
+                Part::text(self.text("text").map(|text| with_tags(text, marks)))
+            }
             "effective_attachment" if self.is("Message") => {
                 let mut parts = ATTACHMENTS.iter().filter_map(|name| self.part(name));
                 let is_there = |part: &Part| match part {

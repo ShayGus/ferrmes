@@ -13,6 +13,7 @@ APP, CHAT = "700000000000000002", "700000000000000003"
 
 class Discord(ChatServer):
     TIMES, MESSAGES = r"(?<!\d)\d{19}(?!\d)", ("send", "edit", "answer")
+    BEFORE = "api/v10/"  # the library of Python gets the address of this server without it
 
     def __init__(self):
         super().__init__()
@@ -22,10 +23,14 @@ class Discord(ChatServer):
         self.env = {"FALSE_DISCORD": here, "FERRMES_FALSE_HOSTS": json.dumps({"discord.com": here, "gateway.discord.gg": here})}
         self.settings = {"enabled": True, "token": "discord-1"}
 
+    def command_id(self):
+        """A new name for a command. The bot never writes it, and the number of commands says nothing about its messages."""
+        self.last += 1
+        return str((int(time.time() * 1000) - 1420070400000) << 22 | self.last)
+
     def id(self):
         """A new name. It has the time in it."""
-        self.last += 1
-        return self.name(str((int(time.time() * 1000) - 1420070400000) << 22 | self.last))
+        return self.name(self.command_id())
 
     def talk(self, line):
         line.send({"op": 10, "d": {"heartbeat_interval": 41250}, "s": None, "t": None})
@@ -65,10 +70,10 @@ class Discord(ChatServer):
             case ["GET", "applications", _, "commands"]:
                 return 200, self.commands
             case ["PUT", "applications", _, "commands"]:
-                self.commands = [{"application_id": APP, "version": "1", "id": self.id(), **one} for one in given["list"]]
+                self.commands = [{"application_id": APP, "version": "1", "id": self.command_id(), **one} for one in given["list"]]
                 return 200, self.commands
             case ["POST", "applications", _, "commands"]:
-                self.commands.append({"application_id": APP, "version": "1", "id": self.id(), **given})
+                self.commands.append({"application_id": APP, "version": "1", "id": self.command_id(), **given})
                 return 201, self.commands[-1]
             case ["GET", "channels", number]:
                 return 200, {"id": number, "type": 1, "recipients": [ANN], "last_message_id": None}

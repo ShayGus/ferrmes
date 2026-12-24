@@ -879,19 +879,7 @@ pub(super) static NAMES: Names = &[
     ),
     code!("hermes_cli.runtime_state:lease_dirs", lease_dirs),
     code!("hermes_cli.runtime_state:_make_lease_dirs", make_lease_dirs),
-    code!(
-        "hermes_cli.runtime_state:_make_lease_dirs.<locals>.<lambda>",
-        make_lease_dirs_lambda
-    ),
     code!("hermes_cli.runtime_state:lease_directory", lease_directory),
-    code!(
-        "hermes_cli.runtime_state:lease_directory.<locals>.<lambda>",
-        lease_directory_lambda
-    ),
-    code!(
-        "hermes_cli.runtime_state:lease_directory.<locals>.release",
-        lease_directory_release
-    ),
     code!(
         "hermes_cli.runtime_state:held_generations",
         held_generations

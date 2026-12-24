@@ -570,7 +570,6 @@ pub(super) static NAMES: Names = &[
     code!("agent.pet.manifest:clear_cache", clear_cache),
     code!("agent.pet.manifest:_cache_is_warm", cache_is_warm),
     code!("agent.pet.manifest:prefetch", prefetch),
-    code!("agent.pet.manifest:prefetch.<locals>._run", prefetch_run),
     code!(
         "agent.pet.manifest:ManifestEntry.from_dict",
         manifest_entry_from_dict

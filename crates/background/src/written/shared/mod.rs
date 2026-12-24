@@ -1,6 +1,6 @@
 //! Functions of Hermes that `test-kit/port.py` wrote. Change the script and not these files.
 //!
-//! From: hermes_cli.sqlite_safe_read hermes_cli.sqlite_util
+//! From: --asked hermes_cli.sqlite_safe_read hermes_cli.sqlite_util
 
 #![allow(
     unused_assignments,

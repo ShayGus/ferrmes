@@ -4552,10 +4552,6 @@ pub(super) static NAMES: Names = &[
     code!("hermes_cli.projects_db:_now", now),
     code!("hermes_cli.projects_db:_normalize_path", normalize_path),
     code!("hermes_cli.projects_db:connect", connect),
-    code!(
-        "hermes_cli.projects_db:connect.<locals>._initialize",
-        connect_initialize
-    ),
     code!("hermes_cli.projects_db:connect_closing", connect_closing),
     code!(
         "hermes_cli.projects_db:ProjectFolder.to_dict",
@@ -4616,10 +4612,6 @@ pub(super) static NAMES: Names = &[
         read_agent_projects
     ),
     code!(
-        "hermes_cli.projects_db:_read_agent_projects.<locals>.snapshot_of",
-        read_agent_projects_snapshot_of
-    ),
-    code!(
         "hermes_cli.projects_db:clone_profile_projects",
         clone_profile_projects
     ),
@@ -4670,13 +4662,5 @@ pub(super) static NAMES: Names = &[
     ),
     code!("hermes_cli.projects_db:_main_clone_path", main_clone_path),
     code!("hermes_cli.projects_db:project_for_path", project_for_path),
-    code!(
-        "hermes_cli.projects_db:project_for_path.<locals>.owner",
-        project_for_path_owner
-    ),
-    code!(
-        "hermes_cli.projects_db:project_for_path.<locals>.owner.<locals>.<lambda>",
-        project_for_path_owner_lambda
-    ),
     code!("hermes_cli.projects_db:branch_name_for", branch_name_for),
 ];

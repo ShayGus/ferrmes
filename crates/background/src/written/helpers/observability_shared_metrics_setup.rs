@@ -910,6 +910,30 @@ fn record_provider_setup_done_run(mut locals: Locals) -> BoxFuture<'static, Resu
     })
 }
 
+/// `hermes_cli.observability.shared_metrics_setup:web_setup_surface`
+fn web_setup_surface(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let is_desktop_owned_backend = world
+            .look_up("hermes_cli.process_identity:is_desktop_owned_backend")
+            .await?;
+        Ok(
+            if world
+                .is_true(
+                    &world
+                        .call(&is_desktop_owned_backend, "__call__", Args::default())
+                        .await?,
+                )
+                .await?
+            {
+                text("desktop")
+            } else {
+                text("dashboard")
+            },
+        )
+    })
+}
+
 pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.observability.shared_metrics_setup:markers_dir",
@@ -948,7 +972,7 @@ pub(super) static NAMES: Names = &[
         record_provider_setup_done
     ),
     code!(
-        "hermes_cli.observability.shared_metrics_setup:record_provider_setup_done.<locals>.run",
-        record_provider_setup_done_run
+        "hermes_cli.observability.shared_metrics_setup:web_setup_surface",
+        web_setup_surface
     ),
 ];

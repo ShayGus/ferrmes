@@ -7408,10 +7408,6 @@ pub(super) static NAMES: Names = &[
     ),
     code!("cron.scheduler_delivery:_home_env_lookup", home_env_lookup),
     code!(
-        "cron.scheduler_delivery:_home_env_lookup.<locals>.read",
-        home_env_lookup_read
-    ),
-    code!(
         "cron.scheduler_delivery:_env_home_target_chat_id",
         env_home_target_chat_id
     ),
@@ -7447,10 +7443,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "cron.scheduler_delivery:_resolve_single_delivery_target",
         resolve_single_delivery_target
-    ),
-    code!(
-        "cron.scheduler_delivery:_resolve_single_delivery_target.<locals>.<lambda>",
-        resolve_single_delivery_target_lambda
     ),
     code!(
         "cron.scheduler_delivery:_get_standalone_send_timeout",
@@ -7541,10 +7533,6 @@ pub(super) static NAMES: Names = &[
     ),
     code!("cron.scheduler_delivery:_live_send_text", live_send_text),
     code!(
-        "cron.scheduler_delivery:_live_send_text.<locals>._send_once",
-        live_send_text_send_once
-    ),
-    code!(
         "cron.scheduler_delivery:_resolve_named_dm_topic",
         resolve_named_dm_topic
     ),
@@ -7564,10 +7552,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "cron.scheduler_delivery:_prepare_target_delivery",
         prepare_target_delivery
-    ),
-    code!(
-        "cron.scheduler_delivery:_prepare_target_delivery.<locals>.<lambda>",
-        prepare_target_delivery_lambda
     ),
     code!(
         "cron.scheduler_delivery:_unresolved_delivery_outcome",

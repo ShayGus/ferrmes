@@ -185,14 +185,6 @@ pub(super) static NAMES: Names = &[
         adopt_fire_claim_owner
     ),
     code!(
-        "cron.fire_claim_loss:adopt_fire_claim_owner.<locals>.apply",
-        adopt_fire_claim_owner_apply
-    ),
-    code!(
-        "cron.fire_claim_loss:adopt_fire_claim_owner.<locals>.<lambda>",
-        adopt_fire_claim_owner_lambda
-    ),
-    code!(
         "cron.fire_claim_loss:adopt_worker_fire_claim",
         adopt_worker_fire_claim
     ),

@@ -431,16 +431,15 @@ fn accepts_scope(mut locals: Locals) -> BoxFuture<'static, Result> {
             }
         }
         match done_1? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::Bool({
             let mut found_3 = false;
             let mut each_5 = Each::of(world, &params).await?;
             'search_4: while let Some(thing_6) = each_5.next(world).await? {
                 let p = thing_6;
-                if (((equal(world, &world.get(&p, "name").await?, &text("scope")).await?)
+                if ((equal(world, &world.get(&p, "name").await?, &text("scope")).await?)
                     && (!is_same(
                         &world.get(&p, "kind").await?,
                         &world.get(&p, "POSITIONAL_ONLY").await?,
@@ -448,7 +447,7 @@ fn accepts_scope(mut locals: Locals) -> BoxFuture<'static, Result> {
                     || (is_same(
                         &world.get(&p, "kind").await?,
                         &world.get(&p, "VAR_KEYWORD").await?,
-                    )))
+                    ))
                 {
                     found_3 = true;
                     break 'search_4;
@@ -977,9 +976,8 @@ fn scoped_environment_lifecycle_call(mut locals: Locals) -> BoxFuture<'static, R
         })
         .await;
         match leave(world, &scope_2, done_3).await? {
-            Flow::Next => {}
             Flow::Return(value) => return Ok(value),
-            Flow::Break | Flow::Continue => {}
+            Flow::Next | Flow::Break | Flow::Continue => {}
         }
         Ok(Val::None)
     })

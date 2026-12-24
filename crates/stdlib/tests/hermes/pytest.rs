@@ -232,7 +232,7 @@ impl MonkeyPatch {
         }
     }
 
-    async fn remember_field(&self, own: &Val, name: &str) {
+    pub(crate) async fn remember_field(&self, own: &Val, name: &str) {
         let before = field(own, name).await.ok();
         self.remember(Before::Field(own.clone(), name.to_owned(), before));
     }

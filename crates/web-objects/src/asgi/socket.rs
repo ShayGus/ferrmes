@@ -1,6 +1,9 @@
 //! One web socket.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ferrmes_net::{
@@ -44,6 +47,8 @@ pub(super) struct Line {
     state: Mutex<State>,
     /// The code and the reason of this side.
     said: Mutex<Option<(u16, Option<String>)>>,
+    /// The application just learned that this side ended the web socket, because the client sent something wrong.
+    has_fault: AtomicBool,
     /// This side said goodbye, or the client left before the web socket opened.
     over: CancellationToken,
 }
@@ -104,6 +109,7 @@ pub(super) fn open(
         reader: Turn::new(Reader::New(socket)),
         state: Mutex::new(State::New(Box::new(asked))),
         said: Mutex::default(),
+        has_fault: AtomicBool::default(),
         over,
     };
     let answer = async move {
@@ -192,8 +198,9 @@ impl Exchange for Line {
                             (Some((code, reason)), _) => gone(code, reason.as_deref()),
                             // The client sent something wrong or too large.
                             (None, Some(end)) => match (end.received, end.sent) {
-                                (Some((code, reason)), _)
-                                | (None, Some((code @ (1002 | 1007 | 1009), reason))) => {
+                                (Some((code, reason)), _) => gone(code, Some(&reason)),
+                                (None, Some((code @ (1002 | 1007 | 1009), reason))) => {
+                                    self.has_fault.store(true, Ordering::Relaxed);
                                     gone(code, Some(&reason))
                                 }
                                 _ => gone(NO_CODE, None),
@@ -215,6 +222,12 @@ impl Exchange for Line {
 
     async fn send(&self, message: Val) -> Result<()> {
         let kind = kind_of(&message);
+        if self.has_fault.swap(false, Ordering::Relaxed) {
+            // The connection is still there for `uvicorn` at this time. After it, the client is gone.
+            return Err(unexpected(format!(
+                "Unexpected ASGI message '{kind}', after sending 'websocket.close'."
+            )));
+        }
         let sender = {
             let mut state = lock(&self.state);
             match &mut *state {

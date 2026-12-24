@@ -13,8 +13,16 @@
     reason = "this runs the pieces of the test, and a piece that does not work must stop it"
 )]
 mod compare;
+#[path = "../../../crates/stdlib/tests/python/compare.rs"]
+#[expect(
+    clippy::unwrap_used,
+    dead_code,
+    reason = "this runs the pieces of the test, and another test uses the other functions"
+)]
+mod compare;
 #[path = "../../../crates/stdlib/tests/python/run.rs"]
 #[expect(
+    dead_code,
     dead_code,
     reason = "`tests/hermes` of ferrmes-stdlib uses the other functions"
 )]

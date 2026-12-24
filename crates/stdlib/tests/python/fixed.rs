@@ -47,6 +47,12 @@ fn number() -> (u32, u32) {
     (fixed.step, fixed.made)
 }
 
+/// The number that `uuid.uuid4().hex` gives.
+pub(crate) fn uuid() -> String {
+    let (step, made) = number();
+    format!("{step:08x}000040008000{made:012x}")
+}
+
 /// The function of the package, for a piece without `at`.
 fn real(name: &str) -> Function {
     for (known, native) in ferrmes_stdlib::NAMES.iter().copied().flatten() {
@@ -91,8 +97,7 @@ pub(crate) static NAMES: Names = &[
         world.call(&function, "__call__", args).await
     }),
     fixed!("uuid:uuid4", |_now, _args, world| {
-        let (step, made) = number();
-        let text = format!("{step:08x}000040008000{made:012x}");
+        let text = uuid();
         let class = world.name("uuid:UUID")?;
         world
             .call(&class, "__call__", Args::new([text.into()]))

@@ -687,8 +687,4 @@ pub(super) static NAMES: Names = &[
     ),
     code!("hermes_cli.catalog_platforms:recover_in", recover_in),
     code!("hermes_cli.catalog_platforms:_recover", recover),
-    code!(
-        "hermes_cli.catalog_platforms:_recover.<locals>.<lambda>",
-        recover_lambda
-    ),
 ];

@@ -121,7 +121,7 @@ fn field<'a>(value: &'a Val, world: &'a World) -> BoxFuture<'a, Result<Field>> {
                 if let Some(made) = value.as_object::<Made>() {
                     return made.field(world).await;
                 }
-                if object.has("read") {
+                if world.has(value, "read").await {
                     return Ok(Field::File(upload(value, world).await?));
                 }
                 match object.key() {

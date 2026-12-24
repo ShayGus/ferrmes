@@ -40,6 +40,27 @@ fn cron_tick_yielded_init(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `cron.scheduler:_failure_repeat_alert_hours`
+fn failure_repeat_alert_hours(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let cron_config_number = world.look_up("cron.jobs:_cron_config_number").await?;
+        world
+            .call(
+                &cron_config_number,
+                "__call__",
+                Args::new([
+                    text("failure_repeat_alert_hours"),
+                    world
+                        .look_up("cron.scheduler:DEFAULT_FAILURE_REPEAT_ALERT_HOURS")
+                        .await?,
+                    world.name("builtins:float")?,
+                ]),
+            )
+            .await
+    })
+}
+
 /// `cron.scheduler:_is_cron_silence_response`
 fn is_cron_silence_response(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -55,6 +76,507 @@ fn is_cron_silence_response(mut locals: Locals) -> BoxFuture<'static, Result> {
                 Args::new([text_.clone()]),
             )
             .await
+    })
+}
+
+/// `cron.scheduler:_inflight_key`
+fn inflight_key(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let job_id = locals.take("job_id");
+        let home = locals.take("home");
+        Ok(Val::tuple([
+            if !home.is_none() {
+                call(
+                    world,
+                    "cron.scheduler:hermes_home_key",
+                    Args::new([home.clone()]),
+                )
+                .await?
+            } else {
+                call(
+                    world,
+                    "cron.scheduler:hermes_home_key",
+                    Args::new([
+                        call(world, "cron.scheduler:_get_hermes_home", Args::default()).await?,
+                    ]),
+                )
+                .await?
+            },
+            job_id.clone(),
+        ]))
+    })
+}
+
+/// `cron.scheduler:_remember_inflight_home`
+fn remember_inflight_home(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let home = locals.take("home");
+        let new_1 = home.clone();
+        put_item(
+            world,
+            &world.look_up("cron.scheduler:_inflight_home_paths").await?,
+            &call(
+                world,
+                "cron.scheduler:hermes_home_key",
+                Args::new([home.clone()]),
+            )
+            .await?,
+            new_1,
+        )
+        .await?;
+        Ok(home.clone())
+    })
+}
+
+/// `cron.scheduler:_inflight_home_path`
+fn inflight_home_path(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let home_key = locals.take("home_key");
+        Ok({
+            let first_1 = world
+                .call(
+                    &world.look_up("cron.scheduler:_inflight_home_paths").await?,
+                    "get",
+                    Args::new([home_key.clone()]),
+                )
+                .await?;
+            if world.is_true(&first_1).await? {
+                first_1
+            } else {
+                call(world, "cron.scheduler:Path", Args::new([home_key.clone()])).await?
+            }
+        })
+    })
+}
+
+/// `cron.scheduler:_record_forced_release`
+fn record_forced_release(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let job_id = locals.take("job_id");
+        let name = locals.take("name");
+        let age_seconds = locals.take("age_seconds");
+        let allowance_seconds = locals.take("allowance_seconds");
+        let entry = {
+            let new_1 = NewDict::default();
+            new_1.put(text("job_id"), job_id.clone());
+            new_1.put(text("name"), name.clone());
+            new_1.put(
+                text("age_seconds"),
+                call(
+                    world,
+                    "builtins:round",
+                    Args::new([age_seconds.clone(), Val::Int(1)]),
+                )
+                .await?,
+            );
+            new_1.put(
+                text("allowance_seconds"),
+                call(
+                    world,
+                    "builtins:round",
+                    Args::new([allowance_seconds.clone(), Val::Int(1)]),
+                )
+                .await?,
+            );
+            new_1.put(
+                text("at"),
+                world
+                    .call(
+                        &call(world, "cron.scheduler:_hermes_now", Args::default()).await?,
+                        "isoformat",
+                        Args::default(),
+                    )
+                    .await?,
+            );
+            new_1.done()
+        };
+        let scope_2 = world.look_up("cron.scheduler:_running_lock").await?;
+        enter(world, &scope_2).await?;
+        let done_3 = block(async {
+            world
+                .call(
+                    &world.look_up("cron.scheduler:_forced_releases").await?,
+                    "append",
+                    Args::new([entry.clone()]),
+                )
+                .await?;
+            remove_item(
+                world,
+                &world.look_up("cron.scheduler:_forced_releases").await?,
+                &slice(
+                    world,
+                    Val::None,
+                    negative(
+                        world,
+                        &world
+                            .look_up("cron.scheduler:_FORCED_RELEASE_HISTORY")
+                            .await?,
+                    )
+                    .await?,
+                    Val::None,
+                )
+                .await?,
+            )
+            .await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        leave(world, &scope_2, done_3).await?;
+        let mut done_4 = block(async {
+            let path = op(
+                world,
+                Op::Div,
+                &op(
+                    world,
+                    Op::Div,
+                    &call(world, "cron.scheduler:_get_hermes_home", Args::default()).await?,
+                    &text("cron"),
+                )
+                .await?,
+                &text("inflight_forced_releases.jsonl"),
+            )
+            .await?;
+            call(
+                world,
+                "cron.scheduler:_ensure_cron_dir",
+                Args::new([world.get(&path, "parent").await?]),
+            )
+            .await?;
+            let scope_5 = call(
+                world,
+                "builtins:open",
+                Args::new([path.clone(), text("a")]).with("encoding", text("utf-8")),
+            )
+            .await?;
+            let entered_7 = enter(world, &scope_5).await?;
+            let done_6 = block(async {
+                let fh = entered_7;
+                world
+                    .call(
+                        &fh,
+                        "write",
+                        Args::new([op(
+                            world,
+                            Op::Add,
+                            &call(world, "json:dumps", Args::new([entry.clone()])).await?,
+                            &text("\n"),
+                        )
+                        .await?]),
+                    )
+                    .await?;
+                Ok(Flow::Next)
+            })
+            .await;
+            leave(world, &scope_5, done_6).await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        if let Err(error_8) = &done_4 {
+            let error_8 = error_8.clone();
+            if takes(world, &error_8, &world.name("builtins:Exception")?).await? {
+                let e = Val::from(error_8.clone());
+                done_4 = block(async {
+                    world
+                        .call(
+                            &world.look_up("cron.scheduler:logger").await?,
+                            "debug",
+                            Args::new([
+                                text("Could not append forced-release record: %s"),
+                                e.clone(),
+                            ]),
+                        )
+                        .await?;
+                    Ok(Flow::Next)
+                })
+                .await;
+            }
+        }
+        done_4?;
+        Ok(Val::None)
+    })
+}
+
+/// `cron.scheduler:_latest_executions_for_releasable_claims`
+fn latest_executions_for_releasable_claims(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let local_home = call(
+            world,
+            "cron.scheduler:hermes_home_key",
+            Args::new([call(world, "cron.scheduler:_get_hermes_home", Args::default()).await?]),
+        )
+        .await?;
+        let mut claim_futures = Val::None;
+        let scope_1 = world.look_up("cron.scheduler:_running_lock").await?;
+        enter(world, &scope_1).await?;
+        let done_2 = block(async {
+            claim_futures = {
+                let new_3 = NewDict::default();
+                let mut each_4 = Each::of(
+                    world,
+                    &world.look_up("cron.scheduler:_running_job_ids").await?,
+                )
+                .await?;
+                while let Some(thing_5) = each_4.next(world).await? {
+                    let key = thing_5;
+                    if !(equal(world, &item(world, &key, &Val::Int(0)).await?, &local_home).await?)
+                    {
+                        continue;
+                    }
+                    new_3.put(
+                        item(world, &key, &Val::Int(1)).await?,
+                        world
+                            .call(
+                                &world.look_up("cron.scheduler:_running_futures").await?,
+                                "get",
+                                Args::new([key.clone()]),
+                            )
+                            .await?,
+                    );
+                }
+                new_3.done()
+            };
+            Ok(Flow::Next)
+        })
+        .await;
+        leave(world, &scope_1, done_2).await?;
+        let candidates = list({
+            let mut all_6 = Vec::new();
+            let mut each_7 = Each::of(
+                world,
+                &world.call(&claim_futures, "items", Args::default()).await?,
+            )
+            .await?;
+            while let Some(thing_8) = each_7.next(world).await? {
+                let [part_9, part_10] = unpack(world, &thing_8).await?;
+                let job_id = part_9;
+                let fut = part_10;
+                if !(fut.is_none()
+                    || (is_same(
+                        &fut,
+                        &world.look_up("cron.scheduler:_FUTURE_PENDING").await?,
+                    ))
+                    || world
+                        .is_true(&world.call(&fut, "done", Args::default()).await?)
+                        .await?)
+                {
+                    continue;
+                }
+                all_6.push(job_id.clone());
+            }
+            all_6
+        });
+        if !world.is_true(&candidates).await? {
+            return Ok(NewDict::default().done());
+        }
+        let mut done_11 = block(async {
+            let latest_execs = world.look_up("cron.executions:latest_executions").await?;
+            return Ok(Flow::Return(
+                world
+                    .call(&latest_execs, "__call__", Args::new([candidates.clone()]))
+                    .await?,
+            ));
+        })
+        .await;
+        if let Err(error_12) = &done_11 {
+            let error_12 = error_12.clone();
+            if takes(world, &error_12, &world.name("builtins:Exception")?).await? {
+                done_11 = block(async {
+                    return Ok(Flow::Return(NewDict::default().done()));
+                })
+                .await;
+            }
+        }
+        match done_11? {
+            Flow::Return(value) => return Ok(value),
+            Flow::Next | Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::None)
+    })
+}
+
+/// `cron.scheduler:_row_belongs_to_claim`
+fn row_belongs_to_claim(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let row = locals.take("row");
+        let claim_started = locals.take("claim_started");
+        let claimed_at = world
+            .call(&row, "get", Args::new([text("claimed_at")]))
+            .await?;
+        if !world.is_true(&claimed_at).await? {
+            return Ok(Val::Bool(false));
+        }
+        let mut done_1 = block(async {
+            let ensure_aware_ts = world.look_up("cron.jobs:_ensure_aware").await?;
+            let row_ts = world
+                .call(
+                    &ensure_aware_ts,
+                    "__call__",
+                    Args::new([world
+                        .call(
+                            &world.look_up("cron.scheduler:datetime").await?,
+                            "fromisoformat",
+                            Args::new([claimed_at.clone()]),
+                        )
+                        .await?]),
+                )
+                .await?;
+            return Ok(Flow::Return(Val::Bool(
+                ordered(
+                    world,
+                    &world.call(&row_ts, "timestamp", Args::default()).await?,
+                    &claim_started,
+                    std::cmp::Ordering::is_ge,
+                )
+                .await?,
+            )));
+        })
+        .await;
+        if let Err(error_2) = &done_1 {
+            let error_2 = error_2.clone();
+            if takes(
+                world,
+                &error_2,
+                &Val::tuple([
+                    world.name("builtins:ValueError")?,
+                    world.name("builtins:TypeError")?,
+                    world.name("builtins:OSError")?,
+                ]),
+            )
+            .await?
+            {
+                done_1 = block(async {
+                    return Ok(Flow::Return(Val::Bool(false)));
+                })
+                .await;
+            }
+        }
+        match done_1? {
+            Flow::Return(value) => return Ok(value),
+            Flow::Next | Flow::Break | Flow::Continue => {}
+        }
+        Ok(Val::None)
+    })
+}
+
+/// `cron.scheduler:_record_stale_release`
+fn record_stale_release(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let job = locals.take("job");
+        let job_id = locals.take("job_id");
+        let age = locals.take("age");
+        let allowance = locals.take("allowance");
+        let fut = locals.take("fut");
+        let reason = locals.take("reason");
+        let name = {
+            let first_1 = world.call(&job, "get", Args::new([text("name")])).await?;
+            if world.is_true(&first_1).await? {
+                first_1
+            } else {
+                job_id.clone()
+            }
+        };
+        let future_state = if is_same(
+            &fut,
+            &world.look_up("cron.scheduler:_FUTURE_PENDING").await?,
+        ) {
+            text("pending")
+        } else {
+            if fut.is_none() {
+                text("missing")
+            } else {
+                text("finished")
+            }
+        };
+        world.call(&world.look_up("cron.scheduler:logger").await?, "warning", Args::new([text("cron.inflight.forced_release event=forced_release reason=%s job='%s' id=%s age=%.0fs allowance=%.0fs future=%s — stale in-flight claim released; the job was skipping every fire with 'already running'"), reason.clone(), name.clone(), job_id.clone(), age.clone(), allowance.clone(), future_state.clone()])).await?;
+        call(
+            world,
+            "cron.scheduler:_record_forced_release",
+            Args::new([job_id.clone(), name.clone(), age.clone(), allowance.clone()]),
+        )
+        .await?;
+        if equal(world, &reason, &text("ledger-terminal")).await? {
+            return Ok(Val::None);
+        }
+        let repeat = {
+            let first_2 = world.call(&job, "get", Args::new([text("repeat")])).await?;
+            if world.is_true(&first_2).await? {
+                first_2
+            } else {
+                NewDict::default().done()
+            }
+        };
+        if world
+            .is_instance(&repeat, &world.name("builtins:dict")?)
+            .await?
+            && (!world
+                .call(&repeat, "get", Args::new([text("times")]))
+                .await?
+                .is_none())
+        {
+            world.call(&world.look_up("cron.scheduler:logger").await?, "warning", Args::new([text("cron.inflight.forced_release.job_untouched job='%s' id=%s — finite-repeat job released without mark_job_run (repeat budget preserved); row left in place so it re-fires normally"), name.clone(), job_id.clone()])).await?;
+            return Ok(Val::None);
+        }
+        let mut done_3 = block(async {
+            call(
+                world,
+                "cron.scheduler:mark_job_run",
+                Args::new([job_id.clone(), Val::Bool(false), {
+                    let mut shown_4 = String::new();
+                    shown_4.push_str("Stale in-flight claim force-released after ");
+                    shown_4 += &shown(
+                        world,
+                        &op(world, Op::Div, &age, &Val::Int(60)).await?,
+                        ' ',
+                        ".1f",
+                    )
+                    .await?;
+                    shown_4.push_str("m (allowance ");
+                    shown_4 += &shown(
+                        world,
+                        &op(world, Op::Div, &allowance, &Val::Int(60)).await?,
+                        ' ',
+                        ".1f",
+                    )
+                    .await?;
+                    shown_4
+                        .push_str("m); previous run never released the scheduler in-flight guard");
+                    Val::from(shown_4)
+                }]),
+            )
+            .await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        if let Err(error_5) = &done_3 {
+            let error_5 = error_5.clone();
+            if takes(world, &error_5, &world.name("builtins:Exception")?).await? {
+                let e = Val::from(error_5.clone());
+                done_3 = block(async {
+                    world
+                        .call(
+                            &world.look_up("cron.scheduler:logger").await?,
+                            "warning",
+                            Args::new([
+                                text("Could not record forced release for job %s: %s"),
+                                job_id.clone(),
+                                e.clone(),
+                            ]),
+                        )
+                        .await?;
+                    Ok(Flow::Next)
+                })
+                .await;
+            }
+        }
+        done_3?;
+        Ok(Val::None)
     })
 }
 
@@ -1435,9 +1957,29 @@ pub(super) static NAMES: Names = &[
         cron_tick_yielded_init
     ),
     code!(
+        "cron.scheduler:_failure_repeat_alert_hours",
+        failure_repeat_alert_hours
+    ),
+    code!(
         "cron.scheduler:_is_cron_silence_response",
         is_cron_silence_response
     ),
+    code!("cron.scheduler:_inflight_key", inflight_key),
+    code!(
+        "cron.scheduler:_remember_inflight_home",
+        remember_inflight_home
+    ),
+    code!("cron.scheduler:_inflight_home_path", inflight_home_path),
+    code!(
+        "cron.scheduler:_record_forced_release",
+        record_forced_release
+    ),
+    code!(
+        "cron.scheduler:_latest_executions_for_releasable_claims",
+        latest_executions_for_releasable_claims
+    ),
+    code!("cron.scheduler:_row_belongs_to_claim", row_belongs_to_claim),
+    code!("cron.scheduler:_record_stale_release", record_stale_release),
     code!(
         "cron.scheduler:_cron_inactivity_seconds",
         cron_inactivity_seconds
@@ -1458,20 +2000,12 @@ pub(super) static NAMES: Names = &[
         "cron.scheduler:_run_cron_cleanup_with_timeout",
         run_cron_cleanup_with_timeout
     ),
-    code!(
-        "cron.scheduler:_run_cron_cleanup_with_timeout.<locals>._runner",
-        run_cron_cleanup_with_timeout_runner
-    ),
     code!("cron.scheduler:_load_cron_job_config", load_cron_job_config),
     code!(
         "cron.scheduler:_load_prefill_messages",
         load_prefill_messages
     ),
     code!("cron.scheduler:_teardown_cron_agent", teardown_cron_agent),
-    code!(
-        "cron.scheduler:_teardown_cron_agent.<locals>._cleanup_agent",
-        teardown_cron_agent_cleanup_agent
-    ),
     code!(
         "cron.scheduler:_run_external_worker_payload",
         run_external_worker_payload

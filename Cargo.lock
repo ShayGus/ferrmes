@@ -432,9 +432,9 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "bech32"
-version = "0.12.0"
+version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "efbd3e1070bbdf4cd88a75264e18e8a26f7cb5c6949eadf0ceb85fb159cf08f8"
+checksum = "32637268377fc7b10a8c6d51de3e7fba1ce5dd371a96e342b34e6078db558e7f"
 
 [[package]]
 name = "bit-set"
@@ -1853,6 +1853,7 @@ dependencies = [
  "ferrmes-relay",
  "ferrmes-shared",
  "ferrmes-slack",
+ "ferrmes-spare",
  "ferrmes-stdlib",
  "ferrmes-storage",
  "ferrmes-talk",
@@ -2197,6 +2198,7 @@ dependencies = [
  "ferrmes-base",
  "ferrmes-net",
  "ferrmes-objects",
+ "ferrmes-stdlib",
  "ferrmes-web-objects",
  "futures-util",
  "hmac 0.13.0",
@@ -2207,7 +2209,6 @@ dependencies = [
  "tokio",
  "tokio-io-timeout",
  "tokio-rustls 0.26.6",
- "uuencoding",
 ]
 
 [[package]]
@@ -2330,6 +2331,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "ferrmes-base",
+ "flate2",
  "futures-util",
  "http-body-util",
  "hyper",
@@ -2451,10 +2453,12 @@ dependencies = [
  "ferrmes-objects",
  "ferrmes-stdlib",
  "futures-util",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -2478,11 +2482,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrmes-spare"
+version = "0.1.0"
+dependencies = [
+ "ferrmes-objects",
+ "ferrmes-stdlib",
+]
+
+[[package]]
 name = "ferrmes-stdlib"
 version = "0.1.0"
 dependencies = [
  "base16ct 1.0.0",
  "base64 0.22.1",
+ "blake2",
  "chrono",
  "crc32fast",
  "dns-lookup",
@@ -2490,11 +2503,13 @@ dependencies = [
  "fancy-regex",
  "ferrmes-access",
  "ferrmes-agent",
+ "ferrmes-apps",
  "ferrmes-automation",
  "ferrmes-background",
  "ferrmes-base",
  "ferrmes-boards",
  "ferrmes-busy",
+ "ferrmes-clients",
  "ferrmes-commands",
  "ferrmes-conversation",
  "ferrmes-delivery",
@@ -2508,6 +2523,7 @@ dependencies = [
  "ferrmes-storage",
  "ferrmes-talk",
  "ferrmes-turn",
+ "ferrmes-web",
  "form_urlencoded",
  "futures-util",
  "glob",
@@ -2629,6 +2645,7 @@ dependencies = [
  "ferrmes-net",
  "ferrmes-objects",
  "futures-util",
+ "html-escape",
  "percent-encoding",
  "serde_json",
  "subtle",
@@ -8866,12 +8883,6 @@ name = "utf_types"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
-
-[[package]]
-name = "uuencoding"
-version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c07bb5ede9a3e7a998b098249511717b966ec6c65c89dd5b81649e9feb4e6696"
 
 [[package]]
 name = "uuid"

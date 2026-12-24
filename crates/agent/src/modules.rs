@@ -62,6 +62,10 @@ impl Object for Modules {
         world: &'a World,
     ) -> BoxFuture<'a, Result> {
         Box::pin(async move {
+            if !["get", "__contains__", "__getitem__"].contains(&name) {
+                let whole = world.function(&format!("sys:modules.{name}"));
+                return world.run(&whole, args).await;
+            }
             let module = args.items.first().cloned().unwrap_or_default();
             let found = Self::find(&module, world).await?;
             match name {
@@ -69,8 +73,8 @@ impl Object for Modules {
                     .or_else(|| args.items.get(1).cloned())
                     .unwrap_or_default()),
                 "__contains__" => Ok(found.is_some().into()),
-                "__getitem__" => found.ok_or_else(|| Error::new("builtins:KeyError", module)),
-                _ => Err(Error::no_field(self.class(), name)),
+                // "__getitem__"
+                _ => found.ok_or_else(|| Error::new("builtins:KeyError", module)),
             }
         })
     }

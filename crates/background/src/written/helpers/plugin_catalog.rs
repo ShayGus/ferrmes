@@ -3275,10 +3275,6 @@ pub(super) static NAMES: Names = &[
         refresh_catalog_once
     ),
     code!(
-        "hermes_cli.plugin_catalog:refresh_catalog_once.<locals>.<lambda>",
-        refresh_catalog_once_lambda
-    ),
-    code!(
         "hermes_cli.plugin_catalog:_catalog_payload",
         catalog_payload
     ),

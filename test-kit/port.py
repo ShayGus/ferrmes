@@ -2,6 +2,7 @@
 """Writes Python functions of Hermes as Rust functions that work on the values of the store.
 
 usage: port.py [--asked] FOLDER MODULE...
+       port.py --behind FOLDER LIST
        port.py FOLDER...
 
 FOLDER is a folder of a package, such as `crates/storage/src/base`. Each module gives one file there, and `mod.rs` has
@@ -11,6 +12,9 @@ that needs other code than Python has gets it there, by hand. `persistence.core.
 Without a module, the script writes the modules of the last time again, and it takes more than one folder.
 With `--asked` it writes only the functions that other Rust code names, and those that they use: a module of the agent can
 have some that no gateway needs.
+
+LIST is the name of a file in `test-kit/lists` with one `module:function` in a line. Each of them has a rule that knows only
+the usual arguments. The script writes it nevertheless, and the store runs this code when the rule has no answer.
 
 The next steps for a new module: put it into `HELPERS` in `test-kit/snapshot.py` and run that script, give `NAMES` of the
 folder to `World::new`, and compare the functions with Python in `crates/stdlib/tests/python/cases`, see `stdlib.py`.
@@ -58,6 +62,7 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 FROM = "//! From: "
 ASKED = "--asked"
+BEHIND = "--behind"
 
 
 class CannotWrite(Exception):
@@ -232,9 +237,19 @@ class Endless(ast.NodeTransformer):
         return node
 
 
+@functools.cache
+def known_inside():
+    """The functions in other functions that the store calls by their name: what a decorator of Hermes puts around
+    others, and those that a module holds."""
+    text = (KIT.parent / "crates/objects/src/hermes.json").read_text()
+    functions = json.loads(text)["functions"].values()
+    around = {kind[3:] for function in functions for kind in function["is"] if kind.startswith("in ")}
+    return around | set(re.findall(r'"\$fn": ?"([^"]*<locals>[^"]*)"', text))
+
+
 class Module:
-    def __init__(self, name, done):
-        self.name, self.done = name, done
+    def __init__(self, name, is_done):
+        self.name, self.is_done = name, is_done
         self.real = importlib.import_module(name)
         self.path = Path(self.real.__file__)
         self.tree = Endless().visit(ast.parse(self.path.read_text()))
@@ -254,10 +269,11 @@ class Module:
         for _, _, code in used:
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")
-        # A module can hold an inner function that it made while it loaded. When two of them have one name, nobody can find them.
-        counts = Counter(name for name, *_ in used)
-        lines += [f"    code!({rust_text(name)}, {rust})," for name, rust, _ in used
-                  if "<locals>" not in name or counts[name] == 1]
+        nodes = {rust: node for node, rust in self.written.items()}
+        for name, rust, _ in self.functions:
+            name += self.place(nodes[rust]) if name.endswith(".<lambda>") else ""
+            if "<locals>" not in name or (name in known_inside() and not self.is_done(name)):
+                lines.append(f"    code!({rust_text(name)}, {rust}),")
         lines += ["];", ""]
         return "\n".join(lines)
 
@@ -287,7 +303,7 @@ class Module:
                 decorators = {ast.unparse(part).rpartition(".")[2] for part in node.decorator_list}
                 end = next((f".{part}" for part in decorators if part in ("setter", "deleter")), "")
                 name = f"{self.name}:{owner}{node.name}{end}"
-                if "overload" not in decorators and name not in self.done | ONLY_WINDOWS:
+                if "overload" not in decorators and not self.is_done(name) and name not in ONLY_WINDOWS:
                     self.function(node, name, klass, None)
                 self.lambdas([*node.decorator_list, node.args], owner, klass)
             elif isinstance(node, ast.ClassDef):
@@ -306,11 +322,15 @@ class Module:
         """The functions without a name outside of all functions. They have the names of `snapshot.py`."""
         for node in nodes:
             for part in self.outer_lambdas(node):
-                line = [other for other in ast.walk(self.tree) if isinstance(other, ast.Lambda) and other.lineno == part.lineno]
-                place = sorted(line, key=lambda other: other.col_offset).index(part) + 1
-                name = f"{self.name}:{owner}<lambda>:{part.lineno}" + (f":{place}" if place > 1 else "")
-                if name not in self.done:
+                name = f"{self.name}:{owner}<lambda>{self.place(part)}"
+                if not self.is_done(name):
                     self.function(part, name, klass, None)
+
+    def place(self, node):
+        """The end of the name of a `lambda`: its line, and which one it is there."""
+        line = [other for other in ast.walk(self.tree) if isinstance(other, ast.Lambda) and other.lineno == node.lineno]
+        place = sorted(line, key=lambda other: other.col_offset).index(node) + 1
+        return f":{node.lineno}" + (f":{place}" if place > 1 else "")
 
     def outer_lambdas(self, node):
         if isinstance(node, ast.Lambda):
@@ -1370,15 +1390,23 @@ def leave_out(modules, folder):
 def write(folder, names, done):
     folder.mkdir(parents=True, exist_ok=True)
     files = {}
-    all_modules = [Module(name, done).read() for name in modules(names) if name != ASKED]
+    wanted, is_done = [name for name in names if name != ASKED], done.__contains__
+    if BEHIND in names:
+        behind = {line for name in names if name != BEHIND for line in (KIT / f"lists/{name}.txt").read_text().split()}
+        wanted, is_done = sorted({name.partition(":")[0] for name in behind}), lambda name: name not in behind
+    all_modules = [Module(name, is_done).read() for name in modules(wanted)]
     if ASKED in names:
         leave_out(all_modules, folder)
     short = Counter(file_name(module.name.split(".", 1)[-1]) for module in all_modules)
     for module in all_modules:
         file = file_name(module.name.split(".", 1)[-1])
+        # Two modules can have the same last part, such as `hermes_cli.config` and `terminal_backends.config`, or the same
+        # name without `_`, such as `authority.runtime` and `authority._runtime`.
+        file = file if short[file] == 1 else file_name(module.name)
+        while file in files:
+            file += "_too"
         if module.functions:
-            # Two modules can have the same last part, such as `hermes_cli.config` and `terminal_backends.config`.
-            files[file if short[file] == 1 else file_name(module.name)] = module.write()
+            files[file] = module.write()
     for path in folder.glob("*.rs"):
         if path.stem not in files:
             path.unlink()

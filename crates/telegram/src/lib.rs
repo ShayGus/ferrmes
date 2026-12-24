@@ -9,6 +9,7 @@ pub mod client;
 pub mod error;
 pub mod form;
 pub mod hook;
+mod html;
 mod listen;
 pub mod live;
 pub mod methods;

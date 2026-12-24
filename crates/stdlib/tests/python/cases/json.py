@@ -130,3 +130,9 @@ with open("a.json", encoding="utf-8") as f:
 r
 
 [json.dumps(None), json.dumps(True), json.dumps("a"), json.dumps(1), json.loads("null")]
+
+[json.JSONDecoder().raw_decode('{"a": 1} x'), json.JSONDecoder().raw_decode('é [1]x', 2), json.JSONDecoder().decode(" 5 ")]
+
+json.JSONDecoder().raw_decode(" 1")
+
+json.JSONDecoder().raw_decode("", 0)

@@ -63,6 +63,16 @@ fn exit(args: &Args) -> Result<()> {
     Err(Error::with_args("builtins:SystemExit", args).with("code", code.unwrap_or_default()))
 }
 
+/// `sys.getrefcount(object)`. The number is not the one of Python, but it grows with each new user.
+fn count_users(args: &Args) -> Result<usize> {
+    Ok(match args.need(0, "object")? {
+        Val::Object(object) => Arc::strong_count(object),
+        Val::List(list) => Arc::strong_count(list),
+        Val::Dict(dict) => Arc::strong_count(dict),
+        _ => 1,
+    })
+}
+
 /// `importlib.util.find_spec(name)`: whether the Python of Hermes has a module, in the folders of
 /// `sys.path`.
 fn find_spec(args: &Args) -> Result<Val> {
@@ -137,6 +147,8 @@ pub(crate) static NAMES: Names = &[
     ),
     ("sys:maxsize", value!(i64::MAX)),
     ("sys:maxunicode", value!(0x0010_ffff)),
+    // The version of Python that this code acts as, for the files that Hermes writes.
+    ("sys:version", value!("3.14.6 (ferrmes)")),
     ("sys:version_info", value!(version())),
     ("sys:flags", value!(flags())),
     ("sys:stdin", Native::Changing(|| INPUT.get())),
@@ -148,6 +160,7 @@ pub(crate) static NAMES: Names = &[
     ("sys:executable", Native::Changing(|| PROGRAM.get())),
     ("sys:path", Native::Changing(|| PLACES.get())),
     ("sys:exit", quick!(exit)),
+    ("sys:getrefcount", quick!(count_users)),
     (
         "sys:_getframe",
         calls!(async |args: Args, world: &World| {

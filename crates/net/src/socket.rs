@@ -1,6 +1,6 @@
 //! An open web socket, for a client and for a server.
 
-use std::{fmt, time::Duration};
+use std::{fmt, io, time::Duration};
 
 use futures_util::{SinkExt, StreamExt};
 use hyper::body::Bytes;
@@ -14,12 +14,18 @@ use tokio_tungstenite::{
     tungstenite::{
         Error, Message,
         error::{CapacityError, ProtocolError},
-        protocol::{CloseFrame, Role, WebSocketConfig, frame::coding::CloseCode},
+        protocol::{
+            CloseFrame, Role, WebSocketConfig,
+            frame::coding::{CloseCode, OpCode},
+        },
     },
 };
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-use super::error::Library;
+use super::{
+    deflate::{self, Deflate, Fault, Zip},
+    error::Library,
+};
 
 pub(super) trait Wire: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> Wire for T {}
@@ -43,6 +49,10 @@ pub struct SocketOptions {
     pub close_wait: Duration,
     /// Give the pings and pongs to the reader too. Each ping gets its answer without that.
     pub shows_pings: bool,
+    /// Tell the other side why its text is not UTF-8. `uvicorn` only sends the code.
+    pub explains_bad_text: bool,
+    /// Compress the messages, if the other side can do it too. `aiohttp` never asks for it.
+    pub compresses: bool,
     pub library: Library,
 }
 
@@ -57,6 +67,8 @@ impl SocketOptions {
             lost_pings: 1,
             close_wait: Duration::from_secs(10),
             shows_pings: false,
+            explains_bad_text: true,
+            compresses: library == Library::Websockets,
             library,
         }
     }
@@ -214,6 +226,7 @@ impl Socket {
         role: Role,
         protocol: Option<String>,
         options: SocketOptions,
+        deflate: Option<Deflate>,
     ) -> Self {
         let limits = WebSocketConfig::default()
             .max_message_size(options.max_message)
@@ -221,6 +234,10 @@ impl Socket {
             .read_buffer_size(16 * 1024)
             // Each message goes out at once.
             .write_buffer_size(0);
+        let wire = match deflate {
+            Some(deflate) => deflate::open(wire, deflate, options.max_message),
+            None => wire,
+        };
         let stream = WebSocketStream::from_raw_socket(wire, role, Some(limits)).await;
         let (to_reader, frames) = mpsc::channel(WAITING);
         let (orders, of_senders) = mpsc::channel(1);
@@ -232,6 +249,7 @@ impl Socket {
             options,
             stop: stop.clone(),
             closed: Closed::default(),
+            zip: deflate.map(Zip::new),
         };
         tokio::spawn(async move {
             // The end must be known before the reader sees that no frame comes any more.
@@ -350,6 +368,8 @@ struct Worker {
     options: SocketOptions,
     stop: CancellationToken,
     closed: Closed,
+    /// For messages that go out compressed.
+    zip: Option<Zip>,
 }
 
 impl Worker {
@@ -493,7 +513,12 @@ impl Worker {
 
     /// Whether the message is out.
     async fn write(&mut self, message: Message) -> bool {
-        let sending = self.stream.send(message);
+        let message = match &mut self.zip {
+            Some(zip) => zip.frame(message),
+            None => Ok(message),
+        };
+        let stream = &mut self.stream;
+        let sending = async { stream.send(message?).await };
         // A connection that takes no bytes does not answer a ping either.
         let limit = self
             .options
@@ -542,6 +567,10 @@ impl Worker {
     async fn breaks(&mut self, error: Error) {
         let is_aiohttp = self.options.library == Library::Aiohttp;
         let (code, why) = match error {
+            Error::Io(ref error) if let Some(fault) = fault_of(error) => match fault {
+                Fault::Broken => (1002, fault.to_string()),
+                Fault::TooLarge { .. } => (1009, fault.to_string()),
+            },
             // The other side is gone, or both sides closed.
             Error::ConnectionClosed
             | Error::AlreadyClosed
@@ -555,6 +584,7 @@ impl Worker {
                 1009,
                 format!("frame with {size} bytes exceeds limit of {max_size} bytes"),
             ),
+            Error::Utf8(_) if !self.options.explains_bad_text => (1007, String::new()),
             Error::Utf8(_) if is_aiohttp => (1007, "Invalid UTF-8 text message".to_owned()),
             Error::Utf8(why) => (1007, why),
             Error::Protocol(ProtocolError::InvalidOpcode(code)) if is_aiohttp => {
@@ -564,11 +594,47 @@ impl Worker {
             Error::Protocol(
                 ProtocolError::MaskedFrameFromServer | ProtocolError::UnmaskedFrameFromClient,
             ) => (1002, "incorrect masking".to_owned()),
+            Error::Protocol(error) => (1002, wrong_frame(&error, is_aiohttp)),
             error => (1002, error.to_string()),
         };
         self.say_goodbye(code, &why).await;
         self.closed.error = Some(why);
     }
+}
+
+/// The words of the Python library for a wrong frame.
+fn wrong_frame(error: &ProtocolError, is_aiohttp: bool) -> String {
+    let [websockets, aiohttp] = match error {
+        ProtocolError::NonZeroReservedBits => [
+            "reserved bits must be 0",
+            "Received frame with non-zero reserved bits",
+        ],
+        ProtocolError::FragmentedControlFrame => [
+            "fragmented control frame",
+            "Received fragmented control frame",
+        ],
+        ProtocolError::ControlFrameTooBig => [
+            "control frame too long",
+            "Control frame payload cannot be larger than 125 bytes",
+        ],
+        ProtocolError::UnexpectedContinueFrame => [
+            "unexpected continuation frame",
+            "Continuation frame for non started message",
+        ],
+        ProtocolError::ExpectedFragment(_) if !is_aiohttp => ["expected a continuation frame"; 2],
+        ProtocolError::ExpectedFragment(kind) => {
+            let code = u8::from(OpCode::Data(*kind));
+            return format!("The opcode in non-fin frame is expected to be zero, got {code}");
+        }
+        ProtocolError::InvalidCloseSequence if !is_aiohttp => ["close frame too short"; 2],
+        error => return error.to_string(),
+    };
+    if is_aiohttp { aiohttp } else { websockets }.to_owned()
+}
+
+/// What was wrong with a compressed frame.
+fn fault_of(error: &io::Error) -> Option<&Fault> {
+    error.get_ref()?.downcast_ref()
 }
 
 async fn until(at: Option<Instant>) {

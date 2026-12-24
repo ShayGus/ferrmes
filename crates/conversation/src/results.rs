@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 
 use ferrmes_commands::function;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::{
@@ -57,7 +58,7 @@ pub(super) const RULES: &[Rule] = &[
     plain!(
         "session_rules.results:compact_result",
         &[],
-        |call, result: Message, user_message: Value| { compact(result, &user_message) }
+        |call, result: Pairs, user_message: Value| { compact(result.into(), &user_message) }
     ),
     plain!(
         "agent.persisted_turn_receipt:committed_row_id",
@@ -168,6 +169,23 @@ fn without_live_keys(mut message: Value) -> Value {
         message.shift_remove("_turn_token");
     }
     message
+}
+
+/// What `dict(result)` takes: the fields, or an empty list.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Pairs {
+    Fields(Message),
+    None([Value; 0]),
+}
+
+impl From<Pairs> for Message {
+    fn from(pairs: Pairs) -> Self {
+        match pairs {
+            Pairs::Fields(fields) => fields,
+            Pairs::None([]) => Self::new(),
+        }
+    }
 }
 
 /// The result without the messages of older turns and without the list of tools.

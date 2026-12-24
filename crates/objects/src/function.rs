@@ -96,6 +96,19 @@ impl Function {
         }
     }
 
+    /// The name `Class.member`. The Python program has some of the classes, such as those of pydantic, and knows their
+    /// members.
+    async fn member(&self, name: &str, world: &World) -> Result<Option<Val>> {
+        let whole = format!("{}.{name}", self.name);
+        if !self.is_class || world.is_native(&self.name) {
+            return Ok(world.name(&whole).ok());
+        }
+        match world.look_up(&whole).await {
+            Err(error) if error.class() != "builtins:AttributeError" => Err(error),
+            found => Ok(found.ok()),
+        }
+    }
+
     /// The code of the function, when it has no rule. The code of a function with a rule runs when the rule has no answer.
     pub(crate) fn body(&self, world: &World) -> Option<Body> {
         match &self.own {
@@ -188,13 +201,12 @@ impl Object for Function {
                 let module = self.name.split(':').next().unwrap_or_default();
                 return world.look_up(&format!("{module}:__dict__")).await.map(Some);
             }
-            Ok(
-                if self.is_class || world.is_native(&format!("{}.{name}", self.name)) {
-                    world.name(&format!("{}.{name}", self.name)).ok()
-                } else {
-                    None
-                },
-            )
+            let is_known = self.is_class || world.is_native(&format!("{}.{name}", self.name));
+            if is_known {
+                self.member(name, world).await
+            } else {
+                Ok(None)
+            }
         })
     }
 
@@ -236,9 +248,9 @@ impl Object for Function {
                     _ => function,
                 });
             }
-            match world.name(&format!("{}.{name}", self.name)) {
-                Ok(function) => world.call(&function, "__call__", args).await,
-                Err(_) => world.common(&Val::Object(self), name, args).await,
+            match self.member(name, world).await? {
+                Some(function) => world.call(&function, "__call__", args).await,
+                None => world.common(&Val::Object(self), name, args).await,
             }
         })
     }

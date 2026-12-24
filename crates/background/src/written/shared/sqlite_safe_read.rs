@@ -103,35 +103,6 @@ fn canonical_db_path(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
-/// `hermes_cli.sqlite_safe_read:track_connection`
-fn track_connection(mut locals: Locals) -> BoxFuture<'static, Result> {
-    Box::pin(async move {
-        let world = &locals.world();
-        let path = locals.take("path");
-        let scope_1 = world
-            .look_up("hermes_cli.sqlite_safe_read:_live_lock")
-            .await?;
-        enter(world, &scope_1).await?;
-        let done_2 = block(async {
-            call(
-                world,
-                "hermes_cli.sqlite_safe_read:_track_key",
-                Args::new([call(
-                    world,
-                    "hermes_cli.sqlite_safe_read:_key",
-                    Args::new([path.clone()]),
-                )
-                .await?]),
-            )
-            .await?;
-            Ok(Flow::Next)
-        })
-        .await;
-        leave(world, &scope_1, done_2).await?;
-        Ok(Val::None)
-    })
-}
-
 /// `hermes_cli.sqlite_safe_read:_track_key`
 fn track_key(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -175,38 +146,6 @@ fn track_key(mut locals: Locals) -> BoxFuture<'static, Result> {
                 )
                 .await?;
         }
-        Ok(Val::None)
-    })
-}
-
-/// `hermes_cli.sqlite_safe_read:untrack_connection`
-fn untrack_connection(mut locals: Locals) -> BoxFuture<'static, Result> {
-    Box::pin(async move {
-        let world = &locals.world();
-        let path = locals.take("path");
-        let scope_1 = world
-            .look_up("hermes_cli.sqlite_safe_read:_live_lock")
-            .await?;
-        enter(world, &scope_1).await?;
-        let done_2 = block(async {
-            call(
-                world,
-                "hermes_cli.sqlite_safe_read:_track_key",
-                Args::new([
-                    call(
-                        world,
-                        "hermes_cli.sqlite_safe_read:_key",
-                        Args::new([path.clone()]),
-                    )
-                    .await?,
-                    Val::Int(-1),
-                ]),
-            )
-            .await?;
-            Ok(Flow::Next)
-        })
-        .await;
-        leave(world, &scope_1, done_2).await?;
         Ok(Val::None)
     })
 }
@@ -977,15 +916,7 @@ pub(super) static NAMES: Names = &[
         "hermes_cli.sqlite_safe_read:_canonical_db_path",
         canonical_db_path
     ),
-    code!(
-        "hermes_cli.sqlite_safe_read:track_connection",
-        track_connection
-    ),
     code!("hermes_cli.sqlite_safe_read:_track_key", track_key),
-    code!(
-        "hermes_cli.sqlite_safe_read:untrack_connection",
-        untrack_connection
-    ),
     code!(
         "hermes_cli.sqlite_safe_read:_apply_releases",
         apply_releases

@@ -1922,16 +1922,8 @@ pub(super) static NAMES: Names = &[
         claim_update_id
     ),
     code!(
-        "hermes_cli.observability.shared_metrics_update:_claim_update_id.<locals>.<lambda>",
-        claim_update_id_lambda
-    ),
-    code!(
         "hermes_cli.observability.shared_metrics_update:record_update_receipt",
         record_update_receipt
-    ),
-    code!(
-        "hermes_cli.observability.shared_metrics_update:record_update_receipt.<locals>.<lambda>",
-        record_update_receipt_lambda
     ),
     code!(
         "hermes_cli.observability.shared_metrics_update:pending_updates_dir",

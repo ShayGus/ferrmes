@@ -2336,10 +2336,6 @@ pub(super) static NAMES: Names = &[
         drain
     ),
     code!(
-        "hermes_cli.observability.shared_metrics_gateway:drain.<locals>.<lambda>",
-        drain_lambda
-    ),
-    code!(
         "hermes_cli.observability.shared_metrics_gateway:_emit",
         emit
     ),

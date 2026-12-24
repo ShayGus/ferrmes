@@ -23,6 +23,16 @@ pub(super) const RULES: &[Rule] = &[
         }
     ),
     flow!(
+        "plugins.platforms.google_chat.adapter:check_google_chat_requirements",
+        |call| async {
+            let load = Live::name(
+                call,
+                "plugins.platforms.google_chat.adapter:_load_google_modules",
+            );
+            load.call::<bool>("", ()).await
+        }
+    ),
+    flow!(
         "plugins.platforms.google_chat.adapter:ensure_google_chat_deps",
         |call| async {
             let any = Live::name(call, "plugins.platforms.google_chat.adapter:__dict__");

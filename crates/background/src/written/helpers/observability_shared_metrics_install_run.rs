@@ -745,10 +745,6 @@ pub(super) static NAMES: Names = &[
         mark_recorded
     ),
     code!(
-        "hermes_cli.observability.shared_metrics_install_run:_mark_recorded.<locals>.<lambda>",
-        mark_recorded_lambda
-    ),
-    code!(
         "hermes_cli.observability.shared_metrics_install_run:_today_start",
         today_start
     ),

@@ -1,5 +1,6 @@
 //! Runs tests of Hermes with the functions that `test-kit/port.py` wrote. `test-kit/hermes_tests.py` gives the tests as
-//! trees, in the file `HERMES_TESTS`. `HERMES_TEST` takes only the tests with this text in their names.
+//! trees, in the file `HERMES_TESTS`. `HERMES_TEST` takes only the tests with this text in their names. `HERMES_ASKED`
+//! shows each question for Python with its answer.
 #![expect(
     clippy::unwrap_used,
     clippy::panic,
@@ -17,7 +18,7 @@ mod pytest;
 mod python;
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     env, fs, mem,
     panic::AssertUnwindSafe,
     sync::{Arc, LazyLock},
@@ -36,17 +37,44 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use run::{Scope, WORLD};
 
-/// The helpers that Rust has by hand.
+/// All functions that Rust has by hand, as `src/gateway/pieces.rs` has them.
 static RULES: &[&&[&[Rule]]] = &[
     &ferrmes_access::access::RULES,
+    &ferrmes_apps::apps::a2a::RULES,
+    &ferrmes_apps::apps::alone::RULES,
+    &ferrmes_apps::apps::bluebubbles::RULES,
+    &ferrmes_apps::apps::buzz::RULES,
+    &ferrmes_apps::apps::discord::RULES,
+    &ferrmes_apps::apps::email::RULES,
+    &ferrmes_apps::apps::google_chat::RULES,
+    &ferrmes_apps::apps::irc::RULES,
+    &ferrmes_apps::apps::line::RULES,
+    &ferrmes_apps::apps::matrix::RULES,
+    &ferrmes_apps::apps::mattermost::RULES,
+    &ferrmes_apps::apps::ntfy::RULES,
+    &ferrmes_apps::apps::photon::RULES,
+    &ferrmes_apps::apps::raft::RULES,
+    &ferrmes_apps::apps::signal::RULES,
+    &ferrmes_apps::apps::simplex::RULES,
+    &ferrmes_apps::apps::slack::RULES,
+    &ferrmes_apps::apps::sms::RULES,
+    &ferrmes_apps::apps::teams::RULES,
+    &ferrmes_apps::apps::telegram::RULES,
+    &ferrmes_apps::apps::whatsapp::RULES,
+    &ferrmes_apps::apps::whatsapp_cloud::RULES,
     &ferrmes_automation::automation::RULES,
     &ferrmes_busy::busy::RULES,
+    &ferrmes_clients::clients::RULES,
     &ferrmes_commands::commands::RULES,
     &ferrmes_delivery::delivery::RULES,
     &ferrmes_life::life::RULES,
     &ferrmes_profiles::profiles::RULES,
     &ferrmes_relay::relay::RULES,
+    &ferrmes_relay::relay::OF_ADAPTER,
     &ferrmes_turn::turn::RULES,
+    &ferrmes_web::web::RULES,
+    &ferrmes_turn::turn::OF_HELPERS,
+    &ferrmes_profiles::profiles::PASSED_ON,
     &ferrmes_background::cron::RULES,
     &ferrmes_conversation::RULES,
     &ferrmes_helpers::helpers::RULES,
@@ -60,60 +88,79 @@ static RULES: &[&&[&[Rule]]] = &[
 fn world(names: impl Iterator<Item = Names>) -> World {
     let rules = RULES.iter().copied().flat_map(|part| part.iter());
     let rules = rules.copied().flatten();
-    let is_here =
-        |(name, native): &&(&str, Native)| !matches!(native, Native::Code(_)) || !is_left_out(name);
-    let names = names.flatten().filter(is_here);
-    World::without(is_left_out, names, rules, environ::get)
+    let others = PARTS.iter().filter(|(part, _)| !is_here(part));
+    let others = others.flat_map(|(_, lists)| lists.iter().copied().flatten());
+    let others = others
+        .filter(|(name, native)| matches!(native, Native::Code(_)) && is_never_left_out(name));
+    World::without(
+        is_left_out,
+        names.flatten().chain(others),
+        rules,
+        environ::get,
+    )
 }
 
-/// The modules of the timed jobs with `HERMES_ONLY_JOBS`. Then the Python program does the other parts, as in a gateway with
-/// `FERRMES_PARTS=jobs`.
-static JOBS: LazyLock<Option<HashSet<&str>>> = LazyLock::new(|| {
-    env::var_os("HERMES_ONLY_JOBS")?;
-    let written = ferrmes_background::NAMES.iter().copied().flatten();
-    let written = written.copied().flatten().map(|(name, _)| *name);
-    let by_hand = ferrmes_background::cron::RULES.iter().copied().flatten();
-    let names = written.chain(by_hand.map(|rule| rule.name));
-    let modules = names.filter_map(|name| Some(name.split_once(':')?.0));
-    // It has no function in Rust, but an object that both programs use.
-    Some(modules.chain(["cron.scheduler_liveness"]).collect())
+/// The parts of Hermes that the gateway shares with the agent, as `src/gateway/live.rs` has them.
+static PARTS: LazyLock<[(&str, Vec<Names>); 5]> = LazyLock::new(|| {
+    let setup = ferrmes_boards::SETUP.iter().copied();
+    [
+        (
+            "boards",
+            ferrmes_boards::NAMES
+                .concat()
+                .into_iter()
+                .chain(setup)
+                .collect(),
+        ),
+        ("jobs", ferrmes_background::NAMES.concat()),
+        ("shared", ferrmes_shared::names().collect()),
+        ("storage", ferrmes_storage::names().collect()),
+        ("talk", ferrmes_talk::NAMES.to_vec()),
+    ]
 });
 
-/// The modules beside the gateway that the store always has.
-const WITH_THE_GATEWAY: &[&str] = &[
-    "agent.secret_scope",
-    "hermes_cli.config_backend_selection",
-    "hermes_cli.config_model_section",
-    "hermes_cli.config_read_errors",
-    "hermes_cli.profile_env",
-    "logging",
-    "logging.handlers",
-];
+/// `HERMES_PARTS` has the parts that run in Rust, with commas between them. The others run in Python, as in a gateway
+/// with `FERRMES_PARTS`. Without the variable, Rust runs all of them.
+fn is_here(part: &str) -> bool {
+    static CHOSEN: LazyLock<Option<String>> = LazyLock::new(|| env::var("HERMES_PARTS").ok());
+    let chosen = CHOSEN.as_deref();
+    chosen.is_none_or(|chosen| chosen.split(',').any(|chosen| chosen == part))
+}
 
-/// Whether the Python program has this module or function of Hermes.
+fn is_never_left_out(name: &str) -> bool {
+    name.contains("<locals>") || is_method_of_data(name)
+}
+
 fn is_left_out(name: &str) -> bool {
+    static PART_OF: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
+        let names = PARTS.iter().flat_map(|(part, lists)| {
+            let functions = lists.iter().copied().flatten();
+            functions
+                .filter(|(_, native)| matches!(native, Native::Code(_)))
+                .filter_map(move |(name, _)| Some((name.split_once(':')?.0, *part)))
+        });
+        // Some modules of the timed jobs have only functions by hand, and one has only an object that both programs use.
+        let by_hand = ferrmes_background::cron::RULES.iter().copied().flatten();
+        let by_hand = by_hand.filter_map(|rule| Some(rule.name.split_once(':')?.0));
+        let by_hand = by_hand.chain(["cron.scheduler_liveness"]);
+        by_hand
+            .map(|module| (module, "jobs"))
+            .chain(names)
+            .collect()
+    });
     let module = name.split(':').next().unwrap_or_default();
-    // They write YAML files that keep their comments. Only `ruamel.yaml` does that.
-    if ["hermes_yaml", "utils.files"].contains(&module) {
-        return true;
-    }
-    let first = module.split('.').next().unwrap_or_default();
-    let is_here = ["gateway", "tui_gateway", "plugins"].contains(&first)
-        || name.contains("<locals>")
-        || is_method_of_data(name)
-        || WITH_THE_GATEWAY.contains(&module);
-    !is_here && JOBS.as_ref().is_some_and(|jobs| !jobs.contains(module))
+    // These write YAML files that keep their comments. Only `ruamel.yaml` does that.
+    ["hermes_yaml", "utils.files"].contains(&module)
+        || PART_OF.get(module).is_some_and(|part| !is_here(part)) && !is_never_left_out(name)
 }
 
 /// The names that `port.py` wrote, and the ones of pytest.
 fn names() -> impl Iterator<Item = Names> {
-    ferrmes_shared::names()
-        .chain(ferrmes_background::NAMES.iter().copied().flatten().copied())
-        .chain(ferrmes_boards::NAMES.iter().copied().flatten().copied())
+    let parts = PARTS.iter().filter(|(part, _)| is_here(part));
+    [mock::NAMES, pytest::NAMES]
+        .into_iter()
         .chain(ferrmes_agent::NAMES.iter().copied())
-        .chain(ferrmes_storage::names())
-        .chain(ferrmes_talk::NAMES.iter().copied())
-        .chain([mock::NAMES, pytest::NAMES])
+        .chain(parts.flat_map(|(_, lists)| lists.iter().copied()))
 }
 
 /// The home of the user, with a name that no test takes for its own folder.

@@ -13,31 +13,41 @@ mod blueprint_catalog;
 mod blueprint_plugins;
 mod bot_chat_legacy;
 mod cancellation;
+mod delivery_outcome;
+mod delivery_queue;
 mod dispatch_hold;
+mod executions;
 mod extra_fire;
 mod fire_claim_loss;
 mod inbox;
 mod incidents;
 mod job_args;
+mod job_definition;
 mod jobs;
+mod jobs_error_text;
+mod jobs_invariants;
 mod jobs_normalize;
 mod jobs_oneshot_diagnostics;
 mod jobs_time;
 mod jobs_tristate;
 mod lifecycle_guard;
+mod missed_runs;
 mod monitor;
 mod notepad;
 mod occurrences;
 mod plugin_api;
 mod prompt_scan;
+mod quota_hold;
 mod scheduler;
 mod scheduler_adoption;
+mod scheduler_authority;
 mod scheduler_delivery;
 mod scheduler_delivery_media;
 mod scheduler_delivery_origin;
 mod scheduler_delivery_room;
 mod scheduler_delivery_standalone;
 mod scheduler_delivery_unloaded;
+mod scheduler_gateway_gate;
 mod scheduler_preflight;
 mod scheduler_provider;
 mod scheduler_script;
@@ -46,6 +56,7 @@ mod script_reader;
 mod store_health;
 mod suggestion_catalog;
 mod suggestions;
+mod unreachable_retry;
 mod worker_bootstrap;
 
 use ferrmes_objects::Names;
@@ -56,31 +67,41 @@ pub static NAMES: &[Names] = &[
     blueprint_plugins::NAMES,
     bot_chat_legacy::NAMES,
     cancellation::NAMES,
+    delivery_outcome::NAMES,
+    delivery_queue::NAMES,
     dispatch_hold::NAMES,
+    executions::NAMES,
     extra_fire::NAMES,
     fire_claim_loss::NAMES,
     inbox::NAMES,
     incidents::NAMES,
     job_args::NAMES,
+    job_definition::NAMES,
     jobs::NAMES,
+    jobs_error_text::NAMES,
+    jobs_invariants::NAMES,
     jobs_normalize::NAMES,
     jobs_oneshot_diagnostics::NAMES,
     jobs_time::NAMES,
     jobs_tristate::NAMES,
     lifecycle_guard::NAMES,
+    missed_runs::NAMES,
     monitor::NAMES,
     notepad::NAMES,
     occurrences::NAMES,
     plugin_api::NAMES,
     prompt_scan::NAMES,
+    quota_hold::NAMES,
     scheduler::NAMES,
     scheduler_adoption::NAMES,
+    scheduler_authority::NAMES,
     scheduler_delivery::NAMES,
     scheduler_delivery_media::NAMES,
     scheduler_delivery_origin::NAMES,
     scheduler_delivery_room::NAMES,
     scheduler_delivery_standalone::NAMES,
     scheduler_delivery_unloaded::NAMES,
+    scheduler_gateway_gate::NAMES,
     scheduler_preflight::NAMES,
     scheduler_provider::NAMES,
     scheduler_script::NAMES,
@@ -89,5 +110,6 @@ pub static NAMES: &[Names] = &[
     store_health::NAMES,
     suggestion_catalog::NAMES,
     suggestions::NAMES,
+    unreachable_retry::NAMES,
     worker_bootstrap::NAMES,
 ];

@@ -624,22 +624,6 @@ pub(super) static NAMES: Names = &[
         standalone_send
     ),
     code!(
-        "cron.scheduler_delivery_standalone:_standalone_send.<locals>._send",
-        standalone_send_send
-    ),
-    code!(
-        "cron.scheduler_delivery_standalone:_standalone_send.<locals>._warned",
-        standalone_send_warned
-    ),
-    code!(
-        "cron.scheduler_delivery_standalone:_standalone_send.<locals>._failed",
-        standalone_send_failed
-    ),
-    code!(
-        "cron.scheduler_delivery_standalone:_standalone_send.<locals>._in_flight",
-        standalone_send_in_flight
-    ),
-    code!(
         "cron.scheduler_delivery_standalone:_queue_for_live_reconnect",
         queue_for_live_reconnect
     ),

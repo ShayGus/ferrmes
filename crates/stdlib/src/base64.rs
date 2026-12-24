@@ -138,6 +138,64 @@ fn unhexlify(args: &Args) -> Result<Vec<u8>> {
     base16ct::mixed::decode_vec(&text).map_err(|_| wrong("Non-hexadecimal digit found"))
 }
 
+/// `binascii.a2b_uu`: one line of `uuencode`. The crate `uuencoding` reads only whole files without a fault.
+fn read_uu(line: &[u8]) -> Result<Vec<u8>> {
+    let Some((first, letters)) = line.split_first() else {
+        return Ok(vec![0; 32]);
+    };
+    let count = usize::from(first.wrapping_sub(b' ') & 63);
+    let used = letters.len().min((count * 8).div_ceil(6));
+    let (used, others) = letters.split_at(used);
+    let six = |letter: &u8| match letter {
+        b'\n' | b'\r' => Ok(0),
+        b' '..=b'`' => Ok((letter - b' ') & 63),
+        _ => Err(wrong("Illegal char")),
+    };
+    let sixes = used.iter().map(six).collect::<Result<Vec<u8>>>()?;
+    if others.iter().any(|letter| !b" `\n\r".contains(letter)) {
+        return Err(wrong("Trailing garbage"));
+    }
+    let bit = |place: usize| {
+        let six = sixes.get(place / 6).copied().unwrap_or_default();
+        six >> (5 - place % 6) & 1
+    };
+    let byte = |start: usize| (start..start + 8).fold(0, |byte, place| byte << 1 | bit(place));
+    Ok((0..count).map(|index| byte(index * 8)).collect())
+}
+
+/// `quopri.decodestring`. The crate `quoted_printable` reads broken text in another way than Python.
+fn read_quoted(args: &Args) -> Result<Vec<u8>> {
+    let text = letters(args)?;
+    let is_header = args.flag(1, "header", false);
+    let (mut bytes, mut rest) = (Vec::with_capacity(text.len()), &*text);
+    while let [letter, after @ ..] = rest {
+        rest = after;
+        match (letter, after) {
+            (b'_', _) if is_header => bytes.push(b' '),
+            (b'=', []) => {}
+            // The line goes on.
+            (b'=', [b'\n' | b'\r', ..]) => {
+                let end = after.iter().position(|letter| *letter == b'\n');
+                rest = end.map_or(&[], |end| &after[end + 1..]);
+            }
+            (b'=', [b'=', others @ ..]) => {
+                bytes.push(b'=');
+                rest = others;
+            }
+            (b'=', [first, second, others @ ..]) => {
+                if let Ok(byte) = base16ct::mixed::decode_vec([*first, *second]) {
+                    bytes.extend(byte);
+                    rest = others;
+                } else {
+                    bytes.push(b'=');
+                }
+            }
+            _ => bytes.push(*letter),
+        }
+    }
+    Ok(bytes)
+}
+
 /// The encoding and the way with errors of `codecs.encode` and `codecs.decode`.
 fn coding(args: &Args) -> Result<(Codec, String)> {
     let name = args.maybe_text(1, "encoding");
@@ -167,6 +225,23 @@ pub(crate) static NAMES: Names = &[
     ("binascii:b2a_hex", Native::Same("binascii:hexlify")),
     ("binascii:unhexlify", quick!(unhexlify)),
     ("binascii:a2b_hex", Native::Same("binascii:unhexlify")),
+    (
+        "binascii:a2b_base64",
+        quick!(|args: &Args| read(&letters(args)?, args.flag(9, "strict_mode", false))),
+    ),
+    (
+        "binascii:b2a_base64",
+        quick!(|args: &Args| {
+            let mut text = encode(args, None)?;
+            text.extend(args.flag(9, "newline", true).then_some(b'\n'));
+            Ok::<_, Error>(text)
+        }),
+    ),
+    (
+        "binascii:a2b_uu",
+        quick!(|args: &Args| read_uu(&letters(args)?)),
+    ),
+    ("quopri:decodestring", quick!(read_quoted)),
     (
         "base64:b64encode",
         quick!(|args: &Args| encode(args, others(args))),

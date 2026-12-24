@@ -2909,10 +2909,6 @@ pub(super) static NAMES: Names = &[
         "hermes_cli.models_validate:_match_in_catalog",
         match_in_catalog
     ),
-    code!(
-        "hermes_cli.models_validate:_match_in_catalog.<locals>._show",
-        match_in_catalog_show
-    ),
     code!("hermes_cli.models_validate:_validate_moa", validate_moa),
     code!(
         "hermes_cli.models_validate:_reject_whitespace",
@@ -3016,7 +3012,7 @@ pub(super) static NAMES: Names = &[
     ),
     code!("hermes_cli.models_validate:_for", for_),
     code!(
-        "hermes_cli.models_validate:_for.<locals>.<lambda>",
+        "hermes_cli.models_validate:_for.<locals>.<lambda>:761",
         for_lambda
     ),
     code!("hermes_cli.models_validate:<lambda>:771", lambda),

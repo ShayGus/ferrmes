@@ -883,7 +883,14 @@ async fn open(args: Args, world: &World) -> Result {
     let options = Options::of(&args, 1)?;
     let value = args.need(0, "file")?.clone();
     if let Some(number) = value.int() {
-        return Ok(Val::object(open_number(number, &options)?));
+        let is_shared = args.named("closefd").is_some_and(|close| !close.is_true());
+        return Ok(Val::object(if is_shared {
+            let number = i32::try_from(number).unwrap_or(-1);
+            let store = Store::Disk(descriptors::find(number)?);
+            File::over(store, number, value, &options)
+        } else {
+            open_number(number, &options)?
+        }));
     }
     if let Some(opener) = args.named("opener") {
         let given = [value.clone(), options.flags.bits().into()];
@@ -1015,6 +1022,15 @@ pub(crate) static NAMES: Names = &[
     ("builtins:open", Native::Same("io:open")),
     ("_io:open", Native::Same("io:open")),
     ("_io:StringIO", Native::Same("io:StringIO")),
+    // Python does not run in its UTF-8 mode here, so it says `locale`. Hermes needs a computer whose locale is UTF-8.
+    (
+        "io:text_encoding",
+        quick!(|args: &Args| Ok(args
+            .get(0, "encoding")
+            .filter(|encoding| !encoding.is_none())
+            .cloned()
+            .unwrap_or_else(|| "locale".into()))),
+    ),
     (
         "io:text_encoding",
         quick!(|args: &Args| {

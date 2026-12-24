@@ -6699,10 +6699,6 @@ pub(super) static NAMES: Names = &[
         targets_gateway_pid
     ),
     code!(
-        "cron.lifecycle_guard:_targets_gateway_pid.<locals>.<lambda>",
-        targets_gateway_pid_lambda
-    ),
-    code!(
         "cron.lifecycle_guard:_direct_lifecycle_scan",
         direct_lifecycle_scan
     ),
@@ -6797,14 +6793,6 @@ pub(super) static NAMES: Names = &[
     code!(
         "cron.lifecycle_guard:_contains_unsafe_gateway_action",
         contains_unsafe_gateway_action
-    ),
-    code!(
-        "cron.lifecycle_guard:_contains_unsafe_gateway_action.<locals>.recurse",
-        contains_unsafe_gateway_action_recurse
-    ),
-    code!(
-        "cron.lifecycle_guard:_contains_unsafe_gateway_action.<locals>.<lambda>",
-        contains_unsafe_gateway_action_lambda
     ),
     code!(
         "cron.lifecycle_guard:scan_gateway_lifecycle",

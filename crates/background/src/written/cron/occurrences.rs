@@ -448,6 +448,227 @@ fn spread_offset_seconds(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `cron.occurrences:spread_holds`
+fn spread_holds(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let job = locals.take("job");
+        let due_at = locals.take("due_at");
+        let now = locals.take("now");
+        let elapsed_seconds = world.look_up("cron.jobs:_elapsed_seconds").await?;
+        let offset = call(
+            world,
+            "cron.occurrences:spread_offset_seconds",
+            Args::new([
+                job.clone(),
+                world
+                    .call(&job, "get", Args::new([text("next_run_at")]))
+                    .await?,
+            ]),
+        )
+        .await?;
+        put_item(world, &job, &text("_spread_seconds"), offset.clone()).await?;
+        Ok(Val::Bool(
+            (ordered(world, &offset, &Val::Int(0), std::cmp::Ordering::is_gt).await?)
+                && (ordered(
+                    world,
+                    &world
+                        .call(
+                            &elapsed_seconds,
+                            "__call__",
+                            Args::new([now.clone(), due_at.clone()]),
+                        )
+                        .await?,
+                    &offset,
+                    std::cmp::Ordering::is_lt,
+                )
+                .await?),
+        ))
+    })
+}
+
+/// `cron.occurrences:pending_slot_stamp`
+fn pending_slot_stamp(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let next_run = locals.take("next_run");
+        let now = locals.take("now");
+        let machine_id = world.look_up("cron.jobs:_machine_id").await?;
+        Ok({
+            let new_1 = NewDict::default();
+            new_1.put(text("scheduled_at"), next_run.clone());
+            new_1.put(
+                text("at"),
+                world.call(&now, "isoformat", Args::default()).await?,
+            );
+            new_1.put(
+                text("by"),
+                world.call(&machine_id, "__call__", Args::default()).await?,
+            );
+            new_1.done()
+        })
+    })
+}
+
+/// `cron.occurrences:unclaimed_pending_slot`
+fn unclaimed_pending_slot(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let job = locals.take("job");
+        let now = locals.take("now");
+        let fire_claim_ttl_seconds = world
+            .look_up("cron.constants:FIRE_CLAIM_TTL_SECONDS")
+            .await?;
+        let claim_is_live = world.look_up("cron.jobs:_claim_is_live").await?;
+        let job_running_in_this_process = world
+            .look_up("cron.jobs:_job_running_in_this_process")
+            .await?;
+        let machine_id = world.look_up("cron.jobs:_machine_id").await?;
+        let pending = world
+            .call(&job, "get", Args::new([text("pending_slot")]))
+            .await?;
+        if !(world
+            .is_instance(&pending, &world.name("builtins:dict")?)
+            .await?)
+        {
+            return Ok(Val::None);
+        }
+        let slot = world
+            .call(&pending, "get", Args::new([text("scheduled_at")]))
+            .await?;
+        if (!contains(
+            world,
+            &set(world, vec![text("cron"), text("interval")]).await?,
+            &world
+                .call(
+                    &world
+                        .call(
+                            &job,
+                            "get",
+                            Args::new([text("schedule"), NewDict::default().done()]),
+                        )
+                        .await?,
+                    "get",
+                    Args::new([text("kind")]),
+                )
+                .await?,
+        )
+        .await?)
+            || !(world
+                .is_instance(&slot, &world.name("builtins:str")?)
+                .await?)
+        {
+            return Ok(Val::None);
+        }
+        let mut done_1 = block(async {
+            world
+                .call(
+                    &world.look_up("cron.occurrences:datetime").await?,
+                    "fromisoformat",
+                    Args::new([slot.clone()]),
+                )
+                .await?;
+            Ok(Flow::Next)
+        })
+        .await;
+        if let Err(error_2) = &done_1 {
+            let error_2 = error_2.clone();
+            if takes(world, &error_2, &world.name("builtins:ValueError")?).await? {
+                done_1 = block(async {
+                    return Ok(Flow::Return(Val::None));
+                })
+                .await;
+            }
+        }
+        match done_1? {
+            Flow::Return(value) => return Ok(value),
+            Flow::Next | Flow::Break | Flow::Continue => {}
+        }
+        if world
+            .is_true(
+                &world
+                    .call(
+                        &job_running_in_this_process,
+                        "__call__",
+                        Args::new([call(
+                            world,
+                            "builtins:str",
+                            Args::new([world
+                                .call(&job, "get", Args::new([text("id"), text("")]))
+                                .await?]),
+                        )
+                        .await?]),
+                    )
+                    .await?,
+            )
+            .await?
+        {
+            return Ok(Val::None);
+        }
+        if (!equal(
+            world,
+            &world.call(&pending, "get", Args::new([text("by")])).await?,
+            &world.call(&machine_id, "__call__", Args::default()).await?,
+        )
+        .await?)
+            && world
+                .is_true(
+                    &world
+                        .call(
+                            &claim_is_live,
+                            "__call__",
+                            Args::new([
+                                pending.clone(),
+                                now.clone(),
+                                fire_claim_ttl_seconds.clone(),
+                            ]),
+                        )
+                        .await?,
+                )
+                .await?
+        {
+            return Ok(Val::None);
+        }
+        Ok(slot.clone())
+    })
+}
+
+/// `cron.occurrences:record_catch_up_occurrence`
+fn record_catch_up_occurrence(locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let write_marker = world.look_up("cron.jobs:_write_marker").await?;
+        world
+            .call(
+                &write_marker,
+                "__call__",
+                Args::new([
+                    text("catch_up_occurrences"),
+                    call(
+                        world,
+                        "builtins:str",
+                        Args::new([op(
+                            world,
+                            Op::Add,
+                            &call(
+                                world,
+                                "cron.occurrences:get_catch_up_occurrence_count",
+                                Args::default(),
+                            )
+                            .await?,
+                            &Val::Int(1),
+                        )
+                        .await?]),
+                    )
+                    .await?,
+                    text(".count_"),
+                ]),
+            )
+            .await?;
+        Ok(Val::None)
+    })
+}
+
 pub(super) static NAMES: Names = &[
     code!("cron.occurrences:_spread_salt", spread_salt),
     code!(
@@ -457,5 +678,15 @@ pub(super) static NAMES: Names = &[
     code!(
         "cron.occurrences:spread_offset_seconds",
         spread_offset_seconds
+    ),
+    code!("cron.occurrences:spread_holds", spread_holds),
+    code!("cron.occurrences:pending_slot_stamp", pending_slot_stamp),
+    code!(
+        "cron.occurrences:unclaimed_pending_slot",
+        unclaimed_pending_slot
+    ),
+    code!(
+        "cron.occurrences:record_catch_up_occurrence",
+        record_catch_up_occurrence
     ),
 ];

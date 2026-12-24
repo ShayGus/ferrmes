@@ -69,7 +69,7 @@ HELPERS = (KIT / "lists/helpers.txt").read_text().split()  # the modules that th
 # The same for modules of which Rust has only the functions that the gateway uses, written with `port.py --asked`.
 ASKED = frozenset((KIT / "lists/asked_helpers.txt").read_text().split())
 # Modules of the Python library that `port.py` writes in Rust too, because classes of Hermes come from their classes.
-LIBRARY = ("logging", "logging.handlers", "shlex")
+LIBRARY = ("logging", "logging.handlers", "queue", "shlex")
 # What a call of a function gives at once, when it is not the result.
 WAYS = (("async", inspect.iscoroutinefunction), ("steps", inspect.isgeneratorfunction), ("async steps", inspect.isasyncgenfunction))
 KINDS = {inspect.Parameter.POSITIONAL_ONLY: "/", inspect.Parameter.POSITIONAL_OR_KEYWORD: "", inspect.Parameter.VAR_POSITIONAL: "*",

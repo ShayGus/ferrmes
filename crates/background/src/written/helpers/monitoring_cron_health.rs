@@ -943,7 +943,7 @@ pub(super) static NAMES: Names = &[
     ),
     code!("agent.monitoring.cron_health:_single_metric", single_metric),
     code!(
-        "agent.monitoring.cron_health:_single_metric.<locals>.<lambda>",
+        "agent.monitoring.cron_health:_single_metric.<locals>.<lambda>:148",
         single_metric_lambda
     ),
     code!("agent.monitoring.cron_health:<lambda>:154", lambda_2),

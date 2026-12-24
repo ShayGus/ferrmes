@@ -83,4 +83,85 @@ fn read(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
-pub(super) static NAMES: Names = &[code!("cron.dispatch_hold:read", read)];
+/// `cron.dispatch_hold:grace_starts_at`
+fn grace_starts_at(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let cron_dir = locals.take("cron_dir");
+        let due_at = locals.take("due_at");
+        let grace = locals.take("grace");
+        let held = call(
+            world,
+            "cron.dispatch_hold:read",
+            Args::new([cron_dir.clone()]),
+        )
+        .await?;
+        if world.is_true(&held).await?
+            && ('compare: {
+                let side_3 = op(
+                    world,
+                    Op::Sub,
+                    &item(world, &held, &text("since")).await?,
+                    &grace,
+                )
+                .await?;
+                let side_1 = due_at.clone();
+                if !(ordered(world, &side_3, &side_1, std::cmp::Ordering::is_le).await?) {
+                    break 'compare false;
+                }
+                let side_2 = op(
+                    world,
+                    Op::Add,
+                    &item(world, &held, &text("last")).await?,
+                    &world
+                        .look_up("cron.dispatch_hold:TICK_SLACK_SECONDS")
+                        .await?,
+                )
+                .await?;
+                if !(ordered(world, &side_1, &side_2, std::cmp::Ordering::is_le).await?) {
+                    break 'compare false;
+                }
+                true
+            })
+            && (ordered(
+                world,
+                &due_at,
+                &op(
+                    world,
+                    Op::Sub,
+                    &item(world, &held, &text("last")).await?,
+                    &world
+                        .look_up("cron.dispatch_hold:MAX_EXTENSION_SECONDS")
+                        .await?,
+                )
+                .await?,
+                std::cmp::Ordering::is_ge,
+            )
+            .await?)
+        {
+            return call(
+                world,
+                "builtins:max",
+                Args::new([
+                    due_at.clone(),
+                    op(
+                        world,
+                        Op::Add,
+                        &item(world, &held, &text("last")).await?,
+                        &world
+                            .look_up("cron.dispatch_hold:TICK_SLACK_SECONDS")
+                            .await?,
+                    )
+                    .await?,
+                ]),
+            )
+            .await;
+        }
+        Ok(due_at.clone())
+    })
+}
+
+pub(super) static NAMES: Names = &[
+    code!("cron.dispatch_hold:read", read),
+    code!("cron.dispatch_hold:grace_starts_at", grace_starts_at),
+];

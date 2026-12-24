@@ -184,8 +184,11 @@ fn is_module(name: &str) -> bool {
     let mut all = names()
         .flatten()
         .map(|(name, _)| name.split_once(':').unwrap_or_default().0);
+    let file = Path::new(HERMES).join(name.replace('.', "/"));
     name == "builtins"
         || IMPORTED.lock().unwrap().iter().any(|module| is_one(module))
+        || file.is_dir()
+        || file.with_extension("py").is_file()
         || all.any(is_one)
 }
 
@@ -438,7 +441,7 @@ pub(crate) async fn run(tree: &[Value], folder: &str) -> Option<String> {
         block(body, &scope).await?;
         if last["_"] == "Expr" {
             let value = eval(&last["value"], &scope).await?;
-            return represented(&value).await.map(Some);
+            return repr_of(&value).await.map(Some);
         }
         statement(last, &scope).await.map(|_| None)
     };
@@ -488,6 +491,24 @@ pub(crate) async fn source(module: Option<&str>) -> Option<Arc<Scope>> {
         LEFT_OUT.lock().unwrap().push(problem);
     }
     Some(scope)
+}
+
+/// `repr(value)`. A value that has objects of the Python program in it goes there for it.
+async fn repr_of(value: &Val) -> Result<String> {
+    let own = value.repr();
+    if !own.contains(" object at 0x") {
+        return Ok(own);
+    }
+    let Ok(call) = WORLD.look_up("_operator:call").await else {
+        return Ok(own);
+    };
+    let args = Args::new([WORLD.name("builtins:repr")?, value.clone()]);
+    Ok(WORLD.call(&call, "__call__", args).await?.to_text())
+}
+
+/// Runs these lines. The runner of the tests of Hermes needs only their names.
+pub(crate) async fn run_lines(tree: &[Value], scope: &Arc<Scope>) -> Result<()> {
+    block(tree, scope).await.map(drop)
 }
 
 fn block<'a>(tree: &'a [Value], scope: &'a Arc<Scope>) -> Later<'a, Flow> {
@@ -656,7 +677,7 @@ fn statement<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a, Flow> {
                 return with(items, tree, scope).await;
             }
             "Try" => return try_block(tree, scope).await,
-            other => panic!("no statement {other}"),
+            other => return Err(Error::new("no statement", other)),
         }
         Ok(Flow::Next)
     })
@@ -791,7 +812,7 @@ fn assign<'a>(target: &'a Value, value: Val, scope: &'a Arc<Scope>) -> Later<'a,
                 let name = target["attr"].as_str().unwrap();
                 put_field(&own, name, value).await?;
             }
-            other => panic!("no target {other}"),
+            other => return Err(Error::new("no target", other)),
         }
         Ok(())
     })
@@ -877,7 +898,7 @@ async fn binary(operator: &Value, a: Val, b: Val) -> Result {
         "BitXor" => "xor",
         "LShift" => "lshift",
         "RShift" => "rshift",
-        other => panic!("no operator {other}"),
+        other => return Err(Error::new("no operator", other)),
     };
     function(&format!("operator:{name}"), [a, b]).await
 }
@@ -989,7 +1010,7 @@ pub(crate) fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
                                     .map(|(name, value)| (name.0.to_text(), value)),
                             );
                         }
-                        _ => panic!("no dictionary"),
+                        _ => return Err(Error::new("no dictionary", "")),
                     }
                 }
                 WORLD.call(&function, "__call__", args).await?
@@ -1058,7 +1079,7 @@ pub(crate) fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
                         Val::Object(_) => WORLD.call(&value, "__neg__", Args::default()).await?,
                         _ => function("operator:neg", [value]).await?,
                     },
-                    other => panic!("no operator {other}"),
+                    other => return Err(Error::new("no operator", other)),
                 }
             }
             "BoolOp" => {
@@ -1096,7 +1117,7 @@ pub(crate) fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
                             let is_in = function("operator:contains", [b, a]).await?.is_true();
                             (is_in == (kind == "In")).into()
                         }
-                        other => panic!("no operator {other}"),
+                        other => return Err(Error::new("no operator", other)),
                     };
                     if !answer.is_true() {
                         return Ok(answer);
@@ -1115,7 +1136,7 @@ pub(crate) fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
                 }
                 text.into()
             }
-            other => panic!("no expression {other}"),
+            other => return Err(Error::new("no expression", other)),
         })
     })
 }
@@ -1138,7 +1159,8 @@ fn constant(tree: &Value) -> Val {
     let text = tree["value"].as_str().unwrap_or_default();
     match tree["kind"].as_str().unwrap() {
         "str" => text.into(),
-        "int" => text.parse::<i128>().unwrap().into(),
+        // The store has no larger numbers.
+        "int" => text.parse::<i128>().unwrap_or(i128::MAX).into(),
         "float" => text.parse::<f64>().unwrap().into(),
         "bool" => tree["value"].as_bool().unwrap().into(),
         "bytes" => {

@@ -148,7 +148,7 @@ pub(crate) fn proxy_of(library: Library, value: Option<&Val>) -> Result<Option<P
 /// All bytes of a value that a request sends: bytes, a text, or an open file.
 pub(crate) async fn bytes_of(world: &World, value: &Val) -> Result<Bytes> {
     let value = match value {
-        Val::Object(object) if object.has("read") => {
+        Val::Object(_) if world.has(value, "read").await => {
             let read = world.call(value, "read", Args::default()).await?;
             world.wait(read).await?
         }
@@ -167,10 +167,7 @@ pub(crate) async fn bytes_of(world: &World, value: &Val) -> Result<Bytes> {
 
 /// The body for bytes, a text, a file, or something that gives its pieces one after the other.
 pub(crate) async fn body_of(world: &World, value: &Val) -> Result<Body> {
-    let Val::Object(object) = value else {
-        return Ok(Body::Bytes(bytes_of(world, value).await?));
-    };
-    if !object.has("__aiter__") {
+    if !matches!(value, Val::Object(_)) || !world.has(value, "__aiter__").await {
         return Ok(Body::Bytes(bytes_of(world, value).await?));
     }
     let pieces = world.call(value, "__aiter__", Args::default()).await?;
