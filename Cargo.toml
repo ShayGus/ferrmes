@@ -90,38 +90,48 @@ clap = { version = "4.6.10", default-features = false, features = ["derive", "st
 cookie_store = "0.22.1"
 dns-lookup = "4.0.2"
 encoding_rs = "0.8.44"
+fallible-iterator = "0.3.0"
 fancy-regex = "0.22.0"
 fastrand = "2.5.0"
 flate2 = "1.1.11"
+form_urlencoded = "1.2.2"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+glob = "0.3.4"
 google-cloud-auth = { version = "1.20.0", features = ["idtoken"] }
 google-cloud-pubsub = "1.9.0"
 hmac = "0.13.0"
 http = "1.6.0"
+html-escape = "0.3.1"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "tokio"] }
 idna = "1.1.0"
 indexmap = "2.15.0"
-jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
+ipnet = "2.12.3"
 itertools = "0.16.0"
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwarding"] }
 matrix-sdk-sqlite = { version = "0.21.0", default-features = false, features = ["crypto-store"] }
 md-5 = "0.11.0"
 matchit = "0.8.4"
-ipnet = "2.12.3"
+num-bigint = "0.4.6"
+num-traits = "0.2.19"
+path-clean = "1.0.1"
+pathdiff = "0.2.3"
 percent-encoding = "2.3.2"
 process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
-rand = "0.10.5"
 procfs = { version = "0.18.0", default-features = false }
+rand = "0.10.5"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "socks", "gzip", "brotli", "deflate", "zstd", "stream", "json", "multipart"] }
 ruma = { version = "0.18.0", features = ["client-api-c"] }
 rustix = { version = "1.1.7", features = ["process", "fs", "net", "param", "rand", "time"] }
+rustpython-format = { version = "0.4.0", default-features = false, features = ["num-bigint"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip", "preserve_order", "raw_value"] }
+sha1 = "0.11.0"
 sha2 = "0.11.3"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 signal-hook = { version = "0.4.6", default-features = false }
