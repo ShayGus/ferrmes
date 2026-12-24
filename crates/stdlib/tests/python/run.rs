@@ -3,16 +3,19 @@
 
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
+    panic::AssertUnwindSafe,
     path::Path,
-    sync::{Arc, LazyLock, Mutex},
+    sync::{Arc, LazyLock, Mutex, OnceLock},
 };
 
 use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Native, Object, Result, Val, World};
-use futures_util::future::BoxFuture;
+use futures_util::{FutureExt, future::BoxFuture};
 use serde_json::Value;
 
 #[path = "classes.rs"]
 mod classes;
+#[path = "steps.rs"]
+mod steps;
 
 type Later<'a, T = Val> = BoxFuture<'a, Result<T>>;
 
@@ -25,7 +28,7 @@ pub(crate) static WORLD: LazyLock<World> = LazyLock::new(|| {
 pub(crate) const HERMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-kit/hermes");
 
 fn names() -> impl Iterator<Item = Names> {
-    let own = [CONTEXT_NAMES].into_iter();
+    let own = [CONTEXT_NAMES, steps::NAMES].into_iter();
     let library = ferrmes_stdlib::NAMES.iter().copied();
     own.chain(library).chain(super::names())
 }
@@ -252,6 +255,7 @@ struct Function {
     /// The values of the parameters after `*`.
     named_defaults: HashMap<String, Val>,
     fields: Mutex<HashMap<String, Val>>,
+    has_yield: bool,
 }
 
 impl Object for Function {
@@ -359,6 +363,17 @@ impl Object for Function {
                 return eval(&self.tree["body"], &scope).await;
             }
             let is_async = self.tree["_"] == "AsyncFunctionDef";
+            if self.has_yield {
+                let gate = Arc::new(steps::Gate::default());
+                scope.put(steps::GATE, Val::Object(Arc::clone(&gate) as _));
+                let work = async move {
+                    match block(lines(&self.tree["body"]), &scope).await? {
+                        Flow::Return(value) => Ok(value),
+                        _ => Ok(Val::None),
+                    }
+                };
+                return Ok(Val::object(steps::Steps::new(gate, Box::pin(work))));
+            }
             let work = async move {
                 let body = self.tree["body"].as_array().unwrap();
                 match block(body, &scope).await? {
@@ -402,9 +417,48 @@ pub(crate) async fn run(tree: &[Value], folder: &str) -> Option<String> {
         .unwrap_or_else(|error: Error| Some(format!("{}: {}", error.class(), error.text())))
 }
 
-/// Runs these lines. The runner of the tests of Hermes needs only their names.
-pub(crate) async fn run_lines(tree: &[Value], scope: &Arc<Scope>) -> Result<()> {
-    block(tree, scope).await.map(drop)
+/// The files with Python code that the pieces import, as trees.
+pub(crate) static SOURCES: OnceLock<HashMap<String, Vec<Value>>> = OnceLock::new();
+
+/// What went wrong in the lines of these files. Such a line, for example the import of a library, only leaves its names
+/// out.
+pub(crate) static LEFT_OUT: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// The names of a module of [`SOURCES`].
+pub(crate) async fn source(module: Option<&str>) -> Option<Arc<Scope>> {
+    static LOADED: Mutex<Option<HashMap<String, Arc<Scope>>>> = Mutex::new(None);
+    let place = module?.replace('.', "/");
+    let files = SOURCES.get()?;
+    let file = [format!("{place}.py"), format!("{place}/__init__.py")];
+    let file = file.into_iter().find(|file| files.contains_key(file))?;
+    let known = LOADED
+        .lock()
+        .unwrap()
+        .get_or_insert_default()
+        .get(&file)
+        .cloned();
+    if known.is_some() {
+        return known;
+    }
+    let scope = Scope::new(None);
+    scope.put("__file__", format!("{HERMES}/{file}").into());
+    scope.put("__name__", module?.into());
+    LOADED
+        .lock()
+        .unwrap()
+        .get_or_insert_default()
+        .insert(file.clone(), Arc::clone(&scope));
+    for line in &files[&file] {
+        let work = AssertUnwindSafe(statement(line, &scope)).catch_unwind();
+        let problem = match Box::pin(work).await {
+            Ok(Ok(_)) => continue,
+            Ok(Err(error)) => error.text(),
+            Err(_) => "not in the runner".to_owned(),
+        };
+        let problem = format!("{file}:{}: {problem}", line["line"]);
+        LEFT_OUT.lock().unwrap().push(problem);
+    }
+    Some(scope)
 }
 
 fn block<'a>(tree: &'a [Value], scope: &'a Arc<Scope>) -> Later<'a, Flow> {
@@ -461,6 +515,15 @@ fn statement<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a, Flow> {
                 }
             }
             "ImportFrom" if tree["module"] == "__future__" => {}
+            "ImportFrom" if let Some(module) = source(tree["module"].as_str()).await => {
+                for name in lines(&tree["names"]) {
+                    let thing = name["name"].as_str().unwrap();
+                    let value = module
+                        .get(thing)
+                        .ok_or_else(|| Error::new("builtins:ImportError", format!("no {thing}")))?;
+                    scope.put(name["asname"].as_str().unwrap_or(thing), value);
+                }
+            }
             "ImportFrom" => {
                 for name in lines(&tree["names"]) {
                     let module = named(tree["module"].as_str().unwrap().to_owned(), true);
@@ -749,6 +812,7 @@ async fn make_function(tree: &Value, scope: &Arc<Scope>) -> Result {
         defaults,
         named_defaults,
         fields: Mutex::default(),
+        has_yield: steps::has_yield(&tree["body"]),
     }))
 }
 
@@ -881,6 +945,16 @@ pub(crate) fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
                     }
                 }
                 WORLD.call(&function, "__call__", args).await?
+            }
+            "Yield" => {
+                let value = match &tree["value"] {
+                    Value::Null => Val::None,
+                    value => eval(value, scope).await?,
+                };
+                let gate = scope
+                    .get(steps::GATE)
+                    .and_then(|gate| gate.as_object::<steps::Gate>());
+                gate.unwrap().give(value).await?
             }
             "Await" => WORLD.wait(eval(&tree["value"], scope).await?).await?,
             "Lambda" => make_function(tree, scope).await?,
