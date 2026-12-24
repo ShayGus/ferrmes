@@ -27,6 +27,20 @@ use crate::{
 };
 
 /// All names of this package.
+/// `object.__setattr__(value, name, new)`: a property or a descriptor of the class counts first.
+async fn set_field(args: Args, world: &World) -> Result {
+    let name = args.text(1, "name")?;
+    let new = args.items.get(2).cloned().unwrap_or_default();
+    let object = first(&args);
+    if world.set_through_class(&object, name, &new).await? {
+        return Ok(Val::None);
+    }
+    match object {
+        Val::Object(object) if object.set(name, new) => Ok(Val::None),
+        _ => Err(Error::no_field("builtins:object", name)),
+    }
+}
+
 pub(crate) const NAMES: &[Names] = &[
     OWN,
     ERRORS,
@@ -104,15 +118,7 @@ const OWN: Names = &[
     ("builtins:object.__init__", work!(|_, _| Ok(Val::None))),
     (
         "builtins:object.__setattr__",
-        work!(|args, _| {
-            let value = args.items.get(2).cloned().unwrap_or_default();
-            match args.items.first() {
-                Some(Val::Object(object)) if object.set(args.text(1, "name")?, value) => {
-                    Ok(Val::None)
-                }
-                _ => Err(Error::no_field("builtins:object", args.text(1, "name")?)),
-            }
-        }),
+        Native::Function(|args, world| Box::pin(set_field(args, world))),
     ),
     (
         "builtins:super",

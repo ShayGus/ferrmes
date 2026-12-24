@@ -4029,6 +4029,10 @@ pub(super) static NAMES: Names = &[
         install_session_record_factory
     ),
     code!(
+        "hermes_logging:_install_session_record_factory.<locals>._session_record_factory",
+        install_session_record_factory_session_record_factory
+    ),
+    code!(
         "hermes_logging:canonical_logger_name",
         canonical_logger_name
     ),

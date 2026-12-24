@@ -1,0 +1,20 @@
+[package]
+name = "ferrmes-contracts"
+description = "A part of ferrmes. The messages between the gateway and its clients: which fields each one has, and what a wrong one is."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-objects.workspace = true
+futures-util.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

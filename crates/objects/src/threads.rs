@@ -226,11 +226,8 @@ impl Object for Thread {
                         Box::pin(async move {
                             let result = world.call(&owner, "run", Args::default()).await;
                             if let Err(error) = &result {
-                                world.log(
-                                    "threading",
-                                    "error",
-                                    &format!("Exception in thread: {error}"),
-                                );
+                                let text = format!("Exception in thread: {error}");
+                                world.log("threading", "error", &text).await;
                             }
                             result
                         })

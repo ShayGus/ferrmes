@@ -21,6 +21,7 @@ pub(super) fn world() -> World {
 fn names() -> impl Iterator<Item = Names> {
     [
         CONTEXT_NAMES,
+        ferrmes_contracts::NAMES,
         ferrmes_email::NAMES,
         ferrmes_slack::objects::NAMES,
         ferrmes_telegram::live::NAMES,
@@ -36,6 +37,7 @@ fn names() -> impl Iterator<Item = Names> {
     .chain(ferrmes_matrix::NAMES.iter().copied())
     .chain(ferrmes_teams::NAMES.iter().copied())
     .chain(ferrmes_shared::names())
+    .chain(ferrmes_spare::NAMES.iter().copied())
 }
 
 /// Runs `hermes` with these arguments. Its Python code starts, and it asks for the gateway when it is ready for it. Then

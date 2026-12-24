@@ -84,12 +84,31 @@ impl Object for ModuleObject {
     }
 }
 
+/// The methods of a dictionary that a value here can give away, as in `get = sys.modules.get`.
+const OF_DICT: [&str; 11] = [
+    "__contains__",
+    "__getitem__",
+    "__iter__",
+    "__len__",
+    "__setitem__",
+    "copy",
+    "get",
+    "items",
+    "keys",
+    "pop",
+    "values",
+];
+
 /// The dictionary with the names of a module (`globals()`, `vars(module)`).
 struct ModuleNames(Val);
 
 impl Object for ModuleNames {
     fn class(&self) -> &'static str {
         "builtins:dict"
+    }
+
+    fn has(&self, name: &str) -> bool {
+        OF_DICT.contains(&name)
     }
 
     fn call<'a>(
@@ -205,6 +224,10 @@ impl Object for Modules {
         "builtins:dict"
     }
 
+    fn has(&self, name: &str) -> bool {
+        OF_DICT.contains(&name)
+    }
+
     fn call<'a>(
         self: Arc<Self>,
         name: &'a str,
@@ -214,7 +237,7 @@ impl Object for Modules {
         Box::pin(async move {
             let module = async {
                 let module = args.text(0, "key")?;
-                if hermes::has_module(module) {
+                if hermes::has_module(module) || world.has_library(module) {
                     return world.name(module);
                 }
                 let Some(outside) = world.python() else {

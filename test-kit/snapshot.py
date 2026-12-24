@@ -31,6 +31,7 @@ the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, one of H
 import argparse
 import asyncio
 import collections
+import concurrent.futures
 import contextlib
 import contextvars
 import copy
@@ -40,6 +41,7 @@ import functools
 import importlib.machinery
 import importlib.util
 import inspect
+import ipaddress
 import itertools
 import json
 import logging
@@ -92,8 +94,8 @@ class Fresh:
     """The helpers keep what they found out, such as the version of the program. The store must begin without it, as a new
     process does. So this remembers the names of each helper module just after it loaded, and puts them back."""
 
-    # Another module puts itself into this list while it loads.
-    STAYS = {("agent.onboarding_record", "_ended_listeners")}
+    # Other modules put themselves into these while they load.
+    STAYS = {("agent.onboarding_record", "_ended_listeners"), ("persistence.sqlite._backend", "_REPOSITORY_FACTORIES")}
 
     def __init__(self):
         self.modules = {}
@@ -234,6 +236,12 @@ class Snapshot:
             return {"make": self.name(kind).replace("_weakrefset", "weakref"), "args": []}
         if isinstance(value, itertools.count):
             return {"make": "itertools:count", "args": [int(re.search(r"\d+", repr(value))[0])]}
+        if isinstance(value, concurrent.futures.ThreadPoolExecutor):
+            return {"make": "concurrent.futures:ThreadPoolExecutor", "args": [value._max_workers, value._thread_name_prefix]}
+        if kind is collections.Counter:
+            return {"make": "collections:Counter", "args": [], "dict": pairs()}
+        if kind in (ipaddress.IPv4Network, ipaddress.IPv6Network):
+            return {"make": "ipaddress:ip_network", "args": [str(value)]}
         if kind is types.SimpleNamespace:
             return {"make": "types:SimpleNamespace", "args": [], "fields": self.fields(value)}
         if kind.__module__ in ("_thread", "threading", "asyncio.locks", "_contextvars", "queue", "asyncio.queues", "_queue"):

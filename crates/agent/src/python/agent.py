@@ -306,7 +306,7 @@ def main(connection, *, pid, parent, ask, state, variables, marks, start=None):
         await asyncio.get_running_loop().create_future()  # the end of ferrmes ends it
 
     os.register_at_fork(after_in_child=line.leave)
-    threading.Thread(target=line.write_logs, name="ferrmes-logs", daemon=True).start()
+    threading.Thread(target=line.let_go, name="ferrmes-dropped", daemon=True).start()
     threading.Thread(target=receive, name="ferrmes", daemon=True).start()
     Changes(line, GatewayOs(pid, parent), ask, state).install()
     if start is None:

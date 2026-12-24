@@ -198,12 +198,4 @@ impl Outside for Agent {
             .get()
             .map_or_default(|line| line.objects.bases(class))
     }
-
-    fn log(&self, logger: &str, level: &str, text: &str) {
-        if let Some(line) = self.line.get() {
-            line.log(logger, level, text);
-        } else {
-            tracing::info!(logger, level, "{text}");
-        }
-    }
 }

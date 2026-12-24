@@ -488,7 +488,7 @@ impl Frame {
         }
         for line in log.as_array().into_iter().flatten() {
             if let (Some(level), Some(text)) = (line[0].as_str(), line[1].as_str()) {
-                self.world.log(&self.home, level, text);
+                self.world.log(&self.home, level, text).await;
             }
         }
         Ok(())
@@ -504,12 +504,52 @@ impl Frame {
         match answer {
             Some(Ok(value)) => self.decode(value).await,
             Some(Err(error)) => Err(self.error_of(json!(error)).await?),
+            // The rule knows only the usual arguments, and the code of the function knows all of them.
+            None if let Some(body) = self.world.code(&self.name) => {
+                let locals = Locals::new(
+                    self.world.clone(),
+                    self.args.clone(),
+                    Arc::clone(&self.gate),
+                );
+                body(locals).await
+            }
+            // Another program can have the function too, when it is not one of the gateway itself.
+            None if let Some(outside) = self.world.outside_of_helper(&self.name) => {
+                let args = Some(self.own_args());
+                let world = &self.world;
+                outside
+                    .ask(None, &self.name, args, Form::Later, world)
+                    .await
+            }
             None => {
                 tracing::error!(name = self.name, "Rust has no answer for these arguments");
                 let text = format!("Rust has no answer of {} for these arguments", self.name);
                 Err(Error::new("builtins:NotImplementedError", text))
             }
         }
+    }
+
+    /// The arguments as the caller gave them.
+    fn own_args(&self) -> Args {
+        let text = self.world.function_text(&self.name);
+        let params = text.iter().flat_map(|text| &text.params);
+        let mut args = Args::default();
+        for param in params {
+            let Some(value) = self.args.get(&param.name).cloned() else {
+                continue;
+            };
+            match (param.kind.as_str(), value) {
+                ("*", Val::Tuple(items)) => args.items.extend(items.iter().cloned()),
+                ("**", Val::Dict(more)) => {
+                    let more = more.items().clone().into_iter();
+                    args.named
+                        .extend(more.map(|(name, value)| (name.0.to_text(), value)));
+                }
+                ("=", value) => args.named.push((param.name.clone(), value)),
+                (_, value) => args.items.push(value),
+            }
+        }
+        args
     }
 
     /// Ends the scopes that the function left open.
@@ -634,7 +674,10 @@ impl Frame {
         {
             return json!({"$time": text});
         }
-        self.keep(value)
+        match object.plain() {
+            Some(plain) => self.encode(&plain),
+            None => self.keep(value),
+        }
     }
 
     pub(crate) fn encode_error(&self, error: &Error) -> Value {

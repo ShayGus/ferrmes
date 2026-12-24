@@ -74,6 +74,7 @@ ferrmes-storage = { path = "crates/storage" }
 ferrmes-talk = { path = "crates/talk" }
 ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-email = { path = "crates/email" }
+ferrmes-contracts = { path = "crates/contracts" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }
@@ -85,6 +86,7 @@ ferrmes-web = { path = "crates/web" }
 ferrmes-life = { path = "crates/life" }
 ferrmes-helpers = { path = "crates/helpers" }
 ferrmes-shared = { path = "crates/shared" }
+ferrmes-spare = { path = "crates/spare" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
@@ -103,6 +105,7 @@ base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.22.1"
 bech32 = "0.11.1"
 blake2 = "0.11.0"
+bstr = "1.14.0"
 bytes = "1.12.2"
 caseless = "0.2.2"
 async-trait = "0.1.92"
@@ -218,6 +221,7 @@ ferrmes-web.workspace = true
 ferrmes-life.workspace = true
 ferrmes-helpers.workspace = true
 ferrmes-shared.workspace = true
+ferrmes-spare.workspace = true
 ferrmes-clients.workspace = true
 ferrmes-automation.workspace = true
 ferrmes-apps.workspace = true
@@ -225,6 +229,7 @@ ferrmes-relay.workspace = true
 ferrmes-slack.workspace = true
 ferrmes-pm.workspace = true
 ferrmes-web-objects.workspace = true
+ferrmes-contracts.workspace = true
 ferrmes-stdlib.workspace = true
 ferrmes-storage.workspace = true
 ferrmes-talk.workspace = true

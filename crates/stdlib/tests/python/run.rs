@@ -550,12 +550,7 @@ fn assign<'a>(target: &'a Value, value: Val, scope: &'a Arc<Scope>) -> Later<'a,
                     );
                     return Ok(());
                 }
-                if let Val::Object(object) = &own
-                    && !object.set(name, value.clone())
-                {
-                    let given = Args::new([name.into(), value]);
-                    WORLD.call(&own, "__setattr__", given).await?;
-                }
+                WORLD.set(&own, name, value).await?;
             }
             other => panic!("no target {other}"),
         }
@@ -595,7 +590,7 @@ async fn binary(operator: &Value, a: Val, b: Val) -> Result {
         "BitXor" => "xor",
         "LShift" => "lshift",
         "RShift" => "rshift",
-        other => panic!("no operator {other}"),
+        other => return Err(Error::new("no operator", other)),
     };
     function(&format!("operator:{name}"), [a, b]).await
 }
@@ -695,7 +690,7 @@ fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
                                     .map(|(name, value)| (name.0.to_text(), value)),
                             );
                         }
-                        _ => panic!("no dictionary"),
+                        _ => return Err(Error::new("no dictionary", "")),
                     }
                 }
                 WORLD.call(&function, "__call__", args).await?
@@ -754,7 +749,7 @@ fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
                         Val::Object(_) => WORLD.call(&value, "__neg__", Args::default()).await?,
                         _ => function("operator:neg", [value]).await?,
                     },
-                    other => panic!("no operator {other}"),
+                    other => return Err(Error::new("no operator", other)),
                 }
             }
             "BoolOp" => {
@@ -792,7 +787,7 @@ fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
                             let is_in = function("operator:contains", [b, a]).await?.is_true();
                             (is_in == (kind == "In")).into()
                         }
-                        other => panic!("no operator {other}"),
+                        other => return Err(Error::new("no operator", other)),
                     };
                     if !answer.is_true() {
                         return Ok(answer);
@@ -811,7 +806,7 @@ fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
                 }
                 text.into()
             }
-            other => panic!("no expression {other}"),
+            other => return Err(Error::new("no expression", other)),
         })
     })
 }
@@ -820,7 +815,8 @@ fn constant(tree: &Value) -> Val {
     let text = tree["value"].as_str().unwrap_or_default();
     match tree["kind"].as_str().unwrap() {
         "str" => text.into(),
-        "int" => text.parse::<i128>().unwrap().into(),
+        // The store has no larger numbers.
+        "int" => text.parse::<i128>().unwrap_or(i128::MAX).into(),
         "float" => text.parse::<f64>().unwrap().into(),
         "bool" => tree["value"].as_bool().unwrap().into(),
         "bytes" => {
