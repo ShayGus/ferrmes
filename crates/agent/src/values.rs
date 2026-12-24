@@ -224,7 +224,8 @@ impl<'a> Writer<'a> {
             let is_type = class == "builtins:type";
             let has = |name: &&str| {
                 is_type && **name == *"__call__"
-                    || object.has(name) || self.now(value, name).is_some() && !name.ends_with("r__")
+                    || object.has(name)
+                    || self.now(value, name).is_some() && !name.ends_with("r__")
             };
             let special: Vec<_> = SPECIAL.iter().copied().filter(has).collect();
             self.classes.insert(

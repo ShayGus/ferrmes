@@ -24,7 +24,6 @@ use crate::{
     builtins::{class, work},
     classes::Instance,
     steps::Items,
-    table::of_name,
     task::{self, Here, Task},
     value::lock,
 };
@@ -669,9 +668,9 @@ impl Object for Condition {
 struct Local(Mutex<HashMap<u64, Arc<Dict>>>);
 
 impl Local {
+    /// The fields that this thread sees.
     fn own(&self) -> Arc<Dict> {
-        let mut all = lock(&self.0);
-        Arc::clone(all.entry(task::here().thread).or_default())
+        Arc::clone(lock(&self.0).entry(task::here().thread).or_default())
     }
 }
 
@@ -685,7 +684,7 @@ impl Object for Local {
         if name == "__dict__" {
             return Some(Val::Dict(own));
         }
-        of_name(&own.items(), name).cloned()
+        own.get(name)
     }
 
     fn set(&self, name: &str, value: Val) -> bool {
@@ -694,8 +693,9 @@ impl Object for Local {
     }
 
     fn remove(&self, name: &str) -> bool {
-        let key = crate::Key::from(name);
-        self.own().items().shift_remove(&key).is_some()
+        let own = self.own();
+        let is_gone = own.items().shift_remove(&crate::Key::from(name)).is_some();
+        is_gone
     }
 }
 

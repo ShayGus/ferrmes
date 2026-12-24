@@ -48,8 +48,8 @@ impl Source {
         std::mem::replace(&mut self.came, rest)
     }
 
-    /// Everything up to the mark, and the mark.
-    async fn until(&mut self, mark: &[u8], limit: usize) -> Result<Vec<u8>> {
+    /// Everything up to the mark, and the mark. `false` is for the rest at the end, without a mark.
+    async fn until(&mut self, mark: &[u8], limit: usize) -> Result<(Vec<u8>, bool)> {
         loop {
             let place = self
                 .came
@@ -61,7 +61,7 @@ impl Source {
                     let text = "Separator is found, but chunk is longer than limit";
                     return Err(too_long(text, end));
                 }
-                Some(end) => return Ok(self.take(end)),
+                Some(end) => return Ok((self.take(end), true)),
                 None if self.came.len() > limit + mark.len() => {
                     let text = "Separator is not found, and chunk exceed the limit";
                     return Err(too_long(text, self.came.len()));
@@ -69,8 +69,7 @@ impl Source {
                 None => {}
             }
             if !self.more().await? {
-                let rest = self.take(usize::MAX);
-                return Err(incomplete(rest, None));
+                return Ok((self.take(usize::MAX), false));
             }
         }
     }
@@ -113,15 +112,21 @@ impl Reader {
     async fn read_line(&self) -> Result<Vec<u8>> {
         let mut source = self.source.lock().await;
         match source.until(b"\n", self.limit).await {
-            Err(error) if error.class() == "asyncio.exceptions:IncompleteReadError" => Ok(error
-                .field("partial")
-                .and_then(|rest| rest.bytes().map(<[u8]>::to_vec))
-                .unwrap_or_default()),
             Err(error) if error.class() == "asyncio.exceptions:LimitOverrunError" => {
                 source.came.clear();
                 Err(value_error(error.to_string()))
             }
-            done => done,
+            done => done.map(|(line, _)| line),
+        }
+    }
+
+    async fn read_until(&self, mark: &[u8]) -> Result<Vec<u8>> {
+        let mut source = self.source.lock().await;
+        let (part, has_mark) = source.until(mark, self.limit).await?;
+        if has_mark {
+            Ok(part)
+        } else {
+            Err(incomplete(part, None))
         }
     }
 
@@ -398,10 +403,19 @@ async fn start_unix_server(args: Args, world: World) -> Result {
     }
     let listener = UnixListener::bind(&path).map_err(|error| match error.kind() {
         io::ErrorKind::AddrInUse => {
-            let text = format!("Address {} is already in use", Val::from(path.to_string_lossy().as_ref()).repr());
-            Error::with_args("builtins:OSError", vec![rustix::io::Errno::ADDRINUSE.raw_os_error().into(), text.into()])
+            let text = format!(
+                "Address {} is already in use",
+                Val::from(path.to_string_lossy().as_ref()).repr()
+            );
+            Error::with_args(
+                "builtins:OSError",
+                vec![
+                    rustix::io::Errno::ADDRINUSE.raw_os_error().into(),
+                    text.into(),
+                ],
+            )
         }
-        _ => io_error(&error, &[]),
+        _ => io_error(&error, &[&path]),
     })?;
     let own = socket::of_file(copy(&listener)?)?;
     let task = tokio::spawn(async move {
@@ -412,7 +426,9 @@ async fn start_unix_server(args: Args, world: World) -> Result {
             }
         }
     });
-    let file = args.flag(usize::MAX, "cleanup_socket", true).then_some(path);
+    let file = args
+        .flag(usize::MAX, "cleanup_socket", true)
+        .then_some(path);
     Ok(server(vec![own], vec![task], file))
 }
 
@@ -428,7 +444,10 @@ async fn start_server(args: Args, world: World) -> Result {
     let port = u16::try_from(args.whole(2, "port")?.unwrap_or_default())
         .map_err(|_| Error::new("builtins:OverflowError", "port must be 0-65535."))?;
     let host = args.maybe_text(1, "host").filter(|host| !host.is_empty());
-    let hosts = host.map_or_else(|| vec!["0.0.0.0".to_owned(), "::".to_owned()], |host| vec![host]);
+    let hosts = host.map_or_else(
+        || vec!["0.0.0.0".to_owned(), "::".to_owned()],
+        |host| vec![host],
+    );
     let (mut sockets, mut tasks) = (Vec::new(), Vec::new());
     for host in hosts {
         let listener = TcpListener::bind((host.as_str(), port)).await.here()?;
@@ -451,10 +470,10 @@ async fn open_unix_connection(args: Args, _: World) -> Result {
     Ok(Val::tuple(stream.streams(limit_of(&args)?)?))
 }
 
-/// One place of a connection: its reader and its writer.
+/// How many bytes somebody wants. `None` means everything.
 fn number(args: &Args, place: usize, name: &str) -> Result<Option<usize>> {
     let number = args.whole(place, name)?;
-    // `-1` means everything.
+    // `-1` is the usual number for that.
     Ok(number.and_then(|number| usize::try_from(number).ok()))
 }
 
@@ -464,9 +483,18 @@ pub(crate) static NAMES: Names = &[
     ("asyncio:open_unix_connection", later!(open_unix_connection)),
     ("asyncio:StreamReader", Native::Same(READER)),
     ("asyncio:StreamWriter", Native::Same(WRITER)),
-    ("asyncio:IncompleteReadError", Native::Same("asyncio.exceptions:IncompleteReadError")),
-    ("asyncio.exceptions:IncompleteReadError", Native::Error(&["builtins:EOFError"])),
-    ("asyncio:LimitOverrunError", Native::Same("asyncio.exceptions:LimitOverrunError")),
+    (
+        "asyncio:IncompleteReadError",
+        Native::Same("asyncio.exceptions:IncompleteReadError"),
+    ),
+    (
+        "asyncio.exceptions:IncompleteReadError",
+        Native::Error(&["builtins:EOFError"]),
+    ),
+    (
+        "asyncio:LimitOverrunError",
+        Native::Same("asyncio.exceptions:LimitOverrunError"),
+    ),
     ("asyncio.exceptions:LimitOverrunError", Native::Error(&[])),
     (
         "asyncio.streams:StreamReader.readline",
@@ -474,9 +502,9 @@ pub(crate) static NAMES: Names = &[
     ),
     (
         "asyncio.streams:StreamReader.read",
-        later!(|args: Args, _| async move {
-            args.me::<Reader>()?.read(number(&args, 1, "n")?).await
-        }),
+        later!(
+            |args: Args, _| async move { args.me::<Reader>()?.read(number(&args, 1, "n")?).await }
+        ),
     ),
     (
         "asyncio.streams:StreamReader.readexactly",
@@ -489,16 +517,21 @@ pub(crate) static NAMES: Names = &[
         "asyncio.streams:StreamReader.readuntil",
         later!(|args: Args, _| async move {
             let own = args.me::<Reader>()?;
-            let mark = args.given(1, "separator").and_then(|mark| mark.bytes().map(<[u8]>::to_vec));
+            let mark = args
+                .given(1, "separator")
+                .and_then(|mark| mark.bytes().map(<[u8]>::to_vec));
             let mark = mark.unwrap_or_else(|| b"\n".to_vec());
-            own.source.lock().await.until(&mark, own.limit).await
+            own.read_until(&mark).await
         }),
     ),
     (
         "asyncio.streams:StreamReader.at_eof",
         quick!(|args: &Args| {
             let own = args.me::<Reader>()?;
-            Ok(own.source.try_lock().is_ok_and(|source| source.is_at_end && source.came.is_empty()))
+            Ok(own
+                .source
+                .try_lock()
+                .is_ok_and(|source| source.is_at_end && source.came.is_empty()))
         }),
     ),
     (
@@ -515,7 +548,10 @@ pub(crate) static NAMES: Names = &[
             Ok(())
         }),
     ),
-    ("asyncio.streams:StreamWriter.can_write_eof", quick!(|_: &Args| Ok(true))),
+    (
+        "asyncio.streams:StreamWriter.can_write_eof",
+        quick!(|_: &Args| Ok(true)),
+    ),
     (
         "asyncio.streams:StreamWriter.drain",
         later!(|args: Args, _| async move { args.me::<Writer>()?.drain().await }),
@@ -534,7 +570,9 @@ pub(crate) static NAMES: Names = &[
     (
         "asyncio.streams:StreamWriter.wait_closed",
         later!(|args: Args, _| async move {
-            args.me::<Writer>()?.wait(|progress| progress.is_closed).await
+            args.me::<Writer>()?
+                .wait(|progress| progress.is_closed)
+                .await
         }),
     ),
     (
@@ -542,7 +580,9 @@ pub(crate) static NAMES: Names = &[
         quick!(|args: &Args| {
             let own = args.me::<Writer>()?;
             let found = own.extra(args.text(1, "name")?);
-            Ok(found.or_else(|| args.get(2, "default").cloned()).unwrap_or_default())
+            Ok(found
+                .or_else(|| args.get(2, "default").cloned())
+                .unwrap_or_default())
         }),
     ),
     (
