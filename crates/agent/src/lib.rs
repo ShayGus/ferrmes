@@ -145,7 +145,7 @@ impl Outside for Agent {
         world: &'a World,
     ) -> BoxFuture<'a, Result> {
         Box::pin(async move {
-            if path == modules::FIND && self.line.get().is_none() {
+            if modules::OPTIONAL.contains(&path) && self.line.get().is_none() {
                 return Ok(Val::None);
             }
             self.line(world)
@@ -153,6 +153,12 @@ impl Outside for Agent {
                 .ask(on, path, args, form, world)
                 .await
         })
+    }
+
+    fn end_thread(&self, number: u64) {
+        if let Some(line) = self.line.get() {
+            line.end_thread(number);
+        }
     }
 
     fn bases(&self, class: &str) -> Vec<String> {

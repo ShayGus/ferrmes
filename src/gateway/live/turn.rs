@@ -5,7 +5,7 @@ use std::{
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::{Mutex, PoisonError},
+    sync::{Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 
@@ -129,14 +129,17 @@ async fn turn(args: Args, world: &World) -> Result {
 }
 
 /// A home with settings for a model that gives these replies.
-struct Home {
-    folder: TempDir,
+pub(super) struct Home {
+    /// The settings are in the environment of the test program, so there is one home at a time.
+    _alone: MutexGuard<'static, ()>,
+    pub(super) folder: TempDir,
     model: Child,
     url: String,
 }
 
 impl Home {
-    fn new(replies: &Value) -> Self {
+    pub(super) fn new(replies: &Value) -> Self {
+        static ALONE: Mutex<()> = Mutex::new(());
         let kit = Path::new(env!("CARGO_MANIFEST_DIR")).join("test-kit");
         let mut model = Command::new("python3")
             .args(["-c", MODEL])
@@ -156,10 +159,15 @@ impl Home {
              approvals:\n  mode: manual\n"
         );
         fs::write(folder.path().join("config.yaml"), settings).unwrap();
-        Self { folder, model, url }
+        Self {
+            _alone: ALONE.lock().unwrap_or_else(PoisonError::into_inner),
+            folder,
+            model,
+            url,
+        }
     }
 
-    fn agent(&self) -> Agent {
+    pub(super) fn agent(&self) -> Agent {
         let home = self.folder.path().to_str().unwrap();
         for (name, value) in [
             ("HERMES_HOME", home),

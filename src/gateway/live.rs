@@ -51,6 +51,8 @@ pub(super) fn run(
 }
 
 #[cfg(test)]
+mod plugin;
+#[cfg(test)]
 mod turn;
 
 #[cfg(test)]
