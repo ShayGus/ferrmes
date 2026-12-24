@@ -63,9 +63,9 @@ ferrmes-discord = { path = "crates/discord" }
 ferrmes-slack = { path = "crates/slack" }
 ferrmes-agent = { path = "crates/agent" }
 ferrmes-net = { path = "crates/net" }
-ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-email = { path = "crates/email" }
+ferrmes-stdlib = { path = "crates/stdlib" }
 ferrmes-delivery = { path = "crates/delivery" }
 ferrmes-access = { path = "crates/access" }
 ferrmes-commands = { path = "crates/commands" }
@@ -80,12 +80,12 @@ ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
 ferrmes-google-chat = { path = "crates/google_chat" }
+ferrmes-matrix = { path = "crates/matrix" }
 ferrmes-teams = { path = "crates/teams" }
 ferrmes-apps = { path = "crates/apps" }
 ferrmes-relay = { path = "crates/relay" }
 async-compression = { version = "0.4.54", features = ["tokio", "brotli", "deflate", "gzip", "zlib", "zstd"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
-ferrmes-matrix = { path = "crates/matrix" }
 async-channel = "2.5.0"
 async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
 azure_core = { version = "1.1.0", default-features = false, features = ["reqwest", "reqwest_rustls", "tokio"] }
@@ -115,8 +115,8 @@ idna = "1.1.0"
 indexmap = "2.15.0"
 ipnet = "2.12.3"
 itertools = "0.16.0"
-jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
 libc = "0.2.192"
 matchit = "0.8.4"
@@ -135,6 +135,7 @@ mail-parser = { version = "1.0.6", features = ["full_encoding"] }
 oem_cp = "2.1.2"
 libyaml-safer = "0.3.0"
 nix = { version = "0.32.0", default-features = false, features = ["user"] }
+matrix-sdk-crypto = { version = "0.21.0", features = ["automatic-room-key-forwarding"] }
 percent-encoding = "2.3.2"
 process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "tokio1"] }
 rand = "0.10.5"
@@ -205,7 +206,6 @@ ferrmes-stdlib.workspace = true
 ferrmes-telegram.workspace = true
 ferrmes-discord.workspace = true
 ferrmes-google-chat.workspace = true
-ferrmes-slack.workspace = true
 clap.workspace = true
 rustix.workspace = true
 serde_json.workspace = true
