@@ -1,0 +1,2 @@
+# The JSONTestSuite has files with broken text. Git must keep each byte.
+crates/types/tests/json_test_suite/** -text
