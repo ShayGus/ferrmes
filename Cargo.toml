@@ -70,7 +70,6 @@ ferrmes-busy = { path = "crates/busy" }
 ferrmes-turn = { path = "crates/turn" }
 ferrmes-profiles = { path = "crates/profiles" }
 ferrmes-web = { path = "crates/web" }
-ferrmes-web-objects = { path = "crates/web-objects" }
 ferrmes-life = { path = "crates/life" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
