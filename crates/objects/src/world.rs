@@ -507,6 +507,7 @@ impl World {
         let missing = || Error::new("builtins:AttributeError", format!("there is no {name}"));
         let value = match self.0.natives.get(name) {
             Some(Native::Value(make)) => make(),
+            Some(Native::Changing(read)) => return Ok(read()),
             Some(Native::Function(_)) => Val::object(Function::new(name)),
             Some(Native::Class { .. } | Native::Error(_)) => Val::object(Function::of_class(name)),
             Some(Native::Same(other)) => self.name(other)?,
