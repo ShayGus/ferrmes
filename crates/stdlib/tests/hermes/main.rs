@@ -50,7 +50,12 @@ static RULES: &[&&[&[Rule]]] = &[
 fn world(names: impl Iterator<Item = Names>) -> World {
     let rules = RULES.iter().copied().flat_map(|part| part.iter());
     let rules = rules.copied().flatten();
-    World::with_rules(names, rules, environ::get)
+    World::without(is_left_out, names, rules, environ::get)
+}
+
+/// These modules write YAML files that keep their comments. Only `ruamel.yaml` does that, so they stay in Python.
+fn is_left_out(module: &str) -> bool {
+    ["hermes_yaml", "utils.files"].contains(&module)
 }
 
 /// The names that `port.py` wrote, and the ones of pytest.

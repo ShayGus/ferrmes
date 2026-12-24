@@ -20,7 +20,7 @@ use crate::{
     frame::number_of,
     function::Function,
     records,
-    steps::Items,
+    steps::{Answers, Items},
     threads,
     types::{self, Lazy, Slice},
     value::Set,
@@ -462,7 +462,13 @@ const OWN: Names = &[
     ),
     (
         "builtins:iter",
-        work!(|args, world| world.iterator(&first(&args)).await),
+        work!(|args, world| match args.items.get(1) {
+            Some(end) => Ok(Val::object(Answers {
+                function: first(&args),
+                end: end.clone(),
+            })),
+            None => world.iterator(&first(&args)).await,
+        }),
     ),
     (
         "builtins:reversed",

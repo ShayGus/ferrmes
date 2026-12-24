@@ -53,6 +53,7 @@ import sys
 import tempfile
 import threading
 import types
+import typing
 import weakref
 from annotationlib import Format
 from pathlib import Path, PurePath
@@ -204,6 +205,8 @@ class Snapshot:
             return {"$method": value.__name__, "of": self.value(owner)}
         if kind is types.MethodType:
             return {"$method": value.__func__.__name__, "of": self.value(value.__self__)}
+        if isinstance(value, typing._SpecialGenericAlias):  # `isinstance(thing, typing.Mapping)` asks its class
+            return {"$class": self.name(value.__origin__)}
         if getattr(value, "__module__", None) == "typing" or kind.__module__ == "typing" or isinstance(value, (types.GenericAlias, types.UnionType)):
             return {"$type": str(value)}
         return {"$obj": self.object(value)}
