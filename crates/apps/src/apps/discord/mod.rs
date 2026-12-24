@@ -1,6 +1,7 @@
 //! The chat app Discord. The classes of `discord.py` stay in Python, and Rust decides what the bot does with them.
 
 mod access;
+mod alerts;
 mod bridge;
 mod cards;
 mod connect;
@@ -12,6 +13,7 @@ mod inbound;
 mod life;
 mod missed;
 mod places;
+mod plugin;
 mod recovery;
 mod send;
 mod settings;
@@ -39,6 +41,7 @@ use crate::{
 
 pub static RULES: &[&[Rule]] = &[
     access::RULES,
+    alerts::RULES,
     bridge::RULES,
     cards::RULES,
     connect::RULES,
@@ -50,6 +53,7 @@ pub static RULES: &[&[Rule]] = &[
     life::RULES,
     missed::RULES,
     places::RULES,
+    plugin::RULES,
     recovery::RULES,
     send::RULES,
     settings::RULES,
