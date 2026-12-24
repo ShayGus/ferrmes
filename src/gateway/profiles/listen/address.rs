@@ -253,7 +253,9 @@ pub(super) fn public_url(value: &Value) -> Option<Option<String>> {
         _ => return Some(None),
     };
     let url = text.trim_end_matches('/');
-    let (scheme, rest) = url.split_once("://")?;
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return Some(None);
+    };
     let host = rest.split('/').next()?;
     let is_plain = |text: &str| {
         !text.is_empty()
@@ -262,7 +264,8 @@ pub(super) fn public_url(value: &Value) -> Option<Option<String>> {
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
     };
     if !matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https") {
-        return None;
+        // Python leaves out a control character at the start, so it can still see `http` there.
+        return scheme.bytes().all(|b| b.is_ascii_graphic()).then_some(None);
     }
     let (host, port) = host.split_once(':').unwrap_or((host, ""));
     let is_port = port.len() <= 5 && port.bytes().all(|b| b.is_ascii_digit());
@@ -410,9 +413,12 @@ mod tests {
         );
         assert_eq!(url("https://a.example:0"), Some(None));
         assert_eq!(url("https://me@a.example"), Some(None));
+        for wrong in ["a.example", "https://", "ftp://a.example", "//a.example"] {
+            assert_eq!(url(wrong), Some(None), "{wrong}");
+        }
         // Python decides about these.
         assert_eq!(
-            (url("ftp://a.example"), url("https://[::1]:90")),
+            (url("\u{1}http://a.example"), url("https://[::1]:90")),
             (None, None)
         );
     }

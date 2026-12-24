@@ -270,7 +270,6 @@ impl HermesError {
 
     /// The error that this one comes from, as with `raise ... from error`.
     pub(super) fn because(mut self, error: &Self) -> Self {
-        self.0.object = None;
         self.0.cause = serde_json::to_value(error).ok();
         self
     }
@@ -882,6 +881,17 @@ mod tests {
             let answer = json!({"id": 1, "python": true});
             assert_eq!(python.next().await, answer, "{name}");
         }
+    }
+
+    /// The fields of an error, such as the reason of a refusal, are only in the object of Python.
+    #[test]
+    fn an_error_keeps_the_object_of_python_when_it_gets_a_cause() {
+        let object = json!({"$ref": 7});
+        let error = json!({"$": "m:Refusal", "args": [], "object": object});
+        let error: HermesError = serde_json::from_value(error).unwrap();
+        let error = json!(error.because(&HermesError::new("builtins:OSError", "gone")));
+        assert_eq!(error["object"], object);
+        assert_eq!(error["cause"]["args"], json!(["gone"]));
     }
 
     #[tokio::test]
